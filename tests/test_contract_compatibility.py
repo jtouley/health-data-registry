@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -496,16 +497,40 @@ def _decide(root: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
 
 @pytest.mark.parametrize("ds_id", HOSTED)
 def test_a_hub_release_at_a_decided_older_version_reads_and_any_other_fails_closed(
-    ds_id: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ds_id: str, tmp_path: Path
 ) -> None:
-    """End to end: a metadata change and its bump, the owner's `decide`, the export, the registry, Hub.snapshot."""
-    root, _ = _repo(tmp_path)
-    old, new = _bump(root, ds_id, _reword, "patch")
-    released = _release(tmp_path / "release", ds_id, old)
-    reg = load_registry(root)
-    with pytest.raises(HubError) as refused:  # no decision yet: fail closed
-        Hub(url=str(released), cache=tmp_path / "cache").snapshot(reg.get(ds_id))
+    """Every hub-served dataset: a synthetic decision log lets the installed contract read a synthetic release built
+    with the earlier version it names, and only that one; with no decision, the release is refused."""
+    ds = REAL.get(ds_id)
+    installed = ds.contract.version
+    older = _earlier(installed)
+    released = _release(tmp_path / "release", ds_id, older)
+    with pytest.raises(HubError) as refused:  # no decision: fail closed
+        Hub(url=str(released), cache=tmp_path / "c0").snapshot(ds)
     assert refused.value.code == "contract_mismatch"
+    ops = tmp_path / "ops"
+    decisions.append(ops, kind="contract_compatibility", contract_id=ds_id, contract_version=installed,
+                     from_version=older, change_class="metadata", state="compatible", reason="synthetic",
+                     actor="test", classes=CLASSES, now=lambda: NOW)  # fmt: skip
+    decisions.write_export(tmp_path / "export", decisions.read_log(ops), "0.1.0")
+    log = _load(tmp_path / "export")
+    decided = replace(ds, compatible_from=log.compatible_from(ds_id, installed))
+    _, m = Hub(url=str(released), cache=tmp_path / "c1").snapshot(decided)
+    assert m.release_contract_version == older
+    undeclared = _release(tmp_path / "older", ds_id, _earlier(older))
+    with pytest.raises(HubError) as still:
+        Hub(url=str(undeclared), cache=tmp_path / "c2").snapshot(decided)
+    assert still.value.code == "contract_mismatch"
+
+
+def test_decide_end_to_end_through_the_registry_and_the_hub(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A metadata change and its bump, the owner's `decide`, the export, the registry, Hub.snapshot."""
+    ds_id = HOSTED[0]
+    root, _ = _repo(tmp_path)
+    old, _new = _bump(root, ds_id, _reword, "patch")
+    released = _release(tmp_path / "release", ds_id, old)
     reason = "only descriptions changed"
     args = ["compatibility", ds_id, "--from", old, "--class", "metadata", "--by", "test", "--reason", reason]
     assert _decide(root, monkeypatch, *args) == 0
@@ -513,10 +538,6 @@ def test_a_hub_release_at_a_decided_older_version_reads_and_any_other_fails_clos
     assert reg.get(ds_id).compatible_from == {old}
     _, m = Hub(url=str(released), cache=tmp_path / "cache").snapshot(reg.get(ds_id))
     assert m.release_contract_version == old
-    undeclared = _release(tmp_path / "older", ds_id, _earlier(old))
-    with pytest.raises(HubError) as still:
-        Hub(url=str(undeclared), cache=tmp_path / "cache2").snapshot(reg.get(ds_id))
-    assert still.value.code == "contract_mismatch"
     event = reg.decisions.events[-1]
     assert (event.actor, event.reason, event.change_class) == ("test", reason, "metadata")
     audit = (root / "lake" / "ops" / decisions.AUDIT_FILE).read_text().splitlines()
