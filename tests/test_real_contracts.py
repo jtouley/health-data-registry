@@ -146,7 +146,7 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     from health_data_registry.hub import Hub, HubError
     from tests.test_contract_compatibility import _decide, _git, _release, _repo
 
-    root, _ = _repo(tmp_path)
+    root, _ = _repo(tmp_path, "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"
     text = contract.read_text(encoding="utf-8")
     assert "\nversion: 0.1.2\n" in text
