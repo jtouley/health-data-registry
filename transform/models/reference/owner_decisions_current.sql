@@ -1,13 +1,17 @@
 -- The owner decisions in force (contracts/models/owner_decisions_current.odcs.yaml): the latest event per subject,
--- by its place in the log (seq is unique: decisions.py numbers events 1, 2, 3, ... and the export is refused
--- otherwise). The subject is built exactly as decisions.Event.subject builds it.
+-- by its place in the log. seq is unique: the source's unique test checks it, and the dbt_raw plugin refuses an
+-- export whose events don't run 1, 2, 3, ... before dbt reads a row (decisions.validate_export, as the server).
+-- The subject is built as decisions.Event.subject builds it; tests/test_contract_compatibility.py runs this SQL on
+-- events of every kind and compares the two, and transform/models/unit_tests/owner_decisions_current.yml pins it.
 with events as (
     select
         seq,
         kind,
         contract_id,
         contract_version,
+        contract_sha256,
         from_version,
+        from_contract_sha256,
         change_class,
         state,
         reason,
@@ -28,7 +32,9 @@ select
     kind,
     contract_id,
     contract_version,
+    contract_sha256,
     from_version,
+    from_contract_sha256,
     change_class,
     state,
     reason,

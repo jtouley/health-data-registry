@@ -6,7 +6,7 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: "The owner decisions in force: for each subject (kind, contract and versions), the latest decision recorded with `health-data-registry decide`. Which earlier contract versions a newer one may read, and which contract versions a maintainer has reviewed."
+  purpose: "The owner decisions in force: for each subject (kind, contract and versions), the latest decision the maintainer recorded with `health-data-registry decide`. Which earlier contract texts a newer one may read, and which contract texts a maintainer has reviewed."
   usage: "Computed by transform/models/reference/owner_decisions_current.sql from the control-plane export (contracts/control_plane/owner_decisions.odcs.yaml): the latest event per subject, by its place in the log. The server reads the same export through decisions.py; this model makes the decisions a build read visible beside its outputs."
   limitations: "Holds decisions only: what was decided, by whom, when and why. It says nothing about the data the contracts describe."
 schema:
@@ -24,14 +24,14 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: true
-        description: "The decision's place in the log: 1 for the first, then one more for each decision after it. Never reused and never renumbered."
+        description: "The place in the log of the decision in force on this subject (the latest one): seq is never reused or renumbered."
         customProperties: [{property: role, value: dimension}]
       - name: kind
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What was decided: contract_compatibility (a reader of one contract version may read data built with an earlier one) or contract_review (a maintainer reviewed one contract version)."
-        customProperties: [{property: role, value: dimension}]
+        description: "What was decided (the values below)."
+        customProperties: [{property: role, value: dimension}, {property: codeList, value: {contract_compatibility: "a reader of one contract version may read data built with an earlier one", contract_review: "a maintainer reviewed one contract version (hard rule 3)"}}]
       - name: contract_id
         physicalType: VARCHAR
         logicalType: string
@@ -44,41 +44,53 @@ schema:
         required: true
         description: "The contract version decided on: for compatibility, the newer version that reads the older data; for review, the version reviewed."
         customProperties: [{property: role, value: dimension}]
+      - name: contract_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 of the exact contract file at contract_version that the decision is about, so a version string that once named more than one text can't stand in for another."
+        customProperties: [{property: role, value: attribute}]
       - name: from_version
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "For compatibility only: the earlier contract version whose releases and snapshots the newer version may read. Empty for a review."
+        description: "For compatibility only: the earlier contract version whose releases and snapshots the newer version may read. No value (null) for a review. Set exactly when kind is contract_compatibility (every reader checks it in decisions.check_event)."
         customProperties: [{property: role, value: dimension}, {property: mayBeEmpty, value: true}]
+      - name: from_contract_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For compatibility only: the sha256 of the exact contract file at from_version that the release was built with (its manifest records it). No value (null) for a review. Set exactly when kind is contract_compatibility (every reader checks it in decisions.check_event)."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
       - name: change_class
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "For compatibility only: the class of the change between the two versions, as contracts/_change_classes.yaml names it (only a compatible class may be decided). Empty for a review."
-        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+        description: "For compatibility only: the class of the change between the two contract texts, as contracts/_change_classes.yaml names it; only a compatible class may be decided. No value (null) for a review. Set exactly when kind is contract_compatibility (every reader checks it in decisions.check_event)."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}, {property: codeList, value: {metadata: "words for people only; the only class that may be decided compatible", rules: "how answers are read from the same rows; never compatible", terms: "licence, redistribution or tier; never compatible", schema: "what the raw layer holds or staging reads; never compatible"}}]
       - name: state
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The decision: compatible or withdrawn for compatibility; reviewed or draft for review. The latest decision on the same subject is the one in force."
-        customProperties: [{property: role, value: attribute}]
+        description: "The decision (the values below). The latest decision on the same subject is the one in force."
+        customProperties: [{property: role, value: attribute}, {property: codeList, value: {compatible: "the newer version may read data built with the earlier one (compatibility)", withdrawn: "an earlier compatibility decision is undone (compatibility)", reviewed: "a maintainer reviewed this version (review)", draft: "an earlier review is withdrawn; the version is a draft again (review)"}}]
       - name: reason
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Why the owner decided so, in plain words, as given to the decide command."
+        description: "Why the maintainer decided so, in plain words, as given to the decide command."
         customProperties: [{property: role, value: attribute}]
       - name: actor
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Who made the decision, as given to the decide command."
+        description: "Who made the decision (the maintainer), as given to the decide command's --by."
         customProperties: [{property: role, value: attribute}]
       - name: decided_at
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "When the decision was written, as an ISO 8601 time in UTC."
+        description: "When the decision was written, as an ISO 8601 time in UTC (every reader refuses another zone). Kept as the text written; seq, not this time, orders decisions."
         customProperties: [{property: role, value: attribute}]
       - name: subject
         physicalType: VARCHAR
@@ -86,13 +98,13 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 1
-        description: "What the decision is about: its kind and contract, and the versions it names. The latest decision on a subject is the one in force."
+        description: "What the decision is about, as decisions.Event.subject builds it: contract_compatibility:<contract_id>:<from_version>-><contract_version> for compatibility (e.g. contract_compatibility:cdc_nndss_weekly:0.1.0->0.1.1), or <kind>:<contract_id>@<contract_version> for review (e.g. contract_review:cdc_nndss_weekly@0.1.1). The latest decision on a subject is the one in force."
         customProperties: [{property: role, value: dimension}]
       - name: export_sha256
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The sha256 fingerprint of the control-plane export the decision was read from, as its manifest names it, so a build records exactly which decisions it read."
+        description: "The sha256 fingerprint of the control-plane export the decision was read from, as its manifest names it (the source's _export_sha256), so a build records exactly which decisions it read."
         customProperties: [{property: role, value: attribute}]
       - name: idempotency_key
         physicalType: VARCHAR
@@ -104,4 +116,5 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: decisions are recorded, not measured."}}
   - property: openQuestions
     value:
-      - "Which other owner decisions move here next? The ones still kept as code comments are listed in a follow-up issue."
+      - "Which other owner decisions move here next? The ones still kept as code comments are listed in #310."
+      - "domain: the registry requires one on every contract; infectious_disease names the project these decisions govern, not a field of medicine these rows describe."

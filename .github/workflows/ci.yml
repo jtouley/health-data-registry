@@ -113,7 +113,9 @@ jobs:
           echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
       # A pull request compares with its base branch; a push to pre-pr/** compares with main, the branch its PR will
       # target. With a merge queue on main, only what the change can affect runs; without one, everything. Any
-      # other event runs everything. Fail if the base was not fetched (fetch-depth 0 above).
+      # other event runs everything; the merge queue also compares with the main it merges into
+      # (merge_group.base_sha), so checks that read a merge base (budgets, contract versions) run on the merged
+      # tree before it lands. Fail if the base was not fetched (fetch-depth 0 above).
       - name: What the change can affect
         id: impact
         if: steps.reuse.outputs.run_id == ''
@@ -122,6 +124,7 @@ jobs:
           REF: ${{ github.ref }}
           BASE_REF: ${{ github.base_ref || 'main' }}
           QUEUE: ${{ steps.queue.outputs.queue }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           if [ "${EVENT}" = "pull_request" ] || [[ "${REF}" == refs/heads/pre-pr/* ]]; then
             if ! merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -135,6 +138,12 @@ jobs:
               exit 0
             fi
             echo "main has no merge queue, so nothing would run the rest before the merge: everything runs here."
+          elif [ "${EVENT}" = "merge_group" ]; then
+            if ! merge_base="$(git merge-base "${QUEUE_BASE}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "No merge base with the queue's base ${QUEUE_BASE}, so what changed is unknown. Failing."
+              exit 1
+            fi
+            echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
           else
             echo "merge_base=" >> "$GITHUB_OUTPUT"
           fi
@@ -166,14 +175,15 @@ jobs:
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
         run: python3 scripts/ci_budget.py ratchet --base "${MERGE_BASE}"
-      # Every contract changed since the merge base carries a version bump its change class allows, a hub-served
-      # contract's compatible change has the owner's compatibility decision, and the owner-decision export only
-      # grows (contracts/_change_classes.yaml; health_data_registry.contract_check). With no merge base (main,
-      # nightly) there is nothing to compare, and the check says so.
+      # Every contract changed since the merge base carries a version bump its change class allows, every new
+      # owner decision matches the contract texts in git history, and the owner-decision export only grows and
+      # changes alone (contracts/_change_classes.yaml, the stricter of main's and the change's copy;
+      # health_data_registry.contract_check). Any run that is not a pull request, a pre-pr push or the merge
+      # queue (a push to main, nightly, by hand) has no merge base on purpose, and --allow-no-base says so.
       - name: Contract versions bumped
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
-        run: uv run python -m health_data_registry.contract_check --base "${MERGE_BASE}"
+        run: uv run python -m health_data_registry.contract_check --base "${MERGE_BASE}" --allow-no-base
       # docs/helpers.md, the template's skills, the plugin and the tool lists (make docs), and the dbt staging
       # models (make contracts), must be exactly what their generators write; an uncommitted output is drift too.
       - name: Generated files are current

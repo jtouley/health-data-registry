@@ -70,7 +70,9 @@ A dataset is added in one pull request with four parts:
    does not write them.
 
 `make check-contracts` must pass against the live source. A dataset is merged only after the maintainer has reviewed
-the contract against the publisher's documentation. Sources whose terms forbid redistribution are fetched at run
+the contract against the publisher's documentation, and the maintainer records that review with
+`health-data-registry decide review` ([docs/dev/README.md](docs/dev/README.md#contract-versions-and-owner-decisions)),
+never by editing `status:` in the catalog. Sources whose terms forbid redistribution are fetched at run
 time and never snapshotted.
 
 If you want a dataset but can't do the work, open a **Dataset request** issue instead.

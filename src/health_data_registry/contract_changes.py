@@ -147,7 +147,9 @@ def flatten(node: Any, prefix: str = "") -> dict[str, Any]:
     if isinstance(node, Mapping):
         for k, v in node.items():
             out.update(flatten(v, f"{prefix}.{k}" if prefix else str(k)))
-    elif isinstance(node, list) and node and all(isinstance(i, Mapping) for i in node):
+    elif isinstance(node, list) and not node:
+        pass  # an empty list is the same as no list: adding its first item changes only that item's paths
+    elif isinstance(node, list) and all(isinstance(i, Mapping) for i in node):
         for key in _KEYS:
             names = [i.get(key) for i in node]
             if all(isinstance(n, str) and n for n in names) and len(set(names)) == len(names):
@@ -201,6 +203,16 @@ def bump_level(old: str, new: str) -> str | None:
     return "minor" if b[1] != a[1] else "patch"
 
 
+def smallest_bump(old: str, level: str) -> str:
+    """The smallest version above `old` with a bump of `level` (0.1.0, minor -> 0.2.0)."""
+    major, minor, patch = semver(old)
+    return {
+        "patch": f"{major}.{minor}.{patch + 1}",
+        "minor": f"{major}.{minor + 1}.0",
+        "major": f"{major + 1}.0.0",
+    }[level]
+
+
 def most_severe(change: Change, config: ChangeConfig) -> ChangeClass | None:
     if not change.classes:
         return None
@@ -211,13 +223,10 @@ def problems(
     change: Change,
     config: ChangeConfig,
     *,
-    hub_served: bool,
-    compatible_from: frozenset[str],
     decided_to_new: bool,
 ) -> list[str]:
     """What is wrong with one contract's change, in plain words; [] when it may merge.
 
-    compatible_from: the earlier versions owner decisions let a reader of the new version read (decisions.py).
     decided_to_new: whether any compatibility decision names the new version as the one that reads older ones.
     """
     worst = most_severe(change, config)
@@ -230,29 +239,50 @@ def problems(
         level = bump_level(old, new)
     except ValueError as e:
         return [f"{cid}: {e}"]
+    suggested = smallest_bump(old, worst.bumps[0])
     if level is None:
+        state = f"is still {old}" if new == old else f"went down from {old} to {new}"
         return [
-            f"{cid}: the contract changed ({shown}{more}) but its version went from {old} to {new}; bump it "
-            f"({worst.name} change: {' or '.join(worst.bumps)})"
+            f"{cid}: the contract changed ({shown}{more}) but its version {state}; bump it to {suggested} (a "
+            f"{worst.name} change needs a {' or '.join(worst.bumps)} bump)"
         ]
     out: list[str] = []
     if level not in worst.bumps:
         out.append(
             f"{cid}: a {worst.name} change ({shown}{more}) needs a {' or '.join(worst.bumps)} bump, but "
-            f"{old} -> {new} is a {level} bump"
+            f"{old} -> {new} is a {level} bump; set version to {suggested}"
         )
     if not worst.compatible and decided_to_new:
         out.append(
-            f"{cid}: an owner compatibility decision lets version {new} read an earlier release, but this is a "
-            f"{worst.name} change ({shown}{more}), which changes what the raw layer holds or what staging reads "
-            "(hard rule 15). It needs a re-pull to a new snapshot, never a compatibility decision: withdraw it "
-            f"with `health-data-registry decide compatibility {cid} --from <version> --to {new} --withdraw ...`"
-        )
-    if hub_served and worst.compatible and old not in compatible_from:
-        out.append(
-            f"{cid}: it is served from the open data hub and this {worst.name} change ({shown}{more}) leaves the "
-            f"rows as they are, but no owner decision lets version {new} read the release built with {old}, so "
-            "hosted reads would be refused. The owner records one with: health-data-registry decide "
-            f"compatibility {cid} --from {old} --to {new} --class {worst.name} --by <name> --reason '<why>'"
+            f"{cid}: a maintainer's compatibility decision lets version {new} read an earlier release, but this is "
+            f"a {worst.name} change ({shown}{more}), which a release built with the old version doesn't reflect "
+            "(hard rules 2, 10 and 15). It needs a rebuilt release, never a compatibility decision. The maintainer "
+            f"withdraws it with: health-data-registry decide compatibility {cid} --from OLD_VERSION --to {new} "
+            '--class CLASS --withdraw --by "YOUR NAME" --reason "WHY" (the decision\'s own --from and --class)'
         )
     return out
+
+
+def notices(change: Change, config: ChangeConfig, *, hub_served: bool, reads_old: bool) -> list[str]:
+    """What the maintainer should plan for before the next tag, though nothing is wrong (printed, never a failure).
+
+    reads_old: a maintainer's compatibility decision in force lets this exact new contract text read releases built
+    with this exact old one (decisions.DecisionLog.compatible_from). A decision lands in a pull request of its own,
+    after the contract change it names is on main, so the change itself can't carry one."""
+    worst = most_severe(change, config)
+    if not hub_served or worst is None or reads_old:
+        return []
+    cid, old, new = change.contract_id, change.old_version, change.new_version
+    if not worst.compatible:
+        return [
+            f"{cid}: this {worst.name} change can't be decided compatible, so from the tag that carries it, hosted "
+            f"reads of {cid} stop until a hub release built with {new} passes the release gate. Plan the re-pull, "
+            "the gate and the tag in that order."
+        ]
+    return [
+        f"{cid}: from the tag that carries this {worst.name} change, hosted reads of {cid} stop until the "
+        f"maintainer records a compatibility decision or a hub release built with {new} passes the release gate. "
+        "After this pull request merges, the maintainer records the decision in a pull request of its own: "
+        f"health-data-registry decide compatibility {cid} --from {old} --to {new} --class {worst.name} "
+        '--by "YOUR NAME" --reason "WHY"'
+    ]

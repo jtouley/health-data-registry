@@ -97,6 +97,7 @@ def _run_impact_step(tmp_path: Path, event: str, ref: str, queue: str) -> tuple[
         "REF": ref,
         "BASE_REF": "main",
         "QUEUE": queue,
+        "QUEUE_BASE": "b" * 40 if event == "merge_group" else "",
     }
     done = subprocess.run(  # noqa: S603
         ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", run],  # noqa: S607
@@ -129,4 +130,7 @@ def test_only_a_pr_or_pre_pr_run_with_a_queue_is_narrowed(
         assert "--full" in uv_args and "--base" not in uv_args
         assert 'pythons=["3.12","3.13"]\n' in out
     is_pr = event == "pull_request" or ref.startswith("refs/heads/pre-pr/")
-    assert (f"merge_base={'a' * 40}\n" if is_pr else "merge_base=\n") in out  # the ratchet still compares
+    # The ratchet and the contract-version check still compare; the merge queue compares with the main it merges
+    # into, so they run on the merged tree before it lands.
+    compares = is_pr or event == "merge_group"
+    assert (f"merge_base={'a' * 40}\n" if compares else "merge_base=\n") in out
