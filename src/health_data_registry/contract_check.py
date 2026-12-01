@@ -57,19 +57,28 @@ def at_base(root: Path, base: str, path: Path) -> str | None:
         return None
 
 
+def hub_served(root: Path) -> frozenset[str]:
+    """The datasets the open data release carries (catalog `hosting: public`; the dataset id is its contract id).
+    Read from the catalog files alone, so the check runs even when another part of the registry doesn't load."""
+    found = set()
+    for path in sorted((root / "catalog").glob("*.yaml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if isinstance(doc, Mapping) and doc.get("hosting") == "public":
+            found.add(str(doc.get("id") or path.stem))
+    return frozenset(found)
+
+
 def check(root: Path, base: str) -> list[str]:
     """Every problem with the contract changes since `base`, in plain words."""
     from health_data_registry import decisions
-    from health_data_registry.registry import load_registry
 
     config = load_config(root)
-    registry = load_registry(root)
     log = decisions.load_export(root)
     found: list[str] = []
     base_export = at_base(root, base, decisions.EXPORT_DIR / decisions.EVENTS_FILE)
     if base_export is not None:
         found += decisions.append_only(decisions.parse_events(base_export), log.events)
-    hosted = {ds.contract.id for ds in registry if ds.entry.hosting == "public"}
+    hosted = hub_served(root)
     for path in changed_contracts(root, base):
         old_text = at_base(root, base, path)
         if old_text is None:
