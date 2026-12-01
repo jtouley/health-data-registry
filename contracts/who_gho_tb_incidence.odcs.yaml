@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_tb_incidence
 name: Incidence of tuberculosis (per 100 000 population per year)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -12,7 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://ghoapi.azureedge.net/api/MDG_0000000020", description: "GHO OData endpoint for the indicator (fetched 2026-11-24)"}
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/Indicator", description: "GHO indicator list giving the code and name"}
-    - {type: businessDefinition, url: "https://www.who.int/data/gho/indicator-metadata-registry/imr-details/1076", description: "WHO indicator metadata registry entry (not fetched; see openQuestions)"}
+    - {type: businessDefinition, url: "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/incidence-of-tuberculosis-(per-100-000-population-per-year)", description: "WHO's indicator page: definition, method, uncertainty bounds (read 2026-12-01; it gives the metadata registry id as IMRID 20)"}
+    - {type: businessDefinition, url: "https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf", description: "Technical appendix of the Global tuberculosis report 2026 (12 November 2026), linked from the indicator page: definitions and how the uncertainty bounds are computed (read 2026-12-01)"}
 servers:
   - id: who_gho
     server: ghoapi.azureedge.net
@@ -122,7 +123,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Lower bound of WHO's uncertainty interval for the incidence estimate."
+        description: "Lower bound of WHO's 95% uncertainty interval for the incidence estimate: the 2.5th percentile of the outcome distribution (Global tuberculosis report 2026, technical appendix, section 5)."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: Low}
@@ -131,7 +132,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Upper bound of WHO's uncertainty interval for the incidence estimate."
+        description: "Upper bound of WHO's 95% uncertainty interval for the incidence estimate: the 97.5th percentile of the outcome distribution (Global tuberculosis report 2026, technical appendix, section 5)."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: High}
@@ -162,9 +163,30 @@ customProperties:
   - property: openQuestions
     value:
       - "Licence: read from the terms URL on 2026-11-24. It is WHO's own Terms and Conditions for datasets, not CC BY-NC-SA 3.0 IGO as the brief said: royalty-free use, copying and distribution for public health purposes; no use in promoting a commercial enterprise; alterations beyond minimal style changes need WHO's written authorization; WHO may terminate the licence. Maintainer to confirm that reading live and normalising column types in memory counts as a minimal change, and that the attribution format (WHO, dataset title, year, date of access, providing countries) is met by the citation."
-      - "Is the Low-High range a 95% uncertainty interval? Not stated in the GHO API response."
-      - "Does incidence include people with HIV and relapses for every year back to 2000? The definition is taken from the indicator name only; WHO's metadata registry entry was not fetched and its id (1076) is unverified."
       - "WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url must move. Current status not checked."
       - "Is the Date column the load date or the WHO release date? Needed for the snapshot version string."
-      - "The GHO record has empty Dim1-Dim3 and DataSourceDim columns for this indicator; they are dropped. Confirm none are ever used (e.g. for sex or HIV status)."
+      - "The GHO record has empty Dim1-Dim3 and DataSourceDim columns for this indicator; they are dropped. On 2026-12-01 all six were null in every one of the 5,299 rows, but WHO's indicator page lists 'Disaggregation: HIV status', so a later release could fill one. Confirm none is used before each refresh (e.g. for sex or HIV status)."
       - "GBD location crosswalk: spatial_dim holds ISO3 codes for countries; WHO region and income-group codes have no GBD equivalent and must not be mapped."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-01"
+        url: "https://www.who.int/data/gho/data/indicators/indicator-details/GHO/incidence-of-tuberculosis-(per-100-000-population-per-year)"
+        raw_sha256: 8381edf97e7f821a49598dffa2eac05fbce95f130f5cea54bd36e8adcd790c33
+        quotes:
+          - "Definition: The estimated number of new and recurrent tuberculosis (TB) cases arising in a given year, expressed as the rate per 100 000 population. All forms of TB are included."
+          - "Uncertainty bounds are provided in addition to best estimates. For the methodology, see the technical appendix of the Global tuberculosis report."
+          - "IMRID: 20"
+      - retrieved_at: "2026-12-01"
+        url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+        document_date: "12 November 2026"
+        raw_sha256: 367cfa74c03873e7084035f6b031a1f34571a3e50486baaed4ce1ad15f4e54f7
+        quotes:
+          - "Uncertainty bounds and ranges are defined as the 2.5th and 97.5th percentiles of outcome distributions."
+          - "Incidence is defined as the number of new and recurrent (relapse) episodes of TB (all forms) occurring in a given year."
+          - "In implementation, only the HIV/TB structure was used in countries where individuals with HIV accounted for at least 10% of TB incidence, in 2019."
+        locations: "section 5 (Estimation of uncertainty, 2000-2025); Annex (Definitions); section 6.1.3 (Implementation), in quote order"
+        settles: "Low-High is a 95% interval (2.5th to 97.5th percentiles). Incidence counts new and relapse episodes of all forms, and people with HIV are part of it; the 2026 report estimates the whole 2000-2025 series under this one definition. Removes the two open questions on the interval and on HIV and relapses."
+      - retrieved_at: "2026-12-01"
+        url: https://ghoapi.azureedge.net/api/MDG_0000000020
+        raw_sha256: 166f5cdc18056dd9103d34532fde32178ba474e689a33e8c91413ff2e8e8a0cb
+        supports: "Exact structural fact: Dim1Type, Dim1, Dim2Type, Dim3Type, DataSourceDimType and DataSourceDim are null in all 5,299 rows; every row's Date is 2026-11-11T15:16:03.543+01:00 (its meaning is still not published)."

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
     contract_id: cdc_schoolvaxview_kindergarten
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
   data_tests:
@@ -63,10 +63,11 @@ models:
     data_type: varchar
     description: The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD
       (or disease history)'), the exemption type on exemption rows ('Any Exemption', 'Medical Exemption', 'Non-Medical
-      Exemption'), or 'MMR (PAC)' on MMR (PAC) rows. Empty for MMR, DTaP, polio and hepatitis B, whose doses follow
-      each state's school-entry requirement (open question 'Empty dose'). CDC's column description says this column
-      holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published differs (no ≥n values, exemption
-      types here), so the description follows what is published.
+      Exemption'), or 'MMR (PAC)' on MMR (PAC) rows. Empty for MMR, DTaP, polio and hepatitis B. For MMR, DTaP and
+      polio in 2023–24, CDC's MMWR reports 'coverage with the state-required number of DTaP, MMR, polio, and VAR
+      doses' (see evidence); hepatitis B and other years are open question 'Empty dose'. CDC's column description
+      says this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published differs (no
+      ≥n values, exemption types here), so the description follows what is published.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -97,9 +98,11 @@ models:
     data_type: varchar
     description: 'The place: a state or DC; a city or part of a state that reports separately (''NY-City of New
       York'', ''NY-Rest of state'', ''TX-City of Houston''), published beside its state''s own row and never added
-      to it (how they overlap is open question ''Places''); ''United States''; or ''U.S. Median'', a median as CDC
-      labels it, never a national estimate (what it is a median over is open question ''National row''). No territory
-      was published on 2026-11-25.'
+      to it (for 2023–24 the MMWR says Houston''s and New York City''s data ''were also included in data submitted
+      by their state''; other years are open question ''Places''); ''United States''; or ''U.S. Median'', a median
+      as CDC labels it, never a national estimate (for 2023–24 the MMWR''s medians ''indicate the midpoint of state-level
+      estimates'' of 49 states and DC; other years are open question ''National row''). No territory was published
+      on 2026-11-25.'
     meta:
       logical_type: string
       physical_type: VARCHAR

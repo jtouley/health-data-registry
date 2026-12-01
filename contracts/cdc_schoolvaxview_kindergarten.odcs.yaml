@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_schoolvaxview_kindergarten
 name: Vaccination Coverage and Exemptions among Kindergartners
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -32,7 +32,7 @@ schema:
     customProperties:
       - property: totalRows
         value: none
-        description: "Nothing in this table is ever added up: every metric reads one published percent or count (aggregation none), so no row is excluded as a total. The two national rows ('United States', 'U.S. Median') sit beside the states; what the United States row is (pooled or something else) is an open question ('National row')."
+        description: "Nothing in this table is ever added up: every metric reads one published percent or count (aggregation none), so no row is excluded as a total. The two national rows ('United States', 'U.S. Median') sit beside the states; for the 2023–24 school year CDC's MMWR says the national estimate covers all kindergartners in 49 states and DC, with cities' data inside their state's (see evidence); other years are open question 'National row'."
       - {property: tableShape, value: estimate_table}
       - property: idDimensions
         value:
@@ -91,7 +91,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD (or disease history)'), the exemption type on exemption rows ('Any Exemption', 'Medical Exemption', 'Non-Medical Exemption'), or 'MMR (PAC)' on MMR (PAC) rows. Empty for MMR, DTaP, polio and hepatitis B, whose doses follow each state's school-entry requirement (open question 'Empty dose'). CDC's column description says this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published differs (no ≥n values, exemption types here), so the description follows what is published."
+        description: "The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD (or disease history)'), the exemption type on exemption rows ('Any Exemption', 'Medical Exemption', 'Non-Medical Exemption'), or 'MMR (PAC)' on MMR (PAC) rows. Empty for MMR, DTaP, polio and hepatitis B. For MMR, DTaP and polio in 2023–24, CDC's MMWR reports 'coverage with the state-required number of DTaP, MMR, polio, and VAR doses' (see evidence); hepatitis B and other years are open question 'Empty dose'. CDC's column description says this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published differs (no ≥n values, exemption types here), so the description follows what is published."
         examples: ["", "2 Doses (or disease history)", "Any Exemption", "Non-Medical Exemption", "MMR (PAC)"]
         customProperties:
           - {property: role, value: dimension}
@@ -118,7 +118,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The place: a state or DC; a city or part of a state that reports separately ('NY-City of New York', 'NY-Rest of state', 'TX-City of Houston'), published beside its state's own row and never added to it (how they overlap is open question 'Places'); 'United States'; or 'U.S. Median', a median as CDC labels it, never a national estimate (what it is a median over is open question 'National row'). No territory was published on 2026-11-25."
+        description: "The place: a state or DC; a city or part of a state that reports separately ('NY-City of New York', 'NY-Rest of state', 'TX-City of Houston'), published beside its state's own row and never added to it (for 2023–24 the MMWR says Houston's and New York City's data 'were also included in data submitted by their state'; other years are open question 'Places'); 'United States'; or 'U.S. Median', a median as CDC labels it, never a national estimate (for 2023–24 the MMWR's medians 'indicate the midpoint of state-level estimates' of 49 states and DC; other years are open question 'National row'). No territory was published on 2026-11-25."
         examples: ["Michigan", "NY-City of New York", "TX-City of Houston", "United States", "U.S. Median"]
         customProperties:
           - {property: role, value: dimension}
@@ -256,12 +256,26 @@ customProperties:
       - "Survey type: survey_type differs by state and year (census, sample, voluntary response, mixed public/private). Can a sample-based state's estimate be set beside a census state's? CDC's methods must say so; until then answers show each row's survey type through query_sql and describe_dataset, and states are never ranked here."
       - "Footnote symbols: the footnote key (footnoteKey) gives the symbols' meanings, separately for coverage and exemption rows. Published symbols outside the key (≥, >=, and the replacement character where a symbol was garbled) have no stated meaning. A maintainer reads CDC's key and decides how each symbol is shown; nothing reads them into a number."
       - "Exemption count: is number_of_exemptions a count of children with an exemption, or of exemptions by type (medical, non-medical)? Footnote § says some states counted per vaccine, so a child can be counted more than once there."
-      - "National row: what is the 'United States' row: a pooled estimate over reporting states, weighted by enrolment, or something else? The 'U.S. Median' row is labelled a median: is it the median over states only, or over every reporting area including the cities that report separately? CDC's metadata doesn't say. Neither is ever computed here."
-      - "Places: 'NY-City of New York', 'NY-Rest of state' and 'TX-City of Houston' are published under geography_type 'States' beside New York and Texas. Which years does each state row include the city's children, and is 'NY-Rest of state' plus the city the whole state? Until answered they are shown as published and never added to or set against their state."
-      - "Empty dose: MMR, DTaP, polio and hepatitis B rows have an empty dose; varicella has '1 Dose', '2 Doses' and 'UTD' (each 'or disease history'). Does an empty dose mean the state's school-entry requirement (e.g. 2 doses of MMR), and did that change by state or year? Codebook only."
+      - "National row: settled for the 2023–24 school year by CDC's MMWR (see evidence): 'National estimates measure coverage and exemptions among all kindergartners, whereas medians indicate the midpoint of state-level estimates', both from 49 states and DC, with cities' data included in their state's. For every other school year, what the 'United States' and 'U.S. Median' rows are is still open: each year's own MMWR report must say. Neither is ever computed here."
+      - "Places: 'NY-City of New York', 'NY-Rest of state' and 'TX-City of Houston' are published under geography_type 'States' beside New York and Texas. For 2023–24, CDC's MMWR says the two cities' data 'were also included in data submitted by their state' (see evidence). Which other years each state row includes the city's children, and whether 'NY-Rest of state' plus the city is the whole state, is still open. Until answered they are shown as published and never added to or set against their state."
+      - "Empty dose: MMR, DTaP, polio and hepatitis B rows have an empty dose; varicella has '1 Dose', '2 Doses' and 'UTD' (each 'or disease history'). For MMR, DTaP and polio in 2023–24, CDC's MMWR reports coverage 'with the state-required number of' doses, and a kindergartner counts as up to date with a vaccine 'if they received all doses of that vaccine required for school entry', except in nine states that count only all vaccines (see evidence). Still open: hepatitis B (the MMWR leaves it out) and other school years."
       - "MMR (PAC): what is 'MMR (PAC)' (vaccine and dose both 'MMR (PAC)', 480 rows on 2026-11-25) and how does it differ from MMR? Not defined in the dataset metadata; shown exactly as CDC labels it until a maintainer declares it."
       - "No intervals: CDC publishes no confidence interval for these percents; the metrics say so. Does CDC publish standard errors for sample-based states elsewhere (SchoolVaxView methods)? None is computed here."
       - "Estimate codes: NR (25 rows) and Nreq (1 row) are published in the estimate column but not defined; NA and NReq are. Is Nreq the same as NReq, and what is NR (not reported)? Until answered each is stored as no value, with its code kept as published in estimate_as_published."
       - "Grain: vaccine x dose x geography x school year was unique over the whole table on 2026-11-25 (8,753 rows). A maintainer confirms it as the key before one is declared."
       - "Licence: the Socrata metadata has no licence field; public-domain-us-federal is assumed from its being a CDC work (17 USC 105). Maintainer to confirm the wording before the first public release (the catalog says hosting: public, as every catalogued CDC source does, and the contract stays draft until then)."
       - "GBD mapping: review the GBD cause proposals in gbdCauseProposals (vaccine to cause). None is asserted until a maintainer approves it."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-01"
+        url: https://www.cdc.gov/mmwr/volumes/73/wr/pdfs/mm7341a3-H.pdf
+        document: "MMWR 2024;73(41):925-932, Coverage with Selected Vaccines and Exemption Rates Among Children in Kindergarten, United States, 2023-24 School Year (the corrected version; an erratum is published)"
+        route: "Raw PDF saved by WebFetch (www.cdc.gov refuses direct fetches from the build environment); text read with pdftotext. Quotes are verbatim with line breaks joined and footnote markers (e.g. ¶¶¶, ****) left out"
+        raw_sha256: 4c82dd199d02ea0d57437dd297d7a8c054c5e53465f5ee401c2b85b8dd8972b6
+        quotes:
+          - "National estimates measure coverage and exemptions among all kindergartners, whereas medians indicate the midpoint of state-level estimates."
+          - "National coverage, exemption estimates, and medians were calculated using data from 49 states and the District of Columbia (Montana, American Samoa, Guam, Marshall Islands, Federated States of Micronesia, Northern Mariana Islands, Palau, Puerto Rico, and the U.S. Virgin Islands were not included). Data from cities were included with their state data."
+          - "Two cities (Houston, and New York City) reported data to CDC, which were also included in data submitted by their state."
+          - "State-level, national, and median coverage with the state-required number of DTaP, MMR, polio, and VAR doses are reported. Hepatitis B vaccination coverage is not included in this report"
+          - "Kindergartners were considered up to date with a given vaccine if they received all doses of that vaccine required for school entry, except in nine states that reported kindergartners as up to date for any vaccine only if they had received all doses of all vaccines required for school entry."
+        settles: "The national row, the city places and the empty dose for the 2023-24 school year only (MMR, DTaP, polio). Other school years and hepatitis B stay open."

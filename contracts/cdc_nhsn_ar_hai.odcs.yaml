@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_ar_hai
 name: National Healthcare Safety Network - Antimicrobial Resistance (2011-2025)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -301,8 +301,14 @@ customProperties:
       - "Rows with suppressed empty (NULL) have no counts at all. Does NULL mean suppressed for fewer than 20 tested, not reported, or no isolates? The methodology PDF (arpsp.cdc.gov) was not fetched; maintainer to read it and decide missingCodes."
       - "Are geographies assigned by facility location or patient residence? Not stated in the dataset metadata."
       - "For 2021 and 2022 there are extra rows with source = 'state' and geography = 'United States' next to the national rows, with much smaller counts (e.g. CRE 2021: 1053 tested vs 25693 national). What are they? Metric filters pin source = 'national' for the US until answered."
-      - "Some confidence bounds carry float noise (e.g. 2.90000009536743); round to one decimal on ingest?"
-      - "Codebook URL is published as http://; https form assumed to resolve."
+      - "Some confidence bounds carry float noise (e.g. 2.90000009536743). Settled for the load (decision of 2026-12-01 under hard rule 15): never rounded on ingest; staging rounds only to a precision the publisher states, and the methodology PDF (January 2026) states none for the bounds, so they are kept as sent."
       - "GBD 2023 has no bloodstream or urinary tract infection cause; HAI phenotypes are paired with 'Other infectious diseases' plus the pathogen, which is coarse. Enterococcus and coagulase-negative staphylococci have no GBD 2023 pathogen. Maintainer to confirm the crosswalk."
       - "Case definitions: which NHSN Patient Safety Component manual year (CLABSI, CAUTI, SSI definitions) applies to each data year, and which phenotype definition version? Not in the data; add as caseDefinitions after a maintainer reads the arpsp.cdc.gov PDFs."
       - "Are any years provisional (e.g. the latest year)? No flag is published."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-01"
+        url: https://arpsp.cdc.gov/resources/AR_DataMethodology_2026.pdf
+        document_date: "January 2026 (page footer)"
+        raw_sha256: b42bdad37d4d3420758f6432ef0c933c67aa445aff12b0034b58e40f21295e16
+        settles: "The codebook URL that the Socrata metadata publishes as http:// (Glossary/Methodology) answers over https: a GET of the https form returned the 4-page methodology PDF (an exact structural fact). Removes the open question 'Codebook URL is published as http://'."

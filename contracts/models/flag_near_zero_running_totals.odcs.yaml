@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: flag_near_zero_running_totals
 name: Review queue - NNDSS year-to-date totals near zero after a normal year
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -70,6 +70,9 @@ schema:
         customProperties: [{property: role, value: attribute}]
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: a review queue, not published numbers."}}
-  - property: openQuestions
+  - property: evidence
     value:
-      - "The thresholds (at most 1 this year after at least 10 the year before) are a starting point for review, not a codebook fact; a maintainer confirms or changes them."
+      - decided: "2026-12-01"
+        by: "the coordinator, under the maintainer's standing instruction to decide these (recorded here until the control plane holds a decision event for it)"
+        declares: "The thresholds (at most 1 this year after at least 10 the year before) are a declared review-queue trigger, not a codebook fact (hard rule 1 does not apply: the queue removes nothing and changes no number)."
+        reason: "NNDSS publishes no rule to adopt instead. Readers' Guide: 'NNDSS does not receive reports of zero cases and thus cannot distinguish whether no cases occurred or no cases are reported.' (https://www.cdc.gov/nndss/docs/Readers-Guide-WONDER-Tables-20210421-508.pdf, rev. 12/10/2024, p. 10; raw PDF saved by WebFetch, sha256 6b0954bb4cc7d916613c063ee178658cea2b317604872742169da4f1c2b6ed0; read 2026-12-01)"
