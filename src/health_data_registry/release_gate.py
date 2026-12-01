@@ -106,8 +106,9 @@ def build_inputs(registry: Any, lake: Path, commit: str) -> dict[str, Any]:
     """Everything a build is made from, and nothing about how it ran, for its content-hash id: the code commit;
     for each stored dataset the sorted sha256s of the raw bytes its LATEST snapshot was made from (an empty list
     when the lake has none) and its contract's version and file hash; each model contract's file hash; the sha256 of
-    the owner-decision export dbt reads (decisions.py; None when there is none); and the dbt project's vars. Not the snapshot id or retrieval time: fetching identical bytes again gives the same id (the
-    snapshot id stays in each row and manifest as provenance). Not dbt's run id, thread count or the clock.
+    the owner-decision export (decisions.export_dir, the one place the registry and dbt's plugin read it from; None
+    when there is none); and the dbt project's vars. Not the snapshot id or retrieval time: fetching identical bytes
+    again gives the same id (the snapshot id stays in each row and manifest as provenance). Not dbt's run id, thread count or the clock.
     Vars passed on dbt's command line (--vars) are not read: the workflow passes none, so a run that adds some
     must add them here too. Raises GateInputMissing when a snapshot, contract or the dbt project can't be read."""
     import yaml

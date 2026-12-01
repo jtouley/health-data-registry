@@ -52,8 +52,9 @@ fuzz-requirements: ## Regenerate fuzz/requirements.txt from uv.lock (hash-pinned
 ratchet: ## The Trusted gate's ratchet on HEAD against BASE (default origin/main); required checks are checked in CI only
 	$(UV) run python -m health_data_registry.ratchet --base $(BASE) --head HEAD
 
-contract-versions: ## Every contract changed since BASE carries a version bump of its change class (contracts/_change_classes.yaml), and the owner-decision export only grows
-	$(UV) run python -m health_data_registry.contract_check --base "$$(git merge-base $(BASE) HEAD)"
+contract-versions: ## Check that every contract changed since BASE carries the version bump its change class needs (contracts/_change_classes.yaml), every new owner decision matches git history, and the owner-decision export only grows
+	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main) and run again" >&2; exit 1; }; \
+	$(UV) run python -m health_data_registry.contract_check --base "$$base"
 
 check: lint typecheck test mutate ## The quick local loop (not all of CI): lint, typecheck, test, mutation tests on changed functions
 

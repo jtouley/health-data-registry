@@ -139,25 +139,29 @@ def test_case_status_text_agrees_with_the_publishers_labels() -> None:
 def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2) and the
-    hosted server keeps reading the NNDSS release built with 0.1.0 once the owner records it through `decide`. The
-    decision here is a synthetic fixture in a copy of the registry; the real one goes into the ops dataset, made by
-    the maintainer with the same command."""
+    """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2). The hosted
+    server reads the NNDSS release built with 0.1.0 only once the maintainer records that with `decide`, in a pull
+    request of its own after this one. The decision here is a synthetic fixture in a copy of the registry."""
+    import hashlib
+
     from health_data_registry.hub import Hub, HubError
-    from tests.test_contract_compatibility import _decide, _git, _release, _repo
+    from tests.test_contract_compatibility import _commit, _decide, _release, _repo
 
     root, _ = _repo(tmp_path, "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"
     text = contract.read_text(encoding="utf-8")
     assert "\nversion: 0.1.2\n" in text
-    # History as the decide command reads it: the version the hub release was built with, then this one.
-    contract.write_text(text.replace("\nversion: 0.1.2\n", "\nversion: 0.1.0\n", 1), encoding="utf-8")
-    _git(root, "commit", "-qam", "the release's contract version")
+    # History as the decide command reads it: the text the hub release was built with, then this one.
+    old_text = text.replace("\nversion: 0.1.2\n", "\nversion: 0.1.0\n", 1)
+    contract.write_text(old_text, encoding="utf-8")
+    _commit(root, "the release's contract text")
     contract.write_text(text, encoding="utf-8")
-    _git(root, "commit", "-qam", "#174")
-    released = _release(tmp_path / "release", "cdc_nndss_weekly", "0.1.0")
-    with pytest.raises(HubError, match="version 0.1.0 of the cdc_nndss_weekly contract"):
+    _commit(root, "#174")
+    old_sha = hashlib.sha256(old_text.encode("utf-8")).hexdigest()
+    released = _release(tmp_path / "release", "cdc_nndss_weekly", "0.1.0", old_sha)
+    with pytest.raises(HubError) as refused:  # before the maintainer's decision: fail closed
         Hub(url=str(released), cache=tmp_path / "c1").snapshot(load_registry(root).get("cdc_nndss_weekly"))
+    assert refused.value.code == "contract_mismatch"
     reason = "Case-status wording and an open question only (#174); the stored rows are the same."
     args = ["compatibility", "cdc_nndss_weekly", "--from", "0.1.0", "--to", "0.1.2", "--class", "metadata"]
     assert _decide(root, monkeypatch, *args, "--by", "maintainer", "--reason", reason) == 0

@@ -3,8 +3,12 @@
 # Read by:
 #   - the contract-version check (`make contract-versions`, CI's Checks job): every changed contract file needs a
 #     version bump of a size one of its classes allows;
-#   - owner compatibility decisions (`health-data-registry decide compatibility`): a decision may only name a class
-#     marked compatible, and is refused across any change in a class that isn't (hard rule 15).
+#   - the maintainer's compatibility decisions (`health-data-registry decide compatibility`): a decision may only
+#     name a class marked compatible, and is refused across any change in a class that isn't.
+#
+# Only `metadata` is compatible (the maintainer's ruling on #311): quality rules run when a hub release is built, so a
+# release built under old rules carries no result for new ones (hard rule 2: a check that never ran blocks), and
+# licence, redistribution and tier change what may be served or mirrored (hard rule 10).
 #
 # A contract is compared as a tree of ODCS paths. List items are named by their `name`, `id` or `property` key, so
 #   schema[cdc_nndss_weekly].properties[states].customProperties[sourceField].value
@@ -15,7 +19,9 @@
 # `default`, the class that is never compatible, so anything not listed here fails safe. A change's class is the
 # most severe class among its paths, in the order `classes` lists them (least severe first).
 #
-# A new rule is an edit to this file, reviewed like any other change. tests/test_contract_compatibility.py builds a
+# A new rule is an edit to this file, in a pull request that changes nothing else (the contract-version check fails
+# one that mixes it with other files), and the check classifies with the stricter of main's copy and the pull
+# request's, so a rule never applies to the change that adds it. tests/test_contract_compatibility.py builds a
 # synthetic change for every class and checks it is classified as declared here.
 version: 1
 default: schema
@@ -26,14 +32,21 @@ classes:
     description: >-
       Words for people: descriptions, caveats, open questions, citations, examples, a server's type. The stored
       rows and every number read from them are unchanged, so a reader of the new version can read a release built
-      with the old one once an owner decides so.
+      with the old one once the maintainer decides so.
   - name: rules
     bumps: [minor, major]
-    compatible: true
+    compatible: false
     description: >-
       How answers are read from the same stored rows: quality rules, total-row predicates, places that cover part
-      of a place, labels that are not incidence, units, freshness. The raw layer and staging are unchanged, so an
-      owner may decide a reader of the new version can read a release built with the old one.
+      of a place, labels that are not incidence, units, freshness. The raw layer is unchanged, but the release's
+      intermediate models and data checks were built under the old rules, so it needs a rebuilt release, never a
+      compatibility decision.
+  - name: terms
+    bumps: [minor, major]
+    compatible: false
+    description: >-
+      What may be served or mirrored (hard rule 10): the licence, redistribution and tier. A release built under
+      other terms is never read under these; it needs a rebuilt release, never a compatibility decision.
   - name: schema
     bumps: [minor, major]
     compatible: false
@@ -85,7 +98,9 @@ rules:
       - "customProperties[geographyBasis].**"
       - "customProperties[rateDenominator].**"
       - "customProperties[refresh].**"
+      - "slaProperties**"
+  - class: terms
+    paths:
       - "customProperties[licence].**"
       - "customProperties[redistribution].**"
       - "customProperties[tier].**"
-      - "slaProperties**"

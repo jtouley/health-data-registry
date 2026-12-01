@@ -131,7 +131,7 @@ def silver_schema(contract: Contract) -> tuple[SilverColumn, ...]:
             description=c.description,
             source_field=c.source_field,
             unit=c.unit,
-            codes=tuple(code for code, _meaning in c.flag_codes),
+            codes=tuple(code for code, _meaning in (*c.flag_codes, *c.code_list)),
             missing_codes=c.missing_codes,
         )
         for c in contract.columns
