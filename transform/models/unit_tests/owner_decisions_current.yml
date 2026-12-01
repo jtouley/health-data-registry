@@ -3,21 +3,27 @@
 # by seq (not by row order), a withdrawal kept as the decision in force, the two subject forms exactly as
 # decisions.Event.subject writes them, and distinct subjects on one contract version never merged. The Python side
 # (tests/test_contract_compatibility.py) runs this SQL on Event objects of every kind and compares subjects too.
+# The inputs are SQL so they don't need the control_plane source loaded first.
 version: 2
 
 unit_tests:
   - name: owner_decisions_current_keeps_the_latest_event_by_seq
     model: owner_decisions_current
     given:
+      # Given out of order (3, 1, 2): the latest seq wins, not the last row. ds_b's latest event is a withdrawal,
+      # which stays as the decision in force.
       - input: source('control_plane', 'owner_decisions')
-        rows:
-          # Given out of order: the latest seq wins, not the last row.
-          - {seq: 3, kind: contract_compatibility, contract_id: ds_a, contract_version: 0.1.1, contract_sha256: n, from_version: 0.1.0, from_contract_sha256: o, change_class: metadata, state: compatible, reason: r3, actor: m, decided_at: "2026-11-03T00:00:00+00:00", idempotency_key: k3, _export_sha256: x}
-          - {seq: 1, kind: contract_compatibility, contract_id: ds_a, contract_version: 0.1.1, contract_sha256: n, from_version: 0.1.0, from_contract_sha256: o, change_class: metadata, state: compatible, reason: r1, actor: m, decided_at: "2026-11-01T00:00:00+00:00", idempotency_key: k1, _export_sha256: x}
-          - {seq: 2, kind: contract_compatibility, contract_id: ds_a, contract_version: 0.1.1, contract_sha256: n, from_version: 0.1.0, from_contract_sha256: o, change_class: metadata, state: withdrawn, reason: r2, actor: m, decided_at: "2026-11-02T00:00:00+00:00", idempotency_key: k2, _export_sha256: x}
-          # A subject whose latest event is a withdrawal keeps that withdrawal as the decision in force.
-          - {seq: 4, kind: contract_compatibility, contract_id: ds_b, contract_version: 0.2.1, contract_sha256: n, from_version: 0.2.0, from_contract_sha256: o, change_class: metadata, state: compatible, reason: r4, actor: m, decided_at: "2026-11-04T00:00:00+00:00", idempotency_key: k4, _export_sha256: x}
-          - {seq: 5, kind: contract_compatibility, contract_id: ds_b, contract_version: 0.2.1, contract_sha256: n, from_version: 0.2.0, from_contract_sha256: o, change_class: metadata, state: withdrawn, reason: r5, actor: m, decided_at: "2026-11-05T00:00:00+00:00", idempotency_key: k5, _export_sha256: x}
+        format: sql
+        rows: |
+          select cast(3 as bigint) as "seq", 'contract_compatibility' as "kind", 'ds_a' as "contract_id", '0.1.1' as "contract_version", 'n' as "contract_sha256", '0.1.0' as "from_version", 'o' as "from_contract_sha256", 'metadata' as "change_class", 'compatible' as "state", 'r3' as "reason", 'm' as "actor", '2026-11-03T00:00:00+00:00' as "decided_at", 'k3' as "idempotency_key", 'x' as "_export_sha256"
+          union all
+          select cast(1 as bigint) as "seq", 'contract_compatibility' as "kind", 'ds_a' as "contract_id", '0.1.1' as "contract_version", 'n' as "contract_sha256", '0.1.0' as "from_version", 'o' as "from_contract_sha256", 'metadata' as "change_class", 'compatible' as "state", 'r1' as "reason", 'm' as "actor", '2026-11-01T00:00:00+00:00' as "decided_at", 'k1' as "idempotency_key", 'x' as "_export_sha256"
+          union all
+          select cast(2 as bigint) as "seq", 'contract_compatibility' as "kind", 'ds_a' as "contract_id", '0.1.1' as "contract_version", 'n' as "contract_sha256", '0.1.0' as "from_version", 'o' as "from_contract_sha256", 'metadata' as "change_class", 'withdrawn' as "state", 'r2' as "reason", 'm' as "actor", '2026-11-02T00:00:00+00:00' as "decided_at", 'k2' as "idempotency_key", 'x' as "_export_sha256"
+          union all
+          select cast(4 as bigint) as "seq", 'contract_compatibility' as "kind", 'ds_b' as "contract_id", '0.2.1' as "contract_version", 'n' as "contract_sha256", '0.2.0' as "from_version", 'o' as "from_contract_sha256", 'metadata' as "change_class", 'compatible' as "state", 'r4' as "reason", 'm' as "actor", '2026-11-04T00:00:00+00:00' as "decided_at", 'k4' as "idempotency_key", 'x' as "_export_sha256"
+          union all
+          select cast(5 as bigint) as "seq", 'contract_compatibility' as "kind", 'ds_b' as "contract_id", '0.2.1' as "contract_version", 'n' as "contract_sha256", '0.2.0' as "from_version", 'o' as "from_contract_sha256", 'metadata' as "change_class", 'withdrawn' as "state", 'r5' as "reason", 'm' as "actor", '2026-11-05T00:00:00+00:00' as "decided_at", 'k5' as "idempotency_key", 'x' as "_export_sha256"
     expect:
       rows:
         - {seq: 3, state: compatible, subject: "contract_compatibility:ds_a:0.1.0->0.1.1", reason: r3, export_sha256: x}
@@ -26,13 +32,16 @@ unit_tests:
   - name: owner_decisions_current_builds_both_subject_forms_and_never_merges_subjects
     model: owner_decisions_current
     given:
+      # One contract version: a review and two compatibility decisions (the chain 0.1.0 -> 0.1.1 -> 0.1.2) are
+      # three subjects. A partition that left out the kind or from_version would collapse them.
       - input: source('control_plane', 'owner_decisions')
-        rows:
-          # One contract version: a review and two compatibility decisions (the chain 0.1.0 -> 0.1.1 -> 0.1.2) are
-          # three subjects. A partition that left out the kind or from_version would collapse them.
-          - {seq: 1, kind: contract_review, contract_id: cdc_nndss_weekly, contract_version: 0.1.2, contract_sha256: n, from_version: null, from_contract_sha256: null, change_class: null, state: reviewed, reason: r, actor: m, decided_at: "2026-11-01T00:00:00+00:00", idempotency_key: k1, _export_sha256: x}
-          - {seq: 2, kind: contract_compatibility, contract_id: cdc_nndss_weekly, contract_version: 0.1.2, contract_sha256: n, from_version: 0.1.0, from_contract_sha256: o, change_class: metadata, state: compatible, reason: r, actor: m, decided_at: "2026-11-02T00:00:00+00:00", idempotency_key: k2, _export_sha256: x}
-          - {seq: 3, kind: contract_compatibility, contract_id: cdc_nndss_weekly, contract_version: 0.1.2, contract_sha256: n, from_version: 0.1.1, from_contract_sha256: p, change_class: metadata, state: compatible, reason: r, actor: m, decided_at: "2026-11-03T00:00:00+00:00", idempotency_key: k3, _export_sha256: x}
+        format: sql
+        rows: |
+          select cast(1 as bigint) as "seq", 'contract_review' as "kind", 'cdc_nndss_weekly' as "contract_id", '0.1.2' as "contract_version", 'n' as "contract_sha256", cast(null as varchar) as "from_version", cast(null as varchar) as "from_contract_sha256", cast(null as varchar) as "change_class", 'reviewed' as "state", 'r' as "reason", 'm' as "actor", '2026-11-01T00:00:00+00:00' as "decided_at", 'k1' as "idempotency_key", 'x' as "_export_sha256"
+          union all
+          select cast(2 as bigint) as "seq", 'contract_compatibility' as "kind", 'cdc_nndss_weekly' as "contract_id", '0.1.2' as "contract_version", 'n' as "contract_sha256", '0.1.0' as "from_version", 'o' as "from_contract_sha256", 'metadata' as "change_class", 'compatible' as "state", 'r' as "reason", 'm' as "actor", '2026-11-02T00:00:00+00:00' as "decided_at", 'k2' as "idempotency_key", 'x' as "_export_sha256"
+          union all
+          select cast(3 as bigint) as "seq", 'contract_compatibility' as "kind", 'cdc_nndss_weekly' as "contract_id", '0.1.2' as "contract_version", 'n' as "contract_sha256", '0.1.1' as "from_version", 'p' as "from_contract_sha256", 'metadata' as "change_class", 'compatible' as "state", 'r' as "reason", 'm' as "actor", '2026-11-03T00:00:00+00:00' as "decided_at", 'k3' as "idempotency_key", 'x' as "_export_sha256"
     expect:
       rows:
         - {seq: 1, subject: "contract_review:cdc_nndss_weekly@0.1.2"}
