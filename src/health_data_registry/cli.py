@@ -1,5 +1,5 @@
 """Command line: serve [--http], refresh, fetch, export-public, check-contracts, validate, eval,
-publication-outlook, sitemaps snapshot, harvest-doi, and the analysis tools."""
+publication-outlook, sitemaps snapshot, harvest-doi, decide, and the analysis tools."""
 
 from __future__ import annotations
 
@@ -70,6 +70,9 @@ def validate(registry: Registry, lake: Path) -> int:
         return 1
     for path, contract in models:
         print(f"ok   {contract.id}: model contract {contract.version} ({path})")
+    # load_registry already refused a damaged export or a decision that breaks a rule (decisions.py).
+    log = registry.decisions
+    print(f"ok   owner decisions: {len(log.events)} recorded, {len(log.in_force())} in force")
     engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
     failed = 0
     for ds_id, extra in unlisted_condition_labels(registry, engine).items():
@@ -316,6 +319,123 @@ def publication_outlook(a: argparse.Namespace) -> int:
     return 0 if out.startswith("conference,") else 1  # a plain-words refusal is not a table
 
 
+def contract_path(root: Path, contract_id: str) -> Path:
+    """The contract file of a dataset, model or control-plane contract id, relative to the registry root."""
+    found = sorted((root / "contracts").rglob(f"{contract_id}.odcs.yaml"))
+    if len(found) != 1:
+        raise ValueError(f"there is no one contract named {contract_id!r} under contracts/")
+    return found[0].relative_to(root)
+
+
+def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
+    """`decide`: the one way an owner decision is written (decisions.py). Each attempt is audited, whatever its
+    outcome; a decision that breaks a rule is refused in plain words and nothing is written."""
+    import os
+    from datetime import UTC, datetime
+
+    import yaml
+
+    from health_data_registry import decisions
+    from health_data_registry.contract_changes import classify, load_config, most_severe
+    from health_data_registry.contract_check import contract_text_at
+
+    ops = decisions.ops_dir(lake, a.ops)
+    export = a.export or decisions.export_dir(root)
+    record: dict[str, Any] = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "command": a.decide_cmd,
+        "args": {k: v for k, v in vars(a).items() if k not in ("cmd", "decide_cmd", "ops", "export")},
+    }
+
+    def done(outcome: str, detail: str, code: int) -> int:
+        decisions.audit(ops, {**record, "outcome": outcome, "detail": detail})
+        print(detail, file=sys.stderr if code else sys.stdout)
+        return code
+
+    export_version = str(
+        (yaml.safe_load((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}).get(
+            "version", ""
+        )
+    )
+    try:
+        if a.decide_cmd == "export":
+            events = decisions.read_log(ops)
+            if a.check:
+                found = decisions.read_export(export)
+                text = found[0] if found else ""
+                if text != decisions.export_text(events):
+                    return done(
+                        "refused", f"the export at {export} differs from the decision log at {ops}", 1
+                    )
+                return done(
+                    "ok", f"the export at {export} matches the decision log ({len(events)} events)", 0
+                )
+            decisions.write_export(export, events, export_version)
+            return done("ok", f"wrote {len(events)} decisions to {export}", 0)
+        config = load_config(root)
+        classes = {c.name: c.compatible for c in config.classes}
+        path = contract_path(root, a.contract)
+        current = str((yaml.safe_load((root / path).read_text(encoding="utf-8")) or {}).get("version"))
+        fields: dict[str, Any] = {"contract_id": a.contract, "reason": a.reason, "actor": a.by}
+        if a.decide_cmd == "review":
+            fields |= {"kind": "contract_review", "contract_version": a.version or current, "state": a.state}
+        else:
+            to = a.to or current
+            fields |= {
+                "kind": "contract_compatibility",
+                "contract_version": to,
+                "from_version": getattr(a, "from"),
+                "change_class": a.change_class,
+                "state": "withdrawn" if a.withdraw else "compatible",
+            }
+            if not a.withdraw:
+                old = contract_text_at(root, path, getattr(a, "from"))
+                new = contract_text_at(root, path, to)
+                if old is None or new is None:
+                    missing = getattr(a, "from") if old is None else to
+                    return done(
+                        "refused",
+                        f"version {missing} of {path} is neither the working copy nor in this checkout's git "
+                        "history, so the change can't be classified; nothing was written. Run decide from a full "
+                        "checkout of the repository.",
+                        1,
+                    )
+                change = classify(yaml.safe_load(old) or {}, yaml.safe_load(new) or {}, config)
+                worst = most_severe(change, config)
+                if worst is not None and not worst.compatible:
+                    paths = ", ".join(p for p, c in change.paths.items() if c == worst.name)
+                    return done(
+                        "refused",
+                        f"{a.contract} {getattr(a, 'from')} -> {to} is a {worst.name} change ({paths}): it changes "
+                        "what the raw layer holds or what staging reads (hard rule 15), so it needs a re-pull to a "
+                        "new snapshot, not a compatibility decision. Nothing was written.",
+                        1,
+                    )
+                actual = worst.name if worst is not None else "metadata"
+                if actual != a.change_class:
+                    return done(
+                        "refused",
+                        f"{a.contract} {getattr(a, 'from')} -> {to} is a {actual} change by "
+                        f"contracts/_change_classes.yaml, not {a.change_class}; nothing was written",
+                        1,
+                    )
+        event, written = decisions.append(ops, classes=classes, **fields)
+        decisions.write_export(export, decisions.read_log(ops), export_version)
+    except (decisions.DecisionError, ValueError, OSError) as e:
+        return done("refused" if isinstance(e, ValueError) else "failed", f"decide: {e}", 1)
+    if not written:
+        return done(
+            "unchanged", f"decision {event.seq} already records this ({event.subject}); nothing added", 0
+        )
+    return done(
+        "ok",
+        f"recorded decision {event.seq} ({event.subject}: {event.state}) in {ops / decisions.LOG_DIR}; export "
+        f"written to {export}. Commit the export in a pull request, and upload the new event file to the private "
+        f"ops dataset <owner>/{decisions.OPS_DATASET}{os.sep}decisions/.",
+        0,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="health-data-registry", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -407,6 +527,41 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="the code commit the build ran from (default: $GITHUB_SHA); part of the build's content hash",
     )
+    dc = sub.add_parser(
+        "decide",
+        help="record an owner decision in the append-only control-plane log (audited), and export it",
+    )
+    dc_sub = dc.add_subparsers(dest="decide_cmd", required=True)
+    for name, helptext in (
+        ("compatibility", "a reader of contract version --to may read data built with the earlier --from"),
+        ("review", "a maintainer reviewed (or withdrew the review of) one contract version: hard rule 3"),
+        ("export", "write the control-plane export from the decision log (or --check that it matches)"),
+    ):
+        d = dc_sub.add_parser(name, help=helptext)
+        d.add_argument("--ops", type=Path, default=None, help="the ops folder holding decisions/ (lake/ops)")
+        d.add_argument(
+            "--export", type=Path, default=None, help="the export folder (control_plane/owner_decisions)"
+        )
+        if name == "export":
+            d.add_argument("--check", action="store_true", help="fail if the export differs from the log")
+            continue
+        d.add_argument("contract", help="the contract id, e.g. cdc_nndss_weekly")
+        d.add_argument("--by", required=True, help="who decides (recorded with the decision)")
+        d.add_argument("--reason", required=True, help="why, in plain words (recorded with the decision)")
+        if name == "review":
+            d.add_argument("--version", default=None, help="the contract version reviewed (default: current)")
+            d.add_argument("--state", required=True, choices=("reviewed", "draft"))
+        else:
+            d.add_argument(
+                "--from", required=True, help="the earlier contract version the release was built with"
+            )
+            d.add_argument("--to", default=None, help="the version that reads it (default: the current one)")
+            d.add_argument(
+                "--class", dest="change_class", required=True, help="the change class between them"
+            )
+            d.add_argument(
+                "--withdraw", action="store_true", help="withdraw an earlier compatibility decision"
+            )
     a = p.parse_args(argv)
     if a.cmd == "publication-outlook":  # reads only the packaged base rates, not the registry
         return publication_outlook(a)
@@ -415,6 +570,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if a.cmd == "sitemaps":  # reads only the seed list, not the registry
         return sitemaps.snapshot(a, error=snap.error)
+    if a.cmd == "decide" and a.decide_cmd == "export":  # rewrites a damaged export, so never loads it first
+        from health_data_registry.registry import default_root
+
+        return decide(default_root().resolve(), a, lake=lake_root())
     try:
         registry = load_registry()
     except RegistryError as e:
@@ -437,6 +596,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if a.cmd == "validate":
         return validate(registry, lake_root())
+    if a.cmd == "decide":
+        return decide(registry.root, a, lake=lake_root())
     if a.cmd == "eval":
         return run_eval(a.sealed, a.run)
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:

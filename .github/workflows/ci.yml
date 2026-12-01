@@ -166,6 +166,14 @@ jobs:
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
         run: python3 scripts/ci_budget.py ratchet --base "${MERGE_BASE}"
+      # Every contract changed since the merge base carries a version bump its change class allows, a hub-served
+      # contract's compatible change has the owner's compatibility decision, and the owner-decision export only
+      # grows (contracts/_change_classes.yaml; health_data_registry.contract_check). With no merge base (main,
+      # nightly) there is nothing to compare, and the check says so.
+      - name: Contract versions bumped
+        env:
+          MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
+        run: uv run python -m health_data_registry.contract_check --base "${MERGE_BASE}"
       # docs/helpers.md, the template's skills, the plugin and the tool lists (make docs), and the dbt staging
       # models (make contracts), must be exactly what their generators write; an uncommitted output is drift too.
       - name: Generated files are current

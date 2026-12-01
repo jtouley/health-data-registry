@@ -6,6 +6,11 @@ raw_records/<id>/<snapshot id>.ndjson. Every field comes as published text. Ever
 id and the sha256 of the raw bytes it was parsed from (hard rule 8), so marts and metrics built on staging can
 name their source. Older loads are never read.
 
+The control_plane sources are the owner-decision exports (decisions.py, ADR 0017): `source('control_plane',
+'owner_decisions')` reads control_plane/owner_decisions/events.ndjson (or the folder HDR_CONTROL_PLANE names) only
+after checking it against the sha256 its manifest names; a file that doesn't match stops the build, since a
+decision dbt can't vouch for is never read. Every row carries that sha256 as _export_sha256.
+
 When the lake has no load dbt can read, the source is empty and a plain warning says why and what to run, so
 `dbt build` still builds every other model. That happens when the source was never refreshed, when LATEST names a
 partial sample (only full loads are kept for dbt), or when the load predates kept records.
@@ -82,21 +87,50 @@ def load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tuple[str, s
     )
 
 
+EXPORT_SHA256_COLUMN = "_export_sha256"
+_EXPORT_TYPES = {"seq": "BIGINT"}
+
+
+def control_plane_sql(directory: Path, table: str) -> str:
+    """The SQL that reads one control-plane export after its sha256 check; no rows when the export is empty."""
+    from health_data_registry import decisions
+
+    if table != decisions.EXPORT_ID:
+        raise ValueError(f"control_plane.{table} is not a control-plane export this plugin knows")
+    found = decisions.read_export(directory / table)  # raises when the file doesn't match its manifest
+    sha = str(found[1]["sha256"]) if found else ""
+    typed = [(f, _EXPORT_TYPES.get(f, "VARCHAR")) for f in decisions.FIELDS]
+    if found is None or not found[0].strip():
+        cols = ", ".join(f"CAST(NULL AS {t}) AS {_q(f)}" for f, t in typed)
+        return f"SELECT {cols}, CAST(NULL AS VARCHAR) AS {_q(EXPORT_SHA256_COLUMN)} WHERE false"
+    path = directory / table / decisions.EVENTS_FILE
+    columns = "{" + ", ".join(f"{_lit(f)}: {_lit(t)}" for f, t in typed) + "}"
+    select = ", ".join(_q(f) for f, _ in typed)
+    # Built from quoted identifiers and literals only: the field names are decisions.FIELDS, the path and sha256
+    # are quoted as literals.
+    reader = f"read_json({_lit(str(path))}, format='newline_delimited', columns={columns})"
+    return " ".join(("SELECT", f"{select}, {_lit(sha)} AS {_q(EXPORT_SHA256_COLUMN)}", "FROM", reader))
+
+
 class Plugin(BasePlugin):
     """Resolves `source('raw', <id>)` to the load LATEST names (see the module docstring)."""
 
     def initialize(self, plugin_config: dict[str, Any]) -> None:
         self.lake = Path(str(plugin_config.get("lake") or "../lake"))
+        self.control_plane = Path(str(plugin_config.get("control_plane") or "../control_plane"))
         self._con: duckdb.DuckDBPyConnection | None = None
 
     def configure_connection(self, conn: duckdb.DuckDBPyConnection) -> None:
         self._con = conn  # the relation load() returns must read the database dbt writes to
         # Made once here: dbt loads sources on parallel threads, and two of them creating it at once conflict.
         conn.execute("CREATE SCHEMA IF NOT EXISTS raw")
+        conn.execute("CREATE SCHEMA IF NOT EXISTS control_plane")
 
     def load(self, source_config: SourceConfig) -> duckdb.DuckDBPyRelation:
         if self._con is None:
             raise RuntimeError("the raw-records plugin has no DuckDB connection yet")
+        if source_config.schema == "control_plane":
+            return self._con.cursor().sql(control_plane_sql(self.control_plane, source_config.identifier))
         fields = [str(f) for f in source_config.meta.get("source_fields") or []]
         sql, warning = load_sql(self.lake, source_config.identifier, fields)
         if warning:

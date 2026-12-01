@@ -105,13 +105,14 @@ DBT_PROJECT = Path("transform/dbt_project.yml")
 def build_inputs(registry: Any, lake: Path, commit: str) -> dict[str, Any]:
     """Everything a build is made from, and nothing about how it ran, for its content-hash id: the code commit;
     for each stored dataset the sorted sha256s of the raw bytes its LATEST snapshot was made from (an empty list
-    when the lake has none) and its contract's version and file hash; each model contract's file hash; and the dbt
-    project's vars. Not the snapshot id or retrieval time: fetching identical bytes again gives the same id (the
+    when the lake has none) and its contract's version and file hash; each model contract's file hash; the sha256 of
+    the owner-decision export dbt reads (decisions.py; None when there is none); and the dbt project's vars. Not the snapshot id or retrieval time: fetching identical bytes again gives the same id (the
     snapshot id stays in each row and manifest as provenance). Not dbt's run id, thread count or the clock.
     Vars passed on dbt's command line (--vars) are not read: the workflow passes none, so a run that adds some
     must add them here too. Raises GateInputMissing when a snapshot, contract or the dbt project can't be read."""
     import yaml
 
+    from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
     from health_data_registry.store import latest_snapshot
     from health_data_registry.transform_gen import model_contracts, stored
 
@@ -125,12 +126,21 @@ def build_inputs(registry: Any, lake: Path, commit: str) -> dict[str, Any]:
                 "contract_sha256": _sha256(registry.root / ds.entry.contract),
             }
         models = {c.id: _sha256(registry.root / p) for p, c in model_contracts(registry.root)}
+        # The control-plane export dbt read (ADR 0017): the sha256 its manifest names, checked against the file.
+        export = read_export(export_dir(registry.root))
+        control_plane = {EXPORT_ID: export[1]["sha256"] if export else None}
         project = registry.root / DBT_PROJECT
         # A missing project can't have built anything: read_text raises, and the release is held.
         dbt_vars = (yaml.safe_load(project.read_text(encoding="utf-8")) or {}).get("vars") or {}
     except (OSError, ValueError, yaml.YAMLError) as e:
         raise GateInputMissing(f"the build's inputs could not be read ({e}); the release is held") from e
-    return {"commit": commit, "datasets": datasets, "model_contracts": models, "dbt_vars": dbt_vars}
+    return {
+        "commit": commit,
+        "datasets": datasets,
+        "model_contracts": models,
+        "control_plane": control_plane,
+        "dbt_vars": dbt_vars,
+    }
 
 
 def build_id_of(inputs: Mapping[str, Any]) -> str:

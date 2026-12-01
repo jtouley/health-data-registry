@@ -1,0 +1,100 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: owner_decisions
+name: Owner decisions (control-plane export)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every decision the project's owner has recorded with `health-data-registry decide`, in the order made: which earlier contract versions a newer one may read, and which contract versions a maintainer has reviewed."
+  usage: "The latest decision on each subject (kind, contract, versions) is the one in force; the dbt model owner_decisions_current keeps only those. Readers check the file against the sha256 in control_plane/owner_decisions/manifest.json before reading it. Rows are only ever added."
+  limitations: "Holds decisions only: what was decided, by whom, when and why. It says nothing about the data the contracts describe."
+servers:
+  - id: control_plane
+    server: repository
+    type: local
+    location: control_plane/owner_decisions/events.ndjson
+    description: "The control-plane export (ADR 0017), written by `health-data-registry decide` from the append-only log in the private ops dataset and committed through a pull request; $HDR_CONTROL_PLANE overrides its folder."
+schema:
+  - name: owner_decisions
+    physicalName: owner_decisions
+    physicalType: table
+    logicalType: object
+    description: "One row per owner decision, in the order made."
+    customProperties:
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: seq
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The decision's place in the log: 1 for the first, then one more for each decision after it. Never reused and never renumbered."
+        customProperties: [{property: role, value: dimension}]
+      - name: kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What was decided: contract_compatibility (a reader of one contract version may read data built with an earlier one) or contract_review (a maintainer reviewed one contract version)."
+        customProperties: [{property: role, value: dimension}]
+      - name: contract_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The contract the decision is about: a dataset id, a model contract id or a control-plane contract id."
+        customProperties: [{property: role, value: dimension}]
+      - name: contract_version
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The contract version decided on: for compatibility, the newer version that reads the older data; for review, the version reviewed."
+        customProperties: [{property: role, value: dimension}]
+      - name: from_version
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For compatibility only: the earlier contract version whose releases and snapshots the newer version may read. Empty for a review."
+        customProperties: [{property: role, value: dimension}, {property: mayBeEmpty, value: true}]
+      - name: change_class
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For compatibility only: the class of the change between the two versions, as contracts/_change_classes.yaml names it (only a compatible class may be decided). Empty for a review."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+      - name: state
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The decision: compatible or withdrawn for compatibility; reviewed or draft for review. The latest decision on the same subject is the one in force."
+        customProperties: [{property: role, value: attribute}]
+      - name: reason
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Why the owner decided so, in plain words, as given to the decide command."
+        customProperties: [{property: role, value: attribute}]
+      - name: actor
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Who made the decision, as given to the decide command."
+        customProperties: [{property: role, value: attribute}]
+      - name: decided_at
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "When the decision was written, as an ISO 8601 time in UTC."
+        customProperties: [{property: role, value: attribute}]
+      - name: idempotency_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "A sha256 of the decision and the event before it on the same subject, so a retried command never writes the same decision twice."
+        customProperties: [{property: role, value: attribute}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: decisions are recorded, not measured."}}
+  - property: openQuestions
+    value:
+      - "Which other owner decisions move here next? The ones still kept as code comments are listed in a follow-up issue."

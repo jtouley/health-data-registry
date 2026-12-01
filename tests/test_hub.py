@@ -128,14 +128,16 @@ def test_contract_version_mismatch_fails_closed(tmp_path: Path, reg: Registry, r
     assert "version 9.9.9 of the toy_cases contract" in str(e.value) and "reads version 0.1.0" in str(e.value)
     assert "No numbers were read" in str(e.value)
     assert not list((tmp_path / "cache").rglob("*.parquet"))  # nothing was even downloaded
-    # Only a reviewed entry in the compatibility table lets a different version through.
-    hub.COMPATIBLE_CONTRACTS["toy_cases"] = {"9.9.9": {"0.1.0"}}
-    try:
-        assert engine(reg, tmp_path, released).manifest("toy_cases").release_contract_version == "9.9.9"
-    finally:
-        hub.COMPATIBLE_CONTRACTS.clear()
-    assert hub.contract_compatible("x", "1.0.0", "1.0.0")
-    assert not hub.contract_compatible("x", "1.0.0", "1.1.0")
+    # Only an owner's compatibility decision in force lets a different (earlier) version through: there is no table
+    # in code any more (decisions.py; tests/test_contract_compatibility.py covers every contract and kind).
+    ds = reg.get("toy_cases")
+    assert not hub.contract_compatible(ds, "9.9.9") and hub.contract_compatible(ds, "0.1.0")
+    decided = Registry(
+        root=reg.root,
+        datasets={**reg.datasets, "toy_cases": replace(ds, compatible_from=frozenset({"9.9.9"}))},
+    )
+    assert engine(decided, tmp_path, released).manifest("toy_cases").release_contract_version == "9.9.9"
+    assert not hasattr(hub, "COMPATIBLE_CONTRACTS")
 
 
 def test_only_immutable_releases_are_read(tmp_path: Path) -> None:

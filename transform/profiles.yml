@@ -1,6 +1,7 @@
 # One local DuckDB file; nothing here is a secret. HDR_TRANSFORM_DB moves it (default: target/transform.duckdb).
 # HDR_LAKE is the lake the raw sources are read from (default ../lake, relative to transform/; an absolute path is
-# safest). The dbt_raw plugin resolves each raw source to the full load the dataset's LATEST pointer names.
+# safest). The dbt_raw plugin resolves each raw source to the full load the dataset's LATEST pointer names, and
+# each control_plane source to the export under HDR_CONTROL_PLANE (default ../control_plane).
 health_data_registry:
   target: local
   outputs:
@@ -13,3 +14,5 @@ health_data_registry:
           alias: hdr_raw
           config:
             lake: "{{ env_var('HDR_LAKE', '../lake') }}"
+            # The control-plane exports (owner decisions), checked against their manifests' sha256.
+            control_plane: "{{ env_var('HDR_CONTROL_PLANE', '../control_plane') }}"

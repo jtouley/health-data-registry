@@ -1,0 +1,15 @@
+# The control-plane exports dbt reads (ADR 0017): records only the owner decides, each with its own ODCS contract.
+# The dbt_raw plugin resolves each table to the export under HDR_CONTROL_PLANE (default ../control_plane), after
+# checking the file against the sha256 its manifest names; a file that doesn't match stops the build.
+version: 2
+sources:
+- name: control_plane
+  description: Control-plane exports, checked against their manifests' sha256 by the dbt_raw plugin (profiles.yml).
+  schema: control_plane
+  tables:
+  - name: owner_decisions
+    description: Every owner decision recorded with `health-data-registry decide`, in the order made
+      (control_plane/owner_decisions/events.ndjson). Rows are only ever added; the latest per subject is in force.
+    meta:
+      contract: contracts/control_plane/owner_decisions.odcs.yaml
+      plugin: hdr_raw

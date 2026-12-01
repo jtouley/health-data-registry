@@ -12,8 +12,9 @@ Where the server reads each source from (query.Engine decides, in this order):
    as main is refused; a local directory stands in for the Hub in tests). Only the Parquet file a question needs
    is downloaded, into a bounded local cache ($HDR_CACHE_MAX_GB, default 5, least recently used evicted), and it
    is checked against the release manifest's sha256 before use, and again each time the server reconnects. A
-   release built with another contract version than the installed contract is refused (fail closed). No token is
-   needed for a public dataset.
+   release built with another contract version than the installed contract is refused (fail closed), unless an
+   owner's compatibility decision (decisions.py, read through the registry) lets the installed version read it.
+   No token is needed for a public dataset.
 3. A restricted source (licence.redistribution false, e.g. WHO GHO): served live by live.py, fetched from the
    publisher per request, held in memory only for a few minutes, and never written to disk.
 
@@ -75,11 +76,6 @@ def hub_from_env() -> str | None:
 
 RELEASE_TAG = re.compile(r"^release-\d{4}-\d{2}-\d{2}(\.\d+)?$")
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
-
-# Releases whose contract version an installed contract can read safely, by dataset:
-# {dataset_id: {release_contract_version: {installed_contract_versions}}}. Empty on purpose: until a maintainer
-# reviews a pair and adds it here, any mismatch fails closed.
-COMPATIBLE_CONTRACTS: dict[str, dict[str, set[str]]] = {}
 
 DEFAULT_CACHE_MAX_BYTES = 5 * 1024**3
 MIN_CACHE_GB = 0.5
@@ -153,10 +149,11 @@ def hub_notes(snapshot: dict[str, Any]) -> list[str]:
     return notes + [n for n in report.notes() if n not in notes]
 
 
-def contract_compatible(dataset_id: str, release_version: str, installed_version: str) -> bool:
-    if release_version == installed_version:
-        return True
-    return installed_version in COMPATIBLE_CONTRACTS.get(dataset_id, {}).get(release_version, set())
+def contract_compatible(ds: Dataset, release_version: str) -> bool:
+    """The installed contract can read data built with `release_version`: the same version, or an earlier one an
+    owner decision in force allows (decisions.py, through the registry: Dataset.compatible_from). There is no list
+    in code; with no decision, any other version fails closed."""
+    return release_version == ds.contract.version or release_version in ds.compatible_from
 
 
 LAKE_UNVERIFIED = "lake_unverified"
@@ -218,7 +215,7 @@ def verify_lake_snapshot(
 
     if manifest.dataset != ds.id or manifest.snapshot_id != path.name:
         raise refuse("its manifest describes a different dataset or snapshot")
-    if not contract_compatible(ds.id, manifest.contract_version, ds.contract.version):
+    if not contract_compatible(ds, manifest.contract_version):
         raise refuse(
             f"it was built with version {manifest.contract_version} of the {ds.id} contract, but this server "
             f"reads version {ds.contract.version}, so the columns may not mean the same thing"
@@ -469,8 +466,9 @@ class Hub:
     def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
         """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
 
-        Fails closed: a release built with another contract version than the installed one is refused unless
-        COMPATIBLE_CONTRACTS lists the pair, and a file whose sha256 differs from the manifest is never read.
+        Fails closed: a release built with another contract version than the installed one is refused unless an
+        owner's compatibility decision in force lets the installed version read it (contract_compatible), and a
+        file whose sha256 differs from the manifest is never read.
         """
         ref = self.revision()
         rel = self.release()
@@ -481,7 +479,7 @@ class Hub:
                 f"{ds.entry.title} is not hosted in the open data hub release {rel.get('release_id', '')}.",
             )
         release_cv = str((sm.get("contract") or {}).get("version", ""))
-        if not contract_compatible(ds.id, release_cv, ds.contract.version):
+        if not contract_compatible(ds, release_cv):
             raise HubError(
                 "contract_mismatch",
                 f"The hub release {ref} was built with version {release_cv} of the {ds.id} contract, but this "

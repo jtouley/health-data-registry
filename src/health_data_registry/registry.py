@@ -11,13 +11,14 @@ import functools
 import os
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
+from health_data_registry.decisions import DecisionError, DecisionLog, load_export
 from health_data_registry.source_config import (
     BLOCK_REQUIRED,
     CONFIG_MODELS,
@@ -1421,6 +1422,9 @@ class Dataset:
     entry: CatalogEntry
     contract: Contract
     semantic: SemanticModel
+    # The earlier contract versions whose releases and snapshots this contract's readers may read: owner decisions
+    # in force (decisions.py), never a list kept in code. Empty: only the same version is read (fail closed).
+    compatible_from: frozenset[str] = frozenset()
 
     @property
     def id(self) -> str:
@@ -1487,6 +1491,8 @@ def norm_label(text: str) -> str:
 class Registry:
     root: Path
     datasets: Mapping[str, Dataset]
+    # Every owner decision (decisions.py), from the control-plane export beside the registry.
+    decisions: DecisionLog = field(default_factory=DecisionLog)
 
     def get(self, dataset_id: str) -> Dataset:
         try:
@@ -1769,7 +1775,43 @@ def load_registry(root: Path | None = None) -> Registry:
         ds = load_dataset(root, path)
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
-    return Registry(root=root, datasets=datasets)
+    log = _owner_decisions(root)
+    return Registry(root=root, datasets={k: _decided(ds, log) for k, ds in datasets.items()}, decisions=log)
+
+
+def _owner_decisions(root: Path) -> DecisionLog:
+    """The owner decisions in force, from the control-plane export (decisions.py); refused when it is damaged or
+    breaks a rule. A compatibility decision must name a change class contracts/_change_classes.yaml declares
+    compatible, so that file is read whenever there is one."""
+    from health_data_registry.contract_changes import ChangeConfigError, load_config
+
+    try:
+        log = load_export(root)
+        if log.in_force("contract_compatibility"):
+            config = load_config(root)
+            if bad := log.check({c.name: c.compatible for c in config.classes}):
+                raise DecisionError("; ".join(bad))
+    except (DecisionError, ChangeConfigError) as e:
+        raise RegistryError(f"owner decisions: {e}") from e
+    return log
+
+
+def _decided(ds: Dataset, log: DecisionLog) -> Dataset:
+    """The dataset with what its owner decided: its review state for this contract version (hard rule 3) and the
+    earlier versions its readers may read. Review is an owner decision, recorded with `decide review`; a catalog
+    entry that claims a review the decisions don't record is refused."""
+    state = log.review_state(ds.contract.id, ds.contract.version)
+    if ds.entry.status == "reviewed" and state != "reviewed":
+        raise RegistryError(
+            f"{ds.id}: the catalog says reviewed, but no owner decision records a review of contract version "
+            f"{ds.contract.version}. A review is recorded with `health-data-registry decide review {ds.id} --version "
+            f"{ds.contract.version} --state reviewed --by <name> --reason '<why>'`; until then write status: draft"
+        )
+    return replace(
+        ds,
+        entry=ds.entry.model_copy(update={"status": state}),
+        compatible_from=log.compatible_from(ds.contract.id, ds.contract.version),
+    )
 
 
 def _check_hosts_agree(datasets: Iterable[Dataset]) -> None:

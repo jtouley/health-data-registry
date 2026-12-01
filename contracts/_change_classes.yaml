@@ -1,0 +1,91 @@
+# How a change to a contract is classified (config as code; contract_changes.py applies it, no rule is in Python).
+#
+# Read by:
+#   - the contract-version check (`make contract-versions`, CI's Checks job): every changed contract file needs a
+#     version bump of a size one of its classes allows;
+#   - owner compatibility decisions (`health-data-registry decide compatibility`): a decision may only name a class
+#     marked compatible, and is refused across any change in a class that isn't (hard rule 15).
+#
+# A contract is compared as a tree of ODCS paths. List items are named by their `name`, `id` or `property` key, so
+#   schema[cdc_nndss_weekly].properties[states].customProperties[sourceField].value
+# is the source field of the `states` column. In a pattern, `*` matches within one step (no dots) and `**` matches
+# anything, dots and brackets included. Brackets are literal.
+#
+# Each changed path takes the class of the first rule whose pattern matches it; a path no rule matches takes
+# `default`, the class that is never compatible, so anything not listed here fails safe. A change's class is the
+# most severe class among its paths, in the order `classes` lists them (least severe first).
+#
+# A new rule is an edit to this file, reviewed like any other change. tests/test_contract_compatibility.py builds a
+# synthetic change for every class and checks it is classified as declared here.
+version: 1
+default: schema
+classes:
+  - name: metadata
+    bumps: [patch]
+    compatible: true
+    description: >-
+      Words for people: descriptions, caveats, open questions, citations, examples, a server's type. The stored
+      rows and every number read from them are unchanged, so a reader of the new version can read a release built
+      with the old one once an owner decides so.
+  - name: rules
+    bumps: [minor, major]
+    compatible: true
+    description: >-
+      How answers are read from the same stored rows: quality rules, total-row predicates, places that cover part
+      of a place, labels that are not incidence, units, freshness. The raw layer and staging are unchanged, so an
+      owner may decide a reader of the new version can read a release built with the old one.
+  - name: schema
+    bumps: [minor, major]
+    compatible: false
+    description: >-
+      What the raw layer holds or staging reads (hard rule 15): fields, physical names, types, required, keys,
+      source fields, code lists, missing codes, how the adapter loads. Needs a bump and a re-pull to a new
+      snapshot, never a compatibility decision.
+rules:
+  - class: metadata
+    paths:
+      - "name"
+      - "status"
+      - "domain"
+      - "tags"
+      - "description.**"
+      - "servers[*].description"
+      - "servers[*].type"
+      - "schema[*].description"
+      - "schema[*].dataGranularityDescription"
+      - "schema[*].authoritativeDefinitions**"
+      - "schema[*].properties[*].description"
+      - "schema[*].properties[*].examples"
+      - "schema[*].properties[*].authoritativeDefinitions**"
+      - "schema[*].properties[*].businessName"
+      - "**.customProperties[*].description"
+      - "**.quality[*].description"
+      - "**.quality[*].dimension"
+      - "customProperties[openQuestions].**"
+      - "customProperties[citation].**"
+      - "customProperties[licenceNote].**"
+      - "customProperties[licenceSource].**"
+      - "customProperties[attribution].**"
+      - "customProperties[evidence].**"
+      - "customProperties[gbdCauseProposals].**"
+      - "customProperties[unreliableRule].value.description"
+  - class: rules
+    paths:
+      - "**.quality[*].**"
+      - "schema[*].customProperties[totalRows].**"
+      - "schema[*].customProperties[idDimensions].**"
+      - "schema[*].customProperties[footnoteKey].**"
+      - "schema[*].properties[*].customProperties[role].**"
+      - "schema[*].properties[*].customProperties[unit].**"
+      - "schema[*].properties[*].customProperties[mayBeEmpty].**"
+      - "schema[*].properties[*].customProperties[partialPlaces].**"
+      - "schema[*].properties[*].customProperties[renamedLabels].**"
+      - "schema[*].properties[*].customProperties[notIncidence].**"
+      - "customProperties[unreliableRule].**"
+      - "customProperties[geographyBasis].**"
+      - "customProperties[rateDenominator].**"
+      - "customProperties[refresh].**"
+      - "customProperties[licence].**"
+      - "customProperties[redistribution].**"
+      - "customProperties[tier].**"
+      - "slaProperties**"

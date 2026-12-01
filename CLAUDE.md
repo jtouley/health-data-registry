@@ -29,10 +29,12 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
 | `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`; CI fails if the committed files differ |
 | `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it |
+| `make contract-versions` | Every contract changed since `BASE` carries a version bump its change class allows (`contracts/_change_classes.yaml`), with the owner's compatibility decision for a hub-served one; CI's Checks job runs it |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
 | `make eval` | Verify the sealed sets; never run or read the held-out pool while developing |
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
 | `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model |
+| `uv run health-data-registry decide <compatibility\|review\|export> ...` | Record an owner decision in the append-only control-plane log (audited; the maintainer runs it) and write the export in `control_plane/` |
 | `uv run health-data-registry gate <release>` | Serve a hub release only if its dbt build passed every error-severity test; logs to `lake/ops/` |
 
 ## How changes land
@@ -165,7 +167,15 @@ src/health_data_registry/
   hosted.py       serve --http: stateless Streamable HTTP for the claude.ai connector; hub releases and live only,
                   rate limits per session and overall, result cap, no request content in any log
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
-  hub.py          hosted read path: immutable hub release, sha256 and contract checks, bounded cache
+  hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract
+                  version only by an owner decision), bounded cache
+  decisions.py    owner decisions (the control plane, ADR 0017): an append-only log written only by `decide`,
+                  one read-only file per event, latest per subject wins; its export control_plane/owner_decisions/
+                  (ODCS contract, sha256) is what the registry, hub, validate and dbt read. Kinds: contract
+                  compatibility and contract review (hard rule 3)
+  contract_changes.py  classifies a contract change by contracts/_change_classes.yaml (config, not code)
+  contract_check.py  make contract-versions: every contract changed since the merge base is bumped as its
+                  class requires, with the owner's decision for a hub-served compatible change
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
@@ -177,8 +187,12 @@ src/health_data_registry/
                   the row guard; extensions/ holds the named, pure extensions a source opts in to by name
 catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators, and
                   covariates that explain their rates (hard rule 11); contracts all draft
-contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, and models/: one contract per
-                  model computed in dbt (e.g. the MMWR calendar)
+contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, models/: one contract per
+                  model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
+                  and _change_classes.yaml: which contract paths are metadata, rules or schema, and the bump each
+                  needs
+control_plane/    the control-plane exports (owner_decisions/: events.ndjson and its manifest), written by
+                  `decide` and committed through a PR; $HDR_CONTROL_PLANE overrides the folder
 semantic/         one dbt-style semantic model per dataset
 transform/        the dbt project on DuckDB (dbt-duckdb): models/staging/ generated from contracts/ (never edit),
                   then intermediate/ (generated: total rows, place keys, renamed labels, partial places, flag
@@ -253,7 +267,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
      failed check moves in [#243](https://github.com/jtouley/health-data-registry/issues/243); a PR is not wrong
      for leaving that code untouched. Comments and tests citing "hard rule 2" for a refusal mean the old rule.
 3. **Review.** Contracts and semantic models may be drafted by inference or a model, but merge only after a
-   maintainer reviews them. Until then `list_caveats` reports the contract as a draft.
+   maintainer reviews them. A review is an owner decision, recorded per contract version with
+   `health-data-registry decide review` (decisions.py); until one is in force `list_caveats` reports the contract
+   as a draft, and a catalog entry that claims a review the decisions don't record is refused.
 4. **No patient data.** No upload or local-file tool, ever. Tools read only catalogued public sources. Never join
    record-level public-use files to anything that could re-identify a person; keep publishers' suppression flags.
 5. **No data in git.** Snapshots, raw fetches, Parquet and DuckDB files stay out of the repo (`lake/` is ignored).

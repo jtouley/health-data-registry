@@ -90,6 +90,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Contract compatibility and review are owner decisions in the control plane, not code: an append-only log
+  written only by the audited `health-data-registry decide` command, exported with its sha256 to
+  `control_plane/owner_decisions/` (with an ODCS contract), and read by the registry, the hub, `validate` and dbt.
+  The hand-kept `hub.COMPATIBLE_CONTRACTS` is gone. A hosted release built with an earlier contract version is
+  read only when a compatibility decision is in force, and never across a change to what the raw layer holds
+  (hard rule 15). A contract is a draft until a review of its current version is recorded.
+- `make contract-versions` (also in CI's Checks job and `make precheck`): every changed contract needs a version
+  bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for metadata; minor or
+  major for rules or schema), and a hub-served contract's compatible change needs the owner's compatibility
+  decision.
+
 - New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows

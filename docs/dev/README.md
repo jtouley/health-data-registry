@@ -68,8 +68,9 @@ maintainers' lake: `live.py` reads it from the publisher per question, keeps the
 most 10 minutes, and every answer carries the attribution, licence and terms URL. `refresh --all` skips it. The server reads
 only an immutable release: `HDR_HUB=hf://datasets/<org>/<name>@release-<run date>` pins one, and an unpinned
 hub resolves to its newest `release-*` tag, recorded in every result; a branch such as `main` is refused. A
-release built with a different contract version than the installed one is refused unless a maintainer adds the
-pair to `hub.COMPATIBLE_CONTRACTS`. Published tags never move: a correction for the same run date is
+release built with a different contract version than the installed one is refused unless an owner decision in
+force lets the installed version read it (`health-data-registry decide compatibility`; see
+[Contract versions and owner decisions](#contract-versions-and-owner-decisions)). Published tags never move: a correction for the same run date is
 `release-<run date>.2` and the hub's `CHANGELOG.md` names the release it supersedes.
 
 What the hashes prove: a file's sha256 matching `manifest.json` shows the download is the file the manifest
@@ -510,3 +511,39 @@ their own files under `transform/models/unit_tests/`, one per model they test (`
 against the publisher's documentation. Sources whose terms forbid redistribution are "listed, not hosted": they get a
 catalog entry and a contract, are fetched from the publisher at run time, and are never published as snapshots
 ([ADR 0009](../adr/0009-licences-decide-mirroring.md)).
+
+## Contract versions and owner decisions
+
+Every change to a contract file (`contracts/**/*.odcs.yaml`) needs a version bump, and the bump's size follows the
+change's class. The classes, and the ODCS paths in each, are config in
+[`contracts/_change_classes.yaml`](../../contracts/_change_classes.yaml); a new rule is an edit there:
+
+| Class | Bump | Compatible | What it covers |
+|---|---|---|---|
+| metadata | patch | yes | descriptions, caveats, open questions, citations, examples, a server's type |
+| rules | minor or major | yes | quality rules, total-row predicates, partial places, units: read from the same rows |
+| schema (the default for any path no rule names) | minor or major | never | fields, types, required, keys, source fields, code lists: what the raw layer holds or staging reads (hard rule 15) |
+
+`make contract-versions` (and CI's Checks job, and `make precheck`) compares each changed contract with the merge
+base and fails when a contract changed without a bump, when the bump is the wrong size, when an owner decision
+claims compatibility across a schema change, or when a hub-served contract (`hosting: public`) made a compatible
+change with no owner decision letting the new version read the release built with the old one. It also fails if
+the owner-decision export lost or edited an event.
+
+Compatibility and review are owner decisions, kept in the control plane (ADR 0017), never in code. The maintainer
+records one with the audited command, which classifies the change from the contract's git history and refuses a
+schema change:
+
+```bash
+uv run health-data-registry decide compatibility cdc_nndss_weekly --from 0.1.0 --to 0.1.1 --class metadata \
+  --by <name> --reason "Descriptions and open questions only; the stored rows are the same."
+uv run health-data-registry decide review cdc_nndss_weekly --version 0.1.1 --state reviewed --by <name> \
+  --reason "Read every column against the codebook."
+```
+
+Each decision is one read-only file in `$HDR_LAKE/ops/decisions/` (keep it in the private ops dataset
+`<owner>/health-data-registry-ops-control`), every attempt is logged in `ops/decisions_audit.jsonl`, and the
+command rewrites the export in `control_plane/owner_decisions/`, which is committed through a pull request.
+`decide export --check` confirms the export matches the log. The latest decision on a subject is in force; an undo
+(`--withdraw`, or `--state draft`) is a new event. Readers follow a chain of compatibility decisions
+(0.1.0 -> 0.1.1 -> 0.1.2), and a damaged export is refused, so nothing it holds is used.
