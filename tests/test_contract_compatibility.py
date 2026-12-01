@@ -452,10 +452,19 @@ def _release(at: Path, ds_id: str, version: str) -> Path:
     return at
 
 
-def _registry_copy(root: Path) -> Path:
-    for d in ("catalog", "contracts", "semantic", "licenses", "control_plane"):
-        if (REPO / d).is_dir():
-            shutil.copytree(REPO / d, root / d)
+def _registry_copy(root: Path, only: str) -> Path:
+    """A registry of one real dataset (its catalog entry, contract and semantic model), with the change-class
+    config, the control-plane contracts and the export: enough for decide, the registry and the check."""
+    for d in ("control_plane", "contracts/control_plane"):
+        shutil.copytree(REPO / d, root / d)
+    for rel in (
+        f"catalog/{only}.yaml",
+        f"contracts/{only}.odcs.yaml",
+        f"semantic/{only}.yaml",
+        str(contract_changes.CONFIG),
+    ):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / rel, root / rel)
     return root
 
 
@@ -467,8 +476,9 @@ def _git(root: Path, *args: str) -> str:
     return git(root, *who, *args).decode().strip()
 
 
-def _repo(tmp_path: Path) -> tuple[Path, str]:
-    root = _registry_copy(tmp_path / "repo")
+def _repo(tmp_path: Path, only: str = HOSTED[0]) -> tuple[Path, str]:
+    """A git repository holding a one-dataset copy of the registry, committed as the base."""
+    root = _registry_copy(tmp_path / "repo", only)
     _git(root, "init", "-q", "-b", "main")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "base")
