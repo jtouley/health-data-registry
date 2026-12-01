@@ -372,7 +372,7 @@ def _put_once(path: Path, text: str) -> None:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.chmod(tmp, 0o444)
+        os.chmod(tmp, 0o400)  # read-only, and private: the ops log is never world-readable
         os.link(tmp, path)
     finally:
         with contextlib.suppress(OSError):
@@ -394,7 +394,6 @@ def _replace(path: Path, text: str) -> None:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -406,7 +405,7 @@ def audit(ops: Path, record: Mapping[str, Any]) -> None:
     """One line per write attempt, whatever its outcome (ok, unchanged, refused, failed)."""
     ops.mkdir(parents=True, exist_ok=True)
     line = json.dumps(dict(record), sort_keys=True, ensure_ascii=False) + "\n"
-    fd = os.open(ops / AUDIT_FILE, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    fd = os.open(ops / AUDIT_FILE, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     try:
         os.write(fd, line.encode("utf-8"))
         os.fsync(fd)
