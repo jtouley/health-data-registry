@@ -90,6 +90,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A contract is shown as reviewed only when a maintainer records the review of its exact text with
+  `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
+  hosted release built with an earlier contract version is read only when a maintainer's compatibility decision
+  names that exact contract text, and only across a metadata change (descriptions and other words for people).
+  Decisions are an append-only log written only by the maintainer's audited `decide` command, exported with its
+  sha256 to `control_plane/owner_decisions/` (with an ODCS contract) and read by the registry, the hub, the release
+  gate, `validate` and dbt. The hand-kept `hub.COMPATIBLE_CONTRACTS` is gone. If the export can't be read, the
+  server reads no decisions and says so on every answer. Release and snapshot manifests now record the sha256 of
+  the contract they were built with, and a release gate build id now includes the export's sha256, so build ids
+  differ from those computed before for the same inputs.
+- `make contract-versions` (also in CI's Checks job, the merge queue and `make precheck`): every changed contract
+  needs a version bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for
+  metadata; minor or major for rules, terms or schema); every new owner decision is reclassified from git
+  history; the export and the class config each change only in a pull request of their own.
 - New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
