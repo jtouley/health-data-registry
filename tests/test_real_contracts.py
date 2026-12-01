@@ -8,6 +8,7 @@ divisions are summary rows. The numbers are made up; only the layout follows the
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -101,3 +102,64 @@ def test_nndss_no_reported_cases_stays_empty_with_its_flag(real: tuple[Registry,
         "flagged '-' (no reported cases, in the publisher's codebook) has no number and is never counted as 0"
         in (out["method"])
     )
+
+
+STATUSES = ("Confirmed", "Probable", "Total")
+
+
+def _status_counts(labels: list[str]) -> dict[str, int]:
+    """How many of the publisher's own condition labels end in each case status (', Total' in either case)."""
+    return {s: sum(x.casefold().endswith(f", {s.casefold()}") for x in labels) for s in STATUSES}
+
+
+def test_case_status_text_agrees_with_the_publishers_labels() -> None:
+    """#174 item 1: the NNDSS caveat said case status isn't published, but 30 of CDC's own labels carry Confirmed,
+    Probable or Total. Wherever labels name a status, no caveat or contract text may say it isn't published, and
+    the caveat gives the counts the labels give (hard rule 1: from the publisher's own labels)."""
+    reg = load_registry(ROOT)
+    for ds in reg:
+        counts = _status_counts(list(ds.condition_labels))
+        if not counts["Confirmed"] and not counts["Probable"]:
+            continue
+        texts = [*ds.entry.caveats, *ds.contract.open_questions, str(ds.contract.raw)]
+        for text in texts:
+            assert "case status (confirmed, probable) is not published" not in text.casefold(), text
+            assert "without a confirmed/probable split" not in text, text
+        said = [c for c in ds.entry.caveats if "case status" in c.casefold()]
+        assert len(said) == 1, said
+        # Hard rule 2 (ADR 0018): the caveat says what adding would do; it never tells the reader not to.
+        assert "never add" not in said[0].casefold(), said[0]
+        for status, n in counts.items():
+            assert re.search(rf"\b{n} (names )?end in '{status}'", said[0]), (status, n, said[0])
+    assert _status_counts(list(reg.get("cdc_nndss_weekly").condition_labels)) == {
+        "Confirmed": 14, "Probable": 11, "Total": 5,
+    }  # fmt: skip
+
+
+def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2) and the
+    hosted server keeps reading the NNDSS release built with 0.1.0 once the owner records it through `decide`. The
+    decision here is a synthetic fixture in a copy of the registry; the real one goes into the ops dataset, made by
+    the maintainer with the same command."""
+    from health_data_registry.hub import Hub, HubError
+    from tests.test_contract_compatibility import _decide, _git, _release, _repo
+
+    root, _ = _repo(tmp_path)
+    contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"
+    text = contract.read_text(encoding="utf-8")
+    assert "\nversion: 0.1.2\n" in text
+    # History as the decide command reads it: the version the hub release was built with, then this one.
+    contract.write_text(text.replace("\nversion: 0.1.2\n", "\nversion: 0.1.0\n", 1), encoding="utf-8")
+    _git(root, "commit", "-qam", "the release's contract version")
+    contract.write_text(text, encoding="utf-8")
+    _git(root, "commit", "-qam", "#174")
+    released = _release(tmp_path / "release", "cdc_nndss_weekly", "0.1.0")
+    with pytest.raises(HubError, match="version 0.1.0 of the cdc_nndss_weekly contract"):
+        Hub(url=str(released), cache=tmp_path / "c1").snapshot(load_registry(root).get("cdc_nndss_weekly"))
+    reason = "Case-status wording and an open question only (#174); the stored rows are the same."
+    args = ["compatibility", "cdc_nndss_weekly", "--from", "0.1.0", "--to", "0.1.2", "--class", "metadata"]
+    assert _decide(root, monkeypatch, *args, "--by", "maintainer", "--reason", reason) == 0
+    _, m = Hub(url=str(released), cache=tmp_path / "c2").snapshot(load_registry(root).get("cdc_nndss_weekly"))
+    assert m.release_contract_version == "0.1.0"

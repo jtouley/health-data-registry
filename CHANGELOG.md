@@ -30,6 +30,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 30 of CDC's own
+  condition names carry it (14 end in Confirmed, 11 in Probable, 5 in Total). The caveat and the contract now
+  say which names carry a status, that a sum of a Total and its parts counts the same cases twice, and that
+  every other name doesn't say which statuses its count includes. No number changes. The contract moves to
+  0.1.2, a metadata-only patch (0.1.1 is taken by another open PR); the hosted server reads the NNDSS release
+  built with 0.1.0 once the owner records that compatibility with `health-data-registry decide`.
 - The hosted server (`serve --http`) refuses to start while `HDR_HTTPS_PROXY` is set, because behind a proxy
   the check against private or loopback addresses is advisory (#270). An operator whose proxy itself allows only
   the catalogued publisher hosts on public addresses opts in with `HDR_PROXY_ENFORCES_ALLOWLIST=1`
