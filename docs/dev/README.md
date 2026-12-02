@@ -370,21 +370,38 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
   every test file that imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path
   the map does not know runs everything.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
-  every other job was skipped. A cancelled run fails it.
+  every other job was skipped. A cancelled run fails it. Time never decides it: no job or step of a CI run
+  measures time.
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
 actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
 
 **Job limits.** Checks: 3 minutes on a narrowed run, 10 on a full one. Tests: 3 and 15. Changes: 5. CI result: 3.
+These catch a hung job; they are not time targets.
 
-**Budgets.** `ci/budgets.yml` holds a running-time budget for every job and for the run's critical path (Changes
-plus the longest job after it; queue time is printed, never counted). The pre-PR target is 3 minutes from push to
-every check done; the `pr` profile's job budgets add up to that on the critical path (`tests/test_ci_probes.py`
-checks the sum). "CI result"'s CI budget step reads this run's job times from the Actions API, with the `pr`
-profile on a narrowed run and `full` on a full one. On a pull request or a pre-pr push it fails the run when a
-job or the run went over, listing them. On the merge queue, main and nightly it only warns: runner speed is no
-reason to block a merge. If the job times cannot be read, it warns and passes. Budgets only tighten: the Checks job
+**CI time: a nightly regression run, never a limit that fails a CI run.** The maintainer's decision (2 Dec 2026):
+"Why run this in CI at all then? Make it a nightly regression run only." `.github/workflows/ci-time.yml` runs
+`scripts/ci_time.py` nightly (05:13 UTC, after CI's own nightly full run) and by hand, on main only, with
+`contents: read` and `issues: write` and nothing more:
+
+- It judges main's newest green CI run (push, nightly or by hand; each runs everything) against the 20 green runs
+  before it, read from the Actions API.
+- A job is flagged as a regression when its work time (its steps without the runner's own steps, the checkout,
+  the setup and the locked install, so queue time and a slow download don't count) is over both 1.25 times the
+  history's p90 and the history's median plus 60 seconds, with at least 5 runs of history. The history moves with
+  main, so it catches a step change, not a slow drift.
+- A job, or the run's critical path (Changes plus the longest job after it, queue time left out), is also flagged
+  when it ran over its budget in `ci/budgets.yml` (profile `full`).
+- The step summary always has the whole table. A flag opens the one open issue titled "CI time regression" with
+  the label `type: ci`, or comments on it, once per judged run. Fix the slowdown and close the issue.
+- A flag never fails the nightly run; a real error does (the API unreadable, no green run on main, a bad budgets
+  file), so a broken check is red rather than silent. `tests/test_ci_time.py` checks the flagging on synthetic
+  timings, and that no CI job measures time.
+
+**Budgets.** `ci/budgets.yml` holds a running-time budget for every job and for the run's critical path, as the
+nightly's input. The pre-PR target is 3 minutes from push to every check done; the `pr` profile's job budgets add
+up to that on the critical path (`tests/test_ci_probes.py` checks the sum). Budgets only tighten: the Checks job
 fails a change that gives any job a larger effective budget (a larger number, a budget taken away, a new key or a
 reordered pattern), unless the change touches `ci/budgets.yml` alone (a pull request of its own, for the
 maintainer to approve).

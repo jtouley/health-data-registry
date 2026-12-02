@@ -89,6 +89,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- CI time is a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026).
+  The "CI budget" step of "CI result" is gone, so no job or step of a CI run measures time. The nightly
+  `.github/workflows/ci-time.yml` (`scripts/ci_time.py`) judges main's newest green CI run against the 20 before
+  it and `ci/budgets.yml`, and files a regression in one open "CI time regression" issue labelled `type: ci`.
+
 - The README is rewritten for clinicians: five setup steps that each say what you'll see (the Start here
   helper is the check step), a C. auris in Michigan example checked against CDC with every year provisional and
   CDC's later count beside each, a short GBD and PubMed section, and light and dark images from
