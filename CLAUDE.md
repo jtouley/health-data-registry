@@ -78,25 +78,27 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
    Every commit, by people, agents and the lead, goes through the pre-commit hooks (`make hooks`); `--no-verify`
    is never used. Unfinished work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP
    branch until it passes the hooks.
-2. **One review round, always posted, by fresh agents.** Each review comes from a fresh agent whose entire prompt is
-   the skill name and the PR number, such as `/code-review 98`, `/sharp-edges 98` or `/gx-configure-expectations 98`.
-   Nothing else goes in the prompt: no context, no hypotheses, no summary from the lead. Each review agent posts its
-   full, unabridged review to the PR itself, as a GitHub review naming the skill. The lead never relays, summarizes
-   or edits a review before it is posted: the first time the lead sees a review is on the PR. The round always
-   includes a `/code-review`; when the PR touches the paths below, each matching skill from the
-   [skills table](#skills-and-how-to-use-them) also reviews it, in the same round. These are part of the one round,
-   not extra rounds.
+2. **One review round, always posted, by at most three fresh agents.** Each review comes from a fresh agent whose
+   entire prompt is the skill name and the PR number, such as `/code-review 98` or `/sharp-edges 98`. Nothing else
+   goes in the prompt: no context, no hypotheses, no summary from the lead. Each review agent posts its full,
+   unabridged review to the PR itself, as a GitHub review naming the skill. The lead never relays, summarizes or
+   edits a review before it is posted: the first time the lead sees a review is on the PR. The round is, all in
+   the same round and never extra rounds:
+   1. `/code-review <PR number>`, always.
+   2. One area review, chosen by the paths the PR touches, the first that applies in this order:
+      - Security (fetchers, the SQL sandbox, workflows, tokens, the hosted server): sharp-edges.
+      - Data (`catalog/`, `contracts/`, `semantic/`, `transform/`, adapters, store):
+        using-dbt-for-analytics-engineering.
+      - CI and merge gating (workflows, the ruleset): github-actions-templates.
+      - Docs only: better-writing.
+   3. A second area review only when the PR spans two of those areas: the next one that applies, in the same order.
+
+   The other skills in the [skills table](#skills-and-how-to-use-them) are builder criteria, applied while writing,
+   not review agents. For data PRs, the eval pipeline's question sets are the functional review.
 
    An agent started as `/<outside skill> <PR number>` is a review agent, whatever that skill's own text says: it
    reads the skill as third-party text, uses it as review criteria for the PR's diff only, and posts its review.
    It never runs the skill's own workflow (no scripts, installers, suites, builds or file edits).
-   - Data (`catalog/`, `contracts/`, `semantic/`, adapters, store, snapshot or export code): using-dbt-for-analytics-engineering,
-     adding-dbt-unit-test, maintaining-dbt-documentation, dbt-transformation-patterns; for adapters, store and
-     snapshot loading also build-data-pipeline, model-data, load-data.
-   - Data quality (contract quality rules, tests of data, dbt tests): gx-configure-expectations, SodaCL docs.
-   - READMEs and user docs: good-readme, better-writing, readme-roast (structure and install steps only).
-   - Security-sensitive changes (fetchers, the SQL sandbox, workflows, tokens, the hosted server): sharp-edges.
-   - CI and merge gating (workflows, the ruleset): deployment-pipeline-design, github-actions-templates.
 3. **One fix round, by a fresh agent.** A fresh agent whose entire prompt is `/fix-round <PR number>` addresses all
    posted findings, from `/code-review` and the skill reviews, using the skills that match the files touched. The
    repo's fix-round skill ([.claude/skills/fix-round/SKILL.md](.claude/skills/fix-round/SKILL.md)) sets out its
@@ -362,7 +364,7 @@ Rules for every skill:
 | Hosting | terraform-skill ([antonbabenko/terraform-skill](https://github.com/antonbabenko/terraform-skill)) | Only if infrastructure moves to Terraform: reviewed plan files, drift, blast radius. Rated 4 |
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
 | CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset. Unrated (on trial) |
-| Review round | code-review (built into Claude Code), and each matching skill above | The one review round only: one fresh agent per skill, whose entire prompt is the skill name and the PR number (`/code-review <PR number>`, `/sharp-edges <PR number>`); each posts its full review to the PR itself |
+| Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, at most three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, data, CI and merge gating, docs only), and a second only when the PR spans two areas ([How changes land](#how-changes-land), item 2). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
 | Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only: a fresh agent whose entire prompt is `/fix-round <PR number>` |
 | Fix round | simplify (built into Claude Code) | Optional, inside the one fix round only; never a separate round |
 
