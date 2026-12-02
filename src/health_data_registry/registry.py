@@ -586,6 +586,9 @@ class CatalogEntry(_Strict):
     # per question (live.py); true, they are kept only in the source's own private store (private.py), never in
     # the public lake or a release. Needs `hosting: private` and a licence that forbids redistribution.
     private_store: bool = False
+    # The research areas this source is served beside, never on its own (hard rule 11, ADR 0019): a covariate's
+    # catalog entry names the areas whose answers it may sit next to. Empty for a source that answers by itself.
+    served_beside: list[str] = Field(default_factory=list)
 
     @property
     def tier(self) -> Tier:
@@ -804,6 +807,48 @@ def _raw_load(value: Any, where: str, columns: frozenset[str], required: frozens
 
 
 @dataclass(frozen=True)
+class ConstantColumn:
+    """One value the publisher states for the whole table (an edition, a survey period, a ranking scope), declared
+    with its source in the contract's constantColumns and added beside every row in the intermediate model, so no
+    model writes it in SQL. Never a value the publisher sent in a row (hard rule 15): those stay in the raw layer."""
+
+    name: str
+    physical_type: str
+    value: str | int | float | bool
+    description: str
+
+
+_CONSTANT_TYPES = {"VARCHAR": str, "INTEGER": int, "BIGINT": int, "DOUBLE": float, "BOOLEAN": bool}
+
+
+def _constant_columns(value: Any, where: str) -> tuple[ConstantColumn, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise RegistryError(f"{where}: constantColumns must be a list")
+    out: list[ConstantColumn] = []
+    for item in value:
+        if not isinstance(item, Mapping) or set(item) != {"name", "physicalType", "value", "description"}:
+            raise RegistryError(
+                f"{where}: each constantColumns entry has exactly name, physicalType, value and description"
+            )
+        name, ptype, desc = str(item["name"]), str(item["physicalType"]).upper(), str(item["description"]).strip()
+        kind = _CONSTANT_TYPES.get(ptype)
+        v = item["value"]
+        if not _SQL_IDENT.fullmatch(name):
+            raise RegistryError(f"{where}: constant column name {name!r} must be a lower-case SQL identifier")
+        if kind is None or type(v) is not kind:
+            raise RegistryError(
+                f"{where}.{name}: a constant column's physicalType is one of {', '.join(_CONSTANT_TYPES)} and its "
+                "value is of that type"
+            )
+        if not desc:
+            raise RegistryError(f"{where}.{name}: a constant column needs a description that names its source")
+        out.append(ConstantColumn(name=name, physical_type=ptype, value=v, description=desc))
+    return tuple(out)
+
+
+@dataclass(frozen=True)
 class Contract:
     """The subset of an ODCS v3 contract the server relies on. `raw` keeps the whole document."""
 
@@ -827,6 +872,8 @@ class Contract:
     # named dbt tests in the transform build only.
     checks: tuple[Any, ...] = ()
     raw_load: RawLoad = field(default_factory=RawLoad)
+    # Values the publisher states for the whole table, added beside every row in the intermediate model.
+    constant_columns: tuple[ConstantColumn, ...] = ()
 
     @property
     def unreliable_rule(self) -> str:
@@ -989,6 +1036,9 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     names = [c.name for c in cols]
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
+    constants = _constant_columns(obj_custom.get("constantColumns"), expected_id)
+    if clash := sorted({c.name for c in constants} & set(names)):
+        raise RegistryError(f"{expected_id}: constant column {clash[0]} is also a published column")
     top_custom = _custom(doc.get("customProperties"))
     oq = top_custom.get("openQuestions") or []
     total_s = str(total).strip()
@@ -1012,6 +1062,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
             frozenset(names),
             frozenset(c.name for c in cols if c.required),
         ),
+        constant_columns=constants,
     )
 
 
@@ -1702,7 +1753,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
     _check_load_metadata(entry, contract)
-    _check_covariate(entry, semantic)
+    _check_served_beside(entry, semantic)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
@@ -1727,28 +1778,24 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 )
 
 
-# The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
-COVARIATE = "covariate"
-
-
-def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:
-    """A covariate (ADR 0019) is set beside an infectious-disease answer, never answers on its own: no research
-    area but covariate, no conditions, no GBD cause and no series, so get_series, get_rate and the other analysis
-    tools never read it, and its population column is never a denominator."""
-    if COVARIATE not in entry.research_areas:
+def _check_served_beside(entry: CatalogEntry, semantic: SemanticModel) -> None:
+    """A source served only beside others (its catalog's served_beside, ADR 0019) never answers on its own: it
+    names no research area it is served beside, no id_areas, conditions, GBD causes or series, so get_series,
+    get_rate and the other analysis tools never read it, and none of its columns is a denominator."""
+    if not entry.served_beside:
         return
     why = (
-        "a covariate is read beside an infectious-disease answer, never as a topic of its own (hard rule 11, "
-        "ADR 0019)"
+        f"it is served only beside a {' or '.join(entry.served_beside)} source, never as a topic of its own "
+        "(hard rule 11, ADR 0019)"
     )
-    if entry.research_areas != [COVARIATE] or entry.id_areas:
+    if set(entry.served_beside) & set(entry.research_areas) or entry.id_areas:
         raise RegistryError(
-            f"{entry.id}: a covariate's only research area is covariate, with no id_areas: {why}"
+            f"{entry.id}: a source served beside others has none of their research areas and no id_areas: {why}"
         )
     if entry.conditions.labels or entry.gbd.causes:
-        raise RegistryError(f"{entry.id}: a covariate lists no conditions and no GBD causes: {why}")
+        raise RegistryError(f"{entry.id}: a source served beside others lists no conditions and no GBD causes: {why}")
     if semantic.series or semantic.generic_series:
-        raise RegistryError(f"{entry.id}: a covariate's semantic model has no series: {why}")
+        raise RegistryError(f"{entry.id}: a source served beside others has no series in its semantic model: {why}")
 
 
 def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:

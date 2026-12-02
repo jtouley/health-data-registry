@@ -7,6 +7,8 @@ country: US
 # A covariate that explains infectious-disease rates (hard rule 11, ADR 0019): never a topic of its own, never a
 # denominator, no conditions and no series. It is read by county beside an infectious-disease rate.
 research_areas: [covariate]
+# Served only beside an infectious-disease answer, never on its own (hard rule 11, ADR 0019).
+served_beside: [infectious_disease]
 # SVI 2022 is built from the American Community Survey 2018-2022 five-year estimates (documentation, page 2).
 years: {start: 2022, end: 2022}
 # The 50 states and DC; Puerto Rico is a separate database, not in the U.S. ranking (documentation, page 1).

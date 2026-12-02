@@ -537,6 +537,9 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     "empty when there is no code or the code is not listed.",
                 )
             )
+    for k in contract.constant_columns:
+        value = k.value if isinstance(k.value, str) else str(k.value).lower() if isinstance(k.value, bool) else str(k.value)
+        out.append((k.name, k.physical_type.lower(), f"CAST({_lit(value)} AS {k.physical_type})", k.description))
     taken = contract.column_names
     clash = [name for name, *_ in out if name in taken]
     if clash:
