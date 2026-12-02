@@ -191,9 +191,11 @@ config header. Before uploading, the deploy job writes the tag and its commit in
 `check-contracts` asks each publisher whether it still serves every field its contract reads, for every
 catalogued source, the live-only ones included. The Tableau sources (Detroit Health Department, MDHHS measles)
 answer only a real browser, so this job installs the `browser` extra and Chromium, as `sitemaps.yml` does; the
-refresh's publish job checks only the `hosting: public` sources it fetched and installs no browser. On failure on
-main, the job opens the issue "Contract drift: a publisher changed", or comments on the open one. Only that job
-has `issues: write`.
+refresh's publish job checks only the `hosting: public` sources it fetched and installs no browser. A run that
+reads no publisher (every selected source skipped) fails rather than pass. On failure on main, the job opens the
+issue "Contract drift: a publisher changed", or comments on the open one; when the failure came before any
+publisher was asked (installing the dependencies or the browser), it uses the issue "Drift check could not run"
+instead. Only that job has `issues: write`.
 
 The keep-alive job re-enables each scheduled workflow through the API every week (`actions: write`, that job
 only). GitHub disables scheduled workflows in a public repository after 60 days with no repository activity.
