@@ -94,9 +94,12 @@ rules:
       - "schema[*].properties[*].customProperties[partialPlaces].**"
       - "schema[*].properties[*].customProperties[renamedLabels].**"
       - "schema[*].properties[*].customProperties[notIncidence].**"
+      - "schema[*].properties[*].customProperties[notIncidenceLabel].**"
+      - "schema[*].properties[*].customProperties[incidenceCounterpart].**"
       - "customProperties[unreliableRule].**"
       - "customProperties[geographyBasis].**"
       - "customProperties[rateDenominator].**"
+      - "customProperties[caseStatusByCondition].**"
       - "customProperties[refresh].**"
       - "slaProperties**"
   - class: terms
@@ -104,3 +107,7 @@ rules:
       - "customProperties[licence].**"
       - "customProperties[redistribution].**"
       - "customProperties[tier].**"
+  - class: schema
+    paths:
+      - "servers[*].format"
+      - "servers[*].encoding"
