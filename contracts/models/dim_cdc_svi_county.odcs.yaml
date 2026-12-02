@@ -7,16 +7,23 @@ status: draft
 domain: covariate
 description:
   purpose: "One row per US county with its CDC/ATSDR Social Vulnerability Index 2022 percentile ranks, keyed by five-digit county FIPS so an infectious-disease rate for the same county can be set beside it (hard rule 11, ADR 0019). Every county row of cdc_svi_county is kept, with its ranks as published."
-  usage: "Join on county_fips and year (or place and year) to a county infectious-disease table, then compare the rate across ranks. Never add ranks; an average of ranks is qualified as a position, not an amount. Compare ranks only within one svi_edition and ranking_scope. acs_population is shown for context and is never a denominator: rates use the Census July 1 estimates."
-  limitations: "Inherits every open question of contracts/cdc_svi_county.odcs.yaml. No quartile or category is computed: the publisher names no cut points. Connecticut rows are its nine planning regions, which join only to tables that use them (the source contract's geographyBasis and openQuestions). Edition, year, ACS period, ranking scope and place kind come from the source contract's constantColumns, never from SQL."
+  usage: "Join on place_key (or county_fips) and year to a county infectious-disease table, then compare the rate across ranks. Never add ranks; an average of ranks is qualified as a position, not an amount. Compare ranks only within one svi_edition and geography_basis. Built by `make contracts` from this contract (generated SQL, transform/models/marts/dim_cdc_svi_county.sql) from int_cdc_svi_county. acs_population is shown for context and is never a denominator: rates use the Census July 1 estimates."
+  limitations: "Inherits every open question of contracts/cdc_svi_county.odcs.yaml. No quartile or category is computed: the publisher names no cut points. Connecticut rows are its nine planning regions, which join only to tables that use them (the source contract's geographyBasis and openQuestions). Edition, ACS period and geography basis are the source contract's own declarations, and year and place kind the catalog's; none is written in SQL."
 schema:
   - name: dim_cdc_svi_county
     physicalName: dim_cdc_svi_county
     physicalType: table
     logicalType: object
-    description: "One row per US county or county equivalent (50 states and DC): its SVI 2022 ranks, the edition and ranking scope they belong to, and its ACS population estimate."
+    description: "One row per US county or county equivalent (50 states and DC): its SVI ranks, the edition and geography basis they belong to, and its ACS population estimate."
     customProperties:
       - {property: layer, value: marts}
+      - {property: source, value: cdc_svi_county}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: place_key, keyedBy: key}
+          condition: {none: "A covariate that describes places, not a disease: it has no condition (hard rule 11, ADR 0019)."}
+          time: {column: year, grain: year}
       - property: totalRows
         value: none
         description: "County rows only, as in cdc_svi_county; no state or national row."
@@ -36,20 +43,28 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 2
-        description: "The SVI edition's year (2022), the last year of its ACS five-year period, so a county's infectious-disease rate for that year joins on county_fips and year. Setting this edition beside another year's rate is a choice the answer names, never made here."
-        customProperties: [{property: role, value: dimension}]
-      - name: place
+        description: "The SVI edition's year, the last year of its ACS five-year period (the catalog's years), so a county's infectious-disease rate for that year joins on place_key and year. Setting this edition beside another year's rate is a choice the answer names, never made here."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: derivedBy, value: {value: {catalog: years.end}}}
+      - name: place_key
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The same five-digit county FIPS code as county_fips, under the name the other marts join places by; place_kind says what kind of place it is."
-        customProperties: [{property: role, value: dimension}]
+        description: "The conformed place key, in dim_place's key grammar (ADR 0020): US-<5-digit county FIPS>. The key a county's infectious-disease rate joins on."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            description: "Key grammar of dim_place, as in dim_census_county_pop's county rows."
+            value: {concat: [{text: US-}, county_fips]}
       - name: place_kind
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The kind of place: 'county' in every row (a county or county equivalent; Connecticut's are planning regions). SVI is area-level only, never a person."
-        customProperties: [{property: role, value: attribute}]
+        description: "The kind of place, from the catalog's geography: a county or county equivalent (Connecticut's are planning regions). SVI is area-level only, never a person."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {catalog: geography}}}
       - name: state_fips
         physicalType: VARCHAR
         logicalType: string
@@ -78,20 +93,26 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The SVI edition the ranks come from (2022). Ranks from different editions are not comparable (publisher's data page)."
-        customProperties: [{property: role, value: attribute}]
-      - name: ranking_scope
+        description: "The SVI edition the ranks come from (the source contract's edition). Ranks from different editions are not comparable (publisher's data page)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {sourceContract: edition.name}}}
+      - name: geography_basis
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Which counties the ranks are relative to: all US counties in the 50 states and DC (the U.S. database). A state database ranks differently (documentation, 'Note on Comparative Rankings')."
-        customProperties: [{property: role, value: attribute}]
+        description: "Which counties the ranks are relative to and how places are drawn, as the source contract's geographyBasis states it: all US counties in the 50 states and DC (the U.S. database), Connecticut by its nine planning regions. A state database ranks differently (documentation, 'Note on Comparative Rankings')."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {sourceContract: geographyBasis}}}
       - name: acs_period
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The American Community Survey five-year period the ranks and population are built from (2018-2022)."
-        customProperties: [{property: role, value: attribute}]
+        description: "The American Community Survey five-year period the ranks and population are built from (the source contract's edition)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {sourceContract: edition.acsPeriod}}}
       - name: rank_overall
         physicalType: DOUBLE
         logicalType: number

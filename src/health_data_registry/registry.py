@@ -555,6 +555,27 @@ class Conditions(_Strict):
         return self
 
 
+class DbtModels(_Strict):
+    """Why a catalogued source has no staging, intermediate or mart model yet, or never will (docs/dev/README.md,
+    Adding a dataset). Every source has all three unless its catalog entry declares this, with its reason;
+    tests/test_model_completeness.py reads it. "pending": the models are on their way, in the issue or pull
+    request tracked_in names; "exempt": a maintainer's decision that the source never gets them."""
+
+    status: Literal["pending", "exempt"]
+    reason: str
+    tracked_in: str | None = None
+
+    @model_validator(mode="after")
+    def _explained(self) -> DbtModels:
+        if not self.reason.strip():
+            raise ValueError("dbt_models.reason says why the source has no dbt models")
+        if self.status == "pending" and not re.fullmatch(r"#\d+", self.tracked_in or ""):
+            raise ValueError(
+                "a pending dbt_models entry names its issue or pull request in tracked_in ('#123')"
+            )
+        return self
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -589,6 +610,8 @@ class CatalogEntry(_Strict):
     # The research areas this source is served beside, never on its own (hard rule 11, ADR 0019): a covariate's
     # catalog entry names the areas whose answers it may sit next to. Empty for a source that answers by itself.
     served_beside: list[str] = Field(default_factory=list)
+    # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
+    dbt_models: DbtModels | None = None
 
     @property
     def tier(self) -> Tier:
@@ -807,54 +830,6 @@ def _raw_load(value: Any, where: str, columns: frozenset[str], required: frozens
 
 
 @dataclass(frozen=True)
-class ConstantColumn:
-    """One value the publisher states for the whole table (an edition, a survey period, a ranking scope), declared
-    with its source in the contract's constantColumns and added beside every row in the intermediate model, so no
-    model writes it in SQL. Never a value the publisher sent in a row (hard rule 15): those stay in the raw layer."""
-
-    name: str
-    physical_type: str
-    value: str | int | float | bool
-    description: str
-
-
-_CONSTANT_TYPES = {"VARCHAR": str, "INTEGER": int, "BIGINT": int, "DOUBLE": float, "BOOLEAN": bool}
-
-
-def _constant_columns(value: Any, where: str) -> tuple[ConstantColumn, ...]:
-    if value is None:
-        return ()
-    if not isinstance(value, list):
-        raise RegistryError(f"{where}: constantColumns must be a list")
-    out: list[ConstantColumn] = []
-    for item in value:
-        if not isinstance(item, Mapping) or set(item) != {"name", "physicalType", "value", "description"}:
-            raise RegistryError(
-                f"{where}: each constantColumns entry has exactly name, physicalType, value and description"
-            )
-        name, ptype, desc = (
-            str(item["name"]),
-            str(item["physicalType"]).upper(),
-            str(item["description"]).strip(),
-        )
-        kind = _CONSTANT_TYPES.get(ptype)
-        v = item["value"]
-        if not _SQL_IDENT.fullmatch(name):
-            raise RegistryError(f"{where}: constant column name {name!r} must be a lower-case SQL identifier")
-        if kind is None or not isinstance(v, (str, int, float, bool)) or type(v) is not kind:
-            raise RegistryError(
-                f"{where}.{name}: a constant column's physicalType is one of {', '.join(_CONSTANT_TYPES)} and its "
-                "value is of that type"
-            )
-        if not desc:
-            raise RegistryError(
-                f"{where}.{name}: a constant column needs a description that names its source"
-            )
-        out.append(ConstantColumn(name=name, physical_type=ptype, value=v, description=desc))
-    return tuple(out)
-
-
-@dataclass(frozen=True)
 class Contract:
     """The subset of an ODCS v3 contract the server relies on. `raw` keeps the whole document."""
 
@@ -878,8 +853,6 @@ class Contract:
     # named dbt tests in the transform build only.
     checks: tuple[Any, ...] = ()
     raw_load: RawLoad = field(default_factory=RawLoad)
-    # Values the publisher states for the whole table, added beside every row in the intermediate model.
-    constant_columns: tuple[ConstantColumn, ...] = ()
 
     @property
     def unreliable_rule(self) -> str:
@@ -1042,9 +1015,6 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     names = [c.name for c in cols]
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
-    constants = _constant_columns(obj_custom.get("constantColumns"), expected_id)
-    if clash := sorted({c.name for c in constants} & set(names)):
-        raise RegistryError(f"{expected_id}: constant column {clash[0]} is also a published column")
     top_custom = _custom(doc.get("customProperties"))
     oq = top_custom.get("openQuestions") or []
     total_s = str(total).strip()
@@ -1068,7 +1038,6 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
             frozenset(names),
             frozenset(c.name for c in cols if c.required),
         ),
-        constant_columns=constants,
     )
 
 
@@ -1116,9 +1085,15 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
+    # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
+    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
+    grain: Literal["week", "year", "season", "school_year", "survey_cycle"] | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
+        if self.grain is not None and self.type != "time":
+            raise ValueError(f"dimension {self.name}: grain only goes on a time dimension")
         if self.non_additive and not (self.non_additive_reason or "").strip():
             raise ValueError(
                 f"dimension {self.name}: non_additive: true needs a non_additive_reason saying why"
@@ -1134,6 +1109,10 @@ class Measure(_Strict):
     kind: MeasureKind
     unit: str = ""
     description: str = ""
+    # How the measure may be added up, in plain words, when the kind's default wording would mislead (a count of
+    # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
+    # default.
+    added_up: str | None = None
 
 
 class Uncertainty(_Strict):

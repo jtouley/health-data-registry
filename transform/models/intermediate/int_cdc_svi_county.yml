@@ -507,34 +507,3 @@ models:
     description: 'Always false: the contract declares that this table has no total rows.'
     meta:
       derived_from_contract: true
-  - name: svi_edition
-    data_type: varchar
-    description: 'The SVI edition the ranks come from (publisher''s data page: ''CDC/ATSDR SVI 2022''). Ranks from
-      different editions are not comparable.'
-    meta:
-      derived_from_contract: true
-  - name: year
-    data_type: integer
-    description: The edition's year, the last year of its ACS five-year period (documentation, page 2), so a county
-      rate for that year joins on county_fips and year. Setting this edition beside another year's rate is a choice
-      the answer names.
-    meta:
-      derived_from_contract: true
-  - name: acs_period
-    data_type: varchar
-    description: The American Community Survey five-year period the ranks and population are built from (documentation,
-      page 2).
-    meta:
-      derived_from_contract: true
-  - name: ranking_scope
-    data_type: varchar
-    description: 'Which counties the ranks are relative to: all US counties in the 50 states and DC, the U.S. database
-      (documentation, ''Note on Comparative Rankings''). A state database ranks differently.'
-    meta:
-      derived_from_contract: true
-  - name: place_kind
-    data_type: varchar
-    description: 'The kind of place each row is: a county or county equivalent (the catalog''s geography; Connecticut''s
-      are planning regions). Area-level only, never a person (hard rule 4).'
-    meta:
-      derived_from_contract: true

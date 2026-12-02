@@ -10,8 +10,8 @@ version: 0.3.0
 # weekly counts add up to less than its year-to-date count at the last week (annual_cases reads that).
 dimensions:
   - {name: reporting_area, column: states, type: categorical, non_additive: false, description: "State, New York City, territory, census division or US summary area where the cases were reported (by residence)."}
-  - {name: mmwr_year, column: year, type: time, non_additive: false, description: "MMWR (epidemiological) year."}
-  - {name: mmwr_week, column: week, type: time, non_additive: true, non_additive_reason: "late reports reach only the year-to-date count, so a year's weekly counts add up to less than the year's own count", description: "MMWR week within the year (1-52 or 53)."}
+  - {name: mmwr_year, column: year, type: time, grain: year, non_additive: false, description: "MMWR (epidemiological) year."}
+  - {name: mmwr_week, column: week, type: time, grain: week, non_additive: true, non_additive_reason: "late reports reach only the year-to-date count, so a year's weekly counts add up to less than the year's own count", description: "MMWR week within the year (1-52 or 53)."}
   - name: condition
     column: label
     type: categorical

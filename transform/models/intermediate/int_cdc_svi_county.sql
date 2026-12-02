@@ -3,10 +3,5 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  false AS "is_total_row",
-  CAST('2022' AS VARCHAR) AS "svi_edition",
-  CAST('2022' AS INTEGER) AS "year",
-  CAST('2018-2022' AS VARCHAR) AS "acs_period",
-  CAST('US counties (50 states and DC)' AS VARCHAR) AS "ranking_scope",
-  CAST('county' AS VARCHAR) AS "place_kind"
+  false AS "is_total_row"
 from {{ ref('stg_cdc_svi_county') }} as stg

@@ -250,20 +250,25 @@ def test_an_all_empty_overall_rank_blocks_and_fewer_states_warn() -> None:
     assert status["fifty_states_and_dc"] == "warn"
 
 
-def test_the_edition_and_year_are_declared_not_written_in_sql() -> None:
-    """The maintainer's rule (2 Dec 2026): nothing hard-coded. The mart reads the edition, year, ACS period,
-    ranking scope and place kind from the contract's constantColumns
-    through the generated intermediate model; its own SQL holds no literal."""
-    import re
+def test_the_mart_is_generated_and_its_constants_are_declared_upstream() -> None:
+    """The maintainer's rule (2 Dec 2026): nothing hard-coded. dim_cdc_svi_county is generated from its model
+    contract, and every value it writes on each row (edition, ACS period, geography basis, year, place kind) is read
+    from the source contract or the catalog, never typed into the mart contract."""
+    import yaml
 
     from health_data_registry import transform_gen
+    from health_data_registry.registry import parse_contract
 
-    ds = load_registry(ROOT).get(DS)
-    declared = {k.name: k.value for k in ds.contract.constant_columns}
-    assert set(declared) == {"svi_edition", "year", "acs_period", "ranking_scope", "place_kind"}
-    sql = transform_gen.intermediate_sql(ds)
-    for k in ds.contract.constant_columns:
-        assert f'AS "{k.name}"' in sql
-    mart = (ROOT / "transform/models/marts/dim_cdc_svi_county.sql").read_text(encoding="utf-8")
-    body = "\n".join(line for line in mart.splitlines() if not line.startswith("--"))
-    assert not re.search(r"'[^']*'|\b\d+\b", body.replace("{{ ref('int_cdc_svi_county') }}", ""))
+    path = ROOT / transform_gen.MODEL_CONTRACTS / "dim_cdc_svi_county.odcs.yaml"
+    contract = parse_contract(
+        yaml.safe_load(path.read_text(encoding="utf-8")), expected_id="dim_cdc_svi_county"
+    )
+    assert transform_gen.mart_source(contract) == DS
+    bound = transform_gen.conformed_dimensions(contract)
+    assert bound is not None and bound["place"]["column"] == "place_key" and "none" in bound["condition"]
+    for prop in transform_gen._mart_properties(contract):
+        derived = transform_gen._custom_props(prop).get(transform_gen.DERIVED_BY)
+        if derived is not None and "value" in derived:
+            assert set(derived["value"]) <= {"sourceContract", "catalog"}, prop["name"]
+    generated = transform_gen.mart_sql(contract, str(path.relative_to(ROOT)), load_registry(ROOT))
+    assert (ROOT / "transform/models/marts/dim_cdc_svi_county.sql").read_text(encoding="utf-8") == generated

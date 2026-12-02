@@ -130,6 +130,16 @@ All notable changes to this project are documented here. The format follows
 - Marts `fct_cdc_nssp_lab_positivity` and `fct_nchs_resp_deaths_pct`, one fact per source with every
   row kept, the publisher's own notes as published, and a `value_status` that says why a value is empty
   ("suppressed" only where a count is empty too; else "not published").
+- Marts `fct_cdc_nndss_weekly`, `fct_cdc_nndss_annual`, `fct_cdc_nrevss_positivity`, `fct_cdc_respnet` and
+  `fct_cdc_nssp_ed_trajectories`, generated from their model contracts (0.1.0, draft): every row kept, total rows
+  marked, each flag with its meaning, each week on the MMWR calendar. NNDSS's year is read once, in dbt
+  (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
+  year-to-date at the last week with a number, whether the whole table has reached the year's last week
+  (`year_complete`, `value_kind`), and next year's restated count beside it, never in its place. CDC's '-' reads
+  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`).
+- RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
+  clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
+  Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
 - New source, draft (contract not yet reviewed): `cdc_nssp_lab_positivity`, CDC's weekly NSSP commercial
   laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV by state (data.cdc.gov
   jqxy-cyu2), on the existing Socrata adapter. Read as published and never added; a count or percent CDC
@@ -140,12 +150,11 @@ All notable changes to this project are documented here. The format follows
   config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never
   answers a question on its own and its ACS population is never a denominator; `suggest_datasets` offers it only
   beside an infectious-disease source that fits, and the registry refuses a covariate with a series, conditions or
-  a disease area. Ranks are read as published, -999 becomes no value, and the `dim_cdc_svi_county` mart keys
-  them by county FIPS (also as `place`) and the edition's year, so a county rate joins on place and year, with
-  the edition and ranking scope on every row. The catalog's `served_beside` names the research areas a covariate
-  sits beside, so no area name is written in Python; the edition, year, ACS period, ranking scope and place kind
-  are the contract's `constantColumns`, generated into the intermediate model, so the mart writes no value of
-  its own.
+  a disease area. Ranks are read as published, -999 becomes no value, and the `dim_cdc_svi_county` mart,
+  generated from its model contract, keys them by the conformed place key (`US-<county FIPS>`) and the edition's
+  year, so a county rate joins on place and year, with the edition, ACS period and geography basis on every row,
+  each read from the source contract or the catalog. The catalog's `served_beside` names the research areas a
+  covariate sits beside, so no area name is written in Python.
 - New source, draft (contract not yet reviewed): `cdc_haicviz_isa`, CDC's Emerging Infections Program case and
   death rates for invasive Staphylococcus aureus since 2005 (HAICViz iSA, data.cdc.gov ssz5-s49e), on the existing
   Socrata adapter. Every rate is for the EIP sites combined, never called a state figure, and nothing is added;

@@ -34,29 +34,6 @@ schema:
         value: none
         description: "County rows only: no state or national row (3,144 rows, one per county FIPS, on 2026-11-27). Ranks are never added in any case."
       - {property: tableShape, value: estimate_table}
-      - property: constantColumns
-        description: "What the publisher states for the whole file, which has no column for it: added beside every row in int_cdc_svi_county, so the mart writes none of it in SQL."
-        value:
-          - name: svi_edition
-            physicalType: VARCHAR
-            value: "2022"
-            description: "The SVI edition the ranks come from (publisher's data page: 'CDC/ATSDR SVI 2022'). Ranks from different editions are not comparable."
-          - name: year
-            physicalType: INTEGER
-            value: 2022
-            description: "The edition's year, the last year of its ACS five-year period (documentation, page 2), so a county rate for that year joins on county_fips and year. Setting this edition beside another year's rate is a choice the answer names."
-          - name: acs_period
-            physicalType: VARCHAR
-            value: "2018-2022"
-            description: "The American Community Survey five-year period the ranks and population are built from (documentation, page 2)."
-          - name: ranking_scope
-            physicalType: VARCHAR
-            value: "US counties (50 states and DC)"
-            description: "Which counties the ranks are relative to: all US counties in the 50 states and DC, the U.S. database (documentation, 'Note on Comparative Rankings'). A state database ranks differently."
-          - name: place_kind
-            physicalType: VARCHAR
-            value: "county"
-            description: "The kind of place each row is: a county or county equivalent (the catalog's geography; Connecticut's are planning regions). Area-level only, never a person (hard rule 4)."
       - property: idDimensions
         value:
           condition: null
@@ -326,6 +303,9 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete file as a dated, append-only load. CDC corrected a 2022 column after release (MP_CROWD, 11 Dec 2024), so a later load can differ from an earlier one; older loads are never overwritten."
+  - property: edition
+    description: "The SVI edition the ranks belong to and the American Community Survey period they are built from (publisher's data page: 'CDC/ATSDR SVI 2022'; documentation, page 2). Ranks from different editions are not comparable."
+    value: {name: "CDC/ATSDR SVI 2022", acsPeriod: "2018-2022"}
   - {property: geographyBasis, value: "US counties and county equivalents in the 50 states and DC, ranked against each other (the U.S. database); Connecticut by its nine planning regions"}
   - {property: unreliableRule, value: {kind: none, description: "None stated: the documentation flags no rank as unreliable. It gives margins of error (90% confidence) for the ACS estimates and percentages, and warns that small populations have large margins of error, but no rule that withholds a rank."}}
   - property: openQuestions

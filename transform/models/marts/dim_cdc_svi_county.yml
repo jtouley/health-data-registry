@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: dim_cdc_svi_county
-  description: 'One row per US county or county equivalent (50 states and DC): its SVI 2022 ranks, the edition and
-    ranking scope they belong to, and its ACS population estimate.'
+  description: 'One row per US county or county equivalent (50 states and DC): its SVI ranks, the edition and geography
+    basis they belong to, and its ACS population estimate.'
   config:
     materialized: table
     contract:
@@ -18,11 +18,24 @@ models:
     primary_key: &id001
     - county_fips
     - year
+    conformed_dimensions:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        none: 'A covariate that describes places, not a disease: it has no condition (hard rule 11, ADR 0019).'
+      time:
+        column: year
+        grain: year
   data_tests:
   - one_row_per_key:
       name: dim_cdc_svi_county_one_row_per_county_fips_year
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: dim_cdc_svi_county_rows_match_int_cdc_svi_county
+      arguments:
+        compare_model: ref('int_cdc_svi_county')
   columns:
   - name: county_fips
     data_type: varchar
@@ -39,9 +52,9 @@ models:
     - type: not_null
   - name: year
     data_type: integer
-    description: The SVI edition's year (2022), the last year of its ACS five-year period, so a county's infectious-disease
-      rate for that year joins on county_fips and year. Setting this edition beside another year's rate is a choice
-      the answer names, never made here.
+    description: The SVI edition's year, the last year of its ACS five-year period (the catalog's years), so a county's
+      infectious-disease rate for that year joins on place_key and year. Setting this edition beside another year's
+      rate is a choice the answer names, never made here.
     meta:
       logical_type: integer
       physical_type: INTEGER
@@ -51,14 +64,14 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: place
+  - name: place_key
     data_type: varchar
-    description: The same five-digit county FIPS code as county_fips, under the name the other marts join places
-      by; place_kind says what kind of place it is.
+    description: 'The conformed place key, in dim_place''s key grammar (ADR 0020): US-<5-digit county FIPS>. The
+      key a county''s infectious-disease rate joins on.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place
+      source_field: place_key
       unit: null
       codes: []
       missing_codes: []
@@ -66,8 +79,8 @@ models:
     - type: not_null
   - name: place_kind
     data_type: varchar
-    description: 'The kind of place: ''county'' in every row (a county or county equivalent; Connecticut''s are
-      planning regions). SVI is area-level only, never a person.'
+    description: 'The kind of place, from the catalog''s geography: a county or county equivalent (Connecticut''s
+      are planning regions). SVI is area-level only, never a person.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -127,8 +140,8 @@ models:
     - type: not_null
   - name: svi_edition
     data_type: varchar
-    description: The SVI edition the ranks come from (2022). Ranks from different editions are not comparable (publisher's
-      data page).
+    description: The SVI edition the ranks come from (the source contract's edition). Ranks from different editions
+      are not comparable (publisher's data page).
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -138,14 +151,15 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: ranking_scope
+  - name: geography_basis
     data_type: varchar
-    description: 'Which counties the ranks are relative to: all US counties in the 50 states and DC (the U.S. database).
+    description: 'Which counties the ranks are relative to and how places are drawn, as the source contract''s geographyBasis
+      states it: all US counties in the 50 states and DC (the U.S. database), Connecticut by its nine planning regions.
       A state database ranks differently (documentation, ''Note on Comparative Rankings'').'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: ranking_scope
+      source_field: geography_basis
       unit: null
       codes: []
       missing_codes: []
@@ -153,7 +167,8 @@ models:
     - type: not_null
   - name: acs_period
     data_type: varchar
-    description: The American Community Survey five-year period the ranks and population are built from (2018-2022).
+    description: The American Community Survey five-year period the ranks and population are built from (the source
+      contract's edition).
     meta:
       logical_type: string
       physical_type: VARCHAR
