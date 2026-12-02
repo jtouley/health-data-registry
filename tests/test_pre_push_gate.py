@@ -313,3 +313,10 @@ def test_the_hook_is_registered_for_pre_push_only() -> None:
     assert hook["stages"] == ["pre-push"]
     assert hook["entry"] == "uv run --frozen python scripts/pre_push_gate.py"
     assert "pre-push" in config["default_install_hook_types"]
+
+
+def test_ci_impact_leaves_sys_path_as_it_was(gate: ModuleType) -> None:
+    before = list(sys.path)
+    gate.ci_impact(["docs/x.md"])
+    gate.ci_impact(["scripts/anything.py"])
+    assert sys.path == before

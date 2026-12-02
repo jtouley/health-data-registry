@@ -71,29 +71,39 @@ repos:
         files: (^|/)(lake|mutants|sitemaps)/|\.(parquet|duckdb|xml\.gz)$
 
       # CI's Checks job, step by step, at commit (tests/test_ci_hooks.py keeps the two lists in step). Each runs
-      # only when the files it reads change, so a commit of Python source alone pays for one that reads the
-      # package (generated-current, a few seconds). The slow ones (the dbt build, the kit, mutmut's
-      # stats pass) run at push, in the pre-push gate above, scoped to what the push changes.
+      # at commit only (stages; with no stages a hook also runs at every push), and only when the files it reads
+      # change, except the two that judge the whole branch against the merge base, which run on every commit
+      # (always_run, a second or two of CPU): a later commit of other files can break what they check. So a commit of
+      # Python source alone pays for one that reads the package (generated-current, a few seconds). The slow ones
+      # (the dbt build, the kit, mutmut's stats pass) run at push, in the pre-push gate above, scoped to what the
+      # push changes.
       # "Install dependencies (locked)": uv sync --locked fails when uv.lock is out of step with pyproject.toml.
       - id: uv-lock
         name: uv.lock matches pyproject.toml (uv lock --check)
         entry: uv lock --check
         language: system
+        stages: [pre-commit]
         files: ^(pyproject\.toml|uv\.lock)$
         pass_filenames: false
-      # "Budgets only tighten": a CI budget may only tighten, unless the change touches ci/budgets.yml alone.
+      # "Budgets only tighten": a CI budget may only tighten, unless the branch touches ci/budgets.yml alone.
+      # files: names what makes it relevant (tests/test_ci_hooks.py); always_run makes it run on every commit.
       - id: ci-budgets
         name: CI budgets only tighten (scripts/ci_budget.py ratchet)
         entry: uv run --frozen python scripts/commit_checks.py ci-budgets
         language: system
+        stages: [pre-commit]
+        always_run: true
         files: ^(ci/budgets\.yml|scripts/ci_budget\.py)$
         pass_filenames: false
       # "Contract versions bumped": every changed contract carries the bump its change class needs, a hub-served
-      # contract's change has the owner decision hosted reads need, and the decision export only grows.
+      # contract's change has the owner decision hosted reads need, and the decision export only grows (and
+      # lands in a PR of its own, so this runs on every commit too).
       - id: contract-versions
         name: contract versions bumped (contract_check against the merge base with origin/main)
         entry: uv run --frozen python scripts/commit_checks.py contract-versions
         language: system
+        stages: [pre-commit]
+        always_run: true
         files: ^(contracts/|catalog/|control_plane/)
         pass_filenames: false
       # "Generated files are current" (make contracts and make docs would change nothing), and validate (CI
@@ -104,5 +114,6 @@ repos:
         name: make contracts and make docs would change nothing; validate passes
         entry: uv run --frozen python scripts/commit_checks.py generated
         language: system
+        stages: [pre-commit]
         files: ^(contracts/|catalog/|semantic/|control_plane/|transform/models/|src/health_data_registry/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions)\.md$|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)
         require_serial: true

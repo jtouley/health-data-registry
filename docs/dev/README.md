@@ -187,7 +187,9 @@ it isn't on yet (tracked in [#138](https://github.com/jtouley/health-data-regist
 The maintainer's decision of 2 Dec 2026: "Pre-commit should block the other failures." Every check in CI's Checks
 job has a local twin, at commit when it takes seconds, at push when it takes longer, and
 `tests/test_ci_hooks.py` fails when a Checks step has neither (or a stated reason it checks nothing). Each commit
-hook runs only when the files it reads are staged, and writes nothing.
+hook runs at commit only, writes nothing, and runs only when the files it reads are staged, except `ci-budgets` and
+`contract-versions`, which run on every commit: they judge the whole branch against the merge base, so a later
+commit of other files can break what they check.
 
 At commit (`.pre-commit-config.yaml`):
 
@@ -197,13 +199,14 @@ At commit (`.pre-commit-config.yaml`):
 | `ruff-check`, `ruff-format`, `mypy` | Python | Hooks |
 | `actionlint`, `shellcheck-present` | `.github/workflows/` | Hooks |
 | `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
-| `ci-budgets` (`scripts/ci_budget.py ratchet`) | `ci/budgets.yml`, `scripts/ci_budget.py` | Budgets only tighten |
-| `contract-versions` (`contract_check`) | `contracts/` (with `_change_classes.yaml`), `catalog/`, `control_plane/` | Contract versions bumped |
+| `ci-budgets` (`scripts/ci_budget.py ratchet`) | every commit | Budgets only tighten |
+| `contract-versions` (`contract_check`) | every commit | Contract versions bumped |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Generated files are current (`make contracts`, `make docs`); validate has no CI step of its own (the tests reach it) |
 
 `contract-versions` and `ci-budgets` compare with the merge base of `origin/main` as last fetched; they never fetch,
 so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
-`make docs` and stage what it wrote. Its three checks each load the whole registry, so they run at once: a commit
+`make docs` and stage what it wrote. The checks read the working tree, so each refuses while an untracked file sits
+where it reads (a skill folder `make docs` wrote, a new contract): stage it or move it out of the way. Its three checks each load the whole registry, so they run at once: a commit
 that touches Python source waits for the slowest (about 3 seconds), not the sum.
 
 At push to `pre-pr/**` (`scripts/pre_push_gate.py`, scoped to the files the push changes):
@@ -214,11 +217,12 @@ At push to `pre-pr/**` (`scripts/pre_push_gate.py`, scoped to the files the push
 | the changed modules' tests | a test or module with a test changed | Tests |
 | dbt build on the fixtures (`make transform`) | `scripts/ci_impact.py` says CI would build dbt | Hooks, kit and dbt |
 | Projects kit (`make kit`) | `scripts/ci_impact.py` says CI would build the kit | Hooks, kit and dbt |
-| mutmut stats (`mutate_changed.py --stats-check`) | a test changed | the nightly mutation run's stats pass |
+| mutmut stats (`mutate_changed.py --stats-check`) | a changed test, or the test of a changed module, names a mutated file | the nightly mutation run's stats pass |
 
 The dbt build takes about half a minute and the kit a few seconds, too long for every commit. The mutmut stats
-check runs the changed tests the way the nightly mutation run does, in `mutants/` with mutmut's rewrite of the
-changed modules and of every file those tests name by file name: a test that reads a module's own text, or a file `mutants/`
+check runs the changed tests and the tests of changed modules the way the nightly mutation run does, in `mutants/`
+with mutmut's rewrite of every file those tests name by file name (an earlier `make mutate`'s `mutants/` is set
+aside and put back): a test that reads a module's own text, or a file `mutants/`
 doesn't copy, passes in the checkout and fails there, and then the nightly run fails for every module.
 
 Not checked locally: CodeQL and the Python 3.13 leg of the tests (CI only), the whole test suite with its coverage

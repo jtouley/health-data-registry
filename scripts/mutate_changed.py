@@ -46,6 +46,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import tokenize
 from collections.abc import Iterator
@@ -999,6 +1000,24 @@ def stats_check_targets(tests: list[str], root: Path = ROOT) -> list[str]:
     return sorted(out)
 
 
+@contextlib.contextmanager
+def kept_aside(path: Path) -> Iterator[None]:
+    """While the block runs, `path` (an earlier run's mutants/, its survivors and all) waits in a folder beside it,
+    and afterwards it is put back, whatever happens; the block starts with no `path`. Without it the stats check
+    would delete the results of a local `make mutate`."""
+    if not path.exists():
+        yield
+        return
+    aside = Path(tempfile.mkdtemp(prefix=f".{path.name}-kept-", dir=path.parent))
+    path.rename(aside / path.name)
+    try:
+        yield
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+        (aside / path.name).rename(path)
+        aside.rmdir()
+
+
 def stats_check(tests: list[str]) -> int:
     """mutmut's stats pass, as the nightly's --collect-stats runs it, on `tests` alone with stats_check_targets
     mutated: the tests run in mutants/, mutmut's partial copy of the repository, against its rewrite of the files
@@ -1015,14 +1034,14 @@ def stats_check(tests: list[str]) -> int:
         print("mutmut stats check: no changed test reads a file mutmut mutates.")
         return 0
     print(f"mutmut stats check: {len(tests)} test files, {len(targets)} files mutated")
-    shutil.rmtree(ROOT / "mutants", ignore_errors=True)
-    try:
-        with mutmut_scope(targets, tests):
-            run = subprocess.run(
-                ["mutmut", "run", NO_MUTANT], cwd=ROOT, check=False, capture_output=True, text=True
-            )
-    finally:
-        shutil.rmtree(ROOT / "mutants", ignore_errors=True)
+    with kept_aside(ROOT / "mutants"):
+        try:
+            with mutmut_scope(targets, tests):
+                run = subprocess.run(
+                    ["mutmut", "run", NO_MUTANT], cwd=ROOT, check=False, capture_output=True, text=True
+                )
+        finally:
+            shutil.rmtree(ROOT / "mutants", ignore_errors=True)
     out = (run.stdout or "") + (run.stderr or "")
     if NOTHING_MATCHES in out or NO_TEST_COVERS in out:
         print("mutmut stats check: the tests pass under mutmut.")
@@ -1234,12 +1253,6 @@ def main(argv: list[str] | None = None) -> int:
         nargs="+",
         metavar="TEST",
         help="the pre-push gate: mutmut's stats pass on these test files only (stats_check); nothing is kept",
-    )
-    ap.add_argument(
-        "--changed",
-        nargs="*",
-        default=[],
-        help="with --stats-check: the files the push changes (also mutated)",
     )
     ap.add_argument("--report", type=Path, help="with --module: write the shard's counts here as JSON")
     ap.add_argument(

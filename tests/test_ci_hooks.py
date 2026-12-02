@@ -40,7 +40,11 @@ NOT_A_CHECK: dict[str, str] = {
 
 
 def _step_key(step: dict[str, Any]) -> str:
-    return str(step.get("name") or step["uses"].split("@")[0])
+    # An unnamed run: step has no key of its own; name it so the assertion below says which step lacks a check.
+    return str(
+        step.get("name")
+        or step.get("uses", f"<unnamed run step: {step.get('run', '')[:60]!r}>").split("@")[0]
+    )
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +96,22 @@ def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]], g
                 assert name.removeprefix("push:") in gate.PUSH_CHECKS, f"{step}: no pre-push step {name}"
             else:
                 assert name in hooks, f"{step}: no hook {name} in .pre-commit-config.yaml"
-                assert hooks[name].get("stages", ["pre-commit"]) == ["pre-commit"], f"{name} runs at commit"
+                # With no stages a hook runs at every installed stage, push included (default_install_hook_types).
+                assert hooks[name].get("stages") == ["pre-commit"], (
+                    f"{name}: stages: [pre-commit], commit only"
+                )
+
+
+def test_the_merge_base_hooks_run_on_every_commit(hooks: dict[str, dict[str, Any]]) -> None:
+    # They judge the whole branch against the merge base: a later commit of other files can break what they check
+    # (a budget loosened in a commit of its own, then a commit of source; the decision export, then another file).
+    for name in ("ci-budgets", "contract-versions"):
+        assert hooks[name].get("always_run") is True, name
+
+
+def test_an_unnamed_run_step_is_named_in_the_failure() -> None:
+    assert _step_key({"run": "make thing"}).startswith("<unnamed run step: 'make thing'")
+    assert _step_key({"uses": "actions/checkout@abc"}) == "actions/checkout"
 
 
 @pytest.mark.parametrize(

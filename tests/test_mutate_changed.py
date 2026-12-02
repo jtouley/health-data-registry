@@ -1362,3 +1362,27 @@ def test_the_stats_check_passes_only_when_the_tests_pass_under_mutmut(
     assert mc.stats_check(["tests/integration/test_x.py", "tests/test_metamorphic.py"]) == 0  # mutmut skips
     monkeypatch.setattr(mc, "stats_check_targets", lambda tests, root: [])
     assert mc.stats_check(["tests/test_a.py"]) == 0
+
+
+def test_the_stats_check_puts_an_earlier_mutants_folder_back(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # A local `make mutate` left its results in mutants/; the stats check runs in a fresh one and keeps them.
+    monkeypatch.setattr(mc, "ROOT", tmp_path)
+    monkeypatch.setattr(mc, "stats_check_targets", lambda tests, root: ["src/health_data_registry/a.py"])
+    monkeypatch.setattr(mc, "mutmut_scope", lambda paths, tests: contextlib.nullcontext())
+    earlier = tmp_path / "mutants" / "survivors.txt"
+    earlier.parent.mkdir()
+    earlier.write_text("kept", encoding="utf-8")
+
+    def run(cmd: list[str], **kwargs: Any) -> Any:
+        assert not earlier.exists(), "the stats check starts with no mutants/"
+        (tmp_path / "mutants").mkdir()
+        (tmp_path / "mutants" / "this_run.txt").write_text("", encoding="utf-8")
+        return SimpleNamespace(returncode=1, stdout=mc.NO_TEST_COVERS, stderr="")
+
+    monkeypatch.setattr(mc.subprocess, "run", run)
+    assert mc.stats_check(["tests/test_a.py"]) == 0
+    assert earlier.read_text(encoding="utf-8") == "kept"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["mutants"]
+    assert not (tmp_path / "mutants" / "this_run.txt").exists()

@@ -4,10 +4,16 @@
   python scripts/commit_checks.py ci-budgets           # CI's "Budgets only tighten" step, at commit
   python scripts/commit_checks.py generated FILE...    # CI's "Generated files are current" step, and validate
 
-contract-versions and ci-budgets compare the working tree (at commit time, pre-commit has set the unstaged
-changes aside, so the tree is what is being committed) with the merge base of origin/main and HEAD, as
-`make contract-versions` does. They read origin/main as it was last fetched and never fetch: run
-`git fetch origin main` when main has moved.
+contract-versions and ci-budgets compare the working tree with the merge base of origin/main and HEAD, as
+`make contract-versions` does, so they judge the whole branch, not only the commit: they run on every commit,
+because a later commit of other files can break what they check (a budget loosened alone, the decision export in
+a PR of its own). They read origin/main as it was last fetched and never fetch: run `git fetch origin main` when
+main has moved.
+
+Every check here reads the working tree. At commit, pre-commit sets the unstaged changes to tracked files aside,
+but it leaves untracked files in place, and a check would count them although the commit does not hold them (a
+skill folder `make docs` wrote but nobody staged, a new contract not yet added). So each check first refuses
+while an untracked file sits where it reads (READS): stage the file, or move it out of the way.
 
 generated takes the files being committed and runs, side by side, each check those files can affect (GENERATED):
 `make contracts` would change nothing in transform/ (transform_gen --check), `make docs` would change none of
@@ -50,6 +56,46 @@ GENERATED: dict[str, tuple[re.Pattern[str], list[str]]] = {
 }
 
 
+# Where the merge-base checks read: an untracked file here would be counted although the commit lacks it.
+READS: dict[str, re.Pattern[str]] = {
+    "contract versions": re.compile(r"^(contracts/|catalog/|control_plane/)"),
+    "CI budgets": re.compile(r"^(ci/budgets\.yml|scripts/ci_budget\.py)$"),
+}
+
+
+def untracked(patterns: list[re.Pattern[str]]) -> list[str]:
+    """The untracked, not ignored files that match any of the patterns: in the tree the checks read, not in the
+    commit. Fails closed: when git cannot list them, the error is returned as the one entry."""
+    proc = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return [f"(git ls-files failed: {proc.stderr.strip()})"]
+    return [f for f in proc.stdout.splitlines() if any(p.search(f) for p in patterns)]
+
+
+def refuse_untracked(what: str, files: list[str]) -> int:
+    print(
+        f"{what}: these untracked files would be checked, but the commit does not hold them:\n"
+        + "".join(f"  {f}\n" for f in files)
+        + "Stage them (git add) or move them out of the way, then commit again.",
+        file=sys.stderr,
+    )
+    return 1
+
+
+def in_github_actions() -> bool:
+    """A CI run of GitHub Actions: the runner sets all three. GITHUB_ACTIONS alone is easy to export by hand (act,
+    a devcontainer copied from a workflow), and here it turns a refusal into a pass."""
+    return os.environ.get("GITHUB_ACTIONS") == "true" and all(
+        os.environ.get(v) for v in ("GITHUB_RUN_ID", "GITHUB_WORKFLOW")
+    )
+
+
 def merge_base(base: str = BASE) -> str | None:
     proc = subprocess.run(
         ["git", "merge-base", base, "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False
@@ -59,11 +105,16 @@ def merge_base(base: str = BASE) -> str | None:
 
 def against_merge_base(what: str, cmd: list[str]) -> int:
     """Run cmd + [--base, <merge base of origin/main and HEAD>]; refuse when there is none."""
+    stray = untracked([READS[what]])
+    if stray:
+        return refuse_untracked(what, stray)
     commit = merge_base()
-    if commit is None and os.environ.get("GITHUB_ACTIONS") == "true":
+    if commit is None and in_github_actions():
         # CI's Checks job runs every hook (pre-commit run --all-files), also where it fetched no main to compare
         # with (a push to main, nightly, a manual run on another branch). Its own step runs this check with the
-        # merge base it chose, or --allow-no-base on purpose; here there is nothing to compare with.
+        # merge base it chose, or --allow-no-base on purpose; here there is nothing to compare with. In CI that
+        # step's verdict is the one that counts, also where both run: on a merge-queue run it compares with
+        # merge_group.base_sha, this hook with origin/main, which agree while main moves only through the queue.
         print(f"{what}: no {BASE} in this CI checkout; the job's own step checks this run.")
         return 0
     if commit is None:
@@ -92,6 +143,9 @@ def checks_for(files: list[str]) -> list[str]:
 
 def generated(files: list[str]) -> int:
     names = checks_for(files)
+    stray = untracked([GENERATED[name][0] for name in names])
+    if stray:
+        return refuse_untracked("generated-current", stray)
     with tempfile.TemporaryDirectory(prefix="hdr-empty-lake-") as lake:
         env = {**os.environ, "HDR_LAKE": lake}
         procs = {
