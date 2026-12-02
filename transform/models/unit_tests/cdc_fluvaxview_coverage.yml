@@ -3,9 +3,8 @@
 #    garbled mark) the estimate is empty, never zero and never a failed cast, and the code is kept trimmed in
 #    estimate_flag. The interval stays the text CDC wrote. Inputs are SQL so the raw source needn't be loaded first.
 # 2. Intermediate: each listed code gets its meaning from the contract; an unlisted one gets none.
-# 3. The fact (marts): every row is kept; a missing estimate says why, naming a code the notes don't list; the
-#    interval's two ends are read only from 'lower to upper' text, with CDC's mark kept beside them, and kept as
-#    printed when below zero.
+# 3. The fact (marts, generated from its model contract): every row is kept; a missing estimate says why, naming a
+#    code the notes don't list; the interval stays the text CDC wrote.
 version: 2
 unit_tests:
 - name: stg_cdc_fluvaxview_coverage_keeps_estimates_codes_and_interval_text_as_published
@@ -42,7 +41,7 @@ unit_tests:
     - {fips: "26", through_month: 7, is_total_row: false, estimate_flag_meaning: "CDC's footnote * (dataset notes): 'Estimates not reliable because sample size is <30'"}
     - {fips: "66", through_month: 5, is_total_row: false, estimate_flag_meaning: "CDC's code NA, which the dataset's notes don't define"}
     - {fips: "36", through_month: 5, is_total_row: false, estimate_flag_meaning: null}
-- name: fct_cdc_fluvaxview_coverage_keeps_every_row_states_each_estimate_and_reads_interval_ends
+- name: fct_cdc_fluvaxview_coverage_keeps_every_row_and_states_each_estimate
   model: fct_cdc_fluvaxview_coverage
   given:
   - input: ref('int_cdc_fluvaxview_coverage')
@@ -55,9 +54,9 @@ unit_tests:
     - {fips: "48", through_month: 5, coverage_estimate: null, estimate_flag: null, estimate_flag_meaning: null, ci_95: "about 40", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {fips: "26", through_month: 5, estimate_status: published, ci_lower: 40.4, ci_upper: 43.6, ci_mark: null, snapshot_id: s1}
-    - {fips: "26", through_month: 4, estimate_status: published, ci_lower: 10.0, ci_upper: 35.0, ci_mark: "‡", snapshot_id: s1}
-    - {fips: "26", through_month: 7, estimate_status: "not published: CDC's footnote † (dataset notes): 'Estimates not reliable because relative standard error is >0.3'", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
-    - {fips: "36", through_month: 5, estimate_status: "not published: CDC wrote 'NR â€', a code its dataset notes do not list", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
-    - {fips: "17001", through_month: 1, estimate_status: published, ci_lower: -0.2, ci_upper: 1.6, ci_mark: null, snapshot_id: s1}
-    - {fips: "48", through_month: 5, estimate_status: "not published: the publisher's cell is empty", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
+    - {fips: "26", through_month: 5, estimate_status: published, snapshot_id: s1}
+    - {fips: "26", through_month: 4, estimate_status: published, ci_95: "10.0 to 35.0 ‡", snapshot_id: s1}
+    - {fips: "26", through_month: 7, estimate_status: "not published: CDC's footnote † (dataset notes): 'Estimates not reliable because relative standard error is >0.3'", snapshot_id: s1}
+    - {fips: "36", through_month: 5, estimate_status: "not published: CDC wrote 'NR â€', a code its dataset notes do not list", snapshot_id: s1}
+    - {fips: "17001", through_month: 1, estimate_status: published, snapshot_id: s1}
+    - {fips: "48", through_month: 5, estimate_status: "not published: the publisher's cell is empty", snapshot_id: s1}

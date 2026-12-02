@@ -4,5 +4,6 @@
 select
   stg.*,
   false AS "is_total_row",
-  CASE trim("estimate_flag") WHEN 'NR *' THEN 'CDC''s footnote * (dataset notes): ''Estimates not reliable because sample size is <30''' WHEN 'NR †' THEN 'CDC''s footnote † (dataset notes): ''Estimates not reliable because relative standard error is >0.3''' WHEN 'NA' THEN 'CDC''s code NA, which the dataset''s notes don''t define' WHEN 'NR' THEN 'CDC''s code NR with no footnote mark, which the dataset''s notes don''t define' ELSE NULL END AS "estimate_flag_meaning"
+  CASE trim("estimate_flag") WHEN 'NR *' THEN 'CDC''s footnote * (dataset notes): ''Estimates not reliable because sample size is <30''' WHEN 'NR †' THEN 'CDC''s footnote † (dataset notes): ''Estimates not reliable because relative standard error is >0.3''' WHEN 'NA' THEN 'CDC''s code NA, which the dataset''s notes don''t define' WHEN 'NR' THEN 'CDC''s code NR with no footnote mark, which the dataset''s notes don''t define' ELSE NULL END AS "estimate_flag_meaning",
+  false AS "estimate_flag_not_reported"
 from {{ ref('stg_cdc_fluvaxview_coverage') }} as stg

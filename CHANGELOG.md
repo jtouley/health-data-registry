@@ -121,8 +121,8 @@ All notable changes to this project are documented here. The format follows
   age or race and ethnicity group, on the existing Socrata adapter. The series read each season's estimate through
   May for everyone 6 months and older, children, adults and adults 65 and older, and answer only a question about
   vaccination. CDC's code is kept wherever it published no estimate (NR with its footnote mark, NA), never a zero.
-  CDC's 95% interval is kept as the text CDC wrote ('25.0 to 33.4 ‡'); the dbt fact `fct_cdc_fluvaxview_coverage`
-  also carries its two ends as numbers, and get_series will show them once the staging split (#172) lands.
+  CDC's 95% interval is kept as the text CDC wrote ('25.0 to 33.4 ‡'), in the table and in the generated dbt fact
+  `fct_cdc_fluvaxview_coverage`; get_series shows its two ends once the staging split (#172) lands.
 - New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows

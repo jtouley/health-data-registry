@@ -24,11 +24,27 @@ models:
     - through_month
     - dimension_type
     - dimension
+    conformed_dimensions:
+      place:
+        column: geography
+        keyedBy: name
+        level: geography_type
+        code: fips
+      condition:
+        column: vaccine
+        keyedBy: label
+      time:
+        column: year_season
+        grain: season
   data_tests:
   - one_row_per_key:
       name: fct_cdc_fluvaxview_coverage_one_row_per_vaccine_geography_type_fips_year_season_through_month_dimension_type_dimension
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_fluvaxview_coverage_rows_match_int_cdc_fluvaxview_coverage
+      arguments:
+        compare_model: ref('int_cdc_fluvaxview_coverage')
   columns:
   - name: vaccine
     data_type: varchar
@@ -183,8 +199,11 @@ models:
     - type: not_null
   - name: ci_95
     data_type: varchar
-    description: CDC's 95% confidence interval exactly as CDC wrote it, such as '25.0 to 33.4' or '10.0 to 35.0
-      ‡', or CDC's code where no estimate was published; empty where CDC gives none.
+    description: 'CDC''s 95% confidence interval exactly as CDC wrote it, such as ''25.0 to 33.4'' or ''10.0 to
+      35.0 ‡'' (‡: the estimate might not be reliable because the interval''s half-width is more than 10, CDC''s
+      footnote key), or CDC''s code where no estimate was published; empty where CDC gives none. Not split into
+      lower and upper ends: the mart generator has no declaration that splits packed text yet, and the split belongs
+      in staging (#172).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -195,55 +214,6 @@ models:
     data_tests:
     - not_all_empty:
         name: fct_cdc_fluvaxview_coverage_ci_95_filled
-        config:
-          severity: warn
-  - name: ci_lower
-    data_type: double
-    description: The lower end of CDC's 95% confidence interval, in percent, read from ci_95 where CDC wrote it
-      as 'lower to upper'; empty otherwise. Kept as CDC printed it, below zero on a few rows.
-    meta:
-      logical_type: number
-      physical_type: DOUBLE
-      source_field: ci_lower
-      unit: '%'
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluvaxview_coverage_ci_lower_filled
-        config:
-          severity: warn
-  - name: ci_upper
-    data_type: double
-    description: The upper end of CDC's 95% confidence interval, in percent, read from ci_95 where CDC wrote it
-      as 'lower to upper'; empty otherwise. Kept as CDC printed it, above 100 on a few rows.
-    meta:
-      logical_type: number
-      physical_type: DOUBLE
-      source_field: ci_upper
-      unit: '%'
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluvaxview_coverage_ci_upper_filled
-        config:
-          severity: warn
-  - name: ci_mark
-    data_type: varchar
-    description: 'The footnote mark CDC wrote after the interval, exactly as written: ‡ means the estimate might
-      not be reliable because the interval''s half-width is more than 10 (CDC''s dataset notes; the source contract''s
-      footnoteKey). Empty when there is none.'
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: ci_mark
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_fluvaxview_coverage_ci_mark_filled
         config:
           severity: warn
   - name: sample_size
@@ -276,13 +246,39 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: period_grain
+    data_type: varchar
+    description: 'The time grain of the row: ''season'', one flu season as CDC writes it (year_season; county rows
+      give a survey year there), counted through the month in through_month.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_grain
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: coverage_note
+    data_type: varchar
+    description: Where the figures come from, in the source contract's own words (its geographyBasis), on every
+      row so no answer leaves it out.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: coverage_note
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from (hard rule 8).
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: snapshot_id
+      source_field: _snapshot_id
       unit: null
       codes: []
       missing_codes: []
@@ -295,7 +291,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: raw_sha256
+      source_field: _raw_sha256
       unit: null
       codes: []
       missing_codes: []
