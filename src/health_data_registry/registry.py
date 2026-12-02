@@ -8,16 +8,19 @@ that a metric would sum is a load error, not a warning, so a bad file can't reac
 from __future__ import annotations
 
 import functools
+import hashlib
+import logging
 import os
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
+from health_data_registry.decisions import DecisionError, DecisionLog, load_export
 from health_data_registry.source_config import (
     BLOCK_REQUIRED,
     CONFIG_MODELS,
@@ -39,7 +42,7 @@ _ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 _SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 # A publisher field name goes into generated SQL and dbt Jinja: braces, quotes, backslashes and control
 # characters are refused rather than escaped in every place it lands.
-_UNSAFE_FIELD = re.compile(r"[{}\\'\"\x00-\x1f\x7f]")
+_UNSAFE_FIELD = re.compile(r"[{}\\'\"`\x00-\x1f\x7f]")
 
 DUCKDB_TYPES = frozenset({"VARCHAR", "BIGINT", "INTEGER", "DOUBLE", "DATE", "BOOLEAN", "TIMESTAMP"})
 # The ODCS logicalType each physical type may carry: the two must say the same thing about a column.
@@ -654,6 +657,19 @@ class Column:
     # load (e.g. a field the publisher leaves empty in every row). Every other declared field must appear, and
     # it gets no fill-rate check (quality.fill_rate_rules).
     may_be_empty: bool = False
+    # customProperties.thousandsSeparator: the character the publisher groups digits with in a numeric text field
+    # ("1,234"), an exact structural fact of the publisher's text. Staging drops it only from a value written as
+    # whole groups of three digits, so "1,5" is never read as 15.
+    thousands_separator: str | None = None
+    # customProperties.inlineCodes: true on a VARCHAR flag column that reads the same publisher field as the
+    # numeric column it flags, because the publisher writes a code in place of the number (HepTracker's 'S').
+    # Staging then keeps any text that isn't a plain number in the flag and reads it as empty in the number,
+    # instead of stopping the load. Declared, never inferred from two columns sharing a field.
+    inline_codes: bool = False
+    # customProperties.codeList: the closed set of values a column of the project's own records takes, each with
+    # what it means (code, meaning), e.g. a control-plane export's decision kinds. Not for publisher data, whose
+    # codes come from its codebook (flagCodes). dbt checks the values against it (accepted_values).
+    code_list: tuple[tuple[str, str], ...] = ()
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -845,7 +861,7 @@ def _custom(props: Any) -> dict[str, Any]:
     return out
 
 
-_PAIR_PROPS = ("flagCodes", "partialPlaces", "renamedLabels", "notIncidence")
+_PAIR_PROPS = ("flagCodes", "partialPlaces", "renamedLabels", "notIncidence", "codeList")
 
 
 def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
@@ -915,12 +931,28 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         source_field = str(cp.get("sourceField") or name)
         if _UNSAFE_FIELD.search(source_field):
             raise RegistryError(
-                f"{expected_id}.{name}: sourceField {source_field!r} has a brace, quote, backslash or control "
-                "character, which generated SQL and dbt can't carry safely"
+                f"{expected_id}.{name}: sourceField {source_field!r} has a brace, quote, backtick, backslash or "
+                "control character, which generated SQL, dbt and a Socrata query can't carry safely"
             )
         may_be_empty = cp.get("mayBeEmpty", False)
         if not isinstance(may_be_empty, bool):
             raise RegistryError(f"{expected_id}.{name}: mayBeEmpty must be true or false")
+        sep = cp.get("thousandsSeparator")
+        if sep is not None and (
+            ptype not in ("BIGINT", "INTEGER", "DOUBLE")
+            or not isinstance(sep, str)
+            or sep not in (",", " ", "'")
+        ):
+            raise RegistryError(
+                f"{expected_id}.{name}: thousandsSeparator is one character (a comma, a space or an apostrophe) "
+                "on a numeric column"
+            )
+        inline = cp.get("inlineCodes", False)
+        if not isinstance(inline, bool) or (inline and (cp.get("flagFor") is None or ptype != "VARCHAR")):
+            raise RegistryError(
+                f"{expected_id}.{name}: inlineCodes is true or false, and true only on a VARCHAR flag column "
+                "(flagFor)"
+            )
         pairs = {k: _pairs(cp.get(k), f"{expected_id}.{name}.{k}") for k in _PAIR_PROPS}
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
@@ -944,12 +976,16 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
                 not_incidence=pairs["notIncidence"],
+                code_list=pairs["codeList"],
                 no_cases_code=None if zero is None else str(zero),
                 may_be_empty=may_be_empty,
+                thousands_separator=sep,
+                inline_codes=inline,
             )
         )
     if not cols:
         raise RegistryError(f"{expected_id}: contract declares no properties")
+    _check_inline_codes(expected_id, cols)
     names = [c.name for c in cols]
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
@@ -1393,6 +1429,12 @@ class Dataset:
     entry: CatalogEntry
     contract: Contract
     semantic: SemanticModel
+    # The sha256 of the contract file's bytes: the exact text decisions, releases and snapshots name.
+    contract_sha256: str = ""
+    # The earlier (contract version, contract sha256) pairs whose releases and snapshots this contract's readers
+    # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
+    # version is read (fail closed).
+    compatible_from: frozenset[tuple[str, str]] = frozenset()
 
     @property
     def id(self) -> str:
@@ -1459,6 +1501,12 @@ def norm_label(text: str) -> str:
 class Registry:
     root: Path
     datasets: Mapping[str, Dataset]
+    # Every owner decision (decisions.py), from the control-plane export beside the registry.
+    decisions: DecisionLog = field(default_factory=DecisionLog)
+    # Why decisions couldn't be used as recorded, for maintainers: a damaged export (the server then reads none),
+    # or a catalog review no decision records. The server still loads (every answer carries a caveat);
+    # `validate` and the CI check fail on any of these.
+    decision_problems: tuple[str, ...] = ()
 
     def get(self, dataset_id: str) -> Dataset:
         try:
@@ -1523,7 +1571,8 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
     except ValidationError as e:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     _cross_check(entry, contract, semantic)
-    return Dataset(entry=entry, contract=contract, semantic=semantic)
+    sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
+    return Dataset(entry=entry, contract=contract, semantic=semantic, contract_sha256=sha)
 
 
 _PREDICATE_FUNCS = frozenset(
@@ -1658,6 +1707,11 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
         if c.flag_codes and c.flag_for is None:
             raise RegistryError(f"{entry.id}: {c.name} lists flagCodes but flags no column (flagFor)")
+        if c.code_list:
+            raise RegistryError(
+                f"{entry.id}: {c.name} declares codeList, which is for the project's own records (control-plane "
+                "exports); a publisher's codes come from its codebook, as flagCodes"
+            )
         if c.not_incidence:
             label_col = dims[cond.dimension].column if cond.dimension in dims else None
             if c.name != label_col:
@@ -1670,6 +1724,25 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 raise RegistryError(
                     f"{entry.id}: notIncidence names {unknown[0]!r}, which is not in the catalog's conditions.labels"
                 )
+
+
+def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
+    """A flag reading its number's own publisher field declares inlineCodes, and only such a flag does."""
+    by_name = {c.name: c for c in cols}
+    for c in cols:
+        number = by_name.get(c.flag_for) if c.flag_for is not None else None
+        shares = number is not None and number.source_field == c.source_field
+        numeric = number is not None and number.physical_type in ("BIGINT", "INTEGER", "DOUBLE")
+        if c.inline_codes and not (shares and numeric):
+            raise RegistryError(
+                f"{contract_id}.{c.name}: inlineCodes needs flagFor to name a numeric column that reads the same "
+                "sourceField"
+            )
+        if shares and numeric and not c.inline_codes:
+            raise RegistryError(
+                f"{contract_id}.{c.name}: it reads the same sourceField as {c.flag_for}, so the publisher writes "
+                "codes in place of the number; declare inlineCodes: true to keep them, or read another field"
+            )
 
 
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
@@ -1722,7 +1795,75 @@ def load_registry(root: Path | None = None) -> Registry:
         ds = load_dataset(root, path)
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
-    return Registry(root=root, datasets=datasets)
+    log, problems = _owner_decisions(root)
+    decided = {k: _decided(ds, log, damaged=bool(problems)) for k, ds in datasets.items()}
+    problems += [why for _, why in decided.values() if why]
+    for why in problems:
+        logger.warning("owner decisions: %s", why)
+    return Registry(
+        root=root,
+        datasets={k: ds for k, (ds, _) in decided.items()},
+        decisions=log,
+        decision_problems=tuple(problems),
+    )
+
+
+logger = logging.getLogger(__name__)
+
+DECISIONS_UNREADABLE = (
+    "The record of maintainer decisions couldn't be read, so this dataset's contract is shown as a draft and only "
+    "data built with its current version is read."
+)
+
+
+def _owner_decisions(root: Path) -> tuple[DecisionLog, list[str]]:
+    """The owner decisions in force, from the control-plane export (decisions.py). A damaged or rule-breaking export
+    gives no decisions at all (fail closed: no compatibility, every contract a draft) and the reason, so the server
+    still starts; `validate` and the CI check fail on the reason. A compatibility decision must name a change class
+    contracts/_change_classes.yaml declares compatible, so that file is read whenever there is one."""
+    from health_data_registry.contract_changes import ChangeConfigError, load_config
+
+    try:
+        log = load_export(root)
+        if log.in_force("contract_compatibility"):
+            config = load_config(root)
+            if bad := log.check({c.name: c.compatible for c in config.classes}):
+                raise DecisionError("; ".join(bad))
+    except (DecisionError, ChangeConfigError) as e:
+        return DecisionLog(), [str(e)]
+    return log, []
+
+
+def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, str | None]:
+    """The dataset with what the maintainer decided: its review state for this exact contract text (hard rule 3)
+    and the earlier texts its readers may read; and, when the catalog claims a review no decision records, why.
+    That dataset is then shown as a draft with a caveat, never refused, so one entry can't stop the server."""
+    state = log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
+    caveats = list(ds.entry.caveats)
+    problem = None
+    if damaged:
+        caveats.insert(0, DECISIONS_UNREADABLE)
+    elif ds.entry.status == "reviewed" and state != "reviewed":
+        problem = (
+            f"{ds.id}: the catalog says reviewed, but no maintainer's decision records a review of contract version "
+            f"{ds.contract.version} (sha256 {ds.contract_sha256[:12]}...), so it is shown as a draft. The "
+            f"maintainer records one with: health-data-registry decide review {ds.id} --version "
+            f'{ds.contract.version} --state reviewed --by "YOUR NAME" --reason "WHY"; until then write '
+            "status: draft"
+        )
+        caveats.insert(
+            0,
+            "The catalog lists this contract as reviewed, but no maintainer's review of its current version is "
+            "recorded, so it is shown as a draft.",
+        )
+    return (
+        replace(
+            ds,
+            entry=ds.entry.model_copy(update={"status": state, "caveats": caveats}),
+            compatible_from=log.compatible_from(ds.contract.id, ds.contract.version, ds.contract_sha256),
+        ),
+        problem,
+    )
 
 
 def _check_hosts_agree(datasets: Iterable[Dataset]) -> None:

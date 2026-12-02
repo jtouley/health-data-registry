@@ -30,6 +30,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
+  condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
+  Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and
+  CPO, with no parts published). The caveat, the contract (its `label` column too), the semantic model and the
+  data conventions now say which names carry a status; that a Total, read from CDC's label as the total of the
+  series beside it (not checked against the counts), may count the same cases twice when added to them; which
+  names without a status sit beside ones that have it, with any overlap unconfirmed; and that every other name
+  doesn't say which statuses its count includes. No number changes. The contract moves to 0.1.2, a
+  metadata-only patch. Hosted NNDSS answers stop from the first release tag carrying this change until the
+  maintainer records the compatibility of the release built with 0.1.0 (`health-data-registry decide`, in a
+  pull request of its own), so no release is tagged between this change and that decision.
 - The hosted server (`serve --http`) refuses to start while `HDR_HTTPS_PROXY` is set, because behind a proxy
   the check against private or loopback addresses is advisory (#270). An operator whose proxy itself allows only
   the catalogued publisher hosts on public addresses opts in with `HDR_PROXY_ENFORCES_ALLOWLIST=1`
@@ -90,6 +101,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A contract is shown as reviewed only when a maintainer records the review of its exact text with
+  `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
+  hosted release built with an earlier contract version is read only when a maintainer's compatibility decision
+  names that exact contract text, and only across a metadata change (descriptions and other words for people).
+  Decisions are an append-only log written only by the maintainer's audited `decide` command, exported with its
+  sha256 to `control_plane/owner_decisions/` (with an ODCS contract) and read by the registry, the hub, the release
+  gate, `validate` and dbt. The hand-kept `hub.COMPATIBLE_CONTRACTS` is gone. If the export can't be read, the
+  server reads no decisions and says so on every answer. Release and snapshot manifests now record the sha256 of
+  the contract they were built with, and a release gate build id now includes the export's sha256, so build ids
+  differ from those computed before for the same inputs.
+- `make contract-versions` (also in CI's Checks job, the merge queue and `make precheck`): every changed contract
+  needs a version bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for
+  metadata; minor or major for rules, terms or schema); every new owner decision is reclassified from git
+  history; the export and the class config each change only in a pull request of their own.
+- New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
+  visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
+  the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
+  carry their Health Service Area's shared figure and are never added up.
 - New sources, draft (contracts not yet reviewed): CDC's Lyme disease public use aggregated data with geography,
   as three sources because CDC splits them where the case definition changed: `cdc_lyme_county` (2022 onward,
   data.cdc.gov x5j9-wybp), `cdc_lyme_county_2008_2021` (qtbi-xd4i) and `cdc_lyme_county_1992_2007` (84rx-ksgd,
@@ -123,6 +152,20 @@ All notable changes to this project are documented here. The format follows
   death rates for carbapenem-resistant Enterobacterales (CRE) and Acinetobacter baumannii (CRAB) since 2012
   (HAICViz MuGSI, data.cdc.gov v4tm-h8pe), on the existing Socrata adapter. Every rate is for the EIP sites
   combined, never called a state figure, and nothing is added.
+- New source, draft (contract not yet reviewed): `cdc_heptracker`, the data behind CDC's HepTracker dashboard
+  (data.cdc.gov jkcx-ndu8): hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS,
+  2011 onward, nationwide and by state, with counts and rates per 100,000. Every row is shown with CDC's code where
+  no number was published (— not reported, U unavailable, N not reportable, S suppressed, UR unreliable); a code is
+  never a zero, and nothing is added.
+- New source, draft (contract not yet reviewed): `cdc_nhanes_id_prevalence`, NHANES herpes simplex virus type 1
+  and 2 antibody seroprevalence for US adults aged 20-49, 1999-2000 to 2017-2018 (data.cdc.gov v7tk-n6v3), with
+  NCHS's 95% confidence intervals and reliability flags returned on every row.
+- Staging reads a publisher field that holds either a number or a code in its place (HepTracker's counts and
+  rates), when the contract declares it (`inlineCodes` on the flag column): the number accepts only a plain
+  decimal number, and the flag keeps every other text, trimmed, so a new code (or text such as "NaN") is kept and
+  reported instead of stopping the load or vanishing. A contract can declare a numeric field's digit grouping
+  (`thousandsSeparator`), and only a value written as whole groups of three loses it ("1,232" is 1232; "1,5" is
+  kept as published).
 - The crawler factory's core (ADR 0016, step 1 and the types step 2 names). Every source is read by one generic
   adapter type chosen in its catalog entry (`type:`; the older `portal:` is read for one more release and `validate`
   warns about it), configured by that type's strict block, plus named extensions it opts in to. New types:
