@@ -78,12 +78,24 @@ docs_drift() {
   fi
 }
 
+# Hard rule 16, as CI's Checks job runs it: src/ against ci/hardcode-baseline.yaml, and the baseline only shrinks.
+nothing_hard_coded() {
+  local base
+  "${UV}" run python scripts/hardcode_guard.py check || return 1
+  base="$(git merge-base origin/main HEAD)" || {
+    echo "no merge base with origin/main; run git fetch origin main"
+    return 1
+  }
+  "${UV}" run python scripts/hardcode_guard.py ratchet --base "${base}"
+}
+
 if [ -n "$(git status --porcelain=v1 --untracked-files=all)" ]; then
   echo "Note: the working tree has uncommitted changes. CI checks the commit you push, so commit and rerun before"
   echo "pushing to pre-pr/<branch>."
 fi
 
 step "contract versions (each changed contract bumped as its change class requires)" "${MAKE}" --no-print-directory contract-versions
+step "nothing hard-coded (hard rule 16; scripts/hardcode_guard.py)" nothing_hard_coded
 step "pre-commit (all files)" "${UV}" run pre-commit run --all-files --show-diff-on-failure
 step "lint" "${MAKE}" --no-print-directory lint
 step "typecheck" "${MAKE}" --no-print-directory typecheck

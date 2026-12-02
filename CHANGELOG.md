@@ -101,6 +101,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Hard rule 16, the maintainer's decision of 2 Dec 2026: nothing is hard-coded; everything is dynamic. A guard
+  (`scripts/hardcode_guard.py`, in the tests, CI's Checks job and `make precheck`) fails on any string literal in
+  `src/` that repeats a catalogued dataset id, a declared condition label or synonym, a declared place label, or a
+  declared measure, dimension or column name, read from the declarations at run time so it grows with the
+  catalog. Generic words are listed in `ci/hardcode-allowlist.yaml`; the hard-coding left today is in
+  `ci/hardcode-baseline.yaml`, each entry with the fix that owns it, and that file only shrinks. Three example
+  texts that named a dataset id now say where to find the id instead.
+
 - A contract is shown as reviewed only when a maintainer records the review of its exact text with
   `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
   hosted release built with an earlier contract version is read only when a maintainer's compatibility decision

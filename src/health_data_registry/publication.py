@@ -441,7 +441,7 @@ def get_publication_outlook(
         data_sources = [data_sources]
     if data_sources is not None and any(not str(s).strip() for s in data_sources):
         return _refuse(
-            "One of the data sources is blank. Name each source (for example cdc_nndss_weekly), or leave them "
+            "One of the data sources is blank. Name each source by its source_id from list_sources, or leave them "
             "out. They don't change the outlook yet: only the base rate is used.",
             fmt,
         )

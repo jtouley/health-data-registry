@@ -1,0 +1,190 @@
+# Hard-coded values still in src/ (hard rule 16: nothing is hard-coded; everything is dynamic). Baseline of 2 Dec 2026.
+#
+# Each entry is a string literal in one file that repeats a name the catalog, a contract or a semantic model
+# declares (scripts/hardcode_guard.py lists what it reads), how many times it appears there, and the fix builder
+# who owns moving it into a declaration. tests/test_hardcode_guard.py fails when src/ and this file differ:
+# - a literal not listed here (or more of one than listed) is new hard-coding: read the value from the declaration;
+# - a listed literal that is gone (or fewer than listed) is a fix: run
+#   `uv run python scripts/hardcode_guard.py shrink` and commit this file in the same pull request.
+# The file only shrinks: the Checks job (`hardcode_guard.py ratchet`) fails a change that adds an entry or raises a
+# count in a file the change touches. Words that are generic, not facts about a source, go in
+# ci/hardcode-allowlist.yaml, in a pull request of their own. The audit behind it is linked from the pull request
+# that added this file.
+owners:
+  wt-fix-analysis: the analysis tools read the series measure each source declares (fix/analysis-unrelated-sources)
+  wt-fix-places: places from a declared crosswalk, not geo.py's table (fix/place-matching)
+  wt-fix-provisional: period status from the publisher's declared provisional fields (fix/nchs-provisional-status)
+  wt-fix-conditions: condition matching from declared labels and synonyms (fix/condition-synonyms)
+  wt-fix-routing: question words from a declaration (fix/mcp-routing-messages)
+  lead: no fix builder owns it yet; the lead routes it (see the audit)
+findings:
+- file: src/health_data_registry/analysis.py
+  value: cases
+  count: 10
+  declared_as: column name and measure name and series measure
+  owner: wt-fix-analysis
+- file: src/health_data_registry/analysis.py
+  value: population
+  count: 6
+  declared_as: column name and condition label and measure name and series measure
+  owner: wt-fix-analysis
+- file: src/health_data_registry/analysis.py
+  value: provisional
+  count: 2
+  declared_as: column name
+  owner: wt-fix-provisional
+- file: src/health_data_registry/analysis.py
+  value: United States
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: District of Columbia
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: MI
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: Michigan
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: New York
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: OH
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: PR
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: u.s. residents
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: united states
+  count: 2
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: us residents
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/geo.py
+  value: usa
+  count: 1
+  declared_as: place label
+  owner: wt-fix-places
+- file: src/health_data_registry/publish.py
+  value: tuberculosis
+  count: 1
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: covid
+  count: 1
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: covid19
+  count: 1
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: cre
+  count: 1
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: hepatitis b
+  count: 1
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: hepatitis c
+  count: 1
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: influenza
+  count: 1
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: measles
+  count: 2
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: mpox
+  count: 1
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: rsv
+  count: 1
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: tuberculosis
+  count: 2
+  declared_as: condition label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: United States
+  count: 1
+  declared_as: place label
+  owner: lead
+- file: src/health_data_registry/research_tags.py
+  value: USA
+  count: 2
+  declared_as: place label
+  owner: lead
+- file: src/health_data_registry/tools.py
+  value: cases
+  count: 1
+  declared_as: column name and measure name and series measure
+  owner: wt-fix-conditions
+- file: src/health_data_registry/tools.py
+  value: cdc_nndss_weekly
+  count: 1
+  declared_as: dataset id
+  owner: lead
+- file: src/health_data_registry/tools.py
+  value: global
+  count: 1
+  declared_as: place label
+  owner: wt-fix-routing
+- file: src/health_data_registry/tools.py
+  value: infection
+  count: 1
+  declared_as: column name and dimension name
+  owner: wt-fix-conditions
+- file: src/health_data_registry/tools.py
+  value: population
+  count: 1
+  declared_as: column name and condition label and measure name and series measure
+  owner: wt-fix-conditions
+- file: src/health_data_registry/tools.py
+  value: total
+  count: 1
+  declared_as: place label
+  owner: wt-fix-conditions
+- file: src/health_data_registry/tools.py
+  value: virus
+  count: 1
+  declared_as: dimension name
+  owner: wt-fix-conditions

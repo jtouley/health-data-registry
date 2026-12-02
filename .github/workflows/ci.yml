@@ -175,6 +175,15 @@ jobs:
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
         run: python3 scripts/ci_budget.py ratchet --base "${MERGE_BASE}"
+      # Hard rule 16 (nothing is hard-coded): src/ repeats no name the catalog, contracts or semantic models declare
+      # outside ci/hardcode-baseline.yaml, and the baseline only shrinks against the merge base
+      # (scripts/hardcode_guard.py). Here, not only in the tests, so it runs on every change whatever tests it selects.
+      - name: Nothing hard-coded
+        env:
+          MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
+        run: |
+          uv run python scripts/hardcode_guard.py check
+          uv run python scripts/hardcode_guard.py ratchet --base "${MERGE_BASE}" --allow-no-base
       # Every contract changed since the merge base carries a version bump its change class allows, every new
       # owner decision matches the contract texts in git history, and the owner-decision export only grows and
       # changes alone (contracts/_change_classes.yaml, the stricter of main's and the change's copy;

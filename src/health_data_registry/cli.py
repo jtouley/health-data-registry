@@ -342,7 +342,7 @@ def contract_path(root: Path, contract_id: str) -> Path:
     found = sorted((root / "contracts").rglob(f"{contract_id}.odcs.yaml"))
     if not found:
         raise ValueError(
-            f"no contract named {contract_id!r} under contracts/; check the id (e.g. cdc_nndss_weekly)"
+            f"no contract named {contract_id!r} under contracts/; check the id (its file name there, without .odcs.yaml)"
         )
     if len(found) > 1:
         names = ", ".join(str(p.relative_to(root)) for p in found)
@@ -628,7 +628,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if name == "export":
             d.add_argument("--check", action="store_true", help="fail if the export differs from the log")
             continue
-        d.add_argument("contract", help="the contract id, e.g. cdc_nndss_weekly")
+        d.add_argument("contract", help="the contract id: its file name under contracts/, without .odcs.yaml")
         d.add_argument("--by", required=True, help="who decides (recorded with the decision)")
         d.add_argument("--reason", required=True, help="why, in plain words (recorded with the decision)")
         if name == "review":

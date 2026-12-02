@@ -205,7 +205,8 @@ transform/        the dbt project on DuckDB (dbt-duckdb): models/staging/ genera
                   tests/fixtures/transform/
 eval/sealed/      held-out blind sets, hash-sealed, when present; don't read them while developing
 tests/            synthetic data only; tests/golden holds golden SQL; tests/integration the live `network` checks
-scripts/          mutate_changed.py, write_template.py (make docs, make kit), pre_push_gate.py (the pre-push hook)
+scripts/          mutate_changed.py, write_template.py (make docs, make kit), pre_push_gate.py (the pre-push hook),
+                  hardcode_guard.py (hard rule 16)
 plugin/, template/, packaging/, npm/
                   generated plugin and template; MCP Registry, mcpb and npm packaging
 docs/             setup.md, helpers.md and tools.md (clinicians), dev/ (developers), architecture.md,
@@ -322,6 +323,19 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     - The raw source contract (`transform/models/staging/_raw_sources.yml`, generated from the ODCS contract) is
       loose: every field the publisher sends, kept as sent, as text, with no projection and no casts.
     - Types, casts and key checks happen in staging, using the column types the ODCS contract declares.
+16. **Nothing is hard-coded; everything is dynamic** (the maintainer's decision of 2 Dec 2026). No dataset id,
+    condition or label, place or place label, measure, unit, flag, code, threshold, column name or source-specific
+    behaviour is written into Python, SQL or templates. Behaviour comes from the catalog, the contracts, the semantic
+    models, control-plane config or the data itself, read at run time or generated from those declarations.
+    - A missing fact goes into the declaration, with its source (rule 1), and the version is bumped. New behaviour
+      is generic over a declared field, never a branch for one source or one condition.
+    - The guard (`scripts/hardcode_guard.py`, run by `tests/test_hardcode_guard.py`, CI's Checks job and
+      `make precheck`) fails on any string literal in `src/` equal to a catalogued dataset id, a declared condition
+      label or synonym, a declared place label, or a declared measure, dimension or column name, outside the generic
+      words in `ci/hardcode-allowlist.yaml` (changed only in a PR of its own).
+    - `ci/hardcode-baseline.yaml` lists the hard-coding left on 2 Dec 2026, each entry with its owner. It only
+      shrinks: a fix removes its entries (`uv run python scripts/hardcode_guard.py shrink`) in the same PR.
+    - Existing hard-coding that a PR's change touches moves to a declaration in that PR.
 
 ## Skills and how to use them
 

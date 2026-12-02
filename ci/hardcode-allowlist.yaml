@@ -1,0 +1,68 @@
+# Generic vocabulary that the hard-coded-values guard (scripts/hardcode_guard.py, hard rule 16) lets through.
+#
+# The guard flags every string literal in src/health_data_registry/ that equals a name the catalog, a contract or a
+# semantic model declares. Some declared names are also ordinary words, file-format keys or the project's own
+# interface, and code uses them in that other sense: a column the publisher calls "id" or "year" doesn't make
+# every dict["id"] or every calendar "year" a fact about that source. This file lists those words, each group with
+# the reason it is not a fact about a source. A dataset id, a condition label and a place label are never generic.
+#
+# Keep it short. A word goes here only when every use the guard finds is in that other sense; otherwise its uses are
+# findings, in ci/hardcode-baseline.yaml. `paths` (fnmatch patterns) limits a group to the files named.
+# This file changes only in a pull request of its own (the guard's ratchet in the Checks job), for the maintainer.
+
+# Literal aliases in health_data_registry.registry whose values are the schema's own enum, read at run time.
+schema_enums:
+  - name: MeasureKind
+    reason: "The measure-kind enum the semantic-model schema defines (count, running_count, rate, ...). Code that branches on a measure's declared kind is generic over the declaration."
+
+generic:
+  - reason: "Ordinary words and keys of other formats (JSON-RPC, ASGI, HTTP headers, YAML and dbt schema keys, ODCS customProperties, argparse, SQL syntax node names) that some contract also uses as a column name."
+    values: [id, type, value, source, title, label, view, group, series, tests, event, high, low, location, pages, cause, pathogen, data_type, flag]
+
+  - reason: "Calendar units and DuckDB type and function names: the time vocabulary of every source, not one source's column."
+    values: [year, week, month, date]
+
+  - reason: "The provenance and load metadata the project itself adds to every row and answer (hard rule 8; ADR 0015 metadata), declared in each contract as metadata, never a publisher's field."
+    values: [retrieved_at, raw_sha256, source_url]
+
+  - reason: "The catalog schema's geography levels (CatalogEntry.geography) and the plain words a question uses for them."
+    values: [state, states, county, region, city, nation, country]
+
+  - reason: "The MCP tools' own argument and output column names, documented in docs/tools.md and the same for every source."
+    values: [condition, geography, topic, case_status, fips, design]
+
+  - reason: "The schema's own rule tying each series measure (registry.SeriesMeasure) to the measure kinds it may read."
+    paths: [src/health_data_registry/registry.py]
+    values: [cases, deaths, population]
+
+  - reason: "The doi adapter type's record (ADR 0016): the harvest writes these fields for every conference, and the abstracts contracts declare the same record."
+    paths:
+      - src/health_data_registry/doi_harvest.py
+      - src/health_data_registry/adapters/doi_abstracts.py
+      - src/health_data_registry/adapters/_types.py
+      - src/health_data_registry/source_config.py
+      - src/health_data_registry/registry.py
+      - src/health_data_registry/research_tags.py
+      - src/health_data_registry/cli.py
+      - src/health_data_registry/distribution.py
+    values: [doi, authors, journal, volume, issue, published, pmcid, pubmed_pmid, doi_url, abstract_text, abstract_tier, abstract_licence, metadata_sources, metadata_terms, abstract_number, session_type, session_title, category, page_url, poster_url, condition_tags, design_tags, data_source_tags, geography_tags, granularity, conference]
+
+  - reason: "Fields the tableau adapter type adds to every row it reads (the workbook's worksheet), declared alike in each Tableau source's contract."
+    paths: [src/health_data_registry/adapters/tableau.py]
+    values: [worksheet]
+
+  - reason: "Keys of publication_base_rates.yaml, publication.py's own configuration file."
+    paths: [src/health_data_registry/publication.py]
+    values: [conference, doi]
+
+  - reason: "The row guard's record-level trait patterns (hard rule 4): it checks every publisher's field names for person-level traits, whatever the contract declares."
+    paths: [src/health_data_registry/adapters/row_guard.py]
+    values: [sex, race]
+
+  - reason: "Generic table-header words of the pdf_table adapter type, which skips header and summary lines in any publisher's PDF."
+    paths: [src/health_data_registry/adapters/pdf_tables.py, src/health_data_registry/source_config.py]
+    values: [total]
+
+  - reason: "'overall' here is a rate-limit scope (hosted.py) and an evaluation score (evaluation.py), not a place."
+    paths: [src/health_data_registry/hosted.py, src/health_data_registry/evaluation.py]
+    values: [overall]
