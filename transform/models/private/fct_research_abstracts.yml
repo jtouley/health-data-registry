@@ -27,12 +27,12 @@ models:
   columns:
   - name: source_id
     data_type: varchar
-    description: 'The abstract index the row comes from: apic_abstracts, icid_abstracts, idweek_abstracts or shea_abstracts
-      (each one catalog entry and contract).'
+    description: 'The abstract index the row comes from (its catalog id, e.g. idweek_abstracts): each index is one
+      catalog entry and contract.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: source_id
+      source_field: _dataset_id
       unit: null
       codes: []
       missing_codes: []
@@ -446,7 +446,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: store_version
+      source_field: _snapshot_id
       unit: null
       codes: []
       missing_codes: []
@@ -459,7 +459,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: store_sha256
+      source_field: _raw_sha256
       unit: null
       codes: []
       missing_codes: []

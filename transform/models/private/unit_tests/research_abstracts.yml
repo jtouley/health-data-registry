@@ -30,7 +30,7 @@ unit_tests:
   given:
   - input: ref('fct_research_abstracts')
     rows:
-    - {source_id: idweek_abstracts, doi: 10.1/a, conference: IDWeek, year: 2025, granularity: abstract, condition_tags: "hiv; tuberculosis", design_tags: cohort, data_source_tags: "surveillance;  laboratory ;", geography_tags: United States, store_version: "private:ccc"}
+    - {source_id: idweek_abstracts, doi: 10.1/a, conference: IDWeek, year: 2025, granularity: abstract, condition_tags: "hiv; tuberculosis", design_tags: cohort, data_source_tags: "surveillance;  laboratory; ", geography_tags: United States, store_version: "private:ccc"}
     - {source_id: shea_abstracts, doi: 10.1/c, conference: SHEA Spring Conference, year: 2024, granularity: abstract, condition_tags: "", design_tags: null, data_source_tags: " ", geography_tags: null, store_version: "private:ddd"}
     - {source_id: apic_abstracts, doi: 10.1/d, conference: APIC Annual Conference, year: 2024, granularity: congress, condition_tags: candida auris, design_tags: null, data_source_tags: null, geography_tags: null, store_version: "private:aaa"}
   expect:

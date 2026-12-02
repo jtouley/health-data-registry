@@ -20,7 +20,10 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
 
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
 transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the same enforced dbt contract; the
-model's SQL is hand-written beside it.
+model's SQL is hand-written beside it, unless the contract declares it: `stacks` (a selector over catalog and
+contract fields: every matching dataset's intermediate model, stacked on the model's own columns) or `unnests` (one
+row per value of declared separated lists). Then its SQL is generated too, so no dataset id, list or label is
+written into a model by hand.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
 no seeds and no data files (owner decision, 25 Nov).
 
@@ -753,6 +756,106 @@ def intermediate_yml(ds: Dataset) -> str:
     return _dump(HEADER.format(src=ds.entry.contract), {"version": 2, "models": [entry]})
 
 
+# The source field a stacked model's column reads to get the id of the dataset each row comes from.
+DATASET_ID_FIELD = "_dataset_id"
+
+
+def _schema_props(contract: Contract) -> dict[str, Any]:
+    schema = (contract.raw.get("schema") or [{}])[0]
+    return {str(p.get("property")): p.get("value") for p in schema.get("customProperties") or []}
+
+
+def _matches(ds: Dataset, select: Mapping[str, Any]) -> bool:
+    """A dataset matches a model's `stacks` selector when every key agrees: `tier` with its catalog tier, `domain`
+    with its contract's domain, and any other key with the contract's own schema property of that name."""
+    props = _schema_props(ds.contract)
+    for key, want in select.items():
+        have = ds.entry.tier if key == "tier" else ds.contract.raw.get("domain") if key == "domain" else props.get(key)
+        if str(have) != str(want):
+            return False
+    return True
+
+
+def stacked_datasets(registry: Registry, contract: Contract) -> list[Dataset]:
+    """The datasets a model contract's `stacks` selector names, in id order (empty when it declares none)."""
+    select = _schema_props(contract).get("stacks")
+    if not select:
+        return []
+    if not isinstance(select, Mapping):
+        raise ValueError(f"{contract.id}: stacks is a mapping of catalog or contract fields to the values to match")
+    return sorted((ds for ds in [*stored(registry), *private_stored(registry)] if _matches(ds, select)),
+                  key=lambda ds: ds.id)  # fmt: skip
+
+
+def stacked_sql(registry: Registry, contract: Contract) -> str:
+    """A model that stacks every dataset its `stacks` selector matches, one select per dataset over its
+    intermediate model, each column read from the source field its contract names (the dataset's id for
+    _dataset_id, the provenance columns as they are) and cast to the model's type where the source's differs."""
+    found = stacked_datasets(registry, contract)
+    if not found:
+        raise ValueError(f"{contract.id}: its stacks selector matches no catalogued dataset")
+    parts = []
+    for ds in found:
+        cols = []
+        for c in contract.columns:
+            if c.source_field == DATASET_ID_FIELD:
+                expr = _lit(ds.id)
+            elif c.source_field in PROVENANCE:
+                expr = _q(c.source_field)
+            else:
+                if c.source_field not in ds.contract.column_names:
+                    raise ValueError(f"{contract.id}: {ds.id} has no column {c.source_field} to read {c.name} from")
+                src = ds.contract.column(c.source_field)
+                expr = _q(src.name)
+                if src.physical_type.upper() != c.physical_type.upper():
+                    expr = f"try_cast({expr} AS {c.physical_type.upper()})"
+            cols.append(f"{expr} AS {_q(c.name)}")
+        body = ",\n  ".join(cols)
+        parts.append(f"select\n  {body}\nfrom {{{{ ref('int_{ds.id}') }}}}")
+    return (
+        f"-- {HEADER.format(src=f'{MODEL_CONTRACTS.as_posix()}/{contract.id}.odcs.yaml (stacks)')}\n"
+        "-- Stacks every dataset the contract's stacks selector matches, each row as its source has it: nothing is\n"
+        "-- removed, matched across sources or added up. A column whose type differs from its source's is cast; a\n"
+        "-- value that doesn't cast reads empty and fails the column's constraint where it is required.\n"
+        + "\nunion all\n".join(parts)
+        + "\n"
+    )
+
+
+def unnested_sql(contract: Contract) -> str:
+    """A model with one row per value of the separated lists its `unnests` declaration names: `from` (the model it
+    reads), `separator`, `key` (the column naming which list a value came from, whose codeList must be exactly the
+    lists), `value` (the column the value goes in) and `columns` (each list's key code and column). Every other
+    column is carried from `from` by name. Each value is trimmed; an empty one is no row."""
+    spec = _schema_props(contract).get("unnests")
+    if not isinstance(spec, Mapping):
+        raise ValueError(f"{contract.id}: unnests needs from, separator, key, value and columns")
+    try:
+        source, sep, key, value = (str(spec[k]) for k in ("from", "separator", "key", "value"))
+        lists = {str(k): str(v) for k, v in dict(spec["columns"]).items()}
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError(f"{contract.id}: unnests needs from, separator, key, value and columns ({e})") from e
+    codes = [code for code, _m in contract.column(key).code_list]
+    if sorted(codes) != sorted(lists):
+        raise ValueError(f"{contract.id}: the codeList of {key} must be exactly the unnested lists ({', '.join(lists)})")
+    carried = [c.name for c in contract.columns if c.name not in (key, value)]
+    parts = []
+    for code, column in lists.items():
+        cols = ", ".join([*(_q(n) for n in carried), f"{_lit(code)} AS {_q(key)}",
+                          f"trim(unnest(string_split({_q(column)}, {_lit(sep)}))) AS {_q(value)}"])  # fmt: skip
+        parts.append(
+            f"  select {cols}\n  from {{{{ ref('{source}') }}}}\n  where nullif(trim({_q(column)}), '') is not null"
+        )
+    order = ", ".join(_q(c.name) for c in contract.columns)
+    return (
+        f"-- {HEADER.format(src=f'{MODEL_CONTRACTS.as_posix()}/{contract.id}.odcs.yaml (unnests)')}\n"
+        "-- One row per value of each declared list, trimmed; an empty piece is no row. Nothing is added up: a row\n"
+        "-- counts under each of its values.\n"
+        "with unnested as (\n" + "\n  union all\n".join(parts) + "\n)\n\n"
+        f"select {order}\nfrom unnested\nwhere {_q(value)} <> ''\n"
+    )
+
+
 def generate(registry: Registry) -> dict[Path, str]:
     """Every generated file, keyed by its path relative to the repo root."""
     out: dict[Path, str] = {SOURCES_FILE: raw_sources(registry)}
@@ -770,6 +873,12 @@ def generate(registry: Registry) -> dict[Path, str]:
     for path, contract in model_contracts(registry.root):
         layer = model_layer(contract)
         out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(contract, contract.id, str(path), [layer])
+        # A model declared from the registry (stacks, unnests) gets its SQL generated too; others are hand-written.
+        props = _schema_props(contract)
+        if "stacks" in props:
+            out[MODELS_DIR / layer / f"{contract.id}.sql"] = stacked_sql(registry, contract)
+        elif "unnests" in props:
+            out[MODELS_DIR / layer / f"{contract.id}.sql"] = unnested_sql(contract)
     return out
 
 

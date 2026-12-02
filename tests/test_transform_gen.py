@@ -6,6 +6,7 @@ import json
 import re
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
@@ -703,3 +704,61 @@ def test_a_stale_generated_private_staging_file_is_deleted_like_a_staging_one(tm
     assert tg.strays(tmp_path, files) == [tg.PRIVATE_STAGING_DIR / "stg_gone.sql"]
     tg.write(tmp_path, files)
     assert not old.exists()
+
+
+def _model_doc(model_id: str) -> dict[str, Any]:
+    return yaml.safe_load((REPO / tg.MODEL_CONTRACTS / f"{model_id}.odcs.yaml").read_text())
+
+
+def _with_prop(doc: dict[str, Any], prop: str, value: Any) -> dict[str, Any]:
+    props = doc["schema"][0]["customProperties"]
+    doc["schema"][0]["customProperties"] = [p for p in props if p["property"] != prop] + [
+        {"property": prop, "value": value}
+    ]
+    return doc
+
+
+def test_a_stacked_model_reads_every_dataset_its_selector_matches_and_nothing_else() -> None:
+    from health_data_registry.registry import parse_contract
+
+    reg = load_registry(REPO)
+    contract = parse_contract(_model_doc("fct_research_abstracts"), expected_id="fct_research_abstracts")
+    found = {ds.id for ds in tg.stacked_datasets(reg, contract)}
+    want = {
+        ds.id
+        for ds in tg.private_stored(reg)
+        if ds.contract.raw.get("domain") == "research_landscape"
+        and tg._schema_props(ds.contract).get("tableShape") == "registry"
+    }
+    assert found == want and found
+    sql = tg.stacked_sql(reg, contract)
+    assert sql.count("union all") == len(found) - 1
+    assert all(f"ref('int_{sid}')" in sql and f"'{sid}' AS \"source_id\"" in sql for sid in found)
+    assert 'try_cast("retrieved_at" AS TIMESTAMP)' in sql and "abstract_text" not in sql
+    none = parse_contract(
+        _with_prop(_model_doc("fct_research_abstracts"), "stacks", {"tier": "private", "domain": "nowhere"}),
+        expected_id="fct_research_abstracts",
+    )
+    with pytest.raises(ValueError, match="matches no catalogued dataset"):
+        tg.stacked_sql(reg, none)
+    doc = _model_doc("fct_research_abstracts")
+    doc["schema"][0]["properties"][1]["customProperties"].append({"property": "sourceField", "value": "nope"})
+    with pytest.raises(ValueError, match="has no column nope"):
+        tg.stacked_sql(reg, parse_contract(doc, expected_id="fct_research_abstracts"))
+
+
+def test_an_unnested_model_takes_its_lists_from_the_contract_and_checks_its_codes() -> None:
+    from health_data_registry.registry import parse_contract
+
+    doc = _model_doc("fct_research_abstract_tags")
+    sql = tg.unnested_sql(parse_contract(doc, expected_id="fct_research_abstract_tags"))
+    spec = tg._schema_props(parse_contract(doc, expected_id="fct_research_abstract_tags"))["unnests"]
+    for code, column in spec["columns"].items():
+        assert f"'{code}' AS \"tag_kind\"" in sql and f"string_split(\"{column}\", '; ')" in sql
+    short = dict(spec, columns={k: v for k, v in spec["columns"].items() if k != "design"})
+    with pytest.raises(ValueError, match="codeList of tag_kind must be exactly the unnested lists"):
+        tg.unnested_sql(parse_contract(_with_prop(_model_doc("fct_research_abstract_tags"), "unnests", short),
+                                       expected_id="fct_research_abstract_tags"))  # fmt: skip
+    with pytest.raises(ValueError, match="unnests needs from, separator, key, value and columns"):
+        tg.unnested_sql(parse_contract(_with_prop(_model_doc("fct_research_abstract_tags"), "unnests", {"from": "x"}),
+                                       expected_id="fct_research_abstract_tags"))  # fmt: skip

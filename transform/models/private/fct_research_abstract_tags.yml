@@ -29,8 +29,7 @@ models:
   columns:
   - name: source_id
     data_type: varchar
-    description: 'The abstract index the abstract comes from: apic_abstracts, icid_abstracts, idweek_abstracts or
-      shea_abstracts.'
+    description: The abstract index the abstract comes from (its catalog id).
     meta:
       logical_type: string
       physical_type: VARCHAR
