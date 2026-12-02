@@ -1,0 +1,67 @@
+id: cdc_beam_report
+title: BEAM Dashboard - Report Data (enteric bacterial isolates by state and month)
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Division of Foodborne, Waterborne, and Environmental Diseases (DFWED), BEAM (Bacteria, Enterics, Ameba, and Mycotics) Dashboard"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [enteric]
+# Isolation years 2018 to 2026 (months 1-10 of 2026) on data.cdc.gov, read 2026-12-02.
+years: {start: 2018, end: null}
+# Two-letter state codes as CDC writes them, including territories and a few codes that are not US places ('??',
+# 'N/', 'NA', 'US' and foreign codes; see the contract's open questions). No national row.
+geography: [state]
+shape: frequency_table
+grain: "One row is one isolation year and month, one state code, one source type (human, food, animal or environment), one isolation source (stool, blood, urine or other), one pathogen (Salmonella, STEC, Shigella, Campylobacter or Vibrio) and one serotype or species: the number of bacterial isolates, with how many were linked to an outbreak, new multistate outbreaks, and NARMS sequencing and resistance figures where CDC gives them."
+refresh: monthly
+licence:
+  # From the dataset's own Socrata metadata: license 'Public Domain U.S. Government', terms
+  # https://www.usa.gov/government-works (https://data.cdc.gov/api/views/jbhn-e8xn.json, read 2026-12-02).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+# APA 7 (data set): author, year of the version read, title, [Data set], publisher, retrieval date (the table is
+# updated monthly), URL. CDC's own suggested citation is in the contract (citation).
+citation: "Centers for Disease Control and Prevention, Division of Foodborne, Waterborne, and Environmental Diseases. (2026). BEAM Dashboard - Report Data [Data set]. U.S. Department of Health and Human Services. Retrieved <retrieved_at>, from https://data.cdc.gov/d/jbhn-e8xn"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: jbhn-e8xn
+  landing_url: https://data.cdc.gov/d/jbhn-e8xn
+  api_url: https://data.cdc.gov/resource/jbhn-e8xn.json
+codebook_url: https://www.cdc.gov/beam/faq/index.html
+caveats:
+  - "A count of bacterial isolates sent to CDC's PulseNet, not a count of cases: CDC defines an isolate as a group of the same type of bacteria from one sample, and many ill people are never tested, so these numbers are far below the true number of infections (BEAM FAQ, read 2026-12-02)."
+  - "Isolates come from people (source type Human) and also from food, animals and the environment. Only human isolates describe illness in people; food, animal and environment isolates are never added to them."
+  - "The latest year is partial: on 2026-12-02 the table held months 1 to 10 of 2026, and the most recent months may still grow as laboratories report. A partial year is never compared with a full one without saying so."
+  - "The state column holds CDC's two-letter code. A few rows carry codes that are not a US state or territory ('??', 'N/', 'NA', 'US' and some foreign codes; 47 isolates on 2026-12-02). The 'US' rows are not a national total, and a national figure is never read from them."
+  - "No row is a total of other rows (checked on the full table, 2026-12-02): each row is one month, state, source type, isolation source and serotype. Adding rows of one pathogen, state and source type gives a sum of those published counts, said as such in the answer. Outbreak, NARMS and resistance columns are only filled in some rows, and an empty cell is never read as zero."
+  - "The column CDC labels '% Isolates with clinically important antimicrobial resistance' holds values above 100 and equal to whole isolate counts, so whether it is a percent or a count is an open question in the contract; no answer reads it as a percent."
+  - "STEC is Shiga toxin-producing Escherichia coli (BEAM FAQ). Which Vibrio species are included, and whether Vibrio cholerae is among them, is not stated in this table (see the contract's open questions)."
+gbd:
+  # Proposed GBD keys, not reviewed (hard rules 1 and 3): isolate counts are not a GBD measure, so these key rows
+  # to a cause, pathogen and place only. STEC and Vibrio have no clear GBD pathogen; they are left unkeyed. A
+  # maintainer confirms them on review.
+  location_column: state
+  causes:
+    - {condition: "Salmonella", cause: "Diarrheal diseases", pathogen: "Non-typhoidal Salmonella"}
+    - {condition: "Campylobacter", cause: "Diarrheal diseases", pathogen: "Campylobacter"}
+    - {condition: "Shigella", cause: "Diarrheal diseases", pathogen: "Shigella"}
+conditions:
+  dimension: pathogen
+  source: "CDC's pathogen labels in the pathogen column of https://data.cdc.gov/resource/jbhn-e8xn.json (every value in the full table, read 2026-12-02)."
+  labels:
+    - "Campylobacter"
+    - "Salmonella"
+    - "Shigella"
+    - "STEC"
+    - "Vibrio"
+  aliases:
+    - alias: "Shiga toxin-producing E. coli"
+      label: "STEC"
+      source: "https://www.cdc.gov/beam/faq/index.html (Salmonella, Shiga toxin-producing E. coli (STEC), Shigella and Campylobacter bacteria isolated from human specimens; read 2026-12-02)"
+      review: publisher_codebook
+contract: contracts/cdc_beam_report.odcs.yaml
+semantic_model: semantic/cdc_beam_report.yaml
+status: draft
+hosting: public
