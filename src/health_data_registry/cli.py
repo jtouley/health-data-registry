@@ -125,6 +125,43 @@ def gate(a: Any) -> int:
     )
 
     ops = a.ops or lake_root() / "ops"
+    if a.scope_of:
+        import json
+
+        from health_data_registry.release_gate import scope_models, source_scope
+
+        try:
+            manifest = json.loads((a.target / "manifest.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            print(f"dbt's manifest can't be read ({e}); run dbt parse first", file=sys.stderr)
+            return 1
+        names = scope_models(manifest, source_scope(manifest, a.scope_of))
+        if not names:
+            print(f"{a.scope_of} is not a raw source in dbt's manifest", file=sys.stderr)
+            return 1
+        print(" ".join(names))
+        return 0
+    if a.source:
+        from health_data_registry.release_gate import run_sources
+
+        commit = a.commit or os.environ.get("GITHUB_SHA")
+        if not commit or a.runs is None:
+            print(
+                "The release is held: --source needs --runs and a commit (--commit or GITHUB_SHA).",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            registry = load_registry()
+        except RegistryError as e:
+            print(f"The release is held: the contracts could not be read ({e}).", file=sys.stderr)
+            return 1
+        ok, message = run_sources(
+            a.runs, ops, a.source, registry=registry, lake=lake_root(), commit=commit, run_date=a.run_date,
+            confirm_ref=a.confirm, verdicts=a.verdicts,
+        )  # fmt: skip
+        print(message, file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
     try:
         registry = load_registry()
         expected = expected_from(registry)
@@ -144,13 +181,25 @@ def gate(a: Any) -> int:
 
 
 def export_public(
-    registry: Registry, to: str, *, lake: Path, run_date: str | None, tag_file: Path | None = None
+    registry: Registry,
+    to: str,
+    *,
+    lake: Path,
+    run_date: str | None,
+    tag_file: Path | None = None,
+    carry: Path | None = None,
+    carry_from: str | None = None,
 ) -> int:
+    import json
+
     from health_data_registry.publish import PublishCheckFailed, export_public
 
     try:
-        result = export_public(registry, lake, to, run_date=run_date)
-    except PublishCheckFailed as e:
+        notes = json.loads(carry.read_text(encoding="utf-8")) if carry is not None else None
+        result = export_public(
+            registry, lake, to, run_date=run_date, carry=notes, carry_from=carry_from or None
+        )
+    except (PublishCheckFailed, OSError, ValueError) as e:
         print(f"export stopped: {e}", file=sys.stderr)
         return 1
     for line in result.summary():
@@ -554,6 +603,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="write the release tag to this file once the release is uploaded and tagged (or already published)",
     )
+    ex.add_argument(
+        "--carry",
+        type=Path,
+        default=None,
+        help="sources not refreshed in this run (refresh-run merge --carry): each keeps its last served copy",
+    )
+    ex.add_argument(
+        "--carry-from",
+        default=None,
+        help="the served release they are carried from: hf://datasets/<org>/<name>@release-<date>",
+    )
     sub.add_parser("check-contracts", help="check each publisher still serves the fields its contract reads")
     sub.add_parser("validate", help="load and cross-check every catalog entry, contract and semantic model")
     ev = sub.add_parser(
@@ -588,6 +648,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "snapshot", help="take this week's copy of each seed sitemap and upload it to the private ops dataset"
     )
     sitemaps.add_arguments(snap)
+    from health_data_registry import refresh_run
+
+    rr = sub.add_parser(
+        "refresh-run",
+        help="the weekly refresh's per-source steps: fetch one source with retries, plan, merge the run ledger",
+    )
+    refresh_run.add_arguments(rr)
     g = sub.add_parser(
         "gate", help="serve a hub release only if its transform build passed every error-severity test"
     )
@@ -608,6 +675,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--commit",
         default=None,
         help="the code commit the build ran from (default: $GITHUB_SHA); part of the build's content hash",
+    )
+    g.add_argument(
+        "--source",
+        action="append",
+        default=None,
+        help="per-source builds (repeatable): judge, or with --confirm serve, each source's own build in --runs",
+    )
+    g.add_argument(
+        "--runs", type=Path, default=None, help="with --source: a folder of dbt targets, one per source"
+    )
+    g.add_argument(
+        "--verdicts", type=Path, default=None, help="with --source: write each source's verdict here"
+    )
+    g.add_argument(
+        "--scope-of",
+        metavar="SOURCE",
+        default=None,
+        help="print the models of SOURCE's scoped build from --target's manifest (for dbt build --select)",
     )
     dc = sub.add_parser(
         "decide",
@@ -706,8 +791,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             registry, a.conference, year=a.year, max_records=a.max_records, enrich=not a.no_enrich,
             lake=lake_root(),
         )  # fmt: skip
+    if a.cmd == "refresh-run":
+        from health_data_registry import refresh_run
+
+        return refresh_run.main(a, registry=registry)
     if a.cmd == "export-public":
-        return export_public(registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file)
+        return export_public(
+            registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, carry=a.carry,
+            carry_from=a.carry_from,
+        )  # fmt: skip
     if a.cmd == "fetch":
         return refresh(registry, [a.source], max_rows=a.max_rows, lake=lake_root())
     ids = sorted(registry.datasets) if a.all else list(a.datasets)

@@ -27,6 +27,13 @@ and citation, and that the MCP server reads them live from the publisher for eac
 (share-alike terms would attach to anything derived). check_release refuses data files staged for any source
 that isn't `hosting: public`.
 
+A source the weekly refresh could not refresh (refresh_run.py: its fetch, contract check or release gate failed,
+or it is parked until a later run) is never dropped from the release: `carry` names it, and its last served copy is
+carried forward from the release served now (`carry_from`) byte for byte, every file checked against that
+release's sha256s, its manifest stamped `carried_forward` with the plain reason ("last good from <date>, today's
+refresh failed: ..."), which the hub read path adds to every answer from it. With no served copy to carry, it is
+listed without data files, with the same reason.
+
 Every export runs the pre-publish checks first and writes nothing to the Hub if one fails.
 """
 
@@ -86,12 +93,15 @@ class Release:
     local: Path
     hosted: list[str] = field(default_factory=list)
     listed: list[str] = field(default_factory=list)
+    # Sources not refreshed in this run, each with its plain note (carried forward, or listed without data).
+    carried: dict[str, str] = field(default_factory=dict)
     tag: str | None = None
     unchanged: bool = False  # the identical release was already published under `tag`; nothing was uploaded
 
     def summary(self) -> list[str]:
         out = [f"release {self.release_id} (run {self.run_date}) written to {self.dest}"]
-        out += [f"hosted {s}" for s in self.hosted]
+        out += [f"hosted {s}" + (f" ({self.carried[s]})" if s in self.carried else "") for s in self.hosted]
+        out += [f"not refreshed {s}: {n}" for s, n in self.carried.items() if s not in self.hosted]
         out += [f"listed {s} (no data files; read live from the publisher)" for s in self.listed]
         out.append(f"manual check before announcing: {self.local / CHECKLIST}")
         if self.unchanged:
@@ -616,16 +626,19 @@ def public_sources(registry: Registry) -> list[Dataset]:
     return [ds for ds in registry if ds.entry.tier != "private"]
 
 
-def lake_snapshots(registry: Registry, lake: Path) -> dict[str, tuple[Path, Manifest]]:
-    """The latest snapshot of every `hosting: public` source; stops the export if one is missing or fails the lake
-    checks (hub.verify_lake_snapshot on data.duckdb and data.parquet), so a file changed after refresh is never
-    published under a new sha256."""
+def lake_snapshots(
+    registry: Registry, lake: Path, only: Iterable[str] | None = None
+) -> dict[str, tuple[Path, Manifest]]:
+    """The latest snapshot of every `hosting: public` source the release publishes from the lake (`only`, default
+    all); stops the export if one is missing or fails the lake checks (hub.verify_lake_snapshot on data.duckdb and
+    data.parquet), so a file changed after refresh is never published under a new sha256."""
     from health_data_registry.hub import HubError, verify_lake_snapshot  # hub imports this module
 
     snaps: dict[str, tuple[Path, Manifest]] = {}
     problems: list[str] = []
+    wanted = None if only is None else set(only)
     for ds in registry:
-        if not ds.entry.hosted:
+        if not ds.entry.hosted or (wanted is not None and ds.id not in wanted):
             continue
         found = latest_snapshot(lake, ds.id)
         if found is None:
@@ -642,6 +655,88 @@ def lake_snapshots(registry: Registry, lake: Path) -> dict[str, tuple[Path, Mani
     if problems:
         raise PublishCheckFailed("; ".join(problems))
     return snaps
+
+
+CARRY_KEY = "carried_forward"
+HubFactory = Callable[[str], Any]
+
+
+def _default_hub_factory(url: str) -> Any:
+    from health_data_registry.hub import Hub, cache_root
+
+    return Hub(url=url, cache=cache_root())
+
+
+@dataclass(frozen=True)
+class Carried:
+    """A source as an earlier release holds it, every file checked against that release."""
+
+    source_manifest: dict[str, Any]
+    files: dict[str, Path]  # path inside the source folder -> the downloaded file
+    release_ref: str
+
+
+def carry_served(ds: Dataset, url: str, hub_factory: HubFactory) -> Carried | None:
+    """The source's hosted copy in the release served now (`url`), each file checked against that release's
+    manifest; None when that release doesn't host it. Any other failure to read the release stops the export: a
+    release that can't be read is never taken to mean the source has no served copy."""
+    from health_data_registry.hub import HubError  # hub imports this module
+
+    try:
+        hub = hub_factory(url)
+        rel = hub.release()
+        ref = str(hub.revision())
+    except (HubError, OSError, ValueError) as e:
+        raise PublishCheckFailed(
+            f"the release served now ({url}) can't be read, so nothing is carried: {e}"
+        ) from e
+    sm = (rel.get("sources") or {}).get(ds.id)
+    if not isinstance(sm, dict) or not sm.get("hosted"):
+        return None
+    listed = rel.get("files") or {}
+    files: dict[str, Path] = {}
+    for name, meta in (sm.get("files") or {}).items():
+        try:
+            local = hub.fetch(f"{ds.id}/{name}")
+        except (HubError, OSError) as e:
+            raise PublishCheckFailed(f"{ds.id}: {name} can't be read from {url}: {e}") from e
+        sha = sha256_file(local)
+        if sha != (listed.get(f"{ds.id}/{name}") or {}).get("sha256") or sha != (meta or {}).get("sha256"):
+            raise PublishCheckFailed(f"{ds.id}: {name} from {url} doesn't match that release's sha256")
+        files[name] = local
+    return Carried(dict(sm), files, ref)
+
+
+def _carry_stamp(note: Mapping[str, Any], *, ref: str | None, last_good: str | None) -> dict[str, Any]:
+    from health_data_registry.refresh_run import carry_note
+
+    status, kind, reason = str(note.get("status") or "failed"), note.get("kind"), note.get("reason")
+    return {
+        "from_release": ref,
+        "last_good": last_good,
+        "status": status,
+        "kind": kind,
+        "reason": reason,
+        "not_before": note.get("not_before"),
+        "note": carry_note(status, kind, reason, last_good),
+    }
+
+
+def _write_carried(
+    c: Carried, folder: Path, *, release: str, run_date: str, stamp: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The source exactly as the served release held it: its files byte for byte and its manifest as it was (its
+    contract version and snapshot), with this release's id and run date and the carried-forward stamp."""
+    for name, local in c.files.items():
+        target = folder / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(local, target)
+    sm: dict[str, Any] = json.loads(json.dumps(c.source_manifest))
+    sm["release_id"], sm["run_date"] = release, run_date
+    if stamp is not None:  # None: kept unchanged, with whatever stamp the served release gave it
+        sm[CARRY_KEY] = stamp
+    (folder / "manifest.json").write_text(json.dumps(sm, indent=1) + "\n", encoding="utf-8")
+    return sm
 
 
 def prepare_staging(out: Path) -> None:
@@ -672,14 +767,25 @@ def stage(
     repo: str | None,
     plan: ReleasePlan | None = None,
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
+    carried: Mapping[str, Carried | None] | None = None,
+    carry: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Write the release into `out` (cards, licence texts, data files, manifests). Returns the release manifest.
 
-    `quality` maps a source id to its data-test results from the weekly build (see quality_section).
+    `quality` maps a source id to its data-test results from the weekly build (see quality_section). `carry` names
+    the sources not refreshed in this run with their notes, and `carried` their copies in the served release
+    (carry_served; None when it has none).
     """
     ports = load_ports(registry.root)
-    snaps = lake_snapshots(registry, lake)
-    rid = release_id(run_date, [m.snapshot_id for _, m in snaps.values()])
+    carry, carried = carry or {}, carried or {}
+    snaps = lake_snapshots(
+        registry, lake, only=None if not carry else [d.id for d in registry if d.id not in carry]
+    )
+    rid = release_id(
+        run_date,
+        [m.snapshot_id for _, m in snaps.values()]
+        + [str((c.source_manifest.get("snapshot") or {}).get("snapshot_id")) for c in carried.values() if c],
+    )
     plan = plan or ReleasePlan(tag=release_tag(run_date))
     prepare_staging(out)
     release: dict[str, Any] = {
@@ -699,7 +805,19 @@ def stage(
             release["data_product"] = {"id": port.product_id, "version": port.product_version}
         folder = out / ds.id
         folder.mkdir()
-        hosted = ds.entry.hosted
+        if ds.id in carry and ds.entry.hosted:
+            c = carried.get(ds.id)
+            snap_doc = (c.source_manifest.get("snapshot") or {}) if c else {}
+            last_good = str(snap_doc.get("retrieved_at") or "")[:10] or None
+            unchanged = carry[ds.id].get("status") == "unchanged"
+            if c is not None:
+                stamp = None if unchanged else _carry_stamp(carry[ds.id], ref=c.release_ref, last_good=last_good)
+                sm = _write_carried(c, folder, release=rid, run_date=run_date, stamp=stamp)
+                release["sources"][ds.id] = sm
+                for name, meta in sm["files"].items():
+                    release["files"][f"{ds.id}/{name}"] = meta
+                continue
+        hosted = ds.entry.hosted and ds.id not in carry
         snap = snaps[ds.id][1] if hosted else None
         sm = _source_manifest(
             ds,
@@ -737,6 +855,11 @@ def stage(
             )
         else:
             card = listed_card(ds, release=rid, run_date=run_date)
+            if ds.id in carry:
+                sm[CARRY_KEY] = _carry_stamp(carry[ds.id], ref=None, last_good=None)
+                card += (
+                    f"\nNot in this release: {sm[CARRY_KEY]['note']}, and no earlier copy was published.\n"
+                )
         (folder / "README.md").write_text(card, encoding="utf-8")
         sm["files"]["README.md"] = {"sha256": sha256_file(folder / "README.md"), "rows": None}
         (folder / "manifest.json").write_text(json.dumps(sm, indent=1) + "\n", encoding="utf-8")
@@ -800,8 +923,10 @@ def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
-    """The pre-publish checks. Each problem is one plain sentence; any problem stops the export."""
+def check_release(registry: Registry, lake: Path, out: Path, not_refreshed: Iterable[str] = ()) -> list[str]:
+    """The pre-publish checks. Each problem is one plain sentence; any problem stops the export. A source in
+    `not_refreshed` was carried forward, or listed when it had no served copy: only its files are checked."""
+    skip = set(not_refreshed)
     release = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     hub = read_front_matter((out / "README.md").read_text(encoding="utf-8"))
     problems: list[str] = []
@@ -811,6 +936,18 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
         card_text = (folder / "README.md").read_text(encoding="utf-8")
         header = read_front_matter(card_text)
         sm = release["sources"][ds.id]
+        if ds.id in skip:
+            # Not refreshed in this run: carried forward from the served release (every file as that release had
+            # it), or listed without data files when there was nothing to carry.
+            for name, meta in sm["files"].items():
+                p = folder / name
+                if not p.is_file() or sha256_file(p) != meta["sha256"]:
+                    problems.append(f"{ds.id}: {name} does not match its sha256 in manifest.json")
+            if not sm["hosted"] and any(p.suffix in (".parquet", ".duckdb") for p in folder.rglob("*")):
+                problems.append(
+                    f"{ds.id}: it was not refreshed and has no served copy, but data files were staged"
+                )
+            continue
         # The card carries the publisher's citation.
         if sm["citation"] not in card_text or not e.citation.strip():
             problems.append(f"{ds.id}: the card does not carry the publisher's citation")
@@ -929,8 +1066,14 @@ def export_public(
     staging: Path = STAGING,
     api: Any = None,
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
+    carry: Mapping[str, Mapping[str, Any]] | None = None,
+    carry_from: str | None = None,
+    hub_factory: HubFactory | None = None,
 ) -> Release:
     """Stage, check and (for hf://) upload one release. Raises PublishCheckFailed before any upload.
+
+    `carry` (refresh-run merge --carry) names the sources this run did not refresh; each keeps its copy in the
+    release served now, `carry_from`. A failed source never removes a served one.
 
     For the Hub, the published release tags are read first: an identical release is not published again, and a
     changed release for a run date that already has one is a correction under a new tag (never a moved tag).
@@ -940,6 +1083,16 @@ def export_public(
         raise PublishCheckFailed(f"run date {run_date!r} is not YYYY-MM-DD")
     to_hub = dest.startswith(HF_PREFIX)
     repo = hf_repo_id(dest) if to_hub else None
+    carry = dict(carry or {})
+    unknown = sorted(set(carry) - {ds.id for ds in registry})
+    if unknown:
+        raise PublishCheckFailed(f"the carry list names sources the catalog doesn't: {', '.join(unknown)}")
+    factory = hub_factory or _default_hub_factory
+    carried: dict[str, Carried | None] = {
+        sid: (carry_served(registry.get(sid), carry_from, factory) if carry_from else None)
+        for sid in carry
+        if registry.get(sid).entry.hosted
+    }
     plan = None
     if repo is not None:
         if api is None:
@@ -950,12 +1103,31 @@ def export_public(
             from huggingface_hub import HfApi
 
             api = HfApi(token=os.environ.get("HF_TOKEN"))
-        rid = release_id(run_date, [m.snapshot_id for _, m in lake_snapshots(registry, lake).values()])
+        fresh = lake_snapshots(registry, lake, only=[d.id for d in registry if d.id not in carry])
+        rid = release_id(
+            run_date,
+            [m.snapshot_id for _, m in fresh.values()]
+            + [
+                str((c.source_manifest.get("snapshot") or {}).get("snapshot_id"))
+                for c in carried.values()
+                if c
+            ],
+        )
         published, changelog = published_releases(api, repo)
         plan = plan_release(run_date, rid, published, changelog)
     out = staging if to_hub else Path(dest)
-    release = stage(registry, lake, out, run_date=run_date, repo=repo, plan=plan, quality=quality)
-    problems = check_release(registry, lake, out)
+    release = stage(
+        registry,
+        lake,
+        out,
+        run_date=run_date,
+        repo=repo,
+        plan=plan,
+        quality=quality,
+        carried=carried,
+        carry=carry,
+    )
+    problems = check_release(registry, lake, out, not_refreshed=carry)
     if problems:
         raise PublishCheckFailed("pre-publish checks failed:\n  - " + "\n  - ".join(problems))
     write_checklist(registry, out)
@@ -966,6 +1138,11 @@ def export_public(
         local=out,
         hosted=[s for s, v in release["sources"].items() if v["hosted"]],
         listed=[s for s, v in release["sources"].items() if not v["hosted"]],
+        carried={
+            s: str(v[CARRY_KEY]["note"])
+            for s, v in release["sources"].items()
+            if isinstance(v.get(CARRY_KEY), dict)
+        },
     )
     if plan is not None and plan.already_published:
         result.tag = plan.already_published
