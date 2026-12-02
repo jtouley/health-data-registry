@@ -1,0 +1,172 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_schoolvaxview_kindergarten
+name: Fact - SchoolVaxView kindergarten vaccination coverage and exemptions
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "One row per published estimate of cdc_schoolvaxview_kindergarten (vaccination coverage and exemptions among US kindergartners, SchoolVaxView), every row kept and qualified: the percent as CDC published it, CDC's code wherever it published a code instead of a number with what the code means, the survey method and footnote symbols, and whether the row is one of CDC's two national rows."
+  usage: "Read one place's percent for one vaccine or exemption type and school year, with its survey type and footnotes. Never add percents across vaccines, exemption types, places or years; a city that reports separately sits beside its state and is never added to it; the 'U.S. Median' row is a median, never a national estimate. Built by transform/models/marts/fct_cdc_schoolvaxview_kindergarten.sql from int_cdc_schoolvaxview_kindergarten; the source contract (contracts/cdc_schoolvaxview_kindergarten.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
+  limitations: "The same limits as the source contract: state-reported assessments with different methods (census, sample, voluntary response); no confidence intervals are published; some states don't require some vaccines; exemption definitions vary by state."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_schoolvaxview_kindergarten.odcs.yaml", description: "The source dataset's contract, whose descriptions, footnote key and rules this fact carries"}
+schema:
+  - name: fct_cdc_schoolvaxview_kindergarten
+    physicalName: fct_cdc_schoolvaxview_kindergarten
+    physicalType: table
+    logicalType: object
+    description: "One row per published estimate of cdc_schoolvaxview_kindergarten: every row of the latest load, none removed, none added. Grain: vaccine x dose or exemption type x place x school year, unique over the full table (8,753 rows, checked live 2026-12-02) but not declared as a key until a maintainer confirms it (the source contract's open question 'Grain'); its candidateKey is watched by a warning-level dbt test."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: place, keyedBy: name, level: place_kind}
+          condition: {column: vaccine, keyedBy: label}
+          time: {column: school_year, grain: school_year}
+      - {property: source, value: cdc_schoolvaxview_kindergarten}
+      - {property: candidateKey, value: [vaccine, dose_or_exemption_type, place, school_year], description: "Unique over the whole table on 2026-11-25 and 2026-12-02, but the source contract leaves the key undeclared until a maintainer confirms it (open question 'Grain'); a warning-level test watches it."}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: estimate_table}
+    properties:
+      - name: vaccine
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The vaccine the estimate is for, as CDC names it (such as MMR, 'DTP, DTaP, or DT', Polio, Hepatitis B or Varicella), or 'Exemption' on exemption rows. 'MMR (PAC)' is a separate MMR measure CDC does not define (open question in the source contract)."
+        customProperties: [{property: role, value: dimension}]
+      - name: dose_or_exemption_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD (or disease history)'), the exemption type on exemption rows ('Any Exemption', 'Medical Exemption', 'Non-Medical Exemption'), or 'MMR (PAC)'; empty for MMR, DTaP, polio and hepatitis B, whose doses follow each state's school-entry requirement as far as CDC says (dose in the source; see the source contract)."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: dose}]
+      - name: school_year
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The school year the kindergartners were assessed in, as CDC writes it, such as '2024-25' (year_season in the source)."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: year_season}]
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place, as CDC labels it (geography in the source): a state or DC; a city or part of a state that reports separately ('NY-City of New York', 'NY-Rest of state', 'TX-City of Houston'), shown beside its state and never added to it; 'United States'; or 'U.S. Median', a median of state estimates, never a national estimate."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography}]
+      - name: place_kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The kind of place, as CDC labels it (geography_type in the source): 'National' for the United States and U.S. Median rows, 'States' for each state, DC and each city or part of a state that reports separately."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography_type}]
+      - name: estimate_percent
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Percent of kindergartners with the vaccine and dose, or with that exemption, among all children enrolled in kindergarten in the place that year, as CDC published it (coverage_estimate in the source). CDC publishes no confidence interval. Empty where CDC published a code instead of a number (the code is in estimate_as_published), never a zero."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}, {property: sourceField, value: coverage_estimate}]
+      - name: estimate_as_published
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The estimate exactly as CDC published it, number or code: 'NA' (not applicable) and 'NReq' (not required by the state for school entry) per CDC's column description; 'Nreq' and 'NR' are published but not defined. Kept so a code is never lost when estimate_percent is empty."
+        customProperties: [{property: role, value: attribute}]
+      - name: value_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Why estimate_percent is or isn't there: 'published'; 'not published: CDC wrote NA (not applicable)'; 'not published: CDC wrote NReq (not required by the state for school entry)', both meanings from CDC's column description; 'not published: CDC wrote a code it does not define (see estimate_as_published)' for any other code (Nreq and NR so far), whose text estimate_as_published keeps; or 'not published: the publisher's cell is empty'. It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "Meanings of NA and NReq from CDC's column description for coverage_estimate (https://data.cdc.gov/api/views/ijqb-a7ye.json), as the source contract's missingCodes quote it; any other code is undefined there."
+            value:
+              cases:
+                - {when: {column: coverage_estimate, filled: true}, then: published}
+                - {when: {column: estimate_as_published, blank: true}, then: "not published: the publisher's cell is empty"}
+                - {when: {column: estimate_as_published, equals: NA}, then: "not published: CDC wrote NA (not applicable)"}
+                - {when: {column: estimate_as_published, equals: NReq}, then: "not published: CDC wrote NReq (not required by the state for school entry)"}
+              otherwise: "not published: CDC wrote a code it does not define (see estimate_as_published)"
+      - name: kindergarten_enrolment
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of children enrolled in kindergarten in the place that school year, the base of estimate_percent; not the number surveyed or vaccinated (population_sample_size in the source)."
+        customProperties: [{property: role, value: attribute}, {property: unit, value: "children"}, {property: sourceField, value: population_sample_size}]
+      - name: percent_surveyed
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Percent of enrolled kindergartners the state or city surveyed that year. Footnote * on coverage rows: it may be under 100% but shown as 100%."
+        customProperties: [{property: role, value: attribute}, {property: unit, value: "%"}]
+      - name: survey_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "How the state or city collected the data that year, as published, such as 'Census', 'Stratified 2-stage cluster sample' or 'Voluntary response'. Places surveyed by different methods are never ranked here (open question in the source contract)."
+        customProperties: [{property: role, value: attribute}]
+      - name: footnotes
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's footnote symbols for the row, exactly as published (foot_notes in the source), such as '*', '†' or '<'. Their meanings are in CDC's footnote key, kept in the source contract's footnoteKey, and differ between coverage rows and exemption rows; some mark an estimate as a lower bound or an underestimate. Not interpreted here."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: foot_notes}]
+      - name: number_of_exemptions
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of vaccine exemptions among kindergartners, as CDC labels it; published only on exemption rows. Whether it counts children or exemptions is an open question in the source contract (footnote § says some states counted per vaccine)."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "exemptions"}]
+      - name: is_national_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True for CDC's two national rows (place_kind 'National': 'United States' and 'U.S. Median'). They sit beside the states; neither is ever computed or summed here, and the median is never read as a national estimate."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "CDC's two national rows carry geography_type 'National' (the source contract's geography_type description)."
+            value:
+              cases: [{when: {column: geography_type, equals: National}, then: true}]
+              otherwise: false
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "False on every row: the source contract declares no total row (totalRows none), because every estimate is a percent read on its own and nothing in this table is a sum of other rows it publishes. The national rows are marked in is_national_row instead."
+        customProperties: [{property: role, value: attribute}]
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The time grain of the row: 'school_year', one school year as CDC writes it (school_year)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: school_year}}
+      - name: coverage_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Where the figures come from, in the source contract's own words (its geographyBasis), on every row so no answer leaves it out: whether children are placed by school location or residence is not stated."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {sourceContract: geographyBasis}}}
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address, retrieval time and dataset version that go with every answer built on this row."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent. A load fetched in several pages carries several."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None stated: CDC publishes no reliability rule and no confidence intervals for these percents; the footnote symbols kept on each row note where an estimate may be a lower bound or an underestimate (see contracts/cdc_schoolvaxview_kindergarten.odcs.yaml)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_schoolvaxview_kindergarten.odcs.yaml applies here: this fact only re-keys and qualifies the published estimates."
+      - "Grain: once a maintainer confirms vaccine x dose x place x school year as the key, declare it here (primaryKey) in place of candidateKey."

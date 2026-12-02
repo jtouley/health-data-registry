@@ -484,10 +484,21 @@ models:
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
+  - name: m1_flag_not_reported
+    data_type: boolean
+    description: 'True where the publisher''s m1_flag code is the one the contract declares as not reported (''-'',
+      its noCasesCode): the value has no number and is never a zero.'
+    meta:
+      derived_from_contract: true
   - name: m2_flag_meaning
     data_type: varchar
     description: What the publisher's m2_flag code means, quoted from its codebook (the contract's flagCodes); empty
       when there is no code or the code is not listed.
+    meta:
+      derived_from_contract: true
+  - name: m2_flag_not_reported
+    data_type: boolean
+    description: 'Always false: the contract declares no m2_flag code as not reported.'
     meta:
       derived_from_contract: true
   - name: m3_flag_meaning
@@ -496,9 +507,21 @@ models:
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
+  - name: m3_flag_not_reported
+    data_type: boolean
+    description: 'True where the publisher''s m3_flag code is the one the contract declares as not reported (''-'',
+      its noCasesCode): the value has no number and is never a zero.'
+    meta:
+      derived_from_contract: true
   - name: m4_flag_meaning
     data_type: varchar
     description: What the publisher's m4_flag code means, quoted from its codebook (the contract's flagCodes); empty
       when there is no code or the code is not listed.
+    meta:
+      derived_from_contract: true
+  - name: m4_flag_not_reported
+    data_type: boolean
+    description: 'True where the publisher''s m4_flag code is the one the contract declares as not reported (''-'',
+      its noCasesCode): the value has no number and is never a zero.'
     meta:
       derived_from_contract: true

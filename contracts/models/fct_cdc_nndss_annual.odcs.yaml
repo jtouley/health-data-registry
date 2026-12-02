@@ -1,0 +1,372 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nndss_annual
+name: Fact - NNDSS cases by MMWR year
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'NNDSS cases per reporting area, condition label and MMWR year (cdc_nndss_weekly), read the one way the year can
+    be read: the year-to-date count at the label''s last week with a number, labelled year-end or running total from whether
+    CDC''s whole table has reached the year''s last week, with next year''s restated figure beside it, never in its place.'
+  usage: Read one area, label and year. ytd_cases is the year's provisional total only where value_kind is 'year_end'; restated_cases
+    is a separate, unverified observation. Never add weekly counts into a year, never add a total row to its parts, and never
+    count a flagged count as 0. Built from int_cdc_nndss_weekly_by_mmwr_year, which make contracts generates from the semantic
+    model's annual_cases metric (a running total read at its last week, restated_by next year's prior-year count).
+  limitations: 'The same limits as the source contract: provisional reported cases, revised in later weeks; whether the restated
+    figure counts the same cases as the year''s own year-to-date is an open question there.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nndss_weekly.odcs.yaml
+    description: The source dataset's contract, whose descriptions, flag codes and declarations this fact carries
+  - type: businessDefinition
+    url: semantic/cdc_nndss_weekly.yaml
+    description: The semantic model whose annual_cases metric the period model is generated from
+schema:
+- name: fct_cdc_nndss_annual
+  physicalName: fct_cdc_nndss_annual
+  physicalType: table
+  logicalType: object
+  description: 'One row per reporting area, condition label and MMWR year: every row of int_cdc_nndss_weekly_by_mmwr_year,
+    none removed, none added. Grain: place_key x condition_key x mmwr_year, watched as a candidate key (warn) until the source
+    contract declares a row key.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is
+      none. dim_place (#223) and dim_condition join on these columns once they land.'
+    value:
+      place:
+        column: place_key
+        keyedBy: label_key
+      condition:
+        column: condition_key
+        keyedBy: label
+      time:
+        column: mmwr_year
+        grain: year
+  - property: source
+    value: cdc_nndss_weekly
+  - property: sourceModel
+    value: int_cdc_nndss_weekly_by_mmwr_year
+  - property: candidateKey
+    value:
+    - place_key
+    - condition_key
+    - mmwr_year
+    description: One year per area and label; a label that changes spelling within a year would break it, which the warning
+      shows.
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The reporting area as the key it is matched on across years: upper case, without dots, with a renamed territory
+      under one name (the source contract''s place key), so ''MICHIGAN'' in 2024 and ''Michigan'' in 2025 are one place. dim_place
+      joins here once it lands (#223).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: reporting_area_key
+  - name: reporting_area
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The reporting area under one name across years, as written at its last week in the year (the 2025 'Commonwealth
+      of Northern Mariana Islands' reads as Northern Mariana Islands).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: partial_place_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Where the area covers only part of the place of the same name, what it covers: New York is New York State
+      without New York City. Empty for every other area.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: reporting_area_partial_note
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: condition_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The condition label the year is read for, exactly as CDC wrote it; a spelling CDC changed is its own series
+      until a maintainer declares the two one condition (the source contract's open question), and dim_condition and the label
+      crosswalk join here once they land.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: condition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The notifiable condition as CDC labels it. Case status is in the label where CDC writes one (', Confirmed',
+      ', Probable', ', Total'); every other label counts reported cases, status unspecified (the source contract's idDimensions).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The MMWR year the year-to-date count is read for.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: period_grain
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What one row''s period is: ''year'', an MMWR year, as the semantic model''s time grain declares it.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: period_start
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Sunday that starts the MMWR year's first week (the MMWR calendar); empty only for a year outside the
+      calendar's years.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: period_end
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Saturday that ends the MMWR year's last week (the MMWR calendar).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True on a summary area that adds up other rows (TOTAL, US RESIDENTS, US TERRITORIES and the census divisions):
+      never added to the rows it sums.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: ytd_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'The year-to-date count at the area''s last week in the year that has a number, as published: the year''s
+      total only where value_kind is ''year_end''. Empty where no week of the year has a number; never a zero, and weekly
+      counts are never added up in its place (late reports reach only the year-to-date count).'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: cases_year_to_date
+  - name: ytd_cases_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR week that count is from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_year_to_date_mmwr_week
+  - name: label_last_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The area and label's last MMWR week in the year's tables, with a number or not.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_year_to_date_last_mmwr_week
+  - name: ytd_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's flag on the year-to-date count at the label's last week, exactly as written; empty where there is none.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_year_to_date_flag
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: ytd_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What that flag means, in CDC's dataset notes' words.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_year_to_date_flag_meaning
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: ytd_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: false
+    description: 'True where that flag is the code the source contract declares as not reported (''-'', the maintainer''s
+      declaration of 25 Nov 2026): no number, never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_year_to_date_not_reported
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: calendar_weeks
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: How many MMWR weeks the year has (52, or 53 in a year such as 2025), from the MMWR calendar.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar_last_mmwr_week
+  - name: table_last_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The last MMWR week CDC's tables reach in the year, over the whole table (every area and condition), not one
+      label's.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: table_last_mmwr_week
+  - name: year_complete
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True when CDC''s tables for the year reach its last MMWR week (table_last_week equals calendar_weeks): read
+      from the whole table, never from one label. Counts are still provisional (CDC''s footnote).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: period_complete
+  - name: value_kind
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What ytd_cases is: ''year_end'' (the year is complete and the label has a number at the table''s last week:
+      the year''s own provisional total); ''running_total'' (the year is not complete, so this is the count so far); ''incomplete''
+      (the label''s last number is from before the table''s last week, so it is not the year''s total); or ''not_published''
+      (no number in the year).'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: restated_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Next year''s tables'' count for this year (their prior-year year-to-date), at their last week with a number:
+      an unverified restatement, shown beside ytd_cases and never in its place, because CDC doesn''t say the two count the
+      same thing and for some conditions they differ widely (the source contract''s open question). Empty where none was published,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: cases_prior_year_to_date
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: restated_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR week of next year's tables that restated count is from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_prior_year_to_date_mmwr_week
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: restated_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's flag on the restated count at next year's last week for this label, exactly as written.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_prior_year_to_date_flag
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: restated_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What that flag means, in CDC's dataset notes' words.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_prior_year_to_date_flag_meaning
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: restated_kind
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What restated_cases is: ''published''; ''partial'' (next year''s tables reach an earlier week than this
+      year''s own tables did); ''not_published'' (next year''s tables have no number for this area and label); or ''no_next_table''
+      (CDC has published no table for the next year yet). Never a final count.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_prior_year_to_date_kind
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load (snapshot id) the year was read from; its manifest gives the source address, retrieval time
+      and dataset version (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the rows were parsed from: the exact bytes the publisher sent (hard
+      rule 8).'
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: CDC marks no count unreliable. value_kind and restated_kind say on each row what the numbers
+      are.'
+- property: openQuestions
+  value:
+  - 'Every open question of contracts/cdc_nndss_weekly.odcs.yaml applies here, among them whether next year''s prior-year
+    count (restated_cases) counts the same cases as the year''s own year-to-date (resolution_policy: require_domain_review).'
+  - dim_place (#223) and dim_condition with the label crosswalk (the conditions work) join on place_key and condition_key
+    once they land; until then a spelling CDC changed is its own series.

@@ -411,3 +411,8 @@ models:
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
+  - name: flag_not_reported
+    data_type: boolean
+    description: 'Always false: the contract declares no flag code as not reported.'
+    meta:
+      derived_from_contract: true
