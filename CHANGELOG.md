@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- `query_sql` refuses queries that could build values too large to answer safely (#74): `lpad`/`rpad` lengths
+  over 1,000, `string_agg`/`list`/`array_agg` and the other ways to gather a whole column into one value
+  (`ARRAY(SELECT ...)`, `max`/`min`/`arg_max`/`arg_min` with a count), `levenshtein`, recursive `WITH`,
+  non-literal `replace` replacements and `strftime` formats, and any one value that `||`, `concat`, `replace`,
+  splitting, lists or structs could grow more than 256-fold. Growth is counted per value, through CTEs and
+  subqueries, so separate columns and conditions don't add up against each other. Each refusal says what to ask
+  instead, and `query_sql` passes that next step on.
+- `query_sql` refuses any query that reaches two sources with no declared join in any part of it, including each
+  branch of a `UNION`, `INTERSECT` or `EXCEPT`, every subquery and every CTE (#74).
+- The lake is never read from the working folder: it is `$HDR_LAKE` (a full path) or a per-user data folder.
+  Each time the server connects, it checks each lake snapshot's dataset id, snapshot id, contract version and
+  review status, that its folder and files belong to the current user and can't be changed by others (on Unix),
+  and that `data.duckdb` is a regular file with the sha256 in its manifest. A snapshot that fails, or can't be
+  read, is refused in plain words; the others still answer. DuckDB then reads the file by its path, so a change
+  made after that check is read until the next reconnect. The manifest sits beside the data, so these hashes
+  catch damage, not tampering. A file is hashed once per server process and again only when its size, times or
+  inode change. `export-public` checks `data.duckdb` and `data.parquet` the same way before publishing, and
+  compares the copy it publishes. Cached hub files are checked again each time the server reconnects (#74).
+  Snapshots built before this change have no file fingerprints and must be rebuilt with `refresh`.
+
 ### Fixed
 
 - `suggest_datasets` marks a source "fits" only when its declared coverage holds the question's place,
@@ -21,9 +43,10 @@ All notable changes to this project are documented here. The format follows
 - `get_series` and `get_aligned_with_gbd` skip a live source only when its declared places leave out every place
   asked for; a source that declares no places is read as before. Each gives one refusal per source, never one per
   series, and a "no rows matched" answer names any source left unread (#111).
-- Detroit's annual dashboard loads again: its contract (0.1.1) marks `SUM(Cases) flag` as a field that appears only
+- Detroit's annual dashboard loads again: its contract (0.2.0) marks `SUM(Cases) flag` as a field that appears only
   when the dashboard shows a suppressed count, so a clean read no longer refuses the whole source (#111). The MDHHS
-  measles Case Map had the same fault on a live read and gets the same fix (contract 0.1.1).
+  measles Case Map had the same fault on a live read and gets the same fix (contract 0.2.0). `mayBeEmpty` is a
+  rules change, so both take a minor bump and a re-pull to a new snapshot; neither is hosted.
 - `get_series(source_id=...)` honours the source asked for, or refuses in plain words; it never answers from
   another source's labels (#112). `query_sql` on a private abstract source no longer says other tools can answer;
   it says a search tool is planned and where to browse the abstracts for now (#112, #106).
@@ -43,6 +66,23 @@ All notable changes to this project are documented here. The format follows
   they leave.
 - The "Rows cover N condition labels" and "Rows mix measures" notes count only the rows returned, never series
   that matched but gave no rows (#112).
+- NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
+  condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
+  Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and
+  CPO, with no parts published). The caveat, the contract (its `label` column too), the semantic model and the
+  data conventions now say which names carry a status; that a Total, read from CDC's label as the total of the
+  series beside it (not checked against the counts), may count the same cases twice when added to them; which
+  names without a status sit beside ones that have it, with any overlap unconfirmed; and that every other name
+  doesn't say which statuses its count includes. No number changes. The contract moves to 0.1.2, a
+  metadata-only patch. Hosted NNDSS answers stop from the first release tag carrying this change until the
+  maintainer records the compatibility of the release built with 0.1.0 (`health-data-registry decide`, in a
+  pull request of its own), so no release is tagged between this change and that decision.
+- The hosted server (`serve --http`) refuses to start while `HDR_HTTPS_PROXY` is set, because behind a proxy
+  the check against private or loopback addresses is advisory (#270). An operator whose proxy itself allows only
+  the catalogued publisher hosts on public addresses opts in with `HDR_PROXY_ENFORCES_ALLOWLIST=1`
+  (docs/dev/hosting.md). Its other startup refusals (a bad limit such as `HDR_PAGE_CHARS`) now print a plain
+  message instead of a traceback too. Nothing changes for clinicians, local use is unchanged, and the Space sets
+  no proxy.
 - Release blockers from #173, where the served path returned wrong numbers:
   - NNDSS's `-` (no reported cases) is read as not reported (the maintainer's declaration of 25 Nov 2026). It
     comes back empty with its flag, never as 0 and never as a rate: `get_rate` gives no rate, `compare_rates`
@@ -82,6 +122,7 @@ All notable changes to this project are documented here. The format follows
   now checks that every entry is well-formed instead: it parses, its path is a plain path under an existing
   top-level directory of this repository (a file a later pull request adds counts), and it has a comment above it
   saying why.
+
 ### Changed
 
 - The README is rewritten for clinicians: five setup steps that each say what you'll see (the Start here
@@ -96,6 +137,40 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A contract is shown as reviewed only when a maintainer records the review of its exact text with
+  `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
+  hosted release built with an earlier contract version is read only when a maintainer's compatibility decision
+  names that exact contract text, and only across a metadata change (descriptions and other words for people).
+  Decisions are an append-only log written only by the maintainer's audited `decide` command, exported with its
+  sha256 to `control_plane/owner_decisions/` (with an ODCS contract) and read by the registry, the hub, the release
+  gate, `validate` and dbt. The hand-kept `hub.COMPATIBLE_CONTRACTS` is gone. If the export can't be read, the
+  server reads no decisions and says so on every answer. Release and snapshot manifests now record the sha256 of
+  the contract they were built with, and a release gate build id now includes the export's sha256, so build ids
+  differ from those computed before for the same inputs.
+- `make contract-versions` (also in CI's Checks job, the merge queue and `make precheck`): every changed contract
+  needs a version bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for
+  metadata; minor or major for rules, terms or schema); every new owner decision is reclassified from git
+  history; the export and the class config each change only in a pull request of their own.
+- New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
+  visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
+  the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
+  carry their Health Service Area's shared figure and are never added up.
+- New source, draft: `nchs_resp_deaths_pct`, NCHS's provisional weekly percent of all deaths among US residents
+  involving COVID-19, influenza, RSV or the three combined, by age group, sex and race and Hispanic origin
+  (data.cdc.gov 53g5-jf7x). Read as published and never added; a suppressed count (1 to 9) is no value, never zero,
+  and keeps NCHS's note. It answers only a question about deaths, however it's worded ("COVID-19 mortality",
+  "deaths from RSV"): a plain "COVID-19" question doesn't get it, from `get_series` or `suggest_datasets`.
+- Semantic series can list `asked_with` words: a series that names a disease but isn't a measure of it (a percent
+  of deaths, vaccination coverage) answers only a question that uses one of them and also names the disease. A
+  bare "vaccination" question gets none of them, and an empty entry is refused.
+- Marts `fct_cdc_nssp_lab_positivity` and `fct_nchs_resp_deaths_pct`, one fact per source with every
+  row kept, the publisher's own notes as published, and a `value_status` that says why a value is empty
+  ("suppressed" only where a count is empty too; else "not published").
+- New source, draft (contract not yet reviewed): `cdc_nssp_lab_positivity`, CDC's weekly NSSP commercial
+  laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV by state (data.cdc.gov
+  jqxy-cyu2), on the existing Socrata adapter. Read as published and never added; a count or percent CDC
+  suppressed (under 10 tests or 10 positives) is no value, never zero. A national or county question is told the
+  table is by state only.
 - New source, draft (contract not yet reviewed): `cdc_haicviz_isa`, CDC's Emerging Infections Program case and
   death rates for invasive Staphylococcus aureus since 2005 (HAICViz iSA, data.cdc.gov ssz5-s49e), on the existing
   Socrata adapter. Every rate is for the EIP sites combined, never called a state figure, and nothing is added;
@@ -104,6 +179,20 @@ All notable changes to this project are documented here. The format follows
   death rates for carbapenem-resistant Enterobacterales (CRE) and Acinetobacter baumannii (CRAB) since 2012
   (HAICViz MuGSI, data.cdc.gov v4tm-h8pe), on the existing Socrata adapter. Every rate is for the EIP sites
   combined, never called a state figure, and nothing is added.
+- New source, draft (contract not yet reviewed): `cdc_heptracker`, the data behind CDC's HepTracker dashboard
+  (data.cdc.gov jkcx-ndu8): hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS,
+  2011 onward, nationwide and by state, with counts and rates per 100,000. Every row is shown with CDC's code where
+  no number was published (— not reported, U unavailable, N not reportable, S suppressed, UR unreliable); a code is
+  never a zero, and nothing is added.
+- New source, draft (contract not yet reviewed): `cdc_nhanes_id_prevalence`, NHANES herpes simplex virus type 1
+  and 2 antibody seroprevalence for US adults aged 20-49, 1999-2000 to 2017-2018 (data.cdc.gov v7tk-n6v3), with
+  NCHS's 95% confidence intervals and reliability flags returned on every row.
+- Staging reads a publisher field that holds either a number or a code in its place (HepTracker's counts and
+  rates), when the contract declares it (`inlineCodes` on the flag column): the number accepts only a plain
+  decimal number, and the flag keeps every other text, trimmed, so a new code (or text such as "NaN") is kept and
+  reported instead of stopping the load or vanishing. A contract can declare a numeric field's digit grouping
+  (`thousandsSeparator`), and only a value written as whole groups of three loses it ("1,232" is 1232; "1,5" is
+  kept as published).
 - The crawler factory's core (ADR 0016, step 1 and the types step 2 names). Every source is read by one generic
   adapter type chosen in its catalog entry (`type:`; the older `portal:` is read for one more release and `validate`
   warns about it), configured by that type's strict block, plus named extensions it opts in to. New types:
