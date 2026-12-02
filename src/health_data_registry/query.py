@@ -37,6 +37,7 @@ from health_data_registry.sql_guard import (
     run_guarded,
     weekly_sum_message,
 )
+from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
 
 MAX_ROWS = 5000
@@ -696,13 +697,15 @@ class Engine:
                     continue  # restricted sources are never read from disk, even a maintainer's lake
                 try:
                     report = load_live(con, ds, table.records)
-                except Exception as e:  # noqa: BLE001 - one bad publisher table must not break the other sources
-                    from health_data_registry.staging import ContractLayoutRefused
-
+                except ContractLayoutRefused:  # the publisher's fields changed: trying again won't help
                     del self._live[ds.id]
                     self._live_failed.add(ds.id)
-                    if isinstance(e, ContractLayoutRefused):
-                        self._live_layout.add(ds.id)
+                    self._live_layout.add(ds.id)
+                    self._unchecked.pop(ds.id, None)
+                    continue
+                except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
+                    del self._live[ds.id]
+                    self._live_failed.add(ds.id)
                     self._unchecked.pop(ds.id, None)  # this load's own refusal, not an older one
                     continue
                 if why := unchecked_message(  # as for a private table above
@@ -1086,9 +1089,15 @@ class Engine:
             )
         if self.hub is None:
             return "isn't served by this server (no local copy and no open data release is set up)"
+        from health_data_registry.hub import HubError
+
         try:
             sm = (self.hub.release().get("sources") or {}).get(dataset_id) or {}
-        except Exception:  # noqa: BLE001 - an unreadable release is told when a figure is asked, not here
+        except (
+            HubError,
+            OSError,
+            ValueError,
+        ):  # an unreadable release is told when a figure is asked, not here
             return None
         if not sm.get("hosted"):
             return "isn't served by this server (it isn't in the open data release this server reads)"

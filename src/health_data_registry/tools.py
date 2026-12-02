@@ -1578,9 +1578,11 @@ def with_breakdowns(
             col = ds.semantic.dimension(b.dimension).column
             try:
                 values = [str(v) for v in engine.distinct_values(ds.id, col)]
-            except DeadlineExceeded:
-                raise
-            except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
+            except (
+                QueryRefused,
+                duckdb.Error,
+                OSError,
+            ) as e:  # one source failing never hides the others' rows
                 notes.append(_failure_note(ds, e))
                 bound = []
                 break
@@ -1757,9 +1759,7 @@ def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
         out = engine.query_metric(
             ds.id, s.metric, filters=dict(s.filters), group_by=[str(s.location_dimension), s.time_dimension]
         )
-    except DeadlineExceeded:
-        raise
-    except Exception:  # noqa: BLE001 - a decline still lists what the dataset holds
+    except (QueryRefused, duckdb.Error, OSError):  # a decline still lists what the dataset holds
         return every
     col = ds.contract.column(ds.semantic.dimension(str(s.location_dimension)).column)
     own = {col.canonical_label(str(r[0])) for r in out["rows"]}  # a running total comes back by its label key
