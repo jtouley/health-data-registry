@@ -582,7 +582,12 @@ def _source_manifest(
         "run_date": run_date,
         "source": ds.id,
         "hosted": hosted,
-        "contract": {"id": ds.contract.id, "version": ds.contract.version, "status": ds.contract.status},
+        "contract": {
+            "id": ds.contract.id,
+            "version": ds.contract.version,
+            "status": ds.entry.status,  # the maintainer's recorded review (decisions.py), not the file's own field
+            "sha256": ds.contract_sha256,
+        },
         "data_product": {"id": port.product_id, "port": port.name, "version": port.version} if port else None,
         "licence": {
             "id": ds.entry.licence.id,

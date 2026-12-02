@@ -114,8 +114,9 @@ def test_weekly_cases_unpinned_condition_is_refused(nndss_lake: tuple[Registry, 
     assert e.value.code == "non_additive"
     assert str(e.value) == (
         "These counts would be added up across groups that overlap or count different things: Nationally "
-        "notifiable condition, e.g. Legionellosis or Candida auris, clinical (the labels overlap, as Confirmed + "
-        "Probable = Total, and some are not cases in people, such as animal rabies). Adding them together would "
+        "notifiable condition, e.g. Legionellosis or Candida auris, clinical (the labels overlap: some conditions are "
+        "published as Confirmed, Probable and Total series side by side, and some are not cases in people, such as "
+        "animal rabies). Adding them together would "
         "count the same cases twice or mix different things into one number, so nothing is added. Ask for one of "
         "them, or ask to see each one on its own row."
     )
