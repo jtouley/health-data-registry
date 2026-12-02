@@ -39,6 +39,7 @@ import re
 import shutil
 import threading
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -148,6 +149,14 @@ def hub_notes(snapshot: dict[str, Any]) -> list[str]:
     unlisted = {str(k): tuple(str(c) for c in v) for k, v in (silver.get("unlisted_codes") or {}).items()}
     report = StagingReport(row_count=int(silver.get("row_count") or 0), unlisted_codes=unlisted)
     return notes + [n for n in report.notes() if n not in notes]
+
+
+def carried_notes(source_manifest: Mapping[str, Any]) -> list[str]:
+    """A source the weekly refresh couldn't refresh is carried forward from the release before: its plain note
+    ("last good from <date>, today's refresh failed: <reason>") travels with every answer from it (publish.py)."""
+    stamp = source_manifest.get("carried_forward")
+    note = stamp.get("note") if isinstance(stamp, Mapping) else None
+    return [str(note)] if note else []
 
 
 def contract_compatible(ds: Dataset, release_version: str, release_sha256: str | None) -> bool:
@@ -549,7 +558,7 @@ class Hub:
                 "run_date": str(rel.get("run_date", "")),
                 "release_contract_version": release_cv,
                 "release_files": files,
-                "notes": hub_notes(snap),
+                "notes": hub_notes(snap) + carried_notes(sm),
                 "quality": dict(sm.get("quality") or {}),
             }
         )

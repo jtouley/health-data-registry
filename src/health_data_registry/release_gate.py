@@ -34,6 +34,13 @@ Two steps, so "served" is only ever recorded for a release that was uploaded:
               `serve` with the exact tag export-public created (release-<run date>, or release-<run date>.N for
               a correction) and swaps ops/SERVING to it. Only a build that passed the check can be confirmed.
 
+Per source (the weekly refresh, one job per source): each source's dbt build is scoped to that source
+(source_scope: every node whose only raw source is it, plus every node that reads no raw source, such as the
+reference models), and judged on its own: its expected models and tests (expected_for), its inputs (build_inputs
+with `only`), its build id. `gate --runs DIR --source ID ...` records one build and verdict per source, so a source
+that fails never holds another; `--confirm` then records the release served once, naming each source's build.
+Models that read more than one source (review queues) are not part of any source's build.
+
 The three files live under the lake ($HDR_LAKE/ops by default) and never in git (hard rule 5). The weekly refresh
 keeps them between runs in the private ops dataset <owner>/health-data-registry-ops-release-gate
 (docs/dev/automation.md). A file that can't be read holds the release, in plain words.
@@ -95,6 +102,64 @@ def expected_from(registry: Any) -> Expected:
     return Expected(frozenset(models), tests)
 
 
+def expected_for(registry: Any, dataset_id: str, scope_names: frozenset[str]) -> Expected:
+    """What one source's scoped build must have: the models generated from its contract, every model contract's
+    model in its scope (a shared reference, or a review queue that reads only this source), and its tests."""
+    from health_data_registry.quality import rules_for
+    from health_data_registry.transform_gen import dataset_models, dq_test_severities, model_contracts
+
+    ds = registry.get(dataset_id)
+    models = set(dataset_models(ds)) | {
+        c.id for _p, c in model_contracts(registry.root) if c.id in scope_names
+    }
+    tests = {f"{ds.id}_{r.id}": r.severity for r in rules_for(ds.contract)} | dq_test_severities(ds)
+    return Expected(frozenset(models), tests)
+
+
+def source_scope(manifest: Mapping[str, Any], dataset_id: str) -> frozenset[str]:
+    """The unique ids of one source's build, from dbt's manifest: every model, test and unit test whose only raw
+    source (transform_gen.RAW_SOURCE) is `dataset_id`, and every one that reads no raw source at all (the shared
+    references). A node that reads two raw sources belongs to no source's build. Empty when the manifest doesn't
+    declare the source."""
+    from health_data_registry.transform_gen import RAW_SOURCE
+
+    raw = {
+        uid
+        for uid, s in (manifest.get("sources") or {}).items()
+        if isinstance(s, Mapping) and s.get("source_name") == RAW_SOURCE
+    }
+    mine = {uid for uid in raw if (manifest["sources"][uid] or {}).get("name") == dataset_id}
+    if not mine:
+        return frozenset()
+    parents: Mapping[str, list[str]] = manifest.get("parent_map") or {}
+    memo: dict[str, frozenset[str]] = {}
+
+    def raw_of(uid: str, seen: frozenset[str] = frozenset()) -> frozenset[str]:
+        if uid in raw:
+            return frozenset({uid})
+        if uid in memo:
+            return memo[uid]
+        if uid in seen:  # a cycle can't come from dbt; read as no raw source rather than loop
+            return frozenset()
+        out: frozenset[str] = frozenset()
+        for p in parents.get(uid) or []:
+            out |= raw_of(p, seen | {uid})
+        memo[uid] = out
+        return out
+
+    nodes = {**(manifest.get("nodes") or {}), **(manifest.get("unit_tests") or {})}
+    return frozenset(uid for uid in nodes if raw_of(uid) <= mine)
+
+
+def scope_models(manifest: Mapping[str, Any], scope: frozenset[str]) -> list[str]:
+    """The model, seed and snapshot names in `scope`: what `dbt build --select` takes for one source (tests follow
+    with --indirect-selection buildable)."""
+    nodes = manifest.get("nodes") or {}
+    return sorted(
+        str(nodes[u].get("name")) for u in scope if u in nodes and _kind(u, nodes[u]) in BUILT_TYPES
+    )
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -102,7 +167,7 @@ def _sha256(path: Path) -> str:
 DBT_PROJECT = Path("transform/dbt_project.yml")
 
 
-def build_inputs(registry: Any, lake: Path, commit: str) -> dict[str, Any]:
+def build_inputs(registry: Any, lake: Path, commit: str, *, only: str | None = None) -> dict[str, Any]:
     """Everything a build is made from, and nothing about how it ran, for its content-hash id: the code commit;
     for each stored dataset the sorted sha256s of the raw bytes its LATEST snapshot was made from (an empty list
     when the lake has none) and its contract's version and file hash; each model contract's file hash; the sha256 of
@@ -110,7 +175,8 @@ def build_inputs(registry: Any, lake: Path, commit: str) -> dict[str, Any]:
     when there is none); and the dbt project's vars. Not the snapshot id or retrieval time: fetching identical bytes
     again gives the same id (the snapshot id stays in each row and manifest as provenance). Not dbt's run id, thread count or the clock.
     Vars passed on dbt's command line (--vars) are not read: the workflow passes none, so a run that adds some
-    must add them here too. Raises GateInputMissing when a snapshot, contract or the dbt project can't be read."""
+    must add them here too. With `only`, the one stored dataset of a per-source build. Raises GateInputMissing when
+    a snapshot, contract or the dbt project can't be read."""
     import yaml
 
     from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
@@ -120,6 +186,8 @@ def build_inputs(registry: Any, lake: Path, commit: str) -> dict[str, Any]:
     datasets: dict[str, Any] = {}
     try:
         for ds in stored(registry):
+            if only is not None and ds.id != only:
+                continue
             found = latest_snapshot(lake, ds.id)
             datasets[ds.id] = {
                 "raw_sha256": sorted(found[1].raw_sha256) if found else [],
@@ -222,17 +290,24 @@ def _kind(uid: str, node: Mapping[str, Any]) -> str:
 
 
 def read_build(
-    target: Path, *, expected: Expected | None = None, inputs: Mapping[str, Any] | None = None
+    target: Path,
+    *,
+    expected: Expected | None = None,
+    inputs: Mapping[str, Any] | None = None,
+    scope: frozenset[str] | None = None,
 ) -> Build:
     """Sort one dbt build (target/run_results.json and target/manifest.json) into the gate's outcomes.
 
     With `expected`, every expected model must have built and every expected test must have passed (or warned,
     for a warn-severity rule). With `inputs`, the build id is their content hash (build_id_of); without, it is a
-    hash of the run record (tests only).
+    hash of the run record (tests only). With `scope` (a source's build, source_scope), only those nodes are
+    judged: each must have run, and a result outside it is not this source's.
     """
     results = _read(target / "run_results.json")
     manifest = _read(target / "manifest.json")
     nodes: dict[str, Any] = {**(manifest.get("nodes") or {}), **(manifest.get("unit_tests") or {})}
+    if scope is not None:
+        nodes = {u: n for u, n in nodes.items() if u in scope}
     meta = results.get("metadata") or {}
     model_errors: list[dict[str, str]] = []
     skipped: list[dict[str, str]] = []
@@ -244,6 +319,8 @@ def read_build(
     built = passed = 0
     seen: set[str] = set()
     rows = results.get("results") or []
+    if scope is not None:
+        rows = [r for r in rows if str(r.get("unique_id", "")) in scope]
     for r in rows:
         uid, status = str(r.get("unique_id", "")), str(r.get("status", ""))
         seen.add(uid)
@@ -411,7 +488,12 @@ def _now(now: datetime | None) -> str:
 
 
 def decide(
-    ops: Path, build: Build, *, now: datetime | None = None, run_date: str | None = None
+    ops: Path,
+    build: Build,
+    *,
+    now: datetime | None = None,
+    run_date: str | None = None,
+    source: str | None = None,
 ) -> dict[str, Any]:
     """Record the build and its verdict (pass or hold); returns the serving-log row written. SERVING is untouched:
     a passed build is served only once its upload is confirmed (confirm). A pass records the dbt run it judged
@@ -420,20 +502,22 @@ def decide(
     previous = serving(ops)
     read_log(ops, BUILDS)  # an unreadable log holds the release before anything is appended to it
     read_log(ops, SERVING_LOG)
-    _append(ops / BUILDS, {**asdict(build), "recorded_at": at, "servable": build.servable})
+    named = {"source": source} if source else {}
+    _append(ops / BUILDS, {**asdict(build), "recorded_at": at, "servable": build.servable, **named})
     kept = previous["release_ref"] if previous else None
     if build.servable:
         row = {"at": at, "action": "pass", "build_id": build.build_id, "serving": kept,
                "warnings": len(build.warnings), "invocation_id": build.invocation_id,
-               "run_date": run_date}  # fmt: skip
+               "run_date": run_date, **named}  # fmt: skip
     else:
-        row = {"at": at, "action": "hold", "build_id": build.build_id, "kept": kept, "reason": build.reason()}
+        row = {"at": at, "action": "hold", "build_id": build.build_id, "kept": kept, "reason": build.reason(),
+               **named}  # fmt: skip
     _append(ops / SERVING_LOG, row)
     return row
 
 
-def confirm(ops: Path, build: Build, release_ref: str, *, now: datetime | None = None) -> dict[str, Any]:
-    """After the upload: record `serve` for the tag export-public created and swap SERVING to it."""
+def _confirmable(ops: Path, build: Build, release_ref: str) -> None:
+    """Raises ValueError unless `build` passed the check for a run date that `release_ref` is a release of."""
     if not RELEASE_TAG.fullmatch(release_ref):
         raise ValueError(
             f"{release_ref!r} is not a release tag (release-<run date>, or release-<run date>.N)"
@@ -465,18 +549,51 @@ def confirm(ops: Path, build: Build, release_ref: str, *, now: datetime | None =
         raise ValueError(
             f"{release_ref} is not a release of run date {run_date}, the run build {build.build_id} passed for"
         )
-    at = _now(now)
-    previous = serving(ops)
-    row = {"at": at, "action": "serve", "release_ref": release_ref, "build_id": build.build_id,
-           "previous": previous["release_ref"] if previous else None, "warnings": len(build.warnings)}  # fmt: skip
+
+
+def _serve(ops: Path, release_ref: str, build_id: str, row: dict[str, Any], extra: Mapping[str, Any]) -> None:
     ops.mkdir(parents=True, exist_ok=True)
     tmp = ops / f".{SERVING}.{os.getpid()}.tmp"
     tmp.write_text(
-        json.dumps({"release_ref": release_ref, "build_id": build.build_id, "since": at}) + "\n",
+        json.dumps({"release_ref": release_ref, "build_id": build_id, "since": row["at"], **extra}) + "\n",
         encoding="utf-8",
     )
     os.replace(tmp, ops / SERVING)
     _append(ops / SERVING_LOG, row)
+
+
+def confirm(ops: Path, build: Build, release_ref: str, *, now: datetime | None = None) -> dict[str, Any]:
+    """After the upload: record `serve` for the tag export-public created and swap SERVING to it."""
+    _confirmable(ops, build, release_ref)
+    previous = serving(ops)
+    row = {"at": _now(now), "action": "serve", "release_ref": release_ref, "build_id": build.build_id,
+           "previous": previous["release_ref"] if previous else None, "warnings": len(build.warnings)}  # fmt: skip
+    _serve(ops, release_ref, build.build_id, row, {})
+    return row
+
+
+def release_build_id(builds: Mapping[str, str]) -> str:
+    """One id for a release made of per-source builds: the same builds always give the same id."""
+    return build_id_of({"sources": dict(sorted(builds.items()))})
+
+
+def confirm_sources(
+    ops: Path, builds: Mapping[str, Build], release_ref: str, *, now: datetime | None = None
+) -> dict[str, Any]:
+    """After the upload of a per-source release: every source refreshed in it must have passed for this run date;
+    SERVING then names each source's build. A source carried forward keeps the build it was served with."""
+    if not builds:
+        raise ValueError("no source's build was named, so nothing can be confirmed")
+    for b in builds.values():
+        _confirmable(ops, b, release_ref)
+    previous = serving(ops)
+    kept = dict((previous or {}).get("builds") or {})
+    ids = {**kept, **{s: b.build_id for s, b in builds.items()}}
+    build_id = release_build_id(ids)
+    row = {"at": _now(now), "action": "serve", "release_ref": release_ref, "build_id": build_id,
+           "previous": previous["release_ref"] if previous else None, "builds": ids,
+           "refreshed": sorted(builds), "warnings": sum(len(b.warnings) for b in builds.values())}  # fmt: skip
+    _serve(ops, release_ref, build_id, row, {"builds": ids})
     return row
 
 
@@ -538,3 +655,66 @@ def run_confirm(
         return False, f"{release_ref} was not recorded as served: {e}."
     previous = row["previous"] or "none"
     return True, f"{release_ref} is served (build {build.build_id}; before it: {previous})."
+
+
+def run_sources(
+    runs: Path,
+    ops: Path,
+    sources: list[str],
+    *,
+    registry: Any,
+    lake: Path,
+    commit: str,
+    run_date: str | None = None,
+    confirm_ref: str | None = None,
+    verdicts: Path | None = None,
+) -> tuple[bool, str]:
+    """The CLI's per-source gate. Without `confirm_ref`: judge and record each source's scoped build (runs/<id>),
+    writing {id: {passed, build_id, reason}} to `verdicts`; one source's hold never fails another, so this passes
+    unless the ops state itself can't be read. With it: confirm the release for every named source at once."""
+    judged: dict[str, Build] = {}
+    out: dict[str, dict[str, Any]] = {}
+    lines = []
+    for sid in sources:
+        target = runs / sid
+        try:
+            manifest = _read(target / "manifest.json")
+            scope = source_scope(manifest, sid)
+            if not scope:
+                raise GateInputMissing(f"{sid}: dbt's manifest doesn't declare it as a raw source")
+            names = frozenset(
+                str(n.get("name")) for u, n in (manifest.get("nodes") or {}).items() if u in scope
+            )
+            build = read_build(
+                target,
+                expected=expected_for(registry, sid, names),
+                inputs=build_inputs(registry, lake, commit, only=sid),
+                scope=scope,
+            )
+        except GateInputMissing as e:
+            out[sid] = {"passed": False, "build_id": None, "reason": str(e)}
+            lines.append(f"{sid}: held: {e}")
+            if confirm_ref is None:
+                _hold(ops, str(e))
+            continue
+        judged[sid] = build
+    if confirm_ref is not None:
+        try:
+            row = confirm_sources(ops, judged, confirm_ref)
+        except (GateStateUnreadable, ValueError) as e:
+            return False, f"{confirm_ref} was not recorded as served: {e}."
+        return (
+            True,
+            f"{confirm_ref} is served (builds of {', '.join(row['refreshed'])}; before it: {row['previous']}).",
+        )
+    for sid, build in judged.items():
+        try:
+            row = decide(ops, build, run_date=run_date, source=sid)
+        except GateStateUnreadable as e:
+            return False, f"The release is held: {e}. Restore the file from the ops dataset, then run again."
+        ok = row["action"] == "pass"
+        out[sid] = {"passed": ok, "build_id": build.build_id, "reason": "" if ok else build.reason()}
+        lines.append(f"{sid}: {'passed' if ok else 'held: ' + build.reason()} ({build.build_id})")
+    if verdicts is not None:
+        verdicts.write_text(json.dumps(out, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return True, "\n".join(lines)

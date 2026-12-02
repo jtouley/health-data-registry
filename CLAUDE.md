@@ -155,6 +155,8 @@ src/health_data_registry/
   release_gate.py the release gate: passes a hub release only after a complete, clean dbt build, and records it
                   served only after its upload; ops/builds.jsonl, ops/serving_log.jsonl and ops/SERVING, kept in
                   the private ops dataset health-data-registry-ops-release-gate
+  refresh_run.py  the weekly refresh per source: failure kinds, deferred retries and parking (config/refresh.yaml),
+                  the run ledger, and what a carried-forward source says
   crawl.py        fetch one source into a lake (refresh, fetch, and run-time fetches); the access policy
                   (crawl.Robots) and the one polite getter every type and runner fetches through
   access.py       the shared fetch rules beside it: a source's own hosts and scope paths, link normalising,

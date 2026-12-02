@@ -6,7 +6,7 @@ our own.
 
 | Workflow | What it does | Schedule (UTC) | Writes to |
 |---|---|---|---|
-| [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job; when every source passes, publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; optional private raw archive; an issue on failure |
+| [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches, transforms and gates each public source in its own job, retrying transient failures; publishes and tags one immutable `release-<date>` with every source that passed and the last served copy of every one that didn't | Tuesday 06:17; parked sources daily 09:43 | Public dataset `jtouley/health-data-registry`; optional private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
@@ -27,7 +27,7 @@ issues, and the release PR shows a red mutation run as a warning.
 Every action is pinned to a full commit SHA. Every workflow's top-level token is `contents: read` or narrower
 (`check-crawl-keys.yml`, `sealed-test.yml` and `branch-hygiene.yml` have `permissions: {}`); `issues: write` is granted only to the jobs
 that open an issue or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
-only to the deploy's verify job, the sealed TEST workflow's inputs job (to check the `eval` environment allows main
+only to the deploy's verify job, the refresh's plan job (the previous run's ledger), the sealed TEST workflow's inputs job (to check the `eval` environment allows main
 only), the two fuzzing jobs (to read earlier runs' corpus artifacts), CI's Changes job (the merge-queue rule and a
 green pre-pr verdict for the same commit, [the pre-PR gate](README.md#the-pre-pr-gate)), CI's "CI result" (this
 run's job times, for the budgets), the mutation run's plan job (its last green run) and the release PR's job (with `issues: read`, for the
@@ -58,42 +58,59 @@ ends green with a notice and does nothing. Each starts working on its next run a
 
 ### Weekly refresh (`refresh.yml`)
 
+One source's failure never holds back another (the maintainer's decision of 2 Dec 2026: "why is it all or
+nothing, if one fails, then why doesn't it move on? ... we have a retry later"). Mutation tests never hold it
+either (hard rule 13).
+
 1. **plan** lists the sources whose catalog entry says `hosting: public`. That field defaults to `private`,
    and `hosting: public` is refused for a licence that doesn't allow redistribution. WHO GHO and other
-   restricted sources are never fetched here; the server reads them live.
-2. **fetch** runs one job per source (a matrix with `fail-fast: false`, so one broken publisher doesn't stop the
-   others). Each job starts from an empty lake, fetches fresh from the publisher and uploads its lake as an
-   artifact kept 7 days. Nothing is restored from the Actions cache, and `setup-uv` caching is off, so a
-   release never depends on, or is poisoned by, another run's cache.
+   restricted sources are never fetched here; the server reads them live. It reads the previous run's ledger
+   (the `refresh-ledger` artifact of the newest earlier run on main, with the workflow's own read-only token):
+   a parked source is never asked before its not-before time. An unreadable ledger plans every source. The
+   Tuesday run plans every public source; the daily retry run (09:43 UTC, or a dispatch with `parked_only`)
+   plans only the parked sources now due, and does nothing when there are none.
+2. **source** runs one job per source (a matrix with `fail-fast: false`), from an empty lake, holding no secret.
+   Nothing is restored from the Actions cache, and `setup-uv` caching is off.
+   - `refresh-run source` fetches the source, then checks the publisher still serves every contract field. A
+     failure is sorted into a kind (rate limit, block, timeout, DNS, TLS, publisher 5xx, other status, schema
+     drift, data rule, ...; `refresh_run.failure_kind`), and `config/refresh.yaml` says what each kind gets:
+     **retry** in deferred rounds within the job (after each round's backoff, or the publisher's Retry-After when
+     longer, plus the source's fixed share of a spread so sources on one host don't wake together; never past
+     the job's deadline; each attempt through the same pace and robots.txt rules, `access.py`), then **park**;
+     **park** with a not-before time (Retry-After, or the configured wait, whichever is longer) for a later run;
+     or **report**: a schema or data-rule failure would fail the same way again, so it is never retried blindly
+     (ADR 0018; once #243 makes data rules qualify rather than hold back, a data-rule failure stops occurring).
+   - `validate`, then `dbt build` of this source's models and the shared references only (`gate --scope-of`:
+     every node whose only raw source is this one, plus every node that reads none). Models that read more than
+     one source (review queues) belong to no source's build. dbt and the packages `dbt deps` fetches (pinned in
+     `transform/package-lock.yml`, checked against `transform/package-digests.yml`) run here, never beside a
+     publish token.
+   - The release gate judges this source's build alone. Its outcome (ok, parked or failed, with kind and plain
+     reason) is an artifact, beside its lake (only when its fetch passed) and dbt's run record. A job whose
+     source didn't pass ends red.
 3. **raw** (optional) uploads the raw publisher bytes (`raw/<sha256>`), fetch logs and parsed raw records with their load metadata (`raw_records/`) to a maintainer-only
    PRIVATE dataset named by the `HDR_RAW_DATASET` variable, which must be
    `<owner>/health-data-registry-ops-raw-archive` ([naming.md](naming.md)). They never go in the public release.
    Skipped with a notice if the variable or token is missing; fails if the variable names any other dataset
    (the owner must be `HDR_PRIVATE_HF_OWNER`, never the variable's own) or if that dataset is public.
-4. **publish** (main only, full runs only, in the GitHub environment `hub-publish`) runs only when every fetch
-   job passed. It checks that each planned
-   source has a snapshot, merges the per-source lakes, runs `validate` and `check-contracts` (publishers still
-   serve every contract field), stages the release locally (all pre-publish checks, including that every
-   snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
-   commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and
-   publishes a correction for the same date as `release-<date>.2`. A release is never partial: if any source
-   fails, nothing is published or tagged. Without a token, the release is staged and checked and the job ends
-   with a notice instead of publishing, and nothing is recorded as served.
-
-   Before publishing, the **release gate** judges dbt's run record from the **transform** job, which runs
-   `dbt build` on this run's raw records outside the `hub-publish` environment and holds no secret (so dbt and
-   its dependencies never share a job with the publish token); it hands over only `run_results.json` and
-   `manifest.json`, as an artifact. The gate holds the release unless every model, seed and snapshot built, at
-   least one test ran, nothing was skipped, every check ran and every error-severity test and unit test passed.
-   A pass records only the verdict. After `export-public` has uploaded the release, `gate --confirm <tag>`
-   records the exact tag it created (`release-<date>`, or `release-<date>.N` for a correction) as served and
-   swaps `SERVING` to it. The gate's state (`SERVING`, `builds.jsonl`, `serving_log.jsonl`) is restored at
-   the start of the job from, and kept at the end (after a hold too) in, the private ops dataset
-   `<owner>/health-data-registry-ops-release-gate`, checked with `naming assert-private` both times. A failed
-   restore fails the job, so an empty state never overwrites the real one. Not an Actions artifact: artifacts
-   expire, and a later run can't read an earlier run's artifacts without a broader token.
-5. **report-failure** opens the issue "Weekly refresh failed", or comments on the open one, whenever any job
-   fails, so a week with no release always has an issue.
+4. **publish** (main only, full or retry runs, in the GitHub environment `hub-publish`) runs once every source
+   job has finished, whatever each one's result. It restores the gate's state (`SERVING`, `builds.jsonl`,
+   `serving_log.jsonl`) from the private ops dataset `<owner>/health-data-registry-ops-release-gate`, checked
+   with `naming assert-private`; a failed restore fails the job, so an empty state never overwrites the real one.
+   It judges and records each fetched source's build again from its run record (data only), one build and
+   verdict per source, so one source's hold never holds another. It merges the outcomes into the **run ledger**
+   (the job summary, the `refresh-ledger` artifact kept 90 days for the next run, and `refresh_ledger.jsonl` in
+   the ops dataset). Then `export-public` stages, checks and publishes a new immutable `release-<date>` with
+   every source that passed, and every other public source carried forward from the release served now
+   (`SERVING`), byte for byte, each file checked against that release's sha256s, marked "last good from
+   <date>, today's refresh failed: <reason>"; the hosted server adds that note to every answer from it. A failed
+   source never removes a served one; with no served copy it is listed without data, with the same reason. A
+   run that refreshed nothing publishes nothing. After the upload, `gate --confirm <tag>` records the tag as
+   served, naming each refreshed source's build (a carried source keeps the build it was served with).
+   Without a token, the release is staged and checked only, and nothing is recorded as served.
+5. **report-failure** opens the issue "Weekly refresh failed", or comments on the open one, when any source
+   failed or was parked, or a job failed: one line per source with its failure kind, its reason and when it is
+   asked again.
 
 A manual run can name one source (`source` input) to test a fetch; such a run never publishes.
 
@@ -293,6 +310,7 @@ maintainer creates:
 |---|---|---|---|
 | `space` | `deploy-space.yml` deploy | Selected tags only: `v*.*.*` | `HF_TOKEN` (or `HF_SPACE_TOKEN`) |
 | `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_PUBLISH_TOKEN`) |
+| `release-pr` | `release-pr.yml` tag and pr | Selected branches only: `main` | `RELEASE_PR_TOKEN` (a fine-grained token for this repository only: contents and pull requests, read and write) |
 | `crawl` | `check-crawl-keys.yml` check | Selected branches only: `main` (required: the workflow's own main-only check is only an early refusal) | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY` |
 | `eval` | `sealed-test.yml` evaluate and label-check | Selected branches only: `main` (required: the workflow refuses to start without it). Add the maintainer as a required reviewer too, so each decryption of TEST waits for a deliberate approval | `EVAL_TEST_KEY` (the age identity: one `AGE-SECRET-KEY-1...` line), `ANTHROPIC_API_KEY` (for the driver), and `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`) when the ciphertext is in the ops dataset. Also the environment variable (not a secret) `EVAL_MODEL`: the id of the model that answers; the driver has no default |
 

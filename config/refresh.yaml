@@ -1,0 +1,51 @@
+# The weekly refresh's per-source failure handling (.github/workflows/refresh.yml, refresh_run.py). Reviewed in pull
+# requests: a change here changes how often, and how soon, a publisher is asked again. Every number the refresh
+# uses to retry is here, none in code (hard rule 16).
+#
+# One source's failure never holds back another: each source is fetched, transformed and judged by the release gate
+# in its own job, the release publishes every source that passed, and carries forward the last served copy of every
+# source that didn't, marked "last good from <date>, today's refresh failed: <reason>".
+#
+# Each failure is sorted into a kind (refresh_run.failure_kind), and its kind decides what happens:
+#   retry   asked again later in the same job, in deferred rounds: after each round's backoff, or the publisher's
+#           Retry-After when that is longer, plus the source's place in the round's spread, never past the job's
+#           deadline. Still failing after the last round, or asked to wait longer than max_wait_s: parked.
+#   park    not asked again in this run. It is asked again by the first scheduled or dispatched run after its
+#           not-before time: the publisher's Retry-After or park.after_s after the failure, whichever is longer,
+#           at most park.max_after_s.
+#   report  never retried blindly: the problem is in the data or its layout, and the same bytes would fail the same
+#           way. The last good copy is carried forward with the reason, the failure issue lists it, and the next
+#           weekly refresh tries it again from scratch. A data-rule failure follows ADR 0018 (#243): once rules
+#           qualify data instead of holding it back, such a load passes with its caveats and this kind stops
+#           occurring.
+version: 1
+retry:
+  # Deferred rounds after the first attempt, within the source's job.
+  rounds: 2
+  # The wait before each deferred round, in seconds (the last value repeats if there are more rounds).
+  backoffs_s: [120, 600]
+  # Each source waits an extra share of this many seconds, fixed by its id, so sources that share a host don't all
+  # ask again at the same instant.
+  spread_s: 60
+  # A wait longer than this (a long Retry-After) parks the source instead of holding the job.
+  max_wait_s: 900
+  # No deferred round starts if it would end later than this many seconds after the job began.
+  deadline_s: 5400
+park:
+  after_s: 10800
+  max_after_s: 604800
+kinds:
+  rate_limited: retry   # 429, or a publisher that kept asking us to slow down
+  server_error: retry   # 5xx
+  timeout: retry
+  connect: retry        # the connection was refused or dropped
+  dns: retry            # the host could not be found
+  tls: park             # the certificate could not be verified
+  blocked: park         # 401 or 403: the publisher refused this program
+  http_error: park      # any other status, such as 404 when a file moved
+  schema_drift: report  # the publisher's layout no longer matches the contract
+  data_rule: report     # a contract rule held the load back, or a value breaks the contract
+  gate_held: report     # the source's dbt build did not pass the release gate
+  dormant: report       # 8 weeks of continuous failure (access.FailureStreaks); the owner reactivates it
+  job_lost: park        # the source's job ended without recording an outcome (cancelled, timed out)
+  unknown: park
