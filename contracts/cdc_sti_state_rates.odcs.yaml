@@ -1,0 +1,265 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_sti_state_rates
+name: STI Surveillance 2023 - Rates by State and Territory
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Rates of reported chlamydia, gonorrhea, primary and secondary syphilis and congenital syphilis by state, DC and US territory and year, 2014-2023, as CDC published them in the data files behind the state maps of Sexually Transmitted Infections Surveillance, 2023 (the final 2023 report)."
+  usage: "Read one condition's rate for one place and year, with CDC's map category and, where CDC published no rate, its code and what it means. Never add rates across places, conditions or years, and never set a congenital syphilis rate (per 100,000 live births) beside one per 100,000 population."
+  limitations: "Rates only (no case counts, no sex) and only these four conditions; chlamydia, gonorrhea and congenital syphilis rates are whole numbers in these files; no confidence intervals are published."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://stacks.cdc.gov/view/cdc/255132", description: "CDC Stacks record of the 2023 report and its supporting files (the data package is cdc_255132_DS12.zip), read 2026-12-02"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf", description: "The 2023 report: the notes beside each map (pages 43, 97-98, 139 and 171), Technical Notes (pages 308-315: rate denominators page 314, congenital syphilis reporting page 310) and the state tables' footnotes, read 2026-12-02"}
+servers:
+  - id: stacks_cdc_gov
+    server: stacks.cdc.gov
+    type: https
+    location: https://stacks.cdc.gov/view/cdc/255132/cdc_255132_DS12.zip
+    description: "The report's data package (a zip of xlsx files); four of its files, one per condition, share one layout and are read as one table (catalog source.https_file.zip_members)."
+schema:
+  - name: cdc_sti_state_rates
+    physicalName: cdc_sti_state_rates
+    physicalType: table
+    logicalType: object
+    description: "One row per condition, year and place (each state, DC, American Samoa, Guam, the Northern Mariana Islands, Puerto Rico and the US Virgin Islands): the rate as CDC published it or CDC's code in its place, and the map category CDC put it in."
+    dataGranularityDescription: "condition x year x state_name (the primary key: unique over all four files, 2,240 rows, 56 places x 10 years x 4 conditions, checked 2026-12-02)"
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No total row: the files hold one row per state, DC or territory and no national, regional or territories-total row (every distinct State Name checked on 2026-12-02). Nothing here is ever added."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: condition
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "The condition is CDC's STI column. Case definitions are CSTE's, by year (report page 309 points to https://ndc.services.cdc.gov/conditions/syphilis/ for syphilis); they are not in the data. Congenital syphilis is assigned to the infant's year of birth (report page 310); which date sets the year for the other three is an open question. The 2023 report is final: no provisional flag."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact of the generated intermediate model, a view with no join, filter or aggregation)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's update, which is not stored; a warning, never a hold."
+      - id: one_row_per_cell
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one rate per condition, year and place (an exact structural fact of the four files, 2,240 rows, 2026-12-02). A repeat would mean two rates for one cell."
+        query: "SELECT COUNT(*) FROM (SELECT condition, year, state_name FROM {object} GROUP BY condition, year, state_name HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: a_rate_or_a_code
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Every row carries either a published rate or CDC's code in its place, never neither (the Rate column was filled in every row of the four files on 2026-12-02); a row with neither would be a gap with no reason."
+        query: "SELECT COUNT(*) FROM {object} WHERE rate IS NULL AND rate_flag IS NULL"
+        mustBe: 0
+    properties:
+      - name: condition
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The infection as CDC names it (column 'STI'): Chlamydia, Gonorrhea, Primary and secondary syphilis, or Congenital syphilis."
+        examples: ["Chlamydia", "Gonorrhea", "Primary and secondary syphilis", "Congenital syphilis"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: STI}
+        quality:
+          - id: conditions_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Chlamydia", "Gonorrhea", "Primary and secondary syphilis", "Congenital syphilis"]}
+            mustBe: 0
+            description: "The four labels in the four files on 2026-12-02 (catalog conditions). A new label is a new series to review, not an error in the data."
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The year (column 'Year'). For congenital syphilis it is the infant's year of birth (report page 310); for the other three, which date sets the year is not stated in the pages read (open question 'Year')."
+        examples: [2014, 2021, 2023]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Year}
+        quality:
+          - id: years_in_range
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "The files cover 2014-2023 (their names, and every distinct Year on 2026-12-02)."
+            query: "SELECT COUNT(*) FROM {object} WHERE year < 2014 OR year > 2023"
+            mustBe: 0
+      - name: state_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The state, DC or US territory as CDC names it (column 'State Name'), such as 'Michigan', 'District of Columbia', 'Puerto Rico' or 'Northern Mariana Islands'. Each is one place's own row; there is no national row."
+        examples: ["Michigan", "District of Columbia", "Puerto Rico", "Northern Mariana Islands"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: State Name}
+      - name: state_usps
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place's two-letter postal code as CDC published it (column 'State USPS'), such as 'MI'."
+        examples: ["MI", "DC", "PR"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: State USPS}
+      - name: state_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place's two-digit FIPS code as CDC published it (column 'State FIPS'), kept as text with its leading zero, such as '01' for Alabama or '72' for Puerto Rico."
+        examples: ["01", "26", "72"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: State FIPS}
+        quality:
+          - id: fips_two_digits
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A state FIPS code is two digits (every value on 2026-12-02 was); another shape is a layout change, such as a lost leading zero."
+            query: "SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(state_fips, '[0-9]{2}')"
+            mustBe: 0
+      - name: rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Rate of reported cases as CDC published it in the file (column 'Rate'), its digit grouping removed (1,038 reads as 1038): per 100,000 live births for congenital syphilis, per 100,000 population for the other three (report pages 310 and 314, and the report's tables). Whole numbers for chlamydia, gonorrhea and congenital syphilis, one decimal for primary and secondary syphilis. Empty where CDC wrote a code instead (see rate_flag), and never a zero; a published 0 is kept as 0."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Rate}
+          - {property: unit, value: "/100000"}
+          - {property: missingCodes, value: ["NA"], description: "Written in place of a rate where CDC published none; the row's map category reads 'Unavailable' (the files, 2026-12-02). Stored as no value, never as zero; the code is kept in rate_flag."}
+          - {property: thousandsSeparator, value: ","}
+        quality:
+          - id: rates_not_negative
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A rate of reported cases is never negative."
+            query: "SELECT COUNT(*) FROM {object} WHERE rate < 0"
+            mustBe: 0
+          - id: rates_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Presence check for rates_not_negative and every metric: an all-empty column passes the range check, so at least one rate must be published (a presence check, not a share; 2,200 of 2,240 were on 2026-12-02). An error: if the Rate field's format changed, every rate would move to rate_flag and only warnings would fire."
+            query: "SELECT COUNT(*) FROM {object} WHERE rate IS NOT NULL"
+            mustBeGreaterThan: 0
+      - name: rate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's code where it published no rate, as written (surrounding spaces trimmed); empty beside a published rate. Any text in the Rate field that isn't a number is kept here, so a new code is reported, never lost."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: Rate}
+          - {property: flagFor, value: rate}
+          - {property: inlineCodes, value: true}
+          - property: flagCodes
+            value:
+              "NA": "no rate available: CDC's map category for the row reads 'Unavailable'. The 2023 report gives the reasons: American Samoa and the Northern Mariana Islands began providing data in 2018, the US Virgin Islands' 2018 data are not available, and Maryland's 2021 data were suppressed after a network security incident (report pages 43, 98, 139 and 171). Never a zero."
+        quality:
+          - id: rate_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["NA"]}
+            mustBe: 0
+            description: "The one code written in place of a rate on 2026-12-02. Anything else is kept as published and reported here."
+          - id: code_matches_unavailable_category
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "CDC writes NA exactly where the map category reads 'Unavailable' (all 40 such rows on 2026-12-02, and no other). A row where the two disagree is a change to review: the code's meaning above rests on it."
+            query: "SELECT COUNT(*) FROM {object} WHERE (rate_flag = 'NA') <> (rate_category = 'Unavailable')"
+            mustBe: 0
+      - name: rate_category
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The category CDC put the row in for the report's map (column 'Rate Category'): a range of rates such as '572–1,322' (the map's legend, different for each condition), 'No cases reported' beside a published rate of 0, or 'Unavailable' beside CDC's code NA. A display grouping, never a rate."
+        examples: ["572–1,322", "15.1–84.3", "No cases reported", "Unavailable"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: Rate Category}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The address of the data package the row was read from (added by the adapter, never a publisher value; hard rule 8)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 of the data package's bytes as CDC sent them (added by the adapter). Each file's own sha256 is in the snapshot's manifest."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "When the data package was fetched, in UTC (added by the adapter)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "The report's own statement (page 306): 'All material contained in this report is in the public domain and may be used and reprinted without special permission; however, citation as to source is appreciated.'"}
+  - {property: citation, value: "Centers for Disease Control and Prevention. Sexually Transmitted Infections Surveillance 2023. Atlanta: US Department of Health and Human Services; 2024. https://stacks.cdc.gov/view/cdc/255132"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the four files as one dated, append-only load. The package is pinned by its sha256 (catalog expected_sha256): a changed file is refused until a maintainer reviews it."
+  - {property: geographyBasis, value: "unresolved: congenital syphilis is placed by the birth parent's state of residence (report page 310 and the congenital syphilis tables' footnotes); for chlamydia, gonorrhea and primary and secondary syphilis the pages read for this contract do not say whether a case is placed by residence or by the reporting jurisdiction (see openQuestions)"}
+  - {property: rateDenominator, value: "Chlamydia, gonorrhea and primary and secondary syphilis: per 100,000 population, from the US Census Bureau's state population estimates, and its International Programs estimates for American Samoa, Guam, the Northern Mariana Islands and the US Virgin Islands (report page 314). Congenital syphilis: per 100,000 live births from NCHS, the 2023 rates using 2022 live births (report pages 314-315)."}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: CDC publishes no reliability rule and no confidence intervals for these rates. Where it published no rate it wrote NA, kept with its meaning on every row."}}
+  - property: openQuestions
+    value:
+      - "Year: for chlamydia, gonorrhea and primary and secondary syphilis, is the year the year a case was diagnosed, reported to the health department or notified to CDC? The Technical Notes may say; until read, the year is shown as CDC labels it."
+      - "Crude or adjusted: the report gives the denominators (page 314) but the pages read do not say whether these rates are crude. Until confirmed, they are never set beside an age-standardised rate."
+      - "Placement: for chlamydia, gonorrhea and primary and secondary syphilis, is a case placed by the patient's state of residence or by the jurisdiction that reported it? The Technical Notes may say; a maintainer reads them before rates are set beside residence-based figures."
+      - "Rounding: chlamydia, gonorrhea and congenital syphilis rates are whole numbers in these files, while the report's tables print them to one decimal (e.g. Alabama chlamydia 2023: 651 here, 651.1 in Table 29). Is the file's rate rounded from the same figure? It is shown as published, with the rounding stated."
+      - "Maryland 2021: the report says Maryland's 2021 data are suppressed for the map but included in national and regional figures. Nothing here is national, so nothing is affected; noted for any later national source."
+      - "Tennessee 2023: the report says Tennessee's change of surveillance system in September 2023 may have affected its case counts. Shown as a caveat; a maintainer decides whether rows need a per-row note."
+      - "Freshness: the archived 2023 package does not change, so load_within_refresh times our latest load. The final 2024 report's data package, when CDC publishes it, is a new source version (a new zip and sha256) for a maintainer to add."
+      - "Proposed GBD keys (catalog gbd.causes): chlamydia to Chlamydial infection, gonorrhea to Gonococcal infection, and both syphilis rows to Syphilis. Not checked against the GBD 2023 hierarchy with the IHME connector; a maintainer reviews them."

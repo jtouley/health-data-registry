@@ -1015,6 +1015,90 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_sti_state_rates
+    description: 'Raw records of STI Surveillance 2023 - Rates by State and Territory as the adapter hands them
+      on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_sti_state_rates.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Rate
+      - Rate Category
+      - STI
+      - State FIPS
+      - State Name
+      - State USPS
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+    columns:
+    - name: Rate
+      data_type: varchar
+      description: 'Publisher field Rate, as text; read into rate (Rate of reported cases as CDC published it in
+        the file (column ''Rate''), its digit grouping removed (1,038 reads as 1038): per 100,000 live births for
+        congenital syphilis, per 100,000 population for the other three (report pages 310 and 314, and the report''s
+        tables). Whole numbers for chlamydia, gonorrhea and congenital syphilis, one decimal for primary and secondary
+        syphilis. Empty where CDC wrote a code instead (see rate_flag), and never a zero; a published 0 is kept
+        as 0.); rate_flag (CDC''s code where it published no rate, as written (surrounding spaces trimmed); empty
+        beside a published rate. Any text in the Rate field that isn''t a number is kept here, so a new code is
+        reported, never lost.)'
+    - name: Rate Category
+      data_type: varchar
+      description: 'Publisher field Rate Category, as text; read into rate_category (The category CDC put the row
+        in for the report''s map (column ''Rate Category''): a range of rates such as ''572–1,322'' (the map''s
+        legend, different for each condition), ''No cases reported'' beside a published rate of 0, or ''Unavailable''
+        beside CDC''s code NA. A display grouping, never a rate.)'
+    - name: STI
+      data_type: varchar
+      description: 'Publisher field STI, as text; read into condition (The infection as CDC names it (column ''STI''):
+        Chlamydia, Gonorrhea, Primary and secondary syphilis, or Congenital syphilis.)'
+    - name: State FIPS
+      data_type: varchar
+      description: Publisher field State FIPS, as text; read into state_fips (The place's two-digit FIPS code as
+        CDC published it (column 'State FIPS'), kept as text with its leading zero, such as '01' for Alabama or
+        '72' for Puerto Rico.)
+    - name: State Name
+      data_type: varchar
+      description: Publisher field State Name, as text; read into state_name (The state, DC or US territory as CDC
+        names it (column 'State Name'), such as 'Michigan', 'District of Columbia', 'Puerto Rico' or 'Northern Mariana
+        Islands'. Each is one place's own row; there is no national row.)
+    - name: State USPS
+      data_type: varchar
+      description: Publisher field State USPS, as text; read into state_usps (The place's two-letter postal code
+        as CDC published it (column 'State USPS'), such as 'MI'.)
+    - name: Year
+      data_type: varchar
+      description: Publisher field Year, as text; read into year (The year (column 'Year'). For congenital syphilis
+        it is the infant's year of birth (report page 310); for the other three, which date sets the year is not
+        stated in the pages read (open question 'Year').)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the data package was fetched, in UTC (added by the adapter).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 of the data package''s bytes as CDC sent them (added by
+        the adapter). Each file''s own sha256 is in the snapshot''s manifest.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the data package the row was read from (added by the adapter,
+        never a publisher value; hard rule 8).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: census_county_pop
     description: 'Raw records of County and state resident population estimates, July 1, 2020-2025 (Census Vintage
       2025, CO-EST2025-ALLDATA) as the adapter hands them on, every value as text: the publisher''s own fields,

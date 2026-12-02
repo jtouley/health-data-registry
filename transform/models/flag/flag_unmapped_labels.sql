@@ -46,6 +46,11 @@ from {{ ref('int_cdc_schoolvaxview_kindergarten') }}
 where "vaccine" is not null and "vaccine" not in ('DTP, DTaP, or DT', 'Exemption', 'Hepatitis B', 'MMR', 'MMR (PAC)', 'Polio', 'Varicella')
 group by "vaccine"
 union all
+select 'cdc_sti_state_rates' as dataset, "condition" as label, count(*) as row_count
+from {{ ref('int_cdc_sti_state_rates') }}
+where "condition" is not null and "condition" not in ('Chlamydia', 'Gonorrhea', 'Primary and secondary syphilis', 'Congenital syphilis')
+group by "condition"
+union all
 select 'nchs_resp_deaths_pct' as dataset, "pathogen" as label, count(*) as row_count
 from {{ ref('int_nchs_resp_deaths_pct') }}
 where "pathogen" is not null and "pathogen" not in ('COVID-19', 'Influenza', 'RSV', 'Combined')

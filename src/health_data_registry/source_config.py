@@ -157,7 +157,8 @@ def _member_path(v: str) -> str:
 
 
 class HttpsFileConfig(Strict):
-    """One file over HTTPS: csv or xlsx, alone or as one named member of a zip archive.
+    """One file over HTTPS: csv or xlsx, alone, as one named member of a zip archive, or as several named members of
+    one zip archive that share one header (``zip_members``, read in the order named, as one table).
 
     Records are keyed by the header row's labels, every value as stored: CSV text as written; for xlsx the cell's
     stored value (a number as stored, never the rounded or percent display) with its number format beside it,
@@ -167,6 +168,9 @@ class HttpsFileConfig(Strict):
     format: Literal["csv", "xlsx"]
     encoding: str = "utf-8"  # csv only, from the publisher's documentation
     zip_member: str | None = None  # the one member read from a .zip, by exact path
+    # Several members of one .zip, by exact path, read in this order as one table; every member must have the same
+    # header labels in the same order, or the read is refused.
+    zip_members: list[str] | None = Field(default=None, min_length=2, max_length=100)
     sheet: str | None = None  # xlsx only, and required: by name, never by position
     header_row: int = cap(1, ceiling=1_000)  # 1-based
     skip_footer_rows: int = Field(default=0, ge=0, le=1_000)
@@ -181,6 +185,15 @@ class HttpsFileConfig(Strict):
     @classmethod
     def _member(cls, v: str | None) -> str | None:
         return None if v is None else _member_path(v)
+
+    @field_validator("zip_members")
+    @classmethod
+    def _members(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        if len(set(v)) != len(v):
+            raise ValueError("zip_members names a member twice")
+        return [_member_path(m) for m in v]
 
     @field_validator("encoding")
     @classmethod
@@ -197,6 +210,8 @@ class HttpsFileConfig(Strict):
             raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
+        if self.zip_member is not None and self.zip_members is not None:
+            raise ValueError("name one zip member (zip_member) or several (zip_members), not both")
         return self
 
 

@@ -1,0 +1,88 @@
+id: cdc_sti_state_rates
+title: STI Surveillance 2023 - Rates by State and Territory
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Division of STD Prevention (Sexually Transmitted Infections Surveillance, 2023)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [stis]
+# The data files of the final 2023 report: one rate per state, DC or territory and year, 2014-2023. The current
+# report on www.cdc.gov (2024, provisional) publishes national files only (checked 2026-12-02).
+years: {start: 2014, end: 2023}
+# Each state, DC and five US territories (American Samoa, Guam, the Northern Mariana Islands, Puerto Rico and the
+# US Virgin Islands). No national or regional row is in these files.
+geography: [state]
+shape: rate_table
+grain: "One row is one condition (chlamydia, gonorrhea, primary and secondary syphilis or congenital syphilis), one year and one state, DC or US territory: the rate of reported cases as CDC published it in the data file behind the report's map, or CDC's 'NA' where no rate is available, with CDC's map category beside it."
+refresh: annual
+licence:
+  # The report's own statement (Suggested citation, 2023 report page 306, read 2026-12-02): "All
+  # material contained in this report is in the public domain and may be used and reprinted without special
+  # permission; however, citation as to source is appreciated."
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Sexually Transmitted Infections Surveillance 2023. Atlanta: US Department of Health and Human Services; 2024. Data files: https://stacks.cdc.gov/view/cdc/255132 (accessed <retrieved_at>)."
+source:
+  type: https_file
+  host: stacks.cdc.gov
+  dataset: cdc_255132_DS12
+  # CDC Stacks, CDC's own library, holds the report and its data package. The report's link to the package
+  # (www.cdc.gov/std/statistics/2023/data.zip) answers 404 (checked 2026-12-02).
+  landing_url: https://stacks.cdc.gov/view/cdc/255132
+  api_url: https://stacks.cdc.gov/view/cdc/255132/cdc_255132_DS12.zip
+  https_file:
+    format: xlsx
+    sheet: Data
+    # The four files that share one layout (STI, Year, State Name, State USPS, State FIPS, Rate, Rate Category),
+    # read in this order as one table. Each file's own sha256 is kept in the snapshot's manifest.
+    zip_members:
+      - "Public spreadsheets/CT - Rates by Jurisdiction (US and Terr 2014-2023).xlsx"
+      - "Public spreadsheets/GC - Rates by Jurisdiction (US and Terr 2014-2023).xlsx"
+      - "Public spreadsheets/PS Syphilis - Rates by Jurisdiction (US and Terr 2014-2023).xlsx"
+      - "Public spreadsheets/CS - Rates by Year of Birth and Jurisdiction (US and Terr 2014-2023).xlsx"
+    # The archived 2023 package as fetched on 2026-12-02. A different file is refused until a maintainer reviews it.
+    expected_sha256: 10f1e54ded3650cb05a0e4a67243977fef3469ca918b5bece157e05d97646a34
+    max_rows: 5000
+codebook_url: https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf
+caveats:
+  - "Rates only, no case counts: these are the data files behind the report's state maps. Case counts by state are in the report's printed tables, not in these files."
+  - "Congenital syphilis rates are per 100,000 live births, by the birth parent's state of residence and the infant's year of birth; the other three are per 100,000 population (2023 report, Technical Notes and table footnotes). The two kinds of rate are never compared or added."
+  - "Chlamydia, gonorrhea and congenital syphilis rates are published in these files as whole numbers, and primary and secondary syphilis to one decimal. The report's printed tables give the same rates to one decimal, so a difference smaller than that rounding is not a real change."
+  - "'NA' means CDC published no rate for that place and year: its map category reads 'Unavailable'. The 2023 report says American Samoa and the Northern Mariana Islands began reporting in 2018, the US Virgin Islands' 2018 data are not available, and Maryland's 2021 data were suppressed after a network security incident. 'NA' is never a zero."
+  - "A rate of 0 with the map category 'No cases reported' is CDC's own published zero, kept as published."
+  - "No state rates by sex and no early non-primary non-secondary syphilis by state are in these files; the report's printed tables have them."
+  - "Tennessee changed its STI surveillance system in September 2023, which may have affected its case counts (2023 report: caution should be applied in interpreting these data)."
+  - "2020-2022 coincide with the COVID-19 pandemic, which the report says introduced uncertainty and difficulty in interpreting STI surveillance data."
+  - "Each row is one place's own rate. Rates are never added across places, conditions or years."
+gbd:
+  # Proposed GBD keys, not reviewed (hard rules 1 and 3). GBD's syphilis cause includes congenital syphilis. GBD
+  # locations are the state and territory names in state_name.
+  location_column: state_name
+  causes:
+    - {condition: "Chlamydia", cause: "Chlamydial infection"}
+    - {condition: "Gonorrhea", cause: "Gonococcal infection"}
+    - {condition: "Primary and secondary syphilis", cause: "Syphilis"}
+    - {condition: "Congenital syphilis", cause: "Syphilis"}
+conditions:
+  dimension: condition
+  # Provenance: every distinct value of the STI column in the four files, read 2026-12-02.
+  source: "CDC's names for the four infections in the 2023 report's data files (the STI column), exactly as published."
+  labels:
+    - "Chlamydia"
+    - "Gonorrhea"
+    - "Primary and secondary syphilis"
+    - "Congenital syphilis"
+  aliases:
+    - alias: "P&S syphilis"
+      label: "Primary and secondary syphilis"
+      source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf (page 43: 'data on reported P&S syphilis cases'; read 2026-12-02)"
+      review: publisher_codebook
+    - alias: "CS"
+      label: "Congenital syphilis"
+      source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf (page 97: 'cases of congenital syphilis (CS)'; read 2026-12-02)"
+      review: publisher_codebook
+contract: contracts/cdc_sti_state_rates.odcs.yaml
+semantic_model: semantic/cdc_sti_state_rates.yaml
+status: draft
+hosting: public

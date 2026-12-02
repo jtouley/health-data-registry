@@ -1,0 +1,156 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_sti_state_rates
+name: Fact - STI Surveillance 2023 rates by state and territory
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "One row per published rate of cdc_sti_state_rates (chlamydia, gonorrhea, primary and secondary syphilis and congenital syphilis by state, DC or US territory and year, 2014-2023, from CDC's STI Surveillance 2023 data files), every row kept and qualified: the rate as CDC published it with its unit, CDC's code and what it means wherever no rate was published, and CDC's map category."
+  usage: "Read one condition's rate for one place and year with its unit. Never add rates across places, conditions or years, and never set a rate per 100,000 live births beside one per 100,000 population. Built by transform/models/marts/fct_cdc_sti_state_rates.sql from int_cdc_sti_state_rates; the source contract (contracts/cdc_sti_state_rates.odcs.yaml) holds every fact about the numbers."
+  limitations: "The same limits as the source contract: rates only, no case counts or sex; whole numbers for chlamydia, gonorrhea and congenital syphilis; no confidence intervals are published."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_sti_state_rates.odcs.yaml", description: "The source dataset's contract, whose descriptions, codes and rules this fact carries"}
+schema:
+  - name: fct_cdc_sti_state_rates
+    physicalName: fct_cdc_sti_state_rates
+    physicalType: table
+    logicalType: object
+    description: "One row per condition, year and state, DC or territory: every row of int_cdc_sti_state_rates, none removed, none added. There is no national or regional row."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: state_fips, keyedBy: fips}
+          condition: {column: condition, keyedBy: label}
+          time: {column: year, grain: year}
+      - {property: source, value: cdc_sti_state_rates}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: rate_table}
+    properties:
+      - name: condition
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The infection as CDC names it: Chlamydia, Gonorrhea, Primary and secondary syphilis, or Congenital syphilis."
+        customProperties: [{property: role, value: dimension}]
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The year; for congenital syphilis, the infant's year of birth."
+        customProperties: [{property: role, value: dimension}]
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The state, DC or US territory as CDC names it (state_name in the source), such as 'Michigan' or 'Puerto Rico'."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: state_name}]
+      - name: state_usps
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place's two-letter postal code as CDC published it, such as 'MI'."
+        customProperties: [{property: role, value: attribute}]
+      - name: state_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place's two-digit FIPS code as CDC published it, with its leading zero, such as '26' for Michigan or '72' for Puerto Rico. Keys the row to the conformed place dimension."
+        customProperties: [{property: role, value: attribute}]
+      - name: rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Rate of reported cases as CDC published it, in the unit rate_unit names. Whole numbers for chlamydia, gonorrhea and congenital syphilis, one decimal for primary and secondary syphilis. CDC publishes no confidence interval. Empty where CDC wrote a code instead (rate_flag), never a zero; a published 0 is kept as 0."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "/100000"}]
+      - name: rate_unit
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the rate is per: 'per 100,000 live births' for congenital syphilis and 'per 100,000 population' for the other three (the source contract's rateDenominator, from the 2023 report's Technical Notes). Rates with different units are never compared."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "The 2023 report (pages 310 and 314): congenital syphilis rates are per 100,000 live births; the others per 100,000 population (the source contract's rateDenominator)."
+            value:
+              cases:
+                - {when: {column: condition, equals: "Congenital syphilis"}, then: "per 100,000 live births"}
+              otherwise: "per 100,000 population"
+      - name: rate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's code in place of the rate, as written: 'NA' where CDC published no rate. Empty beside a published rate."
+        customProperties: [{property: role, value: attribute}]
+      - name: rate_flag_meaning
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC's code means, from the source contract's flagCodes: for 'NA', no rate available (map category 'Unavailable'), with the report's reasons (territories before 2018, the US Virgin Islands in 2018, Maryland in 2021). Empty beside a published rate."
+        customProperties: [{property: role, value: attribute}]
+      - name: rate_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether rate is there: 'published', or 'not published: CDC wrote a code (see rate_flag and rate_flag_meaning)'. It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "A structural fact: rate is empty exactly where the Rate field held a code (the source contract's a_rate_or_a_code rule)."
+            value:
+              cases:
+                - {when: {column: rate, filled: true}, then: published}
+              otherwise: "not published: CDC wrote a code (see rate_flag and rate_flag_meaning)"
+      - name: rate_category
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The category CDC put the row in for the report's map: a range of rates such as '572–1,322' (different for each condition), 'No cases reported' beside a published 0, or 'Unavailable' beside the code NA. A display grouping, never a rate."
+        customProperties: [{property: role, value: attribute}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "False on every row: the source contract declares no total row (totalRows none). Each row is one place's own rate."
+        customProperties: [{property: role, value: attribute}]
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The time grain of the row: 'year', one calendar year (for congenital syphilis, the year of birth)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: year}}
+      - name: coverage_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "How a case is placed, in the source contract's own words (its geographyBasis), on every row so no answer leaves it out: congenital syphilis by the birth parent's state of residence; not stated for the other three."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {sourceContract: geographyBasis}}}
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address, retrieval time and dataset version that go with every answer built on this row."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent (the data package)."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None stated: CDC publishes no reliability rule and no confidence intervals for these rates (see contracts/cdc_sti_state_rates.odcs.yaml)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_sti_state_rates.odcs.yaml applies here: this fact only qualifies the published rates."
