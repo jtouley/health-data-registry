@@ -2,7 +2,9 @@ dataset: nchs_resp_deaths_pct
 # 0.1.0: first draft. Every figure is read from its one published cell, for one cause, week and demographic group;
 # nothing is added. A percent of all deaths names a virus but is not a count of its cases, so every series answers
 # only a question that asks about deaths (asked_with).
-version: 0.1.0
+# 0.2.0: covers_place names the one place each national series is for (United States), so a question about the
+# United States gets it.
+version: 0.2.0
 dimensions:
   - {name: cause, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "a death can involve more than one virus, and Combined sits beside the three it includes", description: "The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together."}
   - {name: week_ending, column: weekending_date, type: time, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the week of reporting."}
@@ -38,6 +40,7 @@ series:
     measure: percent
     filters: {cause: "COVID-19", group_kind: "Age Group", group: "0-17 years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "COVID-19 deaths"
@@ -46,6 +49,7 @@ series:
     measure: percent
     filters: {cause: "COVID-19", group_kind: "Age Group", group: "18-64 years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "COVID-19 deaths"
@@ -54,6 +58,7 @@ series:
     measure: percent
     filters: {cause: "COVID-19", group_kind: "Age Group", group: "65+ years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Influenza deaths"
@@ -62,6 +67,7 @@ series:
     measure: percent
     filters: {cause: "Influenza", group_kind: "Age Group", group: "0-17 years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Influenza deaths"
@@ -70,6 +76,7 @@ series:
     measure: percent
     filters: {cause: "Influenza", group_kind: "Age Group", group: "18-64 years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Influenza deaths"
@@ -78,6 +85,7 @@ series:
     measure: percent
     filters: {cause: "Influenza", group_kind: "Age Group", group: "65+ years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "RSV deaths"
@@ -86,6 +94,7 @@ series:
     measure: percent
     filters: {cause: "RSV", group_kind: "Age Group", group: "0-17 years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "RSV deaths"
@@ -94,6 +103,7 @@ series:
     measure: percent
     filters: {cause: "RSV", group_kind: "Age Group", group: "18-64 years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "RSV deaths"
@@ -102,6 +112,7 @@ series:
     measure: percent
     filters: {cause: "RSV", group_kind: "Age Group", group: "65+ years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Combined respiratory virus deaths"
@@ -110,6 +121,7 @@ series:
     measure: percent
     filters: {cause: "Combined", group_kind: "Age Group", group: "0-17 years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Combined respiratory virus deaths"
@@ -118,6 +130,7 @@ series:
     measure: percent
     filters: {cause: "Combined", group_kind: "Age Group", group: "18-64 years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
   - condition: "Combined respiratory virus deaths"
@@ -126,5 +139,6 @@ series:
     measure: percent
     filters: {cause: "Combined", group_kind: "Age Group", group: "65+ years"}
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
+    covers_place: "United States"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]

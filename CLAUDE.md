@@ -180,7 +180,8 @@ src/health_data_registry/
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
-  geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
+  geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name; a
+                  country by name or ISO3), read from contracts/reference/places.odcs.yaml
   evaluation.py   sealed blind sets: seal check, scorer, release gate
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
@@ -190,7 +191,8 @@ src/health_data_registry/
 catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators, and
                   covariates that explain their rates (hard rule 11); contracts all draft
 contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, models/: one contract per
-                  model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
+                  model computed in dbt (e.g. the MMWR calendar), reference/: the place names every place label
+                  is matched against, control_plane/: one per control-plane export,
                   and _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
                   bump each needs
 control_plane/    the control-plane exports (owner_decisions/: events.ndjson and its manifest), written by the

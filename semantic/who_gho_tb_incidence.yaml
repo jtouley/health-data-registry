@@ -1,7 +1,9 @@
 dataset: who_gho_tb_incidence
-version: 0.1.0
+# 0.2.0: the place dimension declares its values are ISO 3166-1 alpha-3 codes for countries (the contract's
+# spatial_dim description), so a country asked by name (Brazil) matches its code (BRA).
+version: 0.2.0
 dimensions:
-  - {name: place, column: spatial_dim, type: categorical, description: "Country (ISO3), WHO region, income group or GLOBAL."}
+  - {name: place, column: spatial_dim, type: categorical, place_codes: iso3166_alpha3, description: "Country (ISO3), WHO region, income group or GLOBAL."}
   - {name: place_type, column: spatial_dim_type, type: categorical, description: "COUNTRY, REGION, WORLDBANKINCOMEGROUP or GLOBAL."}
   - {name: year, column: time_dim, type: time, description: "Calendar year."}
 measures:

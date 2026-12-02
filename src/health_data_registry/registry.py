@@ -20,6 +20,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
+from health_data_registry import geo
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
 from health_data_registry.source_config import (
     BLOCK_REQUIRED,
@@ -646,6 +647,10 @@ class Column:
     partial_places: tuple[tuple[str, str], ...] = ()
     # Labels the publisher renamed between years: (later label, the earlier label it continues).
     renamed_labels: tuple[tuple[str, str], ...] = ()
+    # The place label that is the publisher's own national figure (RESP-NET: 'Overall'), with what it covers in
+    # the publisher's words: (label, note). A question about the United States gets that row, shown under the
+    # publisher's label with the note, never relabelled (the publisher's national scope is its own, not GBD's).
+    national_labels: tuple[tuple[str, str], ...] = ()
     # The flag code the publisher's codebook defines as "no reported cases" (NNDSS: '-'). An empty count with it
     # has no number and keeps that meaning: never counted as 0, added up or turned into a rate (issue #173).
     no_cases_code: str | None = None
@@ -675,6 +680,10 @@ class Column:
         """The contract's note when this place label covers only part of the place it is named after."""
         notes = {label_key(k): v for k, v in self.partial_places}
         return notes.get(label_key(label), notes.get("*"))
+
+    def national_note(self, label: str) -> str | None:
+        """The contract's note when this place label is the publisher's own national figure (nationalLabels)."""
+        return {label_key(k): v for k, v in self.national_labels}.get(label_key(label))
 
     def canonical_label(self, label: str) -> str:
         """The label key a renamed label continues (compared ignoring case, edge spaces and dots)."""
@@ -861,7 +870,7 @@ def _custom(props: Any) -> dict[str, Any]:
     return out
 
 
-_PAIR_PROPS = ("flagCodes", "partialPlaces", "renamedLabels", "notIncidence", "codeList")
+_PAIR_PROPS = ("flagCodes", "partialPlaces", "renamedLabels", "nationalLabels", "notIncidence", "codeList")
 
 
 def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
@@ -975,6 +984,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 flag_codes=pairs["flagCodes"],
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
+                national_labels=pairs["nationalLabels"],
                 not_incidence=pairs["notIncidence"],
                 code_list=pairs["codeList"],
                 no_cases_code=None if zero is None else str(zero),
@@ -1059,6 +1069,23 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # The standard code list a place dimension's values are written in, when they are codes rather than names:
+    # iso3166_alpha3 (WHO GHO's SpatialDim: BRA for Brazil). A place asked by name matches its code through it.
+    place_codes: Literal["iso3166_alpha3"] | None = None
+    # Places the publisher counts only inside another of its rows, never shown apart (NHSN: small territories are
+    # only in its national figure): place asked -> the label of the row that counts it. A question about such a
+    # place is pointed to that row, with counted_within_reason (the publisher's words, and where they are).
+    counted_within: dict[str, str] = Field(default_factory=dict)
+    counted_within_reason: str | None = None
+
+    @model_validator(mode="after")
+    def _counted_within_has_reason(self) -> Dimension:
+        if bool(self.counted_within) != bool((self.counted_within_reason or "").strip()):
+            raise ValueError(
+                f"dimension {self.name}: counted_within and counted_within_reason go together: say which places "
+                "the publisher counts only inside another row, and where it says so"
+            )
+        return self
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
@@ -1154,6 +1181,11 @@ class Series(_Strict):
     location_dimension: str | None = None
     # For a series with no location_dimension: what its one figure per period covers, in plain words.
     place_coverage: str | None = None
+    # For a series with no location_dimension: the one place its figure is for, by its name in the place reference
+    # list (contracts/reference/places.odcs.yaml): "United States" for a publisher's own national figure, "Detroit"
+    # for a city's. A question naming that place, however written ("US", "City of Detroit"), gets it; a question
+    # naming any other place does not. Empty when the figure is for no single place (sites pooled across states).
+    covers_place: str | None = None
     time_dimension: str
     case_status: str | None = None
     case_definition: str | None = None
@@ -1200,6 +1232,7 @@ class GenericSeries(_Strict):
     filters: dict[str, str | int | list[str | int]] = Field(default_factory=dict)
     location_dimension: str | None = None
     place_coverage: str | None = None
+    covers_place: str | None = None  # as on Series
     time_dimension: str
     case_status: str | None = None
     case_definition: str | None = None
@@ -1323,6 +1356,14 @@ class SemanticModel(_Strict):
             ]:
                 if d not in dims:
                     raise ValueError(f"series {ser.condition} names unknown dimension {d}")
+            if ser.covers_place is not None and (
+                ser.location_dimension or not ser.place_coverage or geo.place_name(ser.covers_place) is None
+            ):
+                raise ValueError(
+                    f"series {ser.condition}: covers_place is for a series with no location_dimension, names a place "
+                    "in contracts/reference/places.odcs.yaml, and goes with place_coverage saying in plain words "
+                    "what the figure covers"
+                )
             if dims[ser.time_dimension].type != "time":
                 raise ValueError(f"series {ser.condition}: {ser.time_dimension} is not a time dimension")
             if ser.week_dimension is not None and (

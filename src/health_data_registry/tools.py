@@ -781,8 +781,8 @@ def suggest_datasets(
     states = sorted(
         {
             p.name
-            for p in geo.PLACES
-            if p.level == "state" and re.search(rf"\b{re.escape(p.name.lower())}\b", q)
+            for p in geo.places()
+            if p.level in ("state", "territory") and re.search(rf"\b{re.escape(p.name.lower())}\b", q)
         }
     )
     levels = {lvl for w, lvl in _GEO_WORDS.items() if re.search(rf"\b{w}\b", q)}
@@ -839,30 +839,76 @@ def suggest_datasets(
 # ------------------------------------------------------------------------------------------ series
 
 
+def place_key(ds: Dataset, dimension: str, text: str) -> str:
+    """The one key a place label is matched on, read from the source's declarations: the code list its place
+    dimension is written in (place_codes: ISO 3166-1 alpha-3 for WHO, so 'Brazil' and 'BRA' match), the label
+    its contract declares as its own national figure (nationalLabels: 'United States' matches RESP-NET's
+    'Overall'), a renamed label (renamedLabels), else the US place name ('Michigan', 'MI', 'MICHIGAN', 26)."""
+    dim = ds.semantic.dimension(dimension)
+    col = ds.contract.column(dim.column)
+    if dim.place_codes == "iso3166_alpha3" and (c := geo.country(text)) is not None:
+        return c.name
+    if col.national_note(text) is not None:
+        return geo.nation()
+    # A renamed label is looked up by the earlier label it continues, so both names reach the same place.
+    name = geo.place_name(col.display_label(text))
+    if name is not None:
+        return name
+    return norm_label(col.canonical_label(text))
+
+
+def place_label(ds: Dataset, dimension: str, raw: str) -> str:
+    """How a publisher's place label is shown: the place's own name when it is a US place or a coded country
+    (BRA shows as Brazil), else as published (a national label such as 'Overall' keeps its own name, with the
+    contract's note on what it covers; a renamed label shows as the earlier label it continues)."""
+    dim = ds.semantic.dimension(dimension)
+    col = ds.contract.column(dim.column)
+    if col.national_note(raw) is not None:
+        return str(raw)
+    if dim.place_codes == "iso3166_alpha3" and (c := geo.country(raw)) is not None:
+        return c.name
+    shown = col.display_label(str(raw))
+    return geo.place_name(shown) or shown
+
+
 def _match_places(
     engine: Engine, ds: Dataset, s: Series, locations: Sequence[str]
 ) -> tuple[dict[Any, str], list[str]]:
-    """Map the dataset's own location labels to the places asked for: (raw label -> place name, unmatched).
+    """Map the dataset's own location labels to the places asked for: (raw label -> place shown, unmatched).
 
-    A label the publisher renamed between years (declared in the contract) matches the place its earlier
-    label does, so both years come back under one name.
+    Matching reads only the source's declarations (place_key): its place code list, its national label, its
+    renamed labels. A label the publisher renamed between years matches the place its earlier label does, so
+    both years come back under one name.
     """
     assert s.location_dimension is not None  # noqa: S101 - callers check; a series without places has none
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
     raw_values = engine.distinct_values(ds.id, col.name)
-
-    def key(text: str) -> str:
-        p = geo.place(text)
-        return p.name if p else norm_label(col.canonical_label(text))
-
-    wanted = {loc: key(loc) for loc in locations}
+    wanted = {loc: place_key(ds, s.location_dimension, loc) for loc in locations}
     out: dict[Any, str] = {}
+    got: set[str] = set()
     for raw in raw_values:
-        k = key(str(raw))
+        k = place_key(ds, s.location_dimension, str(raw))
         if not locations or k in wanted.values():
-            out[raw] = k if geo.place(str(raw)) else col.display_label(str(raw))
-    got = {key(v) for v in out.values()}
+            out[raw] = place_label(ds, s.location_dimension, str(raw))
+            got.add(k)
     return out, [a for a, k in wanted.items() if k not in got]
+
+
+def covers_name(s: Series) -> str | None:
+    """The reference name of the one place a series without places is declared to be for (covers_place)."""
+    return geo.place_name(s.covers_place) if s.covers_place else None
+
+
+def covered_asked(s: Series, locations: Sequence[str]) -> tuple[list[str], list[str]]:
+    """For a series with no place dimension: (places asked that its one figure is for, places it isn't for).
+    Read from the series' declared covers_place, matched however either is written ("US", "City of Detroit"), or
+    its place_coverage words as shown in answers; a series that declares no covers_place (sites pooled across
+    states) is for no state, county or city a clinician can name."""
+    want = covers_name(s)
+    shown = norm_label(s.place_coverage) if s.place_coverage else None
+    # The place_coverage words are what every answer shows in the location column, so they match too.
+    hit = [x for x in locations if (want and geo.place_name(x) == want) or (shown and norm_label(x) == shown)]
+    return hit, [x for x in locations if x not in hit]
 
 
 class SeriesRow(NamedTuple):
@@ -877,6 +923,7 @@ class SeriesRow(NamedTuple):
     # subsequent_year_restatement (next year's table's figure for it: unverified, never a final count)
     observation_type: str = "as_published"
     partial: str | None = None  # the contract's note when the place label covers only part of that place
+    national: str | None = None  # the contract's note when the label is the publisher's own national figure
 
 
 def series_rows(
@@ -887,16 +934,14 @@ def series_rows(
     year_start: int | None,
     year_end: int | None,
 ) -> tuple[list[SeriesRow], list[str], str]:
-    if s.location_dimension is None and locations:
-        raise QueryRefused(
-            "no_place_breakdown",
-            f"{s.label} from this source is one figure for "
-            f"{s.place_coverage or 'the publisher areas combined, not by state'}, so nothing is shown for "
-            f"{', '.join(locations)}. Ask again without "
-            "places to see the combined figures, or use list_sources to find a source with state values.",
-        )
     places: dict[Any, str] = {}
     unmatched: list[str] = []
+    if s.location_dimension is None and locations:
+        # One figure for the publisher's whole area: shown only for the place the semantic model declares it is for
+        # (covers_place); any other place asked is left for the sources that have it.
+        hit, unmatched = covered_asked(s, locations)
+        if not hit:
+            return [], unmatched, ""
     filters: dict[str, Any] = dict(s.filters)
     group_by = [s.time_dimension]
     if s.location_dimension:
@@ -936,11 +981,16 @@ def series_rows(
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
     for r in out["rows"]:
-        label, partial = s.place_coverage or "as published", None
+        label, partial, national = (
+            covers_name(s) or s.place_coverage or "as published",
+            None,
+            None,
+        )
         if loc_col is not None:
             raw = str(r[0])
             label = places.get(r[0]) or by_key.get(loc_col.canonical_label(raw)) or raw
-            partial = loc_col.partial_note(raw) if geo.place(label) else None
+            national = loc_col.national_note(raw)
+            partial = loc_col.partial_note(raw) if geo.place(label) and national is None else None
         year = r[n_keys - 1]
         # Every row says how final it is, so a running total part way through a year never reads as final.
         status = str(get(r, "period_status") or "") or (
@@ -958,7 +1008,7 @@ def series_rows(
             status += "; the publisher gives no uncertainty interval for this row"
         rows.append(
             SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
-                      get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
+                      get(r, "flag"), "year_end_ytd" if running else "as_published", partial, national)
         )  # fmt: skip
         r_status = str(get(r, "restated_status") or "")
         if r_status.startswith("unverified_restatement"):
@@ -968,9 +1018,79 @@ def series_rows(
             )
             rows.append(
                 SeriesRow(label, year, get(r, "restated"), revised, None, None, get(r, "restated_flag"),
-                          "subsequent_year_restatement", partial)
+                          "subsequent_year_restatement", partial, national)
             )  # fmt: skip
     return rows, unmatched, str(out["method"])
+
+
+def row_place_notes(ds: Dataset, got: Sequence[SeriesRow]) -> list[str]:
+    """What a place label in the rows covers, from the source's contract: a label that is the publisher's own
+    national figure (nationalLabels), or one that covers only part of the place it is named after."""
+    notes = [
+        f"{ds.id}: '{place}' is {ds.entry.agency}'s own national figure, the row shown for {geo.nation()}: {note}."
+        for place, note in sorted({(r.place, r.national) for r in got if r.national})
+    ]
+    return notes + [
+        f"{ds.id}: '{place}' here is {note}."
+        for place, note in sorted({(r.place, r.partial) for r in got if r.partial})
+    ]
+
+
+def counted_within(ds: Dataset, s: Series, place: str) -> tuple[str, str] | None:
+    """(the row that counts a place, why) when the semantic model declares the publisher counts that place only
+    inside another of its rows (counted_within on the place dimension), else None."""
+    if s.location_dimension is None:
+        return None
+    dim = ds.semantic.dimension(s.location_dimension)
+    asked = geo.place(place)
+    for p, row in dim.counted_within.items():
+        if norm_label(p) == norm_label(place) or (asked is not None and geo.place(p) == asked):
+            return row, str(dim.counted_within_reason)
+    return None
+
+
+def places_not_served(ran: Sequence[tuple[Dataset, Series, list[str]]]) -> list[str]:
+    """One note per source for the places asked that none of its series answered, saying why from its own
+    declarations: a place it counts only inside another row (counted_within), figures only for its whole area
+    (place_coverage, covers_place), or simply no row for that place. A place one of its series answered is
+    never listed, so a note never says "nothing is shown" for a place shown just above it."""
+    by_ds: dict[str, tuple[Dataset, list[Series], list[str]]] = {}
+    for ds, s, unmatched in ran:
+        if ds.id not in by_ds:
+            by_ds[ds.id] = (ds, [s], list(unmatched))
+        else:
+            _, series, missed = by_ds[ds.id]
+            series.append(s)
+            missed[:] = [x for x in missed if x in unmatched]
+    notes: list[str] = []
+    for ds, series, missed in by_ds.values():
+        rest = []
+        for place in missed:
+            within = next((w for s in series if (w := counted_within(ds, s, place))), None)
+            if within:
+                notes.append(
+                    f"{ds.id}: {ds.entry.agency} counts {place} only within its '{within[0]}' row, never apart "
+                    f"({within[1]}); ask for {within[0]} to see that figure."
+                )
+            else:
+                rest.append(place)
+        if not rest:
+            continue
+        if all(s.location_dimension is None for s in series):
+            covers = sorted({s.place_coverage or "the publisher's areas combined" for s in series})
+            named = sorted({p for s in series if (p := covers_name(s))})
+            notes.append(
+                f"{ds.id}: every figure here is one for {'; '.join(covers)}, so nothing from it is shown for "
+                f"{', '.join(rest)}."
+                + (
+                    f" Ask for {' or '.join(named)}, or without places, to see it."
+                    if named
+                    else " Ask without places to see it."
+                )
+            )
+        else:
+            notes.append(f"{ds.id} has no rows for: {', '.join(rest)}.")
+    return notes
 
 
 def provenance_note(ds: Dataset, m: Any) -> str:
@@ -1078,11 +1198,10 @@ def get_series(
             rows.append(
                 [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, s.case_status or "", s.case_definition or "", ds.id, m.retrieved_at[:19]]
             )  # fmt: skip
-        if unmatched:
-            notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
-        for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
-            notes.append(f"{ds.id}: '{place}' here is {note}.")
-        notes += _dataset_notes(ds, m, method, got)
+        notes += row_place_notes(ds, got)
+        if got:
+            notes += _dataset_notes(ds, m, method, got)
+    notes += places_not_served(ran)
     if not rows and ran and not failed:
         return matched_nothing(engine, ran, condition, locations, year_start, year_end, fmt)
     if len({s.measure for _, s in matches}) > 1:
@@ -1115,8 +1234,10 @@ def matched_nothing(
     fmt: Fmt,
 ) -> Out:
     """A condition that is served, filtered by places or years that match no row: decline with the values that
-    exist (available), the state that contains a county or city asked for (nearest_served), and the publisher's
-    own page when the years asked fall outside this copy (served_elsewhere)."""
+    exist (available), the place that holds what was asked (nearest_served: the state or territory a county or
+    city is in, the row a place is counted within, or a source's national figure), and the publisher's own page
+    when the years asked fall outside this copy (served_elsewhere). Every pointer is read from the sources'
+    declarations and the place reference list, never written per source."""
     available: dict[str, str] = {}
     nearest: list[str] = []
     elsewhere: list[str] = []
@@ -1130,12 +1251,16 @@ def matched_nothing(
             # A state row that covers only part of the state (NNDSS New York leaves out New York City) may not
             # hold the place asked for, so it is never offered as the nearest thing served.
             partial = {name for raw, name in by_raw.items() if col.partial_note(str(raw))}
-            available[f"{ds.id} places"] = ", ".join(places[:80]) + (" ..." if len(places) > 80 else "")
+            available[f"{ds.id} places"] = _place_list(
+                places, f"the distinct values of {col.name} in {ds.id}"
+            )
+        else:
+            coverage = s.place_coverage or "the publisher's areas combined"
+            available[f"{ds.id} places"] = (
+                f"{covers_name(s)} ({coverage})" if covers_name(s) else f"{coverage} (ask without places)"
+            )
         available[f"{ds.id} years"] = _years(ds)
-        for loc in unmatched:
-            st = geo.containing_state(loc)
-            if st is not None and st.name in places and st.name not in partial:
-                nearest.append(f"{st.name}: {ds.entry.title} reports by state, not by county or city")
+        nearest += _nearest_for(ds, s, unmatched, places, partial)
         if not _years_overlap(ds, year_start, year_end):
             elsewhere.append(
                 f"{ds.entry.publisher}: {ds.entry.source.landing_url} (this copy covers {_years(ds)} only)"
@@ -1149,6 +1274,86 @@ def matched_nothing(
         served_elsewhere=list(dict.fromkeys(elsewhere)),
         available=available,
     )
+
+
+def _nearest_for(
+    ds: Dataset, s: Series, unmatched: Sequence[str], places: Sequence[str], partial: set[str]
+) -> list[str]:
+    """For each place a series has no row for, the place that holds it, from declarations only: the row the source
+    counts it within (counted_within), the state or territory a county or city is in (the place reference list),
+    or the one place a series without places is for (covers_place)."""
+    nearest: list[str] = []
+    for loc in unmatched:
+        within = counted_within(ds, s, loc)
+        st = geo.containing_state(loc)
+        target = st or geo.place(loc)
+        if within is not None:
+            nearest.append(f"{within[0]}: {ds.entry.title} counts {loc} only within that row ({within[1]})")
+        elif st is not None and st.name in places and st.name not in partial:
+            nearest.append(
+                f"{st.name}: '{s.label}' ({ds.id}) has no row for {loc}; it reports {st.name} as a whole"
+            )
+        elif target is None or (covers_name(s) and target.level == "territory"):
+            # Not a place the reference list knows, or a territory: a territory is its own place, so a national
+            # figure is never offered as the figure for it.
+            continue
+        elif covers_name(s):
+            nearest.append(
+                f"{covers_name(s)}: {ds.entry.title} gives one figure for {covers_name(s)}, not one for {target.name}"
+            )
+        elif not s.location_dimension:
+            nearest.append(
+                f"{ds.entry.title} gives one figure for {s.place_coverage or 'its areas combined'}, not for "
+                f"{target.name}: search_datasets with the condition and '{target.name}' lists the sources that "
+                "report it"
+            )
+    return nearest
+
+
+def nearest_served(engine: Engine, ran: Sequence[tuple[Dataset, Series, list[str]]]) -> list[str]:
+    """The nearest place served for every place asked that a series had no row for: the one resolver every tool
+    (get_series, get_rate and the other analysis tools) uses, so they all point to the same places."""
+    nearest: list[str] = []
+    for ds, s, unmatched in ran:
+        if not unmatched:
+            continue
+        places: list[str] = []
+        partial: set[str] = set()
+        if s.location_dimension:
+            by_raw = _match_places(engine, ds, s, [])[0]
+            places = sorted(set(by_raw.values()))
+            col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
+            partial = {name for raw, name in by_raw.items() if col.partial_note(str(raw))}
+        nearest += _nearest_for(ds, s, unmatched, places, partial)
+    return list(dict.fromkeys(nearest))
+
+
+PLACE_LIST_MAX = 80  # the most place names one answer lists; the rest are counted, never silently cut
+
+
+def _place_list(places: Sequence[str], where: str) -> str:
+    """The places a source has, by the names a clinician would type; a long list says how many more there are and
+    that any of them can be asked by its name."""
+    shown = ", ".join(places[:PLACE_LIST_MAX])
+    more = len(places) - PLACE_LIST_MAX
+    return shown + (
+        f", and {more} more: ask for any place by its name (a country by its name or its ISO code), or list "
+        f"them all with query_sql ({where})"
+        if more > 0
+        else ""
+    )
+
+
+def _gbd_location(ds: Dataset, dimension: str, shown: str) -> tuple[str, str] | None:
+    """(GBD location, FIPS) for a row's place: the nation, a state or a territory by its GBD name, or, where the
+    place dimension declares ISO 3166-1 alpha-3 codes, a country by its code (the IHME GBD connector accepts ISO3);
+    None for any other place (a region, an income group, a city, a catchment)."""
+    p = geo.place(shown)
+    if p is not None:
+        return p.name, p.fips
+    if ds.semantic.dimension(dimension).place_codes == "iso3166_alpha3" and (c := geo.country(shown)):
+        return c.iso3, ""
+    return None
 
 
 def gbd_call(cause: str, pathogen: str | None, places: list[str], y0: int | None, y1: int | None) -> str:
@@ -1194,6 +1399,7 @@ def get_aligned_with_gbd(
         f"GBD 2023 ends in {GBD_LAST_YEAR}; later observed years have no GBD match.",
         "Don't compare age-standardised GBD rates with crude or US 2000-standardised local rates.",
     ]
+    ran: list[tuple[Dataset, Series, list[str]]] = []
     for ds, s in matches:
         xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
         if xw is None:
@@ -1210,19 +1416,32 @@ def get_aligned_with_gbd(
         # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
         # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.
         blocked = ds.contract.geography_basis_unresolved
-        keyed = {
-            r.place
+        gbd = {
+            r.place: loc
             for r in got
-            if r.partial is None and s.location_dimension and geo.place(r.place) and not blocked
+            if r.partial is None
+            and s.location_dimension
+            and not blocked
+            and (loc := _gbd_location(ds, s.location_dimension, r.place))
         }
-        call = gbd_call(xw.cause, xw.pathogen, sorted(keyed), year_start, year_end) if keyed else ""
+        keyed = set(gbd)
+        call = (
+            gbd_call(xw.cause, xw.pathogen, sorted(x[0] for x in gbd.values()), year_start, year_end)
+            if gbd
+            else ""
+        )
         for r in got:
-            p = geo.place(r.place) if r.place in keyed else None
+            name, fips = gbd.get(r.place, ("", ""))
             rows.append(
-                [p.name if p else "", p.fips if p else "", r.place, r.year, s.label, r.value, r.observation_type,
+                [name, fips, r.place, r.year, s.label, r.value, r.observation_type,
                  r.status, r.flag, s.measure, s.case_status or "", ds.id, m.retrieved_at[:19], xw.cause,
-                 xw.pathogen or "", call if p else ""]
+                 xw.pathogen or "", call if name else ""]
             )  # fmt: skip
+        if any(geo.country(x) for x in keyed) and s.location_dimension:
+            notes.append(
+                f"{ds.id}: countries are keyed to GBD by their ISO 3166-1 alpha-3 code, which the IHME GBD connector "
+                "accepts as a location; WHO regions and income groups have no GBD location and are not keyed."
+            )
         if got and blocked:
             notes.append(
                 f"{ds.id}: no row is keyed to a GBD location, because it isn't settled whether places here are by "
@@ -1236,17 +1455,25 @@ def get_aligned_with_gbd(
             )
         for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
             notes.append(f"{ds.id}: '{place}' is {note}, so it is not keyed to a GBD location.")
+        for place, note in sorted({(r.place, r.national) for r in got if r.national}):
+            notes.append(
+                f"{ds.id}: '{place}' is {ds.entry.agency}'s own national figure ({note}): the publisher's own scope, "
+                "so it is not keyed to a GBD location."
+            )
         if s.location_dimension and not blocked:
-            for place in sorted({r.place for r in got if r.partial is None and r.place not in keyed}):
+            for place in sorted(
+                {r.place for r in got if r.partial is None and not r.national and r.place not in keyed}
+            ):
                 notes.append(f"{ds.id}: '{place}' has no GBD location name here, so it is not keyed.")
         if xw.pathogen:
             notes.append(
                 f"{s.label}: GBD models {xw.pathogen} as a share of {xw.cause}; pathogen shares don't add up to "
                 "the cause total."
             )
-        if unmatched:
-            notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
-        notes += _dataset_notes(ds, m, method, got)
+        ran.append((ds, s, unmatched))
+        if got:
+            notes += _dataset_notes(ds, m, method, got)
+    notes += places_not_served(ran)
     return Result(columns, rows, notes)
 
 

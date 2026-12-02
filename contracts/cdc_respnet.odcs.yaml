@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_respnet
 name: RESP-NET Rates and Clinical Data
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -130,6 +130,9 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: state}
+          - property: nationalLabels
+            value: {"Overall": "all RESP-NET surveillance sites combined: the network's catchment counties in its participating states, not every county or state in the country"}
+            description: "The column description: 'Overall / a network name for all sites combined'. Overall is CDC's network-wide figure, the one a question about the United States gets, shown as CDC labels it; whether the network-name rows (COVID-NET, FluSurv-NET, RSV-NET) are the same figure is an open question, so they are not declared here."
           - property: partialPlaces
             value: {"*": "a RESP-NET site's catchment counties, not necessarily the whole state; the dataset doesn't list the counties"}
             description: "Dataset geographic coverage is 'RESP-NET Sites'; no site is stated to cover a whole state, so none is keyed to a whole-state GBD location."

@@ -71,9 +71,16 @@ def test_places_asked_of_a_pooled_source_return_nothing_with_a_plain_note(
     )
     # Only the state-level series answers; the pooled figure is never passed off as Michigan.
     assert {r[2] for r in out["rows"]} == {"Michigan"}
+    # The source's state series answered Michigan, so no note says nothing is shown for it (hepvax problem 9).
+    assert not any("Michigan" in n and ("nothing" in n or "no rows" in n) for n in out["notes"])
+    pooled = _json(
+        tools.get_aligned_with_gbd(
+            reg, eng, condition="Syphilis (pooled sites)", locations=["Michigan"], fmt="json"
+        )
+    )
     assert (
-        "toy_cases: Syphilis (pooled sites) from this source is one figure for the toy sites combined, not by "
-        "state, so nothing is shown for Michigan." in " ".join(out["notes"])
+        "toy_cases: every figure here is one for the toy sites combined, not by state, so nothing from it is shown "
+        "for Michigan. Ask without places to see it." in pooled["notes"]
     )
     series = _json(tools.get_series(reg, eng, condition="syphilis", locations=["Michigan"], fmt="json"))
     assert all(r[9] == "Syphilis" for r in series["rows"])

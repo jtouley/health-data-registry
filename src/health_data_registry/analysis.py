@@ -22,7 +22,11 @@ from health_data_registry.tools import (
     Out,
     Result,
     _match_places,
+    covered_asked,
+    covers_name,
     message,
+    nearest_served,
+    places_not_served,
     provenance_note,
     refusal,
     series_for,
@@ -31,7 +35,6 @@ from health_data_registry.tools import (
 )
 
 PER = 100_000.0
-NATION = "United States"
 GBD_WARNING = (
     "Never compare this with GBD's age-standardised rates: GBD standardises to its own world population, not the "
     "2000 US standard, and models its numbers, so the two are not on the same scale."
@@ -72,7 +75,9 @@ def _place_name(text: str) -> str:
 def _unlocated_place(ds: Dataset, s: Series) -> str:
     """A series with no location dimension: the nation for a US population source, else 'as published'."""
     if s.measure == "population" and ds.entry.country == "US" and "nation" in ds.entry.geography:
-        return NATION
+        return geo.nation()
+    if covers_name(s):
+        return str(covers_name(s))
     return "as published"
 
 
@@ -101,8 +106,10 @@ def read_series(
         filters[s.location_dimension] = list(places)
         group_by = [s.location_dimension, s.time_dimension]
     elif locations:
-        # One figure for the publisher's whole area: it is not the figure for any place asked about.
-        return [], list(locations)
+        # One figure for the publisher's whole area: only for the place its semantic model declares (covers_place).
+        hit, unmatched = covered_asked(s, locations)
+        if not hit:
+            return [], unmatched
     group_by += list(extra)
     out = engine.query_metric(
         ds.id,
@@ -318,13 +325,13 @@ def populations(
     year_end: int | None,
 ) -> tuple[dict[tuple[str, int], tuple[float | None, Dataset]], set[int]]:
     """Population by (place, year) from every population series, and the years any source covers."""
-    want_nation = not places or any(_place_name(p) == NATION for p in places)
+    want_nation = not places or any(_place_name(p) == geo.nation() for p in places)
     found: dict[tuple[str, int], tuple[float | None, Dataset]] = {}
     years: set[int] = set()
     for ds, s in pops:
         if s.location_dimension is None and not want_nation:
             continue
-        locs = [p for p in places if _place_name(p) != NATION]
+        locs = [p for p in places if _place_name(p) != geo.nation()]
         if s.location_dimension is not None and places and not locs:
             continue
         rows, _ = read_series(engine, ds, s, locs if s.location_dimension else [], year_start, year_end)
@@ -416,15 +423,17 @@ def _rate_rows(
     locations: Sequence[str],
     year_start: int,
     year_end: int,
-) -> tuple[list[RateRow], list[str], list[Dataset]]:
+) -> tuple[list[RateRow], list[tuple[Dataset, Series, list[str]]], list[Dataset]]:
+    """The rate rows, each case series with the places it had no row for (for the shared place notes), and the
+    datasets used."""
     cases = series_for(registry, condition, "cases")
     pop, pop_years = populations(engine, _population_series(registry), locations, year_start, year_end)
     rows: list[RateRow] = []
-    unmatched: list[str] = []
+    ran: list[tuple[Dataset, Series, list[str]]] = []
     used: list[Dataset] = []
     for ds, s in cases:
         got, miss = read_series(engine, ds, s, locations, year_start, year_end)
-        unmatched += miss
+        ran.append((ds, s, miss))
         rule = unreliable_rule(ds)
         if got:
             used.append(ds)
@@ -470,7 +479,7 @@ def _rate_rows(
             rows.append(RateRow(o.place, o.year, s.label, o.value, denom, est, o.status, flags, ds, pds))
             if pds is not None:
                 used.append(pds)
-    return rows, unmatched, used
+    return rows, ran, used
 
 
 def _rule_notes(datasets: Sequence[Dataset]) -> list[str]:
@@ -507,7 +516,7 @@ def get_rate(
     if _all_without_rate(matches):
         return _no_human_rate(condition, matches, fmt)
     try:
-        rows, unmatched, used = _rate_rows(registry, engine, condition, locations, year, year)
+        rows, ran, used = _rate_rows(registry, engine, condition, locations, year, year)
         notes = spelling_notes([r.label for r in rows]) + _source_notes(engine, used)
     except QueryRefused as e:
         return refusal(e, fmt)
@@ -526,8 +535,11 @@ def get_rate(
         "estimate. " + _CANT_SAY_SURVEILLANCE + " " + CRUDE_WARNING,
         *_rule_notes([r.case_ds for r in rows]),
     ]
-    if unmatched:
-        out_notes.append(f"No rows for: {', '.join(dict.fromkeys(unmatched))}.")
+    # The same place resolver as get_series: a note per source only for places none of its series had, and the
+    # nearest place served (a county's or city's state, the row a territory is counted within).
+    out_notes += places_not_served(ran)
+    if near := nearest_served(engine, ran):
+        out_notes.append("Nearest served here: " + "; ".join(near) + ".")
     if not rows:
         out_notes.append(f"No case counts for '{condition}' in {year} for the places asked.")
     return _computed(

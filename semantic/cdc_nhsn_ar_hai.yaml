@@ -1,8 +1,21 @@
 dataset: cdc_nhsn_ar_hai
-version: 0.1.0
+# 0.2.0: the geography dimension declares the small territories NHSN counts only in its United States row.
+version: 0.2.0
 # Years are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
-  - {name: geography, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States and census divisions sit beside the states they include", description: "United States, census division, or state (incl. DC and Puerto Rico)."}
+  - name: geography
+    column: geography
+    type: categorical
+    non_additive: true
+    non_additive_reason: "the United States and census divisions sit beside the states they include"
+    description: "United States, census division, or state (incl. DC and Puerto Rico)."
+    # The US territories other than Puerto Rico, which NHSN shows as a state: the small territories.
+    counted_within:
+      Guam: United States
+      United States Virgin Islands: United States
+      American Samoa: United States
+      Northern Mariana Islands: United States
+    counted_within_reason: "NHSN shows small territories only in its national figure, never as states (contract, geography column description: 'Small territories are not shown as states but are in national figures')"
   - {name: geographic_level, column: source, type: categorical, non_additive: true, non_additive_reason: "national and regional rows include the state rows", description: "national, region or state."}
   - {name: year, column: year, type: time, non_additive: false, description: "Calendar year of the reported HAI isolates."}
   - {name: phenotype, column: phenotype, type: categorical, non_additive: true, non_additive_reason: "each is a different organism and resistance pattern", description: "Organism and resistance pattern, e.g. MRSA, carbapenem-resistant Enterobacterales."}

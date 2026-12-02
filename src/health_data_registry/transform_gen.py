@@ -526,6 +526,17 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     "partialPlaces); empty for a whole place.",
                 )
             )
+        if c.national_labels:
+            whens = " ".join(f"WHEN {_lit(label_key(k))} THEN {_lit(v)}" for k, v in c.national_labels)
+            out.append(
+                (
+                    f"{c.name}_national_note",
+                    "varchar",
+                    f"CASE {_key_sql(c.name)} {whens} ELSE NULL END",
+                    f"What the {c.name} label covers when it is the publisher's own national figure, the row a question "
+                    "about the United States gets (the contract's nationalLabels); empty for any other label.",
+                )
+            )
         if c.flag_codes:
             whens = " ".join(f"WHEN {_lit(code)} THEN {_lit(meaning)}" for code, meaning in c.flag_codes)
             out.append(

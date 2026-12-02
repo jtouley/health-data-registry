@@ -346,7 +346,7 @@ def test_containing_state(text: str, state: str | None) -> None:
     assert (p.name if p else None) == state
 
 
-@given(st.sampled_from([p for p in geo.PLACES if p.level == "state"]), st.sampled_from([", ", " "]))
+@given(st.sampled_from([p for p in geo.places() if p.level == "state"]), st.sampled_from([", ", " "]))
 def test_containing_state_any_state(p: geo.Place, sep: str) -> None:
     assert geo.containing_state(f"Some County{sep}{p.name}") == p
     assert geo.containing_state(f"Some County, {p.postal}") == p

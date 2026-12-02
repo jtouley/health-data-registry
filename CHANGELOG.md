@@ -30,6 +30,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A place a physician names is matched to each source's own place labels from declarations only, never from
+  per-source code. "United States" now reaches a source's own national figure: RESP-NET's 'Overall' row (contract
+  `nationalLabels`, 0.2.0, translated in dbt as `state_national_note`), and the one national figure of NREVSS, NCHS,
+  HepTracker and NHANES (semantic `covers_place`). Detroit sources answer "Detroit" and "City of Detroit". WHO
+  answers a country by name ("Brazil" for BRA; semantic `place_codes`). Guam and the other territories are places
+  of their own; NHSN points Guam to its national row (semantic `counted_within`). A city or county points to its
+  state in get_series and get_rate alike, and a note never says "nothing is shown" for a place shown just above
+  it. The place names, territories, countries, aliases and cities are now a reference contract,
+  `contracts/reference/places.odcs.yaml`, that `geo.py` reads at run time.
+
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

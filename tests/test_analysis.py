@@ -409,7 +409,20 @@ def test_rate_refusals_are_plain(tmp_path: Path, env: tuple[Registry, Engine]) -
     nothing = analysis.get_rate(
         reg, eng, condition="legionellosis", year=2023, locations=["Texas"], fmt="json"
     )
-    assert nothing["rows"] == [] and any("No rows for: Texas" in n for n in nothing["notes"])
+    assert nothing["rows"] == [] and any("has no rows for: Texas" in n for n in nothing["notes"])
+
+
+def test_rate_for_a_county_points_to_its_state_like_get_series(env: tuple[Registry, Engine]) -> None:
+    # nndss report Q17: get_series gave nearest_served Michigan for Wayne County, get_rate only "No rows".
+    reg, eng = env
+    out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Wayne County, Michigan"],
+                            fmt="json")  # fmt: skip
+    near = [n for n in out["notes"] if n.startswith("Nearest served here: ")]
+    assert near and "Michigan: " in near[0]
+    series = tools.get_series(
+        reg, eng, condition="legionellosis", locations=["Wayne County, Michigan"], fmt="json"
+    )
+    assert isinstance(series, dict) and any(n.startswith("Michigan: ") for n in series["nearest_served"])
 
 
 # ---------------------------------------------------------------------------------- compare_rates

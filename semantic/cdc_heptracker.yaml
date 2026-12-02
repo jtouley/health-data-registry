@@ -2,7 +2,9 @@ dataset: cdc_heptracker
 # 0.1.0: first draft. Every figure is read from its one published cell, with CDC's code beside it where no number was
 # published; nothing is ever added. Each condition has its own named series for cases or deaths, nationwide and by
 # state, so a case count and a death count are never shown under one name.
-version: 0.1.0
+# 0.2.0: covers_place names the one place each national series is for (United States), so a question about the
+# United States gets it.
+version: 0.2.0
 dimensions:
   - {name: year, column: year, type: time, non_additive: false, description: "Year."}
   - name: condition
@@ -100,6 +102,7 @@ series:
     measure: cases
     filters: {condition: "Hepatitis A"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Hepatitis A"
@@ -116,6 +119,7 @@ series:
     measure: rate
     filters: {condition: "Hepatitis A"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Hepatitis A"
@@ -132,6 +136,7 @@ series:
     measure: cases
     filters: {condition: "Acute Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Acute Hepatitis B"
@@ -148,6 +153,7 @@ series:
     measure: rate
     filters: {condition: "Acute Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Acute Hepatitis B"
@@ -164,6 +170,7 @@ series:
     measure: cases
     filters: {condition: "Chronic Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Chronic Hepatitis B"
@@ -180,6 +187,7 @@ series:
     measure: rate
     filters: {condition: "Chronic Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Chronic Hepatitis B"
@@ -196,6 +204,7 @@ series:
     measure: cases
     filters: {condition: "Perinatal Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Perinatal Hepatitis B"
@@ -212,6 +221,7 @@ series:
     measure: cases
     filters: {condition: "Acute Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Acute Hepatitis C"
@@ -228,6 +238,7 @@ series:
     measure: rate
     filters: {condition: "Acute Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Acute Hepatitis C"
@@ -244,6 +255,7 @@ series:
     measure: cases
     filters: {condition: "Chronic Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Chronic Hepatitis C"
@@ -260,6 +272,7 @@ series:
     measure: rate
     filters: {condition: "Chronic Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Chronic Hepatitis C"
@@ -276,6 +289,7 @@ series:
     measure: cases
     filters: {condition: "Perinatal Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
   - condition: "Perinatal Hepatitis C"
@@ -292,6 +306,7 @@ series:
     measure: deaths
     filters: {condition: "Hepatitis A"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
   - condition: "Hepatitis A"
@@ -300,6 +315,7 @@ series:
     measure: rate
     filters: {condition: "Hepatitis A"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
   - condition: "Hepatitis B"
@@ -308,6 +324,7 @@ series:
     measure: deaths
     filters: {condition: "Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
   - condition: "Hepatitis B"
@@ -316,6 +333,7 @@ series:
     measure: rate
     filters: {condition: "Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
   - condition: "Hepatitis B"
@@ -340,6 +358,7 @@ series:
     measure: deaths
     filters: {condition: "Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
   - condition: "Hepatitis C"
@@ -348,6 +367,7 @@ series:
     measure: rate
     filters: {condition: "Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
   - condition: "Hepatitis C"
@@ -372,4 +392,5 @@ generic_series:
   - metric: national_case_count
     measure: cases
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
+    covers_place: "United States"
     time_dimension: year

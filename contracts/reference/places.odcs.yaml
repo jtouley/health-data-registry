@@ -1,0 +1,416 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: places
+name: Place names - the reference list every place label is matched against
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "The standard names and codes of the places a clinician can name in a question or a publisher can write in a place column: the United States (the nation), each state and DC, Puerto Rico and the other US territories (each its own place, never part of the United States here), the cities a catalogued source reports apart from their states, and every other country by its ISO 3166-1 alpha-3 code. geo.py reads this list at run time; nothing in it is written in Python."
+  usage: "Reference data, not a source: nothing here is fetched or served as numbers. A source's own place facts are declared on the source, never here: which code list its place column is written in (semantic dimension place_codes), which of its labels is its own national figure (contract nationalLabels), and whether a series without places is its national figure (semantic series national_scope)."
+  limitations: "Country names are ISO 3166-1's short names, which are not always GBD's location names, so a country is never keyed to a GBD location from this list. The territories' names are GBD 2023's location names (checked with the IHME GBD connector's lookup_term, 2 Dec 2026)."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau, ANSI/FIPS codes for states and territories (the FIPS codes below)"}
+    - {type: businessDefinition, url: "https://www.iso.org/iso-3166-country-codes.html", description: "ISO 3166-1 country codes; alpha-3 is the code WHO's Global Health Observatory uses for countries (SpatialDim)"}
+schema:
+  - name: places
+    physicalName: places
+    physicalType: table
+    logicalType: object
+    description: "One row per place: its name, level and codes. Read from the places property below."
+    customProperties:
+      - {property: totalRows, value: none}
+    properties:
+      - name: place_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place's name in plain words; for the nation, a state or a territory, also its GBD location name."
+        customProperties: [{property: role, value: dimension}]
+      - name: place_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "nation, state (a state or DC), territory, city or country."
+        customProperties: [{property: role, value: attribute}]
+      - name: postal
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The postal abbreviation of the nation, a state, DC or a territory; empty elsewhere."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+      - name: code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The Census FIPS code of the nation (00), a state or a territory, or the ISO 3166-1 alpha-3 code of a country; empty for a city."
+        customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: a list of places, not published numbers."}}
+  - property: places
+    description: "The one list of place names. States and territories are [name, postal, FIPS]; countries are [ISO 3166-1 alpha-3, ISO short name], without the United States, which is the nation (its code USA reads as the nation). aliases are other ways people write a place (key: the words, value: the postal code or ISO3 code they mean). cities are the cities a catalogued source reports apart from its state, each with the postal code of the state it is in and the other names it is written as: a city named in a question matches a source's own figure for that city, and otherwise points to its state's figures as the nearest served, never as the city's own."
+    value:
+      nation: {name: United States, postal: US, fips: "00"}
+      states:
+        - ["Alabama", "AL", "01"]
+        - ["Alaska", "AK", "02"]
+        - ["Arizona", "AZ", "04"]
+        - ["Arkansas", "AR", "05"]
+        - ["California", "CA", "06"]
+        - ["Colorado", "CO", "08"]
+        - ["Connecticut", "CT", "09"]
+        - ["Delaware", "DE", "10"]
+        - ["District of Columbia", "DC", "11"]
+        - ["Florida", "FL", "12"]
+        - ["Georgia", "GA", "13"]
+        - ["Hawaii", "HI", "15"]
+        - ["Idaho", "ID", "16"]
+        - ["Illinois", "IL", "17"]
+        - ["Indiana", "IN", "18"]
+        - ["Iowa", "IA", "19"]
+        - ["Kansas", "KS", "20"]
+        - ["Kentucky", "KY", "21"]
+        - ["Louisiana", "LA", "22"]
+        - ["Maine", "ME", "23"]
+        - ["Maryland", "MD", "24"]
+        - ["Massachusetts", "MA", "25"]
+        - ["Michigan", "MI", "26"]
+        - ["Minnesota", "MN", "27"]
+        - ["Mississippi", "MS", "28"]
+        - ["Missouri", "MO", "29"]
+        - ["Montana", "MT", "30"]
+        - ["Nebraska", "NE", "31"]
+        - ["Nevada", "NV", "32"]
+        - ["New Hampshire", "NH", "33"]
+        - ["New Jersey", "NJ", "34"]
+        - ["New Mexico", "NM", "35"]
+        - ["New York", "NY", "36"]
+        - ["North Carolina", "NC", "37"]
+        - ["North Dakota", "ND", "38"]
+        - ["Ohio", "OH", "39"]
+        - ["Oklahoma", "OK", "40"]
+        - ["Oregon", "OR", "41"]
+        - ["Pennsylvania", "PA", "42"]
+        - ["Rhode Island", "RI", "44"]
+        - ["South Carolina", "SC", "45"]
+        - ["South Dakota", "SD", "46"]
+        - ["Tennessee", "TN", "47"]
+        - ["Texas", "TX", "48"]
+        - ["Utah", "UT", "49"]
+        - ["Vermont", "VT", "50"]
+        - ["Virginia", "VA", "51"]
+        - ["Washington", "WA", "53"]
+        - ["West Virginia", "WV", "54"]
+        - ["Wisconsin", "WI", "55"]
+        - ["Wyoming", "WY", "56"]
+      territories:
+        - ["Puerto Rico", "PR", "72"]
+        - ["Guam", "GU", "66"]
+        - ["United States Virgin Islands", "VI", "78"]
+        - ["American Samoa", "AS", "60"]
+        - ["Northern Mariana Islands", "MP", "69"]
+      # No "total": a publisher's own total row is its own national scope, declared per source (nationalLabels).
+      aliases:
+        usa: US
+        us: US
+        u.s.: US
+        united states: US
+        united states of america: US
+        us residents: US
+        u.s. residents: US
+        national: US
+        nation: US
+        new york state: NY
+        virgin islands: VI
+        us virgin islands: VI
+        u.s. virgin islands: VI
+        usvi: VI
+        commonwealth of the northern mariana islands: MP
+        cnmi: MP
+        russia: RUS
+        vietnam: VNM
+        viet nam: VNM
+        south korea: KOR
+        north korea: PRK
+        laos: LAO
+        syria: SYR
+        uk: GBR
+        united kingdom: GBR
+        britain: GBR
+        great britain: GBR
+        ivory coast: CIV
+        cote d'ivoire: CIV
+        drc: COD
+        dr congo: COD
+        democratic republic of the congo: COD
+        republic of the congo: COG
+        czech republic: CZE
+        czechia: CZE
+        turkey: TUR
+        turkiye: TUR
+        cape verde: CPV
+        swaziland: SWZ
+        eswatini: SWZ
+        burma: MMR
+        east timor: TLS
+        timor-leste: TLS
+        macedonia: MKD
+        north macedonia: MKD
+        brunei: BRN
+        tanzania: TZA
+      cities:
+        - {name: Detroit, state: MI, aliases: [City of Detroit]}
+        - {name: New York City, state: NY, aliases: [NYC, City of New York]}
+      countries:
+        - ["ABW", "Aruba"]
+        - ["AFG", "Afghanistan"]
+        - ["AGO", "Angola"]
+        - ["AIA", "Anguilla"]
+        - ["ALA", "Åland Islands"]
+        - ["ALB", "Albania"]
+        - ["AND", "Andorra"]
+        - ["ARE", "United Arab Emirates"]
+        - ["ARG", "Argentina"]
+        - ["ARM", "Armenia"]
+        - ["ASM", "American Samoa"]
+        - ["ATA", "Antarctica"]
+        - ["ATF", "French Southern Territories"]
+        - ["ATG", "Antigua and Barbuda"]
+        - ["AUS", "Australia"]
+        - ["AUT", "Austria"]
+        - ["AZE", "Azerbaijan"]
+        - ["BDI", "Burundi"]
+        - ["BEL", "Belgium"]
+        - ["BEN", "Benin"]
+        - ["BES", "Bonaire, Sint Eustatius and Saba"]
+        - ["BFA", "Burkina Faso"]
+        - ["BGD", "Bangladesh"]
+        - ["BGR", "Bulgaria"]
+        - ["BHR", "Bahrain"]
+        - ["BHS", "Bahamas"]
+        - ["BIH", "Bosnia and Herzegovina"]
+        - ["BLM", "Saint Barthélemy"]
+        - ["BLR", "Belarus"]
+        - ["BLZ", "Belize"]
+        - ["BMU", "Bermuda"]
+        - ["BOL", "Bolivia, Plurinational State of"]
+        - ["BRA", "Brazil"]
+        - ["BRB", "Barbados"]
+        - ["BRN", "Brunei Darussalam"]
+        - ["BTN", "Bhutan"]
+        - ["BVT", "Bouvet Island"]
+        - ["BWA", "Botswana"]
+        - ["CAF", "Central African Republic"]
+        - ["CAN", "Canada"]
+        - ["CCK", "Cocos (Keeling) Islands"]
+        - ["CHE", "Switzerland"]
+        - ["CHL", "Chile"]
+        - ["CHN", "China"]
+        - ["CIV", "Côte d'Ivoire"]
+        - ["CMR", "Cameroon"]
+        - ["COD", "Congo, The Democratic Republic of the"]
+        - ["COG", "Congo"]
+        - ["COK", "Cook Islands"]
+        - ["COL", "Colombia"]
+        - ["COM", "Comoros"]
+        - ["CPV", "Cabo Verde"]
+        - ["CRI", "Costa Rica"]
+        - ["CUB", "Cuba"]
+        - ["CUW", "Curaçao"]
+        - ["CXR", "Christmas Island"]
+        - ["CYM", "Cayman Islands"]
+        - ["CYP", "Cyprus"]
+        - ["CZE", "Czechia"]
+        - ["DEU", "Germany"]
+        - ["DJI", "Djibouti"]
+        - ["DMA", "Dominica"]
+        - ["DNK", "Denmark"]
+        - ["DOM", "Dominican Republic"]
+        - ["DZA", "Algeria"]
+        - ["ECU", "Ecuador"]
+        - ["EGY", "Egypt"]
+        - ["ERI", "Eritrea"]
+        - ["ESH", "Western Sahara"]
+        - ["ESP", "Spain"]
+        - ["EST", "Estonia"]
+        - ["ETH", "Ethiopia"]
+        - ["FIN", "Finland"]
+        - ["FJI", "Fiji"]
+        - ["FLK", "Falkland Islands (Malvinas)"]
+        - ["FRA", "France"]
+        - ["FRO", "Faroe Islands"]
+        - ["FSM", "Micronesia, Federated States of"]
+        - ["GAB", "Gabon"]
+        - ["GBR", "United Kingdom"]
+        - ["GEO", "Georgia"]
+        - ["GGY", "Guernsey"]
+        - ["GHA", "Ghana"]
+        - ["GIB", "Gibraltar"]
+        - ["GIN", "Guinea"]
+        - ["GLP", "Guadeloupe"]
+        - ["GMB", "Gambia"]
+        - ["GNB", "Guinea-Bissau"]
+        - ["GNQ", "Equatorial Guinea"]
+        - ["GRC", "Greece"]
+        - ["GRD", "Grenada"]
+        - ["GRL", "Greenland"]
+        - ["GTM", "Guatemala"]
+        - ["GUF", "French Guiana"]
+        - ["GUM", "Guam"]
+        - ["GUY", "Guyana"]
+        - ["HKG", "Hong Kong"]
+        - ["HMD", "Heard Island and McDonald Islands"]
+        - ["HND", "Honduras"]
+        - ["HRV", "Croatia"]
+        - ["HTI", "Haiti"]
+        - ["HUN", "Hungary"]
+        - ["IDN", "Indonesia"]
+        - ["IMN", "Isle of Man"]
+        - ["IND", "India"]
+        - ["IOT", "British Indian Ocean Territory"]
+        - ["IRL", "Ireland"]
+        - ["IRN", "Iran, Islamic Republic of"]
+        - ["IRQ", "Iraq"]
+        - ["ISL", "Iceland"]
+        - ["ISR", "Israel"]
+        - ["ITA", "Italy"]
+        - ["JAM", "Jamaica"]
+        - ["JEY", "Jersey"]
+        - ["JOR", "Jordan"]
+        - ["JPN", "Japan"]
+        - ["KAZ", "Kazakhstan"]
+        - ["KEN", "Kenya"]
+        - ["KGZ", "Kyrgyzstan"]
+        - ["KHM", "Cambodia"]
+        - ["KIR", "Kiribati"]
+        - ["KNA", "Saint Kitts and Nevis"]
+        - ["KOR", "Korea, Republic of"]
+        - ["KWT", "Kuwait"]
+        - ["LAO", "Lao People's Democratic Republic"]
+        - ["LBN", "Lebanon"]
+        - ["LBR", "Liberia"]
+        - ["LBY", "Libya"]
+        - ["LCA", "Saint Lucia"]
+        - ["LIE", "Liechtenstein"]
+        - ["LKA", "Sri Lanka"]
+        - ["LSO", "Lesotho"]
+        - ["LTU", "Lithuania"]
+        - ["LUX", "Luxembourg"]
+        - ["LVA", "Latvia"]
+        - ["MAC", "Macao"]
+        - ["MAF", "Saint Martin (French part)"]
+        - ["MAR", "Morocco"]
+        - ["MCO", "Monaco"]
+        - ["MDA", "Moldova, Republic of"]
+        - ["MDG", "Madagascar"]
+        - ["MDV", "Maldives"]
+        - ["MEX", "Mexico"]
+        - ["MHL", "Marshall Islands"]
+        - ["MKD", "North Macedonia"]
+        - ["MLI", "Mali"]
+        - ["MLT", "Malta"]
+        - ["MMR", "Myanmar"]
+        - ["MNE", "Montenegro"]
+        - ["MNG", "Mongolia"]
+        - ["MNP", "Northern Mariana Islands"]
+        - ["MOZ", "Mozambique"]
+        - ["MRT", "Mauritania"]
+        - ["MSR", "Montserrat"]
+        - ["MTQ", "Martinique"]
+        - ["MUS", "Mauritius"]
+        - ["MWI", "Malawi"]
+        - ["MYS", "Malaysia"]
+        - ["MYT", "Mayotte"]
+        - ["NAM", "Namibia"]
+        - ["NCL", "New Caledonia"]
+        - ["NER", "Niger"]
+        - ["NFK", "Norfolk Island"]
+        - ["NGA", "Nigeria"]
+        - ["NIC", "Nicaragua"]
+        - ["NIU", "Niue"]
+        - ["NLD", "Netherlands"]
+        - ["NOR", "Norway"]
+        - ["NPL", "Nepal"]
+        - ["NRU", "Nauru"]
+        - ["NZL", "New Zealand"]
+        - ["OMN", "Oman"]
+        - ["PAK", "Pakistan"]
+        - ["PAN", "Panama"]
+        - ["PCN", "Pitcairn"]
+        - ["PER", "Peru"]
+        - ["PHL", "Philippines"]
+        - ["PLW", "Palau"]
+        - ["PNG", "Papua New Guinea"]
+        - ["POL", "Poland"]
+        - ["PRI", "Puerto Rico"]
+        - ["PRK", "Korea, Democratic People's Republic of"]
+        - ["PRT", "Portugal"]
+        - ["PRY", "Paraguay"]
+        - ["PSE", "Palestine, State of"]
+        - ["PYF", "French Polynesia"]
+        - ["QAT", "Qatar"]
+        - ["REU", "Réunion"]
+        - ["ROU", "Romania"]
+        - ["RUS", "Russian Federation"]
+        - ["RWA", "Rwanda"]
+        - ["SAU", "Saudi Arabia"]
+        - ["SDN", "Sudan"]
+        - ["SEN", "Senegal"]
+        - ["SGP", "Singapore"]
+        - ["SGS", "South Georgia and the South Sandwich Islands"]
+        - ["SHN", "Saint Helena, Ascension and Tristan da Cunha"]
+        - ["SJM", "Svalbard and Jan Mayen"]
+        - ["SLB", "Solomon Islands"]
+        - ["SLE", "Sierra Leone"]
+        - ["SLV", "El Salvador"]
+        - ["SMR", "San Marino"]
+        - ["SOM", "Somalia"]
+        - ["SPM", "Saint Pierre and Miquelon"]
+        - ["SRB", "Serbia"]
+        - ["SSD", "South Sudan"]
+        - ["STP", "Sao Tome and Principe"]
+        - ["SUR", "Suriname"]
+        - ["SVK", "Slovakia"]
+        - ["SVN", "Slovenia"]
+        - ["SWE", "Sweden"]
+        - ["SWZ", "Eswatini"]
+        - ["SXM", "Sint Maarten (Dutch part)"]
+        - ["SYC", "Seychelles"]
+        - ["SYR", "Syrian Arab Republic"]
+        - ["TCA", "Turks and Caicos Islands"]
+        - ["TCD", "Chad"]
+        - ["TGO", "Togo"]
+        - ["THA", "Thailand"]
+        - ["TJK", "Tajikistan"]
+        - ["TKL", "Tokelau"]
+        - ["TKM", "Turkmenistan"]
+        - ["TLS", "Timor-Leste"]
+        - ["TON", "Tonga"]
+        - ["TTO", "Trinidad and Tobago"]
+        - ["TUN", "Tunisia"]
+        - ["TUR", "Türkiye"]
+        - ["TUV", "Tuvalu"]
+        - ["TWN", "Taiwan, Province of China"]
+        - ["TZA", "Tanzania, United Republic of"]
+        - ["UGA", "Uganda"]
+        - ["UKR", "Ukraine"]
+        - ["UMI", "United States Minor Outlying Islands"]
+        - ["URY", "Uruguay"]
+        - ["UZB", "Uzbekistan"]
+        - ["VAT", "Holy See (Vatican City State)"]
+        - ["VCT", "Saint Vincent and the Grenadines"]
+        - ["VEN", "Venezuela, Bolivarian Republic of"]
+        - ["VGB", "Virgin Islands, British"]
+        - ["VIR", "Virgin Islands, U.S."]
+        - ["VNM", "Viet Nam"]
+        - ["VUT", "Vanuatu"]
+        - ["WLF", "Wallis and Futuna"]
+        - ["WSM", "Samoa"]
+        - ["YEM", "Yemen"]
+        - ["ZAF", "South Africa"]
+        - ["ZMB", "Zambia"]
+        - ["ZWE", "Zimbabwe"]
+  - property: openQuestions
+    value:
+      - "Which WHO region each country belongs to is not declared here, so a country is never matched to a WHO region row."
+      - "Country names are ISO's short names; whether each is also GBD's location name is not checked, so no country is keyed to a GBD location."

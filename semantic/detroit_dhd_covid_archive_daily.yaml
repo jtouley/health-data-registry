@@ -1,5 +1,7 @@
 dataset: detroit_dhd_covid_archive_daily
-version: 0.1.0
+# 0.2.0: covers_place names the one place each series is for (Detroit, also written City of Detroit), so a question
+# about Detroit gets it.
+version: 0.2.0
 dimensions:
   - {name: case_status, column: case_status, type: categorical, non_additive: true, non_additive_reason: "the daily bars sit beside the 7-day average line of the same days", description: "The case status label on the daily bars ('Confirmed'); empty on the 7-day average line."}
   - {name: disease_date, column: disease_date, type: time, non_additive: false, description: "The day the dashboard places the cases on (its disease date)."}
@@ -19,4 +21,5 @@ series:
     metric: daily_covid19_cases
     measure: cases
     place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
+    covers_place: "Detroit"
     time_dimension: disease_date

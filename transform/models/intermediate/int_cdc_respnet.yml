@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_respnet.odcs.yaml
     contract_id: cdc_respnet
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -227,5 +227,11 @@ models:
     data_type: varchar
     description: Why the state label covers only part of the place it is named after (the contract's partialPlaces);
       empty for a whole place.
+    meta:
+      derived_from_contract: true
+  - name: state_national_note
+    data_type: varchar
+    description: What the state label covers when it is the publisher's own national figure, the row a question
+      about the United States gets (the contract's nationalLabels); empty for any other label.
     meta:
       derived_from_contract: true
