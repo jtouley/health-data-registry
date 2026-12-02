@@ -179,7 +179,7 @@ def check_pr_push(get_json: GetJson, repo: str, branch: str, sha: str) -> int:
     if run is None:
         print(
             f"Push to {branch} refused: {sha[:12]} has no completed, all-green CI run on a pre-pr/ branch.\n"
-            f"Run `make precheck`, push this commit to pre-pr/{branch.removeprefix('refs/heads/')}, wait for every "
+            f"Run the fast checks, push this commit to pre-pr/{branch.removeprefix('refs/heads/')}, wait for every "
             "check to go green, then push the same commit here (docs/dev/README.md#the-pre-pr-gate).",
             file=sys.stderr,
         )

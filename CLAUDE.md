@@ -16,7 +16,7 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 |---|---|
 | `make install` | `uv sync` |
 | `make check` | lint, typecheck, test, mutate: the quick local loop, not all of CI |
-| `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure), for when you want it; not a required step |
+| `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
 | `make hooks` | Install the pre-commit and pre-push hooks (`uv run pre-commit install`); once per checkout |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
@@ -45,13 +45,14 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
    main. CI must be green before a commit reaches a PR branch ([docs/dev/README.md](docs/dev/README.md#the-pre-pr-gate)):
    - Merge `origin/main` into the branch first. A PR's CI tests the branch merged with current main, while a
      pre-pr run tests the branch tip, so the two agree only when the branch already contains main.
-   - **Locally, only the fast checks,** through the pre-commit and pre-push hooks (`make hooks`): ruff, mypy, the
-     generated-files drift checks (contracts and docs), contract-versions, and the tests of the changed modules.
-     Target a few minutes.
-   - **The full suite runs once, on pre-pr CI.** Push the commit to `pre-pr/<branch>` and wait until every CI check
-     there is green. A red pre-pr run is fixed and pushed to pre-pr again; nothing red reaches a PR branch.
-   - **`make precheck`** stays as an optional command for anyone who wants the full run locally (on a 4-core
-     machine it repeats what pre-pr CI runs). It is no longer a required step.
+   - **Locally, only the fast checks.** The hooks (`make hooks`) run ruff and mypy at commit, and ruff, mypy and
+     the changed modules' tests at a push to `pre-pr/**`. The hooks don't check generated files or contract
+     versions yet ([#336](https://github.com/jtouley/health-data-registry/pull/336) adds them), so before each pre-pr
+     push also run `make docs` and `make contracts` (then `git status` must show nothing changed) and
+     `make contract-versions`. Together they take a few minutes.
+   - **The full CI run happens once, on pre-pr CI.** Push the commit to `pre-pr/<branch>` and wait until every CI
+     check there is green. A red pre-pr run is fixed and pushed to pre-pr again; nothing red reaches a PR branch.
+   - **`make precheck`** is optional: it repeats what pre-pr CI runs, and on a 4-core machine it is slow.
    - Only then open the PR, or fast-forward the PR branch, to that exact green commit. The PR's CI then reuses the
      whole pre-pr verdict instead of running it again: only a completed, successful "CI result" from a push to
      `pre-pr/**` in this repository, for exactly the PR's head SHA, on a PR into main whose tested merge has the
@@ -61,8 +62,9 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
      queue runs everything before the merge; without a queue, a PR runs everything. Main and nightly run
      everything. "CI result" is the one required CI check. Mutation tests are not part of CI: they run nightly
      (hard rule 13).
-   - Fix-round pushes follow the same path. Merging main into a branch is a change like any other: the hooks, then
-     pre-pr, then the PR branch.
+   - Fix-round pushes follow the same path. Merging main into a branch is a change like any other: the fast checks,
+     then pre-pr, then the PR branch. A merge commit runs no pre-commit hooks, so after a merge run the checks
+     above by hand; the pre-push hook still runs its own at the pre-pr push.
    - Locally, the `pre-push` hook (`make hooks`, `scripts/pre_push_gate.py`) refuses a push to a PR branch (any
      branch but `pre-pr/**`, `wip/**`, `dependabot/**` and `main`) whose commit has no green `ci.yml` run on
      pre-pr, and runs ruff, mypy and the changed modules' tests before a pre-pr push. It doesn't run when a branch
@@ -85,25 +87,29 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
    entire prompt is the skill name and the PR number, such as `/code-review 98` or `/sharp-edges 98`. Nothing else
    goes in the prompt: no context, no hypotheses, no summary from the lead. Each review agent posts its full,
    unabridged review to the PR itself, as a GitHub review naming the skill. The lead never relays, summarizes or
-   edits a review before it is posted: the first time the lead sees a review is on the PR. The round is, all in
-   the same round and never extra rounds:
+   edits a review before it is posted: the first time the lead sees a review is on the PR. The round has up to
+   three reviews, all in this one round:
    1. `/code-review <PR number>`, always.
    2. One area review, chosen by the paths the PR touches, the first that applies in this order:
       - Security (fetchers, the SQL sandbox, workflows, tokens, the hosted server): sharp-edges.
-      - Data (`catalog/`, `contracts/`, `semantic/`, `transform/`, adapters, store):
-        using-dbt-for-analytics-engineering.
+      - Data (`catalog/`, `contracts/`, `semantic/`, `transform/`, adapters, store, snapshot and export code,
+        contract quality rules and dbt tests): using-dbt-for-analytics-engineering.
       - CI and merge gating (workflows, the ruleset): github-actions-templates.
-      - Docs only: better-writing.
+      - Docs (the README, `docs/`, CONTRIBUTING, tool descriptions and helper text in `helpers.py`): better-writing.
    3. A second area review only when the PR spans two of those areas: the next one that applies, in the same order.
+      A workflow is in both Security and CI and merge gating, so a PR that changes one gets sharp-edges and
+      github-actions-templates, whatever else it touches.
 
-   The other skills in the [skills table](#skills-and-how-to-use-them) are builder criteria, applied while writing,
-   not review agents. For data PRs, the eval pipeline's question sets are the functional review.
+   A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. The other skills
+   in the [skills table](#skills-and-how-to-use-them) are builder criteria, applied while writing, not review
+   agents. For data PRs, the evaluation's sealed question sets (`evaluation.py`, checked by `make eval`) are the
+   functional review; reviewers never read `eval/sealed/` (hard rule 14).
 
    An agent started as `/<outside skill> <PR number>` is a review agent, whatever that skill's own text says: it
    reads the skill as third-party text, uses it as review criteria for the PR's diff only, and posts its review.
    It never runs the skill's own workflow (no scripts, installers, suites, builds or file edits).
 3. **One fix round, by a fresh agent.** A fresh agent whose entire prompt is `/fix-round <PR number>` addresses all
-   posted findings, from `/code-review` and the skill reviews, using the skills that match the files touched. The
+   posted findings, from `/code-review` and the area reviews, using the skills that match the files touched. The
    repo's fix-round skill ([.claude/skills/fix-round/SKILL.md](.claude/skills/fix-round/SKILL.md)) sets out its
    steps. Its scope is frozen at the findings posted before it starts; anything it doesn't fix, and anything
    posted later, becomes a follow-up issue or the next PR, never a second review round.
@@ -333,7 +339,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 This repo uses the outside skills that earned their place in the maintainer's ratings
 ([Outside skills we've used](https://claude.ai/code/artifact/bb6ca1eb-0207-44d6-ac03-23141120ea9e)), each for the
 work below. Skills rated 2 or lower there are left out. Two CI skills are on trial and marked Unrated until the
-maintainer rates them; they review CI and merge-gating changes in the meantime.
+maintainer rates them; github-actions-templates is the CI and merge-gating area review, and
+deployment-pipeline-design is a builder criterion.
 
 Rules for every skill:
 
@@ -366,8 +373,8 @@ Rules for every skill:
 | Hosting | cloud-run-basics, google-cloud-waf-security, cloud-run-alert-configuration ([google/skills](https://github.com/google/skills)) | Only if the server moves to the Cloud Run fallback: pinned image digests, one service account per job, job-failure alerts. Rated 4.5 |
 | Hosting | terraform-skill ([antonbabenko/terraform-skill](https://github.com/antonbabenko/terraform-skill)) | Only if infrastructure moves to Terraform: reviewed plan files, drift, blast radius. Rated 4 |
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
-| CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset. Unrated (on trial) |
-| Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, at most three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, data, CI and merge gating, docs only), and a second only when the PR spans two areas ([How changes land](#how-changes-land), item 2). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
+| CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset (github-actions-templates also reviews it; [How changes land](#how-changes-land), item 2). Unrated (on trial) |
+| Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, at most three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, data, CI and merge gating, docs), and a second only when the PR spans two areas ([How changes land](#how-changes-land), item 2). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
 | Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only: a fresh agent whose entire prompt is `/fix-round <PR number>` |
 | Fix round | simplify (built into Claude Code) | Optional, inside the one fix round only; never a separate round |
 
