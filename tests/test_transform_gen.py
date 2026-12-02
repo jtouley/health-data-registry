@@ -26,6 +26,7 @@ from health_data_registry.staging import (
     write_parquet,
 )
 from health_data_registry.store import build_snapshot, keep_raw_records, latest_snapshot, write_ndjson
+from tests import conftest as tc
 from tests.conftest import CONTRACT, RECORDS, raw_fetch, write_registry
 
 REPO = Path(__file__).resolve().parents[1]
@@ -72,7 +73,9 @@ def test_no_column_type_or_code_is_declared_outside_the_contract() -> None:
             assert not tg.is_generated(path), f"{path}: a generated file no contract makes any more"
             assert path.parent != REPO / tg.STAGING_DIR, f"{path}: staging is generated only"
             for marker in ("data_type", "accepted_values", "missing_codes", "constraints"):
-                assert marker not in path.read_text().lower(), (
+                # A declaration is a YAML key or a config() argument; a publisher's column that happens to be
+                # named data_type (RESP-NET's) is only read, never declared.
+                assert not re.search(rf"\b{marker}\s*[:=]", path.read_text().lower()), (
                     f"{path} declares {marker!r}; only the contract may"
                 )
 
@@ -820,3 +823,81 @@ def test_a_bad_derivation_is_refused_by_name(tmp_path: Path, old: str, new: str,
     assert old in TOY_MART
     with pytest.raises(ValueError, match=message):
         tg.generate(load_registry(_toy_mart(tmp_path, TOY_MART.replace(old, new))))
+
+
+def test_a_running_total_metric_gets_a_period_model_from_the_semantic_model() -> None:
+    """NNDSS's annual_cases (cumulative_latest by mmwr_week, restated_by the prior-year column) becomes
+    int_cdc_nndss_weekly_by_mmwr_year: one row per area, label and year, read from the declarations only."""
+    reg = load_registry(REPO)
+    ds = reg.get("cdc_nndss_weekly")
+    assert tg.period_model_names(ds) == ["int_cdc_nndss_weekly_by_mmwr_year"]
+    files = tg.period_models(ds)
+    sql = files[tg.INTERMEDIATE_DIR / "int_cdc_nndss_weekly_by_mmwr_year.sql"]
+    model = yaml.safe_load(files[tg.INTERMEDIATE_DIR / "int_cdc_nndss_weekly_by_mmwr_year.yml"])["models"][0]
+    names = [c["name"] for c in model["columns"]]
+    assert model["meta"]["primary_key"] == ["reporting_area_key", "condition_key", "mmwr_year"]
+    for col in ("cases_year_to_date", "cases_year_to_date_mmwr_week", "table_last_mmwr_week", "period_complete",
+                "value_kind", "cases_prior_year_to_date", "cases_prior_year_to_date_kind", "period_start",
+                "calendar_last_mmwr_week", "cases_year_to_date_not_reported"):  # fmt: skip
+        assert col in names
+    # The declared grains (year of weeks) bring in the MMWR calendar; the restating measure is the next year's.
+    assert "ref('mmwr_calendar')" in sql and '"year" - 1 as p' in sql
+    # Nothing about the source is written in the generator: its columns come from the contract and semantic model.
+    assert "'-'" not in sql and "'year_end'" in sql
+
+
+def test_a_period_model_without_calendar_grains_reads_completeness_from_the_next_period(
+    tmp_path: Path,
+) -> None:
+    semantic = """\
+dataset: toy_cases
+version: 0.1.0
+dimensions:
+  - {name: state, column: reporting_area, type: categorical, non_additive: false, description: Area}
+  - {name: year, column: year, type: time, non_additive: false, description: Year}
+  - {name: week, column: rate_per_100k, type: time, non_additive: true, non_additive_reason: within the year,
+     description: Week}
+  - {name: condition, column: condition, type: categorical, non_additive: true, non_additive_reason: differ,
+     description: Condition}
+measures:
+  - {name: ytd, column: cases, kind: running_count, unit: "1", description: so far}
+metrics:
+  - {name: annual, description: Year, measure: ytd, aggregation: cumulative_latest, order_by: week,
+     exclude_total_rows: true}
+"""
+    reg = load_registry(write_registry(tmp_path / "reg", semantic=semantic))
+    ds = reg.get("toy_cases")
+    files = tg.period_models(ds)
+    sql = files[tg.INTERMEDIATE_DIR / "int_toy_cases_by_year.sql"]
+    assert "mmwr_calendar" not in sql and "nx.p is not null" in sql and "'period_end'" in sql
+    cols = [c["name"] for c in yaml.safe_load(files[tg.INTERMEDIATE_DIR / "int_toy_cases_by_year.yml"])
+            ["models"][0]["columns"]]  # fmt: skip
+    assert "period_start" not in cols and "period_grain" not in cols
+
+
+def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(tmp_path: Path) -> None:
+    root = _toy_mart(tmp_path, TOY_MART.replace(
+        "      - {property: source, value: toy_cases}\n",
+        "      - {property: source, value: toy_cases}\n      - {property: sourceModel, value: int_other}\n"))  # fmt: skip
+    with pytest.raises(ValueError, match="sourceModel int_other is not a generated model of toy_cases"):
+        tg.generate(load_registry(root))
+    calendar_read = TOY_MART.replace(
+        "customProperties: [{property: role, value: dimension}]}",
+        "customProperties: [{property: role, value: dimension}, {property: sourceField, value: calendar.week_end}]}",
+        1,
+    )
+    with pytest.raises(ValueError, match="reads calendar.week_end but declares no calendar"):
+        tg.generate(load_registry(_toy_mart(tmp_path / "b", calendar_read)))
+    joined = calendar_read.replace(
+        "      - {property: source, value: toy_cases}\n",
+        "      - {property: source, value: toy_cases}\n"
+        "      - {property: calendar, value: {model: mmwr_calendar, joinOn: {mmwr_year: year}}}\n",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "c", joined)))[
+        tg.MODELS_DIR / "marts" / "fct_toy.sql"
+    ]
+    assert '"calendar.week_end" as "year"' in sql
+    assert (
+        'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
+        ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
+    ) in sql

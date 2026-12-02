@@ -58,6 +58,8 @@ def unkeyed(ds: Dataset, root: Path = REPO) -> list[str]:
     or time bound to a column other than the semantic model's time dimension."""
     problems = []
     time_columns = {d.column for d in ds.semantic.dimensions if d.type == "time"}
+    named = {d.name: d.column for d in ds.semantic.dimensions}
+    condition_column = named.get(str(ds.entry.conditions.dimension), ds.entry.conditions.dimension)
     for sql in marts_reading(ds.id, root / "transform" / "models"):
         path = root / tg.MODEL_CONTRACTS / f"{sql.stem}.odcs.yaml"
         if not path.is_file():
@@ -70,7 +72,8 @@ def unkeyed(ds: Dataset, root: Path = REPO) -> list[str]:
             continue
         source_of = {c.name: c.source_field for c in contract.columns}
         condition, time = bound["condition"].get("column"), bound["time"].get("column")
-        if ds.entry.conditions.dimension and source_of.get(str(condition)) != ds.entry.conditions.dimension:
+        # The catalog names the condition's semantic dimension; the mart reads that dimension's column.
+        if ds.entry.conditions.dimension and source_of.get(str(condition)) != condition_column:
             problems.append(f"{sql.stem}: condition is not the catalog's condition column")
         if time_columns and source_of.get(str(time)) not in time_columns:
             problems.append(f"{sql.stem}: time is not the semantic model's time dimension")

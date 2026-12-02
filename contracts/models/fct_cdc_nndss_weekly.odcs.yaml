@@ -1,0 +1,649 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nndss_weekly
+name: Fact - NNDSS weekly notifiable disease cases
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'Every row of CDC''s NNDSS weekly tables (cdc_nndss_weekly) as one fact per reporting area, MMWR year, MMWR week
+    and condition label: each count as CDC published it, CDC''s flag and what it means beside every count, whether the count
+    was published, and whether the row is a total of other rows.'
+  usage: Read one condition, area and week, or the latest week of a year for its year-to-date count. Never add weekly counts
+    across weeks into a year (late reports reach only the year-to-date count), never add a total row to its parts, and never
+    count a flagged count as 0. Built by transform/models/marts/fct_cdc_nndss_weekly.sql from int_cdc_nndss_weekly.
+  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised in
+    later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open questions
+    there.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nndss_weekly.odcs.yaml
+    description: The source dataset's contract, whose descriptions, flag codes and declarations this fact carries
+schema:
+- name: fct_cdc_nndss_weekly
+  physicalName: fct_cdc_nndss_weekly
+  physicalType: table
+  logicalType: object
+  description: 'One row per reporting area, MMWR year, MMWR week and condition label: every row of int_cdc_nndss_weekly, none
+    removed, none added. The source contract declares no row key, so none is declared here. Summary areas (TOTAL, US RESIDENTS,
+    US TERRITORIES and the census divisions) sit beside the jurisdictions they add up and are marked by is_total_row; they
+    are never added to them.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is
+      none. dim_place (#223) and dim_condition join on these columns once they land.'
+    value:
+      place:
+        column: place_key
+        keyedBy: label_key
+      condition:
+        column: condition
+        keyedBy: label
+      time:
+        column: mmwr_week
+        grain: week
+  - property: calendar
+    value:
+      model: mmwr_calendar
+      joinOn:
+        mmwr_year: year
+        mmwr_week: week
+    description: The MMWR calendar gives each row's week dates, matched on the published MMWR year and week.
+  - property: source
+    value: cdc_nndss_weekly
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: reporting_area
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The reporting area exactly as CDC wrote it: the US total, a census division, a state, New York City, a territory,
+      US territories combined, or non-US residents. Cases are counted where the patient usually lives. Upper case through
+      2024 and title case from 2025, so match places on place_key.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: states
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The reporting area in upper case without dots, with the Northern Mariana Islands under one name in every
+      year: the same place keeps the same key across CDC''s changes of spelling. Use it to match a place; a whole-place match
+      must also read partial_place_note.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: states_key
+  - name: place_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The reporting area under one name across years: CDC''s own name, except that the 2025 title ''Commonwealth
+      of Northern Mariana Islands'' reads as Northern Mariana Islands, the name CDC used for 2022-2024 (the source contract''s
+      renamedLabels).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: states_label
+  - name: partial_place_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Where the area covers only part of the place of the same name, what it covers: New York is New York State
+      without New York City, which NNDSS reports as its own area, so it is not the whole state. Empty for every other area.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: 'Only New York carries a note, so a load without New York rows has none: the data, not a broken field.'
+    - property: sourceField
+      value: states_partial_note
+  - name: jurisdiction
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The single jurisdiction the row counts (a state, DC, New York City or a territory), as CDC wrote it; empty
+      on summary rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: location1
+  - name: summary_area
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The summary area the row counts (TOTAL, US RESIDENTS, US TERRITORIES, NON-US RESIDENTS or a census division),
+      as CDC wrote it; empty on single-jurisdiction rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: location2
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: True on a summary area that adds up other rows (TOTAL, US RESIDENTS, US TERRITORIES and the census divisions;
+      the source contract's totalRows, checked against the counts for Legionellosis 2024). Non-US residents is its own group
+      of patients, not a sum, so it is false there. A total row is never added to the rows it sums.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional; whether
+      2026 is, and when earlier years became final, is not stated.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: year
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The MMWR week of the weekly table, 1 to 52, or 53 in a 53-week year such as 2025.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: week
+  - name: period_grain
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What one row''s period is: ''week'', the MMWR week, as the semantic model''s time grain declares it.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: week
+            filled: true
+          then: week
+        otherwise: week
+  - name: period_start
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Sunday that starts the row's MMWR week (the MMWR calendar, reference model mmwr_calendar); empty only
+      where the week is outside the calendar's years.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar.week_start
+  - name: period_end
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Saturday that ends the row's MMWR week (the MMWR calendar); empty only where the week is outside the
+      calendar's years.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar.week_end
+  - name: condition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The notifiable condition exactly as CDC labels it in the NNDSS tables, such as Legionellosis or ''Candida
+      auris, clinical''; no event or ICD-10 code is published. Case status is not a column (case-status columns wait for #322);
+      from CDC''s own labels: 14 end in '', Confirmed'' and 11 in '', Probable'', each its own series; 5 end in '', Total''
+      or '', total'', 3 beside the Confirmed and Probable labels of the same condition (Coccidioidomycosis, under two spellings,
+      and Novel Influenza A virus infections) and 2 naming no case status (Q fever, a total of Acute and Chronic; Carbapenemase-Producing
+      Organisms (CPO), with no parts published). That a Total holds the series beside it is read from the label, not checked
+      against the counts, so adding it to them may count the same cases twice. Every other label does not say which case statuses
+      its count includes: read it as reported cases, status unspecified. Where a label without a status sits beside labels
+      of the same condition that have one, whether their counts overlap is not confirmed, so they are never added. ''Candida
+      auris, screening'' counts people found to carry C. auris on screening swabs (colonisation), not new cases of disease,
+      so it takes no rate per 100,000 people (the maintainer''s declaration of 25 Nov 2026).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: label
+  - name: week_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published. Empty
+      where CDC wrote a flag instead; an empty count is never a zero. Never add weeks into a year: use ytd_cases.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+    - property: sourceField
+      value: m1
+  - name: week_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on the week''s count, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
+      in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated. Through
+      2024 ''-'' also sits beside a number, so a flag explains only an empty count.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: 'From 2025 CDC leaves the flag empty beside every published count, so a load with every count published
+        has no flag: the data, not a broken field.'
+    - property: sourceField
+      value: m1_flag
+  - name: week_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on the week's count means, in the words of CDC's dataset notes; empty where there is no flag
+      or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+    - property: sourceField
+      value: m1_flag_meaning
+  - name: week_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode): the count
+      has no number and is never a zero. False where the contract declares no such code for this count.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: m1_flag_not_reported
+  - name: week_cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the week''s count was published: ''published''; ''not reported ('' with what the flag means and
+      the flag, ''), never a zero'', for the code the source contract declares as not reported (its noCasesCode: ''-'', no
+      reported cases, by the maintainer''s declaration of 25 Nov 2026); ''not published: '' and what CDC''s flag means; ''not
+      published: the publisher''s cell is empty, with no flag''; or ''not published: the publisher wrote'' a code its contract
+      does not list. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: m1
+            filled: true
+          then: published
+        - when:
+            column: m1_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (
+            - m1_flag_meaning
+            - text: ', the publisher''s '''
+            - m1_flag
+            - text: '''), never a zero'
+        - when:
+            column: m1_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - m1_flag_meaning
+        - when:
+            column: m1_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - m1_flag
+          - text: ''', a code its contract does not list'
+  - name: max_week_cases_prior_52_weeks
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'The highest weekly count of the condition in the area over the previous 52 weeks, counting only weeks when
+      it was reportable there (CDC''s footnote), as published. A maximum: never add it up. Empty where CDC wrote a flag instead,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+    - property: sourceField
+      value: m2
+  - name: max_week_cases_prior_52_weeks_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's flag on the 52-week maximum, exactly as written (the same codes as week_cases_flag).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published maximum, so it may be empty in a whole load.
+    - property: sourceField
+      value: m2_flag
+  - name: max_week_cases_prior_52_weeks_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on the 52-week maximum means, in the words of CDC's dataset notes; empty where there is no
+      flag or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+    - property: sourceField
+      value: m2_flag_meaning
+  - name: max_week_cases_prior_52_weeks_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode): the count
+      has no number and is never a zero. False where the contract declares no such code for this count.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: m2_flag_not_reported
+  - name: max_week_cases_prior_52_weeks_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the 52-week maximum was published, in the same words as week_cases_status. The source contract declares
+      no not-reported code for this column, so its ''-'' reads by its meaning (''not published: no reported cases'').'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: m2
+            filled: true
+          then: published
+        - when:
+            column: m2_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (
+            - m2_flag_meaning
+            - text: ', the publisher''s '''
+            - m2_flag
+            - text: '''), never a zero'
+        - when:
+            column: m2_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - m2_flag_meaning
+        - when:
+            column: m2_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - m2_flag
+          - text: ''', a code its contract does not list'
+  - name: ytd_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Cases of the condition reported in the area so far this MMWR year, up to and including this week, as published.
+      Cumulative: take the latest week of the year, never add weeks. Can be incomplete where the condition was reportable
+      for only part of the year (CDC''s footnote). Empty where CDC wrote a flag instead, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+    - property: sourceField
+      value: m3
+  - name: ytd_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's flag on the year-to-date count, exactly as written (the same codes as week_cases_flag).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published count from 2025, so it may be empty in a whole load.
+    - property: sourceField
+      value: m3_flag
+  - name: ytd_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on the year-to-date count means, in the words of CDC's dataset notes; empty where there is
+      no flag or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+    - property: sourceField
+      value: m3_flag_meaning
+  - name: ytd_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode): the count
+      has no number and is never a zero. False where the contract declares no such code for this count.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: m3_flag_not_reported
+  - name: ytd_cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the year-to-date count was published, in the same words as week_cases_status: the source contract
+      declares ''-'' as not reported for this column too, so it reads ''not reported'' and is never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: m3
+            filled: true
+          then: published
+        - when:
+            column: m3_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (
+            - m3_flag_meaning
+            - text: ', the publisher''s '''
+            - m3_flag
+            - text: '''), never a zero'
+        - when:
+            column: m3_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - m3_flag_meaning
+        - when:
+            column: m3_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - m3_flag
+          - text: ''', a code its contract does not list'
+  - name: prior_year_ytd_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Cases of the condition in the area in the previous MMWR year up to the same week, as printed in this week's
+      table. CDC does not say it counts the same as that year's own year-to-date, and for some conditions the two differ widely
+      (Candida auris, clinical), so it is shown beside ytd_cases, never in its place. Empty where CDC wrote a flag instead,
+      never a zero.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+    - property: sourceField
+      value: m4
+  - name: prior_year_ytd_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's flag on the previous year's year-to-date count, exactly as written (the same codes as week_cases_flag).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published count from 2025, so it may be empty in a whole load.
+    - property: sourceField
+      value: m4_flag
+  - name: prior_year_ytd_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on the previous year's year-to-date count means, in the words of CDC's dataset notes; empty
+      where there is no flag or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+    - property: sourceField
+      value: m4_flag_meaning
+  - name: prior_year_ytd_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode): the count
+      has no number and is never a zero. False where the contract declares no such code for this count.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: m4_flag_not_reported
+  - name: prior_year_ytd_cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the previous year''s year-to-date count was published, in the same words as week_cases_status: the
+      source contract declares ''-'' as not reported for this column too, so it reads ''not reported'' and is never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: m4
+            filled: true
+          then: published
+        - when:
+            column: m4_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (
+            - m4_flag_meaning
+            - text: ', the publisher''s '''
+            - m4_flag
+            - text: '''), never a zero'
+        - when:
+            column: m4_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - m4_flag_meaning
+        - when:
+            column: m4_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - m4_flag
+          - text: ''', a code its contract does not list'
+  - name: publisher_row_order
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's own row-order key (year, week and the area's place in the printed table), kept only to show rows in
+      CDC's order.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sort_order
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address, retrieval
+      time and dataset version (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact
+      bytes the publisher sent (hard rule 8).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: CDC marks no count unreliable. Every empty count keeps CDC''s flag, its meaning and a status
+      (see contracts/cdc_nndss_weekly.odcs.yaml).'
+- property: openQuestions
+  value:
+  - 'Every open question of contracts/cdc_nndss_weekly.odcs.yaml applies here: this fact only renames, qualifies and marks
+    the published rows. Case status (which statuses a label''s count includes, and whether labels of one condition overlap)
+    is carried in the condition column''s words; case-status columns are left to #322.'
+  - No dim_place model is on main yet; place_key is the source contract's place key, to be joined to dim_place once it lands
+    (#223).
