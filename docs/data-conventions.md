@@ -97,6 +97,17 @@ Recent surveillance counts change as late reports arrive. Every row from a runni
   are kept, as separate rows: this one never replaces or merges with the year-end figure, and neither is final
   until a domain reviewer approves them as the same count (`resolution_policy: require_domain_review`).
 
+Rows read as published (a weekly percent, a rate) carry the publisher's own status, wherever its contract says
+where the publisher states it:
+
+- **`provisional: the publisher marks this row '(provisional)'`.** The publisher marks provisional rows in a column
+  of their own (NCHS's weekly percent of deaths, column "Is this data provisional"), and this row has the mark.
+- **`not marked provisional by the publisher, …`.** The same publisher left this row unmarked. It doesn't say an
+  unmarked row is final, so neither does the tool.
+- **`provisional: the publisher says of the whole dataset '…'`.** The publisher has no per-row mark but says it of
+  the whole table (NREVSS: "All data are provisional and subject to change."), quoted with where it says so.
+- **`the publisher marks no provisional or final status for this row`.** The publisher says neither.
+
 How NNDSS annual counts are read: the tool takes CDC's running year-to-date column at the last week published for
 that year. Adding up weekly counts undercounts the year, because late reports land in the running total, not in
 the week they happened: for Michigan in 2023, adding the weekly column gives 62 cases, the year-end running total

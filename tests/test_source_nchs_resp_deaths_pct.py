@@ -194,6 +194,37 @@ def test_get_series_reads_each_published_percent_and_never_adds(
     assert {r[at["measure"]] for r in out["rows"]} == {"percent"}
 
 
+def test_each_row_says_whether_nchs_marks_it_provisional(real: tuple[Registry, Engine, Path, Any]) -> None:
+    """MCP test resp Q15: NCHS marks its 2025-26 rows '(provisional)' in the column 'Is this data provisional', and
+    the contract names that column (idDimensions.provisionalFlag), so each row carries the mark, never "the
+    publisher marks no provisional or final status"."""
+    reg, eng, _, _ = real
+    out = tools.get_series(
+        reg,
+        eng,
+        condition="COVID-19 percent of all deaths, ages 65 and older (NCHS, national, weekly, provisional)",
+        fmt="json",
+    )
+    assert isinstance(out, dict), out
+    at = {c: i for i, c in enumerate(out["columns"])}
+    status = {str(r[at["year"]]): r[at["period_status"]] for r in out["rows"]}
+    assert status["2026-01-03"] == "provisional: the publisher marks this row '(provisional)'"
+    # An unmarked row is not called final: NCHS doesn't say so (the contract's open question).
+    assert status["2025-12-27"].startswith("not marked provisional by the publisher")
+    assert "final" in status["2025-12-27"] and "does not say" in status["2025-12-27"]
+    young = tools.get_series(
+        reg, eng, condition="COVID-19 percent of all deaths, ages 0 to 17 (NCHS, national, weekly, provisional)",
+        year_start=2026, fmt="json",
+    )  # fmt: skip
+    assert isinstance(young, dict), young
+    (row,) = young["rows"]
+    # A suppressed cell still says it is empty, and keeps the provisional mark beside that.
+    assert "suppressed or not published" in row[at["period_status"]]
+    assert "'(provisional)'" in row[at["period_status"]]
+    for r in [*out["rows"], *young["rows"]]:
+        assert "marks no provisional or final status" not in r[at["period_status"]]
+
+
 def test_a_place_is_declined_because_the_figure_is_national(real: tuple[Registry, Engine, Path, Any]) -> None:
     reg, eng, _, _ = real
     out = tools.get_series(

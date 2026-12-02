@@ -803,6 +803,54 @@ def _raw_load(value: Any, where: str, columns: frozenset[str], required: frozens
     )
 
 
+DATASET_STATUSES = ("provisional",)
+
+
+@dataclass(frozen=True)
+class DatasetStatus:
+    """A status the publisher states for its whole dataset (idDimensions.datasetStatus), quoted with its source."""
+
+    status: str
+    statement: str
+    source: str
+
+
+def _id_dimensions(value: Any, where: str, cols: Sequence[Column]) -> tuple[str | None, DatasetStatus | None]:
+    """The provisional column and the dataset-wide status an idDimensions declaration names, checked: the column
+    is a text column of the contract, and a dataset-wide status quotes the publisher with an https source."""
+    if value is None:
+        return None, None
+    if not isinstance(value, Mapping):
+        raise RegistryError(f"{where}: idDimensions value must be a mapping")
+    flag = value.get("provisionalFlag")
+    by_name = {c.name: c for c in cols}
+    if flag is not None:
+        col = by_name.get(str(flag))
+        if col is None or col.physical_type != "VARCHAR":
+            raise RegistryError(
+                f"{where}: idDimensions.provisionalFlag must name a VARCHAR column of the contract, the column in "
+                f"which the publisher marks provisional rows (got {flag!r})"
+            )
+    raw = value.get("datasetStatus")
+    status: DatasetStatus | None = None
+    if raw is not None:
+        if not isinstance(raw, Mapping):
+            raise RegistryError(f"{where}: idDimensions.datasetStatus must be a mapping")
+        st, said, src = (str(raw.get(k) or "").strip() for k in ("status", "statement", "source"))
+        if st not in DATASET_STATUSES or not said or not src.startswith("https://"):
+            raise RegistryError(
+                f"{where}: idDimensions.datasetStatus needs status ({' or '.join(DATASET_STATUSES)}), the "
+                "publisher's own statement quoted, and the https source it was read from (hard rule 1)"
+            )
+        if flag is not None:
+            raise RegistryError(
+                f"{where}: idDimensions declares both a provisional column and a dataset-wide status; the "
+                "publisher's per-row mark is the one to read, so declare one of them"
+            )
+        status = DatasetStatus(st, said, src)
+    return (None if flag is None else str(flag)), status
+
+
 @dataclass(frozen=True)
 class Contract:
     """The subset of an ODCS v3 contract the server relies on. `raw` keeps the whole document."""
@@ -827,6 +875,12 @@ class Contract:
     # named dbt tests in the transform build only.
     checks: tuple[Any, ...] = ()
     raw_load: RawLoad = field(default_factory=RawLoad)
+    # idDimensions.provisionalFlag: the column in which the publisher marks a row provisional (not empty on exactly
+    # those rows, its mark kept as published), so every answer row says how final the publisher says it is.
+    provisional_column: str | None = None
+    # idDimensions.datasetStatus: the publisher's own statement of a status that holds for every row, where it
+    # marks none per row (issue #191).
+    dataset_status: DatasetStatus | None = None
 
     @property
     def unreliable_rule(self) -> str:
@@ -992,6 +1046,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     top_custom = _custom(doc.get("customProperties"))
     oq = top_custom.get("openQuestions") or []
     total_s = str(total).strip()
+    provisional_column, dataset_status = _id_dimensions(obj_custom.get("idDimensions"), expected_id, cols)
     return Contract(
         id=expected_id,
         version=str(doc.get("version", "")),
@@ -1012,6 +1067,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
             frozenset(names),
             frozenset(c.name for c in cols if c.required),
         ),
+        provisional_column=provisional_column,
+        dataset_status=dataset_status,
     )
 
 

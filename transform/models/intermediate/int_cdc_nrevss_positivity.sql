@@ -3,5 +3,6 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  false AS "is_total_row"
+  false AS "is_total_row",
+  'provisional: the publisher says of the whole dataset ''All data are provisional and subject to change.'' (https://data.cdc.gov/api/views/seuz-s2cv.json)' AS "period_status"
 from {{ ref('stg_cdc_nrevss_positivity') }} as stg

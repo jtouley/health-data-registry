@@ -30,6 +30,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Provisional rows said they had no status. NCHS marks every 2025-26 row of its weekly percent of deaths
+  '(provisional)' and the contract names that column, but every answer row said "the publisher marks no
+  provisional or final status". Each row now carries the publisher's own mark, read generally from the contract's
+  `idDimensions.provisionalFlag`, and a row without it says it is unmarked, never final. A publisher's statement for
+  a whole table is now declared as `idDimensions.datasetStatus` and quoted on every row (#191): NREVSS test
+  positivity ("All data are provisional and subject to change."; contract 0.2.0, re-pull).
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

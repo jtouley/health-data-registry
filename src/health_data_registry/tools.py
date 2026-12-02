@@ -932,7 +932,7 @@ def series_rows(
         if s.location_dimension
         else None
     )
-    running = "period_status" in at
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
     for r in out["rows"]:
@@ -942,10 +942,10 @@ def series_rows(
             label = places.get(r[0]) or by_key.get(loc_col.canonical_label(raw)) or raw
             partial = loc_col.partial_note(raw) if geo.place(label) else None
         year = r[n_keys - 1]
-        # Every row says how final it is, so a running total part way through a year never reads as final.
-        status = str(get(r, "period_status") or "") or (
-            "the publisher marks no provisional or final status for this row"
-        )
+        # Every row says how final it is, so a running total part way through a year never reads as final and a
+        # row the publisher marks provisional says so (the contract's idDimensions declares where it is marked).
+        declared = str(get(r, "period_status") or "")
+        status = declared or "the publisher marks no provisional or final status for this row"
         if get(r, "suppressed_rows"):
             n_empty = int(get(r, "suppressed_rows"))
             status = (
@@ -953,7 +953,9 @@ def series_rows(
             )
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2).
-            status = "suppressed or not published: the publisher's cell for this row is empty"
+            status = "suppressed or not published: the publisher's cell for this row is empty" + (
+                f"; {declared}" if declared else ""
+            )
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
         rows.append(

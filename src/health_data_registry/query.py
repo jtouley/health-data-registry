@@ -38,6 +38,7 @@ from health_data_registry.sql_guard import (
     weekly_sum_message,
 )
 from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
+from health_data_registry.transform_gen import PERIOD_STATUS, period_status_sql
 
 MAX_ROWS = 5000
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
@@ -338,6 +339,12 @@ def compile_metric(
         # beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
+        status = period_status_sql(ds.contract)
+        if status:
+            # The intermediate model's period_status column (transform_gen.derived_columns), read with the same
+            # generated SQL until answers read the gate-passed build (ADR 0020): never derived here.
+            sel.append(f"{status} AS {PERIOD_STATUS}")
+            out_cols.append(PERIOD_STATUS)
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " ORDER BY ALL"
