@@ -30,7 +30,6 @@ from health_data_registry.query import (
     next_step_for,
 )
 from health_data_registry.registry import (
-    COVARIATE,
     Dataset,
     Registry,
     Series,
@@ -663,11 +662,11 @@ def describe_dataset(
             + (f"; case status: {x.case_status}" if x.case_status else "")
             + (f"; case definition: {x.case_definition}" if x.case_definition else "")
         )
-    if COVARIATE in e.research_areas:
+    if e.served_beside:
         lines.append(
-            "- none: this is a covariate (hard rule 11). It describes places, not a disease: set it beside an "
-            "infectious-disease rate for the same places (query_sql can join them), never read it as an answer "
-            "on its own or use its population as a denominator."
+            f"- none: this is a {_areas(e.research_areas, ', ')} (hard rule 11). Set it beside a "
+            f"{_areas(e.served_beside)} rate for the same places ({', '.join(e.geography)}; query_sql can join "
+            "them), never read it as an answer on its own or use its population as a denominator."
         )
     elif not s.series:
         lines.append("- none mapped yet (query_sql can still read the table)")
@@ -772,29 +771,36 @@ def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, 
     return out
 
 
-def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> None:
-    """A covariate (hard rule 11, ADR 0019) fits only beside an infectious-disease source that fits too: on its
-    own it answers nothing, and its row says so (rows are [source_id, can_answer, why, ...], changed in place)."""
-    covariate = {ds.id for ds in registry if COVARIATE in ds.entry.research_areas}
-    disease = [
-        r[0]
-        for r in rows
-        if r[1] == "yes" and "infectious_disease" in registry.get(r[0]).entry.research_areas
-    ]
+def _areas(areas: list[str], sep: str = " or ") -> str:
+    """Research area names as words ("infectious_disease" reads "infectious disease")."""
+    return sep.join(a.replace("_", " ") for a in areas)
+
+
+def _served_beside(registry: Registry, rows: list[list[Any]]) -> None:
+    """A source served only beside others (its catalog's served_beside, hard rule 11, ADR 0019) fits only beside a
+    source of one of those research areas that fits too: on its own it answers nothing, and its row says so (rows
+    are [source_id, can_answer, why, ...], changed in place)."""
     for r in rows:
-        if r[0] not in covariate:
+        e = registry.get(r[0]).entry
+        if not e.served_beside:
             continue
-        if r[1] == "yes" and disease:
+        beside = [
+            x[0]
+            for x in rows
+            if x[1] == "yes" and set(registry.get(x[0]).entry.research_areas) & set(e.served_beside)
+        ]
+        kind, areas = _areas(e.research_areas, ", "), _areas(e.served_beside)
+        if r[1] == "yes" and beside:
             r[2] = (
-                f"fits beside {', '.join(disease[:3])}: a covariate, set next to an infectious-disease rate for "
-                "the same places, never an answer on its own"
+                f"fits beside {', '.join(beside[:3])}: a {kind}, set next to a {areas} rate for the same places, "
+                "never an answer on its own"
             )
         else:
             r[1] = "no"
             r[2] = "; ".join(
                 [
-                    "a covariate: it describes places, not a disease, so it is set beside an infectious-disease "
-                    "rate and never answers on its own; ask about an infectious disease in the same places",
+                    f"a {kind}: it is set beside a {areas} rate and never answers on its own; ask about "
+                    f"{areas} in the same places",
                     *([] if r[2] == "fits" else [r[2]]),
                 ]
             )
@@ -859,7 +865,7 @@ def suggest_datasets(
         supports = "; ".join(dict.fromkeys(labels + named))
         rows.append([e.id, "yes" if not why_not else "no", "; ".join(why_not) or "fits", supports, len(hits),
                      *provenance_fields(ds, engine).values()])  # fmt: skip
-    _covariates_beside_disease(registry, rows)
+    _served_beside(registry, rows)
     rows.sort(key=lambda r: (r[1] != "yes", -int(r[4]), r[0]))
     notes = [
         f"Read as: condition words {sorted(topic_words)}, places {states or 'none'}, years {years or 'any'}.",

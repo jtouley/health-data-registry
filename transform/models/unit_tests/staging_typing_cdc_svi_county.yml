@@ -1,8 +1,8 @@
 # Hand-written dbt unit tests of the generated stg_cdc_svi_county typing (staging.typed_select) and of the
 # hand-written dim_cdc_svi_county mart. Staging: FIPS codes keep their leading zero, a rank reads as the number
 # sent (0 and 1 included, never rescaled), and the documentation's -999 ("unavailable or not computable") or an
-# empty value becomes no value, never zero or -999. Mart: every rank passes through unchanged, each row joins by place (county FIPS) and the edition's year, the edition and
-# ranking scope travel with each row, and Connecticut rows are qualified, not dropped. One file per source, as
+# empty value becomes no value, never zero or -999. Mart: every rank passes through unchanged, each row joins by place (county FIPS) and the edition's year, both declared upstream, the edition and
+# ranking scope travel with each row, and Connecticut rows are qualified by their declared note, not dropped. One file per source, as
 # staging_typing.yml's header says.
 version: 2
 unit_tests:
@@ -42,9 +42,9 @@ unit_tests:
   given:
   - input: ref('int_cdc_svi_county')
     rows:
-    - {county_fips: "01001", state_fips: "01", state_abbr: AL, state_name: Alabama, county_name: Autauga County, rank_overall: 0.2663, rank_socioeconomic: 0.2367, rank_household_characteristics: 0.3675, rank_racial_ethnic_minority: 0.6354, rank_housing_transportation: 0.2358, flags_total: 0, acs_population: 58761, acs_population_moe: 0, _snapshot_id: s1, _raw_sha256: h1}
-    - {county_fips: "09110", state_fips: "09", state_abbr: CT, state_name: Connecticut, county_name: Capitol Planning Region, rank_overall: null, rank_socioeconomic: 0.5, rank_household_characteristics: 0.5, rank_racial_ethnic_minority: 0.5, rank_housing_transportation: 0.5, flags_total: 2, acs_population: 976248, acs_population_moe: 0, _snapshot_id: s1, _raw_sha256: h1}
+    - {county_fips: "01001", state_fips: "01", state_abbr: AL, state_name: Alabama, county_name: Autauga County, rank_overall: 0.2663, rank_socioeconomic: 0.2367, rank_household_characteristics: 0.3675, rank_racial_ethnic_minority: 0.6354, rank_housing_transportation: 0.2358, flags_total: 0, acs_population: 58761, acs_population_moe: 0, svi_edition: "2022", year: 2022, acs_period: "2018-2022", ranking_scope: "US counties (50 states and DC)", place_kind: county, state_name_partial_note: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {county_fips: "09110", state_fips: "09", state_abbr: CT, state_name: Connecticut, county_name: Capitol Planning Region, rank_overall: null, rank_socioeconomic: 0.5, rank_household_characteristics: 0.5, rank_racial_ethnic_minority: 0.5, rank_housing_transportation: 0.5, flags_total: 2, acs_population: 976248, acs_population_moe: 0, svi_edition: "2022", year: 2022, acs_period: "2018-2022", ranking_scope: "US counties (50 states and DC)", place_kind: county, state_name_partial_note: "Planning regions, not counties", _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {county_fips: "01001", year: 2022, place: "01001", place_kind: county, svi_edition: "2022", ranking_scope: "US counties (50 states and DC)", acs_period: "2018-2022", rank_overall: 0.2663, rank_socioeconomic: 0.2367, is_connecticut_planning_region: false}
-    - {county_fips: "09110", year: 2022, place: "09110", place_kind: county, svi_edition: "2022", ranking_scope: "US counties (50 states and DC)", acs_period: "2018-2022", rank_overall: null, rank_socioeconomic: 0.5, is_connecticut_planning_region: true}
+    - {county_fips: "01001", year: 2022, place: "01001", place_kind: county, svi_edition: "2022", ranking_scope: "US counties (50 states and DC)", acs_period: "2018-2022", rank_overall: 0.2663, rank_socioeconomic: 0.2367, place_note: null}
+    - {county_fips: "09110", year: 2022, place: "09110", place_kind: county, svi_edition: "2022", ranking_scope: "US counties (50 states and DC)", acs_period: "2018-2022", rank_overall: null, rank_socioeconomic: 0.5, place_note: "Planning regions, not counties"}

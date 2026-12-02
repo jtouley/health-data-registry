@@ -22,7 +22,7 @@ from health_data_registry import quality, tools
 from health_data_registry.adapters import with_document
 from health_data_registry.adapters.https_file import read_records
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, RegistryError, _check_covariate, load_registry
+from health_data_registry.registry import Registry, RegistryError, _check_served_beside, load_registry
 from health_data_registry.source_config import HttpsFileConfig
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
 
@@ -76,7 +76,7 @@ def _rows(out: Any) -> list[dict[str, str]]:
 
 def test_the_catalog_entry_is_a_covariate_with_no_series_and_no_conditions() -> None:
     ds = load_registry(ROOT).get(DS)
-    assert ds.entry.research_areas == ["covariate"]
+    assert ds.entry.research_areas == ["covariate"] and ds.entry.served_beside == ["infectious_disease"]
     assert not ds.entry.id_areas and not ds.entry.conditions.labels and not ds.entry.gbd.causes
     assert not ds.semantic.series and not ds.semantic.generic_series
     # Ranks are estimates read as published: no metric sums them, and none is summable.
@@ -88,13 +88,14 @@ def test_the_catalog_entry_is_a_covariate_with_no_series_and_no_conditions() -> 
     "change",
     [
         {"research_areas": ["covariate", "infectious_disease"]},
+        {"served_beside": ["covariate"]},
         {"id_areas": ["vector_borne"]},
     ],
 )
 def test_a_covariate_that_reaches_for_a_disease_area_is_refused(change: dict[str, Any]) -> None:
     ds = load_registry(ROOT).get(DS)
     with pytest.raises(RegistryError, match="hard rule 11"):
-        _check_covariate(ds.entry.model_copy(update=change), ds.semantic)
+        _check_served_beside(ds.entry.model_copy(update=change), ds.semantic)
 
 
 def test_a_covariate_with_a_series_or_conditions_is_refused() -> None:
@@ -102,10 +103,10 @@ def test_a_covariate_with_a_series_or_conditions_is_refused() -> None:
     ds = reg.get(DS)
     census = reg.get("census_county_pop").semantic
     with pytest.raises(RegistryError, match="no series"):
-        _check_covariate(ds.entry, ds.semantic.model_copy(update={"series": census.series}))
+        _check_served_beside(ds.entry, ds.semantic.model_copy(update={"series": census.series}))
     labelled = ds.entry.conditions.model_copy(update={"labels": ["SVI"], "source": "made up for the test"})
     with pytest.raises(RegistryError, match="no conditions"):
-        _check_covariate(ds.entry.model_copy(update={"conditions": labelled}), ds.semantic)
+        _check_served_beside(ds.entry.model_copy(update={"conditions": labelled}), ds.semantic)
 
 
 def test_a_covariate_question_on_its_own_is_told_it_needs_a_disease() -> None:
@@ -247,3 +248,23 @@ def test_an_all_empty_overall_rank_blocks_and_fewer_states_warn() -> None:
     status = {r["test"]: r["status"] for r in report.results}
     assert status["some_overall_ranks_present"] == "fail"
     assert status["fifty_states_and_dc"] == "warn"
+
+
+def test_the_edition_and_the_connecticut_note_are_declared_not_written_in_sql() -> None:
+    """The maintainer's rule (2 Dec 2026): nothing hard-coded. The mart reads the edition, year, ACS period,
+    ranking scope and place kind from the contract's constantColumns, and the Connecticut note from partialPlaces,
+    through the generated intermediate model; its own SQL holds no literal."""
+    import re
+
+    from health_data_registry import transform_gen
+
+    ds = load_registry(ROOT).get(DS)
+    declared = {k.name: k.value for k in ds.contract.constant_columns}
+    assert set(declared) == {"svi_edition", "year", "acs_period", "ranking_scope", "place_kind"}
+    sql = transform_gen.intermediate_sql(ds)
+    for k in ds.contract.constant_columns:
+        assert f'AS "{k.name}"' in sql
+    assert '"state_name_partial_note"' in sql
+    mart = (ROOT / "transform/models/marts/dim_cdc_svi_county.sql").read_text(encoding="utf-8")
+    body = "\n".join(line for line in mart.splitlines() if not line.startswith("--"))
+    assert not re.search(r"'[^']*'|\b\d+\b", body.replace("{{ ref('int_cdc_svi_county') }}", ""))
