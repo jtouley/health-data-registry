@@ -194,9 +194,10 @@ models:
           severity: warn
   - name: value_status
     data_type: varchar
-    description: 'Why coverage_percent is or isn''t there: ''published''; ''not a number: CDC published'' and the
-      symbol it published, trimmed (''*'' or ''NR''); or ''not a number: CDC published nothing'' where CDC sent
-      an empty text. It qualifies the row and removes nothing; a warn test lists any other value.'
+    description: 'Why coverage_percent is or isn''t there: ''published''; ''not a number: the publisher sent'' and
+      the symbol sent, trimmed (one the source contract declares in missingCodes, ''*'' or ''NR'' today); or ''not
+      a number: the publisher sent nothing'' where CDC sent an empty text. It qualifies the row and removes nothing;
+      a warn test, which reads the declared symbols from the contract, lists any other value.'
     meta:
       logical_type: string
       physical_type: VARCHAR

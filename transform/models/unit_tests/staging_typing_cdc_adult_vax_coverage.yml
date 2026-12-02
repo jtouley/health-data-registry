@@ -4,7 +4,7 @@
 # values: the symbols '*' and 'NR' become no value (never zero) while estimate_as_published keeps them as sent, a
 # real zero stays zero, the interval stays as published text (#172), a decimal-formatted sample size becomes a whole
 # count, a left-out dose stays NULL (never ''), and the fact keeps every row, pins its renames and names the symbol
-# CDC published, trimmed, or 'nothing' for an empty text, while a published 0 reads as published.
+# the publisher sent, trimmed, or 'nothing' for an empty text, while a published 0 reads as published.
 version: 2
 unit_tests:
 - name: stg_cdc_adult_vax_coverage_symbols_are_no_value_and_kept_as_published
@@ -163,7 +163,7 @@ unit_tests:
       demographic_group: Hispanic
       coverage_percent: null
       estimate_as_published: NR
-      value_status: 'not a number: CDC published NR'
+      value_status: 'not a number: the publisher sent NR'
     - place_code: '39021'
       vaccine: Zoster (Shingles)
       dose: ''
@@ -174,7 +174,7 @@ unit_tests:
       demographic_group: Overall
       coverage_percent: null
       estimate_as_published: '*'
-      value_status: 'not a number: CDC published *'
+      value_status: 'not a number: the publisher sent *'
     - place_code: '26'
       vaccine: Pneumococcal
       dose: ''
@@ -207,7 +207,7 @@ unit_tests:
       demographic_group: Overall
       coverage_percent: null
       estimate_as_published: ''
-      value_status: 'not a number: CDC published nothing'
+      value_status: 'not a number: the publisher sent nothing'
     - place_code: '100'
       vaccine: Pneumococcal
       dose: null
@@ -218,4 +218,4 @@ unit_tests:
       demographic_group: Overall
       coverage_percent: null
       estimate_as_published: ' NR '
-      value_status: 'not a number: CDC published NR'
+      value_status: 'not a number: the publisher sent NR'

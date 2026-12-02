@@ -125,7 +125,7 @@ All notable changes to this project are documented here. The format follows
   symbols '*' and 'NR' are no value, never zero, kept beside the number; the 95% interval stays as published text
   (#172). It answers only vaccination questions: a plain "tetanus" question doesn't get it.
 - Mart `fct_cdc_adult_vax_coverage`: every row kept, the published estimate and interval as sent, and a
-  `value_status` that names the symbol CDC published instead of a number (trimmed, or 'nothing' for an empty text).
+  `value_status` that names the symbol the publisher sent instead of a number (trimmed, or 'nothing' for an empty text).
   Two warnings watch the `dose` field the series match exactly: a row that leaves it out, and a dose on a
   non-tetanus row.
 - New source, draft: `nchs_resp_deaths_pct`, NCHS's provisional weekly percent of all deaths among US residents
