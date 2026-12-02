@@ -178,6 +178,13 @@ outputPorts:
     contractId: nchs_resp_deaths_pct
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nors_outbreaks
+    description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nors_outbreaks
+    customProperties:
+      - {property: hosted, value: true}
   - name: census_county_pop
     description: Census Bureau county and state resident population estimates, the denominator for rates.
     type: tables

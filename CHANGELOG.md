@@ -115,6 +115,15 @@ All notable changes to this project are documented here. The format follows
   needs a version bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for
   metadata; minor or major for rules, terms or schema); every new owner decision is reclassified from git
   history; the export and the class config each change only in a pull request of their own.
+- New source, draft (contract not yet reviewed): `cdc_nors_outbreaks`, CDC's National Outbreak Reporting System
+  foodborne, waterborne and enteric disease outbreaks, one row per outbreak with its etiology, setting, mode of
+  transmission and illnesses, hospitalisations and deaths, by state of exposure (data.cdc.gov 5xkq-dg7x), on the
+  existing Socrata adapter, with the mart `fct_cdc_nors_outbreaks`. Pathogen series (norovirus, Salmonella and
+  four of its serotypes, STEC and O157:H7, Shigella, Campylobacter, Legionella and others) add up outbreak
+  illnesses by state and year, and answer only a question about outbreaks ("norovirus outbreaks in Michigan"), so
+  a plain disease question still goes to the incidence sources. An outbreak with two different pathogens is kept
+  but counted under neither. Its caveats say these are outbreak illnesses only, and that CDC last updated the table
+  in December 2024 (latest year 2023).
 - New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows

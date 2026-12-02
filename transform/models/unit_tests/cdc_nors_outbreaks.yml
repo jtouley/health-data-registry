@@ -1,0 +1,180 @@
+# Hand-written dbt unit tests of cdc_nors_outbreaks: the generated staging typing (staging.typed_select) and the
+# hand-written fact (fct_cdc_nors_outbreaks). One file per source, so new-source pull requests don't edit the same
+# file. Inputs are SQL so the raw source needn't be loaded first. The column types are held by the enforced model
+# contracts; these tests check the values: Socrata's number text becomes a whole count, a count CDC left out stays
+# empty rather than reading as zero, a published zero stays zero, text is kept exactly as sent (semicolon lists
+# included), provenance passes through, and the fact renames every column, keeps every row, counts the etiologies
+# a row lists and says where a hospitalisation or death count was not reported.
+version: 2
+unit_tests:
+- name: stg_cdc_nors_outbreaks_counts_are_whole_and_unreported_counts_stay_empty
+  model: stg_cdc_nors_outbreaks
+  given:
+  - input: source('raw', 'cdc_nors_outbreaks')
+    format: sql
+    rows: 'select ''2023'' as "year", ''1'' as "month", ''Michigan'' as "state", ''Person-to-person'' as "primary_mode", ''Norovirus Genogroup II;Norovirus Genogroup II'' as "etiology", ''GII.4 Sydney;GII.6'' as "serotype_or_genotype", ''Confirmed;Suspected'' as "etiology_status", ''Long-term care/nursing home/assisted living facility'' as "setting",
+      ''40'' as "illnesses", ''0'' as "hospitalizations", ''30'' as "info_on_hospitalizations", ''1'' as "deaths", ''30'' as "info_on_deaths",
+      cast(null as varchar) as "food_vehicle", cast(null as varchar) as "food_contaminated_ingredient", cast(null as varchar) as "ifsac_category", cast(null as varchar) as "water_exposure", cast(null as varchar) as "water_type", cast(null as varchar) as "animal_type", ''s1'' as "_snapshot_id", ''h1'' as "_raw_sha256"
+
+      union all
+
+      select ''1971'', '' 12 '', ''Multistate'', ''Water'', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar),
+      ''84'', cast(null as varchar), '''', cast(null as varchar), cast(null as varchar),
+      cast(null as varchar), cast(null as varchar), cast(null as varchar), ''Drinking water'', ''Community'', cast(null as varchar), ''s1'', ''h1''
+
+      '
+  expect:
+    rows:
+    - year: 2023
+      month: 1
+      state: Michigan
+      primary_mode: Person-to-person
+      etiology: Norovirus Genogroup II;Norovirus Genogroup II
+      serotype_or_genotype: GII.4 Sydney;GII.6
+      etiology_status: Confirmed;Suspected
+      illnesses: 40
+      hospitalizations: 0
+      info_on_hospitalizations: 30
+      deaths: 1
+      info_on_deaths: 30
+      water_exposure: null
+      _snapshot_id: s1
+      _raw_sha256: h1
+    - year: 1971
+      month: 12
+      state: Multistate
+      primary_mode: Water
+      etiology: null
+      serotype_or_genotype: null
+      etiology_status: null
+      illnesses: 84
+      hospitalizations: null
+      info_on_hospitalizations: null
+      deaths: null
+      info_on_deaths: null
+      water_exposure: Drinking water
+      _snapshot_id: s1
+      _raw_sha256: h1
+- name: fct_cdc_nors_outbreaks_keeps_every_row_and_says_when_a_count_was_not_reported
+  model: fct_cdc_nors_outbreaks
+  given:
+  - input: ref('int_cdc_nors_outbreaks')
+    rows:
+    - year: 2023
+      month: 1
+      state: Michigan
+      primary_mode: Person-to-person
+      etiology: Norovirus Genogroup II
+      serotype_or_genotype: GII.4 Sydney
+      etiology_status: Confirmed
+      setting: Long-term care/nursing home/assisted living facility
+      illnesses: 40
+      hospitalizations: 0
+      info_on_hospitalizations: 30
+      deaths: 1
+      info_on_deaths: 30
+      _snapshot_id: s1
+      _raw_sha256: h1
+      is_total_row: false
+    - year: 2022
+      month: 9
+      state: Multistate
+      primary_mode: Food
+      etiology: Bacillus cereus;Clostridium perfringens
+      etiology_status: Suspected;Confirmed
+      illnesses: 18
+      food_vehicle: rice
+      ifsac_category: N/A
+      _snapshot_id: s2
+      _raw_sha256: 'h2 h3'
+      is_total_row: false
+    - year: 2023
+      month: 11
+      state: Ohio
+      primary_mode: Indeterminate/unknown
+      illnesses: 6
+      deaths: 0
+      info_on_deaths: 6
+      water_exposure: Undetermined water
+      water_type: Other
+      animal_type: Poultry
+      food_contaminated_ingredient: chicken
+      setting: Unknown
+      serotype_or_genotype: unknown
+      _snapshot_id: s2
+      _raw_sha256: 'h2 h3'
+      is_total_row: false
+  expect:
+    rows:
+    - year: 2023
+      month: 1
+      place: Michigan
+      transmission_mode: Person-to-person
+      etiology: Norovirus Genogroup II
+      serotype_or_genotype: GII.4 Sydney
+      etiology_status: Confirmed
+      etiologies_listed: 1
+      setting: Long-term care/nursing home/assisted living facility
+      illnesses: 40
+      hospitalized: 0
+      cases_with_hospital_information: 30
+      deaths: 1
+      cases_with_survival_information: 30
+      food_vehicle: null
+      food_contaminated_ingredient: null
+      ifsac_category: null
+      water_exposure: null
+      water_type: null
+      animal_type: null
+      hospitalized_status: published
+      deaths_status: published
+      _snapshot_id: s1
+      _raw_sha256: h1
+    - year: 2022
+      month: 9
+      place: Multistate
+      transmission_mode: Food
+      etiology: Bacillus cereus;Clostridium perfringens
+      serotype_or_genotype: null
+      etiology_status: Suspected;Confirmed
+      etiologies_listed: 2
+      setting: null
+      illnesses: 18
+      hospitalized: null
+      cases_with_hospital_information: null
+      deaths: null
+      cases_with_survival_information: null
+      food_vehicle: rice
+      food_contaminated_ingredient: null
+      ifsac_category: N/A
+      water_exposure: null
+      water_type: null
+      animal_type: null
+      hospitalized_status: not reported
+      deaths_status: not reported
+      _snapshot_id: s2
+      _raw_sha256: 'h2 h3'
+    - year: 2023
+      month: 11
+      place: Ohio
+      transmission_mode: Indeterminate/unknown
+      etiology: null
+      serotype_or_genotype: unknown
+      etiology_status: null
+      etiologies_listed: 0
+      setting: Unknown
+      illnesses: 6
+      hospitalized: null
+      cases_with_hospital_information: null
+      deaths: 0
+      cases_with_survival_information: 6
+      food_vehicle: null
+      food_contaminated_ingredient: chicken
+      ifsac_category: null
+      water_exposure: Undetermined water
+      water_type: Other
+      animal_type: Poultry
+      hospitalized_status: not reported
+      deaths_status: published
+      _snapshot_id: s2
+      _raw_sha256: 'h2 h3'

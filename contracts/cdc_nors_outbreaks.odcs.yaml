@@ -1,0 +1,328 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nors_outbreaks
+name: National Outbreak Reporting System (NORS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Foodborne, waterborne and enteric disease outbreaks reported to CDC by local, state and territorial health departments, one row per outbreak, with its year and month, state of exposure, primary mode of transmission, etiology, setting and totals of illnesses, hospitalisations and deaths (dataset description, https://data.cdc.gov/api/views/5xkq-dg7x.json)."
+  usage: "Read outbreaks, or add up their illnesses, by pathogen, state of exposure, year, mode of transmission or setting. Each row is a separate outbreak, so its counts may be added across rows. Never read outbreak illnesses as all cases of a disease, and never compare years across CDC's changes in what was reported (1998, 2009) without saying so."
+  limitations: "Outbreak-associated illnesses only; voluntary reporting, under-reported; the reported modes widened in 2009; place is the state of exposure or 'Multistate'; last updated by CDC on 2024-12-20, latest year 2023; reports may be revised after release."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/5xkq-dg7x", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x.json", description: "Socrata metadata: the dataset description, every column description, the licence (Public Domain U.S. Government), the update frequency (Annual) and rowsUpdatedAt (2024-12-20), read 2026-12-02."}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x/files/7e2e95ba-8049-4dd7-984b-6ae82c564a6c?download=true&filename=NORS%20Data%20Documentation_2023.09.08.pdf", description: "CDC's 'National Outbreak Reporting System Datasets and Related Documentation' (last updated 2023-09-08), attached to the dataset: the outbreak definition, the modes of transmission and the years each was reported, close-out and limitations."}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/5xkq-dg7x.json
+    description: "Socrata SODA API; the adapter keeps only the columns listed in the schema."
+schema:
+  - name: cdc_nors_outbreaks
+    physicalName: cdc_nors_outbreaks
+    physicalType: table
+    logicalType: object
+    description: "One row per reported outbreak (Socrata row label 'Outbreak'): its onset year and month, state of exposure, mode, etiology, setting and outbreak totals."
+    dataGranularityDescription: "one outbreak"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/5xkq-dg7x.json"}
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No total, all-state or all-pathogen row: every row is one outbreak (Socrata rowLabel 'Outbreak'). 'Multistate' is an outbreak with exposure in more than one state, not a total of states (column description of state). 66,713 rows on 2026-12-02."
+      - {property: tableShape, value: record_level}
+      - property: idDimensions
+        value:
+          condition: etiology
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "Condition is the etiology (genus and species as CDC writes it; several separated by semicolons). Each outbreak has its own case definition, not published here; etiology_status says whether the etiology was laboratory-confirmed or suspected, which is not a case status. Period is the year of the earliest illness onset. No row is marked provisional: CDC releases data after close-out, 12 to 18 months after the reporting year, but says reports can still change (documentation)."
+    properties:
+      - name: year
+        physicalType: INTEGER
+        logicalType: integer
+        required: true
+        description: "Year of the earliest reported illness onset in the outbreak (column description)."
+        examples: [2019, 2023]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+        quality:
+          - id: year_from_1971
+            dimension: conformity
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE year < 1971"
+            mustBe: 0
+            description: "CDC's NORS documentation says outbreak reporting to CDC began with waterborne outbreaks in 1971, so no outbreak is earlier."
+      - name: month
+        physicalType: INTEGER
+        logicalType: integer
+        required: true
+        description: "Month (1 to 12) of the earliest reported illness onset in the outbreak (column description)."
+        examples: [1, 12]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: month}
+        quality:
+          - id: month_is_1_to_12
+            dimension: conformity
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE month < 1 OR month > 12"
+            mustBe: 0
+            description: "The column is the month of a date (column description), so it lies between 1 and 12."
+      - name: state
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The state where the exposure occurred, by its full name; 'Multistate' when exposure was in more than one state (column description). Territories and freely associated states (Guam, Puerto Rico, Virgin Islands, Northern Mariana Islands, Republic of Palau, Republic of the Marshall Islands) and District of Columbia are published too. Where people were exposed, not where they live."
+        examples: ["Michigan", "Ohio", "Multistate", "Puerto Rico"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: state}
+      - name: primary_mode
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Primary mode of transmission (column description), one of the six CDC reports: Food, Water, Person-to-person, Animal contact, Environmental contamination other than food/water, or Indeterminate/unknown. Person-to-person, animal contact, environmental and unknown-mode outbreaks are reported only from 2009 (NORS documentation)."
+        examples: ["Food", "Person-to-person", "Water"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: primary_mode}
+        quality:
+          - id: primary_mode_codes
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Food", "Water", "Person-to-person", "Animal contact", "Environmental contamination other than food/water", "Indeterminate/unknown"]}
+            mustBe: 0
+            description: "CDC's NORS documentation names these modes of transmission (foodborne, waterborne, person-to-person, animal contact, environmental contamination, indeterminate/unknown), published as these six labels on 2026-12-02. A new label is a new mode to document."
+      - name: etiology
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Genus and species of the identified etiology, as CDC writes it (e.g. 'Norovirus Genogroup II', 'Salmonella enterica', 'Escherichia coli, Shiga toxin-producing'); several etiologies are separated by a semicolon (column description). Besides pathogens it can name a toxin or chemical (e.g. 'Scombroid toxin', 'Chlorine') or 'Unknown'. Empty when no etiology was reported."
+        examples: ["Norovirus Genogroup II", "Salmonella enterica", "Bacillus cereus;Clostridium perfringens"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: etiology}
+      - name: serotype_or_genotype
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Serotype or genotype of the identified etiology (e.g. Salmonella serotype 'Enteritidis', STEC 'O157:H7'); several are separated by a semicolon (column description). Empty when none was reported."
+        examples: ["Enteritidis", "O157:H7", "GII.4 Sydney"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: serotype_or_genotype}
+      - name: etiology_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Whether each identified etiology was laboratory 'Confirmed' or 'Suspected', in the same order as etiology, separated by a semicolon (column description). Empty when no etiology was reported."
+        examples: ["Confirmed", "Suspected", "Confirmed;Suspected"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: etiology_status}
+        quality:
+          - id: etiology_status_is_confirmed_or_suspected
+            dimension: conformity
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE etiology_status IS NOT NULL AND length(replace(replace(replace(etiology_status, 'Confirmed', ''), 'Suspected', ''), ';', '')) > 0"
+            mustBe: 0
+            description: "The column description says each etiology is either laboratory 'Confirmed' or 'Suspected', several separated by a semicolon: nothing else is in the column."
+          - id: one_status_per_etiology
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE (etiology IS NULL) <> (etiology_status IS NULL) OR length(etiology) - length(replace(etiology, ';', '')) <> length(etiology_status) - length(replace(etiology_status, ';', ''))"
+            mustBe: 0
+            description: "The column description gives one status for each identified etiology, separated by semicolons as the etiologies are: a status with no etiology, an etiology with no status, or a different number of each would mean the pairing changed."
+      - name: setting
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Setting or settings where exposure occurred; for foodborne outbreaks, where the food was prepared (column description). Several settings are separated by a semicolon. Free categories such as 'Long-term care/nursing home/assisted living facility', 'Restaurant: Sit-down dining', 'School/college/university', 'Other' and 'Unknown' are published as written. Empty when not reported."
+        examples: ["Long-term care/nursing home/assisted living facility", "Restaurant: Sit-down dining", "Child daycare/preschool"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: setting}
+      - name: illnesses
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Estimated total number of primary cases in the outbreak, laboratory-confirmed and probable, by the outbreak's own case definition (column description). A count for the whole outbreak."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: illnesses}
+          - {property: unit, value: "illnesses"}
+        quality:
+          - id: illnesses_at_least_two
+            dimension: conformity
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE illnesses < 2"
+            mustBe: 0
+            description: "CDC's NORS documentation defines an outbreak as two or more cases of a similar illness from a common exposure, and says a report of a single case is not released."
+      - name: hospitalizations
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of primary cases who were hospitalized (column description). Empty when not reported, never zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: hospitalizations}
+          - {property: unit, value: "people hospitalized"}
+        quality:
+          - id: hospitalized_among_those_with_information
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE hospitalizations > info_on_hospitalizations"
+            mustBe: 0
+            description: "The column descriptions count hospitalized primary cases among the primary cases with hospitalization information, so the hospitalized can't outnumber those with information."
+      - name: info_on_hospitalizations
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Total number of primary cases for whom information on hospitalization is available: the number hospitalizations is counted among (column description). Empty when not reported."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: info_on_hospitalizations}
+          - {property: unit, value: "illnesses"}
+      - name: deaths
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of primary cases who died (column description). Empty when not reported, never zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: deaths}
+          - {property: unit, value: "deaths"}
+        quality:
+          - id: deaths_among_those_with_information
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE deaths > info_on_deaths"
+            mustBe: 0
+            description: "The column descriptions count primary cases who died among the primary cases with information on survival, so the deaths can't outnumber those with information."
+      - name: info_on_deaths
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Total number of primary cases for whom information on survival is available: the number deaths is counted among (column description). Empty when not reported."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: info_on_deaths}
+          - {property: unit, value: "illnesses"}
+      - name: food_vehicle
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For foodborne outbreaks only, the implicated food, as the health department wrote it (free text); several foods are separated by a semicolon (column description). Empty for other modes and when no food was implicated."
+        examples: ["oysters, raw", "ground beef, hamburger"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: food_vehicle}
+        quality:
+          - id: food_fields_only_for_foodborne
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE primary_mode <> 'Food' AND (food_vehicle IS NOT NULL OR food_contaminated_ingredient IS NOT NULL OR ifsac_category IS NOT NULL)"
+            mustBe: 0
+            description: "The column descriptions say the food vehicle, contaminated ingredient and IFSAC category are for foodborne outbreaks only."
+      - name: food_contaminated_ingredient
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For foodborne outbreaks only, the contaminated ingredient; several are separated by a semicolon (column description). Empty when not identified."
+        examples: ["chicken", "Fin fish"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: food_contaminated_ingredient}
+      - name: ifsac_category
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For foodborne outbreaks only, the IFSAC (Interagency Food Safety Analytics Collaboration) food category of the contaminated ingredient, or 'Multiple' when the ingredients fall in more than one category (column description). 'N/A' is also published, with no meaning stated (open question). Empty when not categorised."
+        examples: ["Chicken", "Fish", "Multiple"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: ifsac_category}
+      - name: water_exposure
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For waterborne outbreaks only, the type of water exposure (column description): Drinking water, Recreational water -- treated, Recreational water -- untreated, Other/Environmental water or Undetermined water, several separated by a semicolon."
+        examples: ["Drinking water", "Recreational water -- treated"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: water_exposure}
+        quality:
+          - id: water_fields_only_for_waterborne
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE primary_mode <> 'Water' AND (water_exposure IS NOT NULL OR water_type IS NOT NULL)"
+            mustBe: 0
+            description: "The column descriptions say the water exposure and water type are for waterborne outbreaks only."
+      - name: water_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For waterborne outbreaks only, the venue (treated or untreated recreational water), the water system (drinking water) or the device or structure (other or unknown, e.g. a cooling tower or ornamental fountain) that carried the exposure (column description)."
+        examples: ["Community", "Pool - Other Swimming Pool"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: water_type}
+      - name: animal_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "For animal contact outbreaks only, the type of animal involved; several are separated by a semicolon (column description)."
+        examples: ["Poultry", "Cattle"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: animal_type}
+        quality:
+          - id: animal_field_only_for_animal_contact
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE primary_mode <> 'Animal contact' AND animal_type IS NOT NULL"
+            mustBe: 0
+            description: "The column description says the animal type is for animal contact outbreaks only."
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "The dataset's Socrata metadata: licence 'Public Domain U.S. Government', terms https://www.usa.gov/government-works (read 2026-12-02)."}
+  - {property: citation, value: "Centers for Disease Control and Prevention. (2024). NORS: National Outbreak Reporting System [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/5xkq-dg7x"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "CDC says NORS reports can be modified when new information is available, even years after close-out, and that the dataset represents the system on the date of download (NORS documentation), so each refresh stores the complete table as a dated, append-only load; older loads are never overwritten."
+  - {property: geographyBasis, value: "place of exposure: the state where the exposure occurred, or 'Multistate' for exposure in more than one state (column description of state); not the patients' residence"}
+  - {property: unreliableRule, value: {kind: none, description: "None: CDC marks no value as unreliable and suppresses none. An empty hospitalization or death count means it was not reported, never zero."}}
+  - {property: rateDenominator, value: "not a rate: counts of outbreak-associated illnesses, hospitalisations and deaths. A rate per 100,000 computed from them covers outbreak illnesses only, by state of exposure, not every case of the disease (CDC: only a small share of illnesses are linked to outbreaks)."}
+  - property: openQuestions
+    value:
+      - "Freshness: the Socrata metadata says the update frequency is Annual and the rows were last updated on 2024-12-20 (rowsUpdatedAt); the latest year is 2023. Our snapshot manifest records when we fetched, not CDC's update time, so the catalog states CDC's date as a caveat. A maintainer decides how stale is too stale for an annual source, and whether to store rowsUpdatedAt in the manifest."
+      - "No outbreak identifier: the table publishes no CDCID or other row key, and 1,526 groups of rows on 2026-12-02 share year, month, state, mode, etiology, serotype, setting, illnesses, hospitalizations, deaths and food. Each row is read as a separate outbreak (Socrata rowLabel 'Outbreak'); a maintainer confirms no row is a duplicate report."
+      - "Number of outbreaks: the table has one row per outbreak but no count column, and the semantic model can only add up a column, so the number of outbreaks is answered through query_sql (count of rows) until the semantic layer can count rows."
+      - "Several etiologies in one outbreak: they are listed in one row, separated by semicolons. Each pathogen series reads the outbreaks whose every listed etiology is that pathogen (e.g. 'Norovirus Genogroup II;Norovirus Genogroup II' is a norovirus outbreak); an outbreak naming two different pathogens (e.g. 'Bacillus cereus;Clostridium perfringens') is in no series. How should a co-infection outbreak be counted under each of its pathogens? Not stated in the dataset; a maintainer decides."
+      - "Pathogen groups: each pathogen series groups the etiology labels that begin with the same genus or virus name as CDC writes them (e.g. 'Norovirus', 'Norovirus Genogroup II', 'Norovirus unknown'). The grouping is read from CDC's own labels; a maintainer confirms it, and a new label in a later load is not in any series until added."
+      - "Serotype and genotype pairing: on 2026-12-02, 617 rows list a different number of serotypes or genotypes than etiologies, so they can't be paired one to one by position. Not stated; kept as published."
+      - "Illnesses vs information: 518 rows have more primary cases with hospitalization information than estimated illnesses, 516 the same for survival, and 3 more hospitalisations than illnesses. Illnesses are an estimate; is the information count drawn from a different case count? Kept as published."
+      - "ifsac_category 'N/A' (300 rows on 2026-12-02): not applicable, or not categorised? Not stated."
+      - "Non-infectious etiologies: chemicals and toxins (e.g. chlorine, copper, scombroid toxin, ciguatoxin) are NORS outbreaks too and are kept as published. They have no infectious-disease series here (hard rule 11)."
+      - "Places outside the 50 states and DC (Guam, Puerto Rico, Virgin Islands, Northern Mariana Islands, Republic of Palau, Republic of the Marshall Islands) and 'Multistate' are published; the place matcher may not name all of them, so questions about them may need query_sql."
+      - "Proposed GBD keys (catalog gbd.causes): Norovirus, Salmonella, Shigella, Campylobacter, Cryptosporidium and Rotavirus to Diarrheal diseases with the GBD pathogen of the same name, and Legionella to Lower respiratory infections (Legionella spp). The Salmonella series includes 23 Salmonella enterica serotype Typhi outbreaks (2026-12-02), which are typhoid, not GBD's non-typhoidal Salmonella. A maintainer reviews the mapping."
