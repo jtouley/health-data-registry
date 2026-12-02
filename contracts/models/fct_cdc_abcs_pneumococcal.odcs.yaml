@@ -1,0 +1,97 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_abcs_pneumococcal
+name: Fact - ABCs Streptococcus pneumoniae
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "One row per published figure of cdc_abcs_pneumococcal (invasive pneumococcal disease in the ABCs surveillance areas: case and death rates, serotype-group rates, counts of cases and deaths, syndromes and antibiotic resistance), with every row kept and qualified: the figure and its unit as CDC published them, whether the figure was published, and whether the row is one of CDC's labelled total rows."
+  usage: "Read one topic, view, stratum and year, or follow one over the years. Never add across topics, age groups, race groups or serotype groups, never add rates, and never add a total row to the rows beside it. Name the place as the ABCs surveillance areas, never the United States. Built by transform/models/marts/fct_cdc_abcs_pneumococcal.sql from int_cdc_abcs_pneumococcal; the source contract (contracts/cdc_abcs_pneumococcal.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet: they still read the source's own column names (viewby, viewby2, units), and moving them onto the facts is tracked in issue 131."
+  limitations: "The same limits as the source contract: a surveillance catchment, not the whole country; the areas and methods changed over time; whether rates are crude or projected, the denominator population and the antibiotic footnotes are open questions there."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_abcs_pneumococcal.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
+schema:
+  - name: fct_cdc_abcs_pneumococcal
+    physicalName: fct_cdc_abcs_pneumococcal
+    physicalType: table
+    logicalType: object
+    description: "One row per published figure of cdc_abcs_pneumococcal: every row of the latest load, none removed, none added, each with its published status and total-row flag. Grain: year x topic x view x stratum (stratum empty where CDC gives no second breakdown), unique on the full table (see the source contract for the row count it was checked on)."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: totalRows, value: "is_total_row"}
+      - {property: tableShape, value: rate_table}
+    properties:
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "Surveillance year (1997 onward; antibiotic resistance and serotype rows from 1998)."
+        customProperties: [{property: role, value: dimension}]
+      - name: topic
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "What the figure measures, exactly as CDC labels it: Case Rates, Death Rates or Serotypes (rates per 100,000), Number of Cases and Deaths (counts), Syndromes (percent of cases), or Antibiotic resistance (percent of isolates not susceptible, or the number of isolates). It says how to read value, with unit."
+        customProperties: [{property: role, value: dimension}]
+      - name: view
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The first breakdown, exactly as CDC labels it (viewby in the source): Overall, Age or Race for case and death rates; an age group for serotype rates; ALL for counts; the syndrome; or the antibiotic (with CDC's footnote number) or Number of isolates."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: viewby}]
+      - name: stratum
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "The second breakdown, exactly as CDC labels it (viewby2 in the source): the age group, race or Overall; the vaccine serotype group (All Serotypes, PCV13, PCV15, PCV20, PCV21, PPSV23 Serotypes); or Total cases, Number of deaths or Number of survivals. Empty where CDC gives no second breakdown (syndromes and antibiotic resistance)."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: viewby2}]
+      - name: unit
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The figure's unit, exactly as CDC labels it (units in the source): Per 100,000 population, Percent, or Counts."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: units}]
+      - name: value
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The published figure, in the row's unit, as CDC sent it and never rescaled: a rate per 100,000 population, a percent, or a count. Empty where CDC's cell is empty (5 antibiotic resistance percents on 2026-11-25), never a zero."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "see unit: /100000, % or count"}]
+      - name: value_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether CDC published a figure in this cell: 'published', or 'not published: the publisher's cell is empty'. Every row is kept and qualified, never dropped or filled."
+        customProperties: [{property: role, value: attribute}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True for the rows CDC labels as totals, which sit beside the rows they cover: view Overall, stratum Overall inside the Age and Race views, Total cases beside the deaths and survivals, and All Serotypes beside the vaccine serotype groups. Never added to the rows beside them."
+        customProperties: [{property: role, value: attribute}]
+      - name: _snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source address, retrieval time and dataset version."
+        customProperties: [{property: role, value: attribute}]
+      - name: _raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent."
+        customProperties: [{property: role, value: attribute}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: CDC marks no figure as unreliable in this table and states no cut-off (see contracts/cdc_abcs_pneumococcal.odcs.yaml)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_abcs_pneumococcal.odcs.yaml applies here: this fact only renames and qualifies the published figures."

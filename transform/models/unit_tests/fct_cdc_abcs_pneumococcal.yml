@@ -1,0 +1,26 @@
+# Hand-written dbt unit test of the fact fct_cdc_abcs_pneumococcal (marts): every row is kept with every renamed
+# column, its provenance included (each input row has its own snapshot and hash, so a swapped rename fails); a row
+# with no second breakdown keeps an empty stratum; a published zero says "published"; and an empty cell (as in CDC's
+# Tetracycline3 percents) says "not published", never a zero. Inputs are SQL so the intermediate model needn't be
+# built first.
+version: 2
+unit_tests:
+- name: fct_cdc_abcs_pneumococcal_keeps_every_row_and_says_when_a_cell_is_empty
+  model: fct_cdc_abcs_pneumococcal
+  given:
+  - input: ref('int_cdc_abcs_pneumococcal')
+    format: sql
+    rows: |
+      select cast(2024 as bigint) as "year", 'Streptococcus pneumoniae' as "bacteria", 'Case Rates' as "topic", 'Overall' as "viewby", cast(null as varchar) as "viewby2", 'Per 100,000 population' as "units", cast(8.5 as double) as "value", 's1' as "_snapshot_id", 'h1' as "_raw_sha256", true as "is_total_row"
+      union all
+      select cast(2024 as bigint), 'Streptococcus pneumoniae', 'Serotypes', '≥65 years old', 'PCV20 Serotypes', 'Per 100,000 population', cast(9.0 as double), 's2', 'h2', false
+      union all
+      select cast(2000 as bigint), 'Streptococcus pneumoniae', 'Antibiotic resistance', 'Tetracycline3', cast(null as varchar), 'Percent', cast(null as double), 's3', 'h3a h3b', false
+      union all
+      select cast(2024 as bigint), 'Streptococcus pneumoniae', 'Number of Cases and Deaths', 'ALL', 'Number of deaths', 'Counts', cast(0 as double), 's4', 'h4', false
+  expect:
+    rows:
+    - {year: 2024, topic: Case Rates, view: Overall, stratum: null, unit: "Per 100,000 population", value: 8.5, value_status: published, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2024, topic: Serotypes, view: "≥65 years old", stratum: PCV20 Serotypes, unit: "Per 100,000 population", value: 9.0, value_status: published, is_total_row: false, _snapshot_id: s2, _raw_sha256: h2}
+    - {year: 2000, topic: Antibiotic resistance, view: Tetracycline3, stratum: null, unit: Percent, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, _snapshot_id: s3, _raw_sha256: h3a h3b}
+    - {year: 2024, topic: Number of Cases and Deaths, view: ALL, stratum: Number of deaths, unit: Counts, value: 0.0, value_status: published, is_total_row: false, _snapshot_id: s4, _raw_sha256: h4}

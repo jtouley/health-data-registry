@@ -124,6 +124,8 @@ All notable changes to this project are documented here. The format follows
   counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
   figure is for the ABCs surveillance areas, never called a national or state figure, and nothing is added. It has no
   GBD cause yet: `get_aligned_with_gbd` says so rather than labelling every figure as lower respiratory infection.
+- Mart `fct_cdc_abcs_pneumococcal`: every published figure kept with its unit, a `value_status` that says when
+  CDC's cell is empty (never a zero) and CDC's own total-row flag.
 - New source, draft: `nchs_resp_deaths_pct`, NCHS's provisional weekly percent of all deaths among US residents
   involving COVID-19, influenza, RSV or the three combined, by age group, sex and race and Hispanic origin
   (data.cdc.gov 53g5-jf7x). Read as published and never added; a suppressed count (1 to 9) is no value, never zero,
