@@ -17,7 +17,7 @@ body:
         - "type: data (a publisher's data, a contract fact, a quality rule or a data check)"
         - "type: docs (README, setup guide, developer docs, ADRs, CLAUDE.md)"
         - "type: ci (CI, workflows, merge gating, mutation and fuzzing jobs)"
-        - "type: security (fetchers, the SQL sandbox, tokens, workflows, the hosted server)"
+        - "type: security (hardening work that is already public; report a vulnerability through SECURITY.md, never here; the maintainer sets this label)"
         - "type: enhancement (new capability or a planned improvement)"
         - "type: question (something to settle before anything is built)"
     validations: {required: true}
