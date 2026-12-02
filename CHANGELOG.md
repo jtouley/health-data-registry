@@ -89,6 +89,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The weekly refresh no longer stops at one publisher's failure: each source is fetched, transformed and judged
+  by the release gate in its own job, the release publishes every source that passed, and a source that failed
+  keeps its last published copy, which answers mark "last good from <date>, today's refresh failed: <reason>".
+  Busy or unreachable publishers are asked again later in the same run, or by a daily retry run once their wait
+  is over (`config/refresh.yaml`); each source's outcome is listed in the run's summary and failure issue.
+- Mutation tests block nothing (hard rule 13, the maintainer's decision of 2 Dec 2026): no data refresh, hub
+  publish, tag, release or Space deploy waits for them. They run after each merge to main and nightly, and every
+  survivor is an issue.
+- Releases come from one automated "Release vX.Y.Z" pull request (`release-pr.yml`, `config/release.yaml`);
+  merging it creates the tag. Nobody tags by hand.
 - The README is rewritten for clinicians: five setup steps that each say what you'll see (the Start here
   helper is the check step), a C. auris in Michigan example checked against CDC with every year provisional and
   CDC's later count beside each, a short GBD and PubMed section, and light and dark images from
