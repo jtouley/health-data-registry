@@ -16,7 +16,7 @@ dimensions:
     column: label
     type: categorical
     non_additive: true
-    non_additive_reason: "the labels overlap, as Confirmed + Probable = Total, and some are not cases in people, such as animal rabies"
+    non_additive_reason: "the labels overlap: some conditions are published as Confirmed, Probable and Total series side by side, and some are not cases in people, such as animal rabies"
     description: "Nationally notifiable condition, e.g. Legionellosis or Candida auris, clinical."
 measures:
   - {name: cases_this_week, column: m1, kind: count, unit: "cases", description: "Cases reported in the MMWR week."}

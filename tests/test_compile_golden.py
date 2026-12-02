@@ -7,6 +7,7 @@ its next-period figure. A change to any of them should be a reviewed change to t
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from datetime import UTC, datetime
@@ -273,9 +274,14 @@ def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> No
         ],
         "uncertainty": "Uncertainty bounds are shown only where the publisher gives them.",
     }
+    # The review state comes from the maintainer's recorded decision (the registry), never from the snapshot.
     reviewed = Manifest(**{**m.__dict__, "catalog_status": "reviewed"})
-    small = envelope(ds, reviewed, ["a"], [[1]], sql="S", params=[], method="M")
+    assert "no maintainer has reviewed" in " ".join(envelope(ds, reviewed, ["a"], [[1]], sql="S", params=[],
+                                                              method="M")["caveats"])  # fmt: skip
+    decided = dataclasses.replace(ds, entry=ds.entry.model_copy(update={"status": "reviewed"}))
+    small = envelope(decided, m, ["a"], [[1]], sql="S", params=[], method="M")
     assert small["caveats"] == ["Counts for the latest year are provisional."]
+    assert small["source"]["review_status"] == "reviewed"
     assert small["source"]["source_urls"] == ["https://data.cdc.gov/resource/e.json"]
 
 
@@ -363,6 +369,7 @@ def test_build_snapshot_manifest_and_pointer(est: tuple[Registry, Engine, Path],
         "silver": {"layout_version": "1", "row_count": 4, "unlisted_codes": {}},
         "layouts": {},
         "method": {"type": "socrata", "digest": method},
+        "contract_sha256": reg.get("toy_cases").contract_sha256,
     }
     assert (lake / "datasets" / "toy_cases" / "LATEST").read_text() == m.snapshot_id + "\n"
     assert sorted(p.name for p in lake.iterdir()) == [

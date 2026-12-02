@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_weekly
 name: Share of Detroit emergency department visits for COVID-19, influenza and RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:

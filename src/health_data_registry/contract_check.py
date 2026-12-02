@@ -1,0 +1,334 @@
+"""The contract-version check: every contract changed since the merge base carries the bump its class requires.
+
+`python -m health_data_registry.contract_check --base <merge base>` (`make contract-versions`, CI's Checks job and
+`make precheck`). It fails when:
+
+  - a contract file (contracts/**/*.odcs.yaml) changed since the merge base without a higher version, or with a
+    bump smaller than its most severe class allows (contract_changes.py, contracts/_change_classes.yaml);
+  - a contract was renamed with its content changed and no bump (old and new files are paired by contract id), or
+    a contract served from the open data hub was deleted;
+  - a maintainer's compatibility decision covers a change whose class is not compatible;
+  - a decision new since the merge base names a contract text git history doesn't hold, or claims a change class
+    the texts it names don't have (CI reclassifies every new decision, so `decide` is never the only check);
+  - a catalog entry says reviewed with no review decision for its contract text (registry.decision_problems);
+  - the owner-decision export lost or edited an event, or changed in a pull request that changes anything else;
+  - contracts/_change_classes.yaml changed in a pull request that changes anything else.
+
+It prints a note, without failing, when a contract served from the open data hub (catalog `hosting: public`, at the
+merge base or now) changes with no maintainer's decision letting it read the release built with the exact text it
+replaces: hosted reads of it stop from the next tag until the decision lands (in a pull request of its own, after
+this one) or a rebuilt release passes the gate.
+
+Every classification uses the stricter of the merge base's contracts/_change_classes.yaml and the pull request's,
+and a contract counts as hub-served when either side's catalog says so: a pull request never relaxes the rules it
+is judged by. Git is read through the Trusted gate's reader (ratchet._git), with fixed arguments.
+
+With no merge base it refuses, unless --allow-no-base says the caller (CI on main, nightly) has none on purpose.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+import yaml
+
+from health_data_registry.contract_changes import (
+    CONFIG,
+    CONTRACTS,
+    ChangeConfig,
+    classify,
+    load_config,
+    most_severe,
+    notices,
+    parse_config,
+    problems,
+)
+
+
+def _git(root: Path, *args: str) -> bytes:
+    from health_data_registry.ratchet import _git as git  # the Trusted gate's one git reader (no GIT_* env)
+
+    return git(root, *args)
+
+
+def _commit(root: Path, ref: str) -> str:
+    from health_data_registry.ratchet import _commit as commit
+
+    return commit(root, ref)
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def show(root: Path, commit: str, path: str) -> bytes | None:
+    """A file's bytes at a commit; None when the commit has no such file. A git failure raises (GitError), so an
+    error is never read as 'not there'."""
+    if not _git(root, "ls-tree", commit, "--", path).strip():
+        return None
+    return _git(root, "show", f"{commit}:{path}")
+
+
+def changed_files(root: Path, commit: str) -> list[tuple[str, str]]:
+    """(status letter, path) for every file that differs between `commit` and the working tree."""
+    out = _git(root, "diff", "--name-status", "--no-renames", commit).decode("utf-8")
+    found = []
+    for line in out.splitlines():
+        status, _, name = line.partition("\t")
+        if name:
+            found.append((status[:1], name))
+    return found
+
+
+def _doc(data: bytes | None) -> dict[str, Any]:
+    doc = yaml.safe_load(data.decode("utf-8")) if data else None
+    return dict(doc) if isinstance(doc, Mapping) else {}
+
+
+def _is_contract(path: str) -> bool:
+    p = PurePosixPath(path)
+    return p.parts[:1] == (str(CONTRACTS),) and p.name.endswith(".odcs.yaml")
+
+
+def hub_served(root: Path, commit: str | None = None) -> frozenset[str]:
+    """The datasets the open data release carries (catalog `hosting: public`; the dataset id is its contract id),
+    in the working tree or, given a commit, at that commit. Read from the catalog files alone, so the check runs
+    even when another part of the registry doesn't load."""
+    found = set()
+    if commit is None:
+        docs = [p.read_bytes() for p in sorted((root / "catalog").glob("*.yaml"))]
+    else:
+        names = _git(root, "ls-tree", "--name-only", commit, "--", "catalog/").decode("utf-8").split("\n")
+        docs = [show(root, commit, n) or b"" for n in names if n.endswith(".yaml")]
+    for data in docs:
+        doc = _doc(data)
+        if doc.get("hosting") == "public":
+            found.add(str(doc.get("id") or ""))
+    return frozenset(found - {""})
+
+
+def configs(root: Path, base: str) -> list[ChangeConfig]:
+    """The pull request's change-class config, and the merge base's when it has one: the check applies both."""
+    out = [load_config(root)]
+    old = show(root, base, CONFIG.as_posix())
+    if old is not None:
+        out.append(parse_config(yaml.safe_load(old.decode("utf-8"))))
+    return out
+
+
+def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) -> list[str]:
+    """The change-class config and the owner-decision export each change only in a pull request of their own."""
+    from health_data_registry import decisions
+
+    paths = sorted({p for _, p in changed})
+    out = []
+    export = decisions.EXPORT_DIR.as_posix()
+    groups: dict[str, tuple[Callable[[str], bool], str]] = {
+        CONFIG.as_posix(): (lambda p: p == CONFIG.as_posix(), "the change-class config"),
+        export: (lambda p: p.startswith(export + "/"), "the owner-decision export"),
+    }
+    for key, (member, what) in groups.items():
+        mine = [p for p in paths if member(p)]
+        if not mine or not base_has.get(key, False):
+            continue  # new in this pull request: nothing at the merge base to protect yet
+        others = [p for p in paths if not member(p)]
+        if others:
+            out.append(
+                f"{what} ({key}) changes only in a pull request that changes nothing else, so a maintainer reviews "
+                f"it on its own; this one also changes {len(others)} other file(s): {', '.join(others[:5])}. Move "
+                "it to a pull request of its own."
+            )
+    return out
+
+
+def contract_texts(root: Path, path: str, version: str, *, rev: str = "HEAD") -> dict[str, bytes]:
+    """Every distinct committed text of a contract file that carries `version`, by its sha256, from the history of
+    `rev`. A version that once named more than one text gives more than one entry."""
+    found: dict[str, bytes] = {}
+    for sha in _git(root, "log", "--format=%H", rev, "--", path).decode().split():
+        data = show(root, sha, path)
+        if data is not None and str(_doc(data).get("version")) == version:
+            found.setdefault(sha256_bytes(data), data)
+    return found
+
+
+def text_by_sha(root: Path, path: str, sha256: str, *, rev: str = "HEAD") -> bytes | None:
+    """The committed text of a contract file with this sha256, from the history of `rev`, or the working copy."""
+    current = root / path
+    if current.is_file() and sha256_bytes(current.read_bytes()) == sha256:
+        return current.read_bytes()
+    for sha in _git(root, "log", "--format=%H", rev, "--", path).decode().split():
+        data = show(root, sha, path)
+        if data is not None and sha256_bytes(data) == sha256:
+            return data
+    return None
+
+
+def contract_file(root: Path, contract_id: str) -> str | None:
+    found = sorted((root / CONTRACTS).rglob(f"{contract_id}.odcs.yaml"))
+    return found[0].relative_to(root).as_posix() if len(found) == 1 else None
+
+
+def recheck_decisions(root: Path, new_events: Sequence[Any], rules: Sequence[ChangeConfig]) -> list[str]:
+    """Reclassify every decision new since the merge base from the contract texts it names, with every config."""
+    out = []
+    for e in new_events:
+        where = f"decision {e.seq} ({e.subject})"
+        path = contract_file(root, e.contract_id)
+        if path is None:
+            out.append(f"{where}: no contract named {e.contract_id} under contracts/")
+            continue
+        new = text_by_sha(root, path, e.contract_sha256)
+        if new is None or str(_doc(new).get("version")) != e.contract_version:
+            out.append(
+                f"{where}: git history holds no text of {path} at version {e.contract_version} with sha256 "
+                f"{e.contract_sha256[:12]}...; commit the contract before recording a decision about it"
+            )
+            continue
+        if e.kind != "contract_compatibility" or e.state != "compatible":
+            continue
+        old = text_by_sha(root, path, e.from_contract_sha256 or "")
+        if old is None or str(_doc(old).get("version")) != e.from_version:
+            out.append(
+                f"{where}: git history holds no text of {path} at version {e.from_version} with sha256 "
+                f"{(e.from_contract_sha256 or '')[:12]}..., so the change can't be checked"
+            )
+            continue
+        for config in rules:
+            change = classify(_doc(old), _doc(new), config)
+            worst = most_severe(change, config)
+            actual = worst.name if worst is not None else "metadata"
+            if worst is not None and not worst.compatible:
+                paths = ", ".join(p for p, c in change.paths.items() if c == worst.name)
+                out.append(
+                    f"{where}: the change it covers is {worst.name} ({paths}), which is never compatible; the "
+                    "maintainer withdraws it"
+                )
+                break
+            if actual != e.change_class:
+                out.append(f"{where}: the change it covers is {actual}, not {e.change_class} as it says")
+                break
+    return out
+
+
+def _pair(
+    root: Path, base: str, changed: Sequence[tuple[str, str]]
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """(old path, new path) for every contract changed, renamed (paired by contract id) or deleted (new path '')."""
+    modified = [(p, p) for s, p in changed if s == "M" and _is_contract(p)]
+    added = {
+        str(_doc((root / p).read_bytes()).get("id") or ""): p
+        for s, p in changed
+        if s == "A" and _is_contract(p)
+    }
+    pairs, deleted = list(modified), []
+    for s, p in changed:
+        if s == "D" and _is_contract(p):
+            cid = str(_doc(show(root, base, p)).get("id") or "")
+            if cid and cid in added:
+                pairs.append((p, added[cid]))
+            else:
+                deleted.append(cid or PurePosixPath(p).name.removesuffix(".odcs.yaml"))
+    return sorted(pairs), deleted
+
+
+def check(root: Path, base: str) -> tuple[list[str], list[str]]:
+    """(every problem, every notice) with the contract changes since `base`, in plain words."""
+    from health_data_registry import decisions
+    from health_data_registry.registry import RegistryError, load_registry
+
+    commit = _commit(root, base)
+    rules = configs(root, commit)
+    log = decisions.load_export(root)
+    found: list[str] = []
+    notes: list[str] = []
+    changed = changed_files(root, commit)
+    events_path = (decisions.EXPORT_DIR / decisions.EVENTS_FILE).as_posix()
+    base_export = show(root, commit, events_path)
+    found += isolation(
+        changed,
+        {
+            CONFIG.as_posix(): show(root, commit, CONFIG.as_posix()) is not None,
+            decisions.EXPORT_DIR.as_posix(): base_export is not None,
+        },
+    )
+    before = decisions.parse_events(base_export.decode("utf-8")) if base_export is not None else ()
+    found += decisions.append_only(before, log.events)
+    found += recheck_decisions(root, log.events[len(before) :], rules)
+    hosted = hub_served(root) | hub_served(root, commit)
+    pairs, deleted = _pair(root, commit, changed)
+    for cid in deleted:
+        if cid in hosted:
+            found.append(
+                f"{cid}: the contract of a dataset served from the open data hub was deleted, so hosted reads would "
+                "have no contract to check against; take the dataset off the hub (catalog hosting) first"
+            )
+    for old_path, new_path in pairs:
+        old_bytes = show(root, commit, old_path)
+        new_bytes = (root / new_path).read_bytes()
+        old, new = _doc(old_bytes), _doc(new_bytes)
+        for config in rules:
+            change = classify(old, new, config)
+            cid = change.contract_id
+            reads = log.compatible_from(cid, change.new_version, sha256_bytes(new_bytes))
+            for line in problems(change, config, decided_to_new=log.decided_to(cid, change.new_version)):
+                if line not in found:
+                    found.append(line)
+            reads_old = (change.old_version, sha256_bytes(old_bytes or b"")) in reads
+            for line in notices(change, config, hub_served=cid in hosted, reads_old=reads_old):
+                if line not in notes:
+                    notes.append(line)
+    try:
+        found += list(load_registry(root).decision_problems)
+    except RegistryError as e:
+        found.append(f"the registry doesn't load, so review decisions can't be checked: {e}")
+    return found, notes
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
+    ap.add_argument("--base", required=True, help="the merge base to compare with")
+    ap.add_argument(
+        "--allow-no-base",
+        action="store_true",
+        help="pass when --base is empty (CI on main and nightly, which have no merge base on purpose)",
+    )
+    ap.add_argument("--root", type=Path, default=Path.cwd())
+    a = ap.parse_args(argv)
+    if not a.base:
+        if a.allow_no_base:
+            print(
+                "contract versions: no merge base (a push to main or a scheduled run), so nothing to compare"
+            )
+            return 0
+        print(
+            "contract versions: no merge base, so the check could not run. Fetch main (git fetch origin main) "
+            "and run `make contract-versions` again.",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        found, notes = check(a.root, a.base)
+    except (OSError, ValueError, RuntimeError, yaml.YAMLError) as e:
+        print(
+            f"contract versions: the check could not run ({e}). Check that --base names a commit this checkout "
+            "has (a shallow clone may need `git fetch --unshallow`), then run `make contract-versions` again.",
+            file=sys.stderr,
+        )
+        return 1
+    for line in notes:
+        print(f"note {line}")
+    for line in found:
+        print(f"FAIL {line}", file=sys.stderr)
+    if not found:
+        print("contract versions: every changed contract is bumped as its change class requires")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

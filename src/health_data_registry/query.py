@@ -1206,7 +1206,7 @@ class Engine:
         caveats = list(notices)
         for i in ids:  # each source's review state and licence travel with a joined answer too
             ds = self.registry.get(i)
-            if self.manifests[i].catalog_status != "reviewed":
+            if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
                 caveats.append(
                     f"{i}: this dataset's contract is a draft that no maintainer has reviewed yet."
                 )
@@ -1236,7 +1236,7 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "raw_sha256": list(m.raw_sha256),
         "snapshot_id": m.snapshot_id,
         "contract_version": m.contract_version,
-        "review_status": m.catalog_status,
+        "review_status": ds.entry.status,  # the maintainer's recorded review (decisions.py), not the snapshot's
         "partial_snapshot": m.partial,
         "licence": ds.entry.licence.id,
         "terms_url": ds.entry.licence.terms_url,
@@ -1262,7 +1262,7 @@ def envelope(
     truncated = len(rows) > MAX_ROWS
     out = [list(r) for r in rows[:MAX_ROWS]]
     notes = list(ds.entry.caveats)
-    if m.catalog_status != "reviewed":
+    if ds.entry.status != "reviewed":  # the maintainer's recorded review of this contract (decisions.py)
         notes.insert(0, "This dataset's contract is a draft that no maintainer has reviewed yet.")
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;

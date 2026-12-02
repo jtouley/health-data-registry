@@ -53,6 +53,28 @@ def test_every_repo_product_and_contract_conforms() -> None:
     assert [p.name for p in schema_files(REPO, ODPS)] == ["health-data-registry.odps.yaml"]
 
 
+def test_a_schema_exception_covers_only_its_named_problems(tmp_path: Path) -> None:
+    """The one known exception (#331) is still needed (drop it once the contract conforms), and covers only the
+    exact problems it names: a new problem in the same file fails."""
+    from health_data_registry.product import SCHEMA_EXCEPTIONS, schema_exceptions
+
+    excepted = schema_exceptions(REPO)
+    for where, (issue, known) in SCHEMA_EXCEPTIONS.items():
+        assert issue.startswith("#") and known
+        assert {e for e in excepted if e.startswith(where)} == {
+            f"{where}: {m} (known, {issue})" for m in known
+        }
+    (where,) = SCHEMA_EXCEPTIONS
+    copy = tmp_path / where
+    copy.parent.mkdir(parents=True)
+    doc = yaml.safe_load((REPO / where).read_text(encoding="utf-8"))
+    doc["notAnOdcsField"] = 1
+    copy.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    problems = schema_problems(tmp_path)
+    assert problems and all(p.startswith(f"{where}: ") and "notAnOdcsField" in p for p in problems), problems
+    assert len(schema_exceptions(tmp_path)) == len(SCHEMA_EXCEPTIONS[where][1])
+
+
 def test_the_toy_contract_conforms() -> None:
     assert schema_errors(yaml.safe_load(CONTRACT), load_schema(ODCS)) == []
 

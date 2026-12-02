@@ -95,10 +95,40 @@ def schema_files(root: Path, spec: VendoredSchema) -> list[Path]:
     return sorted((root / "contracts").rglob(spec.glob))
 
 
+# Known exceptions, each with its issue and the exact problems it covers: any other problem in the same file still
+# fails. The owner-decision export's contract (#311) can't change in an ordinary pull request: its server block is
+# a schema change, and the export's manifest records the contract version, which only the maintainer's
+# `decide export` rewrites (#331). Remove the entry when #331 lands.
+SCHEMA_EXCEPTIONS: dict[str, tuple[str, frozenset[str]]] = {
+    "contracts/control_plane/owner_decisions.odcs.yaml": (
+        "#331",
+        frozenset(
+            {
+                "servers/0: 'path' is a required property",
+                "servers/0: 'format' is a required property",
+                "servers/0: Unevaluated properties are not allowed ('location' was unexpected)",
+            }
+        ),
+    ),
+}
+
+
 def schema_problems(root: Path) -> list[str]:
     """Every product and contract under `root`/contracts checked against Bitol's vendored schemas, as lines naming
-    the file; empty when all conform. Each file must also declare the vendored schema's apiVersion."""
+    the file; empty when all conform. Each file must also declare the vendored schema's apiVersion. A problem
+    SCHEMA_EXCEPTIONS names exactly is left out here and reported by schema_exceptions instead."""
+    return schema_report(root)[0]
+
+
+def schema_exceptions(root: Path) -> list[str]:
+    """The problems left out of schema_problems because SCHEMA_EXCEPTIONS names them, each with its issue."""
+    return schema_report(root)[1]
+
+
+def schema_report(root: Path) -> tuple[list[str], list[str]]:
+    """(problems, known exceptions) for every product and contract under `root`/contracts."""
     problems: list[str] = []
+    excepted: list[str] = []
     for spec in VENDORED:
         try:
             schema = load_schema(spec)
@@ -119,8 +149,13 @@ def schema_problems(root: Path) -> list[str]:
                 problems.append(
                     f"{where}: apiVersion must be {spec.api_version}, the vendored {spec.standard} schema's version"
                 )
-            problems.extend(f"{where}: {m}" for m in schema_errors(doc, schema))
-    return problems
+            issue, known = SCHEMA_EXCEPTIONS.get(where, ("", frozenset()))
+            for m in schema_errors(doc, schema):
+                if m in known:
+                    excepted.append(f"{where}: {m} (known, {issue})")
+                else:
+                    problems.append(f"{where}: {m}")
+    return problems, excepted
 
 
 @dataclass(frozen=True)

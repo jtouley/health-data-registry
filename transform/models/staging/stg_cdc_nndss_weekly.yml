@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   data_tests:
@@ -104,10 +104,12 @@ models:
   - name: label
     data_type: varchar
     description: 'Notifiable condition as named in the NNDSS tables (for example Legionellosis, Candida auris, clinical;
-      Syphilis, Primary and secondary). Case definitions: https://ndc.services.cdc.gov/. Not new cases of disease,
-      so no rate per 100,000 people: ''Candida auris, screening'' counts people found to carry C. auris on screening
-      swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical cases take a
-      rate.'
+      Syphilis, Primary and secondary). Some labels name a case status ('', Confirmed'', '', Probable'') or a total
+      ('', Total'' or '', total''); each is its own series, and which labels sit beside which is in the table''s
+      idDimensions description and openQuestions. Case definitions: https://ndc.services.cdc.gov/. Not new cases
+      of disease, so no rate per 100,000 people: ''Candida auris, screening'' counts people found to carry C. auris
+      on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical
+      cases take a rate.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -990,7 +990,7 @@ def provenance_note(ds: Dataset, m: Any) -> str:
     release = f"; hub release {m.release_ref} ({m.release_id})" if getattr(m, "release_id", None) else ""
     return (
         f"Provenance for {ds.id}: {ds.entry.source.landing_url}; retrieved_at {str(m.retrieved_at)[:19]}; {sha}; "
-        f"snapshot {m.snapshot_id}; contract version {m.contract_version} (contract_status: {m.catalog_status})"
+        f"snapshot {m.snapshot_id}; contract version {m.contract_version} (contract_status: {ds.entry.status})"
         f"{release}; licence {ds.entry.licence.id} ({ds.entry.licence.terms_url}); cite as: {ds.entry.citation}"
     )
 

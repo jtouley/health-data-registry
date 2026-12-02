@@ -35,6 +35,17 @@ All notable changes to this project are documented here. The format follows
 
 - Research tags: ART, PrEP, PEP, TB and STI tag only when written in capitals, so "state of the art", "bowel prep"
   or "a pep talk" no longer tag an abstract as HIV (#53). A clinician's own search words still match in any case.
+- NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
+  condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
+  Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and
+  CPO, with no parts published). The caveat, the contract (its `label` column too), the semantic model and the
+  data conventions now say which names carry a status; that a Total, read from CDC's label as the total of the
+  series beside it (not checked against the counts), may count the same cases twice when added to them; which
+  names without a status sit beside ones that have it, with any overlap unconfirmed; and that every other name
+  doesn't say which statuses its count includes. No number changes. The contract moves to 0.1.2, a
+  metadata-only patch. Hosted NNDSS answers stop from the first release tag carrying this change until the
+  maintainer records the compatibility of the release built with 0.1.0 (`health-data-registry decide`, in a
+  pull request of its own), so no release is tagged between this change and that decision.
 - The hosted server (`serve --http`) refuses to start while `HDR_HTTPS_PROXY` is set, because behind a proxy
   the check against private or loopback addresses is advisory (#270). An operator whose proxy itself allows only
   the catalogued publisher hosts on public addresses opts in with `HDR_PROXY_ENFORCES_ALLOWLIST=1`
@@ -122,14 +133,38 @@ All notable changes to this project are documented here. The format follows
   (`geographyBasis`), confirmed-only C. auris case status from 2023 under CSTE 22-ID-05
   (`caseStatusByCondition`, and the series' case status and case definition), the CDC licence statement, and the
   22-ID-05 case definition as an authoritative link, which settles the contract's open question. Research notes in
-  `docs/sources/c-auris/` and `docs/sources/cdc-wonder.md`. Hub releases built with contract 0.1.0 stay readable
-  (a declared compatible pair: the change is descriptions and labels only).
+  `docs/sources/c-auris/` and `docs/sources/cdc-wonder.md`. `geographyBasis` is a rules change and
+  `caseStatusByCondition`, a property `contracts/_change_classes.yaml` doesn't list, classes as schema, so the
+  contract moves to 0.2.0 and hosted NNDSS answers wait for a hub release rebuilt with it (no compatibility
+  decision can bridge either).
 - `validate` checks every data product and contract (sources and dbt models) against Bitol's official ODPS v1.1.0
   and ODCS v3.2.0 JSON schemas, vendored byte for byte with their sha256 pinned (#301). The fixes the schemas
   forced: a row count equal to one number is `mustBe: n`, not `mustBeBetween: [n, n]` (Detroit COVID-19 archive,
   Detroit respiratory ED visits, MDHHS measles); the Crossref, OpenAlex and Europe PMC servers of the four
   conference-abstract contracts are `type: api`; the Census file server is `type: custom` with its format and
-  encoding. Each changed contract's version is bumped.
+  encoding. The row-count rules and the Census server's format and encoding are not metadata, so the three
+  dashboards and `census_county_pop` move to 0.2.0 (a re-pull), and hosted rates, which use the Census
+  denominator, wait for a hub release rebuilt with it; the abstract contracts' server type is metadata (0.1.2). One known exception, the owner-decision export's
+  contract (its local server needs `path` and `format`), is a `warn` line until the maintainer fixes it with a
+  re-export (#331); any other problem in that file still fails.
+- A contract is shown as reviewed only when a maintainer records the review of its exact text with
+  `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
+  hosted release built with an earlier contract version is read only when a maintainer's compatibility decision
+  names that exact contract text, and only across a metadata change (descriptions and other words for people).
+  Decisions are an append-only log written only by the maintainer's audited `decide` command, exported with its
+  sha256 to `control_plane/owner_decisions/` (with an ODCS contract) and read by the registry, the hub, the release
+  gate, `validate` and dbt. The hand-kept `hub.COMPATIBLE_CONTRACTS` is gone. If the export can't be read, the
+  server reads no decisions and says so on every answer. Release and snapshot manifests now record the sha256 of
+  the contract they were built with, and a release gate build id now includes the export's sha256, so build ids
+  differ from those computed before for the same inputs.
+- `make contract-versions` (also in CI's Checks job, the merge queue and `make precheck`): every changed contract
+  needs a version bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for
+  metadata; minor or major for rules, terms or schema); every new owner decision is reclassified from git
+  history; the export and the class config each change only in a pull request of their own.
+- New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
+  visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
+  the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
+  carry their Health Service Area's shared figure and are never added up.
 - New source, draft: `nchs_resp_deaths_pct`, NCHS's provisional weekly percent of all deaths among US residents
   involving COVID-19, influenza, RSV or the three combined, by age group, sex and race and Hispanic origin
   (data.cdc.gov 53g5-jf7x). Read as published and never added; a suppressed count (1 to 9) is no value, never zero,

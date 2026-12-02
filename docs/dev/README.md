@@ -44,11 +44,13 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 | `make serve` | Run the MCP server on stdio |
 | `make serve-http` | The hosted read-only server over Streamable HTTP on port 7860 ([hosting.md](hosting.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
+| `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs, and that new owner decisions match git history ([below](#contract-versions-and-owner-decisions)) |
 | `make eval` | Verify the sealed blind sets; with `--run`, score a client run against them |
 
 The CLI behind them: `health-data-registry serve | refresh <dataset>|--all [--max-rows N] | fetch <source> |
 export-public --to hf://datasets/<org>/<name>|DIR [--run-date YYYY-MM-DD] | check-contracts | validate |
-eval [--sealed DIR] [--run FILE]`. `fetch <source>` refreshes one source. `export-public` publishes the sources
+eval [--sealed DIR] [--run FILE] | decide compatibility|review|export` (`decide` is the maintainer's only;
+[below](#contract-versions-and-owner-decisions)). `fetch <source>` refreshes one source. `export-public` publishes the sources
 whose licence allows redistribution to the open data hub (cards, licence text, Parquet, `manifest.json`, tag
 `release-<run date>`), lists the rest with a card and no data, and stops if a pre-publish check fails; it needs
 `HF_TOKEN` only for an `hf://` target. `validate` loads and cross-checks every catalog entry, contract and
@@ -72,9 +74,11 @@ maintainers' lake: `live.py` reads it from the publisher per question, keeps the
 most 10 minutes, and every answer carries the attribution, licence and terms URL. `refresh --all` skips it. The server reads
 only an immutable release: `HDR_HUB=hf://datasets/<org>/<name>@release-<run date>` pins one, and an unpinned
 hub resolves to its newest `release-*` tag, recorded in every result; a branch such as `main` is refused. A
-release built with a different contract version than the installed one is refused unless a maintainer adds the
-pair to `hub.COMPATIBLE_CONTRACTS`. Published tags never move: a correction for the same run date is
-`release-<run date>.2` and the hub's `CHANGELOG.md` names the release it supersedes.
+release built with a different contract version than the installed one is refused unless a maintainer's
+decision in force lets the installed contract read the exact contract text the release was built with
+([Contract versions and owner decisions](#contract-versions-and-owner-decisions)). Published tags never move: a
+correction for the same run date is `release-<run date>.2` and the hub's `CHANGELOG.md` names the release it
+supersedes.
 
 What the hashes prove: a file's sha256 matching `manifest.json` shows the download is the file the manifest
 names. It does not show that the manifest, the Hugging Face account or the publisher is trustworthy. Release
@@ -123,8 +127,8 @@ A pull request's CI should pass the first time. So a commit is checked twice bef
    the branch merged with current main (`refs/pull/<n>/merge`), while a pre-pr run tests the branch tip alone, so
    the two agree only when the branch already contains main. If main moves after a green pre-pr run, merge it
    again and repeat the steps below.
-1. **`make precheck`** runs the CI checks locally plus a drift check, and stops at the first failure: all
-   pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests with the coverage floor, the
+1. **`make precheck`** runs the CI checks locally plus a drift check, and stops at the first failure: the
+   contract-version check (`make contract-versions`), all pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests with the coverage floor, the
    smoke journey, `make transform` (dbt on the fixtures; see the note on dbt packages below), the Projects kit
    build, and the generated-files drift check (`make docs` and `make contracts`, then nothing may change). Mutation
    tests are not in it, as they are not in CI: they run nightly ([CI](#ci)); `make mutate` runs them locally. Each
@@ -363,7 +367,7 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
 - **Changes** (seconds): whether main has a merge queue (`scripts/merge_queue.py`: a `merge_queue` rule in effect
   on main; any doubt answers no), what the change can affect, and on a PR whether a green pre-pr run already
   checked this exact tree (then every other job is skipped).
-- **Checks**: budgets only tighten, generated files current (`make docs`, `make contracts`), then in parallel every
+- **Checks**: budgets only tighten, contract versions bumped (`make contract-versions`), generated files current (`make docs`, `make contracts`), then in parallel every
   pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and `dbt build` on the fixtures
   when dbt inputs or the Python dbt imports changed.
 - **Tests**: `pytest -n auto` (one worker per core). A README-only change runs no test; a change to a module runs
@@ -507,7 +511,83 @@ uv run health-data-registry refresh <id> --max-rows 500
 make check
 ```
 
-Add `tests/integration/test_live_<id>.py` for the live check. A contract merges only after a maintainer reviews it
-against the publisher's documentation. Sources whose terms forbid redistribution are "listed, not hosted": they get a
+Add `tests/integration/test_live_<id>.py` for the live check. Hand-written dbt unit tests for a new source go in
+their own files under `transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`,
+`total_rows_<id>.yml`), so source pull requests running side by side don't edit one shared file;
+`staging_typing.yml` keeps the tests written before this layout. A contract merges only after a maintainer reviews it
+against the publisher's documentation. The maintainer records that review with `health-data-registry decide review`
+([Contract versions and owner decisions](#contract-versions-and-owner-decisions)); never by editing `status:` in the
+catalog, which without a recorded review is shown as a draft and fails `validate`. Sources whose terms forbid redistribution are "listed, not hosted": they get a
 catalog entry and a contract, are fetched from the publisher at run time, and are never published as snapshots
 ([ADR 0009](../adr/0009-licences-decide-mirroring.md)).
+
+## Contract versions and owner decisions
+
+An owner decision is a choice the maintainer records with `health-data-registry decide`: whether a newer contract
+may read data built with an earlier one, and whether a contract version has been reviewed. Decisions live in the
+control plane ([ADR 0017](../adr/0017-immutable-raw-reproducible-builds.md): state the maintainer decides, kept
+outside the code, exported and checked by sha256), never in code or in a contract field. Agents never run
+`decide`; it refuses to run in a Claude Code session.
+
+Every change to a contract file (`contracts/**/*.odcs.yaml`) needs a version bump, and the bump's size follows the
+change's class. The classes, and the ODCS paths in each, are config in
+[`contracts/_change_classes.yaml`](../../contracts/_change_classes.yaml). This table shows the classes; the file
+lists every path in each:
+
+| Class | Bump | Compatible | What it covers |
+|---|---|---|---|
+| metadata | patch | yes | descriptions, caveats, open questions, citations, examples, a server's type: words for people |
+| rules | minor or major | never | quality rules, total-row predicates, partial places, labels that are not incidence, units, freshness, and the other read-time rules listed in the file: the checks ran when the release was built |
+| terms | minor or major | never | licence, redistribution, tier: what may be served or mirrored (hard rule 10) |
+| schema (the default for any path no rule names) | minor or major | never | fields, types, required, keys, source fields, code lists: what the raw layer holds or staging reads (hard rule 15) |
+
+A new contract (a new dataset's first contract) needs no bump and no decision.
+
+`make contract-versions` (also the first step of `make precheck`, and CI's Checks job, including the merge queue)
+compares each changed contract with the merge base. It classifies with the stricter of main's
+`_change_classes.yaml` and the pull request's, and counts a dataset as hub-served when either side's catalog says
+`hosting: public`. It fails when:
+
+- a contract changed without a bump, or with a bump of the wrong size (the message names the version to set);
+- a contract was renamed with its content changed and no bump, or a hub-served contract was deleted;
+- a decision claims compatibility across a change that isn't metadata;
+- a decision new since the merge base names a contract text git history doesn't hold, or a class its texts don't
+  have (CI reclassifies every new decision, so `decide` is never the only check);
+- a catalog entry says `status: reviewed` with no review decision for its contract text;
+- the owner-decision export lost or edited an event, or changed in a pull request that changes anything else;
+- `contracts/_change_classes.yaml` changed in a pull request that changes anything else.
+
+It prints a note, without failing, when a hub-served contract changes with no decision that lets it read the
+release built with the text it replaces: from the tag that carries the change, hosted reads of that dataset stop
+until the decision lands or a rebuilt release passes the release gate. With no merge base it fails, rather than
+pass a check that never ran; CI on main and nightly passes `--allow-no-base`.
+
+A compatibility decision lands after the contract change it names is on main, in a pull request that changes
+nothing but the export, and only the maintainer approves that pull request. On a full checkout of main, with the
+contract committed, the maintainer runs (the versions are examples; use your own name and reason):
+
+```bash
+uv run health-data-registry decide compatibility cdc_nndss_weekly --from 0.1.0 --to 0.1.1 --class metadata \
+  --by "YOUR NAME" --reason "Descriptions and open questions only; the stored rows are the same."
+uv run health-data-registry decide review cdc_nndss_weekly --version 0.1.1 --state reviewed --by "YOUR NAME" \
+  --reason "Read every column against the codebook."
+```
+
+`decide` classifies the change from the contract's git history and refuses anything but metadata. Each decision
+names the exact contract texts by their sha256. When a version once named more than one text (it changed without
+a bump), `decide` asks which one the release was built with: pass `--from-sha256` with the sha256 in the release
+manifest's contract entry. It refuses a contract with uncommitted changes.
+
+Each decision is one read-only file in the lake's `ops/decisions/` (or `--ops`; keep it in the private ops dataset
+`<owner>/health-data-registry-ops-control`), and every attempt is logged in `ops/decisions_audit.jsonl`. The
+command then rewrites the export in `control_plane/owner_decisions/`, but only from an ops log that already holds
+every event the export has: on a machine whose log is empty or behind, it refuses and asks you to restore the log
+from the ops dataset first. `decide export --check` confirms the export matches the log. The latest decision on a
+subject is in force; an undo (`--withdraw`, or `--state draft`) is a new event. Readers follow a chain of
+compatibility decisions (0.1.0 -> 0.1.1 -> 0.1.2).
+
+Every reader (the server, the release gate, the CI check and dbt) runs the same checks on the export: its sha256,
+its numbering, its count and every rule. If they fail, the server reads no decisions (every contract a draft,
+nothing compatible) and says so in a caveat on every answer, while `validate`, the CI check and the dbt build fail.
+A catalog entry that says reviewed with no decision behind it is shown as a draft with a caveat; the server still
+starts. `$HDR_CONTROL_PLANE` (an absolute path) moves the export for every reader at once.

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_county_pop
 name: County and state resident population estimates, July 1, 2020-2025 (Vintage 2025)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: denominator
 description:
