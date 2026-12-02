@@ -127,9 +127,44 @@ def test_check_contracts_fails_when_the_hosting_matches_no_source(
     monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: set())
     reg = load_registry(env)
     private = {k: ds for k, ds in reg.datasets.items() if ds.entry.hosting == "private"}
+    assert private  # otherwise this would test only an empty registry, not a filter that left nothing
     only_private = dataclasses.replace(reg, datasets=private)
     assert cli.check_contracts(only_private, "public") == 1
-    assert "no catalogued source has hosting: public" in capsys.readouterr().err
+    assert "no source with hosting: public, so there is nothing to check" in capsys.readouterr().err
+
+
+def test_check_contracts_fails_when_every_selected_source_is_skipped(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    # Skipped sources (an adapter that checks its own layout on read) aren't a check: a selection made only of
+    # them reads no publisher, so it fails rather than pass having checked nothing.
+    from health_data_registry import adapters
+
+    reg = load_registry(env)
+    public = sorted(ds.id for ds in reg if ds.entry.hosting == "public")
+    assert public
+    asked: list[str] = []
+    import types
+
+    skip_all = types.SimpleNamespace(checks_layout_on_read=True)
+    monkeypatch.setattr(adapters, "capabilities", lambda entry: skip_all)
+    monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: asked.append(entry.id) or set())
+    assert cli.check_contracts(reg, "public") == 1
+    assert asked == []
+    err = capsys.readouterr().err
+    assert "every source with hosting: public was skipped, so no publisher was checked" in err
+    assert cli.check_contracts(reg) == 1
+    assert "every source in the catalog was skipped" in capsys.readouterr().err
+
+
+def test_check_contracts_hosting_choices_are_the_catalog_values() -> None:
+    # argparse needs plain values; if `Hosting` stopped being a bare Literal, `--hosting public` would be refused.
+    from typing import get_args
+
+    from health_data_registry.registry import CatalogEntry, Hosting
+
+    assert get_args(Hosting) == ("public", "private")
+    assert CatalogEntry.model_fields["hosting"].annotation is Hosting
 
 
 def test_eval_without_and_with_broken_seals(env: Path, tmp_path: Path, capsys: Any) -> None:

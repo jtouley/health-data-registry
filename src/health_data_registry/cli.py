@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from health_data_registry.registry import CatalogEntry, Registry, RegistryError, load_registry
+from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -165,21 +165,23 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
 
     With `hosting`, only the sources whose catalog entry declares that hosting: the weekly refresh's publish job
     checks `public`, exactly the sources its plan job fetched, and not the live-only ones it never reads (which
-    need the browser extra). A selection that matches no source fails rather than check nothing."""
+    need the browser extra). A run that reads no publisher at all (nothing selected, or every source selected
+    skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
 
+    which = f"with hosting: {hosting}" if hosting else "in the catalog"
     datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
     if not datasets:
-        print(
-            f"FAIL no catalogued source has hosting: {hosting}, so there is nothing to check", file=sys.stderr
-        )
+        print(f"FAIL no source {which}, so there is nothing to check", file=sys.stderr)
         return 1
     get = _fetcher(registry)
     bad = 0
+    read = 0
     for ds in datasets:
         if capabilities(ds.entry).checks_layout_on_read:
             print(f"skip {ds.id}: its adapter type checks the publisher's layout on every read")
             continue
+        read += 1
         try:
             served = publisher_fields(ds.entry, get)
         except Exception as e:
@@ -192,6 +194,9 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
         else:
             print(f"ok   {ds.id}: all {len(ds.contract.columns)} contract fields served")
+    if not read:
+        print(f"FAIL every source {which} was skipped, so no publisher was checked", file=sys.stderr)
+        return 1
     return 1 if bad else 0
 
 
@@ -569,7 +574,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     cc.add_argument(
         "--hosting",
-        choices=get_args(CatalogEntry.model_fields["hosting"].annotation),
+        choices=get_args(Hosting),
         default=None,
         help="only the sources whose catalog entry declares this hosting (the refresh checks public)",
     )
