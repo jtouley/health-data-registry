@@ -22,7 +22,7 @@ metrics:
     # Structural: the contract has no interval column, and no concentrations or sample counts to compute one from.
     uncertainty_reason: "CDC publishes no interval for a site's WVAL, nor the concentrations or number of samples behind it."
 series:
-  - condition: "SARS-CoV-2"
+  - condition: "SARS-CoV-2 in wastewater"
     label: "SARS-CoV-2 wastewater viral activity level (NWSS, by sampling site)"
     metric: site_wastewater_viral_activity_level
     measure: estimate
@@ -31,7 +31,7 @@ series:
     time_dimension: week_ending
     # A wastewater level names a virus but counts no cases: only a question about wastewater gets it.
     asked_with: ["wastewater", "sewage", "sewershed", "WVAL", "NWSS"]
-  - condition: "Influenza A virus"
+  - condition: "Influenza A virus in wastewater"
     label: "Influenza A wastewater viral activity level (NWSS, by sampling site)"
     metric: site_wastewater_viral_activity_level
     measure: estimate
@@ -39,7 +39,7 @@ series:
     location_dimension: sewershed
     time_dimension: week_ending
     asked_with: ["wastewater", "sewage", "sewershed", "WVAL", "NWSS"]
-  - condition: "RSV"
+  - condition: "RSV in wastewater"
     label: "RSV wastewater viral activity level (NWSS, by sampling site)"
     metric: site_wastewater_viral_activity_level
     measure: estimate

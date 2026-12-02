@@ -28,7 +28,7 @@ licence:
 # CDC's own suggested citation (Socrata metadata) is in the contract's customProperties.
 citation: "Centers for Disease Control and Prevention. (2026). CDC wastewater viral activity level for SARS-CoV-2, influenza A and RSV [Data set]. National Wastewater Surveillance System. Retrieved <retrieved_at>, from https://data.cdc.gov/d/atcp-73re"
 source:
-  portal: socrata
+  type: socrata
   host: data.cdc.gov
   dataset: atcp-73re
   landing_url: https://data.cdc.gov/d/atcp-73re
@@ -49,9 +49,9 @@ gbd:
   # key a row to a cause only. A maintainer confirms them on review.
   location_column: state_territory
   causes:
-    - {condition: "SARS-CoV-2", cause: "COVID-19", pathogen: null}
-    - {condition: "Influenza A virus", cause: "Lower respiratory infections", pathogen: "Influenza"}
-    - {condition: "RSV", cause: "Lower respiratory infections", pathogen: "Respiratory syncytial virus"}
+    - {condition: "SARS-CoV-2 in wastewater", cause: "COVID-19", pathogen: null}
+    - {condition: "Influenza A virus in wastewater", cause: "Lower respiratory infections", pathogen: "Influenza"}
+    - {condition: "RSV in wastewater", cause: "Lower respiratory infections", pathogen: "Respiratory syncytial virus"}
 conditions:
   dimension: pathogen
   # Provenance: the dataset title and the three distinct values of pathogen_target at
