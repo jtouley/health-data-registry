@@ -8,9 +8,9 @@ import os
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
-from health_data_registry.registry import Registry, RegistryError, load_registry
+from health_data_registry.registry import CatalogEntry, Registry, RegistryError, load_registry
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -160,13 +160,23 @@ def export_public(
     return 0
 
 
-def check_contracts(registry: Registry) -> int:
-    """Does each publisher still serve every field its contract reads? (The nightly drift check.)"""
+def check_contracts(registry: Registry, hosting: str | None = None) -> int:
+    """Does each publisher still serve every field its contract reads? (The weekly drift check.)
+
+    With `hosting`, only the sources whose catalog entry declares that hosting: the weekly refresh's publish job
+    checks `public`, exactly the sources its plan job fetched, and not the live-only ones it never reads (which
+    need the browser extra). A selection that matches no source fails rather than check nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
 
+    datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
+    if not datasets:
+        print(
+            f"FAIL no catalogued source has hosting: {hosting}, so there is nothing to check", file=sys.stderr
+        )
+        return 1
     get = _fetcher(registry)
     bad = 0
-    for ds in registry:
+    for ds in datasets:
         if capabilities(ds.entry).checks_layout_on_read:
             print(f"skip {ds.id}: its adapter type checks the publisher's layout on every read")
             continue
@@ -554,7 +564,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="write the release tag to this file once the release is uploaded and tagged (or already published)",
     )
-    sub.add_parser("check-contracts", help="check each publisher still serves the fields its contract reads")
+    cc = sub.add_parser(
+        "check-contracts", help="check each publisher still serves the fields its contract reads"
+    )
+    cc.add_argument(
+        "--hosting",
+        choices=get_args(CatalogEntry.model_fields["hosting"].annotation),
+        default=None,
+        help="only the sources whose catalog entry declares this hosting (the refresh checks public)",
+    )
     sub.add_parser("validate", help="load and cross-check every catalog entry, contract and semantic model")
     ev = sub.add_parser(
         "eval", help="verify the sealed blind sets; with --run, score a client run against them"
@@ -700,7 +718,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:
         return run_analysis(registry, a)
     if a.cmd == "check-contracts":
-        return check_contracts(registry)
+        return check_contracts(registry, a.hosting)
     if a.cmd == "harvest-doi":
         return harvest_doi(
             registry, a.conference, year=a.year, max_records=a.max_records, enrich=not a.no_enrich,

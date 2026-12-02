@@ -86,6 +86,52 @@ def test_check_contracts_reports_ok_drift_and_failure(
     assert "FAIL toy_cases: could not read publisher metadata" in capsys.readouterr().err
 
 
+def test_check_contracts_checks_only_the_hosting_asked_for(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    # The refresh publishes only `hosting: public` sources, so it checks exactly those: a live-only source it
+    # never fetches (one needing the browser extra, say) can't fail its publish.
+    from health_data_registry import adapters
+
+    reg = load_registry(env)
+    public = sorted(ds.id for ds in reg if ds.entry.hosting == "public")
+    others = sorted(ds.id for ds in reg if ds.entry.hosting != "public")
+    assert public and others
+    asked: list[str] = []
+
+    def fields(entry: Any, get: Any) -> set[str]:
+        asked.append(entry.id)
+        if entry.hosting != "public":
+            raise RuntimeError("This source needs a browser to read")
+        return {c.source_field for c in reg.get(entry.id).contract.columns}
+
+    monkeypatch.setattr(adapters, "publisher_fields", fields)
+    assert cli.main(["check-contracts", "--hosting", "public"]) == 0
+    assert sorted(asked) == public
+    asked.clear()
+    assert cli.main(["check-contracts"]) == 1  # every source, the live-only ones included
+    assert sorted(asked) == sorted(public + others)
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        cli.main(["check-contracts", "--hosting", "everything"])
+    assert "invalid choice" in capsys.readouterr().err
+
+
+def test_check_contracts_fails_when_the_hosting_matches_no_source(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    import dataclasses
+
+    from health_data_registry import adapters
+
+    monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: set())
+    reg = load_registry(env)
+    private = {k: ds for k, ds in reg.datasets.items() if ds.entry.hosting == "private"}
+    only_private = dataclasses.replace(reg, datasets=private)
+    assert cli.check_contracts(only_private, "public") == 1
+    assert "no catalogued source has hosting: public" in capsys.readouterr().err
+
+
 def test_eval_without_and_with_broken_seals(env: Path, tmp_path: Path, capsys: Any) -> None:
     empty = tmp_path / "sealed"
     empty.mkdir()

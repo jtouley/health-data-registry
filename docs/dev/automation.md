@@ -71,8 +71,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
    (the owner must be `HDR_PRIVATE_HF_OWNER`, never the variable's own) or if that dataset is public.
 4. **publish** (main only, full runs only, in the GitHub environment `hub-publish`) runs only when every fetch
    job passed. It checks that each planned
-   source has a snapshot, merges the per-source lakes, runs `validate` and `check-contracts` (publishers still
-   serve every contract field), stages the release locally (all pre-publish checks, including that every
+   source has a snapshot, merges the per-source lakes, runs `validate` and `check-contracts --hosting public` (publishers still
+   serve every contract field, for exactly the sources the plan listed), stages the release locally (all pre-publish checks, including that every
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
    commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and
    publishes a correction for the same date as `release-<date>.2`. A release is never partial: if any source
@@ -188,7 +188,10 @@ config header. Before uploading, the deploy job writes the tag and its commit in
 
 ### Drift check and keep-alive (`drift-check.yml`)
 
-`check-contracts` asks each publisher whether it still serves every field its contract reads. On failure on
+`check-contracts` asks each publisher whether it still serves every field its contract reads, for every
+catalogued source, the live-only ones included. The Tableau sources (Detroit Health Department, MDHHS measles)
+answer only a real browser, so this job installs the `browser` extra and Chromium, as `sitemaps.yml` does; the
+refresh's publish job checks only the `hosting: public` sources it fetched and installs no browser. On failure on
 main, the job opens the issue "Contract drift: a publisher changed", or comments on the open one. Only that job
 has `issues: write`.
 

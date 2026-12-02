@@ -1,7 +1,10 @@
 # Weekly drift check and keep-alive.
 #
-#   drift       check-contracts: does each publisher still serve every field its contract reads? On failure
-#               (main only), opens an issue or comments on the open one; issues: write on that job only.
+#   drift       check-contracts: does each publisher still serve every field its contract reads? Every source,
+#               the live-only ones included: the Tableau sources (Detroit, MDHHS) answer only a real browser, so
+#               this job installs the `browser` extra and Chromium, as sitemaps.yml does. It holds no secret and
+#               only reads. On failure (main only), opens an issue or comments on the open one; issues: write on
+#               that job only.
 #   keep-alive  GitHub disables scheduled workflows in a public repository after 60 days with no repository
 #               activity. This job re-enables each scheduled workflow through the API every week (actions:
 #               write on that job only), so a quiet month doesn't silently stop the refresh and the crawls.
@@ -34,8 +37,12 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: false
-      - name: Install dependencies (locked)
-        run: uv sync --locked --no-dev
+      # The `browser` extra pins Playwright in uv.lock; Chromium comes from Playwright's own download for that
+      # version (outside the lockfile, as in sitemaps.yml). No secret is set in this job.
+      - name: Install dependencies (locked) and the browser
+        run: |
+          uv sync --locked --no-dev --extra browser
+          uv run --no-sync playwright install --with-deps chromium
       - name: Check every source against its contract
         run: uv run --no-sync health-data-registry check-contracts
 
