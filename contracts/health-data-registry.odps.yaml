@@ -132,7 +132,7 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.1.0
+    version: 0.1.2
     contractId: cdc_nndss_weekly
     customProperties:
       - {property: hosted, value: true}

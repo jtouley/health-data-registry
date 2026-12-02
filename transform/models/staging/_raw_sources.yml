@@ -454,7 +454,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -480,8 +480,10 @@ sources:
     - name: label
       data_type: varchar
       description: 'Publisher field label, as text; read into label (Notifiable condition as named in the NNDSS
-        tables (for example Legionellosis, Candida auris, clinical; Syphilis, Primary and secondary). Case definitions:
-        https://ndc.services.cdc.gov/.)'
+        tables (for example Legionellosis, Candida auris, clinical; Syphilis, Primary and secondary). Some labels
+        name a case status ('', Confirmed'', '', Probable'') or a total ('', Total'' or '', total''); each is its
+        own series, and which labels sit beside which is in the table''s idDimensions description and openQuestions.
+        Case definitions: https://ndc.services.cdc.gov/.)'
     - name: location1
       data_type: varchar
       description: Publisher field location1, as text; read into location1 (Name of a single jurisdiction (state,
