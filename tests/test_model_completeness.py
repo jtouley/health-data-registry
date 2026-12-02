@@ -32,8 +32,9 @@ LAYERS = ("staging", "intermediate", "marts")
 
 
 def marts_reading(dataset_id: str, models: Path = MODELS) -> list[Path]:
-    """Every mart model whose SQL reads int_<id> with ref()."""
-    reads = re.compile(r"""ref\(\s*['"]int_""" + re.escape(dataset_id) + r"""['"]\s*\)""")
+    """Every mart model whose SQL reads int_<id>, or one of its generated period models int_<id>_by_<period>, with
+    ref(): a mart reading a period model (sourceModel) is still that source's mart and is checked the same way."""
+    reads = re.compile(r"""ref\(\s*['"]int_""" + re.escape(dataset_id) + r"""(_by_[a-z0-9_]+)?['"]\s*\)""")
     return [
         p for p in sorted((models / "marts").rglob("*.sql")) if reads.search(p.read_text(encoding="utf-8"))
     ]
@@ -109,8 +110,15 @@ def test_a_mart_counts_only_when_it_reads_the_intermediate_model(tmp_path: Path)
         "select * from {{ ref('int_toy_two') }}", encoding="utf-8"
     )
     assert missing_layers("toy", tmp_path) == ["marts"]
+    # A mart that reads the source's generated period model counts as the source's mart.
+    (tmp_path / "marts" / "fct_toy_annual.sql").write_text(
+        "select * from {{ ref('int_toy_by_year') }}", encoding="utf-8"
+    )
+    assert missing_layers("toy", tmp_path) == []
+    assert [p.name for p in marts_reading("toy", tmp_path)] == ["fct_toy_annual.sql"]
     (tmp_path / "marts" / "fct_toy.sql").write_text('select * from {{ ref( "int_toy" ) }}', encoding="utf-8")
     assert missing_layers("toy", tmp_path) == []
+    assert [p.name for p in marts_reading("toy", tmp_path)] == ["fct_toy.sql", "fct_toy_annual.sql"]
     (tmp_path / "staging" / "stg_toy.sql").unlink()
     assert missing_layers("toy", tmp_path) == ["staging"]
 

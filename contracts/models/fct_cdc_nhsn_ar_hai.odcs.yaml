@@ -200,10 +200,12 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figures come from, in the source contract's own words (its geographyBasis), on every row so no answer leaves it out: whether places are by facility location or patient residence is not stated, so set them beside residence-based figures with care."
+        description: "Where the figures come from, on every row so no answer leaves it out: whether places are by facility location or patient residence is not stated (the source contract's geographyBasis and open question), so set them beside residence-based figures with care. Worded as ADR 0018 qualifies a figure, never blocks it; the source contract's geographyBasis still says 'blocked', which a metadata change there (a rules-class bump and re-pull) will align."
         customProperties:
           - {property: role, value: attribute}
-          - {property: derivedBy, value: {value: {sourceContract: geographyBasis}}}
+          - property: derivedBy
+            description: "The source contract's geographyBasis fact (unresolved: facility location or patient residence), in ADR 0018's wording."
+            value: {value: "unresolved: the dataset doesn't say whether places are by facility location or patient residence (see the source contract's openQuestions), so set them beside residence-based figures with care"}
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string

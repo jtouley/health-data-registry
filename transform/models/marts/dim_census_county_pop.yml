@@ -54,9 +54,10 @@ models:
     - type: not_null
   - name: fips_code
     data_type: varchar
-    description: The five-digit FIPS code of the place, the two-digit state code followed by the three-digit county
-      code exactly as published (for example 26163 for Wayne County, Michigan, and 26000 for Michigan itself). The
-      key a rate joins on.
+    description: 'The FIPS code of the place as published: the two-digit state code on a state row (26 for Michigan),
+      and the two-digit state code followed by the three-digit county code on a county row (26163 for Wayne County,
+      Michigan). A row of any other summary level keeps both codes as published, and its place_key says it is not
+      keyed. The key a rate joins on.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -204,7 +205,9 @@ models:
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (#290, ADR 0020): US-<2-digit state FIPS>
-      on a state row, US-<5-digit county FIPS> on a county row. The key a rate''s place joins on.'
+      on a state row, US-<5-digit county FIPS> on a county row. A row of any other summary level is not keyed: its
+      key says ''not keyed (summary level ...)'', so it never joins as a county or a state. The key a rate''s place
+      joins on.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -41,10 +41,15 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The five-digit FIPS code of the place, the two-digit state code followed by the three-digit county code exactly as published (for example 26163 for Wayne County, Michigan, and 26000 for Michigan itself). The key a rate joins on."
+        description: "The FIPS code of the place as published: the two-digit state code on a state row (26 for Michigan), and the two-digit state code followed by the three-digit county code on a county row (26163 for Wayne County, Michigan). A row of any other summary level keeps both codes as published, and its place_key says it is not keyed. The key a rate joins on."
         customProperties:
           - {property: role, value: attribute}
-          - {property: derivedBy, value: {concat: [state_fips, county_fips]}}
+          - property: derivedBy
+            description: "State rows are the source contract's totalRows (SUMLEV 040, which int_census_county_pop marks is_total_row); county rows are SUMLEV 050 by the publisher's file layout (the source contract's sumlev description)."
+            value:
+              cases:
+                - {when: {column: is_total_row, equals: true}, then: {concat: [state_fips]}}
+              otherwise: {concat: [state_fips, county_fips]}
       - name: state_fips
         physicalType: VARCHAR
         logicalType: string
@@ -121,15 +126,16 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS> on a state row, US-<5-digit county FIPS> on a county row. The key a rate's place joins on."
+        description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS> on a state row, US-<5-digit county FIPS> on a county row. A row of any other summary level is not keyed: its key says 'not keyed (summary level ...)', so it never joins as a county or a state. The key a rate's place joins on."
         customProperties:
           - {property: role, value: dimension}
           - property: derivedBy
-            description: "Key grammar of dim_place (contracts/models/dim_place.odcs.yaml in #290); a state row is SUMLEV 040 by the publisher's file layout."
+            description: "Key grammar of dim_place (contracts/models/dim_place.odcs.yaml in #290). State rows are the source contract's totalRows (SUMLEV 040, marked is_total_row in int_census_county_pop); county rows are SUMLEV 050 by the publisher's file layout (the source contract's sumlev description); no other level is in the layout."
             value:
               cases:
-                - {when: {column: sumlev, equals: "040"}, then: {concat: [{text: US-}, state_fips]}}
-              otherwise: {concat: [{text: US-}, state_fips, county_fips]}
+                - {when: {column: is_total_row, equals: true}, then: {concat: [{text: US-}, state_fips]}}
+                - {when: {column: sumlev, equals: "050"}, then: {concat: [{text: US-}, state_fips, county_fips]}}
+              otherwise: {concat: [{text: "not keyed (summary level "}, sumlev, {text: ")"}]}
       - name: period_grain
         physicalType: VARCHAR
         logicalType: string
