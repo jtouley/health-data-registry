@@ -18,7 +18,7 @@ from typing import Any, Literal, NamedTuple
 
 import duckdb
 
-from health_data_registry import geo
+from health_data_registry import calllog, geo
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
@@ -121,6 +121,8 @@ class Result:
     notes: list[str] = field(default_factory=list)
     # Named parts beside the table (e.g. presentation_rules): their own keys in JSON, note lines in CSV.
     extra: dict[str, list[str]] = field(default_factory=dict)
+    # How many rows the question matched when the table was capped below that (query.MAX_ROWS); None when whole.
+    matched: int | None = None
 
     def render(self, fmt: Fmt = "csv") -> Out:
         self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
@@ -171,6 +173,7 @@ def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     """A message with no table. A decline (meta `refused`) always carries next_step, plus where they apply
     did_you_mean, nearest_served, served_elsewhere, outside_registry and available; empty parts are left out."""
     if "refused" in meta:
+        calllog.DECLINED.set(str(meta["refused"]))  # the call log's outcome: a decline, not an answer
         meta["next_step"] = meta.get("next_step") or next_step_for(meta["refused"])
         meta = {k: v for k, v in meta.items() if v not in (None, "", [], {})}
     if fmt == "json":
@@ -241,8 +244,7 @@ def _years_overlap(ds: Dataset, start: int | None, end: int | None) -> bool:
 def _freshness(engine: Engine | None, ds: Dataset) -> str:
     if engine is None:
         return ""
-    engine.connect()
-    m = engine.manifests.get(ds.id)
+    m = engine.described(ds.id)
     return m.retrieved_at[:10] if m else "not fetched yet"
 
 
@@ -254,10 +256,7 @@ PROVENANCE_COLUMNS = [
 def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
     """Hard rule 8 for a source, without downloading anything: where it comes from, when it was fetched (if it
     has been), the raw files' sha256, the snapshot and contract version, the licence, citation and review state."""
-    m = None
-    if engine is not None:
-        engine.connect()
-        m = engine.manifests.get(ds.id)
+    m = engine.described(ds.id) if engine is not None else None
     hashes = list(m.raw_sha256 or []) if m else []
     sha = " ".join(hashes[:2]) + (
         f" (+{len(hashes) - 2} more; get_provenance lists all)" if len(hashes) > 2 else ""
@@ -469,6 +468,9 @@ def _gbd_causes_named(registry: Registry, text: str) -> list[str]:
 # ------------------------------------------------------------------------------------------ catalog tools
 
 
+CANT_READ = "can't be read on this server right now"
+
+
 def list_sources(
     registry: Registry,
     engine: Engine | None = None,
@@ -490,7 +492,8 @@ def list_sources(
              engine.provenance(ds.id)["data_from"] if engine else "",
              *provenance_fields(ds, engine).values()]
         )  # fmt: skip
-    notes = (
+    unread = [f"{r[0]}: {r[9]}" for r in rows if CANT_READ in str(r[9])]
+    notes = unread + (
         ["review = draft means no maintainer has checked this source's contract yet."]
         if rows
         else [
@@ -591,7 +594,14 @@ def describe_dataset(
         for m in s.metrics
         if m.aggregation == "cumulative_latest"
     ]
+    unread = engine.unavailable(ds.id) if engine is not None else None
+    if engine is not None and not unread:
+        engine.hub_copy(
+            ds.id
+        )  # the values below come from the copy this server reads, whatever was asked before
     info: dict[str, Any] = {
+        # Why this server can't read the source right now (None when it can): said first, before anything else.
+        "readable_here": unread,
         "source_id": e.id,
         "title": e.title,
         "publisher": e.publisher,
@@ -642,6 +652,7 @@ def describe_dataset(
     if fmt == "json":
         return info
     lines = [
+        *([info["readable_here"], ""] if info["readable_here"] else []),
         f"{e.title} ({e.id})",
         f"Publisher: {e.publisher}",
         f"One row is: {e.grain}",
@@ -808,6 +819,8 @@ def suggest_datasets(
             why_not.append(f"goes down to {', '.join(e.geography)} only, not {', '.join(missing)}")
         if years and not _years_overlap(ds, y0, y1):
             why_not.append(f"covers {_years(ds)} only")
+        if engine is not None and (unread := engine.unavailable(ds.id)):
+            why_not.insert(0, unread)
         gated = _only_when_asked_with(ds)
         if gated and topic_words and not any(asks_for(s, want_words) for s in _all_series(ds)):
             # Every series here answers only a question that uses its words, as get_series does (series_for).
@@ -1062,16 +1075,19 @@ def get_series(
     rows: list[list[Any]] = []
     notes: list[str] = []
     ran: list[tuple[Dataset, Series, list[str]]] = []
-    failed = False
+    failed: list[Exception] = []
+    live_failed = engine.prefetch_live([ds for ds, _ in matches])  # slow publishers in parallel, each bounded
     for ds, s in matches:
         try:
+            if ds.id in live_failed:
+                raise live_failed[ds.id]
             got, unmatched, method = series_rows(engine, ds, s, locations, year_start, year_end)
             m = engine.manifest(ds.id)
         except DeadlineExceeded:
             raise  # out of time: no partial answer, whose pages could not be matched up later
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(f"{ds.id}: {plain(e)}")
-            failed = True
+            failed.append(e)
             continue
         ran.append((ds, s, unmatched))
         for r in got:
@@ -1085,6 +1101,8 @@ def get_series(
         notes += _dataset_notes(ds, m, method, got)
     if not rows and ran and not failed:
         return matched_nothing(engine, ran, condition, locations, year_start, year_end, fmt)
+    if not rows and failed:
+        return nothing_read(failed, notes, fmt)
     if len({s.measure for _, s in matches}) > 1:
         notes.insert(
             0, "Rows mix measures (see the measure column); never compare or add them across measures."
@@ -1103,6 +1121,22 @@ def get_series(
         "have none. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
     return Result(columns, rows, notes)
+
+
+def nothing_read(failed: Sequence[Exception], notes: Sequence[str], fmt: Fmt) -> Out:
+    """No row at all, and at least one source refused: a refusal, never an empty table with the reason as a note.
+
+    The refusal code is the sources' own when they agree (e.g. contract_mismatch), else sources_unreadable; every
+    source's reason is listed, in plain words."""
+    codes = {str(getattr(e, "code", None) or "error") for e in failed}
+    code = codes.pop() if len(codes) == 1 else "sources_unreadable"
+    steps = list(dict.fromkeys(str(getattr(e, "next_step", "") or next_step_for(code)) for e in failed))
+    return message(
+        "No numbers were read for this question.\n" + "\n".join(dict.fromkeys(notes)),
+        fmt,
+        refused=code,
+        next_step=" ".join(steps),
+    )
 
 
 def matched_nothing(
@@ -1194,6 +1228,7 @@ def get_aligned_with_gbd(
         f"GBD 2023 ends in {GBD_LAST_YEAR}; later observed years have no GBD match.",
         "Don't compare age-standardised GBD rates with crude or US 2000-standardised local rates.",
     ]
+    failed: list[Exception] = []
     for ds, s in matches:
         xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
         if xw is None:
@@ -1206,6 +1241,7 @@ def get_aligned_with_gbd(
             raise  # out of time: no partial answer, whose pages could not be matched up later
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(f"{ds.id}: {plain(e)}")
+            failed.append(e)
             continue
         # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
         # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.
@@ -1247,6 +1283,10 @@ def get_aligned_with_gbd(
         if unmatched:
             notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
         notes += _dataset_notes(ds, m, method, got)
+    if not rows and failed:
+        return nothing_read(
+            failed, [n for n in notes if ": " in n and n.split(": ", 1)[0] in registry.datasets], fmt
+        )
     return Result(columns, rows, notes)
 
 
@@ -1278,9 +1318,18 @@ def get_provenance(
 ) -> Result | Out:
     try:
         ds = registry.get(source_id)
-        m = engine.manifest(source_id)
-    except (KeyError, QueryRefused) as e:
+    except KeyError as e:
         return refusal(e, fmt)
+    try:
+        m = engine.manifest(source_id)
+    except QueryRefused as e:
+        # The data can't be read, but the citation and the publisher's page are the catalogue's, not a number.
+        return message(
+            f"{e} The source itself: {ds.entry.source.landing_url}. Cite as: {ds.entry.citation}",
+            fmt,
+            refused=e.code,
+            next_step=e.next_step,
+        )
     rows: list[list[Any]] = [
         [ds.id, url, m.retrieved_at, sha, m.snapshot_id, m.contract_version]
         for url, sha in zip(m.source_urls, m.raw_sha256, strict=True)
@@ -1325,7 +1374,12 @@ GEOGRAPHY_TRAPS = [
 
 
 def list_caveats(
-    registry: Registry, *, source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv"
+    registry: Registry,
+    *,
+    source_id: str | None = None,
+    condition: str | None = None,
+    engine: Engine | None = None,
+    fmt: Fmt = "csv",
 ) -> Out:
     rows: list[list[Any]] = []
     for ds in registry:
@@ -1333,6 +1387,8 @@ def list_caveats(
             continue
         if condition and not series_for(registry, condition, None, ds.id):
             continue
+        if engine is not None and (unread := engine.unavailable(ds.id)):
+            rows.append([ds.id, "can't be read here", unread])
         rows += [[ds.id, "caveat", c] for c in ds.entry.caveats]
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
@@ -1348,6 +1404,7 @@ def list_caveats(
             )
         if ds.entry.status != "reviewed":
             rows.append([ds.id, "review", "Contract is a draft; no maintainer has reviewed it yet."])
+    rows.sort(key=lambda r: r[1] != "can't be read here")  # said up front; otherwise in the order above
     rows += [["all", "geography", t] for t in GEOGRAPHY_TRAPS]
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
 
@@ -1432,4 +1489,5 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
     for src in sources:  # every table the query read, never only the first
         ds = engine.registry.get(src["dataset"])
         notes.append(provenance_note(ds, engine.manifest(src["dataset"])))
-    return Result(out["columns"], out["rows"], notes + list(out.get("caveats", [])))
+    capped = out.get("matched_rows") if out.get("truncated") else None
+    return Result(out["columns"], out["rows"], notes + list(out.get("caveats", [])), matched=capped or None)

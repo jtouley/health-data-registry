@@ -30,6 +30,30 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Hosted server, from the hosted MCP test (2 Dec 2026):
+  - A source the hub release can't serve (built with another contract version and no maintainer decision) is
+    said first by `list_sources`, `describe_dataset`, `suggest_datasets` and `list_caveats`, in plain words. A
+    question that reads only such sources is refused (with its code and next step), never answered with an empty
+    table and a `#` note; `get_provenance` still gives the publisher's page and the citation. The operators' log
+    names the dataset, the versions and the reason once per process (`health_data_registry.ops`, identifiers only),
+    and `/healthz` lists it under `datasets_not_served` with `"status": "degraded"`.
+  - Discovery tools describe a hub-served source from the release manifest whatever was asked before (no more
+    "not fetched yet" until the first `get_series`), and `describe_dataset` shows the values of the copy it reads.
+  - Rate limits: calls without a session id (the 2026-07-28 protocol) share their own bucket
+    (`HDR_RATE_SESSIONLESS`), and their 429 no longer says "this conversation". "Wait about 1 second".
+  - Every hosted limit is declared once in `limits.py` and set by its environment variable; the request-body
+    cap is 1 MiB (`HDR_MAX_REQUEST_BYTES`) in the code and in docs/dev/hosting.md, whose table a test checks.
+  - `query_sql` no longer presents its 5,000-row cap as the full answer: it counts the rows the query matches,
+    says the answer was capped and how to read the rest, and the page header says so too.
+  - Live reads: each has its own share of the deadline (`HDR_LIVE_READ_S`), the live sources one question needs
+    are read at the same time, and one slow publisher is left out with a note instead of sinking the answer. A
+    failure says what happened (sent no data, layout changed, unreachable, too slow) and is remembered for
+    `HDR_LIVE_FAILURE_S`, so the next question answers at once. Live reads take turns per host with this user's
+    other processes (`access.HostLock`).
+  - A call log for the operators: every hosted tool call logs its tool, outcome, time and the full provenance
+    of each dataset it read (hub release, snapshot id, raw sha256s, contract version and sha256), never any
+    request content. The stdio server writes it only to the file `HDR_CALL_LOG` names (off by default).
+
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

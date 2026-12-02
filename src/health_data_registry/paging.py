@@ -40,6 +40,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from health_data_registry.helpers import PAGING_GUIDANCE
+from health_data_registry.limits import MIN_PAGE_CHARS
 from health_data_registry.query import QueryRefused
 
 if TYPE_CHECKING:
@@ -49,7 +50,6 @@ if TYPE_CHECKING:
     from health_data_registry.tools import Fmt, Out, Result
 
 DEFAULT_PAGE_CHARS = 120_000
-MIN_PAGE_CHARS = 2_000
 HF_WEB = "https://huggingface.co/datasets/"
 _PIN_PART = re.compile(r"^([a-z0-9_]{1,64}):([A-Za-z0-9._-]{1,80})(?:@([A-Za-z0-9._-]{1,80}))?$")
 _MAX_PIN_CHARS = 2000
@@ -235,10 +235,13 @@ def call_text(tool: str, args: Mapping[str, Any], page: int, pin: str) -> str:
     return f"{tool}({', '.join(shown)})"
 
 
-def header(page: int, pages: int, first: int, last: int, total: int) -> str:
-    return (
-        f"Page {page} of {pages}: rows {first:,}–{last:,} of {total:,}. The full answer has {total:,} rows."
-    )
+def header(page: int, pages: int, first: int, last: int, total: int, matched: int | None = None) -> str:
+    """The page header. When the answer was capped (`matched` rows asked for, `total` kept), it says so: the total is
+    never presented as the whole answer (ADR 0018)."""
+    head = f"Page {page} of {pages}: rows {first:,}–{last:,} of {total:,}."
+    if matched is not None and matched > total:
+        return head + f" This answer is capped at {total:,} rows; the question matches {matched:,}."
+    return head + f" The full answer has {total:,} rows."
 
 
 # ------------------------------------------------------------------------------------------- cutting pages
@@ -271,15 +274,20 @@ def _render_page(res: Result, lo: int, hi: int, page: int, bounds: Sequence[tupl
     from health_data_registry.tools import Result
 
     pages, total = len(bounds), len(res.rows)
-    head = header(page, pages, lo + 1, hi, total)
+    head = header(page, pages, lo + 1, hi, total, res.matched)
     nxt = (
         [f"Next: {call_text(tool, args, page + 1, token)}"]
         if page < pages
-        else ["This is the last page: with every page saved, the answer is complete."]
+        else [
+            "This is the last page: with every page saved, the answer is complete."
+            if res.matched is None or res.matched <= total
+            else f"This is the last page of a capped answer: the question matches {res.matched:,} rows, and these "
+            f"pages hold the first {total:,}. The notes say how to read the rest."
+        ]
     )
     guidance = [PAGING_GUIDANCE.format(pages=pages, total=f"{total:,}")]
     notes = [*nxt, *guidance, *res.notes, *extra]
-    body = Result(res.columns, res.rows[lo:hi], notes, dict(res.extra)).render(fmt)
+    body = Result(res.columns, res.rows[lo:hi], notes, dict(res.extra), res.matched).render(fmt)
     if isinstance(body, dict):
         info = {
             "page": page,
@@ -287,6 +295,7 @@ def _render_page(res: Result, lo: int, hi: int, page: int, bounds: Sequence[tupl
             "first_row": lo + 1,
             "last_row": hi,
             "total_rows": total,
+            "matched_rows": res.matched if res.matched is not None else total,
             "pin": token,
         }
         info["next"] = call_text(tool, args, page + 1, token) if page < pages else None

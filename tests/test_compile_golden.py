@@ -243,6 +243,7 @@ def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> No
         "rows": [[1], [2]],
         "row_count": 2,
         "truncated": False,
+        "matched_rows": 2,
         "sql": "S",
         "params": [1],
         "method": "M",
@@ -293,7 +294,7 @@ def test_envelope_cuts_at_the_cap_and_says_so(
     out = envelope(reg.get("toy_cases"), eng.manifest("toy_cases"), ["a"], [[1], [2], [3]], sql="", params=[],
                    method="")  # fmt: skip
     assert (out["rows"], out["row_count"], out["truncated"]) == ([[1], [2]], 2, True)
-    assert out["caveats"][0] == "Only the first 2 rows are shown."
+    assert out["caveats"][0] == "Only the first 2 rows are shown; the question matches more than that."
     exact = envelope(reg.get("toy_cases"), eng.manifest("toy_cases"), ["a"], [[1], [2]], sql="", params=[],
                      method="")  # fmt: skip
     assert exact["truncated"] is False

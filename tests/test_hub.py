@@ -54,7 +54,9 @@ def engine(reg: Registry, tmp_path: Path, hub_dir: Path | None, **kw: Any) -> En
 def test_engine_reads_a_hub_release(tmp_path: Path, reg: Registry, released: Path) -> None:
     eng = engine(reg, tmp_path, released)
     assert "toy_cases" not in eng.manifests  # nothing downloaded until a question needs it
-    assert eng.provenance("toy_cases")["data_from"].startswith("not loaded yet: the open data hub")
+    # Described from the release manifest before anything is downloaded, so it reads the same whatever was asked first.
+    assert eng.provenance("toy_cases")["data_from"].startswith(f"the open data hub, release release-{RUN}")
+    assert "toy_cases" not in eng.manifests
     out = eng.query_metric(
         "toy_cases", "case_count", filters={"condition": "Legionellosis"}, group_by=["year"]
     )
@@ -478,7 +480,7 @@ def test_tools_surface_release_and_contract(tmp_path: Path, reg: Registry, relea
     cols = listed["columns"]
     row = next(r for r in listed["rows"] if r[0] == "toy_cases")
     assert row[cols.index("contract_version")] == "0.1.0"
-    assert row[cols.index("data_from")].startswith("not loaded yet: the open data hub")
+    assert row[cols.index("data_from")].startswith(f"the open data hub, release release-{RUN}")
     prov = tools.get_provenance(reg, eng, source_id="toy_cases", fmt="json")
     assert isinstance(prov, dict)
     text = " ".join(prov["notes"])
@@ -526,7 +528,7 @@ def test_provenance_carries_quality_and_claude_routes(tmp_path: Path, reg: Regis
     rel["sources"]["toy_cases"]["quality"] = qual
     (released / "manifest.json").write_text(json.dumps(rel))
     eng = engine(reg, tmp_path, released)
-    assert eng.provenance("toy_cases")["quality"] == {"tool": None, "results": []}
+    assert eng.provenance("toy_cases")["quality"] == qual  # the release's own, before and after the download
     eng.manifest("toy_cases")
     p = eng.provenance("toy_cases")
     assert p["quality"] == qual

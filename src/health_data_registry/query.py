@@ -18,6 +18,7 @@ import duckdb
 import sqlglot
 
 from health_data_registry import deadline
+from health_data_registry import limits as _limits_module
 from health_data_registry.registry import (
     Column,
     Dataset,
@@ -39,7 +40,8 @@ from health_data_registry.sql_guard import (
 )
 from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
 
-MAX_ROWS = 5000
+# The most rows one answer holds (limits.QUERY_MAX_ROWS, HDR_QUERY_MAX_ROWS); read once at start-up.
+MAX_ROWS = int(_limits_module.QUERY_MAX_ROWS.read())
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
 LOADED_VALUES_TIMEOUT_S = 5.0  # describe_dataset never waits longer than this for one column's values
 FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
@@ -64,6 +66,10 @@ NEXT_STEPS: dict[str, str] = {
     "too_few_points": "Ask for a longer span of years, or use get_series to read the counts.",
     "would_combine_rates": "Use describe_dataset to see the filters, and ask for one published group at a time.",
     "publisher_unreachable": "Try again in a few minutes.",
+    "publisher_too_slow": "Try again in a few minutes; the other sources' rows are shown as usual.",
+    "publisher_busy": "Try again in a minute.",
+    "contract_mismatch": "Ask again after the next release, or use list_sources to see what else is available.",
+    "not_on_hub": "Use list_sources to see which sources this server reads.",
     "publisher_bad_table": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "quality_not_run": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "needs_single_value": "Ask for the year's total, or for one week.",
@@ -557,6 +563,46 @@ def _compile_cumulative(
     return CompiledMetric(sql=sql, params=[*params, *period_params], columns=columns, method=method)
 
 
+def _limits() -> Any:
+    from health_data_registry import limits
+
+    return limits
+
+
+def live_refusal(ds: Dataset, e: Exception) -> QueryRefused:
+    """A failed live read in plain words, by what actually happened: the page sent no data, the publisher's table
+    no longer matches the contract, or the publisher couldn't be reached. Each says what will help."""
+    from health_data_registry.adapters.errors import LayoutError
+    from health_data_registry.fetch import FetchRefused
+    from health_data_registry.staging import StagingRefused
+
+    e_ = ds.entry
+    why = (
+        "which is read live from the publisher because its terms don't allow us to keep a copy"
+        if not e_.licence.redistribution
+        else "which is read live from the publisher"
+    )
+    own_page = f"See the numbers on the publisher's own page ({e_.source.landing_url}), or use list_sources."
+    if isinstance(e, FetchRefused) and e.code == "no_data":
+        return QueryRefused(
+            "publisher_sent_nothing",
+            f"{e_.publisher}'s page for {e_.title} ({why}) opened but sent no data, so nothing could be read. "
+            "Asking again soon is unlikely to help: the page may have changed.",
+            next_step=own_page + " If it keeps happening, run the Something's wrong helper.",
+        )
+    if isinstance(e, LayoutError | StagingRefused):
+        return QueryRefused(
+            "publisher_layout_changed",
+            f"{e_.publisher}'s table for {e_.title} ({why}) no longer matches how this dataset is described "
+            "here, so nothing was read from it. Asking again won't help until a maintainer checks the change.",
+            next_step=own_page + " Run the Something's wrong helper to tell the maintainer.",
+        )
+    return QueryRefused(
+        "publisher_unreachable",
+        f"{e_.publisher} could not be reached for {e_.title}, {why}. Try again in a few minutes.",
+    )
+
+
 def _live_enabled() -> bool:
     import os
 
@@ -600,7 +646,8 @@ class Engine:
     _con: duckdb.DuckDBPyConnection | None = None
     _hub_files: dict[str, tuple[Path, Manifest]] = field(default_factory=dict)
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
-    _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
+    # Live tables that could not be loaded (dataset id -> why; refused once, then read afresh)
+    _live_failed: dict[str, Exception] = field(default_factory=dict)
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
     )  # lake snapshots that failed their checks
@@ -619,6 +666,17 @@ class Engine:
     isolation: Any = None
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
+    # The most one live read from a publisher may take of a call's deadline, in seconds (the hosted server sets it
+    # from its config, HDR_LIVE_READ_S); None leaves a live read the whole deadline. Outside a deadline (stdio,
+    # the CLI) it has no effect.
+    live_read_s: float | None = None
+    # How long a failed live read is answered from memory (limits.LIVE_FAILURE_KEPT, HDR_LIVE_FAILURE_S), so a
+    # repeat question about a publisher that just failed answers at once instead of waiting for it again.
+    live_failure_s: float = field(default_factory=lambda: _limits().LIVE_FAILURE_KEPT.read())
+    _live_refused: dict[str, tuple[float, QueryRefused]] = field(default_factory=dict)
+    # The hub's release manifest could not be read for a description (offline): don't ask again until a hub read
+    # succeeds, so listing every source never waits on the network once per source.
+    _hub_meta_failed: bool = False
 
     def sum_rules(self) -> dict[str, SumRules]:
         """Each source's SumRules for query_sql, built once from the registry (it never changes in a process)."""
@@ -672,9 +730,9 @@ class Engine:
                     continue  # restricted sources are never read from disk, even a maintainer's lake
                 try:
                     report = load_live(con, ds, table.records)
-                except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
+                except Exception as e:  # noqa: BLE001 - one bad publisher table must not break the other sources
                     del self._live[ds.id]
-                    self._live_failed.add(ds.id)
+                    self._live_failed[ds.id] = e
                     self._unchecked.pop(ds.id, None)  # this load's own refusal, not an older one
                     continue
                 if why := unchecked_message(  # as for a private table above
@@ -830,9 +888,196 @@ class Engine:
         self.manifests.clear()
         self.connect()
 
+    def _hub_check(self, ds: Dataset) -> tuple[Any, Manifest | None]:
+        """(the hub's reason it can't serve ds, or None; the release's description of ds without its data).
+
+        Reads only the release manifest (already read at the hosted server's warm start). When the hub can't be
+        reached, (None, None): nothing is claimed either way, and the hub isn't asked again until a read succeeds.
+        """
+        from health_data_registry.hub import HubError
+
+        if self.hub is None or self._hub_meta_failed or not ds.entry.licence.redistribution:
+            return None, None
+        try:
+            why = self.hub.readable(ds)
+            return why, (None if why is not None else self.hub.described(ds))
+        except deadline.DeadlineExceeded:
+            raise
+        except HubError:
+            self._hub_meta_failed = True
+            return None, None
+
+    def unavailable(self, dataset_id: str) -> str | None:
+        """Why this server can't read a source right now, in plain words, or None when it can (or can't tell
+        without fetching from a publisher). Never downloads data: discovery tools call it for every source."""
+        ds = self.registry.get(dataset_id)
+        self.connect()
+        if dataset_id in self.manifests:
+            return None
+        if dataset_id in self._lake_refused:
+            return str(self._lake_refused[dataset_id])
+        if ds.entry.tier == "private" or self._lake_snapshot(ds) is not None:
+            return None
+        why, _ = self._hub_check(ds)
+        return str(why) if why is not None else None
+
+    def described(self, dataset_id: str) -> Manifest | None:
+        """The manifest of the copy this server reads for a source, loaded or not: the loaded copy's, else the hub
+        release's own description of it (no data downloaded), else None. So discovery tools say the same thing
+        whatever was asked before them."""
+        self.connect()
+        if (m := self.manifests.get(dataset_id)) is not None:
+            return m
+        ds = self.registry.get(dataset_id)
+        if ds.entry.tier == "private" or self._lake_snapshot(ds) is not None:
+            return None
+        return self._hub_check(ds)[1]
+
+    def hub_copy(self, dataset_id: str) -> bool:
+        """Load a hub-served source's copy if this server can read it (describe_dataset shows its values whatever
+        was asked before); never reads a publisher live. True when a copy is loaded."""
+        ds = self.registry.get(dataset_id)
+        self.connect()
+        if dataset_id in self.manifests:
+            return True
+        if ds.entry.tier == "private" or not ds.entry.licence.redistribution or self.unavailable(dataset_id):
+            return False
+        if self._hub_check(ds)[1] is None:
+            return False
+        try:
+            self.manifest(dataset_id)
+        except QueryRefused:
+            return False
+        return dataset_id in self.manifests
+
+    def prefetch_live(self, datasets: Sequence[Dataset]) -> dict[str, Exception]:
+        """Read the live sources among `datasets` from their publishers at the same time, each within its own
+        share of the call's deadline (live_read_s), before a question reads them one by one.
+
+        One slow or unreachable publisher then costs one live read's time, not the sum of all of them, and never
+        the other sources' answers. Returns each failed source's plain refusal (the caller reports it beside the
+        other sources' rows); a source already in memory, or not read live, is left alone.
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        from contextvars import copy_context
+
+        self.connect()
+        unique = list({ds.id: ds for ds in datasets}.values())
+        todo = [
+            ds
+            for ds in unique
+            if not ds.entry.licence.redistribution
+            and ds.entry.tier != "private"
+            and ds.id not in self.manifests
+            and ds.id not in self._live
+            and self.fetch_at_run_time
+        ]
+        if not todo:
+            return {}
+        failed: dict[str, Exception] = {}
+        with ThreadPoolExecutor(max_workers=len(todo), thread_name_prefix="live-read") as pool:
+            futures = {ds.id: pool.submit(copy_context().run, self._read_live, ds) for ds in todo}
+            for ds_id, fut in futures.items():
+                try:
+                    self._live[ds_id] = fut.result()
+                except deadline.DeadlineExceeded:
+                    raise
+                except QueryRefused as e:
+                    failed[ds_id] = e
+        if len(failed) < len(todo):
+            self._reconnect()
+        return failed
+
+    def _read_live(self, ds: Dataset) -> Any:
+        """One live read from the publisher, within live_read_s of the call's deadline, one reader of the
+        publisher's host at a time across this user's processes (access.HostLock); plain refusals only. A failure is
+        remembered for live_failure_s, so the questions after it answer at once."""
+        import time
+
+        from health_data_registry.crawl import fetcher, shared_robots
+        from health_data_registry.live import fetch_live
+
+        kept = self._live_refused.get(ds.id)
+        if kept is not None and time.monotonic() - kept[0] < self.live_failure_s:
+            return self._remembered(kept)
+        self._live_refused.pop(ds.id, None)
+        # One access policy per server process: two live sources on one host keep its pace between them.
+        get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
+        cap: float | None = None
+        try:
+            # The host's turn first (waiting for it isn't the publisher's time), then the read within its own cap.
+            with self._host_turn(ds):
+                left = deadline.remaining()
+                if left is not None and self.live_read_s is not None and self.live_read_s < left:
+                    cap = self.live_read_s
+                with deadline.call_deadline(cap) if cap is not None else contextlib.nullcontext():
+                    return fetch_live(ds, get)
+        except deadline.DeadlineExceeded as e:
+            if cap is None or (deadline.remaining() or 0) <= 0:
+                raise  # the call's own budget ran out: its own plain message
+            refused = QueryRefused(
+                "publisher_too_slow",
+                f"{ds.entry.publisher} didn't answer within {self.live_read_s:.0f} seconds for {ds.entry.title}, "
+                "which is read live from the publisher, so it was left out of this answer. Other sources are not "
+                "affected. Try again in a few minutes.",
+            )
+            self._live_refused[ds.id] = (time.monotonic(), refused)
+            raise refused from e
+        except QueryRefused:
+            raise  # the host is busy with another reader: not the publisher's failure, so not remembered
+        except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
+            refused = live_refusal(ds, e)
+            self._live_refused[ds.id] = (time.monotonic(), refused)
+            raise refused from e
+
+    def _remembered(self, kept: tuple[float, QueryRefused]) -> Any:
+        import time
+
+        when, refused = kept
+        ago = max(1, round(time.monotonic() - when))
+        again = max(1, round((self.live_failure_s - (time.monotonic() - when)) / 60))
+        raise QueryRefused(
+            refused.code,
+            f"{refused} (This was found {ago} second{'s' if ago != 1 else ''} ago; the publisher is asked again in "
+            f"about {again} minute{'s' if again != 1 else ''}.)",
+            next_step=refused.next_step,
+        )
+
+    @contextlib.contextmanager
+    def _host_turn(self, ds: Dataset) -> Any:
+        """Hold the publisher host's lock (access.HostLock, shared by this user's processes: refreshes, other
+        servers, and this server's other live reads of the host) for one live read. It waits only while a whole
+        read (live_read_s) still fits in the call's deadline, so the wait never eats the time the rest of the
+        answer needs; outside a deadline it waits up to one read's time."""
+        import time
+
+        from health_data_registry.access import CrawlStopped, HostLock
+
+        one_read = self.live_read_s or _limits().LIVE_READ.default
+        left = deadline.remaining()
+        wait = max(0.0, left - one_read) if left is not None else one_read
+        until = time.monotonic() + wait
+        while True:
+            try:
+                lock = HostLock(ds.entry.source.host)
+                break
+            except CrawlStopped as e:
+                left = until - time.monotonic()
+                if left <= 0:
+                    raise QueryRefused(
+                        "publisher_busy",
+                        f"Another read of {ds.entry.publisher}'s pages is running on this server, so "
+                        f"{ds.entry.title} wasn't read now. Try again in a minute.",
+                    ) from e
+                time.sleep(min(0.5, left))
+            except OSError:  # no lock folder can be made here: read without it, as before
+                yield
+                return
+        with lock:
+            yield
+
     def _obtain(self, ds: Dataset) -> bool:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
-        from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.hub import HubError
 
         if ds.entry.tier == "private":
@@ -845,24 +1090,11 @@ class Engine:
                 self._hub_files[ds.id] = self.hub.snapshot(ds)
             except HubError as e:
                 raise QueryRefused(e.code, str(e)) from e
+            self._hub_meta_failed = False
             return True
         if not self.fetch_at_run_time:
             return False
-        from health_data_registry.crawl import fetcher, shared_robots
-        from health_data_registry.live import fetch_live
-
-        # One access policy per server process: two live sources on one host keep its pace between them.
-        get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
-        try:
-            self._live[ds.id] = fetch_live(ds, get)
-        except DeadlineExceeded:
-            raise  # the hosted call's budget ran out: its own plain message, not "unreachable"
-        except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
-            raise QueryRefused(
-                "publisher_unreachable",
-                f"{ds.entry.publisher} could not be reached for {ds.entry.title}, which is read live from the "
-                "publisher because its terms don't allow us to keep a copy. Try again in a few minutes.",
-            ) from e
+        self._live[ds.id] = self._read_live(ds)
         return True
 
     def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
@@ -939,7 +1171,16 @@ class Engine:
         if m is None and (why := self._unchecked.pop(dataset_id, None)):
             raise QueryRefused("quality_not_run", why)  # the next question reads the table afresh
         if m is None and dataset_id in self._live_failed:
-            self._live_failed.discard(dataset_id)  # the next question reads the publisher afresh
+            cause = self._live_failed.pop(dataset_id)  # the next question reads the publisher afresh
+            refused = live_refusal(ds, cause) if ds is not None else None
+            if refused is not None and refused.code == "publisher_layout_changed":
+                import time
+
+                self._live_refused[dataset_id] = (
+                    time.monotonic(),
+                    refused,
+                )  # it won't change by asking again
+                raise refused
             raise QueryRefused(
                 "publisher_bad_table",
                 f"{ds.entry.publisher if ds else 'The publisher'} sent a table for {dataset_id} that could not be "
@@ -1040,7 +1281,17 @@ class Engine:
         self.connect()
         m = self.manifests.get(dataset_id)
         port = load_ports(self.registry.root).get(ds.contract.id)
-        if m is not None:
+        why = None if m is not None else self.unavailable(dataset_id)
+        told = None if m is not None or why is not None else self.described(dataset_id)
+        if why is not None:
+            origin = why  # the reason, said as a sentence that starts with the source's title
+        elif told is not None:
+            origin = (
+                f"the open data hub, release {told.release_ref} ({told.release_id}); its data are downloaded "
+                "on first use"
+            )
+            m = told
+        elif m is not None:
             origin = {
                 "lake": "the local lake (a maintainer's copy)",
                 "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
@@ -1169,7 +1420,7 @@ class Engine:
             sql,
             allowed_tables=available,
             declared_joins=self.declared_joins,
-            max_rows=MAX_ROWS,
+            max_rows=MAX_ROWS + 1,  # one more than is shown, so a cut is seen and said (ADR 0018)
             ordered=True,
             non_additive={ds.id: non_additive_columns(ds) for ds in self.registry},
             sum_rules=self.sum_rules(),
@@ -1178,6 +1429,7 @@ class Engine:
             if t in self.registry.datasets:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         cols, rows = self._run(q.sql, guarded=q)
+        matched = self._matched(sql, available) if len(rows) > MAX_ROWS else None
         ids = sorted(t for t in q.tables if t in self.manifests)
         notices = [
             n
@@ -1189,7 +1441,7 @@ class Engine:
             ds = self.registry.get(ids[0])
             out = envelope(
                 ds, self.manifests[ids[0]], cols, rows, sql=q.sql, params=[],
-                method=" ".join(["Read-only SQL.", *q.notes]),
+                method=" ".join(["Read-only SQL.", *q.notes]), matched=matched,
             )  # fmt: skip
             return out
         caveats = list(notices)
@@ -1200,14 +1452,39 @@ class Engine:
                     f"{i}: this dataset's contract is a draft that no maintainer has reviewed yet."
                 )
             caveats += [f"{i}: {c}" for c in ds.entry.caveats]
+        if len(rows) > MAX_ROWS:
+            caveats.insert(0, capped_note(matched))
         return {
             "columns": cols,
-            "rows": [list(r) for r in rows],
+            "rows": [list(r) for r in rows[:MAX_ROWS]],
+            "truncated": len(rows) > MAX_ROWS,
+            "matched_rows": matched,
             "sql": q.sql,
             "sources": [_source(self.registry.get(i), self.manifests[i]) for i in ids],
             "method": " ".join(["Read-only SQL across datasets.", *q.notes]),
             "caveats": caveats,
         }
+
+    def _matched(self, sql: str, available: Mapping[str, frozenset[str]]) -> int | None:
+        """How many rows a query matches before the answer's cap: the same query, guarded again, counted. None when
+        the count can't be run (it is then said as 'more than' the cap)."""
+        from health_data_registry.sql_guard import SqlRefused
+
+        try:
+            inner = sqlglot.parse_one(sql, read="duckdb")
+            counted = sqlglot.select("count(*) AS n").from_(sqlglot.exp.Subquery(this=inner, alias="matched"))
+            q = guard_sql(
+                counted.sql(dialect="duckdb"),  # the whole query is guarded again, as the original was
+                allowed_tables=available,
+                declared_joins=self.declared_joins,
+                max_rows=1,
+                non_additive={ds.id: non_additive_columns(ds) for ds in self.registry},
+                sum_rules=self.sum_rules(),
+            )
+            _, rows = self._run(q.sql, guarded=q)
+        except (SqlRefused, QueryRefused, duckdb.Error, sqlglot.errors.SqlglotError):
+            return None
+        return int(rows[0][0]) if rows and rows[0] and rows[0][0] is not None else None
 
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
@@ -1238,6 +1515,17 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
     }
 
 
+def capped_note(matched: int | None) -> str:
+    """What a capped answer says: how many rows are shown, how many the question matched, and how to read the rest."""
+    if matched is None:
+        return f"Only the first {MAX_ROWS:,} rows are shown; the question matches more than that."
+    return (
+        f"Only the first {MAX_ROWS:,} rows are shown, of the {matched:,} the query matches: an answer holds at most "
+        f"{MAX_ROWS:,} rows. To read the rest, narrow it with WHERE (one year, one place), count or group with "
+        f"GROUP BY, or ask for the next rows with ORDER BY and LIMIT {MAX_ROWS} OFFSET {MAX_ROWS}."
+    )
+
+
 def envelope(
     ds: Dataset,
     m: Manifest,
@@ -1247,6 +1535,7 @@ def envelope(
     sql: str,
     params: list[Any],
     method: str,
+    matched: int | None = None,
 ) -> dict[str, Any]:
     truncated = len(rows) > MAX_ROWS
     out = [list(r) for r in rows[:MAX_ROWS]]
@@ -1267,13 +1556,14 @@ def envelope(
             notes.insert(0, blocked)
         notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
     if truncated:
-        notes.insert(0, f"Only the first {MAX_ROWS} rows are shown.")
+        notes.insert(0, capped_note(matched))
     notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
         "rows": out,
         "row_count": len(out),
         "truncated": truncated,
+        "matched_rows": matched if truncated else len(out),
         "sql": sql,
         "params": params,
         "method": method,

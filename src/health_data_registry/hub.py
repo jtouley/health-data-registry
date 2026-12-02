@@ -81,6 +81,24 @@ _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 DEFAULT_CACHE_MAX_BYTES = 5 * 1024**3
 MIN_CACHE_GB = 0.5
 logger = logging.getLogger(__name__)
+# The operators' log: what a maintainer must see (a source this server can't serve, and why), never a question.
+# Only identifiers from the catalogue and the release (dataset ids, versions, sha256s, reason codes) go in it;
+# hosted.PrivacyFilter lets a record through only when every value is such a token.
+OPS_LOGGER = "health_data_registry.ops"
+_ops = logging.getLogger(OPS_LOGGER)
+_OPS_SEEN: set[tuple[tuple[str, str], ...]] = set()
+_OPS_LOCK = threading.Lock()
+OPS_TOKEN = re.compile(r"^[A-Za-z0-9_.:@/+-]{1,100}$")
+
+
+def ops_event(code: str, **fields: str) -> None:
+    """Log one operator event (code and key=value fields, every value a plain token) once per process."""
+    items = (("event", code), *sorted((k, str(v)) for k, v in fields.items()))
+    with _OPS_LOCK:
+        if items in _OPS_SEEN:
+            return
+        _OPS_SEEN.add(items)
+    _ops.warning(" ".join("%s=%s" for _ in items), *(x for kv in items for x in kv))
 
 
 def cache_max_bytes() -> int:
@@ -172,13 +190,13 @@ def mismatch_message(ds: Dataset, release_version: str) -> str:
     built, installed = _semver_key(release_version), _semver_key(ds.contract.version)
     if built is not None and installed is not None and built < installed:
         return (
-            f"The open data release for {ds.entry.title} was built for an earlier version of how this dataset is "
-            "described, and hasn't been rebuilt yet. No numbers were read. Ask again after the next release, or "
+            f"{ds.entry.title} can't be read on this server right now: its open data release was built for an "
+            "earlier version of how this dataset is described, and hasn't been rebuilt yet. No numbers were read. Ask again after the next release, or "
             "use list_sources to see what else is available."
         )
     return (
-        f"The open data release for {ds.entry.title} was built for a newer version of how this dataset is "
-        "described than this tool knows. No numbers were read. Update the tool (the Something's wrong helper shows "
+        f"{ds.entry.title} can't be read on this server right now: its open data release was built for a newer "
+        "version of how this dataset is described than this tool knows. No numbers were read. Update the tool (the Something's wrong helper shows "
         "how), then ask again."
     )
 
@@ -496,6 +514,61 @@ class Hub:
                 ) from e
         return self._release
 
+    def readable(self, ds: Dataset) -> HubError | None:
+        """Why this release can't serve `ds` on this server, or None when it can; reads the release manifest only.
+
+        The same checks snapshot() makes before it downloads anything: the release hosts the source, and was built
+        with a contract text the installed contract can read (contract_compatible). Each refusal is reported once
+        per process on the operators' log (ops_event), with the dataset id and the versions, never a question.
+        """
+        ref = self.revision()
+        rel = self.release()
+        sm = (rel.get("sources") or {}).get(ds.id)
+        if not sm or not sm.get("hosted") or not sm.get("snapshot"):
+            return HubError(
+                "not_on_hub",
+                f"{ds.entry.title} can't be read on this server right now: it isn't in the open data hub release "
+                f"{rel.get('release_id', '')} that this server reads.",
+            )
+        release_cv = str((sm.get("contract") or {}).get("version", ""))
+        release_sha = (sm.get("contract") or {}).get("sha256")
+        if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
+            ops_event(
+                "contract_mismatch",
+                dataset=ds.id,
+                release=ref,
+                release_contract=release_cv,
+                release_contract_sha256=str(release_sha) if release_sha else "not-recorded",
+                installed_contract=ds.contract.version,
+            )
+            return HubError("contract_mismatch", mismatch_message(ds, release_cv))
+        return None
+
+    def described(self, ds: Dataset) -> Manifest | None:
+        """The release's own description of a source it can serve (snapshot id, retrieved_at, raw sha256s), read
+        from the release manifest without downloading the data; None when the release can't serve it."""
+        if self.readable(ds) is not None:
+            return None
+        sm = self.release()["sources"][ds.id]
+        allowed = set(Manifest.__dataclass_fields__)
+        snap = {k: v for k, v in dict(sm["snapshot"]).items() if k in allowed}
+        try:
+            rel = self.release()
+            return Manifest(
+                **{
+                    **snap,
+                    "origin": "hub",
+                    "release_id": str(rel.get("release_id", "")),
+                    "release_ref": self.revision(),
+                    "run_date": str(rel.get("run_date", "")),
+                    "release_contract_version": str((sm.get("contract") or {}).get("version", "")),
+                    "notes": hub_notes(snap),
+                    "quality": dict(sm.get("quality") or {}),  # as snapshot() reports it once read
+                }
+            )
+        except TypeError:  # a release whose snapshot section lacks a field: described when it is read
+            return None
+
     def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
         """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
 
@@ -503,22 +576,12 @@ class Hub:
         maintainer's compatibility decision in force lets the installed contract text read the release's exact
         contract text (contract_compatible), and a file whose sha256 differs from the manifest is never read.
         """
+        if (why := self.readable(ds)) is not None:
+            raise why
         ref = self.revision()
         rel = self.release()
-        sm = (rel.get("sources") or {}).get(ds.id)
-        if not sm or not sm.get("hosted") or not sm.get("snapshot"):
-            raise HubError(
-                "not_on_hub",
-                f"{ds.entry.title} is not hosted in the open data hub release {rel.get('release_id', '')}.",
-            )
+        sm = rel["sources"][ds.id]
         release_cv = str((sm.get("contract") or {}).get("version", ""))
-        release_sha = (sm.get("contract") or {}).get("sha256")
-        if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
-            logger.warning(
-                "hub release %s was built with %s contract %s; the server reads %s", ref, ds.id, release_cv,
-                ds.contract.version,
-            )  # fmt: skip
-            raise HubError("contract_mismatch", mismatch_message(ds, release_cv))
         path = data_path(ds.id)
         meta = (rel.get("files") or {}).get(path)
         if not meta:

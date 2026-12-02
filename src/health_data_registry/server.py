@@ -13,7 +13,7 @@ from typing import Any, Literal
 from mcp import types
 from mcp.server.mcpserver import MCPServer
 
-from health_data_registry import __version__, analysis, helpers, publication, tools
+from health_data_registry import __version__, analysis, calllog, helpers, publication, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import lake_root
@@ -95,7 +95,26 @@ def build_server(
     mcp = MCPServer("health-data-registry", version=__version__, instructions=INSTRUCTIONS)
 
     def safe(tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
-        return guard(tool, fn, fmt) if guard is not None else _safe(fn, fmt)
+        if guard is not None:
+            return guard(tool, fn, fmt)  # the hosted guard writes the call log itself
+        if not calllog.stdio_sink():  # off unless HDR_CALL_LOG names a file
+            return _safe(fn, fmt)
+        calllog.DECLINED.set(None)
+        calllog.forget(eng)
+        status = "ok"
+
+        def run() -> Out:
+            nonlocal status
+            try:
+                return fn()
+            except Exception:
+                status = "error"
+                raise
+
+        out = _safe(run, fmt)
+        outcome = calllog.outcome_of(status, calllog.DECLINED.get())
+        calllog.write(calllog.build(tool, outcome, calllog.served(eng)))
+        return out
 
     def paged_tool(fn: Callable[..., Out]) -> Callable[..., Out]:
         """A tool that returns rows: its description says how long answers come in pages."""
@@ -346,7 +365,7 @@ def build_server(
         and facts not yet confirmed with the publisher."""
         return safe(
             "list_caveats",
-            lambda: tools.list_caveats(reg, source_id=source_id, condition=condition, fmt=fmt),
+            lambda: tools.list_caveats(reg, source_id=source_id, condition=condition, engine=eng, fmt=fmt),
             fmt,
         )
 

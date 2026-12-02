@@ -94,9 +94,13 @@ def call(mw: HostedMiddleware, sc: Scope, *bodies: bytes, disconnect: bool = Fal
     return sent
 
 
-def mw_with(inner: Inner, per_session: float = 30, overall: float = 300) -> tuple[HostedMiddleware, Metrics]:
+def mw_with(
+    inner: Inner, per_session: float = 30, overall: float = 300, *, sessionless: float | None = None,
+    max_request_bytes: int = 1024 * 1024,
+) -> tuple[HostedMiddleware, Metrics]:  # fmt: skip
     m = Metrics()
-    return HostedMiddleware(inner, RateLimiter(per_session, overall), m, {"get_series", "query_sql"}), m
+    limiter = RateLimiter(per_session, overall, sessionless=sessionless)
+    return HostedMiddleware(inner, limiter, m, {"get_series", "query_sql"}, max_request_bytes), m
 
 
 def tool_call(name: Any = "get_series", rid: Any = 7) -> bytes:
@@ -167,7 +171,7 @@ def test_the_overall_limit_covers_calls_without_a_session() -> None:
     assert call(mw, scope(), tool_call())[0]["status"] == 200
     sent = call(mw, scope(), json.dumps({"method": "tools/call", "id": 3, "params": "junk"}).encode())
     assert sent[0]["status"] == 429 and headers_of(sent)[b"retry-after"] == b"60"
-    assert "everyone using the hosted server" in json.loads(sent[1]["body"])["error"]["message"]
+    assert "from everyone using it" in json.loads(sent[1]["body"])["error"]["message"]
     assert dict(metrics.counts) == {("other", "rate_limited", "<1s"): 1}
     # Not a tool call (a list, a bad body, another method): never counted against the limit.
     for body in (b"[1, 2]", b"{not json", json.dumps({"method": "tools/list"}).encode()):
@@ -224,13 +228,12 @@ def test_token_buckets_refill_at_the_rate_and_cap_at_the_burst() -> None:
     assert rl.check("s") is None
     now[0] = 10_000.0  # a long pause refills only up to the burst
     assert all(rl.check("s") is None for _ in range(6)) and rl.check("s") is not None
-    assert rl.check(None) is None  # no session: the one shared bucket, at the per-session rate
-    assert all(rl.check(None) is None for _ in range(5)) and (rl.check(None) or ("",))[0] == "session"
+    assert rl.check(None) is None  # no session: the one shared bucket, at the per-session rate unless set
+    assert all(rl.check(None) is None for _ in range(5)) and (rl.check(None) or ("",))[0] == "sessionless"
 
 
-def test_rate_limit_buckets_stay_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hosted, "_MAX_KEYS", 3)
-    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0)
+def test_rate_limit_buckets_stay_bounded() -> None:
+    rl = RateLimiter(per_session=5, overall=1000, clock=lambda: 0.0, max_keys=3)
     for s in "abcde":
         rl.check(s)
     assert len(rl._buckets) == 3 and "*" in rl._buckets and "s:e" in rl._buckets and "s:a" not in rl._buckets
@@ -239,9 +242,14 @@ def test_rate_limit_buckets_stay_bounded(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_limit_words() -> None:
     assert hosted.rate_limited_message("session", 0.2) == (
         "Too many questions from this conversation in the last minute, so this one wasn't run. Wait about 1 "
-        "seconds and ask again; nothing was lost."
+        "second and ask again; nothing was lost."
     )
-    assert "from everyone using the hosted server right now" in hosted.rate_limited_message("overall", 12.6)
+    for which in (
+        "overall",
+        "sessionless",
+    ):  # calls without a session are everyone's, never "this conversation"
+        said = hosted.rate_limited_message(which, 12.6)
+        assert "from everyone using it" in said and "this conversation" not in said
     assert "Wait about 13 seconds" in hosted.rate_limited_message("overall", 12.6)
     assert hosted.too_large_message(150_000, 140_000) == (
         "One row of this answer is too long to send in a reply (about 150,000 characters; the limit is 140,000), "
@@ -374,7 +382,6 @@ def test_guard_waits_its_budget_for_the_engine_then_says_busy(tmp_path: Path) ->
 def test_guard_interrupts_the_engine_when_a_body_overruns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(hosted, "GRACE_S", 0.05)
 
     class Con:
         hits = 0
@@ -386,7 +393,7 @@ def test_guard_interrupts_the_engine_when_a_body_overruns(
     class Eng:
         _con = Con()
 
-    guard = CallGuard(cfg(tmp_path, tool_timeout_s=0.1), Metrics(), Eng())
+    guard = CallGuard(cfg(tmp_path, tool_timeout_s=0.1, grace_s=0.05), Metrics(), Eng())
     out = guard("q", lambda: time.sleep(1.0) or "late", "csv")
     assert out == hosted.tools.refusal(DeadlineExceeded(0.1), "csv") and Con.hits == 1
     CallGuard(cfg(tmp_path), Metrics(), object())._interrupt()  # no connection: nothing to do
@@ -446,10 +453,9 @@ def test_build_hosted_reads_only_the_hub_and_never_a_lake(
 # --------------------------------------------------------------------------- fix round: bodies, limits, guard
 
 
-def test_a_body_over_the_cap_is_refused_with_413_before_it_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hosted, "MAX_BODY_BYTES", 10)
+def test_a_body_over_the_cap_is_refused_with_413_before_it_is_read() -> None:
     inner = Inner()
-    mw, _ = mw_with(inner)
+    mw, _ = mw_with(inner, max_request_bytes=10)
     declared = scope()
     declared["headers"].append((b"content-length", b"11"))
     sent = call(mw, declared, b"x" * 11)
@@ -458,7 +464,7 @@ def test_a_body_over_the_cap_is_refused_with_413_before_it_is_read(monkeypatch: 
     assert body == {
         "jsonrpc": "2.0",
         "id": None,
-        "error": {"code": -32600, "message": hosted.TOO_LARGE_REQUEST},
+        "error": {"code": -32600, "message": hosted.too_large_request(10)},
     }
     # No length given (chunked): reading stops at the first chunk past the cap; the rest is never received.
     left: list[dict[str, Any]] = [
@@ -478,7 +484,8 @@ def test_a_body_over_the_cap_is_refused_with_413_before_it_is_read(monkeypatch: 
     at_cap = scope()
     at_cap["headers"].append((b"content-length", b"junk"))
     assert call(mw, at_cap, b"{}" * 5)[0]["status"] == 200
-    assert "1 MiB" in hosted.TOO_LARGE_REQUEST and "fewer words" in hosted.TOO_LARGE_REQUEST
+    said = hosted.too_large_request(1024 * 1024)
+    assert "over 1 MiB" in said and "fewer words" in said
 
 
 def test_a_refused_call_spends_no_token_and_writes_no_bucket() -> None:
@@ -493,9 +500,8 @@ def test_a_refused_call_spends_no_token_and_writes_no_bucket() -> None:
     assert rl.check("a") == ("overall", pytest.approx(60.0))
 
 
-def test_buckets_stay_bounded_while_everyone_is_limited(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hosted, "_MAX_KEYS", 3)
-    rl = RateLimiter(per_session=5, overall=1, clock=lambda: 0.0)
+def test_buckets_stay_bounded_while_everyone_is_limited() -> None:
+    rl = RateLimiter(per_session=5, overall=1, clock=lambda: 0.0, max_keys=3)
     assert rl.check("first") is None
     for s in range(50):  # a flood of new ids while the overall limit is hit
         assert rl.check(f"id{s}") is not None
@@ -522,7 +528,6 @@ def test_a_stuck_worker_poisons_the_engine_until_it_ends(
     """
     import threading
 
-    monkeypatch.setattr(hosted, "GRACE_S", 0.05)
     release = threading.Event()
     shared: list[str] = []
 
@@ -531,7 +536,7 @@ def test_a_stuck_worker_poisons_the_engine_until_it_ends(
         shared.append("written by the stale worker")
         return "late"
 
-    guard = CallGuard(cfg(tmp_path, tool_timeout_s=0.1), Metrics())
+    guard = CallGuard(cfg(tmp_path, tool_timeout_s=0.1, grace_s=0.05), Metrics())
     out = guard("q", stuck, "csv")
     assert out == hosted.tools.refusal(DeadlineExceeded(0.1), "csv")
     assert not guard._lock.locked() and guard._owner is None  # taken back from the stuck worker
@@ -673,8 +678,7 @@ def test_the_guard_interrupts_pinned_engines_too(tmp_path: Path) -> None:
 
 
 def test_only_a_few_calls_queue_for_the_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hosted, "MAX_WAITING", 0)
-    guard = CallGuard(cfg(tmp_path, tool_timeout_s=5), Metrics())
+    guard = CallGuard(cfg(tmp_path, tool_timeout_s=5, max_waiting=0), Metrics())
     start = time.monotonic()
     assert guard("q", lambda: "x", "json") == {
         "message": BUSY,

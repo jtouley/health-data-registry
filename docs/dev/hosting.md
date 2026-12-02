@@ -25,8 +25,10 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 - **Every tool is read-only** (`readOnlyHint`), as on stdio.
 - **Warm start:** at start-up a background thread resolves the release, reads its manifest and opens the
   engine, so the first question doesn't wait for that. `/healthz` answers at once with
-  `{"status": "ok", "poisoned": false, "poisoned_since": null, "poisoned_for_s": null, "poisoned_reasons": [],
-  "restarts_after_s": 900, "warm": true|false, "release": "release-<date>", "query_isolation": {...}}`;
+  `{"status": "ok", "datasets_not_served": {}, "poisoned": false, "poisoned_since": null, "poisoned_for_s": null,
+  "poisoned_reasons": [], "restarts_after_s": 900, "warm": true|false, "release": "release-<date>",
+  "query_isolation": {...}}`. When the release can't serve a source (see Sources a release can't serve), it
+  answers HTTP 200 with `"status": "degraded"` and `"datasets_not_served": {"<dataset id>": "<reason code>"}`;
   while the engine is poisoned (see Query isolation) it answers HTTP 503 with `"status": "poisoned"`, the cause
   and since when, so the image's `HEALTHCHECK` reports the Space unhealthy.
 - **Cache:** `HDR_CACHE_DIR`; else `/data/health-data-registry` when storage is attached at `/data` and
@@ -37,16 +39,25 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 | Limit | Setting (default) | Why |
 |---|---|---|
-| One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
+| One tool call | `HDR_TOOL_TIMEOUT_S` (200 s) | claude.ai waits 240 s per tool call |
+| Grace after the deadline | `HDR_GRACE_S` (10 s) | how long the guard waits for a fetch to notice the deadline before answering |
+| One live read from a publisher | `HDR_LIVE_READ_S` (90 s) | a slow or unreachable publisher can't hold the whole answer; the hub's rows answer beside it |
+| A failed live read remembered | `HDR_LIVE_FAILURE_S` (300 s) | the questions after a failure answer at once instead of waiting for it again |
+| Rows in one answer | `HDR_QUERY_MAX_ROWS` (5,000) | a longer answer says how many rows it matched and how to read the rest |
 | One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, well under the cap below |
 | One tool result (backstop) | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result |
 | Tool calls per MCP session | `HDR_RATE_PER_SESSION` (30 a minute) | one conversation can't crowd out others |
+| Tool calls without a session | `HDR_RATE_SESSIONLESS` (300 a minute) | nothing tells these callers apart, so they share one bucket sized for many people |
 | Tool calls overall | `HDR_RATE_GLOBAL` (300 a minute) | the free hardware: 2 vCPU, 16 GB RAM |
-| Request body | 4 MiB (the SDK's default) | |
+| Rate-limit buckets kept | `HDR_RATE_KEYS` (10,000) | memory stays bounded however many session ids arrive |
+| Request body | `HDR_MAX_REQUEST_BYTES` (1 MiB, at least 64 KiB) | a tool call is a few KB; a larger body is refused with 413 before it is read |
+| Calls waiting for the engine | `HDR_MAX_WAITING` (8) | more are told the server is busy at once, holding no thread |
+| Counters logged every | `HDR_METRICS_LOG_S` (3,600 s) | aggregate counters only |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
 | Reply of one query | `HDR_QUERY_RESULT_MB` (64 MiB) | a child can't fill the server's memory with its reply |
 | Poisoned before the server restarts itself | `HDR_POISONED_EXIT_S` (900 s) | only a restart clears work that never ends |
 
+Every limit is declared once, in `src/health_data_registry/limits.py`, and a test checks this table against it.
 Every limit must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no limit", and
 the server refuses to start with it (unset the variable to use the default). `HDR_PAGE_CHARS` is a whole number of
 at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every long
@@ -117,15 +128,32 @@ answer would then be dropped instead of paged.
   form, with the file's sha256, licence and citation. Links are built only from the hub URL, the release tag and
   the source id: never from a question or an argument, and never for a source with `redistribution: false`.
 - **Rate limits are never per IP address:** every claude.ai user reaches the server from Anthropic's published
-  outbound range. The server hands out an opaque `MCP-Session-Id` on `initialize` (the spec allows a server
-  to; clients must send it back): a random nonce and its HMAC signature (`HDR_SIGNING_KEY`, else a per-process
-  key), and keys the per-session limit on it. Requests without a session id the server signed (the sessionless
-  2026-07-28 protocol, or a made-up id) share one bucket at the per-session rate, so a client can't skip the
-  limit by leaving the header out or changing it. Both buckets are checked before either is spent, a refused
-  call stores nothing, and the bucket map never holds more than 10,000 keys. Over a limit: HTTP 429,
-  `Retry-After`, and a JSON-RPC error whose message is plain words.
-- **Request bodies** over 1 MiB are refused with HTTP 413 and a plain JSON-RPC error, from `Content-Length`
-  when it is sent and otherwise as soon as the bytes read pass the cap; nothing past it is held in memory.
+  outbound range, and an address would identify a person. How a client calls decides what can be told apart:
+  - On the 2025-11-25 protocol a client sends `initialize`; the server hands out an opaque `MCP-Session-Id` (the
+    spec allows a server to; clients must send it back): a random nonce and its HMAC signature
+    (`HDR_SIGNING_KEY`, else a per-process key). Each conversation then has its own bucket
+    (`HDR_RATE_PER_SESSION`), and its 429 says "from this conversation".
+  - The 2026-07-28 protocol has no `initialize` and no session id: every request is self-contained (the SDK's
+    `_streamable_http_modern`). Nothing in such a request tells one clinician from another without identifying
+    them, so all of these calls, and any with a session id the server didn't sign, share one bucket
+    (`HDR_RATE_SESSIONLESS`, sized for many people), and the 429 says the server had too many questions from
+    everyone using it, never "this conversation". A client can't skip a limit by leaving the header out or
+    changing it.
+  - Which protocol claude.ai's connector uses isn't documented; both are covered. Every call also counts against
+    the overall bucket (`HDR_RATE_GLOBAL`). Its own bucket and the overall one are checked before either is spent,
+    a refused call stores nothing, and the bucket map never holds more than `HDR_RATE_KEYS` keys. Over a limit:
+    HTTP 429, `Retry-After`, and a JSON-RPC error whose message is plain words.
+- **Sources a release can't serve** (a release built with another contract version that no maintainer decision
+  covers) are logged once per process on the `health_data_registry.ops` logger, as
+  `event=contract_mismatch dataset=<id> installed_contract=<v> release=<tag> release_contract=<v>
+  release_contract_sha256=<sha or not-recorded>`: catalogue and release identifiers only, each checked to be a
+  plain token, never a question. `/healthz` lists them under `datasets_not_served` with `"status": "degraded"`
+  and HTTP 200, since everything else is still served. list_sources, describe_dataset, suggest_datasets and
+  list_caveats say so first, in plain words; a question that reads only such sources is refused. Every release
+  manifest records each contract's sha256, so a maintainer's `decide compatibility` can let a later server read
+  it; a release from before that (release-2026-11-25) can only be rebuilt.
+- **Request bodies** over `HDR_MAX_REQUEST_BYTES` (1 MiB) are refused with HTTP 413 and a plain JSON-RPC error,
+  from `Content-Length` when it is sent and otherwise as soon as the bytes read pass the cap; nothing past it is held in memory.
 - **The engine is never held past a deadline.** Hub downloads and the release lookup run within what is left of
   the call's budget. A query is stopped by its child's own kill at the deadline. When a call overruns anyway
   (stuck outside a query), the guard interrupts the engine connections, which stops only work in the server's
@@ -158,8 +186,18 @@ From day one, and tested (`tests/test_hosted.py`):
 - Every library log record (the MCP SDK, uvicorn, httpx2, huggingface_hub) is cut to its logger name, level and
   exception type, because a library message or exception can quote its input (a validation error does).
   Records below WARNING are dropped.
-- The only log lines with content are aggregate counters, once an hour (`HDR_METRICS_LOG_S`):
-  `tool|status|latency bucket: count`, for example `get_series|ok|<1s: 12`.
+- The only log lines with content are:
+  - aggregate counters, once an hour (`HDR_METRICS_LOG_S`): `tool|status|latency bucket: count`, for example
+    `get_series|ok|<1s: 12`;
+  - the call log (`calllog.py`, logger `health_data_registry.calls`): one JSON line per tool call with the time,
+    the tool, the outcome (`answered`, `declined`, `refused` or `error`) and, for each dataset the answer read,
+    its origin, hub release, release id, snapshot id, raw sha256s, contract version and contract sha256. That is
+    the answer's full provenance, kept for the operators instead of in the clinician's reply. Its fields are
+    declared once in `calllog.py`; every value is checked to be a plain identifier token, so no argument,
+    place, condition, question, session id or address can be in it, and the privacy filter checks each line
+    again before it is written;
+  - operator events (`health_data_registry.ops`), such as a source the release can't serve.
+- The stdio server writes the same call log only when `HDR_CALL_LOG` names a file; it is off by default.
 - No analytics or telemetry: `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1` in the image.
 - Hugging Face, which runs the proxy in front of the Space, records visit information such as IP addresses (its
   [privacy policy](https://huggingface.co/privacy)); for claude.ai traffic the address is Anthropic's. The plain

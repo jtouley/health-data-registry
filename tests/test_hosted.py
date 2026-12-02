@@ -218,7 +218,7 @@ def test_rate_limiter_per_session_and_overall() -> None:
     assert (rl.check(None) or ("", 0))[0] == "overall"
     now[0] = 60.0
     assert rl.check("a") is None  # refilled after a minute
-    assert "everyone using the hosted server" in hosted.rate_limited_message("overall", 12.2)
+    assert "from everyone using it" in hosted.rate_limited_message("overall", 12.2)
 
 
 def test_result_cap_replaces_a_long_answer_with_a_plain_message(tmp_path: Path) -> None:
@@ -239,12 +239,8 @@ def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
 
     failed = guard("get_series", boom, "csv")
     assert isinstance(failed, str) and "0x7f" not in failed and "Something's wrong" in failed
-    monkey_grace = hosted.GRACE_S
-    hosted.GRACE_S = 0.1
-    try:
-        slow = guard("get_series", lambda: time.sleep(1) or "late", "csv")  # type: ignore[func-returns-value]
-    finally:
-        hosted.GRACE_S = monkey_grace
+    guard.cfg = cfg(tmp_path, tool_timeout_s=0.3, grace_s=0.1)
+    slow = guard("get_series", lambda: time.sleep(1) or "late", "csv")  # type: ignore[func-returns-value]
     assert isinstance(slow, str) and "more time than the hosted server allows" in slow
     assert ("get_series", "timeout", "<1s") in guard.metrics.counts
     time.sleep(1)  # let the slow body finish and release the engine

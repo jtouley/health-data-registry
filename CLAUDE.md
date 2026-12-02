@@ -167,6 +167,8 @@ src/health_data_registry/
   hosted.py       serve --http: stateless Streamable HTTP for the claude.ai connector; hub releases and live only,
                   rate limits per session and overall, result cap, no request content in any log
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
+  limits.py       every operating limit (rates, sizes, caps, live-read time), declared once with its environment
+                  variable and default; docs/dev/hosting.md's table is checked against it
   hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract
                   text only by a maintainer's decision), bounded cache
   decisions.py    owner decisions (the control plane, ADR 0017): an append-only log written only by the
