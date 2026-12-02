@@ -105,7 +105,7 @@ All notable changes to this project are documented here. The format follows
   Campylobacter, Shigella and Vibrio isolates by state, source type (human, food, animal, environment), isolation
   site and serotype or species, with outbreak-associated isolates, new multistate outbreaks and isolates analysed
   by NARMS. Config on the existing `socrata` adapter, with a draft contract, semantic model, generated staging and
-  intermediate, and a fact (`fct_cdc_beam_report`). Isolates from people are added only within one pathogen; food,
+  intermediate, and a fact (`fct_cdc_beam_report`) generated from its model contract. Isolates from people are added only within one pathogen; food,
   animal and environment isolates are never added to them. The column CDC labels as a percent of isolates with
   clinically important antimicrobial resistance is kept as published and never read as a percent (its values look
   like counts: an open question for CDC). The few rows coded 'US' carry a note that they are not a national total.

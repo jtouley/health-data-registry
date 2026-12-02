@@ -23,11 +23,25 @@ models:
     - year
     - month
     - place
+    conformed_dimensions:
+      place:
+        column: place
+        keyedBy: label
+      condition:
+        column: pathogen
+        keyedBy: label
+      time:
+        column: year
+        grain: year
   data_tests:
   - one_row_per_key:
       name: fct_cdc_beam_report_one_row_per_pathogen_serotype_species_source_type_source_site_year_month_place
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_beam_report_rows_match_int_cdc_beam_report
+      arguments:
+        compare_model: ref('int_cdc_beam_report')
   columns:
   - name: pathogen
     data_type: varchar
@@ -112,7 +126,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place
+      source_field: state
       unit: null
       codes: []
       missing_codes: []
@@ -124,7 +138,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: isolates
+      source_field: number_of_isolates
       unit: null
       codes: []
       missing_codes: []
@@ -153,7 +167,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: new_multistate_outbreaks_in_state
+      source_field: new_outbreaks
       unit: null
       codes: []
       missing_codes: []
@@ -169,7 +183,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: new_multistate_outbreaks_us
+      source_field: new_outbreaks_us
       unit: null
       codes: []
       missing_codes: []
@@ -187,7 +201,7 @@ models:
     meta:
       logical_type: number
       physical_type: DOUBLE
-      source_field: clinically_important_resistance_as_published
+      source_field: percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance
       unit: null
       codes: []
       missing_codes: []
@@ -203,7 +217,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: isolates_analysed_by_narms
+      source_field: number_of_sequenced_isolates_analyzed_by_narms
       unit: null
       codes: []
       missing_codes: []
@@ -212,7 +226,7 @@ models:
         name: fct_cdc_beam_report_isolates_analysed_by_narms_filled
         config:
           severity: warn
-  - name: _snapshot_id
+  - name: snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source
       address, retrieval time and dataset version.
@@ -225,7 +239,7 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: _raw_sha256
+  - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
       the exact bytes the publisher sent.'
