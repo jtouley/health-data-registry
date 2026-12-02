@@ -36,6 +36,10 @@ models:
       name: fct_cdc_nhsn_ar_hai_one_row_per_year_place_level_place_infection_type_phenotype_age_group_sex_teaching_status_hospital_size_facility_type_surgical_procedure_unit_type
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_nhsn_ar_hai_rows_match_int_cdc_nhsn_ar_hai
+      arguments:
+        compare_model: ref('int_cdc_nhsn_ar_hai')
   columns:
   - name: year
     data_type: bigint
@@ -305,11 +309,12 @@ models:
       missing_codes: []
   - name: value_status
     data_type: varchar
-    description: 'Why percent_resistant is or isn''t there: ''published''; ''not calculated: fewer than 20 isolates
-      tested (CDC''s rule)'', where CDC published a count of tested isolates under 20 (CDC calculates a percent
-      only from 20 tested isolates, column description); ''suppressed by CDC'', where CDC''s suppression indicator
-      is true; or ''not published: CDC gives no count and no reason'', where CDC published neither a percent nor
-      a count and its suppression indicator is empty. It qualifies the row and removes nothing.'
+    description: 'Why percent_resistant is or isn''t there: ''published''; ''not calculated: fewer isolates tested
+      than CDC''s minimum for a percent'', where CDC published a count of tested isolates under the source contract''s
+      unreliableRule threshold (20: CDC calculates a percent only from 20 tested isolates, column description);
+      ''suppressed by CDC'', where CDC''s suppression indicator is true; or ''not published: CDC gives no count
+      and no reason'', where CDC published neither a percent nor a count and its suppression indicator is empty.
+      It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -319,6 +324,16 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nhsn_ar_hai_value_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not calculated: fewer isolates tested than CDC''''s minimum for a percent'''
+          - '''suppressed by CDC'''
+          - '''not published: CDC gives no count and no reason'''
+          quote: false
   - name: is_total_row
     data_type: boolean
     description: 'True for a national or regional row, or a row on any stratifier''s ''All ...'' margin (all infection

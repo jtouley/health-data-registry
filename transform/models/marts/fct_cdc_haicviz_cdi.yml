@@ -27,6 +27,10 @@ models:
       name: fct_cdc_haicviz_cdi_one_row_per_year_topic_view_epi_class_stratum
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_haicviz_cdi_rows_match_int_cdc_haicviz_cdi
+      arguments:
+        compare_model: ref('int_cdc_haicviz_cdi')
   columns:
   - name: year
     data_type: bigint
@@ -126,6 +130,14 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_haicviz_cdi_value_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: the publisher''''s cell is empty'''
+          quote: false
   - name: is_total_row
     data_type: boolean
     description: 'True for CDC''s overall row (view ''Total'' and stratum ''Total''), one per topic and year: all

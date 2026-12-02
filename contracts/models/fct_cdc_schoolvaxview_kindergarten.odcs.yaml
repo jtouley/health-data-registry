@@ -16,9 +16,11 @@ schema:
     physicalName: fct_cdc_schoolvaxview_kindergarten
     physicalType: table
     logicalType: object
-    description: "One row per published estimate of cdc_schoolvaxview_kindergarten: every row of the latest load, none removed, none added. Grain: vaccine x dose or exemption type x place x school year, unique over the full table (8,753 rows, checked live 2026-12-02) but not declared as a key until a maintainer confirms it (the source contract's open question 'Grain'); a warning-level dbt test watches it."
+    description: "One row per published estimate of cdc_schoolvaxview_kindergarten: every row of the latest load, none removed, none added. Grain: vaccine x dose or exemption type x place x school year, unique over the full table (8,753 rows, checked live 2026-12-02) but not declared as a key until a maintainer confirms it (the source contract's open question 'Grain'); its candidateKey is watched by a warning-level dbt test."
     customProperties:
       - {property: layer, value: marts}
+      - {property: source, value: cdc_schoolvaxview_kindergarten}
+      - {property: candidateKey, value: [vaccine, dose_or_exemption_type, place, school_year], description: "Unique over the whole table on 2026-11-25 and 2026-12-02, but the source contract leaves the key undeclared until a maintainer confirms it (open question 'Grain'); a warning-level test watches it."}
       - {property: totalRows, value: none}
       - {property: tableShape, value: estimate_table}
     properties:
@@ -68,8 +70,18 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Why estimate_percent is or isn't there: 'published'; 'not published: CDC wrote 'NA' (not applicable)'; 'not published: CDC wrote 'NReq' (not required by the state for school entry)', both meanings from CDC's column description; 'not published: CDC wrote '<code>', a code CDC does not define' for any other code (Nreq and NR so far); or 'not published: the publisher's cell is empty'. It qualifies the row and removes nothing."
-        customProperties: [{property: role, value: attribute}]
+        description: "Why estimate_percent is or isn't there: 'published'; 'not published: CDC wrote NA (not applicable)'; 'not published: CDC wrote NReq (not required by the state for school entry)', both meanings from CDC's column description; 'not published: CDC wrote a code it does not define (see estimate_as_published)' for any other code (Nreq and NR so far), whose text estimate_as_published keeps; or 'not published: the publisher's cell is empty'. It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "Meanings of NA and NReq from CDC's column description for coverage_estimate (https://data.cdc.gov/api/views/ijqb-a7ye.json), as the source contract's missingCodes quote it; any other code is undefined there."
+            value:
+              cases:
+                - {when: {column: coverage_estimate, filled: true}, then: published}
+                - {when: {column: estimate_as_published, blank: true}, then: "not published: the publisher's cell is empty"}
+                - {when: {column: estimate_as_published, equals: NA}, then: "not published: CDC wrote NA (not applicable)"}
+                - {when: {column: estimate_as_published, equals: NReq}, then: "not published: CDC wrote NReq (not required by the state for school entry)"}
+              otherwise: "not published: CDC wrote a code it does not define (see estimate_as_published)"
       - name: kindergarten_enrolment
         physicalType: BIGINT
         logicalType: integer
@@ -105,7 +117,13 @@ schema:
         logicalType: boolean
         required: true
         description: "True for CDC's two national rows (place_kind 'National': 'United States' and 'U.S. Median'). They sit beside the states; neither is ever computed or summed here, and the median is never read as a national estimate."
-        customProperties: [{property: role, value: attribute}]
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "CDC's two national rows carry geography_type 'National' (the source contract's geography_type description)."
+            value:
+              cases: [{when: {column: geography_type, equals: National}, then: true}]
+              otherwise: false
       - name: is_total_row
         physicalType: BOOLEAN
         logicalType: boolean
@@ -129,4 +147,4 @@ customProperties:
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_schoolvaxview_kindergarten.odcs.yaml applies here: this fact only re-keys and qualifies the published estimates."
-      - "Grain: once a maintainer confirms vaccine x dose x place x school year as the key, declare it here (primaryKey) and drop the warning-level grain test in transform/tests/."
+      - "Grain: once a maintainer confirms vaccine x dose x place x school year as the key, declare it here (primaryKey) in place of candidateKey."

@@ -25,6 +25,10 @@ models:
       name: dim_census_county_pop_one_row_per_state_fips_county_fips_year
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: dim_census_county_pop_rows_match_int_census_county_pop
+      arguments:
+        compare_model: ref('int_census_county_pop')
   columns:
   - name: year
     data_type: bigint
@@ -93,8 +97,8 @@ models:
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is, read from summary_level by the publisher''s file layout: ''state''
-      (040) or ''county'' (050). Any other code is kept and says so (''not in the Census file layout: SUMLEV <code>''),
-      never guessed.'
+      (040) or ''county'' (050). Any other code says ''not in the Census file layout (see summary_level)'', never
+      guessed; summary_level keeps the code.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -104,6 +108,15 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: dim_census_county_pop_place_level_declared
+        arguments:
+          values:
+          - '''state'''
+          - '''county'''
+          - '''not in the Census file layout (see summary_level)'''
+          quote: false
   - name: state_name
     data_type: varchar
     description: State name as the Census Bureau writes it (for example Michigan, District of Columbia).

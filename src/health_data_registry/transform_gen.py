@@ -19,8 +19,10 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
                                                 test, and a one-row-per-key test when the contract declares a key
 
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
-transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the same enforced dbt contract; the
-model's SQL is hand-written beside it.
+transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the same enforced dbt contract. A mart
+whose contract names its `source` dataset is generated whole: its SQL (every row of int_<source>, each column
+renamed or derived as its contract declares; see MART_SOURCE) and its tests. Any other model's SQL is hand-written
+beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
 no seeds and no data files (owner decision, 25 Nov).
 
@@ -457,6 +459,154 @@ def model_layer(contract: Contract) -> str:
     return str(layers[0])
 
 
+# A mart whose model contract names its `source` (a catalogued dataset) is generated whole from the contract: one
+# row per row of int_<source>, none removed or added. Each column is the intermediate column its sourceField names
+# (or its own name), or, when it declares `derivedBy`, an expression built from that declaration:
+#   {concat: [a, b]}                                      the text of a followed by b
+#   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
+# A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
+# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value). A value is a
+# literal from the contract, or {sourceContract: <property>.<key>} for a fact the source's own contract declares
+# (its document-level customProperties). Nothing about any source is written in this code.
+MART_SOURCE = "source"
+DERIVED_BY = "derivedBy"
+CANDIDATE_KEY = "candidateKey"
+
+
+def _custom_props(item: Mapping[str, Any]) -> dict[str, Any]:
+    return {str(p.get("property")): p.get("value") for p in item.get("customProperties") or []}
+
+
+def mart_source(contract: Contract) -> str | None:
+    """The catalogued dataset a generated mart reads (its schema's `source`), or None for a hand-written model."""
+    value = _custom_props((contract.raw.get("schema") or [{}])[0]).get(MART_SOURCE)
+    return None if value is None else str(value)
+
+
+def _source_fact(source: Contract, path: str) -> Any:
+    head, _, rest = path.partition(".")
+    value: Any = _custom_props(source.raw).get(head)
+    for key in [k for k in rest.split(".") if k]:
+        value = value.get(key) if isinstance(value, Mapping) else None
+    if value is None:
+        raise ValueError(f"{source.id} declares no {path} for a mart to read")
+    return value
+
+
+def _value_sql(value: Any, source: Contract) -> str:
+    if isinstance(value, Mapping) and set(value) == {"sourceContract"}:
+        value = _source_fact(source, str(value["sourceContract"]))
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, str):
+        return _lit(value)
+    raise ValueError(
+        f"a derivedBy value must be text, a number, true or false, or a sourceContract fact: {value!r}"
+    )
+
+
+def _condition_sql(cond: Mapping[str, Any], source: Contract) -> str:
+    tests = sorted(set(cond) - {"column"})
+    if "column" not in cond or len(tests) != 1:
+        raise ValueError(f"a derivedBy condition names its column and one test: {dict(cond)!r}")
+    col, test, value = _q(str(cond["column"])), tests[0], cond[tests[0]]
+    if test == "filled" and isinstance(value, bool):
+        return f"{col} is {'not ' if value else ''}null"
+    if test == "blank" and value is True:
+        return f"nullif(trim(cast({col} as varchar)), '') is null"
+    if test == "equals":
+        target = f"trim(cast({col} as varchar))" if isinstance(value, str) else col
+        return f"{target} = {_value_sql(value, source)}"
+    if test == "below":
+        return f"{col} < {_value_sql(value, source)}"
+    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below)")
+
+
+def _derived_sql(spec: Mapping[str, Any], source: Contract) -> str:
+    if set(spec) == {"concat"}:
+        return " || ".join(_q(str(c)) for c in spec["concat"])
+    if set(spec) == {"cases", "otherwise"}:
+        branches = "".join(
+            f" when {_condition_sql(c['when'], source)} then {_value_sql(c['then'], source)}"
+            for c in spec["cases"]
+        )
+        return f"case{branches} else {_value_sql(spec['otherwise'], source)} end"
+    raise ValueError(f"a derivedBy declares concat, or cases and otherwise: {dict(spec)!r}")
+
+
+def _labels(spec: Mapping[str, Any]) -> list[str] | None:
+    """Every text a cases derivation can give, in declared order, or None when any outcome isn't literal text."""
+    if "cases" not in spec:
+        return None
+    outcomes = [c["then"] for c in spec["cases"]] + [spec["otherwise"]]
+    return list(dict.fromkeys(outcomes)) if all(isinstance(o, str) for o in outcomes) else None
+
+
+def _mart_properties(contract: Contract) -> list[Mapping[str, Any]]:
+    return list((contract.raw.get("schema") or [{}])[0].get("properties") or [])
+
+
+def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
+    """A generated mart's SQL: every row of int_<source>, each column renamed or derived as its contract says."""
+    source_id = str(mart_source(contract))
+    source = registry.get(source_id).contract
+    columns = []
+    for prop in _mart_properties(contract):
+        custom = _custom_props(prop)
+        if DERIVED_BY in custom:
+            expr = _derived_sql(custom[DERIVED_BY], source)
+        else:
+            expr = _q(str(custom.get("sourceField") or prop["name"]))
+        columns.append(f"  {expr} as {_q(str(prop['name']))}")
+    return (
+        f"-- {HEADER.format(src=contract_path)}\n"
+        f"-- Every row of int_{source_id}, none removed, added or summed: each column is renamed from its contract's\n"
+        "-- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.\n"
+        "select\n" + ",\n".join(columns) + f"\nfrom {{{{ ref('int_{source_id}') }}}}\n"
+    )
+
+
+def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """A generated mart's own tests: its row count equals int_<source>'s; each cases column gives only the labels
+    its contract declares; and a declared candidate key (not yet confirmed as the key) holds, as a warning."""
+    source_id, model = str(mart_source(contract)), contract.id
+    tests: list[dict[str, Any]] = [
+        {
+            "dbt_expectations.expect_table_row_count_to_equal_other_table": {
+                "name": f"{model}_rows_match_int_{source_id}",
+                "arguments": {"compare_model": f"ref('int_{source_id}')"},
+            }
+        }
+    ]
+    candidate = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CANDIDATE_KEY)
+    if candidate:
+        tests.append(
+            {
+                "one_row_per_key": {
+                    "name": f"{model}_candidate_key_holds",
+                    "arguments": {"columns": [str(c) for c in candidate]},
+                    "config": {"severity": "warn"},
+                }
+            }
+        )
+    column_tests: dict[str, list[dict[str, Any]]] = {}
+    for prop in _mart_properties(contract):
+        labels = _labels(_custom_props(prop).get(DERIVED_BY) or {})
+        if labels:
+            column_tests[str(prop["name"])] = [
+                {
+                    "accepted_values": {
+                        "name": f"{model}_{prop['name']}_declared",
+                        # Written as SQL literals: dbt's accepted_values doesn't escape a quote in a label.
+                        "arguments": {"values": [_lit(label) for label in labels], "quote": False},
+                    }
+                }
+            ]
+    return tests, column_tests
+
+
 def _q(ident: str) -> str:
     return '"' + ident.replace('"', '""') + '"'
 
@@ -700,7 +850,16 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     for path, contract in model_contracts(registry.root):
         layer = model_layer(contract)
-        out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(contract, contract.id, str(path), [layer])
+        if mart_source(contract) is None:
+            out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+                contract, contract.id, str(path), [layer]
+            )
+            continue
+        tests, column_tests = mart_tests(contract)
+        out[MODELS_DIR / layer / f"{contract.id}.sql"] = mart_sql(contract, str(path), registry)
+        out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+            contract, contract.id, str(path), [layer], extra_tests=tests, column_tests=column_tests
+        )
     return out
 
 

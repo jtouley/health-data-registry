@@ -19,6 +19,7 @@ schema:
     description: "One row per state or county and year: every row of the latest load of census_county_pop, none removed, none added. Grain: state FIPS x county FIPS x year (county FIPS 000 on state rows), unique by the publisher's file layout."
     customProperties:
       - {property: layer, value: marts}
+      - {property: source, value: census_county_pop}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: estimate_table}
     properties:
@@ -35,7 +36,9 @@ schema:
         logicalType: string
         required: true
         description: "The five-digit FIPS code of the place, the two-digit state code followed by the three-digit county code exactly as published (for example 26163 for Wayne County, Michigan, and 26000 for Michigan itself). The key a rate joins on."
-        customProperties: [{property: role, value: attribute}]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {concat: [state_fips, county_fips]}}
       - name: state_fips
         physicalType: VARCHAR
         logicalType: string
@@ -62,8 +65,16 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What kind of place the row is, read from summary_level by the publisher's file layout: 'state' (040) or 'county' (050). Any other code is kept and says so ('not in the Census file layout: SUMLEV <code>'), never guessed."
-        customProperties: [{property: role, value: attribute}]
+        description: "What kind of place the row is, read from summary_level by the publisher's file layout: 'state' (040) or 'county' (050). Any other code says 'not in the Census file layout (see summary_level)', never guessed; summary_level keeps the code."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "SUMLEV codes from the publisher's file layout (CO-EST2025-ALLDATA.pdf), as the source contract's sumlev description and sumlev_codes rule state them."
+            value:
+              cases:
+                - {when: {column: sumlev, equals: "040"}, then: state}
+                - {when: {column: sumlev, equals: "050"}, then: county}
+              otherwise: "not in the Census file layout (see summary_level)"
       - name: state_name
         physicalType: VARCHAR
         logicalType: string
