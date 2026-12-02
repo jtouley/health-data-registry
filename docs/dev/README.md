@@ -31,7 +31,7 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 |---|---|
 | `make install` | `uv sync` |
 | `make check` | `lint`, `typecheck`, `test` and `mutate`: the quick local loop, not all of CI |
-| `make precheck` | The pre-PR gate's local half: the CI checks plus a docs-drift check, stopping at the first failure ([below](#the-pre-pr-gate)) |
+| `make precheck` | Optional: the full CI run locally, plus a docs-drift check, stopping at the first failure ([below](#the-pre-pr-gate)) |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE` (default `origin/main`), as the PR check will run it, without the required-check rule ([below](#the-trusted-gate)) |
 | `make lint` / `make fmt` | Ruff lint and format check / fix |
 | `make typecheck` | mypy, strict |
@@ -117,19 +117,26 @@ claude mcp add health-data-registry -- uv run --directory "$PWD" health-data-reg
 
 ## The pre-PR gate
 
-A pull request's CI should pass the first time. So a commit is checked twice before it reaches a PR branch:
+A pull request's CI should pass the first time. So a commit is checked twice before it reaches a PR branch: fast
+checks locally, then the full suite once, on pre-pr CI. The full suite does not run locally as a required step: on
+a 4-core machine that only repeated what pre-pr CI runs (the maintainer's decision, 2 Dec 2026).
 
 0. **Merge `origin/main` into the branch** (`git fetch origin main && git merge origin/main`). A PR's CI tests
    the branch merged with current main (`refs/pull/<n>/merge`), while a pre-pr run tests the branch tip alone, so
    the two agree only when the branch already contains main. If main moves after a green pre-pr run, merge it
    again and repeat the steps below.
-1. **`make precheck`** runs the CI checks locally plus a drift check, and stops at the first failure: the
-   contract-version check (`make contract-versions`), all pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests with the coverage floor, the
-   smoke journey, `make transform` (dbt on the fixtures; see the note on dbt packages below), the Projects kit
-   build, and the generated-files drift check (`make docs` and `make contracts`, then nothing may change). Mutation
-   tests are not in it, as they are not in CI: they run nightly ([CI](#ci)); `make mutate` runs them locally. Each
-   step prints a PASS or FAIL line, and a summary follows. It checks the working tree, so commit first: CI checks
-   the commit you push. It runs on macOS's bash 3.2 as well.
+1. **The fast checks, through the hooks** (`make hooks`, once per checkout): at commit, ruff, mypy, the
+   generated-files drift checks (`make contracts` and `make docs` would change nothing) and the contract-version
+   check (`make contract-versions`), each when the files it reads change; at a push to `pre-pr/**`, the tests of
+   the changed modules. Target a few minutes. Mutation tests are not in them, as they are not in CI: they run
+   nightly ([CI](#ci)); `make mutate` runs them locally.
+
+   **`make precheck`** is optional: the full CI run locally, for when you want it, stopping at the first failure:
+   the contract-version check, all pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests
+   with the coverage floor, the smoke journey, `make transform` (dbt on the fixtures; see the note on dbt packages
+   below), the Projects kit build, and the generated-files drift check (`make docs` and `make contracts`, then
+   nothing may change). Each step prints a PASS or FAIL line, and a summary follows. It checks the working tree, so
+   commit first: CI checks the commit you push. It runs on macOS's bash 3.2 as well.
 
    `make transform` installs the dbt packages (`dbt deps`) only when `transform/dbt_packages/` is not already the
    locked install, then checks every installed file against the reviewed sha256s in
@@ -138,8 +145,8 @@ A pull request's CI should pass the first time. So a commit is checked twice bef
    installed.
 2. **Push to `pre-pr/<branch>`** (`git push origin HEAD:pre-pr/<branch>`). CI and CodeQL run on every push to
    `pre-pr/**`, against `origin/main`, with only what the change can affect while main has a merge queue (see
-   [CI](#ci) below). A newer push to the same pre-pr branch cancels the older run and its queued jobs.
-   `make precheck` does not run CodeQL; CI runs it here, and again on the PR.
+   [CI](#ci) below). This is where the full suite runs, once. A newer push to the same pre-pr branch cancels the
+   older run and its queued jobs. CodeQL runs here, and again on the PR.
 3. **When every check is green**, open the PR from that exact commit, or fast-forward the PR branch to it
    (`git push origin <green sha>:<pr-branch>`).
 
@@ -159,8 +166,8 @@ counts, nor does one for another SHA or another tree, and any API or git error m
 CodeQL still runs on the PR. So push the green pre-pr commit unchanged, on a branch that already contains main:
 any new commit on the PR branch, or a main that moved on, has no matching verdict and runs everything.
 
-Red on the pre-pr branch? Fix it there, run `make precheck` again, and push again. Fix-round commits and merges
-of main take the same path.
+Red on the pre-pr branch? Fix it, commit (the hooks run again), and push to pre-pr again; nothing red reaches a PR
+branch. Fix-round commits and merges of main take the same path.
 
 **Making step 3 hard to skip.** Two things are meant to enforce it; the server rule is the one that will count, and
 it isn't on yet (tracked in [#138](https://github.com/jtouley/health-data-registry/issues/138)):
@@ -277,7 +284,7 @@ on main's lock blocks every pull request. Only the maintainer can lift it:
    checks (or set the ruleset's enforcement to "Evaluate" for a broader outage). With the CLI, fetch the ruleset
    (`gh api repos/jtouley/health-data-registry/rulesets/<id> > main-ruleset.json`), edit it, and write it back
    (`gh api -X PUT repos/jtouley/health-data-registry/rulesets/<id> --input main-ruleset.json`).
-3. Land the fix through the normal cycle (precheck, pre-pr, one review round, one fix round).
+3. Land the fix through the normal cycle (the hooks, pre-pr, one review round, one fix round).
 4. Put the check back the same way, confirm the next pull request gets a `Trusted gate` result, and close the
    issue. [#130](https://github.com/jtouley/health-data-registry/issues/130) tracks committing the ruleset JSON
    with its forward and rollback states.

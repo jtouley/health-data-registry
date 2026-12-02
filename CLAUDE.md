@@ -16,7 +16,7 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 |---|---|
 | `make install` | `uv sync` |
 | `make check` | lint, typecheck, test, mutate: the quick local loop, not all of CI |
-| `make precheck` | The pre-PR gate's local half: the CI checks plus a generated-files drift check, stopping at the first failure; run before every pre-pr push |
+| `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure), for when you want it; not a required step |
 | `make hooks` | Install the pre-commit and pre-push hooks (`uv run pre-commit install`); once per checkout |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
@@ -45,10 +45,13 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
    main. CI must be green before a commit reaches a PR branch ([docs/dev/README.md](docs/dev/README.md#the-pre-pr-gate)):
    - Merge `origin/main` into the branch first. A PR's CI tests the branch merged with current main, while a
      pre-pr run tests the branch tip, so the two agree only when the branch already contains main.
-   - `make precheck` passes locally: the CI checks plus a generated-files drift check, stopping at the first
-     failure.
-   - Then push the commit to `pre-pr/<branch>` and wait until every CI check there is green. If one is red, fix it
-     on the pre-pr branch, run `make precheck` again, and push again.
+   - **Locally, only the fast checks,** through the pre-commit and pre-push hooks (`make hooks`): ruff, mypy, the
+     generated-files drift checks (contracts and docs), contract-versions, and the tests of the changed modules.
+     Target a few minutes.
+   - **The full suite runs once, on pre-pr CI.** Push the commit to `pre-pr/<branch>` and wait until every CI check
+     there is green. A red pre-pr run is fixed and pushed to pre-pr again; nothing red reaches a PR branch.
+   - **`make precheck`** stays as an optional command for anyone who wants the full run locally (on a 4-core
+     machine it repeats what pre-pr CI runs). It is no longer a required step.
    - Only then open the PR, or fast-forward the PR branch, to that exact green commit. The PR's CI then reuses the
      whole pre-pr verdict instead of running it again: only a completed, successful "CI result" from a push to
      `pre-pr/**` in this repository, for exactly the PR's head SHA, on a PR into main whose tested merge has the
@@ -58,7 +61,7 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
      queue runs everything before the merge; without a queue, a PR runs everything. Main and nightly run
      everything. "CI result" is the one required CI check. Mutation tests are not part of CI: they run nightly
      (hard rule 13).
-   - Fix-round pushes follow the same path. Merging main into a branch is a change like any other: precheck, then
+   - Fix-round pushes follow the same path. Merging main into a branch is a change like any other: the hooks, then
      pre-pr, then the PR branch.
    - Locally, the `pre-push` hook (`make hooks`, `scripts/pre_push_gate.py`) refuses a push to a PR branch (any
      branch but `pre-pr/**`, `wip/**`, `dependabot/**` and `main`) whose commit has no green `ci.yml` run on

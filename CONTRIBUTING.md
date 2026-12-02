@@ -15,7 +15,7 @@ contribution is licensed under the [Apache License 2.0](LICENSE).
 ```bash
 make install   # uv sync
 make hooks     # once per checkout: the pre-commit and pre-push hooks
-make check     # lint, type check, tests and mutation tests on changed functions (make precheck runs what CI runs)
+make check     # lint, type check, tests and mutation tests on changed functions (make precheck: CI's full run, optional)
 make help      # every target
 ```
 
@@ -32,8 +32,10 @@ publishers and are left out of `make test`; run them with `make test-network`.
   ([`mutation.yml`](.github/workflows/mutation.yml)). Survivors open an issue named after your pull request
   (label `mutation-survivors`); kill each with a test, or explain in the issue why it is equivalent, then close
   it. A release waits while one is open.
-- CI is green before the pull request: merge `origin/main`, `make precheck` passes, then the commit goes green
-  on `pre-pr/<branch>`, and only that commit goes to the PR branch ([the pre-PR gate](docs/dev/README.md#the-pre-pr-gate)).
+- CI is green before the pull request: merge `origin/main`, let the hooks run the fast checks (`make hooks`), then
+  the commit goes green on `pre-pr/<branch>`, where the full suite runs once, and only that commit goes to the PR
+  branch ([the pre-PR gate](docs/dev/README.md#the-pre-pr-gate)). `make precheck` runs the full suite locally if
+  you want it; it is not required.
 - **New features and bug fixes add tests.** A bug fix includes a test that fails without it.
 - No data is committed. Snapshots live in the Hugging Face dataset, and only for sources whose terms allow it
   (see [licenses/README.md](licenses/README.md)). Small hand-written fixtures in `tests/` are the exception.
