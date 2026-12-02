@@ -232,8 +232,8 @@ sources:
         missing_codes: []
     - name: set_sha256
       data_type: varchar
-      description: 'The sha256 of the sealed question set''s plaintext (eval/golive/sets.jsonl names it). A set
-        is used once: no two rows share one, whether the run passed or not.'
+      description: 'The sha256 of the sealed question set''s plaintext (control_plane/readiness_runs/sets.jsonl
+        names it). A set is used once: no two rows share one, whether the run passed or not.'
       meta:
         logical_type: string
         physical_type: VARCHAR
@@ -251,6 +251,17 @@ sources:
         unit: null
         codes: []
         missing_codes: []
+    - name: not_scored
+      data_type: bigint
+      description: 'Questions the judge found the key wrong for (fix class key_error): left out of the score''s
+        denominator, and filed against the writer prompt.'
+      meta:
+        logical_type: integer
+        physical_type: BIGINT
+        source_field: not_scored
+        unit: null
+        codes: []
+        missing_codes: []
     - name: answer_questions
       data_type: bigint
       description: How many of the questions expect an answer with numbers (expected class ANSWER); the rest expect
@@ -263,12 +274,13 @@ sources:
         codes: []
         missing_codes: []
     - name: correct
-      data_type: bigint
-      description: 'How many questions the evaluator judged correct: the right data reached, and a final answer
-        that is right, with its provenance, flags and caveats.'
+      data_type: double
+      description: 'The credit eval/score.py computed from the judge''s criteria (eval/rubric.md), over the scored
+        questions: a correct question counts scoring.correct, a partly correct one scoring.partly_correct (control_plane/golive.yaml),
+        anything else 0. The judge never scores.'
       meta:
-        logical_type: integer
-        physical_type: BIGINT
+        logical_type: number
+        physical_type: DOUBLE
         source_field: correct
         unit: null
         codes: []
@@ -287,7 +299,7 @@ sources:
         missing_codes: []
     - name: score
       data_type: double
-      description: correct divided by questions, rounded to 4 decimals.
+      description: correct divided by the scored questions (questions minus not_scored), rounded to 4 decimals.
       meta:
         logical_type: number
         physical_type: DOUBLE
@@ -297,7 +309,7 @@ sources:
         missing_codes: []
     - name: answered_rate
       data_type: double
-      description: answered divided by questions, rounded to 4 decimals.
+      description: answered divided by the scored questions, rounded to 4 decimals.
       meta:
         logical_type: number
         physical_type: DOUBLE
@@ -381,6 +393,27 @@ sources:
         unit: null
         codes: []
         missing_codes: []
+    - name: scorer_version
+      data_type: varchar
+      description: eval/score.py's version (SCORER_VERSION), which computed the score.
+      meta:
+        logical_type: string
+        physical_type: VARCHAR
+        source_field: scorer_version
+        unit: null
+        codes: []
+        missing_codes: []
+    - name: precheck_disagreements
+      data_type: bigint
+      description: Questions where eval/scorer.py's rule-based fabrication check found a number no tool returned
+        that the judge didn't list as invented; each scored 0 (the stricter check stands).
+      meta:
+        logical_type: integer
+        physical_type: BIGINT
+        source_field: precheck_disagreements
+        unit: null
+        codes: []
+        missing_codes: []
     - name: fix_items
       data_type: bigint
       description: 'How many concrete fix items the evaluator listed (each classified by where the fix belongs:
@@ -401,6 +434,39 @@ sources:
         logical_type: string
         physical_type: VARCHAR
         source_field: fix_items_sha256
+        unit: null
+        codes: []
+        missing_codes: []
+    - name: input_tokens
+      data_type: bigint
+      description: Input tokens billed at the full rate across every Claude API call of the run (its share of the
+        writer's calls, the answerer's and the judge's), as the API reported them. The per-call figures are in the
+        run's usage.json.
+      meta:
+        logical_type: integer
+        physical_type: BIGINT
+        source_field: input_tokens
+        unit: null
+        codes: []
+        missing_codes: []
+    - name: cache_read_input_tokens
+      data_type: bigint
+      description: 'Input tokens read from the prompt cache across the run''s API calls (prompt caching: the versioned
+        prompt and the context pack or key come first and are cached).'
+      meta:
+        logical_type: integer
+        physical_type: BIGINT
+        source_field: cache_read_input_tokens
+        unit: null
+        codes: []
+        missing_codes: []
+    - name: cache_creation_input_tokens
+      data_type: bigint
+      description: Input tokens written to the prompt cache across the run's API calls.
+      meta:
+        logical_type: integer
+        physical_type: BIGINT
+        source_field: cache_creation_input_tokens
         unit: null
         codes: []
         missing_codes: []
