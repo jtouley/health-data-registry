@@ -1280,3 +1280,85 @@ def test_collect_stats_keeps_only_a_finished_stats_pass(
     empty = {"tests_by_mangled_function_name": {}, "duration_by_test": {}}
     monkeypatch.setattr(mc.subprocess, "run", fake_run(mc.NOTHING_MATCHES, empty))
     assert mc.collect_stats(out) == 1 and not out.exists()
+
+
+# The pre-push stats check ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("path", "mutated"),
+    [
+        ("src/health_data_registry/query.py", True), ("eval/scorer.py", True), ("scripts/branch_hygiene.py", True),
+        ("eval/sealed/x.py", False), ("scripts/ci_impact.py", False), ("tests/test_x.py", False),
+        ("src/health_data_registry/x.yaml", False), ("tools/gen.py", False),
+    ],
+)  # fmt: skip
+def test_is_mutated_source(mc: ModuleType, path: str, mutated: bool) -> None:
+    assert mc.is_mutated_source(path) is mutated
+
+
+def test_the_stats_check_mutates_the_files_tests_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mc = _fresh(monkeypatch)
+    files = {
+        "src/health_data_registry/__init__.py": "",
+        "src/health_data_registry/adapters/errors.py": "X = 1\n",
+        "src/health_data_registry/used.py": "Y = 1\n",
+        "eval/scorer.py": "W = 1\n",
+        "scripts/branch_hygiene.py": "",
+        "scripts/other.py": "",
+        "tests/__init__.py": "",
+        "tests/test_guard.py": (
+            'import health_data_registry.used\nP = "errors.py"\nQ = ROOT / "eval" / "scorer.py"\n'
+            'R = "__init__.py"\nS = "scripts/other.py"\nT = "branch_hygiene.py"\n'
+        ),
+        "tests/test_broken.py": "def (:\n",
+    }
+    for rel, src in files.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(src, encoding="utf-8")
+    tests = ["tests/test_guard.py", "tests/test_broken.py", "tests/test_gone.py"]
+    assert mc.stats_check_targets(tests, tmp_path) == [
+        "eval/scorer.py",
+        "scripts/branch_hygiene.py",
+        "src/health_data_registry/adapters/errors.py",
+    ]
+
+
+def test_the_stats_check_passes_only_when_the_tests_pass_under_mutmut(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(mc, "ROOT", tmp_path)
+    monkeypatch.setattr(mc, "stats_check_targets", lambda tests, root: ["src/health_data_registry/a.py"])
+    scopes: list[tuple[list[str], list[str]]] = []
+
+    @contextlib.contextmanager
+    def scope(paths: list[str], tests: list[str]) -> Any:
+        scopes.append((paths, tests))
+        yield
+
+    monkeypatch.setattr(mc, "mutmut_scope", scope)
+
+    def answers(stdout: str) -> Any:
+        def run(cmd: list[str], **kwargs: Any) -> Any:
+            assert cmd == ["mutmut", "run", mc.NO_MUTANT]
+            (tmp_path / "mutants").mkdir(exist_ok=True)
+            return SimpleNamespace(returncode=1, stdout=stdout, stderr="")
+
+        return run
+
+    monkeypatch.setattr(mc.subprocess, "run", answers("done\r" + mc.NO_TEST_COVERS))
+    assert mc.main(["--stats-check", "tests/test_a.py", "tests/integration/test_x.py"]) == 0
+    assert scopes == [(["src/health_data_registry/a.py"], ["tests/test_a.py"])]
+    assert not (tmp_path / "mutants").exists()  # nothing kept
+    monkeypatch.setattr(mc.subprocess, "run", answers(mc.NOTHING_MATCHES))
+    assert mc.stats_check(["tests/test_a.py"]) == 0
+    monkeypatch.setattr(mc.subprocess, "run", answers("FAILED tests/test_a.py::t\nfailed to collect stats"))
+    assert mc.stats_check(["tests/test_a.py"]) == 1
+    assert "FAILED tests/test_a.py::t" in capsys.readouterr().out
+    monkeypatch.setattr(mc.subprocess, "run", answers(""))  # no verdict at all: fail closed
+    assert mc.stats_check(["tests/test_a.py"]) == 1
+    assert mc.stats_check(["tests/integration/test_x.py", "tests/test_metamorphic.py"]) == 0  # mutmut skips
+    monkeypatch.setattr(mc, "stats_check_targets", lambda tests, root: [])
+    assert mc.stats_check(["tests/test_a.py"]) == 0

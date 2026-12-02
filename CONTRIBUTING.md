@@ -23,6 +23,20 @@ make help      # every target
 pre-commit on your PATH and skip the pre-push hook); every commit goes through them, never `--no-verify`. Tests marked `network` hit live
 publishers and are left out of `make test`; run them with `make test-network`.
 
+The hooks block what CI's Checks job would fail on, each only when the files it reads change:
+
+- **At commit:** whitespace, YAML and TOML checks, merge markers, large files, private keys and data files; ruff
+  and mypy; actionlint with shellcheck on workflows; `uv.lock` in step with `pyproject.toml`; CI budgets only
+  tighten; every changed contract carries its version bump and owner decision (`make contract-versions`); the files
+  `make contracts` and `make docs` generate are current (run the target and stage what it wrote); and
+  `health-data-registry validate`.
+- **At push to `pre-pr/**`:** ruff, mypy and the changed modules' tests; the dbt build on the fixtures and the
+  Projects kit when CI would build them; and mutmut's stats pass on the changed tests, which the nightly mutation
+  run needs.
+
+[The pre-PR gate](docs/dev/README.md#what-blocks-at-commit-and-what-at-push) lists each hook, what triggers it and
+what stays CI-only.
+
 ## Requirements for every pull request
 
 - `make check` passes: ruff lint and format, mypy (strict), pytest with at least 85% coverage, and mutation tests

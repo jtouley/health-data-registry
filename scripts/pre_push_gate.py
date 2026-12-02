@@ -11,8 +11,12 @@ a push of several refs only the first such ref is checked.
   this repository. Only ci.yml's run is read: CodeQL and the other workflows are the pusher's to check. It asks
   the GitHub API through the GitHub CLI (`gh api`, with gh's own login). Any error, gh missing included, refuses
   the push: it fails closed.
-- A push to pre-pr/** first runs the fast checks: ruff (lint and format), mypy, and the offline tests of the
-  modules the push changes (no coverage floor, no mutation; CI runs those on the pre-pr push).
+- A push to pre-pr/** first runs the checks too slow for a commit, scoped to what the push changes (PUSH_CHECKS):
+  ruff (lint and format), mypy, the offline tests of the modules the push changes (no coverage floor), the dbt
+  build on the fixtures (`make transform`) and the Claude Projects kit (`make kit`) when scripts/ci_impact.py says
+  CI's Checks job would run them, and mutmut's stats pass on the changed tests that read a mutated file's text
+  (`scripts/mutate_changed.py --stats-check`), which the nightly mutation run needs to pass for every module. The checks that take seconds
+  run at commit instead (.pre-commit-config.yaml).
 - A push to wip/**, dependabot/** or main, a tag, or a branch deletion passes. Run without the hook's variables
   and without --branch and --sha, it refuses.
 
@@ -139,18 +143,51 @@ def affected_tests(files: list[str], root: Path = ROOT) -> list[str]:
     return sorted(p for p in found if (root / p).is_file())
 
 
-def fast_checks(tests: list[str], run: Run) -> int:
-    """ruff, ruff format, mypy, then the affected tests; stops at the first failure."""
-    steps: list[list[str]] = [
-        ["uv", "run", "ruff", "check", "src", "tests", "eval", "tools"],
-        ["uv", "run", "ruff", "format", "--check", "src", "tests", "eval", "tools"],
-        ["uv", "run", "mypy"],
+# Every check a pre-pr push can run, by name. tests/test_ci_hooks.py maps each step of CI's Checks job to one of
+# these or to a pre-commit hook, so a new CI check needs a local one (or a stated reason it has none).
+PUSH_CHECKS = ("ruff", "ruff format", "mypy", "tests", "dbt build", "Projects kit", "mutmut stats")
+Impact = Callable[[list[str]], tuple[bool, bool]]
+
+
+def ci_impact(files: list[str]) -> tuple[bool, bool]:
+    """(dbt, kit): whether CI's Checks job would build dbt and the kit for these files (scripts/ci_impact.py)."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import ci_impact as ci  # a sibling script, standard library only
+
+    result = ci.impact(files, ROOT)
+    return result.full or result.dbt, result.full or result.kit
+
+
+def push_steps(files: list[str], tests: list[str], impact: Impact) -> list[tuple[str, list[str]]]:
+    """The checks for a pre-pr push of `files`, named as in PUSH_CHECKS, in the order they run."""
+    steps: list[tuple[str, list[str]]] = [
+        ("ruff", ["uv", "run", "ruff", "check", "src", "tests", "eval", "tools"]),
+        ("ruff format", ["uv", "run", "ruff", "format", "--check", "src", "tests", "eval", "tools"]),
+        ("mypy", ["uv", "run", "mypy"]),
     ]
     if tests:
         steps.append(
-            ["uv", "run", "pytest", "-m", "not network", "-q", "-x", "-p", "no:cacheprovider", *tests]
+            (
+                "tests",
+                ["uv", "run", "pytest", "-m", "not network", "-q", "-x", "-p", "no:cacheprovider", *tests],
+            )
         )
-    for step in steps:
+    dbt, kit = impact(files)
+    if dbt:
+        steps.append(("dbt build", ["make", "--no-print-directory", "transform"]))
+    if kit:
+        steps.append(("Projects kit", ["make", "--no-print-directory", "kit"]))
+    if tests:
+        cmd = ["uv", "run", "python", "scripts/mutate_changed.py", "--stats-check", *tests]
+        steps.append(("mutmut stats", cmd))
+    return steps
+
+
+def fast_checks(
+    tests: list[str], run: Run, files: list[str] | None = None, impact: Impact | None = None
+) -> int:
+    """push_steps for the changed files; stops at the first failure."""
+    for _name, step in push_steps(files or [], tests, impact or ci_impact):
         print("==> " + " ".join(step), file=sys.stderr)
         code = run(step)
         if code != 0:
@@ -207,6 +244,7 @@ def main(
     get_json: GetJson | None = None,
     run: Run = _run,
     run_git: Callable[[Sequence[str]], str] = _git,
+    impact: Impact | None = None,
 ) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--branch", default=os.environ.get("PRE_COMMIT_REMOTE_BRANCH", ""))
@@ -240,7 +278,7 @@ def main(
                 file=sys.stderr,
             )
             return 1
-        return fast_checks(affected_tests(files), run)
+        return fast_checks(affected_tests(files), run, files, impact)
     return 0
 
 

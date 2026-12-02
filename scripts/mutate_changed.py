@@ -953,6 +953,90 @@ def collect_stats(out: Path) -> int:
     return 0
 
 
+# What mutmut prints when its stats pass ran the selected tests clean but none of them calls a mutated function.
+NO_TEST_COVERS = "could not find any test case for any mutant"
+
+
+def is_mutated_source(path: str) -> bool:
+    """A file mutmut mutates (pyproject's [tool.mutmut] source_paths): the package, eval/ but its sealed sets, and
+    MUTATED_SCRIPTS."""
+    if not path.endswith(".py"):
+        return False
+    if path in MUTATED_SCRIPTS:
+        return True
+    return path.startswith(("src/health_data_registry/", "eval/")) and "/sealed/" not in path
+
+
+def stats_check_targets(tests: list[str], root: Path = ROOT) -> list[str]:
+    """The files the stats check mutates: every file mutmut mutates that a test in `tests` names by file name in a
+    string (`"errors.py"`, `ROOT / "eval" / "scorer.py"`). Those are the files a test reads as text, which under
+    mutmut is its rewrite of them, with a trampoline import added; a test of their text that passes in the
+    checkout can fail there. What a test imports behaves the same under mutmut's trampolines, so it is left
+    alone: mutating a file costs seconds, and the nightly run's own pass covers it."""
+    by_name: dict[str, set[str]] = {}
+    for top in ("src/health_data_registry", "eval"):
+        for f in (root / top).rglob("*.py"):
+            rel = f.relative_to(root).as_posix()
+            if is_mutated_source(rel):
+                by_name.setdefault(f.name, set()).add(rel)
+    for script in MUTATED_SCRIPTS:
+        if (root / script).is_file():
+            by_name.setdefault(Path(script).name, set()).add(script)
+    out: set[str] = set()
+    for test in tests:
+        path = root / test
+        if not path.is_file():
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                m = PY_FILE_NAME.search(node.value)
+                if m and m["name"] != "__init__.py":
+                    out |= by_name.get(m["name"], set())
+    return sorted(out)
+
+
+def stats_check(tests: list[str]) -> int:
+    """mutmut's stats pass, as the nightly's --collect-stats runs it, on `tests` alone with stats_check_targets
+    mutated: the tests run in mutants/, mutmut's partial copy of the repository, against its rewrite of the files
+    they read. A test that passes in the checkout but fails there fails the nightly run for every module (the
+    1 Dec 2026 run: a test read adapters/errors.py and found mutmut's trampoline import); this finds it before
+    the push. No mutant is run and nothing is kept. Tests that read no mutated file are not run: nothing about
+    them differs under mutmut but the copy, and the nightly run's own pass covers that."""
+    tests = sorted({t for t in tests if not t.startswith(MUTMUT_SKIPPED_TESTS)})
+    if not tests:
+        print("mutmut stats check: no changed test that mutmut runs.")
+        return 0
+    targets = stats_check_targets(tests, ROOT)
+    if not targets:
+        print("mutmut stats check: no changed test reads a file mutmut mutates.")
+        return 0
+    print(f"mutmut stats check: {len(tests)} test files, {len(targets)} files mutated")
+    shutil.rmtree(ROOT / "mutants", ignore_errors=True)
+    try:
+        with mutmut_scope(targets, tests):
+            run = subprocess.run(
+                ["mutmut", "run", NO_MUTANT], cwd=ROOT, check=False, capture_output=True, text=True
+            )
+    finally:
+        shutil.rmtree(ROOT / "mutants", ignore_errors=True)
+    out = (run.stdout or "") + (run.stderr or "")
+    if NOTHING_MATCHES in out or NO_TEST_COVERS in out:
+        print("mutmut stats check: the tests pass under mutmut.")
+        return 0
+    # mutmut redraws a spinner with carriage returns; keep the lines that say something.
+    lines = [ln for ln in out.replace("\r", "\n").splitlines() if ln.strip() and "Running stats" not in ln]
+    print("\n".join(lines[-60:]))
+    print(
+        "mutmut stats check FAILED: these tests fail when mutmut runs them (as the nightly mutation run does,"
+        " in mutants/), so the nightly run would fail for every module. Fix the test, then push again."
+    )
+    return 1
+
+
 def changed_test_files(base: str) -> set[str]:
     """Test files changed since the merge base of `base` and HEAD (and untracked ones)."""
     commit = merge_base(base)
@@ -1145,6 +1229,18 @@ def main(argv: list[str] | None = None) -> int:
         metavar="FILE",
         help="nightly CI: mutmut's stats over every test, to FILE",
     )
+    mode.add_argument(
+        "--stats-check",
+        nargs="+",
+        metavar="TEST",
+        help="the pre-push gate: mutmut's stats pass on these test files only (stats_check); nothing is kept",
+    )
+    ap.add_argument(
+        "--changed",
+        nargs="*",
+        default=[],
+        help="with --stats-check: the files the push changes (also mutated)",
+    )
     ap.add_argument("--report", type=Path, help="with --module: write the shard's counts here as JSON")
     ap.add_argument(
         "--stats",
@@ -1156,6 +1252,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.collect_stats:
         return collect_stats(a.collect_stats)
+
+    if a.stats_check:
+        return stats_check(a.stats_check)
 
     if a.aggregate:
         if a.expect is None:  # without it a missing shard could never be noticed
