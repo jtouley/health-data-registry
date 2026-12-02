@@ -67,3 +67,14 @@ series:
     filters: {condition: "Congenital syphilis"}
     location_dimension: place
     time_dimension: year
+# Any condition label: its rate for one place and year, the condition pinned to the asked label. Congenital syphilis
+# reads through its own metric (per 100,000 live births); state_rate excludes it.
+generic_series:
+  - metric: state_rate
+    measure: rate
+    location_dimension: place
+    time_dimension: year
+  - metric: state_congenital_syphilis_rate
+    measure: rate
+    location_dimension: place
+    time_dimension: year
