@@ -33,9 +33,9 @@ source:
 codebook_url: https://data.cdc.gov/d/jbhn-e8xn
 caveats:
   - "Counts laboratory isolates, not people or cases: one patient can give more than one isolate (for example from stool and from blood), and only infections that were cultured and sent to the public health laboratory are counted."
+  - "The state is a two-letter code. CDC does not say whether it is the patient's state of residence or the state of the submitting laboratory. A few rows carry codes that are not a US state ('??', 'N/', 'NA', 'US', Canadian provinces); they are kept as published. There is no national total in this table: the 'US' rows are single isolates, so a question about the United States gets only those."
   - "Human isolates sit beside isolates from food, animals and the environment in the same table; a question about people reads the Human rows only, and the four source types are never added together."
   - "The month and year are when the isolate was taken (column description 'Isolation month', 'Isolation year'). The latest months are still filling in; CDC does not say how far back they are revised."
-  - "The state is a two-letter code. CDC does not say whether it is the patient's state of residence or the state of the submitting laboratory. A few rows carry codes that are not a US state ('??', 'N/', 'NA', 'US', Canadian provinces); they are kept as published, and the 'US' rows are single isolates, not a national total."
   - "Serotype or species is written as the laboratory reported it, so one serotype can appear under several spellings (for example several spellings of Paratyphi B var. L(+) tartrate+). Spellings are never merged here."
   - "Salmonella includes the typhoidal serotypes (Typhi and Paratyphi) as well as non-typhoidal ones."
   - "The column labelled '% Isolates with clinically important antimicrobial resistance' holds whole numbers that are never more than the outbreak-associated isolates and sometimes above 100, so whether it is a percent or a count is an open question; it is shown as published and never read as a percent."

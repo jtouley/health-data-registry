@@ -3,7 +3,5 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  false AS "is_total_row",
-  regexp_replace(upper(trim(CAST("state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') AS "state_key",
-  CASE WHEN "state" IS NULL THEN NULL ELSE CASE regexp_replace(upper(trim(CAST("state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') WHEN 'US' THEN 'isolates CDC coded ''US'' instead of a state (three single isolates on 2026-12-02), not the national total, which no row of this table holds' ELSE NULL END END AS "state_partial_note"
+  false AS "is_total_row"
 from {{ ref('stg_cdc_beam_report') }} as stg

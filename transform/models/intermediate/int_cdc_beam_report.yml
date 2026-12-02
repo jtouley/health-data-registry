@@ -372,16 +372,3 @@ models:
     description: 'Always false: the contract declares that this table has no total rows.'
     meta:
       derived_from_contract: true
-  - name: state_key
-    data_type: varchar
-    description: 'state as a key for matching the same place across years: upper case, edge whitespace and dots
-      removed, and a renamed label mapped to the label it continues (the read path''s label key), so ''MINNESOTA''
-      in one year and ''Minnesota'' in the next match.'
-    meta:
-      derived_from_contract: true
-  - name: state_partial_note
-    data_type: varchar
-    description: Why the state label covers only part of the place it is named after (the contract's partialPlaces);
-      empty for a whole place.
-    meta:
-      derived_from_contract: true

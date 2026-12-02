@@ -76,14 +76,8 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 7
-        description: "The state or territory as CDC codes it (two letters: MI, OH, PR). A few rows carry other codes ('??', 'N/', 'NA', 'US', non-US codes), kept as published; place_note says when a code is not the place of the same name. Whether it is the patient's state of residence or the submitting laboratory's is not stated."
+        description: "The state or territory as CDC codes it (two letters: MI, OH, PR). A few rows carry other codes ('??', 'N/', 'NA', 'US', non-US codes), kept as published; the 'US' rows are single isolates, not a national total. Whether it is the patient's state of residence or the submitting laboratory's is not stated."
         customProperties: [{property: role, value: dimension}]
-      - name: place_note
-        physicalType: VARCHAR
-        logicalType: string
-        required: false
-        description: "Why the place code is not the whole place of the same name, from the source contract (partialPlaces): for 'US', single isolates CDC coded 'US' instead of a state, not the national total. Empty for every other code."
-        customProperties: [{property: role, value: attribute}]
       - name: isolates
         physicalType: BIGINT
         logicalType: integer

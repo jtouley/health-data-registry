@@ -31,7 +31,7 @@ schema:
     customProperties:
       - property: totalRows
         value: none
-        description: "No total row: every row is one month, one state code, one source type, one site, one pathogen and one serotype or species (265,980 rows on 2026-12-02, no repeated key). The three rows with state 'US' are single isolates, not national totals. The 'New multistate outbreaks - US' column is a national count carried on some rows (see that column), not a total row."
+        description: "No total row: every row is one month, one state code, one source type, one site, one pathogen and one serotype or species (265,980 rows on 2026-12-02, no repeated key). The three rows with state 'US' are single isolates, not national totals (the catalog caveat says so on every answer). The 'New multistate outbreaks - US' column is a national count carried on some rows (see that column), not a total row."
       - {property: tableShape, value: surveillance_series}
       - property: idDimensions
         value:
@@ -84,9 +84,6 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: state}
-          - property: partialPlaces
-            value: {"US": "isolates CDC coded 'US' instead of a state (three single isolates on 2026-12-02), not the national total, which no row of this table holds"}
-            description: "Structural, from the table itself (2026-12-02): the three 'US' rows hold one isolate each, while each state's rows hold hundreds to thousands a year, so 'US' is not the whole country. get_rate and get_trend refuse a rate against the US population, and answers carry the note."
       - name: source_type
         physicalType: VARCHAR
         logicalType: string

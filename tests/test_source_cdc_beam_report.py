@@ -127,12 +127,12 @@ def test_cdcs_spelled_out_name_for_stec_finds_stec(real: tuple[Registry, Engine,
 
 
 def test_the_us_code_is_never_a_national_total(real: tuple[Registry, Engine, Path]) -> None:
-    """The one 'US' isolate comes back with the contract's note, never read as the whole country."""
+    """The one 'US' isolate comes back with the caveat that it is not a national total."""
     reg, eng, _ = real
     out = tools.get_series(
         reg, eng, condition="Salmonella", locations=["United States"], source_id=DS, fmt="json"
     )
-    assert "not the national total" in json.dumps(out)
+    assert "no national total" in json.dumps(out)
 
 
 def test_state_outbreak_counts_are_never_added_across_states(real: tuple[Registry, Engine, Path]) -> None:
