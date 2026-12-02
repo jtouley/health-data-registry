@@ -1755,7 +1755,7 @@ def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
     every = _match_places(engine, ds, s, [])[0]
     try:
         out = engine.query_metric(
-            ds.id, s.metric, filters=dict(s.filters), group_by=[str(s.location_dimension)]
+            ds.id, s.metric, filters=dict(s.filters), group_by=[str(s.location_dimension), s.time_dimension]
         )
     except DeadlineExceeded:
         raise
