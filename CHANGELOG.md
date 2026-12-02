@@ -89,14 +89,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- CI time is a regression check that flags, never a limit that fails a run (the maintainer's decision, 2 Dec
-  2026). `ci/budgets.yml`, `scripts/ci_budget.py` and the "CI budget" step of "CI result" are gone, and so is the
-  Trusted gate's budgets rule. The new CI time job (`scripts/ci_time.py`) compares each job's work time with the
-  same job in the last 20 green runs on main and flags a clear regression (over 1.25 x the p90 and the median +
-  60 s) as a warning and a step summary with the slowest tests (pytest `--durations=25`); on main and nightly it
-  opens or comments on one `ci-time-regression` issue, and also files a check that could not compare anything.
-  "CI result" never waits for it, and the time jobs' `continue-on-error` keeps a failure in them from turning the
-  run red.
+- CI time is a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026).
+  The "CI budget" step of "CI result" is gone, so no job or step of a CI run measures time. The nightly
+  `.github/workflows/ci-time.yml` (`scripts/ci_time.py`) judges main's newest green CI run against the 20 before
+  it and `ci/budgets.yml`, and files a regression in one open "CI time regression" issue labelled `type: ci`.
 
 - The README is rewritten for clinicians: five setup steps that each say what you'll see (the Start here
   helper is the check step), a C. auris in Michigan example checked against CDC with every year provisional and
@@ -209,7 +205,7 @@ All notable changes to this project are documented here. The format follows
   a change that lowers a coverage, mutation or other floor, adds a skip, pragma, type-ignore, noqa or lint
   relaxation not in `.github/ratchet-allowlist.txt`, adds a settings file beside `pyproject.toml`, a symbolic link
   or a submodule, drops tests, removes or loosens a required check, touches `eval/sealed/`, adds a way around the
-  git hooks or removes a hook, or weakens a job that runs mutation
+  git hooks or removes a hook, loosens `ci/budgets.yml` (a new key included), or weakens a job that runs mutation
   tests (PR shards, the nightly run, the release gate's mutation check).
 - A `pre-push` hook (`scripts/pre_push_gate.py`, installed by `make hooks`): a push to a pull request branch (any
   branch but `pre-pr/**`, `wip/**`, `dependabot/**` and `main`) is refused unless that exact commit already

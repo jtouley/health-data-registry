@@ -52,7 +52,7 @@ What stands in for a human reviewer, and which parts aren't on yet (the ruleset 
   (A ruleset "required workflows" rule pinned to `refs/heads/main` would be stronger, but GitHub offers it only
   to organisations, and this repository belongs to a user account.) It fails a change that
   lowers a coverage or mutation floor, adds a skip, pragma, type-ignore, noqa or lint relaxation that isn't in the
-  allowlist, drops tests, removes or loosens a required check, weakens a job that runs
+  allowlist, drops tests, removes or loosens a required check, loosens the CI time budgets, weakens a job that runs
   mutation tests (on pull requests, nightly or in the release gate), touches the sealed evaluation sets or bypasses
   the git hooks. [docs/dev/README.md](docs/dev/README.md#the-trusted-gate) lists the rules and what they can't catch.
 - **A recorded review round on every pull request.** An independent `/code-review` (a fresh agent with no context
