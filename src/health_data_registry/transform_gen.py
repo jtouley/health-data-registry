@@ -1223,13 +1223,7 @@ def _period_columns(
         ("snapshot_id", "varchar", PROVENANCE_DOCS["_snapshot_id"]),
         ("raw_sha256", "varchar", PROVENANCE_DOCS["_raw_sha256"]),
     ]
-    sql = (
-        "with "
-        + ",\n".join(sql_parts)
-        + "\n"
-        + _select("\n  " + ",\n  ".join(sel) + "\n", "cur" + joins)
-        + "\n"
-    )
+    sql = "with " + ",\n".join(sql_parts) + "\n" + _select(",\n  ".join(sel) + "\n", "cur" + joins) + "\n"
     return cols, sql
 
 

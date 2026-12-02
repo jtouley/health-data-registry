@@ -6,8 +6,7 @@ tbl as (select "year" as p, max("week") as table_last from base group by 1),
 cur as (select "states_key" as "reporting_area_key", "label" as "condition_key", "year" as p, arg_max("states_label", "week") as "reporting_area", arg_max("states_partial_note", "week") as "reporting_area_partial_note", arg_max("label", "week") as "condition", bool_or(is_total_row) as is_total_row, arg_max("m3", "week") filter (where "m3" is not null) as "cases_year_to_date", max("week") filter (where "m3" is not null) as "cases_year_to_date_mmwr_week", max("week") as "cases_year_to_date_last_mmwr_week", nullif(arg_max(coalesce("m3_flag", ''), "week"), '') as "cases_year_to_date_flag", arg_max("m3_flag_meaning", "week") as "cases_year_to_date_flag_meaning", arg_max("m3_flag_not_reported", "week") as "cases_year_to_date_not_reported", max(_snapshot_id) as snapshot_id, max(_raw_sha256) as raw_sha256 from base group by ALL),
 cal as (select mmwr_year as p, min(week_start) as period_start, max(week_end) as period_end, max(mmwr_week) as calendar_last from {{ ref('mmwr_calendar') }} group by 1),
 nxt as (select "states_key" as "reporting_area_key", "label" as "condition_key", "year" - 1 as p, arg_max("m4", "week") filter (where "m4" is not null) as "cases_prior_year_to_date", max("week") filter (where "m4" is not null) as "cases_prior_year_to_date_mmwr_week", max("week") as "cases_prior_year_to_date_last_mmwr_week", nullif(arg_max(coalesce("m4_flag", ''), "week"), '') as "cases_prior_year_to_date_flag", arg_max("m4_flag_meaning", "week") as "cases_prior_year_to_date_flag_meaning", arg_max("m4_flag_not_reported", "week") as "cases_prior_year_to_date_not_reported" from base group by ALL)
-select 
-  cur."reporting_area_key",
+select cur."reporting_area_key",
   cur."condition_key",
   cur."reporting_area",
   cur."condition",
