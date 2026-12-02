@@ -140,7 +140,9 @@ def test_a_question_naming_only_the_disease_never_gets_coverage(disease: str) ->
     ("asked", "label"),
     [
         ("Tdap", "Tdap vaccination, at least one dose, teens 13-17"),
-        ("tetanus vaccination", None),  # no series is named for tetanus: the vaccine is Tdap
+        # CDC labels the Tdap row 'Tetanus': the disease asked beside a vaccination word names it (main's routing).
+        ("tetanus vaccination", "Tdap vaccination, at least one dose, teens 13-17"),
+        ("MenACWY", "MenACWY vaccination, at least one dose, teens 13-17"),
         ("varicella vaccination", "Varicella vaccination, two doses or history of disease, teens 13-17"),
         ("HepB", "HepB vaccination, at least three doses, teens 13-17"),
         ("MMR", "MMR vaccination, at least two doses, teens 13-17"),
@@ -167,12 +169,14 @@ def test_naming_the_source_reads_the_publisher_label_as_asked() -> None:
 def test_a_childhood_vaccination_question_gets_teen_rows_labelled_as_teens(
     built: tuple[Registry, Engine],
 ) -> None:
-    """The full catalog (DEV trial-d75afb70, #175): 'vaccination' in Michigan, Detroit and Wayne County reads only
-    this teen source, every row says teens 13-17, and the city and county are said to have no rows."""
+    """The full catalog (DEV trial-d75afb70, #175): a bare 'vaccination' question gets no coverage series (main's
+    asked_with routing, #256); 'HPV vaccination' in Michigan, Detroit and Wayne County reads only this teen source,
+    every row says teens 13-17, and the city and county are said to have no rows."""
     reg, eng = built
-    out = tools.get_series(
-        reg, eng, condition="vaccination", locations=["Michigan", "Detroit", "Wayne County"], fmt="json"
-    )
+    places = ["Michigan", "Detroit", "Wayne County"]
+    bare = tools.get_series(reg, eng, condition="vaccination", locations=places, fmt="json")
+    assert "rows" not in bare and bare["refused"] == "unknown_condition"
+    out = tools.get_series(reg, eng, condition="HPV vaccination", locations=places, fmt="json")
     rows = _rows(out)
     assert rows and {r["source_id"] for r in rows} == {DS}
     assert all("teens 13-17" in r["condition"] and r["location"] == "Michigan" for r in rows)

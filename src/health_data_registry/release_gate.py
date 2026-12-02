@@ -17,8 +17,9 @@ for each node's resource type, severity and dimension) and sorts every result in
 The gate fails closed. Any result type it does not know, with any status but success, holds the build. So does a
 run record and manifest from different dbt runs (their invocation_id must match), and so does a missing model or
 test: the expected set comes from the contracts (expected_from: every staging, intermediate and model-contract
-model, and one named test per contract quality rule), and each expected test must pass, or warn when its rule is
-warn-severity. A missing or unreadable artifact holds it too.
+model, one named test per contract quality rule, and each generated dbt-expectations check), and each expected
+test must pass, or warn when its rule is warn-severity. A missing or unreadable artifact holds it too. Every pass
+is kept too (Build.passed), by test and rule, so the build record says which rules qualified the data.
 
 The build id is a content hash of the build's inputs (build_inputs: each stored dataset's sorted raw sha256s,
 each contract's version and file hash, the dbt vars and the code commit), never of a snapshot id, dbt's run id,
@@ -83,11 +84,14 @@ class Expected:
 def expected_from(registry: Any) -> Expected:
     """The models and named tests the contracts say a build must have (transform_gen names them)."""
     from health_data_registry.quality import rules_for
-    from health_data_registry.transform_gen import generate, model_contracts, stored
+    from health_data_registry.transform_gen import dq_test_severities, generate, model_contracts, stored
 
     models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
     models |= {c.id for _path, c in model_contracts(registry.root)}
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
+    # The generated dbt-expectations checks: reconciliation, freshness and value ranges.
+    for ds in stored(registry):
+        tests |= dq_test_severities(ds)
     return Expected(frozenset(models), tests)
 
 
@@ -101,13 +105,15 @@ DBT_PROJECT = Path("transform/dbt_project.yml")
 def build_inputs(registry: Any, lake: Path, commit: str) -> dict[str, Any]:
     """Everything a build is made from, and nothing about how it ran, for its content-hash id: the code commit;
     for each stored dataset the sorted sha256s of the raw bytes its LATEST snapshot was made from (an empty list
-    when the lake has none) and its contract's version and file hash; each model contract's file hash; and the dbt
-    project's vars. Not the snapshot id or retrieval time: fetching identical bytes again gives the same id (the
-    snapshot id stays in each row and manifest as provenance). Not dbt's run id, thread count or the clock.
+    when the lake has none) and its contract's version and file hash; each model contract's file hash; the sha256 of
+    the owner-decision export (decisions.export_dir, the one place the registry and dbt's plugin read it from; None
+    when there is none); and the dbt project's vars. Not the snapshot id or retrieval time: fetching identical bytes
+    again gives the same id (the snapshot id stays in each row and manifest as provenance). Not dbt's run id, thread count or the clock.
     Vars passed on dbt's command line (--vars) are not read: the workflow passes none, so a run that adds some
     must add them here too. Raises GateInputMissing when a snapshot, contract or the dbt project can't be read."""
     import yaml
 
+    from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
     from health_data_registry.store import latest_snapshot
     from health_data_registry.transform_gen import model_contracts, stored
 
@@ -121,12 +127,21 @@ def build_inputs(registry: Any, lake: Path, commit: str) -> dict[str, Any]:
                 "contract_sha256": _sha256(registry.root / ds.entry.contract),
             }
         models = {c.id: _sha256(registry.root / p) for p, c in model_contracts(registry.root)}
+        # The control-plane export dbt read (ADR 0017): the sha256 its manifest names, checked against the file.
+        export = read_export(export_dir(registry.root))
+        control_plane = {EXPORT_ID: export[1]["sha256"] if export else None}
         project = registry.root / DBT_PROJECT
         # A missing project can't have built anything: read_text raises, and the release is held.
         dbt_vars = (yaml.safe_load(project.read_text(encoding="utf-8")) or {}).get("vars") or {}
     except (OSError, ValueError, yaml.YAMLError) as e:
         raise GateInputMissing(f"the build's inputs could not be read ({e}); the release is held") from e
-    return {"commit": commit, "datasets": datasets, "model_contracts": models, "dbt_vars": dbt_vars}
+    return {
+        "commit": commit,
+        "datasets": datasets,
+        "model_contracts": models,
+        "control_plane": control_plane,
+        "dbt_vars": dbt_vars,
+    }
 
 
 def build_id_of(inputs: Mapping[str, Any]) -> str:
@@ -150,6 +165,9 @@ class Build:
     warnings: list[dict[str, Any]] = field(default_factory=list)
     incomplete: list[str] = field(default_factory=list)
     tests_passed: int = 0
+    # Every check that passed, by test name with its rule, dimension and severity (dbt's run_results.json), so an
+    # answer can cite the rule that qualified it, not only the ones that failed.
+    passed: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def servable(self) -> bool:
@@ -222,6 +240,7 @@ def read_build(
     unjudged: list[dict[str, str]] = []
     failures: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
+    passes: list[dict[str, Any]] = []
     built = passed = 0
     seen: set[str] = set()
     rows = results.get("results") or []
@@ -241,17 +260,21 @@ def read_build(
                 model_errors.append({"model": name, "type": kind, "error": message or status})
         elif kind in TEST_TYPES:
             config = node.get("config") or {}
+            test_meta = config.get("meta") or node.get("meta") or {}
             item = {
                 "test": name,
                 "type": kind,
                 "severity": "error"
                 if kind == "unit_test"
                 else str(config.get("severity") or "error").lower(),
-                "dimension": (config.get("meta") or node.get("meta") or {}).get("dimension"),
+                "dimension": test_meta.get("dimension"),
+                # Every result names its contract rule, so a pass, a warning and a failure join to it alike.
+                "rule": test_meta.get("rule"),
                 "failures": r.get("failures"),
             }
             if status == "pass":
                 passed += 1
+                passes.append({k: v for k, v in item.items() if k != "failures"})
             elif status == "warn":
                 warnings.append(item)
             elif status == "fail":
@@ -314,6 +337,7 @@ def read_build(
         warnings=warnings,
         incomplete=incomplete,
         tests_passed=passed,
+        passed=passes,
     )
 
 
