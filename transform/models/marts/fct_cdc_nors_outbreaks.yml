@@ -3,8 +3,8 @@ version: 2
 models:
 - name: fct_cdc_nors_outbreaks
   description: 'One row per reported outbreak: every row of int_cdc_nors_outbreaks, none removed and no published
-    value changed, each with etiologies_listed, hospitalized_status and deaths_status. No key: CDC publishes no
-    outbreak identifier (see the source contract''s open questions).'
+    value changed, generated from this contract by make contracts, each with hospitalized_status and deaths_status.
+    No key: CDC publishes no outbreak identifier (see the source contract''s open questions).'
   config:
     materialized: table
     contract:
@@ -17,6 +17,21 @@ models:
     contract_version: 0.1.0
     contract_status: draft
     primary_key: []
+    conformed_dimensions:
+      place:
+        column: place
+        keyedBy: label
+      condition:
+        column: etiology
+        keyedBy: label
+      time:
+        column: year
+        grain: year of the earliest reported illness onset
+  data_tests:
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_nors_outbreaks_rows_match_int_cdc_nors_outbreaks
+      arguments:
+        compare_model: ref('int_cdc_nors_outbreaks')
   columns:
   - name: year
     data_type: integer
@@ -50,7 +65,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place
+      source_field: state
       unit: null
       codes: []
       missing_codes: []
@@ -64,7 +79,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: transmission_mode
+      source_field: primary_mode
       unit: null
       codes: []
       missing_codes: []
@@ -118,20 +133,6 @@ models:
         name: fct_cdc_nors_outbreaks_etiology_status_filled
         config:
           severity: warn
-  - name: etiologies_listed
-    data_type: integer
-    description: 'How many etiologies the row lists: the number of semicolon-separated entries in etiology, 0 when
-      it is empty. Counted from the published text only; the same pathogen can be listed more than once (one entry
-      per genotype or serotype).'
-    meta:
-      logical_type: integer
-      physical_type: INTEGER
-      source_field: etiologies_listed
-      unit: null
-      codes: []
-      missing_codes: []
-    constraints:
-    - type: not_null
   - name: setting
     data_type: varchar
     description: Setting where exposure occurred (for foodborne outbreaks, where the food was prepared), as published;
@@ -168,7 +169,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: hospitalized
+      source_field: hospitalizations
       unit: null
       codes: []
       missing_codes: []
@@ -184,7 +185,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: cases_with_hospital_information
+      source_field: info_on_hospitalizations
       unit: null
       codes: []
       missing_codes: []
@@ -216,7 +217,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: cases_with_survival_information
+      source_field: info_on_deaths
       unit: null
       codes: []
       missing_codes: []
@@ -330,6 +331,14 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nors_outbreaks_hospitalized_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not reported'''
+          quote: false
   - name: deaths_status
     data_type: varchar
     description: 'Why deaths is or isn''t there: ''published'', or ''not reported'' where the count is empty (never
@@ -343,7 +352,15 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: _snapshot_id
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nors_outbreaks_deaths_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not reported'''
+          quote: false
+  - name: snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source
       address, retrieval time and dataset version.
@@ -356,7 +373,7 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: _raw_sha256
+  - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
       the exact bytes the publisher sent.'

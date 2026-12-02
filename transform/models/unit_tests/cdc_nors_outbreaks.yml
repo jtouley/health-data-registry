@@ -1,10 +1,10 @@
 # Hand-written dbt unit tests of cdc_nors_outbreaks: the generated staging typing (staging.typed_select) and the
-# hand-written fact (fct_cdc_nors_outbreaks). One file per source, so new-source pull requests don't edit the same
-# file. Inputs are SQL so the raw source needn't be loaded first. The column types are held by the enforced model
-# contracts; these tests check the values: Socrata's number text becomes a whole count, a count CDC left out stays
-# empty rather than reading as zero, a published zero stays zero, text is kept exactly as sent (semicolon lists
-# included), provenance passes through, and the fact renames every column, keeps every row, counts the etiologies
-# a row lists and says where a hospitalisation or death count was not reported.
+# generated fact (fct_cdc_nors_outbreaks, from its model contract). One file per source, so new-source pull requests
+# don't edit the same file. Inputs are SQL so the raw source needn't be loaded first. The column types are held by
+# the enforced model contracts; these tests check the values: Socrata's number text becomes a whole count, a count
+# CDC left out stays empty rather than reading as zero, a published zero stays zero, text is kept exactly as sent
+# (semicolon lists included), provenance passes through, and the fact renames every column, keeps every row and
+# says where a hospitalisation or death count was not reported.
 version: 2
 unit_tests:
 - name: stg_cdc_nors_outbreaks_counts_are_whole_and_unreported_counts_stay_empty
@@ -113,7 +113,6 @@ unit_tests:
       etiology: Norovirus Genogroup II
       serotype_or_genotype: GII.4 Sydney
       etiology_status: Confirmed
-      etiologies_listed: 1
       setting: Long-term care/nursing home/assisted living facility
       illnesses: 40
       hospitalized: 0
@@ -128,8 +127,8 @@ unit_tests:
       animal_type: null
       hospitalized_status: published
       deaths_status: published
-      _snapshot_id: s1
-      _raw_sha256: h1
+      snapshot_id: s1
+      raw_sha256: h1
     - year: 2022
       month: 9
       place: Multistate
@@ -137,7 +136,6 @@ unit_tests:
       etiology: Bacillus cereus;Clostridium perfringens
       serotype_or_genotype: null
       etiology_status: Suspected;Confirmed
-      etiologies_listed: 2
       setting: null
       illnesses: 18
       hospitalized: null
@@ -152,8 +150,8 @@ unit_tests:
       animal_type: null
       hospitalized_status: not reported
       deaths_status: not reported
-      _snapshot_id: s2
-      _raw_sha256: 'h2 h3'
+      snapshot_id: s2
+      raw_sha256: 'h2 h3'
     - year: 2023
       month: 11
       place: Ohio
@@ -161,7 +159,6 @@ unit_tests:
       etiology: null
       serotype_or_genotype: unknown
       etiology_status: null
-      etiologies_listed: 0
       setting: Unknown
       illnesses: 6
       hospitalized: null
@@ -176,5 +173,5 @@ unit_tests:
       animal_type: Poultry
       hospitalized_status: not reported
       deaths_status: published
-      _snapshot_id: s2
-      _raw_sha256: 'h2 h3'
+      snapshot_id: s2
+      raw_sha256: 'h2 h3'
