@@ -19,5 +19,5 @@ unit_tests:
   expect:
     rows:
     - {vaccine: Tetanus, dose: "≥1 Dose Tdap", place: Michigan, place_kind: States/Local Areas, survey_year: "2024", group_kind: Age, population_group: 13-17 Years, coverage_percent: 90.1, ci_95: 86.0 to 93.1, sample_size: 400, value_status: published, _snapshot_id: s1, _raw_sha256: h1}
-    - {vaccine: "≥1 Dose MenACWY", dose: "", place: United States, place_kind: HHS Regions/National, survey_year: 2018-2022, group_kind: Poverty, population_group: Below Poverty Level, coverage_percent: null, ci_95: null, sample_size: null, value_status: "no estimate: CDC published NA or nothing", _snapshot_id: s2, _raw_sha256: h2a h2b}
+    - {vaccine: "≥1 Dose MenACWY", dose: "", place: United States, place_kind: HHS Regions/National, survey_year: 2018-2022, group_kind: Poverty, population_group: Below Poverty Level, coverage_percent: null, ci_95: null, sample_size: null, value_status: "no estimate: the publisher sent a missing code or nothing", _snapshot_id: s2, _raw_sha256: h2a h2b}
     - {vaccine: HPV, dose: "Up-to-Date, Males and Females", place: TX-Bexar County, place_kind: States/Local Areas, survey_year: "2023", group_kind: Age, population_group: 13-15 Years, coverage_percent: 0.0, ci_95: 0.0 to 4.2, sample_size: 88, value_status: published, _snapshot_id: s3, _raw_sha256: h3}

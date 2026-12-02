@@ -144,7 +144,7 @@ All notable changes to this project are documented here. The format follows
   Naming a vaccine alone ("Tdap", "MMR", "HepB", "MenACWY") reaches its series, as does naming the source
   (`source_id`), on top of the shared `asked_with` routing.
 - Mart `fct_cdc_nis_teen_coverage`: every NIS-Teen row kept with clinical column names, CDC's interval text as
-  sent, and a `value_status` that says when CDC published NA or nothing instead of an estimate (never a zero).
+  sent, and a `value_status` that says when the publisher sent a declared missing code (NA) or nothing instead of an estimate (never a zero).
 - New source, draft (contract not yet reviewed): `cdc_haicviz_isa`, CDC's Emerging Infections Program case and
   death rates for invasive Staphylococcus aureus since 2005 (HAICViz iSA, data.cdc.gov ssz5-s49e), on the existing
   Socrata adapter. Every rate is for the EIP sites combined, never called a state figure, and nothing is added;
