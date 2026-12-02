@@ -201,10 +201,18 @@ def test_the_html_reader_extensions_may_use_is_pure() -> None:
     assert not set(calls) & FORBIDDEN_CALLS
 
 
+# The one import mutmut adds to every module it instruments (mutants/ copies only, never the repository's files).
+MUTMUT_TRAMPOLINE = "mutmut.mutation.trampoline"
+
+
 def test_the_layout_error_module_imports_nothing() -> None:
+    """errors.py imports nothing but __future__. Under mutmut's stats pass the file read here is mutmut's
+    instrumented copy, which also imports mutmut's trampoline; that one import, and only it, is mutmut's own (#330)."""
     tree = ast.parse((ADAPTERS / "errors.py").read_text(encoding="utf-8"))
     imports = [n for n in ast.walk(tree) if isinstance(n, ast.Import | ast.ImportFrom)]
-    assert [getattr(n, "module", None) for n in imports] == ["__future__"]
+    modules = [getattr(n, "module", None) for n in imports]
+    assert [m for m in modules if m != MUTMUT_TRAMPOLINE] == ["__future__"]
+    assert modules.count(MUTMUT_TRAMPOLINE) <= 1
 
 
 def test_the_purity_lint_catches_attribute_calls() -> None:
