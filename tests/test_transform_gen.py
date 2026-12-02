@@ -26,7 +26,6 @@ from health_data_registry.staging import (
     write_parquet,
 )
 from health_data_registry.store import build_snapshot, keep_raw_records, latest_snapshot, write_ndjson
-from tests import conftest as tc
 from tests.conftest import CONTRACT, RECORDS, raw_fetch, write_registry
 
 REPO = Path(__file__).resolve().parents[1]
