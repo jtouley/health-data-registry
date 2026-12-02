@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
+import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -633,7 +634,99 @@ def test_research_tags_are_fixed_word_rules() -> None:
     assert research_tags.tag_record("usa is lower case here", None)["geography_tags"] == ""
     assert research_tags.tags({"a": (r"x",)}, "X") == "a"
     assert research_tags.tags({"a": (r"x",)}, "X", case_sensitive=frozenset({"a"})) == ""
-    assert research_tags.GEOGRAPHY_RULES["côte_divoire"] == (r"\bCôte\ d'Ivoire\b",)
+    assert research_tags.load_rules().places["côte_divoire"] == (r"\bCôte\ d'Ivoire\b",)
+
+
+def _tag_doc() -> dict[str, Any]:
+    return {
+        "version": "0.1.0",
+        "columns": {
+            "tags": {
+                "conditions": "c_tags",
+                "designs": "d_tags",
+                "data_sources": "s_tags",
+                "places": "p_tags",
+            },
+            "tag_text": ["head", "body"],
+            "partition": "yr",
+            "key": ["num", "yr"],
+            "title": ["head"],
+            "text": "body",
+            "authors": ["who"],
+            "session": ["sess"],
+            "link": ["url", "page"],
+            "poster": ["poster"],
+            "provenance": [
+                {"retrieved_at": "at", "read_from": "page", "sha256": "page_sha"},
+                {"retrieved_at": "at", "read_from": "src", "sha256": "raw_sha"},
+            ],
+        },
+        "conditions": {"hiv": [r"\bhiv\b", r"(?-i:\bART\b)"]},
+        "designs": {"cohort": [r"\bcohort\b"]},
+        "data_sources": {"ehr": [r"\behr\b"]},
+        "places": ["United States", "USA", "Côte d'Ivoire"],
+        "case_sensitive_places": ["usa"],
+    }
+
+
+def test_research_tag_rules_are_declared_not_coded(tmp_path: Path) -> None:
+    """The rules come from contracts/_research_tags.yaml under the registry root: a copy with other rules tags by
+    those, and the repo's own file is what the default root reads."""
+    rules = research_tags.parse_rules(_tag_doc())
+    assert rules.version == "0.1.0" and rules.case_sensitive_places == frozenset({"usa"})
+    assert list(rules.places) == ["united_states", "usa", "côte_divoire"]
+    t = research_tags.tag_record("ART in a US cohort, EHR data, USA", None, rules)
+    assert t == {"c_tags": "hiv", "d_tags": "cohort", "s_tags": "ehr", "p_tags": "usa"}  # named as declared
+    cols = rules.columns
+    assert cols.first({"url": "", "page": "p"}, "link") == "p" and cols.first({}, "link") is None
+    assert cols.read_from({"at": "t", "page": "p", "page_sha": "a", "src": "s", "raw_sha": "b"}) == (
+        "t",
+        "p",
+        "a",
+    )
+    assert cols.read_from({"at": "t", "page": "p", "src": "s", "raw_sha": "b"}) == ("t", "s", "b")
+    assert cols.read_from({"at": "t"}) == ("", "", "")
+    assert cols.parts["text"] == ("body",) and cols.partition == "yr"
+    assert research_tags.tag_record("state of the art", None, rules)["c_tags"] == ""
+    assert research_tags.query_tags(rules.conditions, "art") == ["hiv"]
+    (tmp_path / "contracts").mkdir()
+    (tmp_path / research_tags.CONFIG).write_text(yaml.safe_dump(_tag_doc()), encoding="utf-8")
+    assert research_tags.load_rules(tmp_path) == rules
+    assert research_tags.load_rules(Path(__file__).resolve().parents[1]) == research_tags.load_rules()
+    with pytest.raises(research_tags.TagRulesError, match="not readable"):
+        research_tags.load_rules(tmp_path / "nowhere")
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda d: d.pop("version"), "version"),
+        (lambda d: d.update(extra=1), "unknown keys"),
+        (lambda d: d.update(places=[]), "places"),
+        (lambda d: d.update(places=["", "x"]), "places"),
+        (lambda d: d.update(case_sensitive_places=["nowhere"]), "case_sensitive_places"),
+        (lambda d: d.update(conditions={}), "conditions"),
+        (lambda d: d.update(designs={"Cohort": ["x"]}), "lower case"),
+        (lambda d: d.update(data_sources={"ehr": []}), "at least one pattern"),
+        (lambda d: d.update(data_sources={"ehr": [""]}), "at least one pattern"),
+        (lambda d: d.update(conditions={"hiv": ["(unclosed"]}), "not a regular expression"),
+        (lambda d: d.pop("columns"), "columns"),
+        (lambda d: d["columns"].pop("poster"), "missing"),
+        (lambda d: d["columns"].update(other=["x"]), "unknown"),
+        (lambda d: d["columns"].update(tags={"conditions": "c"}), "columns.tags"),
+        (lambda d: d["columns"].update(provenance=[{"sha256": "x"}]), "columns.provenance"),
+        (lambda d: d["columns"].update(provenance=[]), "columns.provenance"),
+        (lambda d: d["columns"].update(link=[]), "columns.link"),
+        (lambda d: d["columns"].update(partition=[""]), "columns.partition"),
+    ],
+)
+def test_a_malformed_tag_declaration_is_refused(change: Any, message: str) -> None:
+    doc = _tag_doc()
+    change(doc)
+    with pytest.raises(research_tags.TagRulesError, match=message):
+        research_tags.parse_rules(doc)
+    with pytest.raises(research_tags.TagRulesError, match="mapping"):
+        research_tags.parse_rules(["not", "a", "mapping"])
 
 
 # ------------------------------------------------------------------------------------------------ harvest

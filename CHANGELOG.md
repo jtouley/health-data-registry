@@ -35,6 +35,8 @@ All notable changes to this project are documented here. The format follows
 
 - Research tags: ART, PrEP, PEP, TB and STI tag only when written in capitals, so "state of the art", "bowel prep"
   or "a pep talk" no longer tag an abstract as HIV (#53). A clinician's own search words still match in any case.
+  The tag rules, the places and the part each research-index column plays are now declared in
+  `contracts/_research_index.yaml` (with their source and a version), not written in Python.
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

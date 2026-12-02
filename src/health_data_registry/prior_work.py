@@ -1,7 +1,8 @@
 """find_prior_work: conference abstracts on a condition from the research index, with what the index covers.
 
-The research index is every private-tier source whose contract has a ``condition_tags`` column: the DOI-published
-conferences (IDWeek, SHEA Spring, APIC, ICID) and CROI. Each is read from its own private store (private.read_rows:
+The research index is every private-tier source whose contract has the condition-tag column that
+contracts/_research_index.yaml names; that file also names the part every other column plays, so no column name is
+in this module. Each is read from its own private store (private.read_rows:
 the local area, then its private Hugging Face dataset), never fetched for a question.
 
 Show everything, qualify, don't decide (ADR 0018). An abstract matches when its rule-based condition tags include a
@@ -11,8 +12,8 @@ the sha256 of those bytes; hard rule 8). Beside them, the index's coverage for e
 read (``index_incomplete``), not indexed, or not reachable from this setup (``bad_years``). A year that isn't
 complete is never reported as "no match"; the answer says what it holds so far.
 
-Abstract text is used only to match. It is never returned: CROI's text is personal-use only and every abstract's
-text is kept private (hard rule 10); the link opens it on the publisher's site. Poster PDFs are linked, never read.
+Abstract text is used only to match. It is never returned: some publishers' text is personal-use only and every
+abstract's text is kept private (hard rule 10); the link opens it on the publisher's site. Poster PDFs are linked, never read.
 """
 
 from __future__ import annotations
@@ -48,12 +49,17 @@ MEANING = {
 _WORD = re.compile(r"[a-z0-9]{3,}")
 
 
+def _cols() -> research_tags.IndexColumns:
+    return research_tags.load_rules().columns
+
+
 def research_index(registry: Registry, dataset: str | None = None) -> list[Dataset]:
-    """The sources find_prior_work searches: private-tier, with rule-based condition tags."""
+    """The sources find_prior_work searches: private-tier, with the declared rule-based condition-tag column."""
+    tagged = _cols().tags["conditions"]
     out = [
         ds
         for ds in registry
-        if ds.entry.tier == "private" and "condition_tags" in ds.contract.column_names
+        if ds.entry.tier == "private" and tagged in ds.contract.column_names
         and (dataset is None or ds.id == dataset)
     ]  # fmt: skip
     return sorted(out, key=lambda d: d.id)
@@ -94,15 +100,16 @@ class Search:
     def of(condition: str, geography: str | None) -> Search:
         place = geography or ""
         return Search(
-            tags=tuple(research_tags.query_tags(research_tags.CONDITION_RULES, condition)),
+            tags=tuple(research_tags.query_tags(research_tags.load_rules().conditions, condition)),
             words=tuple(_WORD.findall(condition.casefold())),
-            place_tags=tuple(research_tags.query_tags(research_tags.GEOGRAPHY_RULES, place)),
+            place_tags=tuple(research_tags.query_tags(research_tags.load_rules().places, place)),
             place_words=tuple(_WORD.findall(place.casefold())),
         )
 
     def match(self, row: Mapping[str, Any], text: str) -> str | None:
         """How the row matches (its tags, or the words), or None."""
-        held = set(_split(row.get("condition_tags")))
+        cols = _cols()
+        held = set(_split(row.get(cols.tags["conditions"])))
         how = None
         if self.tags and held & set(self.tags):
             how = "condition tag: " + ", ".join(sorted(held & set(self.tags)))
@@ -111,7 +118,7 @@ class Search:
         if how is None:
             return None
         if self.place_tags or self.place_words:
-            places = set(_split(row.get("geography_tags")))
+            places = set(_split(row.get(cols.tags["places"])))
             if not (
                 places & set(self.place_tags)
                 or (self.place_words and all(w in text for w in self.place_words))
@@ -124,22 +131,23 @@ def _split(value: Any) -> list[str]:
     return [t.strip() for t in str(value or "").split(";") if t.strip()]
 
 
-def _texts(lake: Path, registry: Registry, ds: Dataset) -> dict[tuple[str, str], str]:
-    """Text held in another store that shares this source's primary entity (CROI's text), by key; used only to
-    match. Empty when there is none or it can't be reached."""
+def _texts(lake: Path, registry: Registry, ds: Dataset) -> dict[tuple[str, ...], str]:
+    """Text held in another store that shares this source's primary entity (a text store kept apart from its
+    metadata), by key; used only to match. Empty when there is none or it can't be reached."""
+    cols = _cols()
     mine = {e.name for e in ds.semantic.entities if e.type == "primary"}
-    out: dict[tuple[str, str], str] = {}
+    out: dict[tuple[str, ...], str] = {}
     for other in registry:
         if not any(e.type == "foreign" and e.name in mine for e in other.semantic.entities):
             continue
-        if "abstract_text" not in other.contract.column_names:
+        if not set(cols.parts["text"]) & set(other.contract.column_names):
             continue
         try:
             got = private.read_rows(lake, other)
         except private.PrivateRefused:
             continue
         for r in got.rows if got else []:
-            out[(str(r.get("abstract_number")), str(r.get("year")))] = str(r.get("abstract_text") or "")
+            out[_key(cols, r)] = str(cols.first(r, "text") or "")
     return out
 
 
@@ -147,10 +155,11 @@ def _coverage(
     ds: Dataset, got: private.PrivateRows | None, span: tuple[int, int] | None
 ) -> dict[int, tuple[str, int]]:
     held: dict[int, tuple[bool, int]] = {}
+    prefix = f"{_cols().partition}="
     for m in got.manifests if got else []:
         part = str(m.get("partition", ""))
-        if part.startswith("year=") and part[5:].isdigit():
-            held[int(part[5:])] = (m.get("complete") is True, int(m.get("rows") or 0))
+        if part.startswith(prefix) and part[len(prefix) :].isdigit():
+            held[int(part[len(prefix) :])] = (m.get("complete") is True, int(m.get("rows") or 0))
     years = sorted(set(catalogued_years(ds)) | set(held))
     if span is not None:
         years = [y for y in years if span[0] <= y <= span[1]] or list(range(span[0], span[1] + 1))
@@ -169,15 +178,14 @@ def _conference(ds: Dataset) -> str:
     return ds.entry.source.conference_name or ds.entry.agency
 
 
-def _provenance(row: Mapping[str, Any]) -> tuple[str, str, str]:
-    """(retrieved_at, read_from, sha256) of the bytes this row was read from."""
-    if row.get("page_sha256"):
-        return str(row.get("retrieved_at") or ""), str(row.get("page_url") or ""), str(row["page_sha256"])
-    return (
-        str(row.get("retrieved_at") or ""),
-        str(row.get("source_url") or ""),
-        str(row.get("raw_sha256") or ""),
-    )
+def _number(cols: research_tags.IndexColumns, row: Mapping[str, Any]) -> Any:
+    """The abstract's own number: its key's columns other than the partition (the year), as held."""
+    parts = [row.get(c) for c in cols.parts["key"] if c != cols.partition]
+    return parts[0] if len(parts) == 1 else " / ".join(str(p) for p in parts)
+
+
+def _key(cols: research_tags.IndexColumns, row: Mapping[str, Any]) -> tuple[str, ...]:
+    return tuple(str(row.get(c)) for c in cols.parts["key"])
 
 
 def search(
@@ -192,6 +200,7 @@ def search(
     """Matching abstracts, the coverage of every source and year asked, and notes (one per source read)."""
     span = parse_years(years)
     query = Search.of(condition, geography)
+    cols = _cols()
     rows: list[list[Any]] = []
     coverage: list[list[Any]] = []
     notes: list[str] = []
@@ -211,23 +220,26 @@ def search(
         texts = _texts(lake, registry, ds)
         for r in got.rows:
             try:
-                year = int(str(r.get("year")))
+                year = int(str(r.get(cols.partition)))
             except ValueError:
                 continue
             if span is not None and not span[0] <= year <= span[1]:
                 continue
-            key = (str(r.get("abstract_number")), str(r.get("year")))
-            title = str(r.get("title") or r.get("heading") or "")
-            text = " ".join([title, str(r.get("abstract_text") or ""), texts.get(key, "")]).casefold()
+            title = str(cols.first(r, "title") or "")
+            text = " ".join(
+                [title, str(cols.first(r, "text") or ""), texts.get(_key(cols, r), "")]
+            ).casefold()
             how = query.match(r, text)
             if how is None:
                 continue
-            when, read_from, sha = _provenance(r)
+            when, read_from, sha = cols.read_from(r)
+            tag = cols.tags
             rows.append([
-                ds.id, _conference(ds), year, r.get("abstract_number"), title, r.get("authors"),
-                r.get("session_title") or r.get("session_type"), r.get("doi_url") or r.get("page_url"),
-                r.get("poster_url"), how, r.get("condition_tags"), r.get("design_tags"), r.get("data_source_tags"),
-                r.get("geography_tags"), cov.get(year, (NOT_INDEXED, 0))[0], when, read_from, sha,
+                ds.id, _conference(ds), year, _number(cols, r),
+                title, cols.first(r, "authors"), cols.first(r, "session"), cols.first(r, "link"),
+                cols.first(r, "poster"), how, r.get(tag["conditions"]), r.get(tag["designs"]),
+                r.get(tag["data_sources"]), r.get(tag["places"]), cov.get(year, (NOT_INDEXED, 0))[0], when, read_from,
+                sha,
             ])  # fmt: skip
     rows.sort(key=lambda r: (-int(r[2]), str(r[0]), str(r[3] or "")))
     return rows, coverage, notes
@@ -238,8 +250,7 @@ def summary_notes(condition: str, rows: Iterable[list[Any]], coverage: Iterable[
     if not coverage:
         return [
             "This setup has no conference-abstract source in its research index, so nothing was searched. Search "
-            "PubMed (and OpenEvidence if you use it), and the IDWeek abstracts in the Open Forum Infectious "
-            "Diseases supplements."
+            "PubMed (and OpenEvidence if you use it), and the conferences' own abstract supplements."
         ]
     not_complete = sorted({f"{c[1]} {c[2]} ({c[3]})" for c in coverage if c[3] != COMPLETE})
     out = [

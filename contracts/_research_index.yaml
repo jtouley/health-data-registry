@@ -1,0 +1,240 @@
+# The research index (find_prior_work): which columns play which part, and our own rule-based tags for its
+# conference abstracts. research_tags.py reads this file; no column name or rule is in Python.
+# Fixed word rules, never a model (ADR 0006): a tag is a hint for finding prior work, not a fact about the study,
+# and a missing tag doesn't mean the topic is absent.
+#
+# Source: the condition, design, data-source and geography rules of the CROI adapter (wip/croi-index, #30), with
+# conditions for healthcare-associated infection and stewardship added for the infection-prevention meetings
+# (IDWeek, SHEA Spring, APIC, ICID), and #53's capitals-only acronyms.
+#
+# - conditions, designs, data_sources: tag -> regular expressions, matched case-blind against an abstract's title
+#   and text. `(?-i:...)` turns the case-blind match off for that one pattern: acronyms that are also everyday words
+#   ("state of the art", "bowel prep", "a pep talk", "STI" in prose) tag only when written in capitals, as abstracts
+#   print them (#53). A clinician's own search words match every pattern case-blind.
+# - places: each tags as itself, as a whole word (tag: lower case, spaces to underscores, apostrophes dropped);
+#   case_sensitive_places lists the tags matched only as written ("USA" and "UK", never "usa" in prose).
+# - columns: the part each column plays, shared by every source in the index. A private-tier source is in the index
+#   when its contract has the `tags.conditions` column. Where a part lists several columns, the first that holds a
+#   value is read. `tag_text`: the record fields the rules read (the first present is the title). `partition`: the
+#   column a private store is partitioned by (`<column>=<value>`). `provenance`: tried in order, the first whose
+#   sha256 column holds a value names the bytes the row was read from (hard rule 8).
+#
+# A change to a rule changes the tags written into the private stores from the next crawl on: bump `version`.
+version: 0.1.0
+columns:
+  tags: {conditions: condition_tags, designs: design_tags, data_sources: data_source_tags, places: geography_tags}
+  tag_text: [heading, title, abstract_text]
+  partition: year
+  key: [abstract_number, year]
+  title: [title, heading]
+  text: [abstract_text]
+  authors: [authors]
+  session: [session_title, session_type]
+  link: [doi_url, page_url]
+  poster: [poster_url]
+  provenance:
+    - {retrieved_at: retrieved_at, read_from: page_url, sha256: page_sha256}
+    - {retrieved_at: retrieved_at, read_from: source_url, sha256: raw_sha256}
+conditions:
+  hiv:
+  - \bhiv\b
+  - \bpwh\b
+  - \bplwh\b
+  - antiretroviral
+  - (?-i:\bART\b)
+  hiv_prevention:
+  - (?-i:\bP[Rr][Ee]P\b)
+  - pre-exposure prophylaxis
+  - (?-i:\bPEP\b)
+  - lenacapavir
+  - cab-la
+  hepatitis_b:
+  - hepatitis b
+  - \bhbv\b
+  hepatitis_c:
+  - hepatitis c
+  - \bhcv\b
+  tuberculosis:
+  - tuberculosis
+  - (?-i:\bTB\b)
+  - mycobacterium
+  covid19:
+  - covid
+  - sars-cov-2
+  mpox:
+  - \bmpox\b
+  - monkeypox
+  syphilis:
+  - syphilis
+  stis:
+  - gonorr
+  - chlamydia
+  - sexually transmitted
+  - (?-i:\bSTIs?\b)
+  cryptococcal:
+  - cryptococ
+  hpv:
+  - \bhpv\b
+  - papillomavirus
+  - anal cancer
+  - cervical cancer
+  cmv:
+  - \bcmv\b
+  - cytomegalovirus
+  influenza:  # \binfluenza: not parainfluenza
+  - \binfluenza
+  rsv:
+  - \brsv\b
+  - respiratory syncytial
+  measles:
+  - measles
+  c_difficile:
+  - difficile
+  - \bcdi\b
+  mrsa:
+  - \bmrsa\b
+  - methicillin-resistant
+  candida_auris:
+  - candida auris
+  - \bc\.? auris\b
+  cre:
+  - \bcre\b
+  - carbapenem-resistant
+  - carbapenemase
+  clabsi:
+  - \bclabsi\b
+  - central line
+  - \bcabsi\b
+  cauti:
+  - \bcauti\b
+  - catheter-associated urinary
+  ssi:
+  - \bssi\b
+  - surgical site infection
+  pneumonia:
+  - pneumonia
+  - \bvap\b
+  - \bnv-hap\b
+  sepsis:  # word boundaries: "antiseptic", "aseptic" and "antisepsis" are not sepsis
+  - \bsepsis\b
+  - \bseptic\b
+  - bacteremia
+  - bloodstream infection
+designs:
+  randomized_trial:
+  - randomi[sz]ed
+  - \brct\b
+  - placebo
+  cohort:
+  - \bcohort\b
+  - prospective
+  - retrospective
+  cross_sectional:
+  - cross-sectional
+  case_control:
+  - case-control
+  modelling:
+  - \bmodel(l)?ing\b
+  - mathematical model
+  - cost-effective
+  qualitative:
+  - qualitative
+  - in-depth interview
+  - focus group
+  systematic_review:
+  - systematic review
+  - meta-analys
+  phylogenetic:
+  - phylogen
+  - whole-genome sequencing
+  - \bwgs\b
+  quality_improvement:
+  - quality improvement
+  - \bpdsa\b
+  outbreak_investigation:
+  - outbreak
+data_sources:
+  surveillance:
+  - surveillance
+  - \bnndss\b
+  - notifiable
+  - \bnhsn\b
+  ehr:
+  - electronic health record
+  - \behr\b
+  - medical records
+  claims:
+  - \bclaims\b
+  - medicaid
+  - medicare
+  - marketscan
+  registry:
+  - \bregistry\b
+  national_survey:
+  - \bnhanes\b
+  - \bphia\b
+  - demographic and health survey
+  - \bdhs\b
+  cohort_consortium:
+  - na-accord
+  - \bcnics\b
+  - \bieDEA\b
+  - \bmacs\b
+  - \bwihs\b
+  - \breprieve\b
+places:
+- United States
+- USA
+- Canada
+- Mexico
+- Brazil
+- Peru
+- Argentina
+- Colombia
+- Haiti
+- United Kingdom
+- UK
+- France
+- Spain
+- Italy
+- Germany
+- Netherlands
+- Switzerland
+- Denmark
+- Russia
+- Ukraine
+- China
+- India
+- Thailand
+- Vietnam
+- Cambodia
+- Indonesia
+- Japan
+- Australia
+- South Africa
+- Kenya
+- Uganda
+- Tanzania
+- Zambia
+- Zimbabwe
+- Malawi
+- Mozambique
+- Botswana
+- Eswatini
+- Lesotho
+- Nigeria
+- Ghana
+- Cameroon
+- Rwanda
+- Ethiopia
+- Côte d'Ivoire
+- sub-Saharan Africa
+- Europe
+- Latin America
+- Asia
+- Malaysia
+- Pakistan
+- Bangladesh
+case_sensitive_places:
+- uk
+- usa

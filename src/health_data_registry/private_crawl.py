@@ -1,18 +1,20 @@
 """crawl-private: a private-tier listing source crawled in slices into its own private store (lake/private/<id>/).
 
-A listing crawl of a private-tier source (the CROI abstract index) runs for days at the site's pace, so it runs in
+A listing crawl of a private-tier source (a conference's abstract index) runs for days at the site's pace, so it runs in
 slices: each run reads at most ``max_requests`` new item pages, resuming from the listing crawl's own checkpoints
 (listing.py: data first, checkpoint last, one crawler per host, the persisted pace). After each slice, every year
-read so far is written to the private store as one partition (``year=<year>``), marked complete only when the year
+read so far is written to the private store as one partition (``<partition column>=<year>``), marked complete only when the year
 matched its listing's own total; a year still being read is written as incomplete, and find_prior_work says so.
 
 One crawl fills several stores: every private-tier source whose contract says ``storedFrom: <this source>`` gets
-the same pages projected onto its own contract's columns (the CROI abstract text, kept apart from its metadata),
+the same pages projected onto its own contract's columns (an abstract text store, kept apart from its metadata),
 so each page is fetched once. A store's rows carry only its contract's columns (private.write_rows refuses any
 other), each from the record field its contract names (``sourceField``), plus two things the crawl knows:
 
-- ``year``: the listing year the item was read under (the crawl checks the item's own link names the same year);
-- the ``*_tags`` columns: our fixed word rules over the heading and text (research_tags.py), never a model.
+- the partition column contracts/_research_index.yaml names: the listing year the item was read under (the crawl
+  checks the item's own link names the same year);
+- the tag columns it names: our fixed word rules over the record fields it names (research_tags.py),
+  never a model.
 
 Nothing here fetches on its own: every request goes through the source's listing crawl and its fetcher.
 """
@@ -28,9 +30,6 @@ from health_data_registry.adapters import Fetcher, method_digest, pages
 from health_data_registry.listing import CrawlIncomplete, ListingState, _partition_name, partitions
 from health_data_registry.registry import Dataset, Registry
 from health_data_registry.source_config import HtmlTableConfig, ListingConfig
-
-TAG_COLUMNS = ("condition_tags", "design_tags", "data_source_tags", "geography_tags")
-TEXT_FIELDS = ("heading", "title", "abstract_text")  # the record fields the tag rules read, when present
 
 
 class NotCrawlable(ValueError):
@@ -82,13 +81,14 @@ def _listing(ds: Dataset) -> ListingConfig:
 
 def row_for(ds: Dataset, record: dict[str, Any], year: int) -> dict[str, Any]:
     """One store row: each contract column from the record field it names, the listing year, and our tags."""
-    words = [str(record[f]) for f in TEXT_FIELDS if record.get(f)]
+    cols = research_tags.load_rules().columns
+    words = [str(record[f]) for f in cols.parts["tag_text"] if record.get(f)]
     tags = research_tags.tag_record(words[0] if words else "", "\n".join(words[1:]) or None)
     row: dict[str, Any] = {}
     for c in ds.contract.columns:
-        if c.name == "year":
+        if c.name == cols.partition:
             row[c.name] = year
-        elif c.name in TAG_COLUMNS:
+        elif c.name in tags:
             row[c.name] = tags[c.name] or None
         else:
             row[c.name] = record.get(c.source_field)
@@ -130,5 +130,6 @@ def crawl_private(
         y["complete"] = y["complete"] and ck.complete
         for target in targets:
             rows = [row_for(target, r, year) for r in records]
-            private.write_rows(lake, target, f"year={year}", rows, complete=ck.complete, replace=True)
+            part = f"{research_tags.load_rules().columns.partition}={year}"
+            private.write_rows(lake, target, part, rows, complete=ck.complete, replace=True)
     return summary
