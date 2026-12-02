@@ -1,0 +1,23 @@
+# Hand-written dbt unit test of the fact fct_cdc_nis_teen_coverage (marts): every row is kept with every renamed
+# column, its provenance included (each input row has its own snapshot and hash, so a swapped rename fails); CDC's
+# interval text passes through as sent; an empty dose stays empty; a pooled survey-year range stays as written; a
+# published zero says "published"; and an NA estimate (NULL after staging) says "no estimate", never a zero. Inputs
+# are SQL so the intermediate model needn't be built first.
+version: 2
+unit_tests:
+- name: fct_cdc_nis_teen_coverage_keeps_every_row_and_says_when_an_estimate_is_empty
+  model: fct_cdc_nis_teen_coverage
+  given:
+  - input: ref('int_cdc_nis_teen_coverage')
+    format: sql
+    rows: |
+      select 'Tetanus' as "vaccine", '≥1 Dose Tdap' as "dose", 'States/Local Areas' as "geography_type", 'Michigan' as "geography", '2024' as "year_season", 'Age' as "dimension_type", '13-17 Years' as "dimension", cast(90.1 as double) as "coverage_estimate", '86.0 to 93.1' as "ci_95", cast(400 as bigint) as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256", false as "is_total_row"
+      union all
+      select '≥1 Dose MenACWY', '', 'HHS Regions/National', 'United States', '2018-2022', 'Poverty', 'Below Poverty Level', cast(null as double), cast(null as varchar), cast(null as bigint), 's2', 'h2a h2b', false
+      union all
+      select 'HPV', 'Up-to-Date, Males and Females', 'States/Local Areas', 'TX-Bexar County', '2023', 'Age', '13-15 Years', cast(0 as double), '0.0 to 4.2', cast(88 as bigint), 's3', 'h3', false
+  expect:
+    rows:
+    - {vaccine: Tetanus, dose: "≥1 Dose Tdap", place: Michigan, place_kind: States/Local Areas, survey_year: "2024", group_kind: Age, population_group: 13-17 Years, coverage_percent: 90.1, ci_95: 86.0 to 93.1, sample_size: 400, value_status: published, _snapshot_id: s1, _raw_sha256: h1}
+    - {vaccine: "≥1 Dose MenACWY", dose: "", place: United States, place_kind: HHS Regions/National, survey_year: 2018-2022, group_kind: Poverty, population_group: Below Poverty Level, coverage_percent: null, ci_95: null, sample_size: null, value_status: "no estimate: CDC published NA or nothing", _snapshot_id: s2, _raw_sha256: h2a h2b}
+    - {vaccine: HPV, dose: "Up-to-Date, Males and Females", place: TX-Bexar County, place_kind: States/Local Areas, survey_year: "2023", group_kind: Age, population_group: 13-15 Years, coverage_percent: 0.0, ci_95: 0.0 to 4.2, sample_size: 88, value_status: published, _snapshot_id: s3, _raw_sha256: h3}
