@@ -25,124 +25,112 @@ from; its callers don't change.
 
 from __future__ import annotations
 
+import functools
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from importlib import resources
+from typing import Any
+
+import yaml
 
 from health_data_registry import geo
 from health_data_registry.registry import Dataset
 
-# Words that appear in condition labels but never name a condition on their own: a fit needs a word that does.
-GENERIC_WORDS = frozenset(
-    [
-        "a",
-        "acute",
-        "ages",
-        "all",
-        "and",
-        "associated",
-        "case",
-        "cases",
-        "chronic",
-        "clinical",
-        "combined",
-        "confirmed",
-        "count",
-        "counts",
-        "daily",
-        "death",
-        "deaths",
-        "department",
-        "disease",
-        "diseases",
-        "emergency",
-        "estimate",
-        "estimates",
-        "for",
-        "health",
-        "hospitalisations",
-        "hospitalizations",
-        "in",
-        "incidence",
-        "infection",
-        "infectious",
-        "infections",
-        "invasive",
-        "isolates",
-        "lower",
-        "net",
-        "of",
-        "other",
-        "percent",
-        "per",
-        "population",
-        "prevalence",
-        "probable",
-        "rate",
-        "rates",
-        "reported",
-        "resistant",
-        "screening",
-        "share",
-        "sites",
-        "spp",
-        "syndrome",
-        "the",
-        "total",
-        "unspecified",
-        "upper",
-        "virus",
-        "viral",
-        "visits",
-        "weekly",
-        "year",
-        "years",
-        # Words a question uses around its condition that never name one ("How many cases ...", "Did it rise ...").
-        "adults",
-        "among",
-        "children",
-        "decline",
-        "declining",
-        "did",
-        "fall",
-        "give",
-        "how",
-        "im",
-        "increase",
-        "increased",
-        "increasing",
-        "many",
-        "me",
-        "men",
-        "much",
-        "number",
-        "numbers",
-        "rise",
-        "risen",
-        "rising",
-        "rose",
-        "show",
-        "studying",
-        "what",
-        "women",
-        # Population groups a question may name: who, never what condition.
-        "asian",
-        "black",
-        "hispanic",
-        "white",
-    ]
-)
+VOCABULARY_FILE = "routing_vocabulary.yaml"
 
+
+class VocabularyError(ValueError):
+    """routing_vocabulary.yaml is missing or malformed: no question is read with a guessed vocabulary."""
+
+
+@dataclass(frozen=True)
+class Vocabulary:
+    """The declared routing vocabulary (routing_vocabulary.yaml): the words a plain question is read with. Words
+    about questions only; which places and conditions a source covers come from its catalog entry and contract."""
+
+    version: int
+    generic_words: frozenset[str]
+    abbreviations: Mapping[str, str]
+    gbd_measures: tuple[str, ...]
+    literature_phrases: tuple[str, ...]
+    outlook_verbs: tuple[str, ...]
+    outlook_outcomes: tuple[str, ...]
+    literature_words: frozenset[str]
+    literature_connectors: tuple[tuple[str, str], ...]  # (id, name)
+    not_a_meeting: frozenset[str]
+    place_lead: frozenset[str]
+    question_words: frozenset[str]
+    population_words: tuple[str, ...]
+
+
+def _words_of(raw: Mapping[str, Any], key: str) -> tuple[str, ...]:
+    got = raw.get(key)
+    if not isinstance(got, list) or not got or not all(isinstance(w, str) and w.strip() for w in got):
+        raise VocabularyError(f"{VOCABULARY_FILE}: '{key}' must be a non-empty list of words")
+    return tuple(w.strip().lower() for w in got)
+
+
+def parse_vocabulary(raw: Any) -> Vocabulary:
+    """Check a loaded routing vocabulary and type it; refuses anything missing or malformed (fail closed)."""
+    if not isinstance(raw, Mapping) or not isinstance(raw.get("version"), int):
+        raise VocabularyError(f"{VOCABULARY_FILE}: a mapping with an integer 'version' is required")
+    abbreviations = raw.get("abbreviations")
+    if not isinstance(abbreviations, Mapping) or not all(
+        isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip()
+        for k, v in abbreviations.items()
+    ):
+        raise VocabularyError(f"{VOCABULARY_FILE}: 'abbreviations' must map each short form to its words")
+    outlook = raw.get("outlook")
+    if not isinstance(outlook, Mapping):
+        raise VocabularyError(f"{VOCABULARY_FILE}: 'outlook' must give 'verbs' and 'outcomes'")
+    connectors = raw.get("literature_connectors")
+    if (
+        not isinstance(connectors, list)
+        or not connectors
+        or not all(
+            isinstance(c, Mapping) and isinstance(c.get("id"), str) and isinstance(c.get("name"), str)
+            for c in connectors
+        )
+    ):
+        raise VocabularyError(
+            f"{VOCABULARY_FILE}: 'literature_connectors' must list each connector's id and name"
+        )
+    return Vocabulary(
+        version=raw["version"],
+        generic_words=frozenset(_words_of(raw, "generic_words")),
+        abbreviations={k.strip().lower(): v.strip().lower() for k, v in abbreviations.items()},
+        gbd_measures=_words_of(raw, "gbd_measures"),
+        literature_phrases=_words_of(raw, "literature_phrases"),
+        outlook_verbs=_words_of(outlook, "verbs"),
+        outlook_outcomes=_words_of(outlook, "outcomes"),
+        literature_words=frozenset(_words_of(raw, "literature_words")),
+        literature_connectors=tuple((c["id"], c["name"]) for c in connectors),
+        not_a_meeting=frozenset(_words_of(raw, "not_a_meeting")),
+        place_lead=frozenset(_words_of(raw, "place_lead")),
+        question_words=frozenset(_words_of(raw, "question_words")),
+        population_words=_words_of(raw, "population_words"),
+    )
+
+
+@functools.cache
+def vocabulary() -> Vocabulary:
+    """The routing vocabulary this package ships (routing_vocabulary.yaml), loaded and checked once."""
+    text = resources.files("health_data_registry").joinpath(VOCABULARY_FILE).read_text("utf-8")
+    return parse_vocabulary(yaml.safe_load(text))
+
+
+def phrase_pattern(phrases: Iterable[str]) -> re.Pattern[str]:
+    """One case-insensitive pattern matching any of the phrases as whole words, the longest first."""
+    alts = "|".join(re.escape(p) for p in sorted(set(phrases), key=len, reverse=True))
+    return re.compile(rf"\b(?:{alts})\b", re.IGNORECASE)
+
+
+# Words that appear in condition labels but never name a condition on their own: a fit needs a word that does.
+GENERIC_WORDS = vocabulary().generic_words
 # Clinical abbreviations a question may use for a condition, read as the condition's own words. Routing only: an
 # abbreviation never changes which rows are returned or any number.
-ABBREVIATIONS: Mapping[str, str] = {
-    "tb": "tuberculosis",
-    "hcv": "hepatitis c",
-    "hbv": "hepatitis b",
-    "flu": "influenza",
-    "mrsa": "methicillin-resistant staphylococcus aureus",
-    "cdi": "clostridioides difficile",
-}
+ABBREVIATIONS: Mapping[str, str] = vocabulary().abbreviations
 
 
 @dataclass(frozen=True)

@@ -52,17 +52,13 @@ def _declared_places() -> Mapping[str, Any]:
     raise RuntimeError(f"{PLACE_CONTRACT} declares no places")
 
 
-# No "total": a publisher's TOTAL row (NNDSS) also counts territories and non-US residents, so it isn't the US.
-_ALIASES = {"usa": "US", "us": "US", "u.s.": "US", "united states": "US", "us residents": "US", "u.s. residents": "US",
-            "national": "US", "nation": "US", "new york state": "NY"}  # fmt: skip
-
-
 def place(text: str) -> Place | None:
     """The place a publisher's or a clinician's label means, or None if it isn't a US state or the nation."""
     key = " ".join(str(text).strip().lower().replace("_", " ").split())
-    if key in _ALIASES:
-        key = _ALIASES[key].lower()
-    return _load().by_key.get(key)
+    loaded = _load()
+    if key in loaded.label_aliases:
+        return loaded.by_place_key.get(loaded.label_aliases[key])
+    return loaded.by_key.get(key)
 
 
 def containing_state(text: str) -> Place | None:
@@ -112,6 +108,8 @@ class _Places:
     countries: tuple[tuple[str, str], ...]
     territories: tuple[tuple[str, str], ...]
     by_key: Mapping[str, Place]
+    by_place_key: Mapping[str, Place]
+    label_aliases: Mapping[str, str]  # a publisher's label for a place -> its conformed key
     named: tuple[tuple[str, str, str], ...]
     names: Mapping[str, str]
 
@@ -137,15 +135,22 @@ def _load() -> _Places:
     # Territories other than Puerto Rico: keys only, never read from a question's words (GBD names unconfirmed).
     territories = tuple((f"US-{f}", str(v)) for v, _p, f in d["territories"])
     by_key = {k.lower(): p for p in places for k in (p.name, p.postal, p.fips)}
+    by_place_key = {key_of(p): p for p in places}
+    # Other names for a place (dim_place's `aliases`), each read in publishers' labels, questions or both.
+    aliases = [
+        (str(a["alias"]).lower(), str(a["key"]), frozenset(str(r) for r in a["readIn"])) for a in d["aliases"]
+    ]
+    unknown = sorted({k for _, k, _ in aliases if k not in by_place_key})
+    if unknown:
+        raise RuntimeError(
+            f"{PLACE_CONTRACT}: aliases name keys that aren't a nation, state, DC or territory: {unknown}"
+        )
+    label_aliases = {a: k for a, k, read in aliases if "labels" in read}
     # Names written out in full, matched as whole words in any case; postal codes only as written ("US", "U.S.").
     named = tuple(
         sorted(
             [(p.name.lower(), p.name, key_of(p)) for p in places]
-            + [("usa", "United States", NATION_KEY), ("new york state", "New York", "US-36")]
-            + [
-                ("washington dc", "District of Columbia", "US-11"),
-                ("washington, dc", "District of Columbia", "US-11"),
-            ]
+            + [(a, by_place_key[k].name, k) for a, k, read in aliases if "questions" in read]
             + [(x.lower(), c.name, c.key) for c in cities for x in (c.name, *c.aliases)],
             key=lambda t: -len(t[0]),
         )
@@ -157,7 +162,9 @@ def _load() -> _Places:
         **dict(countries),
         **dict(territories),
     }
-    return _Places(places, cities, who, countries, territories, by_key, named, names)
+    return _Places(
+        places, cities, who, countries, territories, by_key, by_place_key, label_aliases, named, names
+    )
 
 
 def places() -> tuple[Place, ...]:

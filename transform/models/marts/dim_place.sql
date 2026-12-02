@@ -58,7 +58,7 @@ select * from (values
     ('US-60', 'American Samoa', 'state', cast(null as varchar), 'USA', '60', 'AS'),
     ('US-66', 'Guam', 'state', cast(null as varchar), 'USA', '66', 'GU'),
     ('US-69', 'Northern Mariana Islands', 'state', cast(null as varchar), 'USA', '69', 'MP'),
-    ('US-78', 'U.S. Virgin Islands', 'state', cast(null as varchar), 'USA', '78', 'VI'),
+    ('US-78', 'United States Virgin Islands', 'state', cast(null as varchar), 'USA', '78', 'VI'),
     ('US-26163/detroit', 'Detroit', 'city', 'US-26163', cast(null as varchar), cast(null as varchar), cast(null as varchar)),
     ('US-36/nyc', 'New York City', 'city', 'US-36', cast(null as varchar), cast(null as varchar), cast(null as varchar)),
     ('ABW', 'Aruba', 'country', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar)),

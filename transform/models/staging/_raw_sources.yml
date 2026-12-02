@@ -854,9 +854,11 @@ sources:
     columns:
     - name: age_category
       data_type: varchar
-      description: Publisher field age_category, as text; read into age_category (Age group of hospitalized patients;
-        Overall (rates) or All (clinical rows) for all ages. Labels differ between rate rows (e.g. '65+ yr') and
-        clinical rows (e.g. '≥65 years').)
+      description: Publisher field age_category, as text; read into age_category (Age group of hospitalized patients.
+        The all-ages label is Overall on every rate row (Weekly Rate, Cumulative Rate) and on FluSurv-NET's clinical-outcome
+        rows, and All on COVID-NET's and RSV-NET's clinical-outcome rows (ICU admission, mechanical ventilation,
+        in-hospital death, underlying condition), as the published rows show. Labels differ between rate rows (e.g.
+        '65+ yr') and clinical rows (e.g. '≥65 years').)
     - name: data_type
       data_type: varchar
       description: 'Publisher field data_type, as text; read into data_type (What the estimate is: Weekly Rate or

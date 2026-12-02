@@ -129,16 +129,33 @@ customProperties:
         - ["Puerto Rico", "PR", "72"]
       # The territories other than Puerto Rico, [name, postal, FIPS]: state-level keys, each its own place related to
       # USA (FIPS above 56), not in geo's state list, so a question naming one isn't read as a state until GBD names are confirmed.
+      # The territories' names are GBD 2023's location names (checked with the IHME GBD connector's lookup_term,
+      # 2 Dec 2026).
       territories:
         - ["American Samoa", "AS", "60"]
         - ["Guam", "GU", "66"]
         - ["Northern Mariana Islands", "MP", "69"]
-        - ["U.S. Virgin Islands", "VI", "78"]
+        - ["United States Virgin Islands", "VI", "78"]
       # Only the cities a catalogued source reports apart from its state. Detroit's key names its county (Wayne,
       # 26163); New York City's says only that it is part of New York State, which is all a coverage check needs.
       cities:
         - {key: US-26163/detroit, name: Detroit, aliases: [city of detroit]}
-        - {key: US-36/nyc, name: New York City, aliases: [nyc, new york city]}
+        - {key: US-36/nyc, name: New York City, aliases: [nyc, new york city, city of new york]}
+      # Other names for a place: in a publisher's labels ("US RESIDENTS"), in a clinician's question ("New York
+      # State", "Washington DC"), or both. No "total": a publisher's TOTAL row (NNDSS) also counts territories and
+      # non-US residents, so it isn't the United States.
+      aliases:
+        - {alias: usa, key: USA, readIn: [labels, questions]}
+        - {alias: us, key: USA, readIn: [labels]}
+        - {alias: u.s., key: USA, readIn: [labels]}
+        - {alias: united states, key: USA, readIn: [labels]}
+        - {alias: us residents, key: USA, readIn: [labels]}
+        - {alias: u.s. residents, key: USA, readIn: [labels]}
+        - {alias: national, key: USA, readIn: [labels]}
+        - {alias: nation, key: USA, readIn: [labels]}
+        - {alias: new york state, key: US-36, readIn: [labels, questions]}
+        - {alias: washington dc, key: US-11, readIn: [questions]}
+        - {alias: "washington, dc", key: US-11, readIn: [questions]}
       whoRegions:
         - {key: WHO-AFR, name: African Region}
         - {key: WHO-AMR, name: Region of the Americas}
@@ -397,5 +414,5 @@ customProperties:
         - ["ZWE", "Zimbabwe"]
   - property: openQuestions
     value:
-      - "The territories other than Puerto Rico (American Samoa, Guam, the Northern Mariana Islands, the U.S. Virgin Islands) have keys here but are not in the server's list of places a question can name (geo.PLACES), whose names are also GBD location names: add them there once a maintainer confirms their GBD names."
+      - "The territories other than Puerto Rico (American Samoa, Guam, the Northern Mariana Islands, the U.S. Virgin Islands) have keys here but are not in the server's list of places a question can name (geo.PLACES), whose names are also GBD location names. Their names here are GBD 2023's (checked with the IHME GBD connector's lookup_term, 2 Dec 2026); adding them to that list is the places follow-up."
       - "Which WHO region each country belongs to (WHO's own list) is not declared, so no country has a parent key yet."

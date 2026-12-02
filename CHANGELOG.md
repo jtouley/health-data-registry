@@ -66,6 +66,10 @@ All notable changes to this project are documented here. The format follows
   they leave.
 - The "Rows cover N condition labels" and "Rows mix measures" notes count only the rows returned, never series
   that matched but gave no rows (#112).
+- The words `suggest_datasets` reads a question with (generic words, clinical abbreviations, GBD-modelled
+  measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
+  are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
+  or malformed file is refused when it loads. No answer changes.
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and
@@ -150,6 +154,8 @@ All notable changes to this project are documented here. The format follows
   declares it says what its national row includes (NNDSS's US RESIDENTS row leaves the territories to their own
   rows), and `suggest_datasets` names that scope. Puerto Rico and the other territories are their own places,
   related to the United States but never summed into it or taken out of it.
+  The other names a place goes by in publishers' labels ("US RESIDENTS") and in questions ("New York State",
+  "Washington DC") are declared in `dim_place` too, each with where it is read.
 - dbt models: `coverage_declarations` (generated from the contracts), `dim_dataset_coverage` (SCD2 on the
   publisher's timeline, with when we learned each declaration), `fct_dataset_place_year_coverage`,
   `int_observed_places` and the `flag_coverage_mismatch` review queue, with tests that declared intervals don't

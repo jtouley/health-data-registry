@@ -771,50 +771,30 @@ def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, 
     return out
 
 
+_VOCAB = coverage.vocabulary()
 # Measures only GBD models: no source here holds them, so a question about one is handed to the IHME GBD connector.
-_GBD_MEASURE = re.compile(
-    r"\b(years? of life lost|ylls?|dalys?|disability[- ]adjusted|years? lived with disability|ylds?|"
-    r"life expectancy|burden of disease)\b",
-    re.IGNORECASE,
-)
+_GBD_MEASURE = coverage.phrase_pattern(_VOCAB.gbd_measures)
 # A question about the literature (papers, abstracts, prior work), not about counts: it goes to the conference
-# abstract tables here and to the fellow's own PubMed and OpenAlex connectors, never to a surveillance source.
-_LITERATURE = re.compile(
-    r"\b(abstracts?|papers?|publications?|literature|prior work|previous work|presented at|posters?|"
-    r"case reports?|case series|systematic reviews?|meta-analys[ie]s|articles?|preprints?|"
-    r"has anyone (?:published|presented|reported|studied|written|looked)|published (?:on|about|work|studies))\b",
-    re.IGNORECASE,
-)
+# abstract tables here and to the fellow's own literature connectors, never to a surveillance source.
+_LITERATURE = coverage.phrase_pattern(_VOCAB.literature_phrases)
 # How often abstracts became papers: get_publication_outlook answers that here, from its reviewed base rates.
 _OUTLOOK = re.compile(
-    r"\b(?:became|become|becomes|turned into|go on to be|went on to be|end up as|published as)\b"
-    r"[^.?]{0,200}\b(?:papers?|publications?|articles?|published)\b",  # bounded: never scans a long text twice
+    coverage.phrase_pattern(_VOCAB.outlook_verbs).pattern
+    + r"[^.?]{0,200}"  # bounded: never scans a long text twice
+    + coverage.phrase_pattern(_VOCAB.outlook_outcomes).pattern,
     re.IGNORECASE,
 )
-# A meeting alias that is also a condition's name is never read as a meeting on its own ("STI & HIV in Michigan" is
-# a data question; "STI & HIV World Congress" still names the meeting).
-_NOT_A_MEETING = frozenset(["aids", "sti & hiv", "sti and hiv"])
+# Words that ask about population itself, which a population denominator answers whatever the condition.
+_POPULATION = coverage.phrase_pattern(_VOCAB.population_words)
 # The longest question suggest_datasets reads: no clinician's question is longer, and it bounds every pattern below.
 MAX_QUESTION_CHARS = 2000
-# Words after which a capitalised word may be a place ("in Lagos", "from Brazil", "in Lagos and Brazil").
-_PLACE_LEAD = frozenset(["in", "for", "from", "across", "within", "at", "near", "to", "versus", "vs", "than",
-                         "between", "outside"])  # fmt: skip
-# Words of a literature question that say what kind of answer is wanted, never what it is about.
-_LITERATURE_WORDS = frozenset(
-    [
-        "abstract", "abstracts", "paper", "papers", "publication", "publications", "published", "literature",
-        "prior", "previous", "work", "presented", "presentation", "presentations", "poster", "posters", "report",
-        "reports", "reported", "series", "systematic", "review", "reviews", "meta-analysis", "meta-analyses",
-        "article", "articles", "preprint", "preprints", "anyone", "studied", "written", "looked", "studies",
-        "study", "conference", "conferences", "meeting", "meetings", "any", "about", "there", "been", "what",
-        "which", "who", "were", "share", "proportion", "percent", "often", "many", "much", "went", "go", "goes",
-        "become", "became", "becomes", "turned", "into", "end", "up", "full", "later", "eventually",
-    ]
-)  # fmt: skip
 # The connectors a literature question is handed to: the fellow's own, named here and never called by this server.
-LITERATURE_CONNECTORS = ("pubmed", "openalex")
+LITERATURE_CONNECTORS = tuple(cid for cid, _ in _VOCAB.literature_connectors)
+_CONNECTOR_NAMES = [name for _, name in _VOCAB.literature_connectors]
 # The one way every answer names that hand-off.
-SEARCH_PUBMED = "search your PubMed connector (or OpenAlex, if you have it)"
+SEARCH_PUBMED = f"search your {_CONNECTOR_NAMES[0]} connector" + (
+    f" (or {' or '.join(_CONNECTOR_NAMES[1:])}, if you have it)" if len(_CONNECTOR_NAMES) > 1 else ""
+)
 
 
 def abstract_search(sources: Sequence[Dataset]) -> str:
@@ -824,28 +804,18 @@ def abstract_search(sources: Sequence[Dataset]) -> str:
     return f"To search these abstracts now, use query_sql on {ids} (titles, DOIs and links), or browse them at {pages}."
 
 
-# Words a question uses that are neither a place nor a condition, so a capitalised one is never read as a place.
-_QUESTION_WORDS = frozenset(
-    [
-        "among", "between", "during", "after", "before", "latest", "recent", "last", "past", "give", "list",
-        "find", "tell", "me", "please", "number", "numbers", "january", "february", "march", "april", "may",
-        "june", "july", "august", "september", "october", "november", "december", "gbd", "ihme",
-    ]
-)  # fmt: skip
-
-
 def _unplaced(registry: Registry, text: str) -> list[str]:
     """Capitalised words, written where a place goes ("in Lagos", "from Brazil", "in Lagos and Brazil"), that may
     name a place this registry can't resolve: any that is not a known place, condition, publisher or question
     word. A sentence's first word, a word anywhere else ("Did", "Black") and an acronym (TB, HIV) are never one.
     One linear pass over the words, so a long text never makes it slow."""
     known = set().union(*(_haystack(ds) for ds in registry)) | _STOP | STOP_WORDS | coverage.GENERIC_WORDS
-    known |= set(_GEO_WORDS) | _QUESTION_WORDS
+    known |= set(_GEO_WORDS) | _VOCAB.question_words
     out: list[str] = []
     lead = False  # the last word that wasn't a capitalised word, "and", "or" or "the" says a place may follow
     for w in re.findall(r"[A-Za-z][A-Za-z'-]*", text):
         low = w.lower()
-        if low in _PLACE_LEAD:
+        if low in _VOCAB.place_lead:
             lead = True
         elif low in ("and", "or", "the"):
             continue
@@ -890,7 +860,7 @@ def _meetings_named(registry: Registry, question: str) -> tuple[list[str], list[
     terms: dict[str, str] = {}
     for c in load_base_rates().conferences:
         for t in (c.name, c.full_name, *c.aliases):
-            if t.lower() not in _NOT_A_MEETING:
+            if t.lower() not in _VOCAB.not_a_meeting:
                 terms[t.lower()] = c.name
     for ds in registry:
         if (m := _meeting_of(ds)) and ds.entry.source.conference_name:
@@ -907,7 +877,12 @@ def _meetings_named(registry: Registry, question: str) -> tuple[list[str], list[
 def _literature_search(question: str, meeting_words: Sequence[str]) -> str:
     """The question's own topic words, in its order, for the hand-off: what kind of answer is wanted, which meeting
     and the question's filler words are left out."""
-    drop = _STOP | _QUESTION_WORDS | _LITERATURE_WORDS | {w.lower() for m in meeting_words for w in m.split()}
+    drop = (
+        _STOP
+        | _VOCAB.question_words
+        | _VOCAB.literature_words
+        | {w.lower() for m in meeting_words for w in m.split()}
+    )
     found = re.findall(
         r"[A-Za-z]\.(?=\s)|[A-Za-z0-9](?:[\w\-]|\.(?=\w))*", question
     )  # "C. auris" kept as written
@@ -1027,9 +1002,9 @@ def suggest_datasets(
     not_topic = set(_GEO_WORDS) | {w.lower() for w in unplaced}
     topic_words = {w for w in _tokens(low) if w not in not_topic and not re.fullmatch(r"[\d-]+", w)}
     specific = coverage.question_words(low) - not_topic - STOP_WORDS - coverage.GENERIC_WORDS - _STOP
-    specific = {w for w in specific if not re.fullmatch(r"[\d-]+", w) and w not in _QUESTION_WORDS}
+    specific = {w for w in specific if not re.fullmatch(r"[\d-]+", w) and w not in _VOCAB.question_words}
     gbd_measure = _GBD_MEASURE.search(question)
-    asks_population = re.search(r"\b(populations?|denominators?|residents)\b", low) is not None
+    asks_population = _POPULATION.search(low) is not None
     want_words = set(norm_label(" ".join(sorted(topic_words))).split())
     rows: list[list[Any]] = []
     for ds in registry:
@@ -1115,7 +1090,7 @@ def suggest_datasets(
     elif unplaced:
         notes.append(
             f"Next step: {_not_places(unplaced)} (it looks up US places only), so no source is marked as fitting "
-            "there. Name a US state, the United States, Detroit or New York City, or ask again "
+            f"there. Name a US state, the United States, {_listed([c.name for c in geo.CITIES], 'or')}, or ask again "
             "without the place."
         )
     elif not specific and not asks_population:
