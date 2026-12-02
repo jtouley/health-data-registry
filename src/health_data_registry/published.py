@@ -470,6 +470,13 @@ def _compare_one(
         for side in (a_side, b_side)
     )
     a_by, b_by = _pick(a_pts, week), _pick(b_pts, week)
+    if len(_pick(a_pts, None)) < len(a_pts) or len(_pick(b_pts, None)) < len(b_pts):
+        notes.append(
+            f"'{s.label}': no comparison, because one side has more than one published figure for the same "
+            "period (the group asked names more than one published row). Ask get_series or describe_dataset for "
+            "the group labels."
+        )
+        return rows, notes
     both = [k for k in a_by if k in b_by and a_by[k].value is not None and b_by[k].value is not None]
     u = unit(ds, s, metric)
 
@@ -529,7 +536,13 @@ def _compare_one(
     if part:
         ratio_row[7] = "; ".join(x for x in (ratio_row[7], *part) if x)
         diff_row[7] = "; ".join(x for x in (diff_row[7], *part) if x)
-    rows += [ratio_row, diff_row]
+    pct_row: list[Any] = [f"percent change ({name_b} to {name_a})", s.label, what, None, None, None, "%",
+                          ratio_row[7], ds.id]  # fmt: skip
+    if ratio_row[3] is not None:
+        pct_row[3] = _sig(100.0 * (av / bv - 1.0))
+        if ratio_row[4] is not None:
+            pct_row[4:6] = [_sig(100.0 * (float(ratio_row[4]) - 1.0)), _sig(100.0 * (float(ratio_row[5]) - 1.0))]
+    rows += [ratio_row, diff_row, pct_row]
     notes.append(
         f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({u}) compared as published: "
         + (
@@ -604,7 +617,8 @@ def compare_rates(
             if s.publisher_age_adjusted is not None
             else f"the publisher's {scale_kind(ds, s)}"
         )
-        got, said = _compare_one(run, engine, ds, s, a_side, b_side, week, None, crude)
+        metric = s.group_metric if dim is not None else None
+        got, said = _compare_one(run, engine, ds, s, a_side, b_side, week, metric, crude)
         rows += got
         notes += said
         adj = s.publisher_age_adjusted
@@ -616,7 +630,8 @@ def compare_rates(
             rows += got
             notes += said
     notes += [
-        "Method: the ratio and the difference of two published figures. Where both are published with 95% "
+        "Method: the ratio, the difference and the percent change (100 x (ratio - 1)) of two published figures. "
+        "Where both are published with 95% "
         "intervals, the intervals come from Altman and Bland (BMJ 2003;326:219): each standard error is recovered "
         "from its published interval (on the log scale for the ratio) and combined as for independent estimates, "
         "which assumes each interval is symmetric on that scale. Without published intervals no interval is "

@@ -1041,9 +1041,12 @@ def _text(value: Any) -> str | None:
 
 # count: a frequency count, added up. running_count: a running total (year to date), added across places only at
 # a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
+# running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
+# cumulative_latest metric reads it at the period's last week, as it reads a running_count.
 MeasureKind = Literal[
-    "count", "running_count", "maximum", "rate", "estimate", "lower_bound", "upper_bound", "percent"
+    "count", "running_count", "maximum", "rate", "running_rate", "estimate", "lower_bound", "upper_bound", "percent"
 ]
+RUNNING_KINDS = frozenset({"running_count", "running_rate"})
 COUNT_KINDS = frozenset({"count", "running_count", "maximum"})
 
 
@@ -1186,6 +1189,9 @@ class Series(_Strict):
     # The publisher's own age-adjusted figure for this series, where it publishes one (age_adjust shows it beside
     # the series' crude figure, each named for what it is).
     publisher_age_adjusted: PublisherAgeAdjusted | None = None
+    # The metric that reads this series' figure for each published group (age, sex, onset), where the series'
+    # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
+    group_metric: str | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -1226,6 +1232,7 @@ class GenericSeries(_Strict):
     age_dimension: str | None = None
     asked_with: list[str] = Field(default_factory=list)  # as on Series
     publisher_age_adjusted: PublisherAgeAdjusted | None = None  # as on Series
+    group_metric: str | None = None  # as on Series
 
     @field_validator("asked_with")
     @classmethod
@@ -1272,8 +1279,10 @@ class SemanticModel(_Strict):
                     f"metric {metric.name}: single_value_of names unknown dimension {unknown[0]}"
                 )
             if metric.aggregation == "cumulative_latest":
-                if m.kind != "running_count":
-                    raise ValueError(f"metric {metric.name}: cumulative_latest needs a running_count measure")
+                if m.kind not in RUNNING_KINDS:
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest needs a running_count or running_rate measure"
+                    )
                 if metric.order_by is None or metric.order_by not in {d.name for d in self.dimensions}:
                     raise ValueError(f"metric {metric.name}: cumulative_latest needs order_by, a dimension")
                 if metric.restated_by:
@@ -1356,6 +1365,12 @@ class SemanticModel(_Strict):
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a {kind}")
             if ser.measure in ("rate", "percent", "estimate") and kind in COUNT_KINDS:
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a count")
+            if ser.group_metric is not None and (
+                ser.group_metric not in metrics or metrics[ser.group_metric].measure != met.measure
+            ):
+                raise ValueError(
+                    f"series {ser.condition}: group_metric {ser.group_metric} is not a metric of the same measure"
+                )
             if (adj := ser.publisher_age_adjusted) is not None:
                 other = metrics.get(adj.metric)
                 if other is None or other.measure != met.measure:
