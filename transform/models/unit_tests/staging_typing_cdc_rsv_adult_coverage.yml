@@ -58,11 +58,11 @@ unit_tests:
     - {age_group: 75+ years, geography_level: Region, geography_name: Region 8, demographic_level: Overall, demographic_name: 75+ years, indicator_label: Up-to-date, indicator_category_label: 'Yes', week_ending: '2025-11-01', estimate: null, ci_half_width_95pct: null, suppression_flag: '1', _snapshot_id: s1, _raw_sha256: h1 h2}
     - {age_group: 75+ years, geography_level: Region, geography_name: Region 9, demographic_level: Overall, demographic_name: 75+ years, indicator_label: Up-to-date, indicator_category_label: 'Yes', week_ending: '2025-11-01', estimate: null, ci_half_width_95pct: null, suppression_flag: '0', _snapshot_id: s1, _raw_sha256: h1 h2}
     # An estimate beside flag 1 (the warn rule flagged_rows_carry_no_estimate lets it through) stays published
-    # and keeps the flag in its label: the CASE order is pinned here, so reordering it is a reviewed change.
+    # and keeps the flag in its label.
     - {age_group: 75+ years, geography_level: National, geography_name: National, demographic_level: Overall, demographic_name: 75+ years, indicator_label: Up-to-date, indicator_category_label: 'Yes', week_ending: '2025-11-01', estimate: 0.3, ci_half_width_95pct: 2.0, suppression_flag: '1', _snapshot_id: s1, _raw_sha256: h1 h2}
   expect:
     rows:
-    - {place: Region 5, place_kind: Region, week_end: '2025-11-01', estimate: 0.408344, ci_half_width_95pct: 1.9044, value_status: published, _snapshot_id: s1, _raw_sha256: h1 h2}
-    - {place: Region 8, place_kind: Region, week_end: '2025-11-01', estimate: null, ci_half_width_95pct: null, value_status: empty; CDC flag 1, _snapshot_id: s1, _raw_sha256: h1 h2}
-    - {place: Region 9, place_kind: Region, week_end: '2025-11-01', estimate: null, ci_half_width_95pct: null, value_status: empty; CDC flag 0, _snapshot_id: s1, _raw_sha256: h1 h2}
-    - {place: National, place_kind: National, week_end: '2025-11-01', estimate: 0.3, ci_half_width_95pct: 2.0, value_status: published; CDC flag 1, _snapshot_id: s1, _raw_sha256: h1 h2}
+    - {place: Region 5, place_kind: Region, week_end: '2025-11-01', estimate: 0.408344, ci_half_width_95pct: 1.9044, value_status: published; publisher flag 0, _snapshot_id: s1, _raw_sha256: h1 h2}
+    - {place: Region 8, place_kind: Region, week_end: '2025-11-01', estimate: null, ci_half_width_95pct: null, value_status: empty; publisher flag 1, _snapshot_id: s1, _raw_sha256: h1 h2}
+    - {place: Region 9, place_kind: Region, week_end: '2025-11-01', estimate: null, ci_half_width_95pct: null, value_status: empty; publisher flag 0, _snapshot_id: s1, _raw_sha256: h1 h2}
+    - {place: National, place_kind: National, week_end: '2025-11-01', estimate: 0.3, ci_half_width_95pct: 2.0, value_status: published; publisher flag 1, _snapshot_id: s1, _raw_sha256: h1 h2}

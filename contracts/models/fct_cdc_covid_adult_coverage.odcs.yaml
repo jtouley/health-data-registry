@@ -120,7 +120,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Whether the estimate is there, and CDC's flag beside it, without giving the flag a meaning: 'published', 'published; CDC flag 1', 'empty; CDC flag 1', 'empty; CDC flag 0' or 'empty; no CDC flag 0 or 1'. Reading flag 1 as suppression waits for a maintainer (open question). It qualifies the row and removes nothing."
+        description: "Whether the estimate is there, with CDC's suppression flag named beside it exactly as published and given no meaning: 'published' or 'empty', then '; publisher flag ' and the flag as sent (for example 'empty; publisher flag 1'), or '; no flag published' where the flag is empty. Reading flag 1 as suppression waits for a maintainer (open question). It qualifies the row and removes nothing."
         customProperties: [{property: role, value: attribute}]
       - name: _snapshot_id
         physicalType: VARCHAR

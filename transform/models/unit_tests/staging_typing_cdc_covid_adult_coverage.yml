@@ -64,13 +64,13 @@ unit_tests:
     - {geographic_name: Ohio, geographic_level: State, demographic_level: Overall, demographic_name: 18+ years, indicator_label: Up-to-date, indicator_category_label: 'Yes', week_ending: '2025-11-01', covid_season: 2025-2026, current_season_week_ending: '2026-10-31', estimate: null, ci_half_width_95pct: null, suppression_flag: '1', _snapshot_id: s1, _raw_sha256: h1 h2}
     - {geographic_name: Iowa, geographic_level: State, demographic_level: Overall, demographic_name: 18+ years, indicator_label: Up-to-date, indicator_category_label: 'Yes', week_ending: '2025-11-01', covid_season: 2025-2026, current_season_week_ending: '2026-10-31', estimate: null, ci_half_width_95pct: null, suppression_flag: '0', _snapshot_id: s1, _raw_sha256: h1 h2}
     # An estimate beside flag 1 (the warn rule flagged_rows_carry_no_estimate lets it through) stays published
-    # and keeps the flag in its label: the CASE order is pinned here, so reordering it is a reviewed change.
+    # and keeps the flag in its label.
     - {geographic_name: Utah, geographic_level: State, demographic_level: Overall, demographic_name: 18+ years, indicator_label: Up-to-date, indicator_category_label: 'Yes', week_ending: '2025-11-01', covid_season: 2025-2026, current_season_week_ending: '2026-10-31', estimate: 5.0, ci_half_width_95pct: 1.1, suppression_flag: '1', _snapshot_id: s1, _raw_sha256: h1 h2}
     - {geographic_name: Idaho, geographic_level: State, demographic_level: Overall, demographic_name: 18+ years, indicator_label: Up-to-date, indicator_category_label: 'Yes', week_ending: '2025-11-01', covid_season: 2025-2026, current_season_week_ending: '2026-10-31', estimate: null, ci_half_width_95pct: null, suppression_flag: null, _snapshot_id: s1, _raw_sha256: h1 h2}
   expect:
     rows:
-    - {place: Michigan, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: 10.1, ci_half_width_95pct: 3.2, value_status: published, _snapshot_id: s1, _raw_sha256: h1 h2}
-    - {place: Ohio, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: null, ci_half_width_95pct: null, value_status: empty; CDC flag 1, _snapshot_id: s1, _raw_sha256: h1 h2}
-    - {place: Iowa, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: null, ci_half_width_95pct: null, value_status: empty; CDC flag 0, _snapshot_id: s1, _raw_sha256: h1 h2}
-    - {place: Utah, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: 5.0, ci_half_width_95pct: 1.1, value_status: published; CDC flag 1, _snapshot_id: s1, _raw_sha256: h1 h2}
-    - {place: Idaho, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: null, ci_half_width_95pct: null, value_status: empty; no CDC flag 0 or 1, _snapshot_id: s1, _raw_sha256: h1 h2}
+    - {place: Michigan, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: 10.1, ci_half_width_95pct: 3.2, value_status: published; publisher flag 0, _snapshot_id: s1, _raw_sha256: h1 h2}
+    - {place: Ohio, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: null, ci_half_width_95pct: null, value_status: empty; publisher flag 1, _snapshot_id: s1, _raw_sha256: h1 h2}
+    - {place: Iowa, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: null, ci_half_width_95pct: null, value_status: empty; publisher flag 0, _snapshot_id: s1, _raw_sha256: h1 h2}
+    - {place: Utah, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: 5.0, ci_half_width_95pct: 1.1, value_status: published; publisher flag 1, _snapshot_id: s1, _raw_sha256: h1 h2}
+    - {place: Idaho, place_kind: State, week_end: '2025-11-01', season_week_end: '2026-10-31', estimate: null, ci_half_width_95pct: null, value_status: empty; no flag published, _snapshot_id: s1, _raw_sha256: h1 h2}
