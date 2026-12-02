@@ -129,7 +129,7 @@ All notable changes to this project are documented here. The format follows
   CDC's 95% interval is kept as the text CDC publishes ('92.2 to 96.1') and returned by `query_sql`; `get_series`
   shows it once a staging extension splits it into two numbers (#172).
 - Mart `fct_cdc_nis_child_coverage`: every NIS-Child row kept with clinical column names, CDC's interval text as
-  sent, and a `value_status` that says when CDC published NA or nothing instead of an estimate (never a zero).
+  sent, and a `value_status` that says when the publisher sent a declared missing code (NA) or nothing instead of an estimate (never a zero).
 - New source, draft: `nchs_resp_deaths_pct`, NCHS's provisional weekly percent of all deaths among US residents
   involving COVID-19, influenza, RSV or the three combined, by age group, sex and race and Hispanic origin
   (data.cdc.gov 53g5-jf7x). Read as published and never added; a suppressed count (1 to 9) is no value, never zero,

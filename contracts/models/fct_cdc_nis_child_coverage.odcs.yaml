@@ -68,7 +68,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Estimated percent of children in the group vaccinated with the vaccine and dose by the given age, as published (a weighted survey estimate), never rescaled. Empty where CDC published NA or nothing, never a zero (coverage_estimate in the source)."
+        description: "Estimated percent of children in the group vaccinated with the vaccine and dose by the given age, as published (a weighted survey estimate), never rescaled. Empty where CDC published a declared missing code (NA) or nothing, never a zero (coverage_estimate in the source)."
         customProperties: [{property: role, value: measure}, {property: unit, value: "%"}, {property: sourceField, value: coverage_estimate}]
       - name: ci_95
         physicalType: VARCHAR
@@ -86,7 +86,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Whether CDC published an estimate in this row: 'published', or 'no estimate: CDC published NA or nothing'. NA is the only non-numeric estimate CDC publishes in this table, and what it means here is an open question in the source contract, so the status names it without interpreting it. It qualifies the row and removes nothing."
+        description: "Whether CDC published an estimate in this row: 'published', or 'no estimate: the publisher sent a missing code or nothing', where CDC sent a missing code the source contract declares for the estimate (missingCodes: NA today) or an empty text. Staging stores a declared code and an empty text alike as no value, so the status names both and gives no code a meaning (what NA means is in the source contract). It qualifies the row and removes nothing."
         customProperties: [{property: role, value: attribute}]
       - name: _snapshot_id
         physicalType: VARCHAR

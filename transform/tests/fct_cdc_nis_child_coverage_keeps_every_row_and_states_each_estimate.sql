@@ -13,5 +13,5 @@ union all
 select 'value_status' as problem, coalesce(value_status, 'null') as detail
 from {{ ref('fct_cdc_nis_child_coverage') }}
 where value_status is null
-    or value_status not in ('published', 'no estimate: CDC published NA or nothing')
+    or value_status not in ('published', '{{ missing_code_status_label() }}')
     or (coverage_percent is null) <> (value_status <> 'published')

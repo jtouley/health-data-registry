@@ -19,5 +19,5 @@ unit_tests:
   expect:
     rows:
     - {vaccine: DTaP, dose: "≥4 Doses", place: Michigan, place_kind: States/Local Areas, birth_year: "2021", group_kind: Age, age_or_group: 24 Months, coverage_percent: 68.4, ci_95: 62.1 to 74.1, sample_size: 412, value_status: published, _snapshot_id: s1, _raw_sha256: h1}
-    - {vaccine: "≥1 Dose MMR", dose: null, place: United States, place_kind: HHS Regions/National, birth_year: 2016-2019, group_kind: Poverty, age_or_group: "<133% FPL", coverage_percent: null, ci_95: null, sample_size: null, value_status: "no estimate: CDC published NA or nothing", _snapshot_id: s2, _raw_sha256: h2a h2b}
+    - {vaccine: "≥1 Dose MMR", dose: null, place: United States, place_kind: HHS Regions/National, birth_year: 2016-2019, group_kind: Poverty, age_or_group: "<133% FPL", coverage_percent: null, ci_95: null, sample_size: null, value_status: "no estimate: the publisher sent a missing code or nothing", _snapshot_id: s2, _raw_sha256: h2a h2b}
     - {vaccine: Rotavirus, dose: "", place: IL-City of Chicago, place_kind: States/Local Areas, birth_year: "2020", group_kind: Age, age_or_group: 8 Months, coverage_percent: 0.0, ci_95: 0.0 to 3.1, sample_size: 95, value_status: published, _snapshot_id: s3, _raw_sha256: h3}
