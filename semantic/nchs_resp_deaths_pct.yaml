@@ -2,7 +2,8 @@ dataset: nchs_resp_deaths_pct
 # 0.1.0: first draft. Every figure is read from its one published cell, for one cause, week and demographic group;
 # nothing is added. A percent of all deaths names a virus but is not a count of its cases, so every series answers
 # only a question that asks about deaths (asked_with).
-version: 0.1.0
+# 0.2.0: a breakdown by sex (NCHS's Sex rows), so get_series answers a question about women or men.
+version: 0.2.0
 dimensions:
   - {name: cause, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "a death can involve more than one virus, and Combined sits beside the three it includes", description: "The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together."}
   - {name: week_ending, column: weekending_date, type: time, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the week of reporting."}
@@ -128,3 +129,11 @@ series:
     place_coverage: "US residents as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
     asked_with: ["death", "deaths", "mortality"]
+# NCHS publishes each cause's percent of deaths again by sex (demographic_type "Sex", demographic_values Female or
+# Male), from the contract's demographic_type and demographic_values columns.
+breakdowns:
+  - by: sex
+    dimension: group
+    filters: {group_kind: "Sex"}
+    label: "{condition} as a percent of all deaths, {value}, all ages (NCHS, national, weekly, provisional)"
+    source: "the contract's demographic_type column (value Sex) and demographic_values column (Female, Male)"

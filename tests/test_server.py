@@ -74,10 +74,8 @@ def test_instructions_route_every_tool_and_close_on_numbers(registry: Registry, 
     assert not missing, missing
     assert "never calls GBD" in INSTRUCTIONS and "IHME GBD connector" in INSTRUCTIONS
     assert "ONE week" in INSTRUCTIONS and "last resort" in INSTRUCTIONS
-    assert INSTRUCTIONS.rstrip().endswith(
-        "Every number comes from a tool response, with its source and caveats. If no tool returned a number, "
-        "there is no number."
-    )
+    assert "a figure no tool returned is not given" in INSTRUCTIONS
+    assert "never put a hash, snapshot id or contract version in a reply" in INSTRUCTIONS
 
 
 def test_publication_outlook_over_mcp(registry: Registry, lake: Path) -> None:

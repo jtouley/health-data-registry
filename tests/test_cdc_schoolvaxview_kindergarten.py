@@ -121,7 +121,11 @@ def test_get_series_reads_coverage_and_exemptions_apart(built: tuple[Registry, E
         ("Kindergartners with any exemption", 6.8),
         ("Kindergartners with a non-medical exemption", 6.5),
     }
-    var = _rows(tools.get_series(reg, eng, condition="Varicella", locations=["Michigan"], fmt="json"))
+    var = _rows(
+        tools.get_series(
+            reg, eng, condition="Varicella vaccination coverage", locations=["Michigan"], fmt="json"
+        )
+    )
     assert [r["value"] for r in var] == [90.2]  # two doses only, never added to one dose
 
 

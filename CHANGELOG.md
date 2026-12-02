@@ -30,6 +30,27 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Routing and tool wording from the MCP tests of 2 Dec 2026, read from the declarations rather than keywords:
+  - `suggest_datasets` says "yes, fits" only for a source whose catalog, contract and semantic model name the
+    condition, and whose country, geography levels and years hold the place and years asked. "United States" is no
+    longer read as a state question, and a country outside the US rules out US-only sources. On a hosted server, a
+    source outside its release is marked as not served here.
+  - DALYs, YLLs and YLDs go to the IHME GBD connector with the `get_cause_burden` call to run, from
+    `suggest_datasets`, `get_series` and `get_aligned_with_gbd`. `get_aligned_with_gbd` gives `suggested_gbd_call`
+    when no row can be keyed, and now carries the publisher's lower and upper bounds.
+  - `get_series` takes `sex` and `age_group` and reads the publisher's own subgroup rows where a semantic model
+    declares them (`breakdowns`: HepTracker, NHANES, RESP-NET, NCHS deaths). The fixed "no source splits this by
+    sex" refusal is gone.
+  - A plain disease question ("hepatitis B") no longer gets kindergarten vaccination coverage; coverage answers a
+    question that asks about vaccination or coverage, and is labelled "Kindergarten Hepatitis B vaccination
+    coverage". Notes count and spell only the rows returned, a nationwide series no longer says "nothing is shown
+    for Michigan" under Michigan rows, and a source with no series that reports the condition is named.
+  - Declines carry `refused:` and `next_step:` lines and named fields in CSV too. "Did you mean: MMR" after MMR is
+    gone: a label served as another kind of figure says so. `find_prior_work` and `query_sql` agree about the
+    abstract stores. `list_caveats` lists only the asked source's caveats (the geography notes moved to the catalog
+    entries they concern). Licences show in plain words. A publisher whose fields changed is no longer told to try
+    again later.
+
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

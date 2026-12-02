@@ -18,6 +18,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "National Center for Health Statistics. Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics. https://data.cdc.gov/d/53g5-jf7x (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov

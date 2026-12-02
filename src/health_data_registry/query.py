@@ -55,7 +55,6 @@ NEXT_STEPS: dict[str, str] = {
     "no_snapshot": "Run the Something's wrong helper, which walks you through loading this source again.",
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
-    "no_sex_split": "Ask again without sex.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
@@ -89,6 +88,30 @@ NEXT_STEPS: dict[str, str] = {
     "with refresh, or remove that source's folder from the local lake so the published release is read "
     "instead.",
     "too_much_memory": "Ask again for fewer columns, fewer groups or a shorter span of years.",
+    "contract_mismatch": "Ask suggest_datasets which other sources answer the question, or run the server on your "
+    "own computer, which reads the source from the publisher; the maintainer rebuilds the release.",
+    "no_release": "Run the server on your own computer (see the setup guide), which can load the sources itself.",
+    "hub_unreachable": "Try again in a few minutes; the open data release could not be reached.",
+    "hub_missing_file": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "hub_hash_mismatch": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "hub_bad_manifest": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "no_rows": "Use describe_dataset to see the years, places and conditions the source holds, and ask for one of them.",
+    "unknown_column": "Use describe_dataset to see the source's columns, and ask again with one of them.",
+    "unknown_dimension": "Use describe_dataset to see the values you can filter on, and ask again with one of them.",
+    "unknown_metric": "Use describe_dataset to see the figures the source gives, and ask again with one of them.",
+    "unknown_table": "Use search_datasets to find the source_id, and query that table by its source_id.",
+    "empty_filter": "Ask again with at least one value to filter on, or without that filter.",
+    "publisher_layout_changed": "Read the figures on the publisher's own page for now (get_provenance gives the "
+    "link), and run the Something's wrong helper so the maintainer hears of it.",
+    "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
+    "(see the setup guide), which can load this source.",
+    "modelled_measure": "Run the outside_registry call with the IHME GBD connector. For observed counts here, ask "
+    "get_series for the condition without the modelled measure.",
+    "served_as_other_measure": "Use get_series to read the figures as the publisher gives them.",
+    "no_breakdown": "Ask again without that subgroup, or for one of the groups listed as available.",
+    "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
+    "the published papers.",
+    "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
 
 # query_sql's own refusals (sql_guard.SqlRefused) reuse the codes too_large and too_slow for a different cause than
@@ -601,6 +624,7 @@ class Engine:
     _hub_files: dict[str, tuple[Path, Manifest]] = field(default_factory=dict)
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
+    _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
     )  # lake snapshots that failed their checks
@@ -672,9 +696,13 @@ class Engine:
                     continue  # restricted sources are never read from disk, even a maintainer's lake
                 try:
                     report = load_live(con, ds, table.records)
-                except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
+                except Exception as e:  # noqa: BLE001 - one bad publisher table must not break the other sources
+                    from health_data_registry.staging import ContractLayoutRefused
+
                     del self._live[ds.id]
                     self._live_failed.add(ds.id)
+                    if isinstance(e, ContractLayoutRefused):
+                        self._live_layout.add(ds.id)
                     self._unchecked.pop(ds.id, None)  # this load's own refusal, not an older one
                     continue
                 if why := unchecked_message(  # as for a private table above
@@ -940,6 +968,14 @@ class Engine:
             raise QueryRefused("quality_not_run", why)  # the next question reads the table afresh
         if m is None and dataset_id in self._live_failed:
             self._live_failed.discard(dataset_id)  # the next question reads the publisher afresh
+            if dataset_id in self._live_layout:
+                self._live_layout.discard(dataset_id)
+                raise QueryRefused(
+                    "publisher_layout_changed",
+                    f"{ds.entry.publisher if ds else 'The publisher'} no longer sends every field the contract for "
+                    f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
+                    "again won't help until a maintainer updates the contract; other sources are not affected.",
+                )
             raise QueryRefused(
                 "publisher_bad_table",
                 f"{ds.entry.publisher if ds else 'The publisher'} sent a table for {dataset_id} that could not be "
@@ -1030,6 +1066,33 @@ class Engine:
             self._con = None
         if release_hub and hasattr(self.hub, "release_files"):
             self.hub.release_files()
+
+    def not_served_reason(self, dataset_id: str) -> str | None:
+        """Why this server can't read a source at all, in plain words, or None when it can (or it can't tell
+        without reading the publisher). Never downloads data: at most the hub release's manifest, which a hosted
+        server reads anyway."""
+        ds = self.registry.get(dataset_id)
+        try:
+            self.connect()
+        except (duckdb.Error, OSError, QueryRefused):
+            return None
+        if dataset_id in self.manifests or ds.entry.tier == "private":
+            return None
+        if not ds.entry.licence.redistribution:
+            return (
+                None
+                if self.fetch_at_run_time
+                else "isn't served by this server (reading it live is turned off)"
+            )
+        if self.hub is None:
+            return "isn't served by this server (no local copy and no open data release is set up)"
+        try:
+            sm = (self.hub.release().get("sources") or {}).get(dataset_id) or {}
+        except Exception:  # noqa: BLE001 - an unreadable release is told when a figure is asked, not here
+            return None
+        if not sm.get("hosted"):
+            return "isn't served by this server (it isn't in the open data release this server reads)"
+        return None
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
         """Where a source's numbers come from, without downloading anything: origin, contract, product, release."""

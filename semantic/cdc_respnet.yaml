@@ -1,6 +1,7 @@
 dataset: cdc_respnet
 # 0.2.0: rates and percents say in plain words that CDC's table gives no interval.
-version: 0.2.0
+# 0.3.0: breakdowns by sex and age group, so get_series answers a question about women or an age group.
+version: 0.3.0
 # Seasons are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: virus_network, column: surveillance_network, type: categorical, non_additive: true, non_additive_reason: "Combined sits beside COVID-19, influenza and RSV, which it already includes", description: "Which virus the hospitalizations are for, by surveillance network (from CDC's dataset description): COVID-NET is COVID-19, FluSurv-NET is influenza, RSV-NET is RSV, and Combined is the three together."}
@@ -91,3 +92,14 @@ generic_series:
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
+# CDC publishes each network's rates again by sex (sex: Female, Male; All for both) and by age group (age_category;
+# Overall for all ages), from the contract's sex and age_category columns.
+breakdowns:
+  - by: sex
+    dimension: sex
+    label: "{label}, {value}"
+    source: "the contract's sex column (Female, Male, All)"
+  - by: age_group
+    dimension: age_group
+    label: "{label}, ages {value}"
+    source: "the contract's age_category column (CDC's age groups; Overall for all ages)"

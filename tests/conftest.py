@@ -31,6 +31,7 @@ refresh: weekly
 licence: {id: public-domain-us-federal, redistribution: true, terms_url: "https://www.cdc.gov/other/agencymaterials.html"}
 hosting: public
 citation: "CDC. Toy table. https://data.cdc.gov/d/toy0-toy0"
+apa: {author: "Centers for Disease Control and Prevention", publisher: "U.S. Department of Health and Human Services"}
 source:
   portal: socrata
   host: data.cdc.gov

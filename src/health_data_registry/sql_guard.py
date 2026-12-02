@@ -36,6 +36,7 @@ are ported. ``polars``/``structlog`` are replaced by plain tuples and stdlib ``l
 
 from __future__ import annotations
 
+import difflib
 import logging
 import re
 import threading
@@ -703,6 +704,14 @@ def _unqualified_known(scope: Scope, name: str, tables: Mapping[str, frozenset[s
     return False
 
 
+def _closest(name: str, known: frozenset[str]) -> str:
+    """The table's own columns closest to a name that isn't one ("mmwr_year" -> "year"), as a hint."""
+    folded = name.casefold()
+    close = difflib.get_close_matches(folded, sorted(known), n=3, cutoff=0.6)
+    close += [c for c in sorted(known) if c not in close and (c in folded or folded in c)][: 3 - len(close)]
+    return f" Columns with a close name: {', '.join(close)}." if close else ""
+
+
 def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
     if isinstance(scope.expression, exp.SetOperation):
         return  # ORDER BY of a set operation names its output columns
@@ -719,16 +728,21 @@ def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
                 )
             if isinstance(column.this, exp.Star) or not isinstance(source, exp.Table):
                 continue
-            if column.name.casefold() not in tables.get(source.name.casefold(), frozenset()):
+            known = tables.get(source.name.casefold(), frozenset())
+            if column.name.casefold() not in known:
                 raise SqlRefused(
-                    "unknown_column", f"The table {source.name} has no column named {column.name}."
+                    "unknown_column",
+                    f"The table {source.name} has no column named {column.name}.{_closest(column.name, known)}",
                 )
             continue
         if isinstance(column.this, exp.Star):
             continue
         if not _unqualified_known(scope, column.name.casefold(), tables):
+            known = frozenset(c for cols in tables.values() for c in cols)
             raise SqlRefused(
-                "unknown_column", f"There is no column named {column.name} in the tables this query reads."
+                "unknown_column",
+                f"There is no column named {column.name} in the tables this query reads."
+                + _closest(column.name, known),
             )
 
 
@@ -1155,6 +1169,7 @@ def harden(
     con.execute("SET lock_configuration = true")
 
 
+_BINDER_COLUMN = re.compile(r'column "?([A-Za-z_][A-Za-z0-9_]{0,63})"? not found')
 _COULD_NOT_RUN: Final[tuple[tuple[type[duckdb.Error], str, str], ...]] = (
     (
         duckdb.OutOfMemoryException,
@@ -1217,7 +1232,11 @@ def run_guarded(
         logger.info("guarded SQL failed: %s", type(e).__name__)
         for kind, code, message in _COULD_NOT_RUN:
             if isinstance(e, kind):
-                raise SqlRefused(code, message) from e
+                # A column the query itself names is safe to echo (an identifier, never a cell value).
+                named = _BINDER_COLUMN.search(str(e)) if isinstance(e, duckdb.BinderException) else None
+                raise SqlRefused(
+                    code, message + (f" The column at fault: {named[1]}." if named else "")
+                ) from e
         raise SqlRefused("query_failed", "The query could not run on these tables.") from e
     finally:
         with lock:

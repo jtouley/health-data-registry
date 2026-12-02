@@ -114,7 +114,7 @@ def test_get_series_names_the_eip_sites_and_never_a_state(real: tuple[Registry, 
     assert got == [(2020, 20.1), (2021, 3.2), (2021, 19.0)]
     declined = tools.get_series(reg, eng, condition=BUG, locations=["Ohio"], source_id=DS, fmt="json")
     assert isinstance(declined, dict)
-    assert declined["rows"] == []
+    assert declined["refused"] == "no_place_breakdown" and "nothing is shown for Ohio" in declined["message"]
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

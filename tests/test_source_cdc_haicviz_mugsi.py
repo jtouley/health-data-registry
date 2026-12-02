@@ -120,7 +120,9 @@ def test_get_series_names_the_eip_sites_and_never_a_state(real: tuple[Registry, 
     assert sorted((r[at["year"]], r[at["value"]]) for r in out["rows"]) == [(2022, 0.3), (2022, 2.3)]
     declined = tools.get_series(reg, eng, condition="CRAB", locations=["Michigan"], source_id=DS, fmt="json")
     assert isinstance(declined, dict)
-    assert declined["rows"] == []
+    assert (
+        declined["refused"] == "no_place_breakdown" and "nothing is shown for Michigan" in declined["message"]
+    )
 
 
 def test_a_spelled_out_name_reaches_the_cre_series(real: tuple[Registry, Engine, Path]) -> None:
