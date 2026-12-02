@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import CONDITION_MATCHING, Registry, load_registry
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
 
 CATALOG = """\
@@ -156,6 +156,9 @@ def write_registry(
     (root / "catalog" / "toy_cases.yaml").write_text(textwrap.dedent(catalog))
     (root / "contracts" / "toy_cases.odcs.yaml").write_text(textwrap.dedent(contract))
     (root / "semantic" / "toy_cases.yaml").write_text(textwrap.dedent(semantic))
+    # The project's condition-matching declaration, as the real registry has it (general words, misspellings).
+    matching = Path(__file__).resolve().parents[1] / CONDITION_MATCHING
+    (root / CONDITION_MATCHING).write_text(matching.read_text(encoding="utf-8"))
     return root
 
 

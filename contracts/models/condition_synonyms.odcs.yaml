@@ -1,0 +1,54 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: condition_synonyms
+name: Condition synonyms - other names for the publishers' condition labels
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every other name a physician uses for a publisher's condition label (an older name, a common name, an abbreviation, the organism, or a wider label that holds the condition asked for), as each semantic model declares it in condition_synonyms, with the publisher's own page."
+  usage: "Join on dataset and label to read a source's rows under the name a physician used. The SQL is generated from semantic/*.yaml by `make contracts`; no data file is read. The read path (tools.py) reads the same declarations from the registry, so the server and dbt translate a name the same way."
+  limitations: "A name declared for one source is not a name for another source's labels: each source declares its own, from its own codebook or case definitions (hard rule 1). A misspelling is never translated here; the server only offers close spellings back for the clinician to choose."
+schema:
+  - name: condition_synonyms
+    physicalName: condition_synonyms
+    physicalType: table
+    logicalType: object
+    description: "One row per source, synonym and publisher label the synonym names."
+    customProperties:
+      - {property: layer, value: reference}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: dataset
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The catalogued source whose label the synonym names."
+        customProperties: [{property: role, value: dimension}]
+      - name: synonym
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The other name, as the semantic model declares it."
+        customProperties: [{property: role, value: dimension}]
+      - name: label
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The publisher's own condition label the name reads as, exactly as published."
+        customProperties: [{property: role, value: dimension}]
+      - name: kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "How the name relates to the label."
+        customProperties: [{property: role, value: attribute}, {property: codeList, value: {other_name: "another name for the same condition, older or common (rubeola for measles)", abbreviation: "the publisher's abbreviation (TB, MRSA)", organism: "the organism whose infections the label counts (Shigella for shigellosis)", part_of: "the condition asked for is one part of what the label counts (Legionnaires' disease within legionellosis); answers say so"}}]
+      - name: source
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The publisher's own page (codebook or case definition) that ties the name to the label."
+        customProperties: [{property: role, value: attribute}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: a reference list of names, not published numbers."}}

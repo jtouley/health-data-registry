@@ -30,9 +30,13 @@ conditions:
   dimension: condition
   source: "toy codebook (synthetic)"
   labels: [{labels}]
-  aliases:
-    - {{alias: "rabbit fever", label: Tularemia, source: "toy codebook p.2 (synthetic)", review: publisher_codebook}}
 """.format(labels=", ".join(f'"{x}"' for x in LABELS))
+# Another name for a label, declared in the semantic model with the (synthetic) codebook page and its words.
+SYNONYMS = """\
+condition_synonyms:
+  - {synonym: "rabbit fever", labels: [Tularemia], kind: other_name, source: "https://codebook.test/p2",
+     quote: "toy codebook p.2 (synthetic)", note: "Another name for tularemia (synthetic)."}
+"""
 GENERIC = """\
 generic_series:
   - metric: case_count
@@ -56,7 +60,7 @@ def vocab_catalog(vocab: str = VOCAB) -> str:
 
 def build(tmp: Path, records: list[dict[str, Any]], *, vocab: str = VOCAB) -> tuple[Registry, Engine]:
     reg = load_registry(
-        write_registry(tmp / "reg", catalog=vocab_catalog(vocab), semantic=SEMANTIC + GENERIC)
+        write_registry(tmp / "reg", catalog=vocab_catalog(vocab), semantic=SEMANTIC + GENERIC + SYNONYMS)
     )
     lake = tmp / "lake"
     lake.mkdir(exist_ok=True)
@@ -87,7 +91,7 @@ def test_catalog_vocabulary_loads_and_binds(vocab: tuple[Registry, Engine]) -> N
     assert ds.condition_labels == LABELS
     assert ds.labels_for("Tularemia") == ["Tularemia"]
     assert ds.labels_for("q  FEVER acute") == ["Q fever, Acute"]
-    assert ds.labels_for("Rabbit fever") == ["Tularemia"]  # an alias from the (synthetic) codebook
+    assert ds.labels_for("Rabbit fever") == ["Tularemia"]  # a synonym from the (synthetic) codebook
     assert ds.labels_for("rabbit") == []
     [s] = ds.condition_series("Tularemia")
     assert (s.condition, s.label, s.metric, s.filters) == ("Tularemia", "Tularemia", "case_count",
@@ -104,10 +108,6 @@ def test_catalog_vocabulary_loads_and_binds(vocab: tuple[Registry, Engine]) -> N
         ('conditions: {dimension: condition, source: s, labels: [A, " "]}\n', SEMANTIC, "empty label"),
         ("conditions: {dimension: condition, labels: [A]}\n", SEMANTIC, "where the labels come from"),
         ("conditions: {dimension: condition, source: s}\n", SEMANTIC, "no labels"),
-        ("conditions: {dimension: condition, source: s, labels: [A], aliases: [{alias: b, label: C, source: x, "
-         "review: pending_maintainer_review}]}\n", SEMANTIC, "not in conditions.labels"),
-        ("conditions: {dimension: condition, source: s, labels: [A], aliases: [{alias: b, label: A, source: ' ', "
-         "review: pending_maintainer_review}]}\n", SEMANTIC, "needs a source"),
         ("conditions: {dimension: year, source: s, labels: [A]}\n", SEMANTIC, "not a categorical dimension"),
         ("conditions: {dimension: nope, source: s, labels: [A]}\n", SEMANTIC, "not a categorical dimension"),
         ("conditions: {source: s, labels: [A]}\n", SEMANTIC + GENERIC, "needs conditions.dimension"),
@@ -367,7 +367,7 @@ def test_describe_returns_dimension_values_rules_and_provenance(vocab: tuple[Reg
     assert dv["year"]["values"] == [2022, 2023, 2024]
     assert d["presentation_rules"] == tools.PRESENTATION_RULES
     assert d["condition_labels_from"] == "toy codebook (synthetic)"
-    assert d["condition_aliases"][0]["alias"] == "rabbit fever"
+    assert d["condition_synonyms"][0]["synonym"] == "rabbit fever"
     assert d["retrieved_at"] == "2026-11-24T12:00:00" and d["contract_status"] == "draft"
     assert d["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and d["version"].startswith("snapshot ")
     assert len(d["raw_sha256"]) == 64 and d["citation"].startswith("CDC. Toy table.")

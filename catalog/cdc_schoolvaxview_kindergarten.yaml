@@ -51,7 +51,6 @@ conditions:
     - "MMR (PAC)"
     - "Polio"
     - "Varicella"
-  aliases: []
 contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
 semantic_model: semantic/cdc_schoolvaxview_kindergarten.yaml
 status: draft

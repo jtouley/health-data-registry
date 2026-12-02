@@ -47,7 +47,6 @@ conditions:
     - "Influenza"
     - "RSV"
     - "Combined"
-  aliases: []
 contract: contracts/nchs_resp_deaths_pct.odcs.yaml
 semantic_model: semantic/nchs_resp_deaths_pct.yaml
 status: draft

@@ -658,6 +658,38 @@ def unmapped_labels_sql(registry: Registry) -> str:
     )
 
 
+CONDITION_SYNONYMS = MODELS_DIR / "reference" / "condition_synonyms.sql"
+
+
+def condition_synonyms_sql(registry: Registry) -> str:
+    """The condition_synonyms reference model: every synonym each semantic model declares, one row per label it
+    names, so dbt translates a physician's name to the publisher's label from the same declarations the server
+    reads. The columns are the model contract's (contracts/models/condition_synonyms.odcs.yaml), each read from
+    the synonym's field of the same name, or the source's id (dataset) and the one label of the row (label)."""
+    model = CONDITION_SYNONYMS.stem
+    contract = next((c for _, c in model_contracts(registry.root) if c.id == model), None)
+    if contract is None:
+        raise ValueError(f"the {model} model needs its contract, contracts/models/{model}.odcs.yaml")
+    names = [c.name for c in contract.columns]
+    rows = [
+        "("
+        + ", ".join(_lit(str({**syn.model_dump(), "dataset": ds.id, "label": label}[n])) for n in names)
+        + ")"
+        for ds in registry
+        for syn in ds.semantic.condition_synonyms
+        for label in syn.labels
+    ]
+    columns = ", ".join(_q(n) for n in names)
+    empty = ", ".join(f"cast(null as varchar) as {_q(n)}" for n in names)
+    lines = ["select *", "from (values", ",\n".join(f"    {r}" for r in rows), f") as t({columns})"]
+    body = "\n".join(lines) if rows else "\n".join([f"select {empty}", "where false"])
+    return (
+        f"-- {HEADER.format(src='semantic/ (condition_synonyms)')}\n"
+        f"-- Reference ({contract.id}): each name with the publisher's page.\n"
+        f"{body}\n"
+    )
+
+
 def intermediate_yml(ds: Dataset) -> str:
     schema = (ds.contract.raw.get("schema") or [{}])[0]
     columns = [
@@ -696,6 +728,8 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[INTERMEDIATE_DIR / f"int_{ds.id}.sql"] = intermediate_sql(ds)
         out[INTERMEDIATE_DIR / f"int_{ds.id}.yml"] = intermediate_yml(ds)
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
+    if any(c.id == CONDITION_SYNONYMS.stem for _, c in model_contracts(registry.root)):
+        out[CONDITION_SYNONYMS] = condition_synonyms_sql(registry)
     if control_plane_contracts(registry.root):
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     for path, contract in model_contracts(registry.root):

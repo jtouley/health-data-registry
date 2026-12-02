@@ -495,23 +495,6 @@ IdArea = Literal[
 ]
 
 
-AliasReview = Literal["publisher_codebook", "pending_maintainer_review", "maintainer_reviewed"]
-
-
-class ConditionAlias(_Strict):
-    """Another name for one of the publisher's condition labels (hard rule 1).
-
-    An alias comes only from the publisher's own codebook (review publisher_codebook, with its URL in source) or
-    from a declaration a maintainer reviews (pending_maintainer_review until they do). Never from eval or trial
-    wording.
-    """
-
-    alias: str
-    label: str
-    source: str
-    review: AliasReview
-
-
 class Conditions(_Strict):
     """The publisher's own condition labels for one dataset: the vocabulary get_series accepts.
 
@@ -524,7 +507,6 @@ class Conditions(_Strict):
     dimension: str | None = None
     source: str = ""
     labels: list[str] = Field(default_factory=list)
-    aliases: list[ConditionAlias] = Field(default_factory=list)
     # Labels whose counts are not cases in people (animals, screening swabs), each with the reason in plain words,
     # read from the label itself: get_rate, compare_rates and get_trend(fit_on="rates") give no rate per 100,000
     # people for them.
@@ -540,13 +522,6 @@ class Conditions(_Strict):
             raise ValueError("conditions.source must say where the labels come from (codebook or contract)")
         if self.dimension is not None and not self.labels:
             raise ValueError("conditions.dimension is set but no labels are listed")
-        for a in self.aliases:
-            if a.label not in self.labels:
-                raise ValueError(
-                    f"alias {a.alias!r} points to {a.label!r}, which is not in conditions.labels"
-                )
-            if not a.source.strip():
-                raise ValueError(f"alias {a.alias!r} needs a source (codebook URL or reviewed declaration)")
         for label, why in self.not_a_human_case_count.items():
             if label not in self.labels:
                 raise ValueError(f"not_a_human_case_count names {label!r}, which is not in conditions.labels")
@@ -628,6 +603,62 @@ class CatalogEntry(_Strict):
 Role = Literal["dimension", "measure", "attribute"]
 
 
+# How two condition labels a publisher used in different years relate (customProperties.labelCrosswalk):
+# same_series when the publisher's own text says the later label continues the earlier one, so a reader may join
+# their years; related_not_same when it names them as related but different (a new case definition, a wider
+# condition), so both are shown apart and never joined.
+LABEL_RELATIONS = ("same_series", "related_not_same")
+
+
+@dataclass(frozen=True)
+class LabelLink:
+    """One declared link between a condition label and the label(s) the publisher used for it in later years."""
+
+    earlier: str
+    later: tuple[str, ...]
+    relation: str
+    evidence: str
+    quote: str
+    note: str
+
+    @property
+    def same_series(self) -> bool:
+        return self.relation == LABEL_RELATIONS[0]
+
+
+def _label_links(value: Any, where: str) -> tuple[LabelLink, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise RegistryError(
+            f"{where} must be a list of links (earlier, later, relation, evidence, quote, note)"
+        )
+    out: list[LabelLink] = []
+    for item in value:
+        keys = {"earlier", "later", "relation", "evidence", "quote", "note"}
+        if not isinstance(item, Mapping) or set(item) != keys:
+            raise RegistryError(f"{where}: each link has exactly {', '.join(sorted(keys))}")
+        later = item["later"]
+        if not isinstance(later, list) or not later or not all(str(x).strip() for x in later):
+            raise RegistryError(f"{where}: 'later' lists the label(s) that followed {item['earlier']!r}")
+        if item["relation"] not in LABEL_RELATIONS:
+            raise RegistryError(f"{where}: relation is one of {', '.join(LABEL_RELATIONS)}")
+        ev = str(item["evidence"])
+        if not ev.startswith("https://") or any(c.isspace() for c in ev):
+            raise RegistryError(f"{where}: evidence is the https page of the publisher's own table or notes")
+        if not str(item["quote"]).strip() or not str(item["note"]).strip():
+            raise RegistryError(
+                f"{where}: each link quotes its evidence and says what it means in plain words"
+            )
+        out.append(
+            LabelLink(
+                earlier=str(item["earlier"]), later=tuple(str(x) for x in later), relation=str(item["relation"]),
+                evidence=ev, quote=str(item["quote"]), note=str(item["note"]),
+            )
+        )  # fmt: skip
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class Column:
     name: str
@@ -670,6 +701,9 @@ class Column:
     # what it means (code, meaning), e.g. a control-plane export's decision kinds. Not for publisher data, whose
     # codes come from its codebook (flagCodes). dbt checks the values against it (accepted_values).
     code_list: tuple[tuple[str, str], ...] = ()
+    # customProperties.labelCrosswalk on the condition column: how labels the publisher used in different years
+    # relate (LabelLink), each with the publisher's own evidence.
+    label_links: tuple[LabelLink, ...] = ()
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -977,6 +1011,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 renamed_labels=pairs["renamedLabels"],
                 not_incidence=pairs["notIncidence"],
                 code_list=pairs["codeList"],
+                label_links=_label_links(cp.get("labelCrosswalk"), f"{expected_id}.{name}.labelCrosswalk"),
                 no_cases_code=None if zero is None else str(zero),
                 may_be_empty=may_be_empty,
                 thousands_separator=sep,
@@ -1220,6 +1255,39 @@ class GenericSeries(_Strict):
         return Series(condition=label, label=label, **fields)
 
 
+class ConditionSynonym(_Strict):
+    """Another name a physician uses for one or more of the publisher's condition labels (hard rule 1).
+
+    Declared in the semantic model, never in code, and only with its source: `source` is the https page of the
+    publisher's own codebook or case definition (or a clinical vocabulary the repo allows) and `quote` the words on
+    it that tie the name to the labels. `kind` says how the name relates to the labels (the closed list and what
+    each code means are the condition_synonyms model contract's codeList, which dbt checks), and `note` says it
+    in plain words with every answer read through it, e.g. that a label counts more than the name asked for.
+    """
+
+    synonym: str
+    labels: list[str] = Field(min_length=1)
+    kind: str
+    source: str
+    quote: str
+    note: str
+
+    @model_validator(mode="after")
+    def _sourced(self) -> ConditionSynonym:
+        if not norm_label(self.synonym):
+            raise ValueError("a condition synonym needs words")
+        if not self.source.startswith("https://") or any(c.isspace() for c in self.source):
+            raise ValueError(
+                f"synonym {self.synonym!r}: source must be one https page (the codebook or case definition)"
+            )
+        for name in ("kind", "quote", "note"):
+            if not str(getattr(self, name)).strip():
+                raise ValueError(f"synonym {self.synonym!r} needs a {name}")
+        if len(set(self.labels)) != len(self.labels):
+            raise ValueError(f"synonym {self.synonym!r} lists a label twice")
+        return self
+
+
 class SemanticModel(_Strict):
     dataset: str
     version: str
@@ -1229,9 +1297,15 @@ class SemanticModel(_Strict):
     series: list[Series] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
+    # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
+    condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _rules(self) -> SemanticModel:
+        keys = [spelling_key(x.synonym) for x in self.condition_synonyms]
+        twice = sorted({k for k in keys if keys.count(k) > 1})
+        if twice:
+            raise ValueError(f"condition_synonyms declares {twice[0]!r} twice; give it once with every label")
         measures = {m.name: m for m in self.measures}
         for metric in self.metrics:
             m = measures.get(metric.measure)
@@ -1424,6 +1498,63 @@ def unpinned_non_additive(semantic: SemanticModel, metric: Metric, pinned: Itera
 # --------------------------------------------------------------------------------------------- registry
 
 
+class SpellingTolerance(_Strict):
+    """Words of at least `min_length` letters are read as a near spelling of a known word within `max_edits`
+    edits (a letter added, dropped, changed, or two side by side swapped)."""
+
+    min_length: int = Field(ge=1)
+    max_edits: int = Field(ge=0)
+
+
+class ConditionMatching(_Strict):
+    """How a physician's words are matched to the publishers' condition labels and their declared synonyms
+    (semantic/_condition_matching.yaml). Nothing about matching is kept in code: an absent file means no general
+    words, no connectors and no tolerance for misspellings (the strictest reading)."""
+
+    version: str = ""
+    # Words too general to name a condition on their own ("acute", "virus"): a label is matched by its specific
+    # words, never by these alone.
+    general_words: list[str] = Field(default_factory=list)
+    # Words that join a disease to a word like "deaths" without changing what is asked ("deaths from RSV").
+    connector_words: list[str] = Field(default_factory=list)
+    # The shortest text (letters and digits, spaces counted) read as naming a label by the words it contains.
+    min_phrase_length: int = Field(default=0, ge=0)
+    # The shortest specific word that offers a label as nearest served when nothing matches.
+    nearest_min_word_length: int = Field(default=0, ge=0)
+    # The most labels offered as nearest served.
+    nearest_max_labels: int = Field(default=0, ge=0)
+    # Misspelling tolerance by word length; a word shorter than every min_length is never read as a misspelling.
+    misspelling: list[SpellingTolerance] = Field(default_factory=list)
+
+    def max_edits(self, word: str) -> int:
+        """How many edits a word of this length may be from a known word and still be offered as its spelling."""
+        fits = [t.max_edits for t in self.misspelling if len(word) >= t.min_length]
+        return max(fits, default=0)
+
+    @functools.cached_property
+    def general(self) -> frozenset[str]:
+        return frozenset(norm_label(w) for w in self.general_words)
+
+    @functools.cached_property
+    def connectors(self) -> frozenset[str]:
+        return frozenset(norm_label(w) for w in self.connector_words)
+
+
+CONDITION_MATCHING = Path("semantic") / "_condition_matching.yaml"
+
+
+@functools.lru_cache(maxsize=8)
+def load_matching(root: Path) -> ConditionMatching:
+    """The condition-matching declaration under `root`, or the strictest reading when there is none."""
+    path = root / CONDITION_MATCHING
+    if not path.is_file():
+        return ConditionMatching()
+    try:
+        return ConditionMatching.model_validate(_yaml(path))
+    except ValidationError as e:
+        raise RegistryError(f"{CONDITION_MATCHING}: {e}") from e
+
+
 @dataclass(frozen=True)
 class Dataset:
     entry: CatalogEntry
@@ -1435,6 +1566,8 @@ class Dataset:
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
+    # How words are matched to condition labels (semantic/_condition_matching.yaml), shared by every dataset.
+    matching: ConditionMatching = field(default_factory=ConditionMatching)
 
     @property
     def id(self) -> str:
@@ -1446,17 +1579,32 @@ class Dataset:
         return list(self.entry.conditions.labels)
 
     def labels_for(self, text: str) -> list[str]:
-        """Every catalogued label `text` names, exactly or through a declared alias, as the publisher writes them.
+        """Every catalogued label `text` names, exactly or through a declared synonym, as the publisher writes them.
 
         Labels are compared by spelling only (case, spaces and punctuation ignored), so a condition the publisher
         spells two ways in different years ("Hepatitis B, acute" and "Hepatitis, B, acute") returns both labels.
-        Each stays its own series: the variants are never merged or dropped (hard rule 2)."""
+        Each stays its own series: the variants are never merged or dropped (hard rule 2). A label the words name
+        exactly wins over a synonym."""
         labels = self.entry.conditions.labels
         key = spelling_key(text)
-        targets = {key} | {
-            spelling_key(a.label) for a in self.entry.conditions.aliases if spelling_key(a.alias) == key
-        }
-        return [x for x in labels if spelling_key(x) in targets]
+        exact = [x for x in labels if spelling_key(x) == key]
+        if exact:
+            return exact
+        syn = self.synonym_for(text)
+        return [x for x in labels if syn is not None and x in syn.labels]
+
+    def label_links(self, label: str) -> list[LabelLink]:
+        """The contract's declared links (labelCrosswalk) that name this label, earlier or later."""
+        dim = self.entry.conditions.dimension
+        if dim is None:
+            return []
+        column = self.contract.column(self.semantic.dimension(dim).column)
+        return [x for x in column.label_links if label in (x.earlier, *x.later)]
+
+    def synonym_for(self, text: str) -> ConditionSynonym | None:
+        """The semantic model's declared synonym these words are (compared by spelling only), if any."""
+        key = spelling_key(text)
+        return next((s for s in self.semantic.condition_synonyms if spelling_key(s.synonym) == key), None)
 
     def not_a_human_case_count(self, label: str) -> str | None:
         """Why this label's counts are not cases in people (so no rate per 100,000 people), or None."""
@@ -1484,6 +1632,7 @@ class Dataset:
         return [g.bind(label, dim) for g in self.semantic.generic_series]
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def spelling_key(text: str) -> str:
     """A label reduced to its letters and digits, lower case: two labels with the same key are the same words
     spelled differently ("Hepatitis, B, acute" = "Hepatitis B, acute"; "SalmonellaParatyphi infection" = "Salmonella
@@ -1491,6 +1640,7 @@ def spelling_key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(text).lower())
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def norm_label(text: str) -> str:
     """A label compared ignoring case, punctuation and repeated spaces ("Jamestown Canyon  virus" = "jamestown
     canyon virus")."""
@@ -1572,7 +1722,9 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     _cross_check(entry, contract, semantic)
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
-    return Dataset(entry=entry, contract=contract, semantic=semantic, contract_sha256=sha)
+    return Dataset(
+        entry=entry, contract=contract, semantic=semantic, contract_sha256=sha, matching=load_matching(root)
+    )
 
 
 _PREDICATE_FUNCS = frozenset(
@@ -1654,6 +1806,19 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         )
     if entry.tier == "private" and top.get("tier") != "private":
         raise RegistryError(f"{entry.id}: a private-store source's contract must say tier: private too")
+    listed = set(entry.conditions.labels)
+    own = {spelling_key(x) for x in listed}
+    for syn in semantic.condition_synonyms:
+        unknown = [x for x in syn.labels if x not in listed]
+        if unknown:
+            raise RegistryError(
+                f"{entry.id}: condition synonym {syn.synonym!r} names {unknown[0]!r}, which is not in the catalog's "
+                "conditions.labels"
+            )
+        if spelling_key(syn.synonym) in own:
+            raise RegistryError(
+                f"{entry.id}: condition synonym {syn.synonym!r} is already one of the publisher's own labels"
+            )
     cols = contract.column_names
     if contract.total_rows:
         check_predicate(contract.total_rows, cols, where=f"{entry.id}: totalRows")
@@ -1712,6 +1877,19 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: {c.name} declares codeList, which is for the project's own records (control-plane "
                 "exports); a publisher's codes come from its codebook, as flagCodes"
             )
+        if c.label_links:
+            label_col = dims[cond.dimension].column if cond.dimension in dims else None
+            if c.name != label_col:
+                raise RegistryError(
+                    f"{entry.id}: {c.name} declares labelCrosswalk, which belongs on the condition column "
+                    f"({label_col or 'none: the catalog names no conditions.dimension'})"
+                )
+            named = [x for link in c.label_links for x in (link.earlier, *link.later)]
+            unknown = [x for x in named if x not in cond.labels]
+            if unknown:
+                raise RegistryError(
+                    f"{entry.id}: labelCrosswalk names {unknown[0]!r}, which is not in the catalog's conditions.labels"
+                )
         if c.not_incidence:
             label_col = dims[cond.dimension].column if cond.dimension in dims else None
             if c.name != label_col:
