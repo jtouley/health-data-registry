@@ -1100,6 +1100,10 @@ class Measure(_Strict):
     kind: MeasureKind
     unit: str = ""
     description: str = ""
+    # How the measure may be added up, in plain words, when the kind's default wording would mislead (a count of
+    # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
+    # default.
+    added_up: str | None = None
 
 
 class Uncertainty(_Strict):

@@ -71,7 +71,8 @@ models:
   - name: view
     data_type: varchar
     description: 'Which breakdown the row belongs to, exactly as CDC labels it (viewby in the source): Total, Age,
-      Sex, Race or Ribotype. Each view covers the same cases again, so views are never added together.'
+      Sex, Race (White and Non-white only, with no ethnicity field) or Ribotype (2012-2018 only). Each view covers
+      the same cases again, so views are never added together.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -187,6 +188,42 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: interval_note
+    data_type: varchar
+    description: 'What uncertainty CDC publishes for the figure: none, on every row, so an answer never implies
+      an interval was left out.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: interval_note
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: rate_precision_note
+    data_type: varchar
+    description: 'How finely CDC rounds the year''s rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in
+      2011-2017, 1 decimal in 2018-2021, whole numbers from 2022. A difference between years smaller than the coarser
+      rounding is not a real change.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: rate_precision_note
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_haicviz_cdi_rate_precision_note_declared
+        arguments:
+          values:
+          - '''rates this year are published to up to 2 decimals'''
+          - '''rates this year are published to 1 decimal'''
+          - '''rates this year are published as whole numbers'''
+          quote: false
   - name: coverage_note
     data_type: varchar
     description: 'Where the figures come from, in the source contract''s own words (its geographyBasis), on every

@@ -51,7 +51,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 3
-        description: "Which breakdown the row belongs to, exactly as CDC labels it (viewby in the source): Total, Age, Sex, Race or Ribotype. Each view covers the same cases again, so views are never added together."
+        description: "Which breakdown the row belongs to, exactly as CDC labels it (viewby in the source): Total, Age, Sex, Race (White and Non-white only, with no ethnicity field) or Ribotype (2012-2018 only). Each view covers the same cases again, so views are never added together."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: viewby}]
       - name: epi_class
         physicalType: VARCHAR
@@ -108,6 +108,28 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: derivedBy, value: {value: year}}
+      - name: interval_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What uncertainty CDC publishes for the figure: none, on every row, so an answer never implies an interval was left out."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: "CDC gives no confidence interval for this figure"}}
+      - name: rate_precision_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "How finely CDC rounds the year's rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in 2011-2017, 1 decimal in 2018-2021, whole numbers from 2022. A difference between years smaller than the coarser rounding is not a real change."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "Decimal places of every published rate, by year, counted on data.cdc.gov on 2026-12-02 (an exact structural fact of the published values)."
+            value:
+              cases:
+                - {when: {column: yearname, below: 2018}, then: "rates this year are published to up to 2 decimals"}
+                - {when: {column: yearname, below: 2022}, then: "rates this year are published to 1 decimal"}
+              otherwise: "rates this year are published as whole numbers"
       - name: coverage_note
         physicalType: VARCHAR
         logicalType: string
