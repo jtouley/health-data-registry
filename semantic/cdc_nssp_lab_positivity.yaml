@@ -1,7 +1,8 @@
 dataset: cdc_nssp_lab_positivity
 # 0.1.0: first draft. Every figure is read from its one published cell, for one virus, state and week; nothing is
 # added (a percent never is, and counts are never added across states into a national figure).
-version: 0.1.0
+# 0.2.0: each percent carries the tests and positive tests behind it (details), as published (ADR 0018).
+version: 0.2.0
 dimensions:
   - {name: virus, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "each virus comes from its own laboratories and test panels, so two viruses' figures can't be added", description: "The virus tested for: COVID-19, Influenza or RSV, as CDC labels it."}
   - {name: week_ending, column: mmwr_week_end, type: time, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the MMWR week the specimens were collected in."}
@@ -19,6 +20,9 @@ metrics:
     uncertainty: none
     # Structural: the contract has no interval column. The test count is published, but no interval is computed.
     uncertainty_reason: "CDC publishes no confidence interval for these percents; the number of tests behind each percent is published beside it (test_count), and no interval is computed here."
+    details:
+      - {column: test_count, label: "tests"}
+      - {column: positive_count, label: "positive tests"}
   - name: weekly_tests
     description: "Number of NAAT tests for one virus classified positive or negative in one state and week, as published (empty where suppressed); never added across states, viruses or weeks."
     measure: tests
@@ -57,3 +61,6 @@ generic_series:
     measure: percent
     location_dimension: place
     time_dimension: week_ending
+not_in_rows:
+  mmwr_week_start: "The Sunday that starts the week; each row is named by the Saturday that ends it."
+  geography_type: "'state' on every row (dataset description); the place on each row is the state or territory."

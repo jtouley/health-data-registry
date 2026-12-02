@@ -9,7 +9,7 @@ from __future__ import annotations
 import contextlib
 import threading
 from collections import OrderedDict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -55,7 +55,7 @@ NEXT_STEPS: dict[str, str] = {
     "no_snapshot": "Run the Something's wrong helper, which walks you through loading this source again.",
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
-    "no_sex_split": "Ask again without sex.",
+    "no_such_group": "Use describe_dataset to see the groups the source publishes, then ask again with one of them.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
@@ -149,7 +149,10 @@ def compile_metric(
     filters: Mapping[str, FilterValue] | None = None,
     group_by: Sequence[str] = (),
     period: Mapping[str, Any] | None = None,
+    details: bool = False,
 ) -> CompiledMetric:
+    """The SQL for one metric. details=True also returns, beside each figure, the columns the model shows with it
+    (detail_columns, as `detail:<column>`) and the contract's provisional mark (as period_status)."""
     sem = ds.semantic
     try:
         metric = sem.metric(metric_name)
@@ -308,6 +311,16 @@ def compile_metric(
             sel.append(
                 f"string_agg(DISTINCT {f_col}, ', ' ORDER BY {f_col}) FILTER (WHERE {is_empty}) AS flag"
             )
+        if details:
+            extra = _detail_select(
+                ds,
+                metric,
+                lambda c: (
+                    f"string_agg(DISTINCT CAST({_q(c)} AS VARCHAR), ', ' ORDER BY CAST({_q(c)} AS VARCHAR))"
+                ),
+            )
+            sel += [e for e, _ in extra]
+            out_cols += [n for _, n in extra]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
@@ -338,6 +351,10 @@ def compile_metric(
         # beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
+        if details:
+            extra = _detail_select(ds, metric, lambda c: f"CAST({_q(c)} AS VARCHAR)")
+            sel += [e for e, _ in extra]
+            out_cols += [n for _, n in extra]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " ORDER BY ALL"
@@ -352,6 +369,19 @@ def compile_metric(
             else ""
         )
     return CompiledMetric(sql=sql, params=params, columns=out_cols, method=method)
+
+
+def detail_columns(ds: Dataset, metric: Metric) -> list[str]:
+    """The columns shown beside each figure of a metric: the model's row_details, then the metric's own."""
+    return list(dict.fromkeys(d.column for d in [*ds.semantic.row_details, *metric.details]))
+
+
+def _detail_select(ds: Dataset, metric: Metric, read: Callable[[str], str]) -> list[tuple[str, str]]:
+    """(SELECT expression, output column) for each detail column and the contract's provisional mark."""
+    out = [(f"{read(c)} AS {_q('detail:' + c)}", f"detail:{c}") for c in detail_columns(ds, metric)]
+    if ds.contract.provisional_flag:
+        out.append((f"{read(ds.contract.provisional_flag)} AS period_status", "period_status"))
+    return out
 
 
 def non_additive_columns(ds: Dataset) -> frozenset[str]:
@@ -1090,10 +1120,11 @@ class Engine:
         filters: Mapping[str, FilterValue] | None = None,
         group_by: Sequence[str] = (),
         period: Mapping[str, Any] | None = None,
+        details: bool = False,
     ) -> dict[str, Any]:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
-        cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
+        cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period, details=details)
         _, rows = self._run(cm.sql + f" LIMIT {MAX_ROWS + 1}", cm.params, tables=(dataset_id,))
         m = ds.semantic.metric(metric)
         if m.aggregation == "none" and group_by:
@@ -1116,14 +1147,24 @@ class Engine:
         )
         return envelope(ds, manifest, cm.columns, rows, sql=cm.sql, params=cm.params, method=method)
 
-    def distinct_values(self, dataset_id: str, column: str) -> list[Any]:
-        """Every value a dimension column takes in the snapshot (for matching place names)."""
+    def distinct_values(
+        self, dataset_id: str, column: str, where: Mapping[str, Sequence[Any]] | None = None
+    ) -> list[Any]:
+        """Every value a column takes in the snapshot (for matching place names and groups), optionally only on
+        rows whose other columns hold one of the given values."""
         ds = self.registry.get(dataset_id)
         self.manifest(dataset_id)
-        if column not in ds.contract.column_names:
-            raise QueryRefused("unknown_column", f"{dataset_id} has no column {column}")
-        sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
-        _, rows = self._run(sql, tables=(dataset_id,))
+        for c in [column, *(where or {})]:
+            if c not in ds.contract.column_names:
+                raise QueryRefused("unknown_column", f"{dataset_id} has no column {c}")
+        conds = [f"{_q(c)} IN ({', '.join('?' for _ in v)})" for c, v in (where or {}).items()]
+        params = [x for v in (where or {}).values() for x in v]
+        sql = (
+            f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)}"  # noqa: S608 - quoted contract identifiers, bound values
+            + (" WHERE " + " AND ".join(conds) if conds else "")
+            + " ORDER BY 1"
+        )
+        _, rows = self._run(sql, params, tables=(dataset_id,))
         return [r[0] for r in rows if r[0] is not None]
 
     def loaded_values(

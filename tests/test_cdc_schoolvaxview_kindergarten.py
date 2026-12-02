@@ -116,13 +116,18 @@ def test_get_series_reads_coverage_and_exemptions_apart(built: tuple[Registry, E
     mmr = _rows(tools.get_series(reg, eng, condition="MMR", locations=["Michigan"], fmt="json"))
     assert {(r["year"], r["value"]) for r in mmr} == {("2022-23", None), ("2023-24", 92.1), ("2024-25", 91.6)}
     ex = _rows(tools.get_series(reg, eng, condition="Exemption", locations=["Michigan"], fmt="json"))
-    # Any and non-medical exemptions come back as their own rows; the medical row is not in a named series.
-    assert {(r["condition"], r["value"]) for r in ex} == {
-        ("Kindergartners with any exemption", 6.8),
-        ("Kindergartners with a non-medical exemption", 6.5),
+    # Every exemption type comes back as its own row, naming its type (ADR 0018): the medical row too.
+    assert {(r["breakdown"], r["value"]) for r in ex} == {
+        ("dose: Any Exemption", 6.8),
+        ("dose: Non-Medical Exemption", 6.5),
+        ("dose: Medical Exemption", 0.1),
     }
     var = _rows(tools.get_series(reg, eng, condition="Varicella", locations=["Michigan"], fmt="json"))
-    assert [r["value"] for r in var] == [90.2]  # two doses only, never added to one dose
+    # Each dose its own row, never added to the other.
+    assert {(r["breakdown"], r["value"]) for r in var} == {
+        ("dose: 2 Doses (or disease history)", 90.2),
+        ("dose: 1 Dose (or disease history)", 93.0),
+    }
 
 
 def test_states_and_the_median_are_never_added(built: tuple[Registry, Engine]) -> None:

@@ -1,7 +1,8 @@
 dataset: cdc_haicviz_mugsi
 # 0.1.0: first draft. Every figure is a rate read from its one published cell, for the EIP sites combined; nothing
 # is ever added.
-version: 0.1.0
+# 0.2.0: every published stratum (age, sex, race, epidemiologic class) reaches get_series as a subgroup of the all-patients series, each row naming its stratum (ADR 0018).
+version: 0.2.0
 dimensions:
   - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
   - name: organism
@@ -57,6 +58,14 @@ metrics:
     filters: ["topic = 'Case Rates'"]
     uncertainty: none
     uncertainty_reason: "CDC's HAICViz table gives no confidence interval for these rates."
+  - name: mugsi_death_rate_by_stratum
+    description: "Deaths per 100,000 for one organism and one published stratum, read as published; never added."
+    measure: mugsi_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Death Rates'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's table gives no confidence interval for these rates."
 series:
   - condition: "CRE"
     label: "Carbapenem-resistant Enterobacterales (CRE) case rate (EIP sites, all ages)"
@@ -66,6 +75,7 @@ series:
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
     case_definition: "MuGSI CRE (definition in CDC's annual MuGSI reports; not yet in the contract)"
+    subgroups: {dimensions: [view, stratum], metric: mugsi_case_rate_by_stratum}
   - condition: "CRE"
     label: "Carbapenem-resistant Enterobacterales (CRE) death rate (EIP sites, all ages)"
     metric: mugsi_death_rate
@@ -74,6 +84,7 @@ series:
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
     case_definition: "MuGSI CRE (definition in CDC's annual MuGSI reports; not yet in the contract)"
+    subgroups: {dimensions: [view, stratum], metric: mugsi_death_rate_by_stratum}
   - condition: "CRAB"
     label: "Carbapenem-resistant Acinetobacter baumannii (CRAB) case rate (EIP sites, all ages)"
     metric: mugsi_case_rate
@@ -82,6 +93,7 @@ series:
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
     case_definition: "MuGSI CRAB (definition in CDC's annual MuGSI reports; not yet in the contract)"
+    subgroups: {dimensions: [view, stratum], metric: mugsi_case_rate_by_stratum}
   - condition: "CRAB"
     label: "Carbapenem-resistant Acinetobacter baumannii (CRAB) death rate (EIP sites, all ages)"
     metric: mugsi_death_rate
@@ -90,9 +102,11 @@ series:
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
     case_definition: "MuGSI CRAB (definition in CDC's annual MuGSI reports; not yet in the contract)"
+    subgroups: {dimensions: [view, stratum], metric: mugsi_death_rate_by_stratum}
 # Any catalogued organism label (catalog conditions.labels): the case rate for all cases, as published, never added.
 generic_series:
   - metric: mugsi_case_rate
     measure: rate
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
+    subgroups: {dimensions: [view, stratum], metric: mugsi_case_rate_by_stratum}

@@ -20,3 +20,7 @@ series:
   - {condition: COVID, label: "COVID-19 share of Detroit emergency department visits (Detroit Health Department)", metric: weekly_share_of_ed_visits, measure: percent, filters: {diagnosis: COVID}, place_coverage: "City of Detroit (as the Detroit Health Department reports it)", time_dimension: week_ending}
   - {condition: Influenza, label: "Influenza share of Detroit emergency department visits (Detroit Health Department)", metric: weekly_share_of_ed_visits, measure: percent, filters: {diagnosis: Influenza}, place_coverage: "City of Detroit (as the Detroit Health Department reports it)", time_dimension: week_ending}
   - {condition: RSV, label: "RSV share of Detroit emergency department visits (Detroit Health Department)", metric: weekly_share_of_ed_visits, measure: percent, filters: {diagnosis: RSV}, place_coverage: "City of Detroit (as the Detroit Health Department reports it)", time_dimension: week_ending}
+not_in_rows:
+  view: "The dashboard tab the row was read from, for provenance; get_provenance names it."
+  worksheet: "The dashboard chart the row was read from, for provenance; get_provenance names it."
+condition_dimension: diagnosis

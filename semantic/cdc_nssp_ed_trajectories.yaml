@@ -2,10 +2,10 @@ dataset: cdc_nssp_ed_trajectories
 # 0.1.0: first draft. Every figure is read from its one published cell; nothing is added (a percent never is).
 # State and national answers read CDC's own state and United States rows (trend_source State or United States),
 # never their counties; county rows carry their Health Service Area's figures and have metrics of their own.
-# Only the three single-virus state and national metrics feed a series (get_series). The combined metric and the
-# four *_hsa metrics are defined for the analysis path (Engine.query_metric) and for search; no tool serves them
-# yet, and query_sql reaches the same rows. Each is tested in tests/test_source_cdc_nssp_ed_trajectories.py.
-version: 0.1.0
+# Each metric is tested in tests/test_source_cdc_nssp_ed_trajectories.py.
+# 0.2.0: the state and national series read their county (Health Service Area) rows as subgroups; county rows, the combined figure, CDC's trend and activity level and the smoothed
+# percent reach get_series (subgroups, details), so no published row or column is left to query_sql (ADR 0018).
+version: 0.2.0
 dimensions:
   - {name: week_ending, column: week_end, type: time, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the week the emergency department visits are counted in."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States row sits beside its states, and each state's own row beside its county rows", description: "The state (or District of Columbia) the row belongs to, or United States for the national row."}
@@ -22,6 +22,10 @@ metrics:
   - name: covid_percent_of_ed_visits
     description: "Percent of emergency department visits for COVID-19 in one week, for a state or the United States, from CDC's own state or national row; never added."
     measure: covid_ed_percent
+    details:
+      - {column: percent_visits_smoothed_covid, label: "smoothed percent, as CDC publishes it"}
+      - {column: ed_trends_covid, label: "CDC's trend"}
+      - {column: ed_covid_level, label: "CDC's activity level"}
     aggregation: none
     exclude_total_rows: false
     filters: ["trend_source IN ('State', 'United States')"]
@@ -31,6 +35,10 @@ metrics:
   - name: influenza_percent_of_ed_visits
     description: "Percent of emergency department visits for influenza in one week, for a state or the United States, from CDC's own state or national row; never added."
     measure: influenza_ed_percent
+    details:
+      - {column: percent_visits_smoothed_influenza, label: "smoothed percent, as CDC publishes it"}
+      - {column: ed_trends_influenza, label: "CDC's trend"}
+      - {column: ed_flu_level, label: "CDC's activity level"}
     aggregation: none
     exclude_total_rows: false
     filters: ["trend_source IN ('State', 'United States')"]
@@ -39,6 +47,10 @@ metrics:
   - name: rsv_percent_of_ed_visits
     description: "Percent of emergency department visits for RSV in one week, for a state or the United States, from CDC's own state or national row; never added."
     measure: rsv_ed_percent
+    details:
+      - {column: percent_visits_smoothed_rsv, label: "smoothed percent, as CDC publishes it"}
+      - {column: ed_trends_rsv, label: "CDC's trend"}
+      - {column: ed_rsv_level, label: "CDC's activity level"}
     aggregation: none
     exclude_total_rows: false
     filters: ["trend_source IN ('State', 'United States')"]
@@ -47,6 +59,8 @@ metrics:
   - name: combined_percent_of_ed_visits
     description: "Percent of emergency department visits for COVID-19, influenza or RSV combined in one week, for a state or the United States: CDC's published combined figure, read as published and never the sum of the three."
     measure: combined_ed_percent
+    details:
+      - {column: percent_visits_smoothed_combined, label: "smoothed percent, as CDC publishes it"}
     aggregation: none
     exclude_total_rows: false
     filters: ["trend_source IN ('State', 'United States')"]
@@ -55,6 +69,12 @@ metrics:
   - name: covid_percent_of_ed_visits_hsa
     description: "Percent of emergency department visits for COVID-19 in one week in a county's Health Service Area (the HSA's figure, shared by every county in it); never added across counties."
     measure: covid_ed_percent
+    details:
+      - {column: percent_visits_smoothed_covid, label: "smoothed percent, as CDC publishes it"}
+      - {column: ed_trends_covid, label: "CDC's trend"}
+      - {column: ed_covid_level, label: "CDC's activity level"}
+      - {column: hsa_counties, label: "counties in this Health Service Area"}
+      - {column: hsa_nci_id, label: "Health Service Area code (NCI SEER)"}
     aggregation: none
     exclude_total_rows: false
     filters: ["trend_source = 'HSA'"]
@@ -63,6 +83,12 @@ metrics:
   - name: influenza_percent_of_ed_visits_hsa
     description: "Percent of emergency department visits for influenza in one week in a county's Health Service Area (the HSA's figure, shared by every county in it); never added across counties."
     measure: influenza_ed_percent
+    details:
+      - {column: percent_visits_smoothed_influenza, label: "smoothed percent, as CDC publishes it"}
+      - {column: ed_trends_influenza, label: "CDC's trend"}
+      - {column: ed_flu_level, label: "CDC's activity level"}
+      - {column: hsa_counties, label: "counties in this Health Service Area"}
+      - {column: hsa_nci_id, label: "Health Service Area code (NCI SEER)"}
     aggregation: none
     exclude_total_rows: false
     filters: ["trend_source = 'HSA'"]
@@ -71,6 +97,12 @@ metrics:
   - name: rsv_percent_of_ed_visits_hsa
     description: "Percent of emergency department visits for RSV in one week in a county's Health Service Area (the HSA's figure, shared by every county in it); never added across counties."
     measure: rsv_ed_percent
+    details:
+      - {column: percent_visits_smoothed_rsv, label: "smoothed percent, as CDC publishes it"}
+      - {column: ed_trends_rsv, label: "CDC's trend"}
+      - {column: ed_rsv_level, label: "CDC's activity level"}
+      - {column: hsa_counties, label: "counties in this Health Service Area"}
+      - {column: hsa_nci_id, label: "Health Service Area code (NCI SEER)"}
     aggregation: none
     exclude_total_rows: false
     filters: ["trend_source = 'HSA'"]
@@ -79,6 +111,10 @@ metrics:
   - name: combined_percent_of_ed_visits_hsa
     description: "Percent of emergency department visits for COVID-19, influenza or RSV combined in one week in a county's Health Service Area (the HSA's figure, shared by every county in it); never added across counties and never the sum of the three viruses."
     measure: combined_ed_percent
+    details:
+      - {column: percent_visits_smoothed_combined, label: "smoothed percent, as CDC publishes it"}
+      - {column: hsa_counties, label: "counties in this Health Service Area"}
+      - {column: hsa_nci_id, label: "Health Service Area code (NCI SEER)"}
     aggregation: none
     exclude_total_rows: false
     filters: ["trend_source = 'HSA'"]
@@ -91,15 +127,27 @@ series:
     measure: percent
     location_dimension: place
     time_dimension: week_ending
+    subgroups: {metric: covid_percent_of_ed_visits_hsa, dimensions: [county], smaller_places: county}
   - condition: "Influenza"
     label: "Influenza percent of emergency department visits (NSSP)"
     metric: influenza_percent_of_ed_visits
     measure: percent
     location_dimension: place
     time_dimension: week_ending
+    subgroups: {metric: influenza_percent_of_ed_visits_hsa, dimensions: [county], smaller_places: county}
   - condition: "RSV"
     label: "RSV percent of emergency department visits (NSSP)"
     metric: rsv_percent_of_ed_visits
     measure: percent
     location_dimension: place
     time_dimension: week_ending
+    subgroups: {metric: rsv_percent_of_ed_visits_hsa, dimensions: [county], smaller_places: county}
+  - condition: "COVID-19, influenza and RSV combined"
+    label: "COVID-19, influenza and RSV combined percent of emergency department visits (NSSP)"
+    metric: combined_percent_of_ed_visits
+    measure: percent
+    location_dimension: place
+    time_dimension: week_ending
+    subgroups: {metric: combined_percent_of_ed_visits_hsa, dimensions: [county], smaller_places: county}
+not_in_rows:
+  buildnumber: "CDC's weekly build of the whole table, the same on every row of a load; each load is kept and get_provenance names it."

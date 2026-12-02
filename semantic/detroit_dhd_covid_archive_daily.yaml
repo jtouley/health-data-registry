@@ -1,5 +1,6 @@
 dataset: detroit_dhd_covid_archive_daily
-version: 0.1.0
+# 0.2.0: the chart's 7-day average rows reach get_series as a subgroup (ADR 0018).
+version: 0.2.0
 dimensions:
   - {name: case_status, column: case_status, type: categorical, non_additive: true, non_additive_reason: "the daily bars sit beside the 7-day average line of the same days", description: "The case status label on the daily bars ('Confirmed'); empty on the 7-day average line."}
   - {name: disease_date, column: disease_date, type: time, non_additive: false, description: "The day the dashboard places the cases on (its disease date)."}
@@ -13,6 +14,11 @@ metrics:
     exclude_total_rows: false
     # The daily bars only: the chart's 7-day average rows have no case status and are never added.
     filters: ["case_status = 'Confirmed'"]
+  - name: daily_covid19_rows_as_published
+    description: "Each row of the chart as the dashboard carries it: the daily bars (case status Confirmed) and the 7-day average line (no case status), one figure per row; never added."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
 series:
   - condition: covid19
     label: "COVID-19 cases in Detroit by disease date (Detroit Health Department, archived dashboard)"
@@ -20,3 +26,8 @@ series:
     measure: cases
     place_coverage: "City of Detroit (as the Detroit Health Department reports it)"
     time_dimension: disease_date
+    # The chart's other rows (the 7-day average line) are reachable with subgroups=["each"].
+    subgroups: {metric: daily_covid19_rows_as_published, dimensions: [case_status]}
+not_in_rows:
+  view: "The dashboard tab the row was read from, for provenance; get_provenance names it."
+  worksheet: "The dashboard chart the row was read from, for provenance; get_provenance names it."

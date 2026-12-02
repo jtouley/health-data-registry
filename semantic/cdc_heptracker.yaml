@@ -2,7 +2,9 @@ dataset: cdc_heptracker
 # 0.1.0: first draft. Every figure is read from its one published cell, with CDC's code beside it where no number was
 # published; nothing is ever added. Each condition has its own named series for cases or deaths, nationwide and by
 # state, so a case count and a death count are never shown under one name.
-version: 0.1.0
+# 0.2.0: every published group (age, sex, race and ethnicity, sex and age, HHS region, each risk factor) reaches
+# get_series as a subgroup of the nationwide series, each row naming its group (ADR 0018).
+version: 0.2.0
 dimensions:
   - {name: year, column: year, type: time, non_additive: false, description: "Year."}
   - name: condition
@@ -93,6 +95,34 @@ metrics:
     uncertainty: none
     # Structural: the contract has no interval column.
     uncertainty_reason: "CDC's HepTracker table gives no confidence interval for these rates."
+  - name: case_count_by_group
+    description: "Cases of one condition for one published group (an age group, sex, race and ethnicity, sex and age, HHS region, or a risk factor's Yes, No or Missing), nationwide, as published with CDC's code where no figure was published; never added."
+    measure: hep_count
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["case_or_death = 'Case'", "grouping <> 'Area'"]
+  - name: case_rate_by_group
+    description: "Cases of one condition per 100,000 for one published group (an age group, sex, race and ethnicity, sex and age, HHS region, or a risk factor's Yes, No or Missing), nationwide, as published with CDC's code where no figure was published; never added."
+    measure: hep_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["case_or_death = 'Case'", "grouping <> 'Area'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's HepTracker table gives no confidence interval for these rates."
+  - name: death_count_by_group
+    description: "Deaths of one condition for one published group (an age group, sex, race and ethnicity, sex and age, HHS region, or a risk factor's Yes, No or Missing), nationwide, as published with CDC's code where no figure was published; never added."
+    measure: hep_count
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["case_or_death = 'Death'", "grouping <> 'Area'"]
+  - name: death_rate_by_group
+    description: "Deaths of one condition per 100,000 for one published group (an age group, sex, race and ethnicity, sex and age, HHS region, or a risk factor's Yes, No or Missing), nationwide, as published with CDC's code where no figure was published; never added."
+    measure: hep_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["case_or_death = 'Death'", "grouping <> 'Area'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's HepTracker table gives no confidence interval for these rates."
 series:
   - condition: "Hepatitis A"
     label: "Hepatitis A cases reported to CDC (NNDSS), nationwide"
@@ -102,6 +132,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_count_by_group}
   - condition: "Hepatitis A"
     label: "Hepatitis A cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -118,6 +149,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_rate_by_group}
   - condition: "Hepatitis A"
     label: "Hepatitis A case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -134,6 +166,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_count_by_group}
   - condition: "Acute Hepatitis B"
     label: "Acute hepatitis B cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -150,6 +183,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_rate_by_group}
   - condition: "Acute Hepatitis B"
     label: "Acute hepatitis B case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -166,6 +200,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_count_by_group}
   - condition: "Chronic Hepatitis B"
     label: "Chronic hepatitis B cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -182,6 +217,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_rate_by_group}
   - condition: "Chronic Hepatitis B"
     label: "Chronic hepatitis B case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -198,6 +234,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_count_by_group}
   - condition: "Perinatal Hepatitis B"
     label: "Perinatal hepatitis B cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -214,6 +251,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_count_by_group}
   - condition: "Acute Hepatitis C"
     label: "Acute hepatitis C cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -230,6 +268,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_rate_by_group}
   - condition: "Acute Hepatitis C"
     label: "Acute hepatitis C case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -246,6 +285,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_count_by_group}
   - condition: "Chronic Hepatitis C"
     label: "Chronic hepatitis C cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -262,6 +302,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_rate_by_group}
   - condition: "Chronic Hepatitis C"
     label: "Chronic hepatitis C case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -278,6 +319,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    subgroups: {dimensions: [grouping, stratum], metric: case_count_by_group}
   - condition: "Perinatal Hepatitis C"
     label: "Perinatal hepatitis C cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -294,6 +336,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    subgroups: {dimensions: [grouping, stratum], metric: death_count_by_group}
   - condition: "Hepatitis A"
     label: "Hepatitis A death rate per 100,000 (death certificates, NVSS), nationwide"
     metric: national_death_rate
@@ -302,6 +345,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    subgroups: {dimensions: [grouping, stratum], metric: death_rate_by_group}
   - condition: "Hepatitis B"
     label: "Hepatitis B deaths (death certificates, NVSS), nationwide"
     metric: national_death_count
@@ -310,6 +354,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    subgroups: {dimensions: [grouping, stratum], metric: death_count_by_group}
   - condition: "Hepatitis B"
     label: "Hepatitis B death rate per 100,000 (death certificates, NVSS), nationwide"
     metric: national_death_rate
@@ -318,6 +363,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    subgroups: {dimensions: [grouping, stratum], metric: death_rate_by_group}
   - condition: "Hepatitis B"
     label: "Hepatitis B deaths (death certificates, NVSS), by state"
     metric: state_death_count
@@ -342,6 +388,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    subgroups: {dimensions: [grouping, stratum], metric: death_count_by_group}
   - condition: "Hepatitis C"
     label: "Hepatitis C death rate per 100,000 (death certificates, NVSS), nationwide"
     metric: national_death_rate
@@ -350,6 +397,7 @@ series:
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
     case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    subgroups: {dimensions: [grouping, stratum], metric: death_rate_by_group}
   - condition: "Hepatitis C"
     label: "Hepatitis C deaths (death certificates, NVSS), by state"
     metric: state_death_count
@@ -373,3 +421,4 @@ generic_series:
     measure: cases
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
+    subgroups: {dimensions: [grouping, stratum], metric: case_count_by_group}

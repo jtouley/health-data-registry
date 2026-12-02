@@ -1,5 +1,8 @@
 dataset: cdc_schoolvaxview_kindergarten
-version: 0.1.0
+# 0.2.0: every dose and exemption type reaches get_series (subgroup dose, every value its own row), and each row
+# carries CDC's footnote symbols (with CDC's key), the survey type, the enrolment and percent surveyed, and the code
+# CDC wrote where it gave no number (ADR 0018).
+version: 0.2.0
 # Every metric reads one published percent or count (aggregation none): nothing is added up. School years are
 # separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
@@ -29,6 +32,8 @@ metrics:
     filters: ["vaccine = 'Exemption'"]
     uncertainty: none
     uncertainty_reason: "CDC publishes no confidence interval for exemption percentages."
+    details:
+      - {column: number_of_exemptions, label: "exemptions reported"}
   - name: exemptions_reported
     description: "Number of kindergarten exemptions of one type the state reported for a school year, as published; never added across types, states or years."
     measure: exemptions
@@ -43,6 +48,7 @@ series:
     filters: {vaccine: "MMR"}
     location_dimension: place
     time_dimension: school_year
+    subgroups: {dimensions: [dose]}
   - condition: "DTP, DTaP, or DT"
     label: "Kindergarten DTaP coverage"
     metric: kindergarten_coverage
@@ -50,27 +56,23 @@ series:
     filters: {vaccine: "DTP, DTaP, or DT"}
     location_dimension: place
     time_dimension: school_year
+    subgroups: {dimensions: [dose]}
   - condition: "Varicella"
-    label: "Kindergarten varicella coverage, two doses (or disease history)"
+    label: "Kindergarten varicella coverage (each dose CDC publishes)"
     metric: kindergarten_coverage
     measure: percent
-    filters: {vaccine: "Varicella", dose: "2 Doses (or disease history)"}
+    filters: {vaccine: "Varicella"}
     location_dimension: place
     time_dimension: school_year
+    subgroups: {dimensions: [dose]}
   - condition: "Exemption"
-    label: "Kindergartners with any exemption"
+    label: "Kindergartners with an exemption (any, medical, non-medical)"
     metric: exemption_percent
     measure: percent
-    filters: {vaccine: "Exemption", dose: "Any Exemption"}
+    filters: {vaccine: "Exemption"}
     location_dimension: place
     time_dimension: school_year
-  - condition: "Exemption"
-    label: "Kindergartners with a non-medical exemption"
-    metric: exemption_percent
-    measure: percent
-    filters: {vaccine: "Exemption", dose: "Non-Medical Exemption"}
-    location_dimension: place
-    time_dimension: school_year
+    subgroups: {dimensions: [dose]}
 # Any vaccine label: kindergarten coverage, the vaccine pinned to the asked label; each dose is its own row.
 # Exemption rows read through their named series (exemption_percent): kindergarten_coverage excludes them.
 generic_series:
@@ -78,3 +80,10 @@ generic_series:
     measure: percent
     location_dimension: place
     time_dimension: school_year
+    subgroups: {dimensions: [dose]}
+row_details:
+  - {column: estimate_as_published, label: "CDC's code in place of a number", only_when_empty: true, meaning: coverage_estimate.missingCodes}
+  - {column: foot_notes, label: "CDC footnote", meaning: footnoteKey}
+  - {column: survey_type, label: "survey type"}
+  - {column: percent_surveyed, label: "percent of kindergartners surveyed"}
+  - {column: population_sample_size, label: "kindergartners enrolled"}

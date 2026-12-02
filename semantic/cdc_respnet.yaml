@@ -1,6 +1,9 @@
 dataset: cdc_respnet
 # 0.2.0: rates and percents say in plain words that CDC's table gives no interval.
-version: 0.2.0
+# 0.3.0: every published rate reaches get_series (ADR 0018): weekly or cumulative, observed, age-adjusted or
+# estimated, each age group, sex and race and ethnicity group are subgroups of one series, and every row says which
+# it is; the season's clinical outcome percents have series of their own.
+version: 0.3.0
 # Seasons are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: virus_network, column: surveillance_network, type: categorical, non_additive: true, non_additive_reason: "Combined sits beside COVID-19, influenza and RSV, which it already includes", description: "Which virus the hospitalizations are for, by surveillance network (from CDC's dataset description): COVID-NET is COVID-19, FluSurv-NET is influenza, RSV-NET is RSV, and Combined is the three together."}
@@ -16,6 +19,22 @@ measures:
   - {name: hospitalization_rate, column: estimate, kind: rate, unit: "per 100,000 population", description: "Laboratory-confirmed hospitalizations per 100,000 catchment population."}
   - {name: clinical_outcome_percent, column: estimate, kind: percent, unit: "%", description: "Percent of hospitalized patients with the outcome."}
 metrics:
+  - name: hospitalization_rate
+    description: "Rate of laboratory-confirmed hospitalizations per 100,000 as of a week, read as published: CDC's weekly or cumulative season-to-date rate, observed, age-adjusted or estimated (each row says which, in estimate_kind and rate_method); never added."
+    measure: hospitalization_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["date_type = 'Week Ending Date'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
+  - name: clinical_outcome_percent
+    description: "Percent of hospitalized patients in the season with one clinical outcome (admitted to intensive care, invasive mechanical ventilation, in-hospital death, at least one underlying condition), read as published; each row says which outcome, in estimate_kind."
+    measure: clinical_outcome_percent
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["date_type = 'Season'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these percents; we have not yet checked whether CDC publishes one elsewhere."
   - name: weekly_hospitalization_rate
     description: "Crude (observed) rate of laboratory-confirmed hospitalizations per 100,000 in one week."
     measure: hospitalization_rate
@@ -61,33 +80,85 @@ metrics:
 series:
   - condition: "FluSurv-NET"
     label: "Influenza hospitalisations"
-    metric: weekly_hospitalization_rate
+    metric: hospitalization_rate
     measure: rate
-    filters: {virus_network: "FluSurv-NET", age_group: "Overall", sex: "All", race_ethnicity: "All"}
+    filters: {virus_network: "FluSurv-NET"}
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
+    subgroups:
+      dimensions: [estimate_kind, rate_method, age_group, sex, race_ethnicity]
+      defaults: {estimate_kind: "Weekly Rate", rate_method: "Observed", age_group: "Overall", sex: "All", race_ethnicity: "All"}
   - condition: "RSV-NET"
     label: "RSV hospitalisations"
-    metric: weekly_hospitalization_rate
+    metric: hospitalization_rate
     measure: rate
-    filters: {virus_network: "RSV-NET", age_group: "Overall", sex: "All", race_ethnicity: "All"}
+    filters: {virus_network: "RSV-NET"}
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
+    subgroups:
+      dimensions: [estimate_kind, rate_method, age_group, sex, race_ethnicity]
+      defaults: {estimate_kind: "Weekly Rate", rate_method: "Observed", age_group: "Overall", sex: "All", race_ethnicity: "All"}
   - condition: "COVID-NET"
     label: "COVID-19 hospitalisations"
-    metric: weekly_hospitalization_rate
+    metric: hospitalization_rate
     measure: rate
-    filters: {virus_network: "COVID-NET", age_group: "Overall", sex: "All", race_ethnicity: "All"}
+    filters: {virus_network: "COVID-NET"}
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
-# Any virus network in the catalog (conditions.labels): the weekly observed rate, as published, never added.
+    subgroups:
+      dimensions: [estimate_kind, rate_method, age_group, sex, race_ethnicity]
+      defaults: {estimate_kind: "Weekly Rate", rate_method: "Observed", age_group: "Overall", sex: "All", race_ethnicity: "All"}
+  - condition: "FluSurv-NET"
+    label: "Influenza hospitalisations: clinical outcomes"
+    metric: clinical_outcome_percent
+    measure: percent
+    filters: {virus_network: "FluSurv-NET"}
+    location_dimension: site
+    time_dimension: week_ending
+    case_status: "laboratory-confirmed"
+    asked_with: ["intensive care", "icu", "ventilation", "death", "deaths", "died", "underlying", "outcome", "outcomes"]
+    subgroups:
+      dimensions: [estimate_kind, age_group, sex, race_ethnicity]
+      defaults: {sex: "All", race_ethnicity: "All"}
+  - condition: "RSV-NET"
+    label: "RSV hospitalisations: clinical outcomes"
+    metric: clinical_outcome_percent
+    measure: percent
+    filters: {virus_network: "RSV-NET"}
+    location_dimension: site
+    time_dimension: week_ending
+    case_status: "laboratory-confirmed"
+    asked_with: ["intensive care", "icu", "ventilation", "death", "deaths", "died", "underlying", "outcome", "outcomes"]
+    subgroups:
+      dimensions: [estimate_kind, age_group, sex, race_ethnicity]
+      defaults: {sex: "All", race_ethnicity: "All"}
+  - condition: "COVID-NET"
+    label: "COVID-19 hospitalisations: clinical outcomes"
+    metric: clinical_outcome_percent
+    measure: percent
+    filters: {virus_network: "COVID-NET"}
+    location_dimension: site
+    time_dimension: week_ending
+    case_status: "laboratory-confirmed"
+    asked_with: ["intensive care", "icu", "ventilation", "death", "deaths", "died", "underlying", "outcome", "outcomes"]
+    subgroups:
+      dimensions: [estimate_kind, age_group, sex, race_ethnicity]
+      defaults: {sex: "All", race_ethnicity: "All"}
+# Any virus network in the catalog (conditions.labels): the weekly observed all-groups rate by default, every
+# other published rate and group a subgroup; never added.
 generic_series:
-  - metric: weekly_hospitalization_rate
+  - metric: hospitalization_rate
     measure: rate
-    filters: {age_group: "Overall", sex: "All", race_ethnicity: "All"}
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
+    subgroups:
+      dimensions: [estimate_kind, rate_method, age_group, sex, race_ethnicity]
+      defaults: {estimate_kind: "Weekly Rate", rate_method: "Observed", age_group: "Overall", sex: "All", race_ethnicity: "All"}
+row_details: []
+not_in_rows:
+  date_type: "Whether the row is a week or a whole season: the rate series read week rows, the clinical outcome series season rows, and the period on each row names it."
+  estimate_type: "The unit (rate per 100,000 or percent), which the measure column on each row gives."

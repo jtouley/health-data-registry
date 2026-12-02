@@ -157,14 +157,26 @@ def build_server(
         year_end: int | None = None,
         measure: str | None = None,
         sex: str | None = None,
+        age_group: str | None = None,
+        subgroups: list[str] | None = None,
+        filters: dict[str, str | list[str]] | None = None,
+        metric: str | None = None,
+        grain: str | None = None,
         source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio",
-        "United States"]), one row per place and year, each with its source, fetch time and case definition.
+        "United States"]), one row per place, year and published group, each with its source, fetch time and case definition.
         measure: cases, deaths, rate, percent. Counts are added up; rates are shown as published, never added.
+        Every row the publisher sent for the condition is reachable: rows are the all-groups figure unless a group
+        is asked (sex="Female", age_group="65+", subgroups=["Medical Exemption"], or subgroups=["each"] for every
+        group), and the notes name the groups each source publishes. filters reads a source's
+        dimension by its name (describe_dataset lists them), e.g. {"dose": "1 Dose (or disease history)"}; metric
+        reads another of its metrics by name. grain="week" gives one row per week where a source publishes weekly
+        counts (each week as published, not added into a year). breakdown says which group a row is; details
+        carries what the publisher prints beside the figure (footnotes, survey type, the counts behind a percent).
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
         reason for an empty value."""
@@ -172,7 +184,8 @@ def build_server(
             "get_series",
             lambda: tools.get_series(
                 reg, eng, condition=condition, locations=locations or [], year_start=year_start, year_end=year_end,
-                measure=measure, sex=sex, source_id=source_id, page=page, pin=pin, fmt=fmt,
+                measure=measure, sex=sex, age_group=age_group, subgroups=subgroups or [], filters=filters,
+                metric=metric, grain=grain, source_id=source_id, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip

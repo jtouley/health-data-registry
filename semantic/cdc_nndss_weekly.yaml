@@ -310,3 +310,7 @@ generic_series:
     time_dimension: mmwr_year
     week_dimension: mmwr_week
     case_status: "as the publisher's label says (NNDSS has no separate case-status column)"
+not_in_rows:
+  location1: "The single jurisdiction's name, which the reporting area on each row already gives as published."
+  location2: "The summary area's name (TOTAL, US RESIDENTS, a census division), which the reporting area on each row already gives as published."
+  sort_order: "CDC's row-order key (year, week, area position); it says nothing about the figure."

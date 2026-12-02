@@ -30,6 +30,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `get_series` returns every row the publisher sent, with what it prints beside the figure (ADR 0018). A named
+  series now pins only its condition, so SchoolVaxView's medical exemption, 1-dose and up-to-date varicella rows,
+  NCHS's sex and race rows, RESP-NET's age, sex, race, cumulative and age-adjusted rates, NHSN's strata, the HAIC
+  sources' age, sex, race and epidemiologic class rows, HepTracker's and NHANES's groups, NSSP's county rows and
+  Census county populations are all reachable: the all-groups figure by default, any other group with `sex`,
+  `age_group` or `subgroups` (`["each"]` for every group), and the notes name the groups each source publishes.
+  The old "None of the loaded sources split this by sex yet" refusal is gone. Each row has a `breakdown` (which
+  group it is) and `details` column (CDC's footnote symbols with CDC's key quoted, survey type, the code written
+  where no number was given, the tests or deaths behind a percent, CDC's trend and activity level), and
+  `period_status` carries a publisher's provisional mark (NCHS). A load check refuses a semantic model whose named
+  series pins more than its condition, or whose contract column never reaches an answer row without a stated
+  reason. `get_aligned_with_gbd` now returns the publisher's bounds (`lower`, `upper`), the provenance line names the
+  data URL fetched beside the publisher's page, and a flag column with no code list is described in the notes.
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

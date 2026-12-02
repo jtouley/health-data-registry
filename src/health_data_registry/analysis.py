@@ -92,7 +92,7 @@ def read_series(
     """
     places: dict[Any, str] = {}
     unmatched: list[str] = []
-    filters: dict[str, Any] = dict(s.filters)
+    filters: dict[str, Any] = s.read_filters()  # the all-groups figure: the subgroups' defaults
     group_by: list[str] = [s.time_dimension]
     if s.location_dimension:
         places, unmatched = _match_places(engine, ds, s, locations)

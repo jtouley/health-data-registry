@@ -1,5 +1,6 @@
 dataset: cdc_nhsn_ar_hai
-version: 0.1.0
+# 0.2.0: every published stratum (infection type, age, sex, hospital, unit, procedure) is reachable from get_series (subgroups); each row carries the isolates tested and resistant (ADR 0018).
+version: 0.2.0
 # Years are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: geography, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States and census divisions sit beside the states they include", description: "United States, census division, or state (incl. DC and Puerto Rico)."}
@@ -82,6 +83,10 @@ series:
     filters: {phenotype: "Methicillin-resistant Staphylococcus aureus"}
     location_dimension: geography
     time_dimension: year
+    subgroups:
+      metric: percent_resistant
+      dimensions: [hai_type, age_group, sex, teaching_status, hospital_size, facility_type, surgical_procedure, unit_type]
+      defaults: {hai_type: "All Infectious Event Type Data", age_group: "All Ages Data", sex: "All Sexes (total)", teaching_status: "All Teaching Hospitals Data", hospital_size: "All Hospital Size Data", facility_type: "All Facility Data", surgical_procedure: "All Procedure Data", unit_type: "All Location within Hospital Data"}
   - condition: "Carbapenem-resistant Klebsiella"
     label: "Carbapenem-resistant Klebsiella (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
@@ -89,6 +94,10 @@ series:
     filters: {phenotype: "Carbapenem-resistant Klebsiella"}
     location_dimension: geography
     time_dimension: year
+    subgroups:
+      metric: percent_resistant
+      dimensions: [hai_type, age_group, sex, teaching_status, hospital_size, facility_type, surgical_procedure, unit_type]
+      defaults: {hai_type: "All Infectious Event Type Data", age_group: "All Ages Data", sex: "All Sexes (total)", teaching_status: "All Teaching Hospitals Data", hospital_size: "All Hospital Size Data", facility_type: "All Facility Data", surgical_procedure: "All Procedure Data", unit_type: "All Location within Hospital Data"}
   - condition: "Carbapenem-resistant E.coli"
     label: "Carbapenem-resistant E.coli (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
@@ -96,6 +105,10 @@ series:
     filters: {phenotype: "Carbapenem-resistant E.coli"}
     location_dimension: geography
     time_dimension: year
+    subgroups:
+      metric: percent_resistant
+      dimensions: [hai_type, age_group, sex, teaching_status, hospital_size, facility_type, surgical_procedure, unit_type]
+      defaults: {hai_type: "All Infectious Event Type Data", age_group: "All Ages Data", sex: "All Sexes (total)", teaching_status: "All Teaching Hospitals Data", hospital_size: "All Hospital Size Data", facility_type: "All Facility Data", surgical_procedure: "All Procedure Data", unit_type: "All Location within Hospital Data"}
   - condition: "Carbapenem-resistant Enterobacter"
     label: "Carbapenem-resistant Enterobacter (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
@@ -103,6 +116,10 @@ series:
     filters: {phenotype: "Carbapenem-resistant Enterobacter"}
     location_dimension: geography
     time_dimension: year
+    subgroups:
+      metric: percent_resistant
+      dimensions: [hai_type, age_group, sex, teaching_status, hospital_size, facility_type, surgical_procedure, unit_type]
+      defaults: {hai_type: "All Infectious Event Type Data", age_group: "All Ages Data", sex: "All Sexes (total)", teaching_status: "All Teaching Hospitals Data", hospital_size: "All Hospital Size Data", facility_type: "All Facility Data", surgical_procedure: "All Procedure Data", unit_type: "All Location within Hospital Data"}
   - condition: "Carbapenem-resistant Acinetobacter"
     label: "Carbapenem-resistant Acinetobacter (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
@@ -110,6 +127,10 @@ series:
     filters: {phenotype: "Carbapenem-resistant Acinetobacter"}
     location_dimension: geography
     time_dimension: year
+    subgroups:
+      metric: percent_resistant
+      dimensions: [hai_type, age_group, sex, teaching_status, hospital_size, facility_type, surgical_procedure, unit_type]
+      defaults: {hai_type: "All Infectious Event Type Data", age_group: "All Ages Data", sex: "All Sexes (total)", teaching_status: "All Teaching Hospitals Data", hospital_size: "All Hospital Size Data", facility_type: "All Facility Data", surgical_procedure: "All Procedure Data", unit_type: "All Location within Hospital Data"}
   - condition: "Carbapenem-resistant Pseudomonas aeruginosa"
     label: "Carbapenem-resistant Pseudomonas aeruginosa (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
@@ -117,9 +138,21 @@ series:
     filters: {phenotype: "Carbapenem-resistant Pseudomonas aeruginosa"}
     location_dimension: geography
     time_dimension: year
+    subgroups:
+      metric: percent_resistant
+      dimensions: [hai_type, age_group, sex, teaching_status, hospital_size, facility_type, surgical_procedure, unit_type]
+      defaults: {hai_type: "All Infectious Event Type Data", age_group: "All Ages Data", sex: "All Sexes (total)", teaching_status: "All Teaching Hospitals Data", hospital_size: "All Hospital Size Data", facility_type: "All Facility Data", surgical_procedure: "All Procedure Data", unit_type: "All Location within Hospital Data"}
 # Any phenotype in the catalog (conditions.labels): the overall percent resistant, as published, never added.
 generic_series:
   - metric: percent_resistant_overall
     measure: percent
     location_dimension: geography
     time_dimension: year
+    subgroups:
+      metric: percent_resistant
+      dimensions: [hai_type, age_group, sex, teaching_status, hospital_size, facility_type, surgical_procedure, unit_type]
+      defaults: {hai_type: "All Infectious Event Type Data", age_group: "All Ages Data", sex: "All Sexes (total)", teaching_status: "All Teaching Hospitals Data", hospital_size: "All Hospital Size Data", facility_type: "All Facility Data", surgical_procedure: "All Procedure Data", unit_type: "All Location within Hospital Data"}
+row_details:
+  - {column: isolates_tested, label: "isolates tested"}
+  - {column: resistant_isolates, label: "isolates resistant"}
+  - {column: display_tested, label: "NHSN display indicator"}

@@ -1,5 +1,6 @@
 dataset: census_county_pop
-version: 0.1.0
+# 0.2.0: each county's own row reaches get_series as a subgroup of its state (ADR 0018).
+version: 0.2.0
 # Within one level, states and counties are separate places (non_additive: false): the contract checks that the
 # 51 state rows add up to the US and each state's counties to the state. Years are separate estimates.
 dimensions:
@@ -30,6 +31,12 @@ metrics:
     aggregation: sum
     exclude_total_rows: true
     filters: ["sumlev = '050'"]
+  - name: county_population_as_published
+    description: "Resident population of one county on July 1, read from its own county row; never added."
+    measure: population
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["sumlev = '050'"]
 series:
   - condition: population
     label: "Resident population (Census July 1 estimate)"
@@ -37,8 +44,13 @@ series:
     measure: population
     location_dimension: state
     time_dimension: year
+    # A state's counties, each from its own row ("Wayne County, Michigan" reads Michigan's Wayne County row).
+    subgroups: {metric: county_population_as_published, dimensions: [county], smaller_places: county}
   - condition: population
     label: "Resident population (Census July 1 estimate)"
     metric: national_population
     measure: population
     time_dimension: year
+not_in_rows:
+  region: "The Census region code of the state, a grouping of states; the population is read for the place asked."
+  division: "The Census division code of the state, a grouping of states; the population is read for the place asked."

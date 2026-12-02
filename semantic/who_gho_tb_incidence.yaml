@@ -23,3 +23,12 @@ series:
     measure: estimate
     location_dimension: place
     time_dimension: year
+row_details:
+  - {column: comments, label: "WHO's note"}
+not_in_rows:
+  id: "WHO's row identifier in the GHO database, for provenance only."
+  indicator_code: "MDG_0000000020 on every row, the one indicator this source reads."
+  parent_location_code: "The WHO region code of the country, a grouping of countries; the figure is the country's own."
+  parent_location: "The WHO region name of the country, a grouping of countries; the figure is the country's own."
+  value_text: "WHO's display string of the estimate and its bounds, the same numbers each row gives as value, lower and upper."
+  date: "When WHO last loaded the value into the GHO database, for provenance."

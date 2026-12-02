@@ -39,7 +39,7 @@ The same list, as the server itself describes each tool to Claude:
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
-| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. |
+| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place, year and published group, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (cases / Census population) with an exact Poisson 95% interval, computed here and never age-standardised. |
 | `compare_rates` | Is it higher here than there, or now than then? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location) or one place in two years (other_year). |
@@ -190,8 +190,10 @@ data, kept in approved systems, answers why.
 
 ### `get_series`
 
-**Observed numbers over time** for a condition and places: one row per place and year, each with its source,
-fetch time and case definition.
+**Observed numbers over time** for a condition and places: one row per place, year and published group, each with
+its source, fetch time and case definition. Every row the publisher sent for the condition can be reached: without
+a group you get the all-groups figure where the publisher has one, and the notes name every other group it
+publishes (doses, exemption types, sex, age groups, race, counties, cumulative or age-adjusted rates).
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -199,12 +201,20 @@ fetch time and case definition.
 | `locations` | no | Places, e.g. `["Michigan", "Ohio", "United States"]`. Names, postal codes and FIPS codes all work. Leave empty for every place. |
 | `year_start`, `year_end` | no | The years to return |
 | `measure` | no | Only one kind of number: `cases`, `rate`, `percent`, `estimate` (or `population` for Census) |
-| `sex` | no | Today only both sexes; no loaded source splits these series by sex |
+| `sex` | no | One sex, as the publisher labels it, e.g. `Female`; leave empty for both together |
+| `age_group` | no | One age group, e.g. `65+` (matches "65+ yr" or "65+ years") |
+| `subgroups` | no | Any other published group, e.g. `["Medical Exemption"]`, `["Age-Adjusted"]`, `["Cumulative Rate"]`; `["each"]` returns every group, each its own row |
 | `source_id` | no | Only this source, when more than one reports the condition |
 
 **Returns:** `location`, `year`, `value`, `lower`, `upper`, `observation_type`, `period_status`, `flag`,
-`measure`, `condition`, `case_status`, `case_definition`, `source_id`, `retrieved_at`. Then notes: the method, the publisher's web
-address, the main caveats, whether the contract is still a draft, and whether the local copy is a partial sample.
+`breakdown`, `details`, `measure`, `condition`, `case_status`, `case_definition`, `source_id`, `retrieved_at`.
+`breakdown` says which group a row is ("dose: 1 Dose (or disease history)", "sex: Female"). `details` carries what
+the publisher prints beside the figure, as published: footnote symbols, survey type, the tests or deaths behind a
+percent, CDC's own trend and activity level, or the code written where no number was given (such as `NReq`).
+`period_status` gives the publisher's provisional mark where it has one. Then notes: the method, the data address
+fetched and the publisher's web page, the main caveats, the meaning of any footnote or code shown (quoted from
+the publisher's key), the other groups published, whether the contract is still a draft, and whether the local
+copy is a partial sample.
 `lower` and `upper` are filled only where the publisher gives bounds. Empty values are missing, suppressed or not
 reported (CDC's `-`, no reported cases), never zeros; `flag` says which.
 
@@ -223,8 +233,10 @@ run next. This tool never calls GBD and never judges the two against each other.
 | `locations` | no | As for `get_series` |
 | `year_start`, `year_end` | no | As for `get_series` |
 
-**Returns:** `gbd_location_name`, `fips`, `year`, `condition`, `observed_value`, `period_status`, `measure`,
-`case_status`, `source_id`, `retrieved_at`, `gbd_cause`, `gbd_pathogen`, `suggested_gbd_call`. The suggested call
+**Returns:** `gbd_location_name`, `fips`, `location_as_published`, `year`, `condition`, `observed_value`, `lower`,
+`upper` (the publisher's own bounds for the observed value, where published), `observation_type`, `period_status`,
+`flag`, `breakdown`, `details` (as for `get_series`), `measure`, `case_status`, `source_id`, `retrieved_at`,
+`gbd_cause`, `gbd_pathogen`, `suggested_gbd_call`. The suggested call
 is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen), with years capped at 2023, the last
 GBD 2023 year. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
 
@@ -445,7 +457,7 @@ The common ones:
 |---|---|---|
 | "No loaded source reports '…'. Conditions available now: …" | The condition isn't in any loaded source, or is spelt differently | Use one of the listed names, or ask `suggest_datasets` |
 | "… has no rows for: …" | That place isn't in the source (for example, a state in a source that covers EIP sites only) | Check `describe_dataset` for the places it covers |
-| "None of the loaded sources split this by sex yet" | No sex breakdown in these series | Ask again without sex |
+| "None of the sources for this condition publish it for …" | No source publishes that group for this condition | Use `describe_dataset` to see the groups it publishes, or ask again without the group |
 | "Rates and estimates can't be added up …" | More than one published rate matches, and rates are never combined (today; this is changing) | Choose the breakdown it names |
 | "… is a running total, so it is read once per …" or "… is read at one …" | A running total asked for the wrong way (today; this is changing) | Ask by year, for one place at a time, or at one week |
 | "'…' matches more than one series …" | `compare_rates` needs the same series on both sides | Use the full name of one series |

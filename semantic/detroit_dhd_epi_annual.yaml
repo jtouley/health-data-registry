@@ -40,3 +40,7 @@ series:
   - {condition: SyphilisLyear, label: "Late syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisCyear, label: "Congenital syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisCyear, label: "Congenital syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
+# The condition column names what each series is about (the catalog names no conditions.dimension).
+condition_dimension: condition
+not_in_rows:
+  view: "The dashboard tab the row was read from, for provenance; get_provenance names it."

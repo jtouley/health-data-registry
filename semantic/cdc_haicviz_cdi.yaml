@@ -1,7 +1,8 @@
 dataset: cdc_haicviz_cdi
 # 0.2.0: the total is read from its one published cell (grouping 'All cases'); counts by epi class, sex or age are
 # read one patient group at a time; rates state that CDC gives no interval.
-version: 0.2.0
+# 0.3.0: every published stratum (epidemiologic class, age, sex, race, ribotype) reaches get_series as a subgroup of the all-patients series, each row naming its stratum (ADR 0018).
+version: 0.3.0
 dimensions:
   - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
   - name: topic
@@ -75,6 +76,12 @@ metrics:
     filters: ["topic = 'Case rates (cases per 100,000)'"]
     uncertainty: none
     uncertainty_reason: "CDC's table gives no confidence interval for these rates."
+  - name: cdi_cases_by_stratum
+    description: "C. difficile infection cases for one published stratum (epi class, age, sex, race), read from its one published cell; never added."
+    measure: cdi_cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["lower(topic) = 'number of cases'"]
 series:
   - condition: "Clostridioides difficile infection"
     label: "C. difficile infection (EIP sites, all ages)"
@@ -82,9 +89,11 @@ series:
     measure: cases
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
+    subgroups: {dimensions: [view, epi_grouping, stratum], metric: cdi_cases_by_stratum}
   - condition: "Clostridioides difficile infection"
     label: "C. difficile infection (EIP sites, all ages)"
     metric: cdi_incidence_rate
     measure: rate
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
+    subgroups: {dimensions: [view, epi_grouping, stratum], metric: cdi_incidence_rate_by_stratum}

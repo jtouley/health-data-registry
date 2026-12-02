@@ -827,6 +827,8 @@ class Contract:
     # named dbt tests in the transform build only.
     checks: tuple[Any, ...] = ()
     raw_load: RawLoad = field(default_factory=RawLoad)
+    # The publisher's own provisional mark per row (idDimensions.provisionalFlag): every answer row says it.
+    provisional_flag: str | None = None
 
     @property
     def unreliable_rule(self) -> str:
@@ -850,6 +852,23 @@ class Contract:
     def flag_column(self, column: str) -> Column | None:
         """The publisher's flag column for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.flag_for == column), None)
+
+    def property_text(self, ref: str) -> str | None:
+        """A customProperty quoted as the contract states it: "name" on the schema object (its value, e.g. CDC's
+        footnote key), or "column.name" on a column (its description, else its value). None when there is none."""
+        obj = (self.raw.get("schema") or [{}])[0]
+        col, _, prop = ref.rpartition(".")
+        if col:
+            node = next((p for p in obj.get("properties") or [] if p.get("name") == col), None)
+            if node is None:
+                return None
+        else:
+            node = obj
+        for item in node.get("customProperties") or []:
+            if isinstance(item, Mapping) and item.get("property") == prop:
+                text = item.get("description") if col and item.get("description") else item.get("value")
+                return None if text is None else str(text)
+        return None
 
 
 def _custom(props: Any) -> dict[str, Any]:
@@ -992,6 +1011,10 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     top_custom = _custom(doc.get("customProperties"))
     oq = top_custom.get("openQuestions") or []
     total_s = str(total).strip()
+    ids = obj_custom.get("idDimensions")
+    provisional = ids.get("provisionalFlag") if isinstance(ids, Mapping) else None
+    if provisional is not None and str(provisional) not in names:
+        raise RegistryError(f"{expected_id}: idDimensions.provisionalFlag names unknown column {provisional}")
     return Contract(
         id=expected_id,
         version=str(doc.get("version", "")),
@@ -1012,6 +1035,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
             frozenset(names),
             frozenset(c.name for c in cols if c.required),
         ),
+        provisional_flag=None if provisional is None else str(provisional),
     )
 
 
@@ -1104,6 +1128,35 @@ class Restatement(_Strict):
     resolution_policy: Literal["require_domain_review"]
 
 
+class Detail(_Strict):
+    """A column the publisher sends beside a figure that changes how it reads (a footnote, the survey method, the
+    tests behind a percent, CDC's own trend call): every get_series row carries it, as published."""
+
+    column: str
+    label: str  # plain words shown before the value, e.g. "footnote"
+    # A contract customProperty that says what the values mean (contract.property_text: "footnoteKey" on the
+    # schema object, or "column.property"), quoted in the answer whenever a returned row has a value here.
+    meaning: str | None = None
+    # Shown only on rows whose figure is empty (the code the publisher wrote in its place).
+    only_when_empty: bool = False
+
+
+class Subgroups(_Strict):
+    """The groups a series' figure is also published for (sex, age group, race, dose, county, ...): every one is
+    reachable from get_series, and every row says which group it is. Nothing is hidden behind a default."""
+
+    # Dimensions whose values name a group. Each answer row shows its value of each.
+    dimensions: list[str]
+    # The all-groups value each dimension is read at when the question names no group (e.g. sex: All), on the
+    # metric that is read; a dimension without a default comes back with every value, each its own row.
+    defaults: dict[str, str] = Field(default_factory=dict)
+    # The metric holding the group rows, when the series' own metric reads only the all-groups figure.
+    metric: str | None = None
+    # A dimension naming places inside the series' place (a county within its state): "Wayne County, Michigan"
+    # is read as Michigan, group Wayne.
+    smaller_places: str | None = None
+
+
 class Metric(_Strict):
     name: str
     description: str
@@ -1123,6 +1176,8 @@ class Metric(_Strict):
     # count different things (Detroit within Michigan; one condition and another): each answer row then holds one
     # value of them, by a filter or by grouping. The compiler refuses the metric otherwise.
     single_value_of: list[str] = Field(default_factory=list)
+    # Columns shown beside each figure this metric reads (with the model's row_details).
+    details: list[Detail] = Field(default_factory=list)
 
 
 def _check_asked_with(words: list[str]) -> list[str]:
@@ -1167,17 +1222,23 @@ class Series(_Strict):
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
     asked_with: list[str] = Field(default_factory=list)
+    # The groups the figure is also published for; a series' filters pin only its condition (_cross_check).
+    subgroups: Subgroups | None = None
 
     @field_validator("asked_with")
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
 
+    def read_filters(self) -> dict[str, Any]:
+        """The filters a question that names no group reads: the series' own, and each group's all-groups value."""
+        return {**(self.subgroups.defaults if self.subgroups else {}), **self.filters}
+
     def held_dimensions(self) -> list[str]:
         """The dimensions each answer row of this series holds at one value: filtered to one value
         (is_single_value) or grouped by (time, place, week, age). The load-time check uses these, and get_series
         compiles the same filters and grouping, so the two can't drift apart."""
-        fixed = [d for d, v in self.filters.items() if is_single_value(v)]
+        fixed = [d for d, v in self.read_filters().items() if is_single_value(v)]
         grouped = [self.time_dimension, self.location_dimension, self.week_dimension, self.age_dimension]
         return [*fixed, *(d for d in grouped if d)]
 
@@ -1206,6 +1267,7 @@ class GenericSeries(_Strict):
     week_dimension: str | None = None
     age_dimension: str | None = None
     asked_with: list[str] = Field(default_factory=list)  # as on Series
+    subgroups: Subgroups | None = None  # as on Series
 
     @field_validator("asked_with")
     @classmethod
@@ -1229,6 +1291,13 @@ class SemanticModel(_Strict):
     series: list[Series] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
+    # The dimension naming what a series is about, when the catalog names no conditions.dimension: the only one
+    # a named series may pin, so a series never hides rows of its own condition.
+    condition_dimension: str | None = None
+    # Columns shown beside every figure (Detail), and every other column with the reason it isn't: each
+    # contract column is a dimension, a measure, a flag, the provisional mark, a detail or listed here.
+    row_details: list[Detail] = Field(default_factory=list)
+    not_in_rows: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _rules(self) -> SemanticModel:
@@ -1325,6 +1394,7 @@ class SemanticModel(_Strict):
                     raise ValueError(f"series {ser.condition} names unknown dimension {d}")
             if dims[ser.time_dimension].type != "time":
                 raise ValueError(f"series {ser.condition}: {ser.time_dimension} is not a time dimension")
+            _check_subgroups(ser, met, metrics, dims)
             if ser.week_dimension is not None and (
                 dims[ser.week_dimension].type != "time" or met.aggregation != "sum"
             ):
@@ -1359,6 +1429,36 @@ class SemanticModel(_Strict):
             if d.name == name:
                 return d
         raise KeyError(name)
+
+
+def _check_subgroups(
+    ser: Series, met: Metric, metrics: Mapping[str, Metric], dims: Mapping[str, Dimension]
+) -> None:
+    """A series' groups name categorical dimensions it neither pins nor groups by, and are read as published,
+    one figure per row: a group of a summed count would change the sum, so only aggregation none has groups."""
+    g = ser.subgroups
+    if g is None:
+        return
+    where = f"series {ser.label}: subgroups"
+    if not g.dimensions:
+        raise ValueError(f"{where} names no dimension")
+    own = {ser.time_dimension, ser.location_dimension, ser.week_dimension, ser.age_dimension, *ser.filters}
+    for d in g.dimensions:
+        if d not in dims or dims[d].type != "categorical" or d in own:
+            raise ValueError(f"{where}: {d} is not a categorical dimension the series leaves free")
+    extra = [
+        d for d in [*g.defaults, *([g.smaller_places] if g.smaller_places else [])] if d not in g.dimensions
+    ]
+    if extra:
+        raise ValueError(f"{where}: {extra[0]} is not one of its dimensions")
+    if g.metric is not None and g.metric not in metrics:
+        raise ValueError(f"{where} names unknown metric {g.metric}")
+    # The metric the groups are read on: their own, or the series' when defaults pick its all-groups figure.
+    read = metrics[g.metric] if g.metric is not None else met
+    if read.aggregation != "none":
+        raise ValueError(
+            f"{where}: groups are read one published figure each, so their metric reads aggregation none"
+        )
 
 
 def _check_uncertainty(metric: Metric, m: Measure, measures: Mapping[str, Measure]) -> None:
@@ -1702,6 +1802,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
     _check_load_metadata(entry, contract)
+    _check_every_row_and_column_shown(entry, contract, semantic)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
@@ -1724,6 +1825,77 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 raise RegistryError(
                     f"{entry.id}: notIncidence names {unknown[0]!r}, which is not in the catalog's conditions.labels"
                 )
+
+
+def condition_dimension(entry: CatalogEntry, semantic: SemanticModel) -> str | None:
+    """The dimension naming what a series is about: the catalog's conditions.dimension, else the model's own."""
+    return entry.conditions.dimension or semantic.condition_dimension
+
+
+def _check_every_row_and_column_shown(
+    entry: CatalogEntry, contract: Contract, semantic: SemanticModel
+) -> None:
+    """ADR 0018: get_series shows every row the publisher sent, with what each column says about it.
+
+    A named series answers before the generic one, so a named series that pinned anything beyond its condition
+    (one dose, one age group, one sex) would hide that condition's other rows: it may pin only its condition, and
+    every other group is a subgroup, reachable and named on each row. Every contract column reaches the rows as a
+    dimension, a measure, a flag, the provisional mark or a detail, or the model says why not (not_in_rows)."""
+    cond = condition_dimension(entry, semantic)
+    if semantic.condition_dimension is not None and (
+        entry.conditions.dimension not in (None, semantic.condition_dimension)
+        or semantic.condition_dimension not in {d.name for d in semantic.dimensions}
+    ):
+        raise RegistryError(
+            f"{entry.id}: condition_dimension {semantic.condition_dimension!r} is not a dimension, or differs from "
+            "the catalog's conditions.dimension"
+        )
+    if cond is None:
+        # No declared condition dimension: the one dimension every named series pins, if they agree, names it.
+        keys = {frozenset(ser.filters) for ser in semantic.series}
+        if len(keys) == 1 and len(next(iter(keys))) == 1:
+            cond = next(iter(next(iter(keys))))
+    for ser in semantic.series:
+        pinned = [d for d in ser.filters if d != cond]
+        if pinned:
+            raise RegistryError(
+                f"{entry.id}: series {ser.label} pins {', '.join(pinned)}, which would hide that condition's other "
+                f"rows; a series pins only its condition ({cond or 'none declared'}). Declare the other groups as "
+                "subgroups (with an all-groups default where the publisher has one), so each is reachable and named"
+            )
+    for g in semantic.generic_series:
+        if g.filters:
+            raise RegistryError(
+                f"{entry.id}: a generic series pins {', '.join(g.filters)}, which would hide rows; declare them as "
+                "subgroups"
+            )
+    if not (semantic.series or semantic.generic_series):
+        return
+    cols = contract.column_names
+    details = [*semantic.row_details, *(d for m in semantic.metrics for d in m.details)]
+    for d in details:
+        if d.column not in cols:
+            raise RegistryError(f"{entry.id}: detail {d.label} reads unknown column {d.column}")
+        if d.meaning is not None and contract.property_text(d.meaning) is None:
+            raise RegistryError(f"{entry.id}: detail {d.label} meaning {d.meaning} is not in the contract")
+    shown = (
+        {d.column for d in semantic.dimensions}
+        | {m.column for m in semantic.measures}
+        | {c.name for c in contract.columns if c.flag_for}
+        | {d.column for d in details}
+        | ({contract.provisional_flag} if contract.provisional_flag else set())
+    )
+    stale = sorted(c for c in semantic.not_in_rows if c not in cols or c in shown)
+    if stale:
+        raise RegistryError(
+            f"{entry.id}: not_in_rows lists {stale[0]}, which is shown or not a contract column"
+        )
+    unshown = sorted(cols - shown - set(semantic.not_in_rows))
+    if unshown:
+        raise RegistryError(
+            f"{entry.id}: column {unshown[0]} never reaches an answer row: show it as a detail (row_details or a "
+            "metric's details), or list it in not_in_rows with the reason"
+        )
 
 
 def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:

@@ -1,7 +1,8 @@
 dataset: cdc_haicviz_isa
 # 0.1.0: first draft. Every figure is a rate read from its one published cell, for the EIP sites combined; nothing
 # is ever added. The syndrome and PFGE shares have no metric until their unit is confirmed (contract openQuestions).
-version: 0.1.0
+# 0.2.0: every published stratum (epidemiologic class, age, sex, race, ribotype) reaches get_series as a subgroup of the all-patients series, each row naming its stratum (ADR 0018).
+version: 0.2.0
 dimensions:
   - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
   - name: topic
@@ -59,6 +60,14 @@ metrics:
     filters: ["topic = 'Death rates'", "viewby = 'Epi class'"]
     uncertainty: none
     uncertainty_reason: "CDC's HAICViz table gives no confidence interval for these rates."
+  - name: isa_death_rate_by_stratum
+    description: "Invasive S. aureus deaths per 100,000 for one published stratum, read as published; never added."
+    measure: isa_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Death rates'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's table gives no confidence interval for these rates."
 series:
   - condition: "Invasive Staphylococcus aureus"
     label: "Invasive Staphylococcus aureus case rate (EIP sites, all ages)"
@@ -67,6 +76,7 @@ series:
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
     case_definition: "HAIC invasive S. aureus (definition, and whether MRSA only, in CDC's reports; not yet in the contract)"
+    subgroups: {dimensions: [view, stratum], metric: isa_case_rate_by_stratum}
   - condition: "Invasive Staphylococcus aureus"
     label: "Invasive Staphylococcus aureus death rate (EIP sites, all ages)"
     metric: isa_death_rate
@@ -74,3 +84,4 @@ series:
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
     case_definition: "HAIC invasive S. aureus (definition, and whether MRSA only, in CDC's reports; not yet in the contract)"
+    subgroups: {dimensions: [view, stratum], metric: isa_death_rate_by_stratum}

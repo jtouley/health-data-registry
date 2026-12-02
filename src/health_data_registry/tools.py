@@ -29,7 +29,16 @@ from health_data_registry.query import (
     QueryRefused,
     next_step_for,
 )
-from health_data_registry.registry import Dataset, Registry, Series, UnknownDataset, norm_label, spelling_key
+from health_data_registry.registry import (
+    Dataset,
+    Registry,
+    Series,
+    UnknownDataset,
+    filter_pins,
+    is_single_value,
+    norm_label,
+    spelling_key,
+)
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -877,6 +886,165 @@ class SeriesRow(NamedTuple):
     # subsequent_year_restatement (next year's table's figure for it: unverified, never a final count)
     observation_type: str = "as_published"
     partial: str | None = None  # the contract's note when the place label covers only part of that place
+    # Which group the row is ("dose: 1 Dose; sex: Female"): every subgroup dimension, and any other dimension the
+    # series leaves free whose values differ between the rows returned (ADR 0018: rows are never told apart by
+    # nothing).
+    breakdown: str = ""
+    # The columns the model shows beside the figure (footnote, survey type, tests behind a percent), as published.
+    details: str = ""
+
+
+# A subgroup asked as this word returns every group the series is published for, each its own row.
+EVERY_GROUP = "each"
+# The grain asking for one row per week, from a series declared with a week_dimension.
+WEEK_GRAIN = "week"
+# Words a question uses for "no particular group" (sex="both"): the series' all-groups figure is read.
+ALL_GROUPS_WORDS = frozenset({"", "both", "all", "any"})
+
+
+@dataclass(frozen=True)
+class SeriesReading:
+    """How one series is read for one question: the metric, its filters, and what the groups asked matched."""
+
+    metric: str
+    filters: dict[str, Any]
+    unmatched: list[str] = field(default_factory=list)  # groups asked that this series isn't published for
+    asked: bool = False  # a group was asked (so the all-groups default was not applied)
+
+
+def _dim_column(ds: Dataset, dim: str) -> str:
+    return ds.semantic.dimension(dim).column
+
+
+def _match_group(
+    engine: Engine,
+    ds: Dataset,
+    dims: Sequence[str],
+    want: str,
+    where: Mapping[str, Sequence[Any]] | None = None,
+) -> tuple[str, list[Any]] | None:
+    """The dimension and published labels a group asked in words names: the same words (ignoring case and
+    punctuation), else the labels that begin with them ("65+" for "65+ yr"), in the first dimension that has any."""
+    w = norm_label(want)
+    if not w:
+        return None
+    for d in dims:
+        values = engine.distinct_values(ds.id, _dim_column(ds, d), where)
+        exact = [v for v in values if norm_label(str(v)) == w]
+        near = exact or [v for v in values if norm_label(str(v)).startswith(w + " ")]
+        if near:
+            return d, near
+    return None
+
+
+def split_smaller_places(s: Series, locations: Sequence[str]) -> tuple[list[str], list[str]]:
+    """For a series whose groups include smaller places (a county within its state): each asked place written
+    inside a state ("Wayne County, Michigan") becomes that state plus a smaller place asked; others pass through."""
+    g = s.subgroups
+    if g is None or g.smaller_places is None:
+        return list(locations), []
+    out: list[str] = []
+    smaller: list[str] = []
+    for loc in locations:
+        st = geo.containing_state(loc) if geo.place(loc) is None else None
+        if st is None:
+            out.append(loc)
+        else:
+            out.append(st.name)
+            smaller.append(str(loc).split(",")[0].strip())
+    return list(dict.fromkeys(out)), smaller
+
+
+def _match_smaller(engine: Engine, ds: Dataset, dim: str, want: str) -> list[Any]:
+    """The published names of a smaller place asked ("Wayne County" for the county "Wayne"): the same words, or
+    the asked words beginning with the published name."""
+    w = norm_label(want)
+    values = engine.distinct_values(ds.id, _dim_column(ds, dim))
+    return [v for v in values if norm_label(str(v)) == w or w.startswith(norm_label(str(v)) + " ")]
+
+
+def series_reading(
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    asked: Sequence[str],
+    smaller: Sequence[str] = (),
+    by_dimension: Mapping[str, Any] | None = None,
+    metric: str | None = None,
+) -> SeriesReading:
+    """How a series is read for the groups a question names.
+
+    No group, no dimension filter and no metric: the series' all-groups figure (its subgroups' defaults). Else the
+    groups asked in words, each matched to the published labels of one of its subgroup dimensions; dimension
+    filters (by_dimension: any declared dimension of the source, by its name, to one or more published labels);
+    and a metric of the source by name. Every other subgroup dimension stays at its default wherever the groups
+    asked are published at that default (NHSN's Female rows stay at all ages, while NCHS's Female rows, which sit
+    beside the age groups rather than within them, come back). The metric read is the one asked, else the first of
+    the series' own and its subgroups' metric that doesn't fix a dimension asked for."""
+    g = s.subgroups
+    asked = [a for a in asked if str(a).strip()]
+    by_dimension = dict(by_dimension or {})
+    if not asked and not smaller and not by_dimension and metric is None:
+        return SeriesReading(s.metric, s.read_filters())
+    dims = {d.name for d in ds.semantic.dimensions}
+    picked: dict[str, list[Any]] = {}
+    unmatched: list[str] = [f"{d} (not a dimension of {ds.id})" for d in by_dimension if d not in dims]
+    for d, v in by_dimension.items():
+        if d not in dims:
+            continue
+        for want in v if isinstance(v, list | tuple) else [v]:
+            hit = _match_group(engine, ds, [d], str(want))
+            if hit is None:
+                unmatched.append(f"{d} = {want}")
+            else:
+                picked[d] = list(dict.fromkeys([*picked.get(d, []), *hit[1]]))
+    every = any(norm_label(a) == EVERY_GROUP for a in asked)
+    for a in [] if every else asked:
+        hit = _match_group(engine, ds, g.dimensions, a) if g else None
+        if hit is None:
+            unmatched.append(a)
+        else:
+            picked[hit[0]] = list(dict.fromkeys([*picked.get(hit[0], []), *hit[1]]))
+    small_dim = g.smaller_places if g else None
+    for a in smaller:
+        hits = _match_smaller(engine, ds, small_dim, a) if small_dim else []
+        if small_dim and hits:
+            picked[small_dim] = list(dict.fromkeys([*picked.get(small_dim, []), *hits]))
+        else:
+            unmatched.append(a)
+    if metric is None:
+        candidates = [s.metric, *([g.metric] if g and g.metric else [])]
+        if (asked or smaller) and g and g.metric:
+            candidates.reverse()  # a group asked in words is read where the groups are published
+        fixed = {m: filter_pins(ds.semantic.metric(m).filters, ds.semantic.dimensions) for m in candidates}
+        metric = next((m for m in candidates if not fixed[m] & set(picked)), candidates[-1])
+    filters: dict[str, Any] = dict(s.filters)
+    if not every:
+        where = {_dim_column(ds, d): v for d, v in picked.items()}
+        for d, v in (g.defaults if g else {}).items():
+            if d not in picked and v in engine.distinct_values(ds.id, _dim_column(ds, d), where):
+                filters[d] = v
+    filters.update(picked)
+    wanted = bool(asked or smaller or by_dimension)
+    if wanted and not picked and not every:
+        return SeriesReading(metric, dict(s.filters), unmatched, True)
+    return SeriesReading(metric, filters, unmatched, wanted)
+
+
+def _free_dimensions(ds: Dataset, s: Series, reading: SeriesReading) -> list[str]:
+    """The categorical dimensions a reading leaves free (neither filtered to one value, nor the place or period,
+    nor fixed by the metric's own filters): each is grouped by, so rows that differ only there stay apart."""
+    metric = ds.semantic.metric(reading.metric)
+    held = {d for d, v in reading.filters.items() if is_single_value(v)}
+    held |= {d for d in (s.time_dimension, s.location_dimension, s.week_dimension, s.age_dimension) if d}
+    held |= filter_pins(metric.filters, ds.semantic.dimensions)
+    # A subgroup dimension is always grouped by, even at its default, so each row names its group.
+    held -= set(s.subgroups.dimensions if s.subgroups else [])
+    return [d.name for d in ds.semantic.dimensions if d.type == "categorical" and d.name not in held]
+
+
+def _label(name: str) -> str:
+    return name.replace("_", " ")
 
 
 def series_rows(
@@ -886,6 +1054,9 @@ def series_rows(
     locations: Sequence[str],
     year_start: int | None,
     year_end: int | None,
+    subgroups: Sequence[str] = (),
+    by_dimension: Mapping[str, Any] | None = None,
+    metric_name: str | None = None,
 ) -> tuple[list[SeriesRow], list[str], str]:
     if s.location_dimension is None and locations:
         raise QueryRefused(
@@ -895,9 +1066,26 @@ def series_rows(
             f"{', '.join(locations)}. Ask again without "
             "places to see the combined figures, or use list_sources to find a source with state values.",
         )
+    locations, smaller = split_smaller_places(s, locations)
+    reading = series_reading(engine, ds, s, subgroups, smaller, by_dimension, metric_name)
+    if reading.asked and reading.unmatched and not (set(reading.filters) - set(s.filters)):
+        what = s.subgroups.dimensions if s.subgroups else []
+        raise QueryRefused(
+            "no_such_group",
+            f"{s.label} is not published for {', '.join(reading.unmatched)}"
+            + (
+                f"; its groups are by {', '.join(_label(d) for d in what)}"
+                if what
+                else "; this source publishes it only for all groups together"
+            )
+            + ".",
+            f"Use describe_dataset on {ds.id} to see the groups it publishes, then ask again with one of them, or "
+            f"with subgroups=['{EVERY_GROUP}'] for every group.",
+        )
+    metric = ds.semantic.metric(reading.metric)
     places: dict[Any, str] = {}
     unmatched: list[str] = []
-    filters: dict[str, Any] = dict(s.filters)
+    filters: dict[str, Any] = dict(reading.filters)
     group_by = [s.time_dimension]
     if s.location_dimension:
         places, unmatched = _match_places(engine, ds, s, locations)
@@ -905,20 +1093,26 @@ def series_rows(
             return [], unmatched, ""
         filters[s.location_dimension] = list(places)
         group_by = [s.location_dimension, s.time_dimension]
+    n_keys = len(group_by)
+    # A weekly series (grain="week") gives one row per week, the week named on each row.
+    weekly = [s.week_dimension] if s.week_dimension else []
+    free = weekly + (_free_dimensions(ds, s, reading) if metric.aggregation == "none" else [])
+    group_by += free
     out = engine.query_metric(
         ds.id,
-        s.metric,
+        reading.metric,
         filters=filters,
         group_by=group_by,
         period={"dimension": s.time_dimension, "start": year_start, "end": year_end},
+        details=True,
     )
     if out.get("truncated"):
         raise QueryRefused(
             "too_many_rows",
             f"{s.label} has more than {len(out['rows'])} rows for this question"
             + ("" if locations else " (every place, every period)")
-            + ", so nothing is shown rather than a table cut off part way. Ask again for fewer places or a "
-            "shorter span of years.",
+            + ", so nothing is shown rather than a table cut off part way. Ask again for fewer places, a "
+            "shorter span of years or one group.",
         )
     rows: list[SeriesRow] = []
     at = {c: i for i, c in enumerate(out["columns"])}
@@ -926,13 +1120,21 @@ def series_rows(
     def get(r: Sequence[Any], name: str) -> Any:
         return r[at[name]] if name in at else None
 
-    n_keys = 2 if s.location_dimension else 1
     loc_col = (
         ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
         if s.location_dimension
         else None
     )
-    running = "period_status" in at
+    running = metric.aggregation == "cumulative_latest"
+    provisional = ds.contract.provisional_flag is not None and not running
+    shown_groups = list(s.subgroups.dimensions) if s.subgroups else []
+    varies = {d for i, d in enumerate(free) if len({r[n_keys + i] for r in out["rows"]}) > 1}
+    breakdown_dims = (
+        weekly
+        + [d for d in shown_groups if d in free]
+        + [d for d in free if d in varies and d not in shown_groups]
+    )
+    detail_defs = [*ds.semantic.row_details, *metric.details]
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
     for r in out["rows"]:
@@ -942,10 +1144,18 @@ def series_rows(
             label = places.get(r[0]) or by_key.get(loc_col.canonical_label(raw)) or raw
             partial = loc_col.partial_note(raw) if geo.place(label) else None
         year = r[n_keys - 1]
-        # Every row says how final it is, so a running total part way through a year never reads as final.
-        status = str(get(r, "period_status") or "") or (
-            "the publisher marks no provisional or final status for this row"
-        )
+        value = get(r, metric.name)
+        # Every row says how final it is, so a running total part way through a year never reads as final, and a
+        # row the publisher marks provisional says so (the contract's idDimensions.provisionalFlag).
+        mark = str(get(r, "period_status") or "").strip()
+        if provisional:
+            status = (
+                f"the publisher marks this row {mark}"
+                if mark
+                else "not marked provisional by the publisher (whether it is final is not stated)"
+            )
+        else:
+            status = mark or "the publisher marks no provisional or final status for this row"
         if get(r, "suppressed_rows"):
             n_empty = int(get(r, "suppressed_rows"))
             status = (
@@ -956,9 +1166,22 @@ def series_rows(
             status = "suppressed or not published: the publisher's cell for this row is empty"
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
+        # An empty group label is shown only where other rows have one, so rows never differ by nothing.
+        breakdown = "; ".join(
+            f"{_label(d)}: {r[n_keys + free.index(d)]}"
+            if r[n_keys + free.index(d)] not in (None, "")
+            else f"{_label(d)}: none published"
+            for d in breakdown_dims
+            if r[n_keys + free.index(d)] not in (None, "") or d in varies
+        )
+        details = "; ".join(
+            f"{d.label}: {get(r, 'detail:' + d.column)}"
+            for d in detail_defs
+            if get(r, "detail:" + d.column) not in (None, "") and (not d.only_when_empty or value is None)
+        )
         rows.append(
-            SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
-                      get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
+            SeriesRow(label, year, value, status, get(r, "lower"), get(r, "upper"), get(r, "flag"),
+                      "year_end_ytd" if running else "as_published", partial, breakdown, details)
         )  # fmt: skip
         r_status = str(get(r, "restated_status") or "")
         if r_status.startswith("unverified_restatement"):
@@ -968,9 +1191,88 @@ def series_rows(
             )
             rows.append(
                 SeriesRow(label, year, get(r, "restated"), revised, None, None, get(r, "restated_flag"),
-                          "subsequent_year_restatement", partial)
+                          "subsequent_year_restatement", partial, breakdown, details)
             )  # fmt: skip
-    return rows, unmatched, str(out["method"])
+    # The answer says what the number is: the metric's declared description, then how it was read.
+    return rows, unmatched, f"{metric.description} {out['method']}"
+
+
+def detail_meanings(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
+    """What the publisher says its codes and footnotes mean, quoted from the contract, for each detail that has a
+    value on a returned row: a "<" footnote then reads as CDC's "less than 0.1%", never as 0.1."""
+    notes = []
+    metric_names = {s.metric, *([s.subgroups.metric] if s.subgroups and s.subgroups.metric else [])}
+    defs = [*ds.semantic.row_details, *(d for m in metric_names for d in ds.semantic.metric(m).details)]
+    for d in defs:
+        if d.meaning and any(f"{d.label}: " in r.details for r in got):
+            notes.append(f"{ds.id}: {d.label}: {ds.contract.property_text(d.meaning)}")
+    return list(dict.fromkeys(notes))
+
+
+def group_places(
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    asked: Sequence[str],
+    by_dimension: Mapping[str, Any] | None = None,
+) -> str | None:
+    """Where (and when) a group asked is published, when the places or years asked have none of it."""
+    reading = series_reading(engine, ds, s, asked, (), by_dimension)
+    picked = {
+        _dim_column(ds, d): v
+        for d, v in reading.filters.items()
+        if d not in s.filters and isinstance(v, list)
+    }
+    if not picked:
+        return None
+    what = ", ".join([*asked, *(f"{d} = {v}" for d, v in (by_dimension or {}).items())])
+    parts = []
+    for dim in (s.location_dimension, s.time_dimension):
+        if dim is None:
+            continue
+        values = [str(v) for v in engine.distinct_values(ds.id, _dim_column(ds, dim), picked)]
+        if values:
+            shown = ", ".join(values[:12]) + (f" and {len(values) - 12} more" if len(values) > 12 else "")
+            if dim == s.time_dimension and len(values) > 2:
+                shown = f"{values[0]} to {values[-1]}"
+            parts.append(f"{_label(dim)}: {shown}")
+    return f"{ds.id}: {s.label} for {what} is published for {'; '.join(parts)}." if parts else None
+
+
+def subgroup_note(engine: Engine, ds: Dataset, s: Series, asked: Sequence[str]) -> str | None:
+    """What other groups the figure is published for, and how to ask for them, so no group is hidden."""
+    g = s.subgroups
+    if g is None:
+        return None
+    where = {
+        _dim_column(ds, d): [v]
+        for d, v in s.filters.items()
+        if is_single_value(v) and not isinstance(v, list)
+    }
+    parts = []
+    for d in g.dimensions:
+        try:
+            values = [str(v) for v in engine.distinct_values(ds.id, _dim_column(ds, d), where)]
+        except QueryRefused:
+            continue
+        if len(values) > 1:
+            shown = ", ".join(values[:12]) + (f" and {len(values) - 12} more" if len(values) > 12 else "")
+            parts.append(f"{_label(d)} ({shown})")
+    if not parts:
+        return None
+    now = (
+        "the groups asked"
+        if asked
+        else ", ".join(f"{_label(d)}: {v}" for d, v in g.defaults.items()) + " unless another group is asked"
+        if g.defaults
+        else "the publisher's all-groups figure"
+        if g.metric
+        else "every group, each its own row"
+    )
+    return (
+        f"{ds.id}: {s.label} is shown for {now}; it is also published by {'; '.join(parts)}. Ask with "
+        f"subgroups=[a group named here], or subgroups=['{EVERY_GROUP}'] for every group, each its own row."
+    )
 
 
 def provenance_note(ds: Dataset, m: Any) -> str:
@@ -987,8 +1289,18 @@ def provenance_note(ds: Dataset, m: Any) -> str:
         else "raw file sha256 " + _no_hash(m)
     )
     release = f"; hub release {m.release_ref} ({m.release_id})" if getattr(m, "release_id", None) else ""
+    urls = list(getattr(m, "source_urls", None) or [])
+    # The data itself came from the URLs fetched (the manifest's), which can differ from the publisher's page.
+    fetched = (
+        "data from "
+        + urls[0]
+        + (f" and {len(urls) - 1} more (get_provenance lists every one)" if len(urls) > 1 else "")
+        + f"; publisher's page {ds.entry.source.landing_url}"
+        if urls
+        else str(ds.entry.source.landing_url)
+    )
     return (
-        f"Provenance for {ds.id}: {ds.entry.source.landing_url}; retrieved_at {str(m.retrieved_at)[:19]}; {sha}; "
+        f"Provenance for {ds.id}: {fetched}; retrieved_at {str(m.retrieved_at)[:19]}; {sha}; "
         f"snapshot {m.snapshot_id}; contract version {m.contract_version} (contract_status: {ds.entry.status})"
         f"{release}; licence {ds.entry.licence.id} ({ds.entry.licence.terms_url}); cite as: {ds.entry.citation}"
     )
@@ -1016,6 +1328,10 @@ def _dataset_notes(ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow]) -
         notes.append(f"{ds.id}: rate denominator: {ds.contract.rate_denominator}.")
     pairs = dict(p for col in ds.contract.columns for p in col.flag_codes)
     zero = next((c.no_cases_code for c in ds.contract.columns if c.no_cases_code), None)
+    for col in ds.contract.columns:
+        if col.flag_for is not None and not col.flag_codes:
+            # A flag with no code list (a true/false indicator) still says what it is, in the contract's words.
+            notes.append(f"{ds.id}: the flag column is the publisher's {col.name}: {col.description}")
     if pairs:
         who = ds.entry.agency
         notes.append(
@@ -1044,52 +1360,95 @@ def get_series(
     year_end: int | None = None,
     measure: str | None = None,
     sex: str | None = None,
+    age_group: str | None = None,
+    subgroups: Sequence[str] = (),
+    filters: Mapping[str, Any] | None = None,
+    metric: str | None = None,
+    grain: str | None = None,
     source_id: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    if sex not in (None, "", "both"):
-        return message(
-            "None of the loaded sources split this by sex yet, so only both-sexes values are available. "
-            "Ask again without sex, or use list_sources to look for a source that does.",
-            fmt,
-            refused="no_sex_split",
-        )
-    matches = series_for(registry, condition, measure, source_id)
+    # sex and age_group are groups like any other: each is matched to the published labels of a series' subgroups.
+    asked = [*subgroups, *(g for g in (sex, age_group) if g and norm_label(g) not in ALL_GROUPS_WORDS)]
+    # Each declared time grain is reachable: the series' own period (a year, a season, a week ending date) by
+    # default, or one row per week from the series a model declares with a week_dimension (grain="week").
+    by_week = norm_label(grain or "") == WEEK_GRAIN
+    matches = series_for(registry, condition, measure, source_id, kind="weekly" if by_week else "plain")
+    if metric is not None:
+        # A metric is a source's own reading, by its name in the semantic model (describe_dataset lists them).
+        matches = [(ds, s) for ds, s in matches if metric in {m.name for m in ds.semantic.metrics}]
     if not matches:
         return unknown_condition(registry, condition, fmt, measure or "")
     columns = ["location", "year", "value", "lower", "upper", "observation_type", "period_status", "flag",
-               "measure", "condition", "case_status", "case_definition", "source_id", "retrieved_at"]  # fmt: skip
+               "breakdown", "details", "measure", "condition", "case_status", "case_definition", "source_id",
+               "retrieved_at"]  # fmt: skip
     rows: list[list[Any]] = []
     notes: list[str] = []
     ran: list[tuple[Dataset, Series, list[str]]] = []
+    answered: list[tuple[Dataset, Series]] = []
+    not_split: list[str] = []
     failed = False
     for ds, s in matches:
         try:
-            got, unmatched, method = series_rows(engine, ds, s, locations, year_start, year_end)
+            got, unmatched, method = series_rows(
+                engine, ds, s, locations, year_start, year_end, asked, filters, metric
+            )
             m = engine.manifest(ds.id)
         except DeadlineExceeded:
             raise  # out of time: no partial answer, whose pages could not be matched up later
+        except QueryRefused as e:
+            if e.code == "no_such_group":
+                not_split.append(f"{ds.id}: {plain(e)}")
+                continue
+            notes.append(f"{ds.id}: {plain(e)}")
+            failed = True
+            continue
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(f"{ds.id}: {plain(e)}")
             failed = True
             continue
         ran.append((ds, s, unmatched))
+        answered.append((ds, s))
         for r in got:
             rows.append(
-                [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, s.case_status or "", s.case_definition or "", ds.id, m.retrieved_at[:19]]
+                [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, r.breakdown,
+                 r.details, s.measure, s.label, s.case_status or "", s.case_definition or "", ds.id,
+                 m.retrieved_at[:19]]
             )  # fmt: skip
         if unmatched:
             notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
         for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
             notes.append(f"{ds.id}: '{place}' here is {note}.")
+        group = subgroup_note(engine, ds, s, asked)
+        if group:
+            notes.append(group)
+        notes += detail_meanings(ds, s, got)
         notes += _dataset_notes(ds, m, method, got)
+    if not answered and not_split and not failed:
+        return message(
+            "None of the sources for this condition publish it for "
+            + ", ".join([*asked, *(f"{d} = {v}" for d, v in (filters or {}).items())])
+            + ". "
+            + " ".join(not_split),
+            fmt,
+            refused="no_such_group",
+        )
+    notes += not_split
+    if not rows and ran and not failed and (asked or filters):
+        where_published = [w for ds, s, _ in ran if (w := group_places(engine, ds, s, asked, filters))]
+        if where_published:
+            return message(
+                "No rows match the places and years asked for that group. " + " ".join(where_published),
+                fmt,
+                refused="filter_matched_nothing",
+            )
     if not rows and ran and not failed:
         return matched_nothing(engine, ran, condition, locations, year_start, year_end, fmt)
-    if len({s.measure for _, s in matches}) > 1:
+    if len({s.measure for _, s in answered}) > 1:
         notes.insert(
             0, "Rows mix measures (see the measure column); never compare or add them across measures."
         )
-    labels = sorted({s.label for _, s in matches})
+    labels = sorted({s.label for _, s in answered if any(row[11] == s.label for row in rows)})
     conditions = {spelling_key(x) for x in labels}
     if len(conditions) > 1:
         notes.insert(
@@ -1100,7 +1459,9 @@ def get_series(
     notes[0:0] = spelling_notes(labels)
     notes.append(
         "lower and upper are the publisher's own uncertainty bounds, shown only where published; observed counts "
-        "have none. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
+        "have none. An empty value is never a zero: where the publisher gives a reason, it is in the flag column. "
+        "breakdown says which group each row is; details carries what the publisher prints beside the figure "
+        "(footnotes, survey type, the counts behind a percent), as published."
     )
     return Result(columns, rows, notes)
 
@@ -1182,8 +1543,8 @@ def get_aligned_with_gbd(
     if not matches:
         return unknown_condition(registry, condition, fmt)
     columns = ["gbd_location_name", "fips", "location_as_published", "year", "condition", "observed_value",
-               "observation_type", "period_status", "flag", "measure", "case_status", "source_id", "retrieved_at",
-               "gbd_cause", "gbd_pathogen", "suggested_gbd_call"]  # fmt: skip
+               "lower", "upper", "observation_type", "period_status", "flag", "breakdown", "details", "measure",
+               "case_status", "source_id", "retrieved_at", "gbd_cause", "gbd_pathogen", "suggested_gbd_call"]  # fmt: skip
     rows: list[list[Any]] = []
     notes = [
         "This server never calls GBD and never judges GBD against local data: run the suggested call with the "
@@ -1219,9 +1580,9 @@ def get_aligned_with_gbd(
         for r in got:
             p = geo.place(r.place) if r.place in keyed else None
             rows.append(
-                [p.name if p else "", p.fips if p else "", r.place, r.year, s.label, r.value, r.observation_type,
-                 r.status, r.flag, s.measure, s.case_status or "", ds.id, m.retrieved_at[:19], xw.cause,
-                 xw.pathogen or "", call if p else ""]
+                [p.name if p else "", p.fips if p else "", r.place, r.year, s.label, r.value, r.lower, r.upper,
+                 r.observation_type, r.status, r.flag, r.breakdown, r.details, s.measure, s.case_status or "",
+                 ds.id, m.retrieved_at[:19], xw.cause, xw.pathogen or "", call if p else ""]
             )  # fmt: skip
         if got and blocked:
             notes.append(
@@ -1246,7 +1607,16 @@ def get_aligned_with_gbd(
             )
         if unmatched:
             notes.append(f"{ds.id} has no rows for: {', '.join(unmatched)}.")
+        group = subgroup_note(engine, ds, s, ())
+        if group:
+            notes.append(group.replace("Ask with subgroups=", "get_series reads them with subgroups="))
+        notes += detail_meanings(ds, s, got)
         notes += _dataset_notes(ds, m, method, got)
+    if any(r[6] is not None or r[7] is not None for r in rows):
+        notes.append(
+            "lower and upper are the publisher's own uncertainty bounds for the observed value, shown where "
+            "published; they are not GBD's interval."
+        )
     return Result(columns, rows, notes)
 
 
