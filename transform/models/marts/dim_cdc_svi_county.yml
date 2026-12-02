@@ -285,23 +285,6 @@ models:
         name: dim_cdc_svi_county_acs_population_moe_filled
         config:
           severity: warn
-  - name: place_note
-    data_type: varchar
-    description: Why this place's label covers a different area than its name suggests, quoted from the source contract's
-      partialPlaces (Connecticut's planning regions, which join only to tables that use them); empty for every other
-      place. A qualifier; the row is kept.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: place_note
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: dim_cdc_svi_county_place_note_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from; its manifest gives the source address, retrieval time

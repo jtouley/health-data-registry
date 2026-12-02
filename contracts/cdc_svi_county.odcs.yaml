@@ -135,9 +135,6 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: STATE}
-          - property: partialPlaces
-            value:
-              Connecticut: "Connecticut's rows are its nine planning regions (FIPS 09110-09190), not its eight former counties (09001-09015), as in the Census July 1 estimates; they join only to tables that use the planning regions (documentation; openQuestions)."
       - name: state_abbr
         physicalType: VARCHAR
         logicalType: string

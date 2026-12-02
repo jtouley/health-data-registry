@@ -144,8 +144,8 @@ All notable changes to this project are documented here. The format follows
   them by county FIPS (also as `place`) and the edition's year, so a county rate joins on place and year, with
   the edition and ranking scope on every row. The catalog's `served_beside` names the research areas a covariate
   sits beside, so no area name is written in Python; the edition, year, ACS period, ranking scope and place kind
-  are the contract's `constantColumns`, and Connecticut's planning-region note its `partialPlaces`, all generated
-  into the intermediate model, so the mart writes no value of its own.
+  are the contract's `constantColumns`, generated into the intermediate model, so the mart writes no value of
+  its own.
 - New source, draft (contract not yet reviewed): `cdc_haicviz_isa`, CDC's Emerging Infections Program case and
   death rates for invasive Staphylococcus aureus since 2005 (HAICViz iSA, data.cdc.gov ssz5-s49e), on the existing
   Socrata adapter. Every rate is for the EIP sites combined, never called a state figure, and nothing is added;

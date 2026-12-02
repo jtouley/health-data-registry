@@ -250,9 +250,9 @@ def test_an_all_empty_overall_rank_blocks_and_fewer_states_warn() -> None:
     assert status["fifty_states_and_dc"] == "warn"
 
 
-def test_the_edition_and_the_connecticut_note_are_declared_not_written_in_sql() -> None:
+def test_the_edition_and_year_are_declared_not_written_in_sql() -> None:
     """The maintainer's rule (2 Dec 2026): nothing hard-coded. The mart reads the edition, year, ACS period,
-    ranking scope and place kind from the contract's constantColumns, and the Connecticut note from partialPlaces,
+    ranking scope and place kind from the contract's constantColumns
     through the generated intermediate model; its own SQL holds no literal."""
     import re
 
@@ -264,7 +264,6 @@ def test_the_edition_and_the_connecticut_note_are_declared_not_written_in_sql() 
     sql = transform_gen.intermediate_sql(ds)
     for k in ds.contract.constant_columns:
         assert f'AS "{k.name}"' in sql
-    assert '"state_name_partial_note"' in sql
     mart = (ROOT / "transform/models/marts/dim_cdc_svi_county.sql").read_text(encoding="utf-8")
     body = "\n".join(line for line in mart.splitlines() if not line.startswith("--"))
     assert not re.search(r"'[^']*'|\b\d+\b", body.replace("{{ ref('int_cdc_svi_county') }}", ""))

@@ -4,8 +4,6 @@
 select
   stg.*,
   false AS "is_total_row",
-  regexp_replace(upper(trim(CAST("state_name" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') AS "state_name_key",
-  CASE WHEN "state_name" IS NULL THEN NULL ELSE CASE regexp_replace(upper(trim(CAST("state_name" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') WHEN 'CONNECTICUT' THEN 'Connecticut''s rows are its nine planning regions (FIPS 09110-09190), not its eight former counties (09001-09015), as in the Census July 1 estimates; they join only to tables that use the planning regions (documentation; openQuestions).' ELSE NULL END END AS "state_name_partial_note",
   CAST('2022' AS VARCHAR) AS "svi_edition",
   CAST('2022' AS INTEGER) AS "year",
   CAST('2018-2022' AS VARCHAR) AS "acs_period",
