@@ -263,8 +263,10 @@ def stage(
     kind = "TEMP TABLE" if temp else "TABLE"
     try:
         try:
-            select = query if query is not None else f"SELECT\n  {typed_select(contract)}\nFROM {source}"  # noqa: S608 - quoted contract identifiers
-            con.execute(f"CREATE {kind} {_q(table)} AS {select}")
+            if query is not None:
+                con.execute(f"CREATE {kind} {_q(table)} AS {query}")
+            else:
+                con.execute(f"CREATE {kind} {_q(table)} AS SELECT\n  {typed_select(contract)}\nFROM {source}")  # noqa: S608 - quoted contract identifiers
         except duckdb.Error as e:
             if FRACTION_MARK in str(e):
                 raise PublisherDataRefused(f"{contract.id}: {str(e).split('Error: ', 1)[-1].strip()}") from e

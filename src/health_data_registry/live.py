@@ -206,23 +206,26 @@ def load_live(
             raise ValueError(f"{ds.id}: a live read's rows carry its provenance, and none was given")
         return run_models(con, ds, records, provenance)
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
-    raw = _q(f"_live_raw_{ds.id}")
+    raw = f"_live_raw_{ds.id}"
     con.execute("SET max_temp_directory_size = '0B'")  # never spill WHO-derived rows to disk
     _raw_table(con, raw, fields, [[r.get(f) for f in fields] for r in records])
     try:
         present = {k for r in records for k in r} or None
-        return stage_checked(con, ds.contract, raw, table=ds.id, temp=True, present=present, entry=ds.entry)
+        return stage_checked(
+            con, ds.contract, _q(raw), table=ds.id, temp=True, present=present, entry=ds.entry
+        )
     finally:
-        con.execute(f"DROP TABLE IF EXISTS {raw}")
+        con.execute(f"DROP TABLE IF EXISTS {_q(raw)}")
 
 
 def _raw_table(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str], rows: list[list[Any]]) -> None:
-    """A temporary in-memory table `raw` (already quoted) of text columns, holding `rows` as bound values."""
-    con.execute(f"CREATE TEMP TABLE {raw} ({', '.join(_q(f) + ' VARCHAR' for f in columns)})")
+    """A temporary in-memory table named `raw` of text columns, holding `rows` as bound values."""
+    q = _q
+    con.execute(f"CREATE TEMP TABLE {q(raw)} ({', '.join(q(f) + ' VARCHAR' for f in columns)})")
     if rows:
         marks = ", ".join("?" for _ in columns)
         con.executemany(
-            f"INSERT INTO {raw} VALUES ({marks})",  # noqa: S608 - quoted contract identifiers, bound values
+            f"INSERT INTO {q(raw)} VALUES ({marks})",  # noqa: S608 - quoted contract identifiers, bound values
             rows,
         )
 
@@ -244,10 +247,11 @@ def run_models(
     kept as the table named after the dataset. Every other relation is dropped, and a refusal leaves nothing."""
     stg, inter, mart = models_for(ds)
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
-    raw = _q(str(compiled_models_file()["raw_relation"]).format(id=ds.id))
+    name = str(compiled_models_file()["raw_relation"]).format(id=ds.id)
+    raw = _q(name)
     con.execute("SET max_temp_directory_size = '0B'")  # never spill rows from a restricted source to disk
     columns = [*fields, *compiled_models_file()["provenance_columns"]]
-    _raw_table(con, raw, columns, [[*(r.get(f) for f in fields), *provenance] for r in records])
+    _raw_table(con, name, columns, [[*(r.get(f) for f in fields), *provenance] for r in records])
     try:
         present = {k for r in records for k in r} or None
         report = stage_entry(
