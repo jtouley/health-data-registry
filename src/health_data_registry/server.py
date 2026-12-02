@@ -38,7 +38,7 @@ Intent → tool. Each tool's own description carries its arguments and caveats.
 locations=[...], year_start=..., year_end=..., source_id=...)
   how common per 100,000 here: get_rate(condition=..., year=..., locations=[...])
   higher here than there, or now than then: compare_rates(condition=..., location=..., year=..., \
-other_location=... | other_year=...)
+other_location=... | other_year=..., week=... for a weekly series)
   is it rising, annual percent change: get_trend(condition=..., location=..., year_start=..., year_end=...)
   does age explain a difference: age_adjust(condition=..., location=..., year=...)
   is this week unusual: check_signal(condition=..., location=..., year=..., week=...)
@@ -208,8 +208,9 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """How common is it here? Crude rate per 100,000 (cases / Census population) with an exact Poisson 95%
-        interval, computed here and never age-standardised. Suppressed counts stay empty, never zero; the source's
-        own unreliable-rate rule is applied when its contract records one."""
+        interval, computed here and never age-standardised; for a source that publishes its own rate, percent or
+        estimate, that figure as published, with its own interval where it has one. Suppressed counts stay empty,
+        never zero; the source's own unreliable-rate rule is applied when its contract records one."""
         return safe(
             "get_rate",
             lambda: analysis.get_rate(
@@ -232,17 +233,20 @@ def build_server(
         year: int,
         other_location: str | None = None,
         other_year: int | None = None,
+        week: int | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Is it higher here than there, or now than then? Rate ratio and rate difference with 95% intervals,
-        between two places in one year (other_location) or one place in two years (other_year)."""
+        between two places in one year (other_location) or one place in two years (other_year). Works on case
+        counts and on the publisher's own rates and percents (intervals from the published ones, where they exist);
+        week: for a weekly series, the MMWR week to compare (default: the latest week both sides have)."""
         return safe(
             "compare_rates",
             lambda: analysis.compare_rates(
                 reg, eng, condition=condition, location=location, year=year, other_location=other_location,
-                other_year=other_year, page=page, pin=pin, fmt=fmt,
+                other_year=other_year, week=week, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip
@@ -255,19 +259,22 @@ def build_server(
         year_end: int | None = None,
         include_provisional: bool = False,
         fit_on: Literal["rates", "counts"] = "rates",
+        weeks: int | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Is it rising? Annual percent change with a 95% interval from a Poisson regression on year. Split where
-        the case definition changed; provisional years are left out unless include_provisional is true; needs at
-        least 3 usable years. fit_on "rates" (default) needs Census population for every year and refuses
-        otherwise; "counts" is a trend in case counts that ignores population change."""
+        """Is it rising? Annual percent change with a 95% interval: a Poisson regression on year for case counts,
+        or a least-squares line through a publisher's own weekly or yearly rates (percent change) and percents
+        (percentage-point change), the method named in the answer. For counts: split where the case definition
+        changed; provisional years are left out unless include_provisional is true; needs at least 3 usable years;
+        fit_on "rates" (default) needs Census population for every year, "counts" ignores population change.
+        weeks: for a weekly series, how many of the latest weeks to fit (default 8)."""
         return safe(
             "get_trend",
             lambda: analysis.get_trend(
                 reg, eng, condition=condition, location=location, year_start=year_start, year_end=year_end,
-                include_provisional=include_provisional, fit_on=fit_on, page=page, pin=pin, fmt=fmt,
+                include_provisional=include_provisional, fit_on=fit_on, weeks=weeks, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip
@@ -282,8 +289,9 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Does age explain the difference? Rate directly standardised to the 2000 US standard population, with
-        the gamma (Fay-Feuer) interval NCHS uses. Runs only when case counts and populations exist for the same
-        age groups; never comparable with GBD's age-standardised rates."""
+        the gamma (Fay-Feuer) interval NCHS uses, when case counts and populations exist for the same age groups.
+        Where the publisher publishes its own age-adjusted rate, that figure beside its crude one, each named for
+        what it is. Never comparable with GBD's age-standardised rates."""
         return safe(
             "age_adjust",
             lambda: analysis.age_adjust(
@@ -302,8 +310,9 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Is this week unusual? The last 4 weeks' cases against the same, preceding and following 4 weeks of the
-        past 5 years, in the style of CDC's historical limits for notifiable diseases. A signal is not an outbreak.
+        """Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or
+        percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks), in the style
+        of CDC's historical limits for notifiable diseases. A signal is not an outbreak.
         A week with no number (CDC's '-', read as not reported) is never counted as zero, so it refuses any window
         that includes one, which is common for rare conditions."""
         return safe(

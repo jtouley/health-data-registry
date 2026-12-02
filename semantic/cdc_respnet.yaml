@@ -1,11 +1,14 @@
 dataset: cdc_respnet
 # 0.2.0: rates and percents say in plain words that CDC's table gives no interval.
-version: 0.2.0
+# 0.3.0: the week dimension declares its grain (week); each series names CDC's own age-adjusted weekly rate (publisher_age_adjusted). CDC's table has it only for
+# each race and ethnicity group, all ages (rate_type Age-Adjusted, age_category Overall, race not All): a structural
+# fact of the published rows, so it is read by race and ethnicity, beside the observed rate of the same group.
+version: 0.3.0
 # Seasons are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: virus_network, column: surveillance_network, type: categorical, non_additive: true, non_additive_reason: "Combined sits beside COVID-19, influenza and RSV, which it already includes", description: "Which virus the hospitalizations are for, by surveillance network (from CDC's dataset description): COVID-NET is COVID-19, FluSurv-NET is influenza, RSV-NET is RSV, and Combined is the three together."}
   - {name: season, column: season, type: categorical, non_additive: false, description: "Respiratory season, e.g. 2025-26."}
-  - {name: week_ending, column: date, type: time, non_additive: true, non_additive_reason: "season rows sit beside the weekly rows of the same season", description: "Week-ending date (YYYY-MM-DD) for weekly rows; the season for season rows."}
+  - {name: week_ending, column: date, type: time, grain: week, non_additive: true, non_additive_reason: "season rows sit beside the weekly rows of the same season", description: "Week-ending date (YYYY-MM-DD) for weekly rows; the season for season rows."}
   - {name: site, column: state, type: categorical, non_additive: true, non_additive_reason: "all sites combined sits beside each site", description: "RESP-NET surveillance site, named by state: the site's catchment area, not necessarily the whole state. Overall or a network name means all sites combined."}
   - {name: age_group, column: age_category, type: categorical, non_additive: true, non_additive_reason: "all ages sits beside each age group", description: "Age group of hospitalized patients; Overall (rate rows) or All (clinical-outcome rows) for all ages. Labels differ between rate rows (e.g. '65+ yr') and clinical rows (e.g. '≥65 years'), so copy the label from the row type you filter."}
   - {name: race_ethnicity, column: race, type: categorical, non_additive: true, non_additive_reason: "all groups sits beside each group", description: "Race and ethnicity group, or All. Labels differ between rate rows (e.g. 'Black, NH') and clinical-outcome rows (e.g. 'Non-Hispanic Black'), so copy the label from the row type you filter."}
@@ -67,6 +70,7 @@ series:
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
+    publisher_age_adjusted: {metric: age_adjusted_weekly_hospitalization_rate, by: race_ethnicity}
   - condition: "RSV-NET"
     label: "RSV hospitalisations"
     metric: weekly_hospitalization_rate
@@ -75,6 +79,7 @@ series:
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
+    publisher_age_adjusted: {metric: age_adjusted_weekly_hospitalization_rate, by: race_ethnicity}
   - condition: "COVID-NET"
     label: "COVID-19 hospitalisations"
     metric: weekly_hospitalization_rate
@@ -83,6 +88,7 @@ series:
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
+    publisher_age_adjusted: {metric: age_adjusted_weekly_hospitalization_rate, by: race_ethnicity}
 # Any virus network in the catalog (conditions.labels): the weekly observed rate, as published, never added.
 generic_series:
   - metric: weekly_hospitalization_rate
@@ -91,3 +97,4 @@ generic_series:
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
+    publisher_age_adjusted: {metric: age_adjusted_weekly_hospitalization_rate, by: race_ethnicity}

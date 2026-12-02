@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from health_data_registry import geo, stats
+from health_data_registry import geo, published, stats
 from health_data_registry.paging import paged
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Dataset, Registry, Series
@@ -489,8 +489,7 @@ def _rule_notes(datasets: Sequence[Dataset]) -> list[str]:
     return notes
 
 
-@paged("get_rate")
-def get_rate(
+def _get_rate_counts(
     registry: Registry,
     engine: Engine,
     *,
@@ -541,8 +540,7 @@ def get_rate(
 # ---------------------------------------------------------------------------------- compare_rates
 
 
-@paged("compare_rates")
-def compare_rates(
+def _compare_rates_counts(
     registry: Registry,
     engine: Engine,
     *,
@@ -675,8 +673,7 @@ def _segments(years: Sequence[int], changes: Sequence[tuple[int, str]]) -> list[
     return list(out.items())
 
 
-@paged("get_trend")
-def get_trend(
+def _get_trend_counts(
     registry: Registry,
     engine: Engine,
     *,
@@ -880,8 +877,7 @@ def _standard_for(
     return None
 
 
-@paged("age_adjust")
-def age_adjust(
+def _age_adjust_counts(
     registry: Registry,
     engine: Engine,
     *,
@@ -980,8 +976,7 @@ HISTORY_YEARS = 5
 WINDOW = 4
 
 
-@paged("check_signal")
-def check_signal(
+def _check_signal_counts(
     registry: Registry,
     engine: Engine,
     *,
@@ -1094,4 +1089,151 @@ def check_signal(
         table,
         out_notes + notes,
         "computed here: CDC historical limits from the published weekly counts",
+    )
+
+
+# ---------------------------------------------------------------------------------- the tools
+# Each tool tries case counts first (above). Where they don't answer and the condition names a series the
+# publisher computes itself (a rate, a percent or an estimate), published.py answers from the declared measure.
+
+
+def _has_rate(r: Result) -> bool:
+    at = r.columns.index("rate_per_100k")
+    return any(row[at] is not None for row in r.rows)
+
+
+@paged("get_rate")
+def get_rate(
+    registry: Registry,
+    engine: Engine,
+    *,
+    condition: str,
+    year: int,
+    locations: Sequence[str] = (),
+    fmt: Fmt = "csv",
+) -> Result | Out:
+    return published.either(
+        fmt,
+        condition,
+        published.matches(registry, condition),
+        lambda f: _get_rate_counts(
+            registry, engine, condition=condition, year=year, locations=locations, fmt=f
+        ),
+        lambda prior: published.get_rate(
+            registry, engine, condition=condition, year=year, locations=locations, fmt=fmt, prior=prior
+        ),
+        answered=_has_rate,
+    )
+
+
+@paged("compare_rates")
+def compare_rates(
+    registry: Registry,
+    engine: Engine,
+    *,
+    condition: str,
+    location: str,
+    year: int,
+    other_location: str | None = None,
+    other_year: int | None = None,
+    week: int | None = None,
+    fmt: Fmt = "csv",
+) -> Result | Out:
+    return published.either(
+        fmt,
+        condition,
+        published.matches(registry, condition),
+        lambda f: _compare_rates_counts(
+            registry, engine, condition=condition, location=location, year=year, other_location=other_location,
+            other_year=other_year, fmt=f,
+        ),
+        lambda prior: published.compare_rates(
+            registry, engine, condition=condition, location=location, year=year, other_location=other_location,
+            other_year=other_year, week=week, fmt=fmt, prior=prior,
+        ),
+    )  # fmt: skip
+
+
+@paged("get_trend")
+def get_trend(
+    registry: Registry,
+    engine: Engine,
+    *,
+    condition: str,
+    location: str,
+    year_start: int | None = None,
+    year_end: int | None = None,
+    include_provisional: bool = False,
+    fit_on: Literal["rates", "counts"] = "rates",
+    weeks: int | None = None,
+    fmt: Fmt = "csv",
+) -> Result | Out:
+    """Annual percent change from case counts (fit_on rates or counts); for a series the publisher computes
+    itself (a rate, percent or estimate, weekly or yearly), a least-squares trend through its own figures."""
+    return published.either(
+        fmt,
+        condition,
+        published.matches(registry, condition),
+        lambda f: _get_trend_counts(
+            registry, engine, condition=condition, location=location, year_start=year_start, year_end=year_end,
+            include_provisional=include_provisional, fit_on=fit_on, fmt=f,
+        ),
+        lambda prior: published.get_trend(
+            registry, engine, condition=condition, location=location, year_start=year_start, year_end=year_end,
+            weeks=weeks, include_provisional=include_provisional, fmt=fmt, prior=prior,
+        ),
+    )  # fmt: skip
+
+
+@paged("age_adjust")
+def age_adjust(
+    registry: Registry,
+    engine: Engine,
+    *,
+    condition: str,
+    location: str,
+    year: int,
+    fmt: Fmt = "csv",
+) -> Result | Out:
+    return published.either(
+        fmt,
+        condition,
+        published.matches(registry, condition),
+        lambda f: _age_adjust_counts(
+            registry, engine, condition=condition, location=location, year=year, fmt=f
+        ),
+        lambda prior: published.age_adjust(
+            registry, engine, condition=condition, location=location, year=year, fmt=fmt, prior=prior
+        ),
+    )
+
+
+@paged("check_signal")
+def check_signal(
+    registry: Registry,
+    engine: Engine,
+    *,
+    condition: str,
+    location: str,
+    year: int,
+    week: int,
+    fmt: Fmt = "csv",
+) -> Result | Out:
+    return published.either(
+        fmt,
+        condition,
+        published.matches(registry, condition),
+        lambda f: _check_signal_counts(
+            registry, engine, condition=condition, location=location, year=year, week=week, fmt=f
+        ),
+        lambda prior: published.check_signal(
+            registry,
+            engine,
+            condition=condition,
+            location=location,
+            year=year,
+            week=week,
+            fmt=fmt,
+            prior=prior,
+        ),
     )

@@ -1,9 +1,10 @@
 dataset: cdc_haicviz_cdi
 # 0.2.0: the total is read from its one published cell (grouping 'All cases'); counts by epi class, sex or age are
 # read one patient group at a time; rates state that CDC gives no interval.
-version: 0.2.0
+# 0.3.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
+version: 0.3.0
 dimensions:
-  - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
+  - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year."}
   - name: topic
     column: topic
     type: categorical

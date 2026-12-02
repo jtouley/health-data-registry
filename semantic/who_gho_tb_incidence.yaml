@@ -1,9 +1,10 @@
 dataset: who_gho_tb_incidence
-version: 0.1.0
+# 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
+version: 0.2.0
 dimensions:
   - {name: place, column: spatial_dim, type: categorical, description: "Country (ISO3), WHO region, income group or GLOBAL."}
   - {name: place_type, column: spatial_dim_type, type: categorical, description: "COUNTRY, REGION, WORLDBANKINCOMEGROUP or GLOBAL."}
-  - {name: year, column: time_dim, type: time, description: "Calendar year."}
+  - {name: year, column: time_dim, type: time, grain: year, description: "Calendar year."}
 measures:
   - {name: tb_incidence, column: numeric_value, kind: estimate, unit: "per 100,000 population per year", description: "WHO estimated tuberculosis incidence."}
   - {name: tb_incidence_low, column: low, kind: lower_bound, unit: "per 100,000 population per year", description: "Lower uncertainty bound."}

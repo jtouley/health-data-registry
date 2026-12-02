@@ -18,8 +18,22 @@ worked example. The methods and their sources:
   aberrations in the occurrence of notifiable diseases surveillance data. Stat Med 1989;8:323-329, the
   method behind the MMWR notifiable disease tables' Figure I.
 
+- Trend in a published rate or estimate: the annual (or weekly) percent change from a least-squares line fitted to
+  the natural logarithm of the published figures, APC = 100 (e^b - 1), with a t-distribution interval on b: the
+  method NCI's SEER*Stat uses for the annual percent change of published rates (SEER*Stat Rate Algorithms, "Annual
+  Percent Change (APC)", https://seer.cancer.gov/seerstat/WebHelp/Rate_Algorithms.htm).
+- Trend in a published percent: a least-squares line fitted to the percent itself, giving the change in percentage
+  points per year (or week) with a t-distribution interval: the linear model of NCI's Joinpoint Regression Program
+  (Kim HJ, Fay MP, Feuer EJ, Midthune DN. Permutation tests for joinpoint regression with applications to cancer
+  rates. Stat Med 2000;19:335-351), used because a percent is a bounded share, not a count of events.
+- Ratio and difference of two published estimates from their published 95% intervals: Altman DG, Bland JM.
+  Interaction revisited: the difference between two estimates. BMJ 2003;326:219 (each standard error recovered
+  from its interval, on the log scale for a ratio, then combined as for independent estimates).
+- MMWR weeks: CDC's MMWR week (Sunday to Saturday; week 1 is the first week with at least four days in the
+  calendar year), from CDC's "MMWR Weeks" fact sheet (https://ndc.services.cdc.gov/wp-content/uploads/MMWR_Week_overview.pdf).
+
 The incomplete gamma function follows the series and continued-fraction forms in Press et al., Numerical
-Recipes, 3rd ed., section 6.2; quantiles are found by safeguarded Newton steps inside a bisection bracket.
+Recipes, 3rd ed., section 6.2, and the incomplete beta function (for Student's t) section 6.4; quantiles are found by safeguarded Newton steps inside a bisection bracket.
 """
 
 from __future__ import annotations
@@ -27,6 +41,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 _EPS = 1e-15
 _MAX_ITER = 1000
@@ -135,6 +150,70 @@ def normal_quantile(p: float) -> float:
     for _ in range(200):
         mid = 0.5 * (lo + hi)
         if 0.5 * math.erfc(-mid / math.sqrt(2.0)) < p:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def _beta_cf(a: float, b: float, x: float) -> float:
+    """Continued fraction for the incomplete beta function (modified Lentz; Numerical Recipes 6.4, betacf)."""
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c, d = 1.0, 1.0 - qab * x / qap
+    d = 1.0 / (d if abs(d) > _TINY else _TINY)
+    h = d
+    for m in range(1, _MAX_ITER):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        d = 1.0 / (d if abs(d) > _TINY else _TINY)
+        c = 1.0 + aa / c
+        c = c if abs(c) > _TINY else _TINY
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        d = 1.0 / (d if abs(d) > _TINY else _TINY)
+        c = 1.0 + aa / c
+        c = c if abs(c) > _TINY else _TINY
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < _EPS:
+            break
+    return h
+
+
+def beta_inc(a: float, b: float, x: float) -> float:
+    """Regularised incomplete beta I_x(a, b)."""
+    if a <= 0 or b <= 0:
+        raise StatsError("beta parameters must be positive")
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    front = math.exp(
+        math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log1p(-x)
+    )
+    if x < (a + 1.0) / (a + b + 2.0):
+        return front * _beta_cf(a, b, x) / a
+    return 1.0 - front * _beta_cf(b, a, 1.0 - x) / b
+
+
+def t_cdf(t: float, df: float) -> float:
+    """P(T <= t) for Student's t with df degrees of freedom."""
+    if df <= 0:
+        raise StatsError("degrees of freedom must be positive")
+    tail = 0.5 * beta_inc(df / 2.0, 0.5, df / (df + t * t))
+    return 1.0 - tail if t > 0 else tail
+
+
+def t_quantile(p: float, df: float) -> float:
+    """Student's t quantile by bisection on t_cdf (exact to about 1e-10)."""
+    if not 0.0 < p < 1.0:
+        raise StatsError("probability must be strictly between 0 and 1")
+    lo, hi = -1e4, 1e4
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if t_cdf(mid, df) < p:
             lo = mid
         else:
             hi = mid
@@ -341,6 +420,140 @@ def poisson_trend(
         dispersion=dispersion,
         n=n,
     )
+
+
+@dataclass(frozen=True)
+class LineFit:
+    """A least-squares line through published figures over time."""
+
+    change: float  # percent change per time unit (log scale) or change in the figure's own units (linear)
+    lower: float
+    upper: float
+    slope: float
+    se: float
+    n: int
+    log_scale: bool
+
+
+def least_squares_trend(
+    times: Sequence[float],
+    values: Sequence[float],
+    *,
+    log_scale: bool,
+    intervals: Sequence[tuple[float, float]] | None = None,
+    level: float = 0.95,
+) -> LineFit:
+    """Fit value (or ln value, when log_scale) = a + b t by least squares, with a t(n - 2) interval on b.
+
+    log_scale: the change is 100 (e^b - 1) percent per time unit (SEER*Stat's annual percent change of rates).
+    Otherwise the change is b, in the figure's own units per time unit (Joinpoint's linear model, for a percent).
+    intervals: each figure's published 95% interval. The fit is then weighted by 1 / SE^2, each SE recovered from
+    its interval on the fitted scale (Joinpoint's weighted least squares with standard errors given), and the
+    standard error of b is scaled up when the points scatter more than their intervals allow (residual mean
+    square above 1), never down.
+    """
+    if intervals is not None:
+        return _weighted_trend(times, values, intervals, log_scale, level)
+    n = len(times)
+    if n != len(values):
+        raise StatsError("times and values must line up")
+    if n < 3:
+        raise StatsError("a trend needs at least three points")
+    if len(set(times)) < 2:
+        raise StatsError("a trend needs at least two different times")
+    if log_scale and any(v <= 0 for v in values):
+        raise StatsError("a figure of zero has no logarithm, so a percent change can't be fitted")
+    y = [math.log(v) for v in values] if log_scale else [float(v) for v in values]
+    t_mean = sum(times) / n
+    y_mean = sum(y) / n
+    sxx = sum((t - t_mean) ** 2 for t in times)
+    b = sum((t - t_mean) * (v - y_mean) for t, v in zip(times, y, strict=True)) / sxx
+    a = y_mean - b * t_mean
+    rss = sum((v - a - b * t) ** 2 for t, v in zip(times, y, strict=True))
+    se = math.sqrt(rss / (n - 2) / sxx)
+    half = t_quantile(1.0 - _alpha(level) / 2.0, n - 2) * se
+    if log_scale:
+        return LineFit(100.0 * math.expm1(b), 100.0 * math.expm1(b - half), 100.0 * math.expm1(b + half), b, se, n,
+                       True)  # fmt: skip
+    return LineFit(b, b - half, b + half, b, se, n, False)
+
+
+def _weighted_trend(
+    times: Sequence[float],
+    values: Sequence[float],
+    intervals: Sequence[tuple[float, float]],
+    log_scale: bool,
+    level: float,
+) -> LineFit:
+    n = len(times)
+    if not n == len(values) == len(intervals):
+        raise StatsError("times, values and intervals must line up")
+    if n < 3:
+        raise StatsError("a trend needs at least three points")
+    if len(set(times)) < 2:
+        raise StatsError("a trend needs at least two different times")
+    if log_scale and any(v <= 0 for v in values):
+        raise StatsError("a figure of zero has no logarithm, so a percent change can't be fitted")
+    se = [_se_from_interval(lo, hi, level, log_scale) for lo, hi in intervals]
+    if any(x <= 0 for x in se):
+        raise StatsError("a published interval of zero width gives the point no weight to fit with")
+    w = [1.0 / (x * x) for x in se]
+    y = [math.log(v) for v in values] if log_scale else [float(v) for v in values]
+    sw = sum(w)
+    t_bar = sum(wi * t for wi, t in zip(w, times, strict=True)) / sw
+    y_bar = sum(wi * v for wi, v in zip(w, y, strict=True)) / sw
+    sxx = sum(wi * (t - t_bar) ** 2 for wi, t in zip(w, times, strict=True))
+    b = sum(wi * (t - t_bar) * (v - y_bar) for wi, t, v in zip(w, times, y, strict=True)) / sxx
+    a = y_bar - b * t_bar
+    scale = sum(wi * (v - a - b * t) ** 2 for wi, t, v in zip(w, times, y, strict=True)) / (n - 2)
+    se_b = math.sqrt(max(1.0, scale) / sxx)
+    half = t_quantile(1.0 - _alpha(level) / 2.0, n - 2) * se_b
+    if log_scale:
+        return LineFit(100.0 * math.expm1(b), 100.0 * math.expm1(b - half), 100.0 * math.expm1(b + half), b, se_b,
+                       n, True)  # fmt: skip
+    return LineFit(b, b - half, b + half, b, se_b, n, False)
+
+
+def _se_from_interval(lower: float, upper: float, level: float, log_scale: bool) -> float:
+    if lower > upper:
+        raise StatsError("a published interval's lower limit is above its upper limit")
+    if log_scale and lower <= 0:
+        raise StatsError(
+            "a published interval reaching zero has no logarithm, so no ratio interval can be found"
+        )
+    width = math.log(upper) - math.log(lower) if log_scale else upper - lower
+    return width / (2.0 * normal_quantile(1.0 - _alpha(level) / 2.0))
+
+
+def ratio_of_estimates(
+    a: float, a_ci: tuple[float, float], b: float, b_ci: tuple[float, float], level: float = 0.95
+) -> Estimate:
+    """a / b with the interval of Altman and Bland (BMJ 2003): SE(ln a) from a's published interval,
+    (ln U - ln L) / (2 z), likewise for b, and SE(ln a/b) = sqrt(SE_a^2 + SE_b^2), for independent estimates."""
+    if a <= 0 or b <= 0:
+        raise StatsError("a ratio needs two figures above zero")
+    se = math.hypot(_se_from_interval(*a_ci, level, True), _se_from_interval(*b_ci, level, True))
+    half = normal_quantile(1.0 - _alpha(level) / 2.0) * se
+    r = a / b
+    return Estimate(r, r * math.exp(-half), r * math.exp(half))
+
+
+def difference_of_estimates(
+    a: float, a_ci: tuple[float, float], b: float, b_ci: tuple[float, float], level: float = 0.95
+) -> Estimate:
+    """a - b with the interval of Altman and Bland (BMJ 2003): SE from each published interval, (U - L) / (2 z),
+    and SE(a - b) = sqrt(SE_a^2 + SE_b^2), for independent estimates."""
+    se = math.hypot(_se_from_interval(*a_ci, level, False), _se_from_interval(*b_ci, level, False))
+    half = normal_quantile(1.0 - _alpha(level) / 2.0) * se
+    return Estimate(a - b, a - b - half, a - b + half)
+
+
+def mmwr_week(day: date) -> tuple[int, int]:
+    """(MMWR year, MMWR week) of the Sunday-to-Saturday week holding `day`. Week 1 is the first week with at least
+    four days in the calendar year, so the year is the year of the week's Wednesday (CDC, MMWR Weeks fact sheet)."""
+    sunday = day - timedelta(days=day.isoweekday() % 7)
+    wednesday = sunday + timedelta(days=3)
+    return wednesday.year, (wednesday.timetuple().tm_yday - 1) // 7 + 1
 
 
 # ---------------------------------------------------------------------------------- age adjustment
