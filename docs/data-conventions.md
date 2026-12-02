@@ -221,8 +221,14 @@ A case is whatever the publisher's case definition says it is, and a change in d
 like it rose or fell.
 
 - **NNDSS** counts follow the national surveillance case definitions (CSTE position statements, listed at
-  [ndc.services.cdc.gov](https://ndc.services.cdc.gov/)). NNDSS does not publish confirmed and probable cases
-  separately here, so each count may combine them as the condition's definition allows, and they cannot be split.
+  [ndc.services.cdc.gov](https://ndc.services.cdc.gov/)). Case status is not a column, but some condition names
+  carry it: 14 end in "Confirmed" and 11 in "Probable", each its own series. Five end in "Total": three sit beside
+  Confirmed and Probable series of the same condition (Coccidioidomycosis, under two spellings, and novel
+  influenza A), "Q fever, Total" sits beside Acute and Chronic (subtypes, not case statuses), and the CPO total has
+  no parts published. A "Total" reads, from CDC's label, as the total of the series beside it; that isn't checked
+  against the counts, so adding it to them may count the same cases twice. Some names without a status sit beside
+  status-named series of the same condition (for example "Coccidioidomycosis"), and whether they overlap isn't
+  confirmed. Every other name doesn't say which statuses its count includes: read it as reported cases.
 - **C. auris:** clinical cases and screening (colonisation) cases are separate series. Screening counts people
   found to carry *C. auris*, not new cases of disease (the NNDSS contract's `notIncidence`); its counts are always
   returned. Today the tools keep the two apart and give no rate per 100,000 people for screening. This is

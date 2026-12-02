@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
@@ -108,32 +109,88 @@ STATUSES = ("Confirmed", "Probable", "Total")
 
 
 def _status_counts(labels: list[str]) -> dict[str, int]:
-    """How many of the publisher's own condition labels end in each case status (', Total' in either case)."""
+    """How many condition labels end in each status word (', Total' in either case). The labels are the catalog's
+    list of the publisher's own labels, not loaded data; dbt's flag_unmapped_labels queues any published label
+    missing from that list, so drift in CDC's labels surfaces there."""
     return {s: sum(x.casefold().endswith(f", {s.casefold()}") for x in labels) for s in STATUSES}
 
 
+OLD_WORDING = (
+    "case status (confirmed, probable) is not published",
+    "without a confirmed/probable split",
+    "does not publish confirmed and probable",
+)
+
+
 def test_case_status_text_agrees_with_the_publishers_labels() -> None:
-    """#174 item 1: the NNDSS caveat said case status isn't published, but 30 of CDC's own labels carry Confirmed,
-    Probable or Total. Wherever labels name a status, no caveat or contract text may say it isn't published, and
-    the caveat gives the counts the labels give (hard rule 1: from the publisher's own labels)."""
+    """#174 item 1: the NNDSS caveat said case status isn't published, but 28 of CDC's own labels carry Confirmed,
+    Probable or a Total of those two. Wherever labels name a status, no caveat, contract text or the clinicians'
+    data conventions may say it isn't published, and the caveat gives the counts the labels give (hard rule 1:
+    from the publisher's own labels)."""
     reg = load_registry(ROOT)
+    conventions = (ROOT / "docs" / "data-conventions.md").read_text(encoding="utf-8")
     for ds in reg:
         counts = _status_counts(list(ds.condition_labels))
         if not counts["Confirmed"] and not counts["Probable"]:
             continue
-        texts = [*ds.entry.caveats, *ds.contract.open_questions, str(ds.contract.raw)]
-        for text in texts:
-            assert "case status (confirmed, probable) is not published" not in text.casefold(), text
-            assert "without a confirmed/probable split" not in text, text
+        for text in [*ds.entry.caveats, *ds.contract.open_questions, str(ds.contract.raw), conventions]:
+            for old in OLD_WORDING:
+                assert old not in text.casefold(), text
         said = [c for c in ds.entry.caveats if "case status" in c.casefold()]
         assert len(said) == 1, said
         # Hard rule 2 (ADR 0018): the caveat says what adding would do; it never tells the reader not to.
         assert "never add" not in said[0].casefold(), said[0]
         for status, n in counts.items():
             assert re.search(rf"\b{n} (names )?end in '{status}'", said[0]), (status, n, said[0])
-    assert _status_counts(list(reg.get("cdc_nndss_weekly").condition_labels)) == {
-        "Confirmed": 14, "Probable": 11, "Total": 5,
-    }  # fmt: skip
+    nndss_ds = reg.get("cdc_nndss_weekly")
+    assert _status_counts(list(nndss_ds.condition_labels)) == {"Confirmed": 14, "Probable": 11, "Total": 5}
+    (caveat,) = [c for c in nndss_ds.entry.caveats if "case status" in c.casefold()]
+    # The two Totals that are not of case statuses are named as such (Q fever's subtypes; CPO's missing parts).
+    assert "totals subtypes, not case statuses" in caveat and "no parts published" in caveat, caveat
+    assert "not checked against the counts" in caveat and "not confirmed" in caveat, caveat
+    (ids,) = [
+        p for p in nndss_ds.contract.raw["schema"][0]["customProperties"] if p["property"] == "idDimensions"
+    ]
+    for said_in_contract in ("14 labels end in ', Confirmed'", "11 in ', Probable'", "5 end in ', Total'"):
+        assert said_in_contract in ids["description"], said_in_contract
+
+
+# The NNDSS contract text before #174, item 1: what the hub release built with 0.1.0 was built from.
+PRE_174_ID_DIMENSIONS = (
+    "Condition is the publisher label (no NNDSS event code or ICD-10 code is published in this dataset). Case "
+    "definitions are not in the data (see openQuestions; https://ndc.services.cdc.gov/). Case status is not a "
+    "column: counts are published per condition without a confirmed/probable split. Organism is part of the label "
+    "for Candida auris only; no resistance field. Period is MMWR year and week. Provisional status is by reporting "
+    "year per the dataset footnote, not a column."
+)
+PRE_174_LABEL = (
+    "Notifiable condition as named in the NNDSS tables (for example Legionellosis, Candida auris, clinical; "
+    "Syphilis, Primary and secondary). Case definitions: https://ndc.services.cdc.gov/."
+)
+PRE_174_CASE_STATUS_QUESTION = (
+    "Case status: do these weekly counts include confirmed and probable cases together (per each condition's case "
+    "definition)? The dataset does not say; until answered, counts must be described as 'reported cases' with "
+    "status unspecified."
+)
+
+
+def _pre_174(text: str) -> str:
+    """The 0.1.0 contract rebuilt from the current text: the version and every #174 edit put back, so `decide`
+    classifies the real change rather than a version line alone."""
+    doc = yaml.safe_load(text)
+    doc["version"] = "0.1.0"
+    table = doc["schema"][0]
+    (ids,) = [p for p in table["customProperties"] if p["property"] == "idDimensions"]
+    ids["description"] = PRE_174_ID_DIMENSIONS
+    (label,) = [c for c in table["properties"] if c["name"] == "label"]
+    label["description"] = PRE_174_LABEL
+    (oq,) = [p for p in doc["customProperties"] if p["property"] == "openQuestions"]
+    questions = [q for q in oq["value"] if not q.startswith("Labels without a case status beside")]
+    oq["value"] = [
+        PRE_174_CASE_STATUS_QUESTION if q.startswith("Case status for labels") else q for q in questions
+    ]
+    assert len(oq["value"]) == len(questions) and PRE_174_CASE_STATUS_QUESTION in oq["value"]
+    return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
 
 
 def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
@@ -141,7 +198,8 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
 ) -> None:
     """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2). The hosted
     server reads the NNDSS release built with 0.1.0 only once the maintainer records that with `decide`, in a pull
-    request of its own after this one. The decision here is a synthetic fixture in a copy of the registry."""
+    request of its own after this one. The decision here is a synthetic fixture in a copy of the registry, and the
+    0.1.0 text is the pre-#174 contract, so `decide` classifies every path this change touches."""
     import hashlib
 
     from health_data_registry.hub import Hub, HubError
@@ -152,7 +210,7 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     text = contract.read_text(encoding="utf-8")
     assert "\nversion: 0.1.2\n" in text
     # History as the decide command reads it: the text the hub release was built with, then this one.
-    old_text = text.replace("\nversion: 0.1.2\n", "\nversion: 0.1.0\n", 1)
+    old_text = _pre_174(text)
     contract.write_text(old_text, encoding="utf-8")
     _commit(root, "the release's contract text")
     contract.write_text(text, encoding="utf-8")
@@ -162,7 +220,7 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     with pytest.raises(HubError) as refused:  # before the maintainer's decision: fail closed
         Hub(url=str(released), cache=tmp_path / "c1").snapshot(load_registry(root).get("cdc_nndss_weekly"))
     assert refused.value.code == "contract_mismatch"
-    reason = "Case-status wording and an open question only (#174); the stored rows are the same."
+    reason = "Case-status wording and open questions only (#174); the stored rows are the same."
     args = ["compatibility", "cdc_nndss_weekly", "--from", "0.1.0", "--to", "0.1.2", "--class", "metadata"]
     assert _decide(root, monkeypatch, *args, "--by", "maintainer", "--reason", reason) == 0
     _, m = Hub(url=str(released), cache=tmp_path / "c2").snapshot(load_registry(root).get("cdc_nndss_weekly"))

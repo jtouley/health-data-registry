@@ -30,13 +30,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 30 of CDC's own
-  condition names carry it (14 end in Confirmed, 11 in Probable, 5 in Total). The caveat and the contract now
-  say which names carry a status, that a sum of a Total and its parts counts the same cases twice, and that
-  every other name doesn't say which statuses its count includes. No number changes. The contract moves to
-  0.1.2, a metadata-only patch (0.1.1 is taken by another open PR). The hosted server reads the NNDSS release
-  built with 0.1.0 once the maintainer records that compatibility with `health-data-registry decide`, in a pull
-  request of its own.
+- NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
+  condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
+  Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and
+  CPO, with no parts published). The caveat, the contract (its `label` column too), the semantic model and the
+  data conventions now say which names carry a status; that a Total, read from CDC's label as the total of the
+  series beside it (not checked against the counts), may count the same cases twice when added to them; which
+  names without a status sit beside ones that have it, with any overlap unconfirmed; and that every other name
+  doesn't say which statuses its count includes. No number changes. The contract moves to 0.1.2, a
+  metadata-only patch. Hosted NNDSS answers stop from the first release tag carrying this change until the
+  maintainer records the compatibility of the release built with 0.1.0 (`health-data-registry decide`, in a
+  pull request of its own), so no release is tagged between this change and that decision.
 - The hosted server (`serve --http`) refuses to start while `HDR_HTTPS_PROXY` is set, because behind a proxy
   the check against private or loopback addresses is advisory (#270). An operator whose proxy itself allows only
   the catalogued publisher hosts on public addresses opts in with `HDR_PROXY_ENFORCES_ALLOWLIST=1`
