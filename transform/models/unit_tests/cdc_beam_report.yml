@@ -1,0 +1,47 @@
+# Hand-written dbt unit tests of cdc_beam_report: the generated staging typing (staging.typed_select), the
+# generated partial-place note (intermediate) and the hand-written fact (fct_cdc_beam_report). One file per source,
+# so new-source pull requests don't edit the same file. Inputs are SQL so the raw source needn't be loaded first.
+# Socrata's number text ('1.0') becomes a whole count; a field Socrata left out (NULL) stays empty, never zero; the
+# '%'-labelled column keeps its published value, even above 100; the 'US' code carries the contract's note; and the
+# fact renames every column and keeps every row.
+version: 2
+unit_tests:
+- name: stg_cdc_beam_report_counts_are_whole_and_absent_values_stay_empty
+  model: stg_cdc_beam_report
+  given:
+  - input: source('raw', 'cdc_beam_report')
+    format: sql
+    rows: 'select ''2025'' as "year", ''1'' as "month", ''MI'' as "state", ''Human'' as "source_type", ''Stool'' as "source_site", ''Salmonella'' as "pathogen", ''Enteritidis'' as "serotype_species",
+      ''3'' as "number_of_isolates", ''1'' as "outbreak_associated_isolates", ''1'' as "new_outbreaks", cast(null as varchar) as "new_outbreaks_us", ''109'' as "percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance", ''1.0'' as "number_of_sequenced_isolates_analyzed_by_narms", ''s1'' as "_snapshot_id", ''h1'' as "_raw_sha256"
+
+      union all
+
+      select ''2025'', ''2'', ''US'', ''Human'', ''Blood'', ''Salmonella'', ''Newport'', ''1'', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), ''s1'', ''h1''
+
+      '
+  expect:
+    rows:
+    - {year: 2025, month: 1, state: MI, source_type: Human, source_site: Stool, pathogen: Salmonella, serotype_species: Enteritidis, number_of_isolates: 3, outbreak_associated_isolates: 1, new_outbreaks: 1, new_outbreaks_us: null, percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance: 109.0, number_of_sequenced_isolates_analyzed_by_narms: 1, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2025, month: 2, state: US, source_type: Human, source_site: Blood, pathogen: Salmonella, serotype_species: Newport, number_of_isolates: 1, outbreak_associated_isolates: null, new_outbreaks: null, new_outbreaks_us: null, percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance: null, number_of_sequenced_isolates_analyzed_by_narms: null, _snapshot_id: s1, _raw_sha256: h1}
+- name: int_cdc_beam_report_notes_the_us_code_and_no_state
+  model: int_cdc_beam_report
+  given:
+  - input: ref('stg_cdc_beam_report')
+    rows:
+    - {year: 2025, month: 1, state: MI, source_type: Human, source_site: Stool, pathogen: Salmonella, serotype_species: Enteritidis, number_of_isolates: 3}
+    - {year: 2025, month: 2, state: US, source_type: Human, source_site: Blood, pathogen: Salmonella, serotype_species: Newport, number_of_isolates: 1}
+  expect:
+    rows:
+    - {state: MI, is_total_row: false, state_partial_note: null}
+    - {state: US, is_total_row: false, state_partial_note: "isolates CDC coded 'US' instead of a state (three single isolates on 2026-12-02), not the national total, which no row of this table holds"}
+- name: fct_cdc_beam_report_renames_and_keeps_every_row
+  model: fct_cdc_beam_report
+  given:
+  - input: ref('int_cdc_beam_report')
+    rows:
+    - {year: 2025, month: 1, state: MI, state_partial_note: null, source_type: Human, source_site: Stool, pathogen: Salmonella, serotype_species: Enteritidis, number_of_isolates: 3, outbreak_associated_isolates: 1, new_outbreaks: 1, new_outbreaks_us: null, percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance: 109.0, number_of_sequenced_isolates_analyzed_by_narms: 1, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2025, month: 2, state: US, state_partial_note: "not the national total", source_type: Food, source_site: Other, pathogen: Salmonella, serotype_species: Newport, number_of_isolates: 1, outbreak_associated_isolates: null, new_outbreaks: null, new_outbreaks_us: null, percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance: null, number_of_sequenced_isolates_analyzed_by_narms: null, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {place: MI, place_note: null, source_type: Human, isolates: 3, outbreak_associated_isolates: 1, new_multistate_outbreaks_in_state: 1, new_multistate_outbreaks_us: null, clinically_important_resistance_as_published: 109.0, isolates_analysed_by_narms: 1}
+    - {place: US, place_note: "not the national total", source_type: Food, isolates: 1, outbreak_associated_isolates: null, new_multistate_outbreaks_in_state: null, new_multistate_outbreaks_us: null, clinically_important_resistance_as_published: null, isolates_analysed_by_narms: null}

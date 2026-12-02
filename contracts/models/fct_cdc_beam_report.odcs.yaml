@@ -1,0 +1,139 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_beam_report
+name: Fact - BEAM Dashboard enteric isolates
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of the BEAM Dashboard report data (cdc_beam_report) as one fact per pathogen, serotype or species, source type, isolation site, month and place, with clinical column names."
+  usage: "Read the isolates of one pathogen from one source type in one place and month, or add them over months, sites and serotypes within that pathogen and source type. Never add across pathogens or source types, nor the per-state outbreak counts across states. Every row is kept."
+  limitations: "Isolates, not people or cases; the state's basis is not stated; serotype spellings vary; the latest months are still filling in; clinically_important_resistance_as_published may be a count or a percent (open question in the source contract)."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_beam_report.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
+schema:
+  - name: fct_cdc_beam_report
+    physicalName: fct_cdc_beam_report
+    physicalType: table
+    logicalType: object
+    description: "One row per pathogen, serotype or species, source type, isolation site, isolation month and place: every row of int_cdc_beam_report, none removed."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: surveillance_series}
+    properties:
+      - name: pathogen
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The pathogen, as CDC labels it: Salmonella, STEC (Shiga toxin-producing E. coli), Campylobacter, Shigella or Vibrio."
+        customProperties: [{property: role, value: dimension}]
+      - name: serotype_species
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "Serotype (Salmonella, STEC), species or subgroup (Shigella) or species (Campylobacter, Vibrio), as the laboratory reported it; one serotype can appear under several spellings, never merged here."
+        customProperties: [{property: role, value: dimension}]
+      - name: source_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "Where the isolate came from: Human, Food, Animal or Environment. Only Human isolates are from people."
+        customProperties: [{property: role, value: dimension}]
+      - name: source_site
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "The specimen the isolate was grown from: Stool, Blood, Urine or Other."
+        customProperties: [{property: role, value: dimension}]
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 5
+        description: "The year the isolate was taken."
+        customProperties: [{property: role, value: dimension}]
+      - name: month
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 6
+        description: "The month the isolate was taken, 1 (January) to 12 (December)."
+        customProperties: [{property: role, value: dimension}]
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 7
+        description: "The state or territory as CDC codes it (two letters: MI, OH, PR). A few rows carry other codes ('??', 'N/', 'NA', 'US', non-US codes), kept as published; place_note says when a code is not the place of the same name. Whether it is the patient's state of residence or the submitting laboratory's is not stated."
+        customProperties: [{property: role, value: dimension}]
+      - name: place_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Why the place code is not the whole place of the same name, from the source contract (partialPlaces): for 'US', single isolates CDC coded 'US' instead of a state, not the national total. Empty for every other code."
+        customProperties: [{property: role, value: attribute}]
+      - name: isolates
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Number of isolates, as published. Isolates, not people: one patient can give more than one."
+        customProperties: [{property: role, value: measure}]
+      - name: outbreak_associated_isolates
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "How many of the row's isolates are associated with an outbreak, as published. Empty in most rows; whether empty means none is an open question, so it is never shown as 0."
+        customProperties: [{property: role, value: measure}]
+      - name: new_multistate_outbreaks_in_state
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "New multistate outbreaks associated with the state, as published. One outbreak counts in every state it touches, so these are never added across states. Empty in most rows; never shown as 0."
+        customProperties: [{property: role, value: measure}]
+      - name: new_multistate_outbreaks_us
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Unique new multistate outbreaks across the US, as published on this row; never added to the per-state count. Empty in most rows; never shown as 0."
+        customProperties: [{property: role, value: measure}]
+      - name: clinically_important_resistance_as_published
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's figure for outbreak-associated isolates with clinically important antimicrobial resistance, exactly as published under a '%' label. Its values are whole numbers no larger than the outbreak-associated isolates, some above 100, so whether it is a percent or a count is an open question; it is never read as a percent. Empty in most rows; never shown as 0."
+        customProperties: [{property: role, value: measure}]
+      - name: isolates_analysed_by_narms
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Isolates sequenced and analysed by NARMS (the National Antimicrobial Resistance Monitoring System for Enteric Bacteria), as published. Empty in most rows; never shown as 0."
+        customProperties: [{property: role, value: measure}]
+      - name: _snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source address, retrieval time and dataset version."
+        customProperties: [{property: role, value: attribute}]
+      - name: _raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent."
+        customProperties: [{property: role, value: attribute}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: the source states no suppression or reliability rule."}}
+  - property: openQuestions
+    value:
+      - "clinically_important_resistance_as_published: a percent or a count? Its name avoids calling it either until a maintainer confirms with CDC (source contract open questions)."

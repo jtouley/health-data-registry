@@ -1,0 +1,257 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_beam_report
+name: BEAM Dashboard - Report Data
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Monthly counts of Salmonella, STEC (Shiga toxin-producing E. coli), Campylobacter, Shigella and Vibrio isolates by state, source type (human, food, animal, environment), isolation site and serotype or species, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS for antimicrobial resistance, from CDC's System for Enteric Disease Response, Investigation, and Coordination (SEDRIC) as shown on the BEAM Dashboard (dataset description, https://data.cdc.gov/api/views/jbhn-e8xn.json)."
+  usage: "Read the isolates of one pathogen from one source type in one state and month, or add a pathogen's human isolates over months, serotypes and isolation sites for a year. Never add across source types (human and food isolates count different things), across pathogens, or the per-state outbreak counts into a national one (a multistate outbreak counts in every state it touches)."
+  limitations: "Isolates, not people or cases; only infections cultured and sent to a public health laboratory; the state's basis is not stated; serotype spellings vary; the latest months are still filling in; the column labelled as a percent of isolates with clinically important antimicrobial resistance holds whole numbers whose meaning is an open question."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/jbhn-e8xn", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json", description: "Socrata metadata: the dataset description, licence, suggested citation and each column's description, read 2026-12-02"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/beam/about/index.html", description: "CDC's About BEAM page: the data sources (SEDRIC, PulseNet, NARMS, NORS) and the pathogens, read 2026-12-02"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/jbhn-e8xn.json
+    description: "Socrata SODA API; every column the publisher sends is listed in the schema."
+schema:
+  - name: cdc_beam_report
+    physicalName: cdc_beam_report
+    physicalType: table
+    logicalType: object
+    description: "Long table: one row per isolation year and month, state, source type, isolation site, pathogen and serotype or species."
+    dataGranularityDescription: "isolation month x state x source type x isolation site x pathogen x serotype or species"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jbhn-e8xn.json"}
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No total row: every row is one month, one state code, one source type, one site, one pathogen and one serotype or species (265,980 rows on 2026-12-02, no repeated key). The three rows with state 'US' are single isolates, not national totals. The 'New multistate outbreaks - US' column is a national count carried on some rows (see that column), not a total row."
+      - {property: tableShape, value: surveillance_series}
+      - property: idDimensions
+        value:
+          condition: pathogen
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "Condition is the pathogen. An isolate is a laboratory result, not a case, so there is no case definition or case status. Period is the isolation year, with the month beside it. No column marks a month as provisional, and CDC does not say how far back months are revised."
+    properties:
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The year the isolate was taken (column description 'Isolation year')."
+        examples: [2025]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+      - name: month
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The month the isolate was taken, 1 (January) to 12 (December) (column description 'Isolation month')."
+        examples: [8]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: month}
+        quality:
+          - id: month_is_a_calendar_month
+            dimension: conformity
+            severity: error
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE month < 1 OR month > 12"
+            mustBe: 0
+            description: "The column is the isolation month of a calendar year, so it lies from 1 to 12."
+      - name: state
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The state, as a two-letter code (column description 'State'): the 50 states, DC, Puerto Rico (PR), Guam (GU) and the US Virgin Islands (VI). A few rows carry other codes, kept as published: '??', 'N/' and 'NA' (apparently unknown), 'US' (single isolates, not a national total) and codes that are not US places (for example AB and BC, Canadian provinces). Whether it is the patient's state of residence or the submitting laboratory's state is not stated."
+        examples: ["MI", "OH", "PR"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: state}
+          - property: partialPlaces
+            value: {"US": "isolates CDC coded 'US' instead of a state (three single isolates on 2026-12-02), not the national total, which no row of this table holds"}
+            description: "Structural, from the table itself (2026-12-02): the three 'US' rows hold one isolate each, while each state's rows hold hundreds to thousands a year, so 'US' is not the whole country. get_rate and get_trend refuse a rate against the US population, and answers carry the note."
+      - name: source_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "Where the isolate came from, as CDC labels it (column description 'Source Type'): Human, Food, Animal or Environment. Only Human isolates are from people."
+        examples: ["Human", "Food", "Animal", "Environment"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: source_type}
+        quality:
+          - id: every_source_type_has_isolates
+            dimension: completeness
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE source_type = 'Human' AND number_of_isolates IS NOT NULL"
+            mustBeGreaterThan: 0
+            description: "Fill rate: there are Human rows with an isolate count. The dashboard's tabs describe isolates from human specimens (CDC's About BEAM page), so a load with none would leave every clinical question unanswered while each value check still passes."
+      - name: source_site
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 5
+        description: "The specimen the isolate was grown from (column description 'Isolation source'): Stool, Blood, Urine or Other. Food, animal and environment isolates are mostly 'Other'."
+        examples: ["Stool", "Blood", "Urine", "Other"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: source_site}
+      - name: pathogen
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 6
+        description: "The pathogen, as CDC labels it (column description 'Pathogen'): Salmonella, STEC (Shiga toxin-producing E. coli), Campylobacter, Shigella or Vibrio."
+        examples: ["Salmonella", "STEC", "Campylobacter", "Shigella", "Vibrio"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: pathogen}
+        quality:
+          - id: pathogen_codes
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Salmonella", "STEC", "Campylobacter", "Shigella", "Vibrio"]}
+            mustBe: 0
+            description: "The five pathogens published on 2026-12-02 (every distinct value of the column). A new label is a new pathogen to catalogue, and it also shows in the flag_unmapped_labels review queue; it is a warning so that queue still builds."
+          - id: every_pathogen_has_human_isolates
+            dimension: completeness
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(DISTINCT pathogen) FROM {object} WHERE source_type = 'Human' AND number_of_isolates IS NOT NULL AND pathogen IN ('Salmonella', 'STEC', 'Campylobacter', 'Shigella', 'Vibrio')"
+            mustBe: 5
+            description: "Fill rate by pathogen: each of the five catalogued pathogens has at least one Human row with an isolate count. A pathogen with none would leave its questions unanswered while every value check still passes."
+      - name: serotype_species
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 7
+        description: "The serotype (Salmonella, STEC), species or subgroup (Shigella) or species (Campylobacter, Vibrio) as the laboratory reported it (column description: 'Serotype (Salmonella, STEC); Species/Subgroup (Shigella); Species (Campylobacter)'). Written as reported, so one serotype can appear under several spellings; for Vibrio the value can carry the cholera toxin result (for example 'cholerae/O1/Ctx+')."
+        examples: ["Enteritidis", "O157:H7", "Shigella sonnei", "jejuni", "parahaemolyticus"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: serotype_species}
+      - name: number_of_isolates
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Number of isolates of the pathogen and serotype or species, from the source type and site, in the state and month (column description 'Number of isolates'). Isolates, not people: one patient can give more than one."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: number_of_isolates}
+          - {property: unit, value: "isolates"}
+        quality:
+          - id: isolates_at_least_one
+            dimension: conformity
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE number_of_isolates < 1"
+            mustBe: 0
+            description: "Observed, not stated by CDC: every row on 2026-12-02 had at least one isolate (a combination with none is not published). A row with 0 or fewer would mean the table changed shape; it is a warning, and the row is kept."
+      - name: outbreak_associated_isolates
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "How many of those isolates are associated with an outbreak (column description 'Outbreak-associated isolates'). Empty in most rows; whether an empty cell means none or not reported is not stated, so an empty cell is never shown as 0."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: outbreak_associated_isolates}
+          - {property: unit, value: "isolates"}
+        quality:
+          - id: outbreak_isolates_within_isolates
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE outbreak_associated_isolates > number_of_isolates"
+            mustBe: 0
+            description: "The column counts outbreak-associated isolates among the row's isolates (its description), so it can't be more than the row's isolates."
+      - name: new_outbreaks
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of new multistate outbreaks associated with the state (column description 'Number of new multistate outbreaks associated with each state'). A multistate outbreak counts in every state it touches, so state figures are never added into a national one. Empty in most rows; never shown as 0."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: new_outbreaks}
+          - {property: unit, value: "outbreaks"}
+      - name: new_outbreaks_us
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of unique new multistate outbreaks across the US (column description 'Number of unique new multistate outbreaks across the US'). How CDC places this national count on particular rows is not stated, so it is shown as published on its row and never added to the per-state count. Empty in most rows; never shown as 0."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: new_outbreaks_us}
+          - {property: unit, value: "outbreaks"}
+      - name: percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's figure for outbreak-associated isolates with clinically important antimicrobial resistance, published under the label '% Isolates with clinically important antimicrobial resistance' (column description '% Outbreak-associated isolates with clinically important antimicrobial resistance'). Every value on 2026-12-02 was a whole number no larger than the row's outbreak-associated isolates, and two were above 100, so whether it is a percent or a count of isolates is an open question: it is shown exactly as published and never read as a percent. Empty in most rows; never shown as 0."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance}
+      - name: number_of_sequenced_isolates_analyzed_by_narms
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of the row's isolates that were sequenced and analysed by NARMS, the National Antimicrobial Resistance Monitoring System for Enteric Bacteria (column description 'Number of sequenced isolates analyzed by NARMS'). Empty in most rows; never shown as 0."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: number_of_sequenced_isolates_analyzed_by_narms}
+          - {property: unit, value: "isolates"}
+        quality:
+          - id: narms_isolates_within_isolates
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE number_of_sequenced_isolates_analyzed_by_narms > number_of_isolates"
+            mustBe: 0
+            description: "The column counts the row's isolates that NARMS analysed (its description), so it can't be more than the row's isolates."
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "The Socrata metadata's licence: 'Public Domain U.S. Government' (licenseId USGOV_WORKS), terms https://www.usa.gov/government-works (read 2026-12-02)."}
+  - {property: citation, value: "Centers for Disease Control and Prevention, Division of Foodborne, Waterborne, and Environmental Diseases. (2026). BEAM Dashboard - Report Data [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/jbhn-e8xn"}
+  - {property: refresh, value: monthly}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "The metadata gives a monthly update and no revision policy, and recent months fill in as isolates arrive, so each refresh stores the complete table as a dated, append-only load; older loads are never overwritten."
+  - {property: geographyBasis, value: "a two-letter state code; whether it is the patient's state of residence or the submitting laboratory's state is not stated (open question)"}
+  - property: unreliableRule
+    value:
+      kind: none
+      description: "The metadata and column descriptions state no suppression or reliability rule. Counts as small as 1 are published."
+  - property: openQuestions
+    value:
+      - "The '%' column: percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance is described as a percent, but every value on 2026-12-02 was a whole number no larger than outbreak_associated_isolates, and two exceed 100. Is it a count of outbreak-associated isolates with clinically important resistance, or a percent? Which antimicrobials make resistance 'clinically important'? Until CDC answers, it is shown as published and read as neither."
+      - "Empty cells: outbreak_associated_isolates, new_outbreaks, new_outbreaks_us, the '%' column and the NARMS count are empty in most rows. Does an empty cell mean none, or not reported? Never shown as 0 until CDC says."
+      - "new_outbreaks_us: on which row does CDC place the national count of new multistate outbreaks for a month and pathogen (it appears on rows of several states in one month)? Never added to the state counts."
+      - "State: is it the patient's state of residence or the state of the laboratory that submitted the isolate? What do '??', 'N/', 'NA' and 'US' mean, and why are some non-US codes (AB, BC, AU, CH) present? Kept as published."
+      - "Revisions: how far back do months change in a later load, and when is a month complete? Each load is kept so an answer can name the load it came from."
+      - "Isolates and cases: is there one isolate per patient per pathogen (PulseNet's usual practice), or can one patient's stool and blood isolates both be counted? Not stated in the metadata."
+      - "Serotype spellings: one serotype appears under several spellings (for example Paratyphi B var. L(+) tartrate+). A maintainer decides whether a reviewed spelling list belongs in a later version; nothing is merged here."
+      - "Proposed GBD keys (catalog gbd.causes): Campylobacter and Shigella to Diarrheal diseases with their GBD pathogens; Salmonella (typhoidal serotypes included), STEC and Vibrio to Enteric infections. A maintainer reviews the mapping."

@@ -101,6 +101,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Source `cdc_beam_report`: CDC's BEAM Dashboard report data (data.cdc.gov jbhn-e8xn), monthly Salmonella, STEC,
+  Campylobacter, Shigella and Vibrio isolates by state, source type (human, food, animal, environment), isolation
+  site and serotype or species, with outbreak-associated isolates, new multistate outbreaks and isolates analysed
+  by NARMS. Config on the existing `socrata` adapter, with a draft contract, semantic model, generated staging and
+  intermediate, and a fact (`fct_cdc_beam_report`). Isolates from people are added only within one pathogen; food,
+  animal and environment isolates are never added to them. The column CDC labels as a percent of isolates with
+  clinically important antimicrobial resistance is kept as published and never read as a percent (its values look
+  like counts: an open question for CDC). The few rows coded 'US' carry a note that they are not a national total.
 - A contract is shown as reviewed only when a maintainer records the review of its exact text with
   `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
   hosted release built with an earlier contract version is read only when a maintainer's compatibility decision

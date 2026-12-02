@@ -6,6 +6,116 @@ sources:
     LATEST full load by the dbt_raw plugin (profiles.yml).
   schema: raw
   tables:
+  - name: cdc_beam_report
+    description: 'Raw records of BEAM Dashboard - Report Data as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_beam_report.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - month
+      - new_outbreaks
+      - new_outbreaks_us
+      - number_of_isolates
+      - number_of_sequenced_isolates_analyzed_by_narms
+      - outbreak_associated_isolates
+      - pathogen
+      - percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance
+      - serotype_species
+      - source_site
+      - source_type
+      - state
+      - year
+    columns:
+    - name: month
+      data_type: varchar
+      description: Publisher field month, as text; read into month (The month the isolate was taken, 1 (January)
+        to 12 (December) (column description 'Isolation month').)
+    - name: new_outbreaks
+      data_type: varchar
+      description: Publisher field new_outbreaks, as text; read into new_outbreaks (Number of new multistate outbreaks
+        associated with the state (column description 'Number of new multistate outbreaks associated with each state').
+        A multistate outbreak counts in every state it touches, so state figures are never added into a national
+        one. Empty in most rows; never shown as 0.)
+    - name: new_outbreaks_us
+      data_type: varchar
+      description: Publisher field new_outbreaks_us, as text; read into new_outbreaks_us (Number of unique new multistate
+        outbreaks across the US (column description 'Number of unique new multistate outbreaks across the US').
+        How CDC places this national count on particular rows is not stated, so it is shown as published on its
+        row and never added to the per-state count. Empty in most rows; never shown as 0.)
+    - name: number_of_isolates
+      data_type: varchar
+      description: 'Publisher field number_of_isolates, as text; read into number_of_isolates (Number of isolates
+        of the pathogen and serotype or species, from the source type and site, in the state and month (column description
+        ''Number of isolates''). Isolates, not people: one patient can give more than one.)'
+    - name: number_of_sequenced_isolates_analyzed_by_narms
+      data_type: varchar
+      description: Publisher field number_of_sequenced_isolates_analyzed_by_narms, as text; read into number_of_sequenced_isolates_analyzed_by_narms
+        (Number of the row's isolates that were sequenced and analysed by NARMS, the National Antimicrobial Resistance
+        Monitoring System for Enteric Bacteria (column description 'Number of sequenced isolates analyzed by NARMS').
+        Empty in most rows; never shown as 0.)
+    - name: outbreak_associated_isolates
+      data_type: varchar
+      description: Publisher field outbreak_associated_isolates, as text; read into outbreak_associated_isolates
+        (How many of those isolates are associated with an outbreak (column description 'Outbreak-associated isolates').
+        Empty in most rows; whether an empty cell means none or not reported is not stated, so an empty cell is
+        never shown as 0.)
+    - name: pathogen
+      data_type: varchar
+      description: 'Publisher field pathogen, as text; read into pathogen (The pathogen, as CDC labels it (column
+        description ''Pathogen''): Salmonella, STEC (Shiga toxin-producing E. coli), Campylobacter, Shigella or
+        Vibrio.)'
+    - name: percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance
+      data_type: varchar
+      description: 'Publisher field percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance,
+        as text; read into percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance
+        (CDC''s figure for outbreak-associated isolates with clinically important antimicrobial resistance, published
+        under the label ''% Isolates with clinically important antimicrobial resistance'' (column description ''%
+        Outbreak-associated isolates with clinically important antimicrobial resistance''). Every value on 2026-12-02
+        was a whole number no larger than the row''s outbreak-associated isolates, and two were above 100, so whether
+        it is a percent or a count of isolates is an open question: it is shown exactly as published and never read
+        as a percent. Empty in most rows; never shown as 0.)'
+    - name: serotype_species
+      data_type: varchar
+      description: 'Publisher field serotype_species, as text; read into serotype_species (The serotype (Salmonella,
+        STEC), species or subgroup (Shigella) or species (Campylobacter, Vibrio) as the laboratory reported it (column
+        description: ''Serotype (Salmonella, STEC); Species/Subgroup (Shigella); Species (Campylobacter)''). Written
+        as reported, so one serotype can appear under several spellings; for Vibrio the value can carry the cholera
+        toxin result (for example ''cholerae/O1/Ctx+'').)'
+    - name: source_site
+      data_type: varchar
+      description: 'Publisher field source_site, as text; read into source_site (The specimen the isolate was grown
+        from (column description ''Isolation source''): Stool, Blood, Urine or Other. Food, animal and environment
+        isolates are mostly ''Other''.)'
+    - name: source_type
+      data_type: varchar
+      description: 'Publisher field source_type, as text; read into source_type (Where the isolate came from, as
+        CDC labels it (column description ''Source Type''): Human, Food, Animal or Environment. Only Human isolates
+        are from people.)'
+    - name: state
+      data_type: varchar
+      description: 'Publisher field state, as text; read into state (The state, as a two-letter code (column description
+        ''State''): the 50 states, DC, Puerto Rico (PR), Guam (GU) and the US Virgin Islands (VI). A few rows carry
+        other codes, kept as published: ''??'', ''N/'' and ''NA'' (apparently unknown), ''US'' (single isolates,
+        not a national total) and codes that are not US places (for example AB and BC, Canadian provinces). Whether
+        it is the patient''s state of residence or the submitting laboratory''s state is not stated.)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (The year the isolate was taken (column description
+        'Isolation year').)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_haicviz_cdi
     description: 'Raw records of HAICViz - CDI as the adapter hands them on, every value as text: the publisher''s
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only

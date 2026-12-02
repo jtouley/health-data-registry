@@ -150,6 +150,13 @@ outputPorts:
     contractId: cdc_respnet
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_beam_report
+    description: BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_beam_report
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nssp_lab_positivity
     description: NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state.
     type: tables
