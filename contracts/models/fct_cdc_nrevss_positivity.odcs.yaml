@@ -1,0 +1,197 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nrevss_positivity
+name: Fact - NREVSS percent of tests positive
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of CDC's national percent of laboratory tests positive for COVID-19, influenza and RSV (cdc_nrevss_positivity)
+    as one fact per week and virus, with a status that says whether the percent was published.
+  usage: 'Read one virus and week, or follow one virus over the weeks. Never add or average percents across viruses or weeks:
+    the number of tests behind each percent is not published. Built by transform/models/marts/fct_cdc_nrevss_positivity.sql
+    from int_cdc_nrevss_positivity.'
+  limitations: 'The same limits as the source contract: national only; tests, not people; each virus has its own laboratories
+    and test types; all data provisional.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nrevss_positivity.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_nrevss_positivity
+  physicalName: fct_cdc_nrevss_positivity
+  physicalType: table
+  logicalType: object
+  description: 'One row per MMWR week and virus, for the United States as a whole: every row of int_cdc_nrevss_positivity,
+    none removed, each with value_status. CDC publishes no total or combined row.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is
+      none. dim_place (#223) and dim_condition join on these columns once they land.'
+    value:
+      place:
+        none: 'National only: CDC publishes one figure for the United States as a whole, with no place column.'
+      condition:
+        column: pathogen
+        keyedBy: label
+      time:
+        column: week_end
+        grain: week
+  - property: calendar
+    value:
+      model: mmwr_calendar
+      joinOn:
+        week_end: week_end
+    description: The MMWR calendar gives each row's MMWR year, week and start date, matched on the published Saturday.
+  - property: source
+    value: cdc_nrevss_positivity
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: The Saturday that ends the MMWR week. For COVID-19 and RSV, the week the tests were performed; which date
+      puts an influenza test in a week is not stated (an open question in the source contract).
+    customProperties:
+    - property: role
+      value: dimension
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR year of the week (the MMWR calendar, matched on week_end); empty only where the week is outside
+      the calendar's years.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_year
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR week number (1 to 52, or 53), from the MMWR calendar.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_week
+  - name: period_grain
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What one row''s period is: ''week'', an MMWR week.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: week_end
+            filled: true
+          then: week
+        otherwise: week
+  - name: period_start
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Sunday that starts the MMWR week (the MMWR calendar).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar.week_start
+  - name: period_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The Saturday that ends the MMWR week, as published.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: week_end
+  - name: pathogen
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: 'The virus tested for: COVID-19 (SARS-CoV-2), Influenza, or RSV (respiratory syncytial virus), as CDC labels
+      it.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: percent_positive
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Percent of laboratory tests for the virus that were positive in the week, nationally, as published: positive
+      tests divided by all tests, times 100. Counts tests, not people. An empty value stays empty and is never shown as 0;
+      what CDC means by it is not stated.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+    - property: sourceField
+      value: percent_test_positivity
+  - name: value_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether percent_positive was published: ''published'', or ''not published: the publisher''s cell is empty''.
+      It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: percent_test_positivity
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address, retrieval
+      time and dataset version (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact
+      bytes the publisher sent (hard rule 8).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated by CDC: no percent is marked unreliable or suppressed. value_status says on each row whether
+      the percent was published.'
+- property: openQuestions
+  value:
+  - 'Every open question of contracts/cdc_nrevss_positivity.odcs.yaml applies here, among them what an empty percent means:
+    this fact only renames and qualifies the published rows.'
+  - National only, so there is no place column to key to dim_place (#223).
