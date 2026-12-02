@@ -113,6 +113,9 @@ class Manifest:
     # How the records were read (ADR 0003, ADR 0016): the adapter type and the sha256 of its config and extensions
     # (adapters.method_digest), part of the snapshot's identity; and any archive member read, with its own sha256.
     method: dict[str, Any] = field(default_factory=dict)
+    # The sha256 of the contract file the snapshot was built with (registry.Dataset.contract_sha256): the exact
+    # text a maintainer's compatibility decision names. None on snapshots made before it was recorded.
+    contract_sha256: str | None = None
 
     @staticmethod
     def read(path: Path) -> Manifest:
@@ -327,6 +330,7 @@ def build_snapshot(
             dataset=ds.id,
             snapshot_id=snapshot_id,
             contract_version=ds.contract.version,
+            contract_sha256=ds.contract_sha256 or None,
             semantic_version=ds.semantic.version,
             catalog_status=ds.entry.status,
             retrieved_at=retrieved.isoformat(),

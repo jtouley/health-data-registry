@@ -125,17 +125,34 @@ def test_contract_version_mismatch_fails_closed(tmp_path: Path, reg: Registry, r
     with pytest.raises(QueryRefused) as e:
         eng.query_metric("toy_cases", "case_count", filters={"condition": "Syphilis"})
     assert e.value.code == "contract_mismatch"
-    assert "version 9.9.9 of the toy_cases contract" in str(e.value) and "reads version 0.1.0" in str(e.value)
+    # A release built for a newer contract than the tool knows: updating the tool is the way out.
+    assert "newer version" in str(e.value) and "Update the tool" in str(e.value)
     assert "No numbers were read" in str(e.value)
     assert not list((tmp_path / "cache").rglob("*.parquet"))  # nothing was even downloaded
-    # Only a reviewed entry in the compatibility table lets a different version through.
-    hub.COMPATIBLE_CONTRACTS["toy_cases"] = {"9.9.9": {"0.1.0"}}
-    try:
-        assert engine(reg, tmp_path, released).manifest("toy_cases").release_contract_version == "9.9.9"
-    finally:
-        hub.COMPATIBLE_CONTRACTS.clear()
-    assert hub.contract_compatible("x", "1.0.0", "1.0.0")
-    assert not hub.contract_compatible("x", "1.0.0", "1.1.0")
+    # Only a maintainer's compatibility decision in force lets a different (earlier) text through: there is no
+    # table in code any more (decisions.py; tests/test_contract_compatibility.py covers every contract and kind).
+    ds = reg.get("toy_cases")
+    old_sha = "b" * 64
+    assert not hub.contract_compatible(ds, "0.0.9", old_sha) and hub.contract_compatible(ds, "0.1.0", None)
+    rel["sources"]["toy_cases"]["contract"] |= {"version": "0.0.9", "sha256": old_sha}
+    (released / "manifest.json").write_text(json.dumps(rel))
+    with pytest.raises(QueryRefused) as older:  # an earlier release with no decision: wait for the rebuild
+        engine(reg, tmp_path / "older", released).manifest("toy_cases")
+    assert "earlier version" in str(older.value) and "Update the tool" not in str(older.value)
+    decided = Registry(
+        root=reg.root,
+        datasets={**reg.datasets, "toy_cases": replace(ds, compatible_from=frozenset({("0.0.9", old_sha)}))},
+    )
+    assert (
+        engine(decided, tmp_path / "decided", released).manifest("toy_cases").release_contract_version
+        == "0.0.9"
+    )
+    # The same version string with another text (sha256) is never read on that decision.
+    rel["sources"]["toy_cases"]["contract"]["sha256"] = "c" * 64
+    (released / "manifest.json").write_text(json.dumps(rel))
+    with pytest.raises(QueryRefused):
+        engine(decided, tmp_path / "other", released).manifest("toy_cases")
+    assert not hasattr(hub, "COMPATIBLE_CONTRACTS")
 
 
 def test_only_immutable_releases_are_read(tmp_path: Path) -> None:
