@@ -6,6 +6,7 @@ import importlib.util
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 import yaml
@@ -84,7 +85,7 @@ def repo(tmp_path: Path, rp: ModuleType, monkeypatch: pytest.MonkeyPatch) -> Pat
     return r
 
 
-def _cfg(rp: ModuleType, repo: Path):  # type: ignore[no-untyped-def]
+def _cfg(rp: ModuleType, repo: Path) -> Any:
     return rp.load_config(repo / "release.yaml")
 
 

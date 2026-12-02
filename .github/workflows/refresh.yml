@@ -200,7 +200,10 @@ jobs:
             --select "${models[@]}" --indirect-selection buildable || dbt_status=$?
           echo "dbt build exited ${dbt_status}; the release gate decides from its run record."
           mkdir -p "runs/$SOURCE"
-          cp transform/target/run_results.json transform/target/manifest.json "runs/$SOURCE/" || true
+          # A build that wrote no run record leaves none here: the gate then holds the source.
+          for f in run_results.json manifest.json; do
+            if [ -f "transform/target/$f" ]; then cp "transform/target/$f" "runs/$SOURCE/"; fi
+          done
       - name: Release gate on this source's build
         if: steps.validate.outputs.ok == 'true'
         run: |
