@@ -124,6 +124,16 @@ All notable changes to this project are documented here. The format follows
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
   carry their Health Service Area's shared figure and are never added up.
+- New sources, draft: `cdc_covid_adult_coverage` (NIS-FRVM weekly cumulative COVID-19 vaccination coverage and
+  intent among adults, by season, place and group; data.cdc.gov ksfb-ug5d) and `cdc_rsv_adult_coverage` (RSV
+  vaccination coverage and intent among adults 75 and older and 50 to 74 at high risk, national and by HHS region;
+  qeq7-f3ir). Estimates are read as published and never added; the RSV estimate is published as a proportion
+  from 0 to 1 and is never rescaled (an open question), so its series' measure is `estimate`, not `percent`, and
+  a warning flags any value above 1. A suppressed estimate is no value, never zero, and keeps
+  CDC's flag. Both answer only vaccination questions: a plain "COVID-19" or "RSV" question doesn't get them.
+- Marts `fct_cdc_covid_adult_coverage` and `fct_cdc_rsv_adult_coverage`: every row kept, CDC's suppression flag as
+  published, and a `value_status` that says whether the estimate is there and names CDC's flag beside it, without
+  giving the flag a meaning until a maintainer confirms it.
 - New source, draft: `nchs_resp_deaths_pct`, NCHS's provisional weekly percent of all deaths among US residents
   involving COVID-19, influenza, RSV or the three combined, by age group, sex and race and Hispanic origin
   (data.cdc.gov 53g5-jf7x). Read as published and never added; a suppressed count (1 to 9) is no value, never zero,
