@@ -22,9 +22,10 @@ plus untracked files when run locally):
    however indirectly (the static import graph of scripts/mutate_changed.py, which also counts a project module
    named in a string, such as a monkeypatch target). Test files in that set, or under a conftest.py in it, run.
    dbt runs when the module is one the dbt build imports (transform_gen, dbt_raw, and what they import).
-3. Data and generated files (contracts/, semantic/, catalog/, transform/, template/, plugin/, fuzz/, assets/,
-   ...): every project module whose source names the changed file, its folder, or the file's name is treated as
-   changed (rule 2 then follows its importers). contracts/, semantic/, catalog/ and transform/ also run dbt.
+3. Data and generated files (contracts/, control_plane/, semantic/, catalog/, transform/, template/, plugin/,
+   fuzz/, assets/, ...): every project module whose source names the changed file, its folder, or the file's name
+   is treated as changed (rule 2 then follows its importers). contracts/, control_plane/, semantic/, catalog/ and
+   transform/ also run dbt.
 4. Documentation (README and the other root *.md files, docs/, LICENSE, NOTICE, CITATION.cff): only the docs
    checks, which always run in the Checks job (pre-commit, docs drift from `make docs`, the kit), plus
    tests/test_workflows.py when docs/helpers.md changes. No dbt, no other test.
@@ -64,6 +65,7 @@ PYTHON_TOPS = ("src/health_data_registry/", "eval/", "tools/", "tests/")
 # Folders of data, generated output and packaging: whatever names them is affected (rule 3).
 DATA_TOPS = (
     "contracts/",
+    "control_plane/",
     "semantic/",
     "catalog/",
     "transform/",
@@ -79,7 +81,8 @@ DATA_TOPS = (
     "eval/",
     "tests/ci_probes/",
 )
-DBT_TOPS = ("contracts/", "semantic/", "catalog/", "transform/")
+# control_plane/: the owner-decision export, a dbt source (control_plane.owner_decisions) as well as the registry's.
+DBT_TOPS = ("contracts/", "control_plane/", "semantic/", "catalog/", "transform/")
 # The modules `make transform` runs: transform_gen --check, and dbt's duckdb plugin (transform/profiles.yml).
 DBT_MODULES = frozenset({"health_data_registry.transform_gen", "health_data_registry.dbt_raw"})
 DOC_FILES = frozenset(

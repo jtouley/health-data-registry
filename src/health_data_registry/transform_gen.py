@@ -208,6 +208,70 @@ def raw_sources(registry: Registry) -> str:
     return _dump(HEADER.format(src="contracts/"), doc)
 
 
+CONTROL_PLANE_CONTRACTS = Path("contracts/control_plane")
+CONTROL_PLANE_SOURCES = MODELS_DIR / "reference" / "_control_plane_sources.yml"
+EXPORT_SHA256_DOC = (
+    "The sha256 the export's manifest names, which the dbt_raw plugin checked the file against (with the numbering, "
+    "the count and every rule, decisions.validate_export) before any row was read."
+)
+
+
+def control_plane_contracts(root: Path) -> list[tuple[Path, Contract]]:
+    """The contracts of the control-plane exports (contracts/control_plane/<id>.odcs.yaml)."""
+    out = []
+    for path in sorted((root / CONTROL_PLANE_CONTRACTS).glob("*.odcs.yaml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        out.append(
+            (path.relative_to(root), parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml")))
+        )
+    return out
+
+
+def control_plane_sources(root: Path) -> str:
+    """The control_plane source, from each export's ODCS contract: every column with its type, description and
+    code list. No dbt test reads the source itself: each would make the plugin load it again, at the same time as
+    the model, and DuckDB refuses two concurrent loads of one source table. The plugin has already run every check
+    the server runs (decisions.validate_export: seq unique and gap-free, required fields, kinds and states) before
+    dbt sees a row, and the model's own tests (codes, not null, one row per subject) check what dbt builds."""
+    tables = []
+    for path, contract in control_plane_contracts(root):
+        pk = set(primary_key(contract))
+        columns = []
+        for col in _columns(contract, f"src_{contract.id}"):
+            col.pop("data_tests", None)
+            col.pop("constraints", None)
+            columns.append(col)
+        columns.append({"name": "_export_sha256", "data_type": "varchar", "description": EXPORT_SHA256_DOC})
+        schema = (contract.raw.get("schema") or [{}])[0]
+        tables.append(
+            {
+                "name": contract.id,
+                "description": str(schema.get("description") or contract.id).strip(),
+                "meta": {
+                    "contract": path.as_posix(),
+                    "contract_version": contract.version,
+                    "plugin": "hdr_raw",
+                    "primary_key": sorted(pk),
+                },
+                "columns": columns,
+            }
+        )
+    doc = {
+        "version": 2,
+        "sources": [
+            {
+                "name": "control_plane",
+                "description": "Control-plane exports (ADR 0017): records only the maintainer decides, each with its "
+                "own ODCS contract. The dbt_raw plugin resolves each table to the export the server reads, after "
+                "the server's own checks (profiles.yml).",
+                "schema": "control_plane",
+                "tables": tables,
+            }
+        ],
+    }
+    return _dump(HEADER.format(src=f"{CONTROL_PLANE_CONTRACTS.as_posix()}/"), doc)
+
+
 def staging_sql(ds: Dataset) -> str:
     provenance = ",\n  ".join(f'"{p}"' for p in PROVENANCE)
     # The source's staging extensions (if any) wrap the raw relation: the same SQL the lake and the live read run.
@@ -242,6 +306,9 @@ def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = No
         if column.flag_codes:
             meanings = "; ".join(f"{code} = {meaning}" for code, meaning in column.flag_codes)
             description = f"{description} Codes (publisher's codebook): {meanings}."
+        if column.code_list:
+            meanings = "; ".join(f"{code} = {meaning}" for code, meaning in column.code_list)
+            description = f"{description} Values: {meanings}."
         if column.not_incidence:
             words = dict(column.not_incidence_label)
             reasons = "; ".join(
@@ -644,6 +711,8 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[INTERMEDIATE_DIR / f"int_{ds.id}.sql"] = intermediate_sql(ds)
         out[INTERMEDIATE_DIR / f"int_{ds.id}.yml"] = intermediate_yml(ds)
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
+    if control_plane_contracts(registry.root):
+        out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     for path, contract in model_contracts(registry.root):
         layer = model_layer(contract)
         out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(contract, contract.id, str(path), [layer])
