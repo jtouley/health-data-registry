@@ -19,7 +19,8 @@ fields as much as ``Sex`` and ``ZIP``. A table is refused when any of these hold
 - it has two or more person-level fields and most of its counts (more than half of the values read) are 1: one
   row per case again. A count-like name ("Value", "Number", "Total") never silences this; only the values do.
 
-Aggregate tables pass: "Age Group, Sex, Cases" has grouped ages and real counts; "Year, Rate" has no
+Aggregate tables pass: "Age Group, Sex, Cases" has grouped ages and real counts, and an age bound ("Age <5 years")
+or "All ages" is a group of ages too; "Year, Rate" has no
 person-level field. The check reads field names (and, for the last rule, the count values), and a refusal
 names fields only, never a value.
 """
@@ -68,6 +69,9 @@ _IDENTIFIERS: Final = re.compile(
     r"record_id|individual_id|client_id)($|_)"
 )
 _AGGREGATE_WORDS: Final = re.compile(r"(^|_)(group|groups|range|band|bands|bracket|category|cat|grp)($|_)")
+# An age bound ("Age <5 years", "age >= 65") or every age ("All ages"): a group of ages, as a group word makes
+# one, never one person's age. Read on the field as written, before _norm drops the comparison sign.
+_AGE_BOUND: Final = re.compile(r"\bages?\s*(?:<|>|<=|>=|\u2264|\u2265)\s*\d|\ball\s+ages\b", re.I)
 # Each kind of person-level field, matched on whole words anywhere in the name. Age is checked before the date
 # words, so "Age at Onset" is an age.
 _AGE: Final = re.compile(r"(^|_)(age|ages)($|_)")
@@ -111,7 +115,7 @@ def person_kind(field: str) -> str | None:
     if re.match(r"^\s*(sum|cnt|cntd|avg|count|countd)\s*\(", str(field), re.I):
         return None  # an aggregate of people (SUM(Number of Records)), never one person's value
     n = _norm(field)
-    if _AGGREGATE_WORDS.search(n):
+    if _AGGREGATE_WORDS.search(n) or _AGE_BOUND.search(unwrap(field)):
         return None
     return next((kind for kind, p in _PERSON_KINDS if p.search(n)), None)
 

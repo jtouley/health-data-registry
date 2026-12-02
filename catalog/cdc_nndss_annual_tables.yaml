@@ -1,0 +1,258 @@
+id: cdc_nndss_annual_tables
+title: NNDSS Annual Tables of Infectious Disease Data (Table 2, finalized)
+agency: CDC
+publisher: Centers for Disease Control and Prevention, Office of Public Health Data, Surveillance, and Technology (National Notifiable Diseases Surveillance System)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [stis, tb, hais_amr, respiratory]
+years: {start: 2023, end: 2023}
+geography: [nation, region, state, city]
+shape: surveillance_series
+grain: "One row is one printed cell of CDC's finalized annual Table 2: one reporting area (a state, New York City, DC, a territory, a census region or a US summary row), one notifiable condition and one year, with the year's reported cases or CDC's legend code."
+refresh: annual
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. National Notifiable Diseases Surveillance System, 2023 Annual Tables of Infectious Disease Data. Atlanta, GA. CDC Office of Public Health Data, Surveillance, and Technology, 2025. Available at: https://www.cdc.gov/nndss/infectious-disease/ (accessed <retrieved_at>)."
+source:
+  type: pdf_table
+  host: stacks.cdc.gov
+  dataset: nndss-annual-tables-table-2
+  landing_url: https://stacks.cdc.gov/cbrowse?pid=cdc%3A49375&parentId=cdc%3A49375
+  api_url: https://stacks.cdc.gov/view/cdc/251098
+  # A .gov host under the maintainer's access policy: 10 s between requests, the Crawl-delay its robots.txt asks for
+  # (read 2026-12-02); robots.txt allows /view/. Each Table 2 document is declared by its landing page, because
+  # Stacks' browse listing leaves part of the series out (2023 Tables 2d, 2e, 2g, 2i, 2k, 2n and 2r have no genre)
+  # and its series search (/gsearch) is disallowed by robots.txt.
+  government_host: true
+  scope_paths:
+    - "/view/cdc/[0-9]+"
+    - "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+  pdf_table:
+    index_link_pattern: "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+    max_documents: 30
+    layout: long
+    # 2023 Tables 2a-2u, CDC Stacks ids 251098-251118, each title checked on its landing page on 2026-12-02.
+    item_pages:
+      - https://stacks.cdc.gov/view/cdc/251098
+      - https://stacks.cdc.gov/view/cdc/251099
+      - https://stacks.cdc.gov/view/cdc/251100
+      - https://stacks.cdc.gov/view/cdc/251101
+      - https://stacks.cdc.gov/view/cdc/251102
+      - https://stacks.cdc.gov/view/cdc/251103
+      - https://stacks.cdc.gov/view/cdc/251104
+      - https://stacks.cdc.gov/view/cdc/251105
+      - https://stacks.cdc.gov/view/cdc/251106
+      - https://stacks.cdc.gov/view/cdc/251107
+      - https://stacks.cdc.gov/view/cdc/251108
+      - https://stacks.cdc.gov/view/cdc/251109
+      - https://stacks.cdc.gov/view/cdc/251110
+      - https://stacks.cdc.gov/view/cdc/251111
+      - https://stacks.cdc.gov/view/cdc/251112
+      - https://stacks.cdc.gov/view/cdc/251113
+      - https://stacks.cdc.gov/view/cdc/251114
+      - https://stacks.cdc.gov/view/cdc/251115
+      - https://stacks.cdc.gov/view/cdc/251116
+      - https://stacks.cdc.gov/view/cdc/251117
+      - https://stacks.cdc.gov/view/cdc/251118
+    table:
+      cells: ruled
+      group_header: null
+      label_header: "Reporting Area"
+      # The legend printed under every Table 2: '—' no reported cases, N not reportable, U unavailable.
+      suppression_marks: ["—", "N", "U"]
+      # A condition over its subtypes ('Arboviral diseases' over 'West Nile virus disease' over 'Neuroinvasive')
+      # reads as one name, comma-joined like the weekly tables' labels.
+      header_separator: ", "
+      section_rows: "U\\.S\\. Residents, excluding U\\.S\\. Territories|New England|Middle Atlantic|East North Central|West North Central|South Atlantic|East South Central|West South Central|Mountain|Pacific|U\\.S\\. Territories|Non-\u200bU\\.S\\. Residents|Total"
+    reconcile:
+      total_rows: "New England|Middle Atlantic|East North Central|West North Central|South Atlantic|East South Central|West South Central|Mountain|Pacific|U\\.S\\. Territories"
+      max_failed_rows: 0
+  extensions:
+    - name: printed_line
+      hook: parse
+      args:
+        fields:
+          table_year: "Table 2[a-z]\\. Annual reported cases\\* of notifiable diseases, by region and reporting area, United States, U\\.S\\. Territories and Non-U\\.S\\. Residents, ((?:19|20)[0-9][0-9])"
+          printed_table: "(Table 2[a-z])\\. Annual reported cases\\* .*"
+codebook_url: https://stacks.cdc.gov/view/cdc/251113
+caveats:
+  - "These are CDC's finalized annual counts (source datasets for 2023 were closed on November 7, 2024). They are a separate source from the weekly provisional tables (cdc_nndss_weekly): the two are shown side by side, never merged, and can differ."
+  - "Only 2023 is loaded for now."
+  - "A case is counted in the jurisdiction that reported it when the patient's country of usual residence is the United States, a US territory, unknown or not reported; otherwise under Non-U.S. Residents."
+  - "Legend codes: '—' no reported cases (the jurisdiction did not submit any cases to CDC), N not reportable in the jurisdiction, U unavailable. A cell with a code has no number and is never counted as 0."
+  - "The census-region rows, U.S. Residents, excluding U.S. Territories, U.S. Territories and Total sum other rows; they are never added to the areas they cover. New York (excluding New York City) is the state without New York City, which is its own row."
+  - "Condition names are CDC's printed column headers, footnote marks kept (for example 'Candida auris, Clinical†'). Headers ending in ', Total' read as the total of the Confirmed and Probable headers beside them, so adding them together may count the same cases twice. Other headers don't say which case statuses they include: read them as reported cases."
+  - "Table 2 prints counts only; CDC's annual rates are in other tables not loaded here."
+  - "Varicella mortality and Influenza-associated pediatric mortality count deaths, and Rabies, Animal counts rabid animals, not cases in people."
+gbd:
+  location_column: reporting_area
+  causes:
+    - {condition: "Candida auris, Clinical\u2020", cause: "Other infectious diseases", pathogen: "Candida spp."}
+    - {condition: "Candida auris, Screening\u2021", cause: "Other infectious diseases", pathogen: "Candida spp."}
+    - {condition: "Legionellosis", cause: "Lower respiratory infections", pathogen: "Legionella spp"}
+    - {condition: "Syphilis, Primary and secondary", cause: "Syphilis", pathogen: null}
+    - {condition: "Syphilis, Congenital\u2020", cause: "Syphilis", pathogen: null}
+    - {condition: "Tuberculosis", cause: "Tuberculosis", pathogen: null}
+conditions:
+  # CDC's own printed column headers, exactly as the reader joins them (lines with a space, header levels with ', '),
+  # footnote marks and CDC's zero-width spaces kept. Provenance: every column header of the 2023 Table 2a-2u PDFs
+  # on CDC Stacks, read 2026-12-02 (an exact structural fact from the publisher).
+  dimension: condition
+  source: "CDC's printed Table 2 column headers, 2023 annual tables on CDC Stacks (read 2 Dec 2026). Case definitions: https://ndc.services.cdc.gov/."
+  labels:
+    - "Anthrax"
+    - "Arboviral diseases, Chikungunya virus disease"
+    - "Arboviral diseases, Eastern equine encephalitis virus disease, Neuroinvasive"
+    - "Arboviral diseases, Eastern equine encephalitis virus disease, Non-neuroinvasive"
+    - "Arboviral diseases, Jamestown Canyon virus disease, Neuroinvasive"
+    - "Arboviral diseases, Jamestown Canyon virus disease, Non-neuroinvasive"
+    - "Arboviral diseases, La Crosse virus disease, Neuroinvasive"
+    - "Arboviral diseases, La Crosse virus disease, Non-neuroinvasive"
+    - "Arboviral diseases, Powassan virus disease, Neuroinvasive"
+    - "Arboviral diseases, Powassan virus disease, Non-neuroinvasive"
+    - "Arboviral diseases, St. Louis encephalitis virus disease, Neuroinvasive"
+    - "Arboviral diseases, St. Louis encephalitis virus disease, Non-neuroinvasive"
+    - "Arboviral diseases, West Nile virus disease, Neuroinvasive"
+    - "Arboviral diseases, West Nile virus disease, Non-neuroinvasive"
+    - "Arboviral diseases, Western equine encephalitis virus disease, Neuroinvasive"
+    - "Arboviral diseases, Western equine encephalitis virus disease, Non-neuroinvasive"
+    - "Babesiosis, Confirmed"
+    - "Babesiosis, Probable"
+    - "Babesiosis, Total"
+    - "Botulism, Foodborne"
+    - "Botulism, Infant"
+    - "Botulism, Other (wound & unspecified)"
+    - "Botulism, Total"
+    - "Brucellosis"
+    - "Campylobacteriosis"
+    - "Candida auris, Clinical\u2020"
+    - "Candida auris, Screening\u2021"
+    - "Carbapenemase-\u200bproducing organisms (CPO), total\u00a7,\u00b6"
+    - "Chancroid"
+    - "Chlamydia trachomatis infection"
+    - "Cholera"
+    - "Coccidioidomycosis\u2020, Confirmed"
+    - "Coccidioidomycosis\u2020, Probable"
+    - "Coccidioidomycosis\u2020, Total"
+    - "Coronavirus Disease 2019 (COVID-\u200b19), Confirmed"
+    - "Coronavirus Disease 2019 (COVID-\u200b19), Probable\u2021"
+    - "Coronavirus Disease 2019 (COVID-\u200b19), Total"
+    - "Cryptosporidiosis, Confirmed"
+    - "Cryptosporidiosis, Probable"
+    - "Cryptosporidiosis, Total"
+    - "Cyclosporiasis"
+    - "Dengue virus infections\u2020, Dengue"
+    - "Dengue virus infections\u2020, Dengue-\u200blike illness"
+    - "Dengue virus infections\u2020, Severe dengue"
+    - "Diphtheria"
+    - "Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum infection\u2020"
+    - "Ehrlichiosis and Anaplasmosis, Ehrlichia chaffeensis infection\u2020"
+    - "Ehrlichiosis and Anaplasmosis, Ehrlichia ewingii infection"
+    - "Ehrlichiosis and Anaplasmosis, Undetermined ehrlichiosis/anaplasmosis"
+    - "Giardiasis"
+    - "Gonorrhea\u2021"
+    - "Haemophilus influenzae, invasive disease, All ages, all serotypes"
+    - "Haemophilus influenzae, invasive disease, Age <5 years, Non-\u200bb serotype"
+    - "Haemophilus influenzae, invasive disease, Age <5 years, Nontypeable"
+    - "Haemophilus influenzae, invasive disease, Age <5 years, Serotype b"
+    - "Haemophilus influenzae, invasive disease, Age <5 years, Unknown serotype"
+    - "Hansen's disease"
+    - "Hantavirus infection, non-hantavirus pulmonary syndrome\u2020"
+    - "Hantavirus pulmonary syndrome"
+    - "Hemolytic uremic syndrome post-diarrheal"
+    - "Hepatitis, Viral Disease\u2020, Hepatitis A, acute"
+    - "Hepatitis, Viral Disease\u2020, Hepatitis B, acute"
+    - "Hepatitis, Viral Disease\u2020, Hepatitis B, perinatal infection"
+    - "Hepatitis, Viral Disease\u2020, Hepatitis C, perinatal infection"
+    - "Hepatitis, Viral Disease\u2020, Hepatitis C, acute, Confirmed"
+    - "Hepatitis, Viral Disease\u2020, Hepatitis C, acute, Probable"
+    - "Human immunodeficiency virus diagnoses"
+    - "Influenza-\u200bassociated pediatric mortality"
+    - "Invasive pneumococcal disease, Age <5 years, Confirmed"
+    - "Invasive pneumococcal disease, Age <5 years, Probable"
+    - "Invasive pneumococcal disease, All ages, Confirmed"
+    - "Invasive pneumococcal disease, All ages, Probable"
+    - "Legionellosis"
+    - "Leptospirosis"
+    - "Listeriosis\u2020, Confirmed"
+    - "Listeriosis\u2020, Probable"
+    - "Listeriosis\u2020, Total"
+    - "Lyme disease\u2021, Confirmed"
+    - "Lyme disease\u2021, Probable"
+    - "Lyme disease\u2021, Total"
+    - "Malaria"
+    - "Measles\u2020, Imported"
+    - "Measles\u2020, Indigenous"
+    - "Measles\u2020, Total"
+    - "Melioidosis\u2021"
+    - "Meningococcal disease, All serogroups"
+    - "Meningococcal disease, Other serogroups"
+    - "Meningococcal disease, Serogroup B"
+    - "Meningococcal disease, Serogroups ACWY"
+    - "Meningococcal disease, Unknown serogroup"
+    - "Mpox"
+    - "Mumps"
+    - "Novel Influenza A virus infections"
+    - "Pertussis"
+    - "Plague\u2020"
+    - "Poliomyelitis, paralytic"
+    - "Poliovirus infection, nonparalytic"
+    - "Psittacosis"
+    - "Q fever, Acute"
+    - "Q fever, Chronic"
+    - "Q fever, Total"
+    - "Rabies, Animal"
+    - "Rabies, Human"
+    - "Rubella"
+    - "Rubella, congenital syndrome"
+    - "Salmonella Paratyphi infection\u2020"
+    - "Salmonella Typhi infection\u2021"
+    - "Salmonellosis (excluding S. Typhi infection and S. Paratyphi infection)\u00a7"
+    - "Severe acute respiratory syndrome-\u200bassociated coronavirus disease"
+    - "Shiga toxin-producing Escherichia coli (STEC)"
+    - "Shigellosis"
+    - "Smallpox"
+    - "Spotted fever rickettsiosis, Confirmed"
+    - "Spotted fever rickettsiosis, Probable"
+    - "Spotted fever rickettsiosis, Total"
+    - "Streptococcal toxic shock syndrome"
+    - "Syphilis, Congenital\u2020"
+    - "Syphilis, Primary and secondary"
+    - "Syphilis, Total\u2021"
+    - "Tetanus"
+    - "Toxic shock syndrome (other than Streptococcal)"
+    - "Trichinellosis"
+    - "Tuberculosis"
+    - "Tularemia"
+    - "Vancomycin-\u200bintermediate Staphylococcus aureus"
+    - "Vancomycin-\u200bresistant Staphylococcus aureus\u2020"
+    - "Varicella morbidity\u2020"
+    - "Varicella mortality"
+    - "Vibriosis, Confirmed"
+    - "Vibriosis, Probable"
+    - "Vibriosis, Total"
+    - "Viral hemorrhagic fevers, Chapare virus"
+    - "Viral hemorrhagic fevers, Crimean-\u200bCongo hemorrhagic fever virus"
+    - "Viral hemorrhagic fevers, Ebola virus"
+    - "Viral hemorrhagic fevers, Guanarito virus"
+    - "Viral hemorrhagic fevers, Junin virus"
+    - "Viral hemorrhagic fevers, Lassa virus"
+    - "Viral hemorrhagic fevers, Lujo virus"
+    - "Viral hemorrhagic fevers, Machupo virus"
+    - "Viral hemorrhagic fevers, Marburg virus"
+    - "Viral hemorrhagic fevers, Sabia virus"
+    - "Yellow fever"
+    - "Zika virus, Zika virus disease, congenital\u2020"
+    - "Zika virus, Zika virus disease, non-\u200bcongenital"
+    - "Zika virus, Zika virus infection, congenital\u2020"
+    - "Zika virus, Zika virus infection, non-\u200bcongenital"
+  aliases: []
+  not_a_human_case_count:
+    "Rabies, Animal": "rabid animals, not people"
+contract: contracts/cdc_nndss_annual_tables.odcs.yaml
+semantic_model: semantic/cdc_nndss_annual_tables.yaml
+status: draft
+hosting: public

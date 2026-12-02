@@ -1,9 +1,10 @@
-"""pdf_table adapter type: text PDFs linked from an index page, their tables rebuilt from geometry (pdf_tables.py).
+"""pdf_table adapter type: text PDFs linked from an index page, or each from its own declared item page, their
+tables rebuilt from geometry or read from their drawn cell grid (pdf_tables.py).
 
 The index page is the catalog entry's ``api_url``. Every link on it is resolved against the page, normalised, and
 kept only when its whole path matches ``index_link_pattern`` and it is inside the source's own scope; more matching
 links than ``max_documents`` means the page changed, and is refused. Each PDF's raw bytes are kept; its records are
-one per table row, keyed by the printed group and label headers and each value column's printed header, every
+one per table row, keyed by the printed group (when the table has one) and label headers and each value column's printed header, every
 value exactly as printed (thousands separators and suppression marks kept). What a row means (a total row, a
 period, the area it covers) is decided in staging and the contract, never here.
 
@@ -19,6 +20,11 @@ printed totals (reconcile.py) and records the failed checks as ``failed_checks``
 each row in the wide layout, on the cell of the column a check concerns in the long layout); every row also carries
 the provenance of its document (``document_url``, ``document_sha256``, ``document_retrieved_at``). Two value
 columns printing the same header are refused: one would overwrite the other.
+
+With ``item_pages``, the catalog declares each report's landing page instead (a reviewed list, for a publisher
+whose own listings leave part of the series out, as CDC Stacks does for the NNDSS annual tables): each page is
+fetched and must link exactly one report matching ``index_link_pattern`` inside the source's scope, and is kept
+like the index page. ``table.cells: ruled`` reads a table whose every cell is a drawn box from the grid itself.
 
 The index page is kept as a fetch of the snapshot with no records of its own (its bytes in the raw store, its
 sha256 in the snapshot's identity and manifest), so a snapshot shows which index chose its reports. Every field a
@@ -48,7 +54,14 @@ from health_data_registry.adapters import (
     with_document,
 )
 from health_data_registry.adapters.extensions import resolved
-from health_data_registry.adapters.pdf_tables import PageGeometry, TableSpec, lines, parse_tables, read_pdf
+from health_data_registry.adapters.pdf_tables import (
+    PageGeometry,
+    TableSpec,
+    lines,
+    parse_ruled,
+    parse_tables,
+    read_pdf,
+)
 from health_data_registry.adapters.reconcile import FAILED_CHECKS, Row, as_text, failed_cells
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import (
@@ -72,13 +85,14 @@ def spec_of(cfg: PdfTableConfig) -> TableSpec:
         trailing_total=compile_pattern(t.trailing_total, ignore_case=True) if t.trailing_total else None,
         allow_blank=t.allow_blank,
         header_words=frozenset(w.lower() for w in t.header_words),
+        section_rows=compile_pattern(t.section_rows) if t.section_rows else None,
     )
 
 
-def documents(entry: CatalogEntry, cfg: PdfTableConfig, index: bytes, base: str) -> list[str]:
-    """The report links on the index page, in page order, each in scope and matching the pattern whole."""
+def _links(entry: CatalogEntry, cfg: PdfTableConfig, page: bytes, base: str) -> list[str]:
+    """The report links on a page, in page order, each in scope and matching the pattern whole."""
     found: list[str] = []
-    for el in parse_page(index).iter():
+    for el in parse_page(page).iter():
         if el.tag != "a" or "href" not in el.attrs:
             continue
         try:
@@ -88,6 +102,37 @@ def documents(entry: CatalogEntry, cfg: PdfTableConfig, index: bytes, base: str)
         path = unquote(urlsplit(url).path)
         if match_whole(cfg.index_link_pattern, path) and in_scope(entry.source, url) and url not in found:
             found.append(url)
+    return found
+
+
+def item_pages(entry: CatalogEntry, cfg: PdfTableConfig) -> list[str]:
+    """The declared item pages, normalised; one outside the source's scope is refused, never fetched."""
+    out = []
+    for url in cfg.item_pages:
+        try:
+            page = normalise(url)
+        except ScopeRefused as e:
+            raise LayoutError(f"{entry.id}: the item page {url} can't be read ({e})") from e
+        if not in_scope(entry.source, page):
+            raise LayoutError(f"{entry.id}: the item page {url} is outside this source's pages")
+        out.append(page)
+    return out
+
+
+def item_document(entry: CatalogEntry, cfg: PdfTableConfig, page: bytes, url: str) -> str:
+    """The one report an item page links: none, or more than one, means the page changed."""
+    found = _links(entry, cfg, page, url)
+    if len(found) != 1:
+        raise LayoutError(
+            f"{entry.id}: the item page {url} links {len(found)} reports matching its pattern, not one; the page "
+            "changed"
+        )
+    return found[0]
+
+
+def documents(entry: CatalogEntry, cfg: PdfTableConfig, index: bytes, base: str) -> list[str]:
+    """The report links on the index page, in page order, each in scope and matching the pattern whole."""
+    found = _links(entry, cfg, index, base)
     if not found:
         raise LayoutError(
             f"{entry.id}: the index page links no report matching its pattern; the page changed"
@@ -142,14 +187,17 @@ def read_document(
     cfg: PdfTableConfig, content: bytes, *, uses: Sequence[ExtensionUse] = (), url: str = ""
 ) -> Document:
     spec = spec_of(cfg)
-    geometry = read_pdf(content, max_bytes=cfg.max_pdf_bytes, max_pages=cfg.max_pdf_pages)
-    rows = parse_tables(geometry, spec)
-    if not rows:
-        raise LayoutError(
-            f"the report has no table headed {cfg.table.group_header!r} and {cfg.table.label_header!r}; its layout "
-            "changed"
-        )
+    ruled = cfg.table.cells == "ruled"
+    geometry = read_pdf(content, max_bytes=cfg.max_pdf_bytes, max_pages=cfg.max_pdf_pages, ruled=ruled)
+    rows = (
+        parse_ruled(geometry, spec, header_separator=cfg.table.header_separator)
+        if ruled
+        else parse_tables(geometry, spec)
+    )
     group_h, label_h = cfg.table.group_header, cfg.table.label_header
+    if not rows:
+        headed = " and ".join(repr(h) for h in (group_h, label_h) if h)
+        raise LayoutError(f"the report has no table headed {headed}; its layout changed")
     for r in rows:
         cols = [c.column for c in r.cells]
         if len(set(cols)) != len(cols):
@@ -159,7 +207,8 @@ def read_document(
                 "overwrite the other, so the report was not read"
             )
     headers = list(dict.fromkeys(c.column for r in rows for c in r.cells))
-    reserved = {group_h, label_h, FAILED_CHECKS} | (set(LONG_FIELDS) if cfg.layout == "long" else set())
+    labels = [h for h in (group_h, label_h) if h]
+    reserved = {*labels, FAILED_CHECKS} | (set(LONG_FIELDS) if cfg.layout == "long" else set())
     for h in headers:
         if h in reserved:
             raise LayoutError(
@@ -167,7 +216,8 @@ def read_document(
             )
     wide: list[dict[str, str | None]] = []
     for row in rows:
-        rec: dict[str, str | None] = {group_h: row.group or None, label_h: row.label}
+        rec: dict[str, str | None] = {group_h: row.group or None} if group_h else {}
+        rec[label_h] = row.label
         rec.update({c.column: c.raw for c in row.cells})
         wide.append(rec)
     checks: list[list[tuple[str, str]]] = [[] for _ in rows]
@@ -195,10 +245,10 @@ def read_document(
                 {FAILED_CHECKS: as_text([s for col, s in found if col == c.column])} if cfg.reconcile else {}
             )
             out.append(
-                {group_h: rec[group_h], label_h: row.label, LONG_FIELDS[0]: c.column, LONG_FIELDS[1]: c.raw,
-                 **facts, **cell}
+                {**({group_h: rec[group_h]} if group_h else {}), label_h: row.label, LONG_FIELDS[0]: c.column,
+                 LONG_FIELDS[1]: c.raw, **facts, **cell}
             )  # fmt: skip
-    return Document(records=out, table=GuardTable(url or "report", [group_h, label_h, *headers], wide))
+    return Document(records=out, table=GuardTable(url or "report", [*labels, *headers], wide))
 
 
 def records_of(
@@ -209,10 +259,20 @@ def records_of(
 
 def pages(read: Read) -> Iterator[Page]:
     cfg: PdfTableConfig = read.config
-    base = read.entry.source.api_url
-    index = read.get(base)
-    urls = documents(read.entry, cfg, index.content, base)
-    yield Page(fetch=index, records=[])  # kept for provenance: the page that chose the reports
+    if cfg.item_pages:
+        urls = []
+        declared = item_pages(read.entry, cfg)
+        if read.live:  # each report costs its item page and itself: two paced requests
+            declared = declared[: clamp_live(cfg.live.max_documents, 2 * LIVE_SECONDS_PER_DOCUMENT)]
+        for page in declared:
+            item = read.get(page)
+            urls.append(item_document(read.entry, cfg, item.content, item.url))
+            yield Page(fetch=item, records=[])  # kept for provenance: the page that names the report
+    else:
+        base = read.entry.source.api_url
+        index = read.get(base)
+        urls = documents(read.entry, cfg, index.content, base)
+        yield Page(fetch=index, records=[])  # kept for provenance: the page that chose the reports
     if read.live:
         ordered = _newest_first(urls) if cfg.live.order_by == "year_in_filename" else urls
         urls = ordered[: clamp_live(cfg.live.max_documents, LIVE_SECONDS_PER_DOCUMENT)]
@@ -234,7 +294,11 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     cfg = entry.source.config()
     if not isinstance(cfg, PdfTableConfig):  # registered for pdf_table only
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not pdf_table")
-    urls = documents(entry, cfg, get(entry.source.api_url).content, entry.source.api_url)
-    newest = get(urls[0])
+    if cfg.item_pages:
+        first = item_pages(entry, cfg)[0]
+        url = item_document(entry, cfg, get(first).content, first)
+    else:
+        url = documents(entry, cfg, get(entry.source.api_url).content, entry.source.api_url)[0]
+    newest = get(url)
     recs = records_of(cfg, newest.content, uses=entry.source.extensions, url=newest.url)
     return {k for r in recs for k in r} | set(DOCUMENT_FIELDS)

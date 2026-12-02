@@ -72,11 +72,28 @@ class Rule:
 
 
 @dataclass(frozen=True)
+class GridCell:
+    """One slot of a ruled table's grid: the text of the drawn cell covering it, and that cell's own slot (a merged
+    cell covers several slots, all naming the slot it starts in)."""
+
+    text: str | None
+    origin: tuple[int, int]
+
+
+Grid = tuple[tuple[GridCell, ...], ...]  # one drawn table, row by row
+
+
+def own_cell(text: str | None, row: int, col: int) -> GridCell:
+    return GridCell(text, (row, col))
+
+
+@dataclass(frozen=True)
 class PageGeometry:
     number: int
     width: float
     words: tuple[Word, ...]
     rules: tuple[Rule, ...]
+    grids: tuple[Grid, ...] = ()  # the page's ruled tables, read only when asked (read_pdf(ruled=True))
 
 
 @dataclass(frozen=True)
@@ -91,7 +108,7 @@ class Column:
 class TableSpec:
     """Where a table's label columns are and what marks a suppressed cell."""
 
-    group_header: str = "Group"
+    group_header: str | None = "Group"  # None: a ruled table with no group column
     label_header: str = "Disease"
     suppression_marks: frozenset[str] = frozenset({"*"})
     # A grand-total row printed just below the table's last border (no border of its own) is accepted only
@@ -101,11 +118,13 @@ class TableSpec:
     allow_blank: bool = False
     # Words seen only in the header band, lower case (a source adds its own, e.g. "q1", in its catalog config).
     header_words: frozenset[str] = frozenset({"total", "totals", "average", "group", "ytd"})
+    # A ruled table with no group column: a row whose label this matches (fullmatch) heads the rows under it.
+    section_rows: Any = None  # a compiled pattern with .fullmatch (RE2 for a catalogued one)
 
 
 def _is_header_word(text: str, spec: TableSpec) -> bool:
     t = text.strip().lower()
-    labels = {w.lower() for h in (spec.group_header, spec.label_header) for w in h.split()}
+    labels = {w.lower() for h in (spec.group_header, spec.label_header) if h for w in h.split()}
     return t in spec.header_words or t in labels or bool(_PARENTHESISED.match(t))
 
 
@@ -395,10 +414,14 @@ def parse_page(
 
 
 def _join(words: Sequence[Word]) -> str:
-    text = " ".join(w.text for line in lines(words) for w in line)
-    # A compound broken across lines after its hyphen ("Shiga toxin-" / "producing") is one word again.
-    text = re.sub(r"(\w-) (?=[a-z])", r"\1", text)
-    return re.sub(r"\s+", " ", text).strip()
+    return _join_text(" ".join(w.text for line in lines(words) for w in line))
+
+
+def _join_text(text: str) -> str:
+    """Printed lines as one line: whitespace runs are one space, and a compound broken across lines after its
+    hyphen or slash ("Shiga toxin-" / "producing", "ehrlichiosis/" / "anaplasmosis") is one word again."""
+    text = re.sub(r"\s+", " ", text).strip()
+    return re.sub(r"(\w[-/]) (?=[a-z])", r"\1", text)
 
 
 def _cells(line: Sequence[Word], columns: Sequence[Column], spec: TableSpec) -> tuple[Cell, ...]:
@@ -452,6 +475,137 @@ def parse_tables(pages: Sequence[PageGeometry], spec: TableSpec | None = None) -
     return rows
 
 
+def _cell_text(text: str | None) -> str | None:
+    """A ruled cell's text as one line: the lines it wraps over in its box, joined as _join joins words."""
+    return None if text is None else _join_text(text)
+
+
+def _header_columns(grid: Grid, lead: int, depth: int, separator: str | None, page: int) -> list[str]:
+    """Each value column's header: the cells stacked above it in the header band, top down, each merged cell once,
+    joined with ``separator`` (refused when the header has more than one level and no separator is declared)."""
+    columns = []
+    for c in range(lead, len(grid[0])):
+        parts: list[str] = []
+        seen: set[tuple[int, int]] = set()
+        for r in range(depth):
+            slot = grid[r][c]
+            if slot.origin in seen:
+                continue
+            seen.add(slot.origin)
+            text = _cell_text(slot.text)
+            if text:
+                parts.append(text)
+        if not parts:
+            raise PdfLayoutError(f"page {page}: the table's header has an empty cell")
+        if len(parts) > 1 and separator is None:
+            raise PdfLayoutError(
+                f"page {page}: the header of column {' / '.join(parts)!r} has several levels, and the catalog "
+                "declares no header_separator to join them"
+            )
+        columns.append((separator or "").join(parts))
+    return columns
+
+
+def parse_ruled(
+    pages: Sequence[PageGeometry], spec: TableSpec | None = None, *, header_separator: str | None = None
+) -> list[TableRow]:
+    """Every row of a ruled table (each cell a drawn box), across the document's pages, in order.
+
+    A table is the drawn grid whose first row starts with the label header (and the group header before it, when
+    the spec has one). Its header band is the rows the label header's own cell covers: a header of several levels
+    (a condition over its subtypes) gives each value column the cells stacked above it, joined with
+    ``header_separator``. The header repeats on each page the table continues on, and must read the same there.
+    Every other row is data, each slot its own cell: a label, and one printed value per column, a number or one of
+    the spec's marks (blank only when the spec allows it). With no group column, a row's group, used only to
+    reconcile its section's subtotal, is the label of the nearest row above it that ``section_rows`` matches.
+    Anything else (a merged data cell, a missing label, a word where a value should be) is refused, never guessed."""
+    spec = spec or TableSpec()
+    lead = [h for h in (spec.group_header, spec.label_header) if h]
+    label_at = len(lead) - 1
+    header: list[str] | None = None
+    rows: list[TableRow] = []
+    section = ""
+    for page in pages:
+        for grid in page.grids:
+            if not grid or [_cell_text(c.text) for c in grid[0][: len(lead)]] != lead:
+                continue
+            corner = grid[0][label_at].origin
+            depth = next((r for r, row in enumerate(grid) if row[label_at].origin != corner), len(grid))
+            columns = _header_columns(grid, len(lead), depth, header_separator, page.number)
+            if not columns:
+                raise PdfLayoutError(f"page {page.number}: the table has no value column")
+            if header is not None and columns != header:
+                raise PdfLayoutError(
+                    f"page {page.number}: the table's header differs from the one before it, so the table changed"
+                )
+            header = columns
+            for r in range(depth, len(grid)):
+                raw = grid[r]
+                if any(c.origin != (r, k) or c.text is None for k, c in enumerate(raw)):
+                    raise PdfLayoutError(
+                        f"page {page.number}: a row of the table has a merged or missing cell"
+                    )
+                texts = [str(_cell_text(c.text)) for c in raw]
+                label = texts[label_at]
+                if not label:
+                    raise PdfLayoutError(f"page {page.number}: a row of values has no label")
+                if spec.group_header is None and spec.section_rows is not None:
+                    if spec.section_rows.fullmatch(label):
+                        section = label
+                    group = section
+                else:
+                    group = texts[0] if spec.group_header else ""
+                out = []
+                for col, text in zip(columns, texts[len(lead) :], strict=True):
+                    if not text:
+                        if not spec.allow_blank:
+                            raise PdfLayoutError(
+                                f"page {page.number}: no value in column {col!r} for {label!r}"
+                            )
+                        out.append(Cell(column=col, raw=None, value=None, suppressed=False))
+                        continue
+                    if not is_value_token(text, spec):
+                        raise PdfLayoutError(
+                            f"page {page.number}: {text!r} in column {col!r} is not a printed value"
+                        )
+                    value, suppressed = parse_value(text, spec)
+                    out.append(Cell(column=col, raw=text, value=value, suppressed=suppressed))
+                rows.append(TableRow(page=page.number, group=group, label=label, cells=tuple(out)))
+    return rows
+
+
+def _grid(table: Any) -> Grid:
+    """A pdfplumber table as a grid of slots, each naming the drawn cell that covers it (pdfplumber gives a merged
+    cell's text in the slot it starts in and None in the others). A slot's position is its column's centre on the
+    table's last row, where every column has a cell of its own, and the middle of its row's band, from that row's
+    top to the next row's top."""
+    texts = table.extract()
+    t_rows = [list(r.cells) for r in table.rows]
+    if not t_rows or any(c is None for c in t_rows[-1]):
+        raise PdfLayoutError("a ruled table's last row has a merged cell, so its columns can't be placed")
+    tops = [min(c[1] for c in row if c is not None) for row in t_rows]
+    bottom = max(c[3] for c in t_rows[-1] if c is not None)
+    cells = [((r, c), box) for r, row in enumerate(t_rows) for c, box in enumerate(row) if box is not None]
+    out = []
+    for r, row in enumerate(t_rows):
+        y = (tops[r] + (tops[r + 1] if r + 1 < len(tops) else bottom)) / 2
+        slots = []
+        for c, box in enumerate(row):
+            if box is not None:
+                slots.append(GridCell(texts[r][c], (r, c)))
+                continue
+            last = t_rows[-1][c]
+            x = (last[0] + last[2]) / 2
+            cover = [o for o, b in cells if b[0] <= x <= b[2] and b[1] <= y <= b[3]]
+            if len(cover) != 1:
+                raise PdfLayoutError(
+                    f"a ruled table's slot at row {r + 1}, column {c + 1} has no one cell over it"
+                )
+            slots.append(GridCell(texts[cover[0][0]][cover[0][1]], cover[0]))
+        out.append(tuple(slots))
+    return tuple(out)
+
+
 def read_pdf(
     content: bytes,
     *,
@@ -459,8 +613,11 @@ def read_pdf(
     max_parse_s: float = MAX_PARSE_S,
     max_bytes: int = MAX_PDF_BYTES,
     max_pages: int = MAX_PDF_PAGES,
+    ruled: bool = False,
 ) -> list[PageGeometry]:
     """Word boxes and horizontal borders for every page (the only function that touches pdfplumber).
+
+    With ``ruled``, each page's drawn tables are read as grids of cell texts too (parse_ruled).
 
     The PDF is untrusted: one past MAX_PDF_BYTES or MAX_PDF_PAGES, or still parsing after `max_parse_s`, is
     refused, and anything the PDF library raises becomes a LayoutError, never a bare third-party exception.
@@ -468,7 +625,7 @@ def read_pdf(
     if len(content) > max_bytes:
         raise PdfLayoutError(f"the PDF is {len(content):,} bytes, more than a report ({max_bytes:,})")
     try:
-        return _read_pdf(content, clock() + max_parse_s, clock, max_pages)
+        return _read_pdf(content, clock() + max_parse_s, clock, max_pages, ruled)
     except PdfLayoutError:
         raise
     except Exception as e:  # noqa: BLE001 - a broken or hostile PDF is a refusal, whatever the library raised
@@ -476,7 +633,7 @@ def read_pdf(
 
 
 def _read_pdf(
-    content: bytes, deadline: float, clock: Callable[[], float], max_pages: int
+    content: bytes, deadline: float, clock: Callable[[], float], max_pages: int, ruled: bool = False
 ) -> list[PageGeometry]:
     import io
 
@@ -506,5 +663,7 @@ def _read_pdf(
             rules = tuple(
                 Rule(y=float(e["top"]), x0=float(e["x0"]), x1=float(e["x1"])) for e in [*bars, *drawn]
             )
-            out.append(PageGeometry(number=i, width=float(page.width), words=words, rules=rules))
+            # A ruled table's cells are its drawn boxes: pdfplumber's line strategy reads the grid they make.
+            grids = tuple(_grid(t) for t in page.find_tables()) if ruled else ()
+            out.append(PageGeometry(number=i, width=float(page.width), words=words, rules=rules, grids=grids))
     return out

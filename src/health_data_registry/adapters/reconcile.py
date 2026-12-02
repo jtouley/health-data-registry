@@ -43,7 +43,8 @@ def _equal(a: float, b: float, tolerance: float) -> bool:
 
 
 def _name(row: Row) -> str:
-    return f"{row.group} {row.label}".strip()
+    # A row heading its own section (a ruled table's region) is named once, not "New England New England".
+    return row.label if row.group == row.label else f"{row.group} {row.label}".strip()
 
 
 def is_total(rule: Reconcile, row: Row) -> bool:
