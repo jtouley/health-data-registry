@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_ar_hai
 name: National Healthcare Safety Network - Antimicrobial Resistance (2011-2025)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -226,9 +226,9 @@ schema:
             mustBe: 0
           - id: interval_filled_where_percent
             dimension: completeness
-            severity: error
+            severity: warn
             type: sql
-            description: "Fill rate. Publisher: the 95% confidence bounds are given only when percent resistant is calculated (lower_confidence_interval's description), so a calculated percent has both bounds. An all-empty bound column would pass every value check; this rule catches it."
+            description: "Fill rate, a warning only. CDC says the 95% bounds are calculated only when percent resistant is (both bound columns' descriptions) and with a mid-P exact test (methodology PDF, January 2026), but never that every calculated percent has both bounds: on 2026-12-02, 66 rows at 100% resistant had a lower bound and no upper bound, as CDC published them. So a percent without both bounds is counted and said in the answer's caveats, never a reason to hold back the load; an all-empty bound column still shows here as every row."
             query: "SELECT COUNT(*) FROM {object} WHERE percent_resistant IS NOT NULL AND (lower_confidence_interval IS NULL OR upper_confidence_interval IS NULL)"
             mustBe: 0
           - id: interval_only_with_percent
@@ -306,3 +306,4 @@ customProperties:
       - "GBD 2023 has no bloodstream or urinary tract infection cause; HAI phenotypes are paired with 'Other infectious diseases' plus the pathogen, which is coarse. Enterococcus and coagulase-negative staphylococci have no GBD 2023 pathogen. Maintainer to confirm the crosswalk."
       - "Case definitions: which NHSN Patient Safety Component manual year (CLABSI, CAUTI, SSI definitions) applies to each data year, and which phenotype definition version? Not in the data; add as caseDefinitions after a maintainer reads the arpsp.cdc.gov PDFs."
       - "Are any years provisional (e.g. the latest year)? No flag is published."
+      - "Upper bound at 100%: on 2026-12-02, all 66 rows with percent resistant 100.0 had a lower bound and no upper bound (rows at 0% carry a lower bound of 0). Neither the column descriptions nor the methodology PDF says why. Is the empty upper bound CDC's convention for 100% (where the exact upper bound is 100), or a gap? Kept empty, as published; the answer says the publisher gives no interval for the row."

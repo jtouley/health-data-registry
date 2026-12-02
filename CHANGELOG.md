@@ -30,6 +30,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- NHSN antimicrobial resistance could not be loaded. CDC leaves the upper 95% bound empty on its rows at 100%
+  resistant (66 of 2,627,313 rows on 2 Dec 2026), and the error-severity rule `interval_filled_where_percent`
+  then held back the whole copy, so a fresh lake had no NHSN. CDC's column descriptions and methodology say the
+  bounds come only with a calculated percent, never that every calculated percent has both, so the rule is now a
+  warning: the copy is written, and answers carry the count as a caveat (contract 0.2.0, re-pull).
+- RESP-NET clinical percents: FluSurv-NET's 2025-26 percent admitted to intensive care (72.8, against 13 to 18 in
+  every other season) and on mechanical ventilation (50.2) are now named by a warning check,
+  `overall_clinical_percent_far_from_other_seasons`, so answers qualify them and never drop or change them; why
+  is an open question for CDC's notes. The 0.0 clinical percents of the season under way get an open question
+  too: a real zero, too few patients, or not yet reported? (contract 0.2.0, a rules change: re-pull.)
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_respnet.odcs.yaml
     contract_id: cdc_respnet
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -28,6 +28,30 @@ models:
           rule: has_rows
           contract: contracts/cdc_respnet.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
+  - odcs_check:
+      name: cdc_respnet_overall_clinical_percent_far_from_other_seasons
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} AS a WHERE a.estimate_type = 'Percent' AND a.age_category IN
+          ('Overall', 'All') AND a.sex IN ('Overall', 'All') AND a.race IN ('Overall', 'All') AND a.estimate > 2
+          * (SELECT median(b.estimate) FROM {object} AS b WHERE b.estimate_type = 'Percent' AND b.surveillance_network
+          = a.surveillance_network AND b.data_type = a.data_type AND b.age_category = a.age_category AND b.sex =
+          a.sex AND b.race = a.race AND b.season <> a.season)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: accuracy
+          rule: overall_clinical_percent_far_from_other_seasons
+          contract: contracts/cdc_respnet.odcs.yaml
+          checks: 'A recorded finding, a warning only, never a reason to drop or change a figure: a network''s all-ages,
+            all-people clinical percent for one season is more than twice the median of its other seasons. On 2026-12-02
+            FluSurv-NET''s 2025-26 percents admitted to intensive care (72.8) and given invasive mechanical ventilation
+            (50.2) were about four and eight times their other seasons (13.3 to 18.2 and 4.9 to 6.5). The same check
+            also names 4 other rows that day: COVID-NET''s first seasons (2019-20 mechanical ventilation 15.8 and
+            in-hospital death 12.5; 2020-21 in-hospital death 9.9) and RSV-NET''s 2019-20 mechanical ventilation
+            (13.7). CDC''s dataset metadata does not explain it (see openQuestions), so the figure is shown as published
+            with this check named beside it. The factor of two is this contract''s choice for raising the question,
+            not CDC''s.'
   - odcs_check:
       name: cdc_respnet_fill_rate_rate_type
       arguments:

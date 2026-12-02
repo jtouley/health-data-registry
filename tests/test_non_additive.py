@@ -700,6 +700,8 @@ def _nhsn_rules() -> dict[str, str]:
         # An all-empty bound column passes every value check; the fill rule catches it.
         ([(12.0, None, None), (30.0, None, None)], {"interval_filled_where_percent"}),
         ([(12.0, 10.0, None)], {"interval_filled_where_percent"}),
+        # CDC's own pattern (2026-12-02: 66 rows): 100% resistant, a lower bound and no upper bound.
+        ([(100.0, 86.7, None)], {"interval_filled_where_percent"}),
         ([(None, 1.0, 2.0)], {"interval_only_with_percent"}),
     ],
 )
@@ -712,3 +714,43 @@ def test_nhsn_interval_is_filled_wherever_the_percent_is(rows: list[tuple], fail
     db.executemany("INSERT INTO t VALUES (?, ?, ?)", rows)
     got = {k for k, q in rules.items() if db.execute(q.replace("{object}", "t")).fetchone()[0] != 0}
     assert got == failing
+
+
+def _nhsn_record(percent: str | None, lower: str | None, upper: str | None) -> dict[str, str]:
+    """One Socrata row shaped like CDC's (synthetic values): a national all-strata row for MRSA in 2011."""
+    row = {
+        "source": "national", "year": "2011", "geography": "United States", "event_type": "CLABSI",
+        "phenotype": "MRSA", "age_category": "All Ages Data", "sex": "All Sexes (total)",
+        "teaching_hospital": "All Teaching Hospitals Data", "hospital_size": "All Hospital Size Data",
+        "facility": "All Facility Data", "procedure": "All Procedure Data",
+        "location": "All Location within Hospital Data", "suppressed": "false",
+        "isolates_tested": "30", "resistant_isolates": str(round(30 * float(percent or 0) / 100)),
+    }  # fmt: skip
+    cells = {
+        "percent_resistant": percent,
+        "lower_confidence_interval": lower,
+        "upper_confidence_interval": upper,
+    }
+    return {**row, **{k: v for k, v in cells.items() if v is not None}}
+
+
+def test_a_100_percent_row_without_an_upper_bound_never_holds_back_the_load(tmp_path: Path) -> None:
+    """MCP test hai, problem 2: CDC leaves the upper bound empty at 100% resistant, and the error-severity rule
+    interval_filled_where_percent then held back every 2.6 million row load. CDC never says each calculated percent
+    has both bounds, so the rule is a warning: the copy is written and served, and the answer says it."""
+    from tests.conftest import raw_fetch
+
+    reg = load_registry(ROOT)
+    ds = reg.get("cdc_nhsn_ar_hai")
+    (rule,) = [r for r in ds.contract.quality if r.id == "interval_filled_where_percent"]
+    assert rule.severity == "warn"
+    records = [_nhsn_record("50.0", "32.5", "67.5"), _nhsn_record("100.0", "90.5", None)]
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    # Before the fix this raised QualityBlocked and wrote no copy.
+    m = build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/7wz3-n6um.json", records)], [f])
+    assert (lake / "datasets" / "cdc_nhsn_ar_hai" / "LATEST").exists()
+    failed = [r for r in m.quality["results"] if r["test"] == "interval_filled_where_percent"]
+    assert [(r["status"], r["rows_affected"]) for r in failed] == [("warn", 1)]
