@@ -1,0 +1,99 @@
+dataset: cdc_fluvaxview_coverage
+version: 0.1.0
+# Every metric reads one published survey estimate (aggregation none): nothing is added up. Coverage is cumulative
+# through the month shown, so months are never added either; each other dimension says why it can't be added.
+dimensions:
+  - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each is a different vaccine, and coverage percentages are never added", description: "Seasonal Influenza, or for 2009-10 the H1N1 monovalent vaccine or either one."}
+  - {name: place_type, column: geography_type, type: categorical, non_additive: true, non_additive_reason: "national and regional estimates include the states, and states include their counties", description: "HHS Regions/National, States/Local Areas, or Counties."}
+  - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States and HHS regions include the states, and CDC's local areas sit inside their states", description: "United States, HHS region, state, territory, CDC's local area (e.g. IL-City of Chicago) or county."}
+  - {name: place_code, column: fips, type: categorical, non_additive: true, non_additive_reason: "places overlap (a state includes its counties and local areas), and percentages are never added", description: "State or county FIPS code, or CDC's own code for a region, the nation or a local area."}
+  - {name: season, column: year_season, type: time, non_additive: false, description: "Flu season, e.g. 2024-25 (county rows: survey year, e.g. 2018)."}
+  - {name: through_month, column: through_month, type: categorical, non_additive: true, non_additive_reason: "coverage is cumulative, so each month already includes the months before it", description: "The month through which coverage is counted, 1 to 12 (5 is May, the end of the season)."}
+  - {name: group_type, column: dimension_type, type: categorical, non_additive: true, non_additive_reason: "each kind of group splits the same people a different way", description: "Age or Race and Ethnicity; for place-of-vaccination rows, the age group the setting is reported for."}
+  - {name: group, column: dimension, type: categorical, non_additive: true, non_additive_reason: "age groups contain each other (6 months and older contains children and adults), groups overlap, and percentages are never added", description: "An age group (e.g. '>=6 Months', '6 Months - 17 Years', '>=18 Years'), a race and ethnicity group, or a place of vaccination."}
+measures:
+  - {name: coverage, column: coverage_estimate, kind: percent, unit: "%", description: "Estimated percent of the group vaccinated against influenza from the start of the season through the month shown (survey estimate); on place-of-vaccination rows, the percent of vaccinated people vaccinated in that setting."}
+metrics:
+  - name: flu_vaccination_coverage
+    description: "Estimated percent of a group vaccinated against influenza, for one vaccine, place, season, month and age or race and ethnicity group, with CDC's code where no estimate was published. County rows and place-of-vaccination rows are left out. CDC's 95% confidence interval is in ci_95, as published. Pin the month and the group; percentages are never added."
+    measure: coverage
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["geography_type <> 'Counties'", "dimension_type IN ('Age', 'Race and Ethnicity')"]
+    # CDC's interval is one text field ('25.0 to 33.4'), kept as sent in ci_95. Splitting it changes the value, so
+    # it waits for a staging extension (#172); then this names lower and upper bounds.
+    uncertainty: none
+    uncertainty_reason: "CDC publishes the 95% confidence interval as one text field (for example '25.0 to 33.4'), kept exactly as sent in the ci_95 column. It is not split into lower and upper numbers yet, so it isn't shown here: ask query_sql for ci_95 beside the estimate, or see describe_dataset."
+  - name: county_adult_flu_vaccination_coverage
+    description: "Estimated percent of adults 18 and older vaccinated against influenza in one county and survey year (2018 to 2022), as CDC published it. Counties are named without their state: read place_code (the county's FIPS code) to tell them apart. CDC's 95% confidence interval is in ci_95, as published."
+    measure: coverage
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["geography_type = 'Counties'", "dimension_type = 'Age'"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes the 95% confidence interval as one text field (for example '36.3 to 39.1'), kept exactly as sent in the ci_95 column. It is not split into lower and upper numbers yet, so it isn't shown here: ask query_sql for ci_95 beside the estimate, or see describe_dataset."
+  - name: place_of_vaccination_percent
+    description: "Among people vaccinated against influenza in one place and season, the percent vaccinated in one setting (medical setting, pharmacy or store, workplace, school, or non-medical setting), for one age group, as CDC published it. Not a coverage figure, and settings are never added."
+    measure: coverage
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["dimension_type NOT IN ('Age', 'Race and Ethnicity')"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes the 95% confidence interval as one text field, kept exactly as sent in the ci_95 column. It is not split into lower and upper numbers yet, so it isn't shown here: ask query_sql for ci_95 beside the estimate."
+# Each series reads the end-of-season estimate: coverage through May (through_month 5), the last month CDC publishes
+# and the end date of its final estimates (2024-25 report: vaccinations by May 31), for one age group. May as the
+# headline is a draft choice pending a maintainer's review (contract open question 'Headline month'). Every series
+# answers only a question about vaccination (asked_with), so a plain influenza question never gets a coverage
+# percent unasked; each condition names the vaccination, as gated series must. The seasonal vaccine's series are
+# named "Influenza vaccination" (CDC's dataset title, 'Influenza Vaccination Coverage'); the 2009-10 H1N1 vaccines
+# have series of their own, named so a plain influenza or flu vaccination question never reaches them. No generic
+# series: each of the catalog's three labels has its named series.
+series:
+  - condition: "Influenza vaccination"
+    label: "Flu vaccination coverage (seasonal influenza vaccination), everyone 6 months and older, by the end of the season (through May)"
+    metric: flu_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Seasonal Influenza", through_month: 5, group_type: "Age", group: ">=6 Months"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+  - condition: "Influenza vaccination"
+    label: "Flu vaccination coverage (seasonal influenza vaccination), children 6 months-17 years, by the end of the season (through May)"
+    metric: flu_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Seasonal Influenza", through_month: 5, group_type: "Age", group: "6 Months - 17 Years"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+  - condition: "Influenza vaccination"
+    label: "Flu vaccination coverage (seasonal influenza vaccination), adults 18 years and older, by the end of the season (through May)"
+    metric: flu_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Seasonal Influenza", through_month: 5, group_type: "Age", group: ">=18 Years"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+  - condition: "Influenza vaccination"
+    label: "Flu vaccination coverage (seasonal influenza vaccination), adults 65 years and older, by the end of the season (through May)"
+    metric: flu_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Seasonal Influenza", through_month: 5, group_type: "Age", group: ">=65 Years"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+  - condition: "H1N1 2009 monovalent vaccination"
+    label: "H1N1 2009 monovalent vaccine coverage, everyone 6 months and older, 2009-10 season (through May)"
+    metric: flu_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Influenza A (H1N1) 2009 Monovalent", through_month: 5, group_type: "Age", group: ">=6 Months"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
+  - condition: "Vaccination with any influenza vaccine, seasonal or H1N1"
+    label: "Coverage with either the seasonal or the H1N1 2009 vaccine, everyone 6 months and older, 2009-10 season (through May)"
+    metric: flu_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Any Influenza Vaccination, Seasonal or H1N1", through_month: 5, group_type: "Age", group: ">=6 Months"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]

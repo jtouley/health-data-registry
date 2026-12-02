@@ -1,0 +1,60 @@
+id: cdc_fluvaxview_coverage
+title: Influenza Vaccination Coverage for All Ages (6+ Months)
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases (FluVaxView: National Immunization Survey-Flu and Behavioral Risk Factor Surveillance System)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [vaccine_preventable, respiratory]
+years: {start: 2009, end: null}
+# United States, HHS regions, states, territories and CDC's local areas; county estimates for adults, 2018-2022.
+geography: [nation, region, state, county]
+shape: estimate_table
+grain: "One row is one vaccine (seasonal influenza, or for 2009-10 the H1N1 monovalent vaccine or either one), place (United States, HHS region, state, territory, a local area CDC reports separately, or a county), flu season (counties: survey year), the month through which coverage is counted, and one group (an age group, a race and ethnicity group, or, for place of vaccination, an age group and the setting), giving the survey's estimated percent vaccinated with CDC's published 95% confidence interval and the number of people sampled."
+refresh: annual
+licence:
+  # The Socrata metadata names no licence (license null, read 2026-12-02); a CDC work is public domain (17 USC 105).
+  # The contract carries this as an open question for the maintainer.
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+# APA 7 (data set): author, (year of the version read: Socrata rowsUpdatedAt 2026-10-08), title [Data set],
+# publisher, retrieval date and URL. <retrieved_at> is filled from the snapshot's fetch time.
+citation: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. (2026). Influenza vaccination coverage for all ages (6+ months) [Data set]. FluVaxView, U.S. Department of Health and Human Services. Retrieved <retrieved_at>, from https://data.cdc.gov/d/vh55-3he6"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: vh55-3he6
+  landing_url: https://www.cdc.gov/fluvaxview/interactive/general-population-coverage.html
+  api_url: https://data.cdc.gov/resource/vh55-3he6.json
+codebook_url: https://data.cdc.gov/api/views/vh55-3he6.json
+caveats:
+  - "These are survey estimates, not counts: children 6 months-17 years from the National Immunization Survey-Flu and adults from the Behavioral Risk Factor Surveillance System, both telephone surveys with self- or parent-reported vaccination not checked against medical records (CDC's 2024-25 season report)."
+  - "Coverage is cumulative: each row counts people vaccinated from the start of the season through the month shown (CDC's column description). The headline series read May, the month CDC's final end-of-season estimates run through; the other months are in the table (query_sql)."
+  - "CDC writes each 95% confidence interval as one piece of text ('25.0 to 33.4'), sometimes followed by the footnote mark ‡. It is kept exactly as published and is not yet split into lower and upper numbers in get_series; query_sql returns it (column ci_95) beside the estimate, and the dbt fact fct_cdc_fluvaxview_coverage carries the two ends as numbers."
+  - "CDC's footnotes (dataset notes): * estimates not reliable because the sample size is <30; † estimates not reliable because the relative standard error is >0.3; ‡ estimates might not be reliable because the confidence interval half-width is >10. Where CDC wrote NR with one of these marks in place of the estimate, no number is shown and the code is kept beside it (estimate_flag); a code is never a zero."
+  - "NA and NR without a footnote mark are also published in place of an estimate; the dataset's notes don't define them, so they are shown as published with no number. 108 estimates carry 'NR â€ ' and 27 intervals end in 'â€¡', which look like CDC's † and ‡ garbled; each is kept as published, not read as CDC's mark."
+  - "Groups overlap: the age groups include each other (6 months and older contains 6 months-17 years and 18 years and older; 18-64 years contains 18-49 and 50-64 years), the high-risk rows sit beside all adults, and race and ethnicity rows split the same people again. Percentages are never added or averaged across groups, months, places or seasons."
+  - "Places include HHS regions and local areas CDC reports separately (for example NY-City of New York, IL-City of Chicago, TX-Bexar County) beside their states, and 'Rest of state' areas that leave those local areas out. County rows (adults 18 and older, survey years 2018 to 2022) are named by county alone; the fips column says which state's county it is."
+  - "For the 2009-10 season the table also has the H1N1 2009 monovalent vaccine and 'any influenza vaccination, seasonal or H1N1' beside seasonal influenza; they are different vaccines and never added."
+  - "Place of vaccination rows (medical setting, pharmacy or store, workplace, school, non-medical setting) give the percent of vaccinated people vaccinated in that setting, not the percent vaccinated. CDC's column description says monthly data are not available for them, yet their month column reads 1, as county rows' does; that 1 is not read as January."
+  - "This is not the NIS-Child table (cdc_nis_child_coverage), whose influenza row counts young children by birth year: FluVaxView counts everyone aged 6 months and older by flu season."
+gbd:
+  # GBD cause mappings are proposals in the contract (gbdCauseProposals), pending a maintainer's review; none is
+  # asserted here (hard rule 1).
+  location_column: geography
+  causes: []
+conditions:
+  # Provenance: every distinct value of the vaccine column at https://data.cdc.gov/resource/vh55-3he6.json, read
+  # 2026-12-02 (an exact structural fact from the publisher; 252,501 rows).
+  dimension: vaccine
+  source: "CDC's own vaccine names in the FluVaxView table, exactly as published on data.cdc.gov (checked 2 Dec 2026); the column description defines the column as the vaccine for which estimates are calculated."
+  labels:
+    - "Seasonal Influenza"
+    - "Influenza A (H1N1) 2009 Monovalent"
+    - "Any Influenza Vaccination, Seasonal or H1N1"
+  aliases: []
+contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
+semantic_model: semantic/cdc_fluvaxview_coverage.yaml
+status: draft
+hosting: public
