@@ -35,6 +35,7 @@ caveats:
   - "Counts are confirmed cases reported to NNDSS by county of residence. CDC says not every case is reported, some reported cases may be another illness, and a sudden change can reflect a state's capacity to capture and classify cases rather than a true change in disease."
   - "Where fewer than 5 records share a county, state, sex and age group, CDC writes 'Suppressed' in place of those values and keeps the row. Those cases count in the national total (and the state's, when only the county is withheld) but can't be placed in a county; they are never dropped and never spread across places."
   - "A state's figure adds only the rows whose state column names it. Two rows (2 cases) have a suppressed state but a county code on 2026-11-25; they count only in the national total until a maintainer reviews how to place them."
+  - "Asked for no particular places, the state series also lists 'Suppressed' and 'Unknown' beside the states. Those are CDC's labels for a state it withheld or that was not reported, not places; their cases are in the national series."
   - "Counts are by reporting year; CDC updates the table once a year after health departments verify the data."
 gbd:
   # GBD 2023 has no Lyme disease cause (IHME GBD connector lookup_term, 2026-11-25: no match), so nothing is keyed

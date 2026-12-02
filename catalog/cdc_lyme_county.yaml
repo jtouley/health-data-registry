@@ -35,6 +35,7 @@ caveats:
   - "Counts are confirmed and probable cases reported to NNDSS by county of residence. CDC says not every case is reported, some reported cases may be another illness, and a sudden change can reflect a state's capacity to capture and classify cases rather than a true change in disease."
   - "Where fewer than 5 records share a county, state, sex and age group, CDC writes 'Suppressed' in place of those values and keeps the row. Those cases count in the national total (and the state's, when only the county is withheld) but can't be placed in a county; they are never dropped and never spread across places."
   - "A state's figure adds only the rows whose state column names it. Some rows have an unknown state but a county code (60 rows, 484 cases, on 2026-11-25); those count only in the national total until a maintainer reviews how to place them."
+  - "Asked for no particular places, the state series also lists 'Suppressed' and 'Unknown' beside the states. Those are CDC's labels for a state it withheld or that was not reported, not places; their cases are in the national series."
   - "Connecticut's FIPS codes change from 2023 to its nine planning regions (Federal Register 2022-12063), so its counties don't line up across 2022 and 2023."
   - "Counts are by reporting year; CDC updates the table once a year after health departments verify the data."
 gbd:
