@@ -134,6 +134,16 @@ All notable changes to this project are documented here. The format follows
 - Marts `fct_cdc_nssp_lab_positivity` and `fct_nchs_resp_deaths_pct`, one fact per source with every
   row kept, the publisher's own notes as published, and a `value_status` that says why a value is empty
   ("suppressed" only where a count is empty too; else "not published").
+- Marts `fct_cdc_nndss_weekly`, `fct_cdc_nndss_annual`, `fct_cdc_nrevss_positivity`, `fct_cdc_respnet` and
+  `fct_cdc_nssp_ed_trajectories`, generated from their model contracts (0.1.0, draft): every row kept, total rows
+  marked, each flag with its meaning, each week on the MMWR calendar. NNDSS's year is read once, in dbt
+  (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
+  year-to-date at the last week with a number, whether the whole table has reached the year's last week
+  (`year_complete`, `value_kind`), and next year's restated count beside it, never in its place. CDC's '-' reads
+  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`).
+- RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
+  clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
+  Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
 - New source, draft (contract not yet reviewed): `cdc_nssp_lab_positivity`, CDC's weekly NSSP commercial
   laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV by state (data.cdc.gov
   jqxy-cyu2), on the existing Socrata adapter. Read as published and never added; a count or percent CDC
