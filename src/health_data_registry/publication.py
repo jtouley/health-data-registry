@@ -28,9 +28,8 @@ from functools import cache
 from importlib import resources
 from typing import Any, Literal
 
-import yaml
-
 from health_data_registry.tools import Result, message
+from health_data_registry.yamlload import safe_load
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -215,7 +214,7 @@ class BaseRates:
 def load_base_rates() -> BaseRates:
     """The reviewed base-rate list shipped with the package, keyed by conference."""
     text = resources.files("health_data_registry").joinpath("publication_base_rates.yaml").read_text("utf-8")
-    raw = yaml.safe_load(text)
+    raw = safe_load(text)
     rates = {r["id"]: _base_rate(r) for r in raw["base_rates"]}
     conferences = tuple(
         Conference(

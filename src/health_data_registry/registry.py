@@ -37,6 +37,7 @@ from health_data_registry.source_config import (
     TypeName,
     safe_pattern,
 )
+from health_data_registry.yamlload import safe_load
 
 _ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 _SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
@@ -1539,7 +1540,7 @@ def default_root() -> Path:
 
 def _yaml(path: Path) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 

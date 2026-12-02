@@ -1010,7 +1010,17 @@ def test_q_quotes_everything_but_slashes() -> None:
     assert bh.q("a/b c#d") == "a/b%20c%23d"
 
 
-def test_main_run_writes_the_report_and_changes(gh: FakeGitHub, tmp_path: Path, capsys: Any) -> None:
+def _no_live_pause(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """main() paces a live run's deletes with time.sleep(PAUSE); record the pauses instead of waiting them out."""
+    paused: list[float] = []
+    monkeypatch.setattr(bh.time, "sleep", paused.append)
+    return paused
+
+
+def test_main_run_writes_the_report_and_changes(
+    gh: FakeGitHub, tmp_path: Path, capsys: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paused = _no_live_pause(monkeypatch)
     gh.tag_points_elsewhere = True
     report, changes = tmp_path / "r.md", tmp_path / "c.md"
     argv = ["run", "--repo", REPO, "--report", str(report), "--changes", str(changes), "--run-url", "u"]
@@ -1020,11 +1030,13 @@ def test_main_run_writes_the_report_and_changes(gh: FakeGitHub, tmp_path: Path, 
     out = capsys.readouterr().out
     assert "::warning::feat/stale was not deleted:" in out
     assert "purged: claude/mi-sitemap-seeds" in out
+    assert paused and set(paused) == {bh.PAUSE}  # a live run still paces its deletes
 
 
 def test_main_run_that_stops_early_still_reports_what_it_deleted(
-    gh: FakeGitHub, tmp_path: Path, capsys: Any
+    gh: FakeGitHub, tmp_path: Path, capsys: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _no_live_pause(monkeypatch)
     real = gh.request
 
     def broken(method: str, path: str, body: dict[str, Any] | None = None) -> Any:

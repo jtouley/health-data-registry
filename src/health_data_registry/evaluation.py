@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
+from health_data_registry.yamlload import safe_load
 
 MAX_WRONG = 0.02
 MIN_RIGHT = 0.80
@@ -74,7 +74,7 @@ def verify_seals(sealed_dir: Path) -> list[str]:
 
 
 def load_questions(path: Path) -> tuple[str, list[Question]]:
-    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    doc = safe_load(path.read_text(encoding="utf-8"))
     pool = str(doc.get("pool", ""))
     if pool not in ("development", "held_out"):
         raise SealError(f"{path.name}: pool must be development or held_out")

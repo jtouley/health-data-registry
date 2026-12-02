@@ -48,6 +48,7 @@ from health_data_registry.contract_changes import (
     parse_config,
     problems,
 )
+from health_data_registry.yamlload import safe_load
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -86,7 +87,7 @@ def changed_files(root: Path, commit: str) -> list[tuple[str, str]]:
 
 
 def _doc(data: bytes | None) -> dict[str, Any]:
-    doc = yaml.safe_load(data.decode("utf-8")) if data else None
+    doc = safe_load(data.decode("utf-8")) if data else None
     return dict(doc) if isinstance(doc, Mapping) else {}
 
 
@@ -117,7 +118,7 @@ def configs(root: Path, base: str) -> list[ChangeConfig]:
     out = [load_config(root)]
     old = show(root, base, CONFIG.as_posix())
     if old is not None:
-        out.append(parse_config(yaml.safe_load(old.decode("utf-8"))))
+        out.append(parse_config(safe_load(old.decode("utf-8"))))
     return out
 
 

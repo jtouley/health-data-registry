@@ -121,7 +121,8 @@ def test_a_refused_data_page_blocks_every_host(
 ) -> None:
     reg = load_registry(write_registry(tmp_path / "reg"))
     fake(monkeypatch, {}, {host: fetch_mod.FetchRefused("http_error", "no", status=status)})
-    rb = crawl.Robots(HOSTS, government_hosts=frozenset({GOV}))
+    paced: list[float] = []  # the host's pace between the two fetches, recorded rather than slept
+    rb = crawl.Robots(HOSTS, government_hosts=frozenset({GOV}), sleep=paced.append)
     slept: list[float] = []
     get = crawl.fetcher(reg, FetchLog(tmp_path, "toy_cases"), robots=rb, sleep=slept.append, hosts=HOSTS)
     with pytest.raises(fetch_mod.FetchRefused) as e:
