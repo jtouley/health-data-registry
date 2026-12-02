@@ -617,6 +617,10 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
+    # The hosted server (hard rule 17): serve only datasets that passed the go-live gate, or that a maintainer kept
+    # live until they pass (golive.py); refuse every other one in plain words. The stdio server and the CLI read
+    # them all, and list_sources marks each one that isn't live.
+    require_live: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
 
@@ -834,6 +838,11 @@ class Engine:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.hub import HubError
+
+        if self.require_live and not ds.golive.served_hosted:
+            from health_data_registry.golive import not_live_message
+
+            raise QueryRefused("not_live", not_live_message(ds.entry.title, "; ".join(ds.golive.missing)))
 
         if ds.entry.tier == "private":
             self._private[ds.id] = self._read_private(ds)

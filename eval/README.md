@@ -17,6 +17,9 @@ differences are listed below, so a later run can be compared with it.
 | `sealed_run.py` | The checks the sealed TEST workflow runs around decrypting, scoring and the use count |
 | `label_check.py` | Lists the items whose labels depend on catalog entries changed between two commits |
 | `dev/dev.jsonl` | The DEV questions: 29 expected records, no answers |
+| `golive_run.py` | Go-live runs: seals a newly written question set, opens it for the evaluator, and writes the readiness record |
+| `mcp_harness.py` | The go-live answerer's MCP client: runs tool calls through the real stdio server and logs each one in full |
+| `golive/` | The go-live prompts (`prompts/`), the evaluator's rubric and output schema, and `sets.jsonl` (sealed sets, sha256 only) |
 
 Quick start, on DEV: drive the questions through the server ([Driving a run](#driving-a-run)), score the run
 into `run.jsonl` ([Running a report](#running-a-report)), then
@@ -350,3 +353,150 @@ the issue "Sealed TEST use log": date, mode, wave, server and harness commits, a
 sha256s, and the link to the run attempt. So the count can run high, never low. The use-log job's summary gives
 the number of evaluation runs of those labels, counting the run of TEST v1 before the log existed (`PRIOR_USES`),
 and, apart, the number of label-check decryptions.
+
+## Go-live runs
+
+Hard rule 17 (the maintainer's rule of 2 Dec 2026): a dataset goes live, meaning it is in a published hub release
+and served by the hosted server, only when its contract, semantic model and dbt models are in and pass validate,
+the conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
+different, newly written question set, each at least 80% correct and 80% answered. The passing runs are the
+contract's review (the maintainer, 2 Dec 2026: "If it's not in CI for new datasets then it's never going to get
+done, this is why we have eval, why would I review these"); `decide review` is available but not required. The thresholds and the model paths are control-plane config (`control_plane/golive.yaml`);
+`health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
+needs.
+
+The five datasets served before the gate (`grandfathered` in that config) stay live, carried forward unchanged from
+release-2026-11-25, until each passes.
+
+### In CI
+
+[`.github/workflows/golive-eval.yml`](../.github/workflows/golive-eval.yml) runs the pipeline unattended, in the
+GitHub environment `eval` (main only). It runs on a push to main that changes a catalog entry or contract, nightly,
+and by hand (`datasets`, blank for every unready dataset), and on the release pull request it reports the plan.
+For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
+`ci.max_datasets_per_run`), it builds a fresh lake copy and the context pack, then for each of the config's
+focuses: the writer (`EVAL_WRITER_MODEL`, default claude-sonnet-5-5) writes a set whose every query is run on the
+lake, the set is sealed and stored encrypted in the private ops dataset, the answerer (`eval/drive.py`, `EVAL_MODEL`)
+answers through the real server, the judge (`EVAL_JUDGE_MODEL`, default claude-opus-5-5) scores it, and
+`golive_run record` writes the readiness record. A last job appends the runs to the ops log, opens a bot pull
+request that changes `control_plane/readiness_runs/` and nothing else and merges itself once green, writes the job
+summary (scores, answered rates, pass or fail, prompt-cache totals per dataset), and files the fix items as issues
+(labelled type, area and priority, de-duplicated against open ones).
+
+Every Claude API call uses prompt caching: the stable part comes first with an explicit cache breakpoint (the
+writer's prompt and the context pack, the same for a dataset's three sets; the judge's prompt, rubric, schema and
+then the set's key), plus the top-level `cache_control`, as `eval/drive.py` does. Each call's input, cache-read and
+cache-written tokens are recorded, and their totals go into the readiness record. `tests/test_golive_run.py` checks
+that every call is cached and that the writer's prefix is byte-identical across a dataset's sets.
+
+No question, key or answer is printed in a log: every step's output goes to files in the runner's temporary
+directory, which the job deletes. Cost and concurrency caps are config (`ci` in `control_plane/golive.yaml`).
+
+### By hand: three agents
+
+The same pipeline can be run as three Claude Code subagents, with the harness below in place of `eval/drive.py`. Each role's
+prompt is in `golive/prompts/`; the three together have one sha256 (`golive_run.prompts_sha256`), and the rubric
+and output schema another (`rubric_sha256`). Both are pinned in `tests/test_golive_run.py`: change a file, bump
+`PROMPTS_VERSION` or `RUBRIC_VERSION`, and pin the new hash. Every run records both.
+
+1. **Question writer** (Sonnet, `prompts/writer.md`). It is given the dataset's context pack and nothing else:
+
+   ```sh
+   uv run health-data-registry context-pack <dataset> --out <private dir>/pack.json
+   ```
+
+   The pack holds the catalog entry, contract and semantic model, the schema of each dbt model the config
+   requires, the GBD alignment, and a profile of the lake's snapshot: each column's type, empty cells and
+   distinct values, the frequent values, the ranges and a sample of rows. It is built from the declarations and
+   the lake, with nothing about any dataset written in code. The writer may query the snapshot read-only to compute
+   expected answers. It never uses the MCP tools, the server's code or other sets. It writes about 15 questions,
+   each with its expected answer and the data that should be used (dataset, mart or series, filters, places,
+   years, numbers and the SQL it ran).
+
+2. **Seal** (the lead, before anyone answers):
+
+   ```sh
+   uv run python -m eval.golive_run seal <private dir>/set.jsonl --recipient <maintainer's age public key> \
+     --ciphertext <private dir>/set.age --questions-out <private dir>/questions.jsonl
+   ```
+
+   The set is checked: a catalogued dataset at its current contract text, at least `min_questions` questions, and
+   at least `min_answer_share` of them expecting numbers. Then it is encrypted with age and its sha256 is registered
+   in `control_plane/readiness_runs/sets.jsonl`. That file is committed and holds no question. The questions alone go to
+   `questions.jsonl` for the answerer. Upload the ciphertext to the private ops dataset
+   `<owner>/health-data-registry-ops-eval` under `golive/<dataset>/<set sha256>.age`, then delete the plaintext.
+   Builders never read a set (hard rule 14). A set is used once, pass or fail; a new contract text needs new sets.
+
+3. **Answerer** (Sonnet, `prompts/answerer.md`). It sees only `questions.jsonl` and the server. It answers
+   through the real stdio server with the harness, which logs every call, its arguments and the full response:
+
+   ```sh
+   uv run python -m eval.mcp_harness --server-dir . --log <run>/calls.jsonl tools
+   uv run python -m eval.mcp_harness --server-dir . --log <run>/calls.jsonl call get_series '{"condition": "..."}' --question q01
+   ```
+
+   It writes its final answers to `<run>/answers.jsonl`, `{"id", "answer"}` per line.
+
+4. **Evaluator** (Opus, `prompts/evaluator.md`). The set is opened for it alone, with the maintainer's age
+   identity on standard input:
+
+   ```sh
+   uv run python -m eval.golive_run unseal <private dir>/set.age --set-sha256 <sha256> --out <private dir>/set.jsonl
+   ```
+
+   It reads the set, the call log and the answers. It fills in each question's criteria by `eval/rubric.md` (it never scores; `eval/score.py` does): did the answerer
+   reach the right data, did the marts hold what was needed, did the descriptions and synonyms lead it right, is
+   the answer correct with its provenance, flags and caveats, and did it answer or wrongly refuse. It writes
+   `evaluation.json` in the shape `golive/evaluation.schema.json` gives, with fix items, each classified by where the
+   fix belongs (contract, semantic model or context, mart or dbt, tool code, catalog).
+
+5. **Record** (the lead):
+
+   ```sh
+   uv run python -m eval.golive_run record --set <private dir>/set.jsonl --calls <run>/calls.jsonl \
+     --answers <run>/answers.jsonl --evaluation <run>/evaluation.json --answerer-model <id> \
+     --evaluator-model <id> --server-dir . --out <run>
+   uv run health-data-registry readiness record <run>/record.json
+   ```
+
+   `record` refuses a set that was never sealed, was used before, or was written for another contract text, and an
+   evaluation that doesn't follow its schema or misses a question. It runs the dataset's checks first (validate, its
+   models, `tests/conformance -k <dataset>` and `scripts/hardcode_guard.py check`) and refuses unless all pass. It
+   counts `correct` (the evaluator's verdict, with a non-empty reply) and `answered`, and writes `record.json`
+   (dataset, contract sha256, set sha256, the three models, the prompt and rubric hashes, the server commit,
+   score, answered rate, how many fix items there are and their sha256) and `fix_items.json`. The fix items can
+   quote a question, so they stay with the run's files in the private ops dataset, never in git. `readiness
+   record` appends the run to the ops log (`<lake>/ops/readiness/`).
+
+6. **Export** (in a pull request that changes nothing else): `uv run health-data-registry readiness export`
+   rewrites `control_plane/readiness_runs/` from the ops log. The export only grows, and `make contract-versions`
+   refuses one that lost or changed a run, or that changes beside anything else.
+
+In CI the answerer is `eval/drive.py` and the writer and judge are `eval/golive_ci.py`; by hand they are the
+three subagents above. Either way the record is written by `golive_run record`, from the same files.
+
+### Scoring
+
+The judge never scores. It fills in the fixed criteria of [`rubric.md`](rubric.md) for each question (kind of
+reply, numbers within the declared tolerance, data reached and the first wrong call, must-show items, answered,
+invented values, the source named in plain words, a citation when one is asked for, hashes or ids shown, and the fix
+class), as JSON against `golive/evaluation.schema.json`. [`score.py`](score.py) computes the score from those
+criteria, with the weights and pass rules in `control_plane/golive.yaml`: a correct question counts 1, a partly
+correct one 0.5, and a run passes at 80% with every question answered. A question whose key the judge finds wrong
+(`key_error`) is not scored, and becomes a fix item against the writer prompt; the judge never overrides the key.
+
+There is one scorer for go-live runs: `score.py`. `scorer.py` stays the behaviour scorer of the DEV and TEST sets
+above; for go-live it runs only its rule-based fabrication check, as a cheap pre-check that never disagrees silently.
+A number it can't match to a tool result, which the judge didn't list as invented, scores the question 0 and is
+counted in the run's `precheck_disagreements`.
+
+### Who enforces it
+
+- `export-public` publishes a ready dataset from the lake, stamped with what made it ready (`golive` in its source
+  manifest). It carries a grandfathered one forward byte for byte from the release it was kept from, and lists
+  every other one with what it still needs. The weekly refresh, scheduled or by hand, publishes nothing else.
+- The release gate records the live, kept and not-live datasets with each verdict.
+- `hub.py` refuses a source whose release stamp or readiness doesn't hold. The hosted server refuses any dataset
+  that hasn't passed and isn't kept live, in plain words.
+- The local stdio server still reads every dataset. `list_sources` and `list_caveats` mark each one "live", "live,
+  not yet passed the gate" or "not yet live" with what it is missing.

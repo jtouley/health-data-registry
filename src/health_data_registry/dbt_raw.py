@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -96,21 +97,25 @@ def load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tuple[str, s
 
 
 EXPORT_SHA256_COLUMN = "_export_sha256"
-_TYPES = frozenset({"BIGINT", "VARCHAR"})
+_TYPES = frozenset({"BIGINT", "DOUBLE", "VARCHAR"})
 
 
-def export_types(root: Path) -> dict[str, str]:
+def export_types(root: Path, table: str | None = None) -> dict[str, str]:
     """Each export field's physicalType, from the export's own ODCS contract (one place declares the types)."""
-    from health_data_registry import decisions
+    from health_data_registry import decisions, golive
     from health_data_registry.registry import parse_contract
 
-    doc = yaml.safe_load((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8"))
-    contract = parse_contract(doc, expected_id=decisions.EXPORT_ID)
+    path, export_id, names = (
+        (golive.EXPORT_CONTRACT, golive.EXPORT_ID, golive.FIELDS)
+        if table == golive.EXPORT_ID
+        else (decisions.EXPORT_CONTRACT, decisions.EXPORT_ID, decisions.FIELDS)
+    )
+    doc = yaml.safe_load((root / path).read_text(encoding="utf-8"))
+    contract = parse_contract(doc, expected_id=export_id)
     types = {c.name: c.physical_type for c in contract.columns}
-    if list(types) != list(decisions.FIELDS) or not set(types.values()) <= _TYPES:
+    if list(types) != list(names) or not set(types.values()) <= _TYPES:
         raise ValueError(
-            f"{decisions.EXPORT_CONTRACT} must declare exactly the export's fields ({', '.join(decisions.FIELDS)}) "
-            f"as {' or '.join(sorted(_TYPES))}"
+            f"{path} must declare exactly the export's fields ({', '.join(names)}) as {' or '.join(sorted(_TYPES))}"
         )
     return types
 
@@ -120,6 +125,8 @@ def _value(v: object, t: str) -> str:
         return f"CAST(NULL AS {t})"
     if t == "BIGINT":
         return f"CAST({int(str(v))} AS BIGINT)"
+    if t == "DOUBLE":
+        return f"CAST({float(str(v))!r} AS DOUBLE)"
     return f"CAST({_lit(str(v))} AS VARCHAR)"
 
 
@@ -128,9 +135,11 @@ def control_plane_sql(root: Path, table: str) -> str:
     read by DuckDB); no rows when the export is empty or absent. Raises DecisionError when the export fails."""
     from dataclasses import asdict
 
-    from health_data_registry import decisions
+    from health_data_registry import decisions, golive
     from health_data_registry.contract_changes import load_config
 
+    if table == golive.EXPORT_ID:
+        return _golive_sql(root)
     if table != decisions.EXPORT_ID:
         raise ValueError(f"control_plane.{table} is not a control-plane export this plugin knows")
     where = decisions.export_dir(root)
@@ -189,3 +198,32 @@ class Plugin(BasePlugin):
         if warning:
             print(f"WARNING: {warning}", file=sys.stderr)
         return self._con.cursor().sql(sql)
+
+
+def _golive_sql(root: Path) -> str:
+    """control_plane.readiness_runs: the go-live runs after the server's own checks (golive.validate_export)."""
+    from health_data_registry import golive
+
+    types = export_types(root, golive.EXPORT_ID)
+    found = golive.read_export(golive.export_dir(root))
+    if found is None and decisions_env() is not None:
+        golive.load_export(root)  # raises: HDR_CONTROL_PLANE names a folder with no export
+    log = golive.validate_export(*found) if found else golive.RunLog()
+    sha = str(found[1]["sha256"]) if found else ""
+    names = [*types, EXPORT_SHA256_COLUMN]
+    if not log.runs:
+        cols = ", ".join(
+            f"{_value(None, t)} AS {_q(f)}" for f, t in [*types.items(), (EXPORT_SHA256_COLUMN, "VARCHAR")]
+        )
+        return f"SELECT {cols} WHERE false"
+    rows = ", ".join(
+        "(" + ", ".join([*(_value(asdict(r)[f], t) for f, t in types.items()), _value(sha, "VARCHAR")]) + ")"
+        for r in log.runs
+    )
+    return " ".join(("SELECT * FROM", f"(VALUES {rows})", f"AS t({', '.join(_q(n) for n in names)})"))
+
+
+def decisions_env() -> Path | None:
+    from health_data_registry import decisions
+
+    return decisions.control_plane_env()

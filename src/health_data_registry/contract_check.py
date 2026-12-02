@@ -12,7 +12,9 @@
     the texts it names don't have (CI reclassifies every new decision, so `decide` is never the only check);
   - a catalog entry says reviewed with no review decision for its contract text (registry.decision_problems);
   - the owner-decision export lost or edited an event, or changed in a pull request that changes anything else;
-  - contracts/_change_classes.yaml changed in a pull request that changes anything else.
+  - contracts/_change_classes.yaml changed in a pull request that changes anything else;
+  - the go-live config (control_plane/golive.yaml) or run export (control_plane/readiness_runs/) changed in a pull
+    request that changes anything else (hard rule 17).
 
 It prints a note, without failing, when a contract served from the open data hub (catalog `hosting: public`, at the
 merge base or now) changes with no maintainer's decision letting it read the release built with the exact text it
@@ -123,14 +125,18 @@ def configs(root: Path, base: str) -> list[ChangeConfig]:
 
 def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) -> list[str]:
     """The change-class config and the owner-decision export each change only in a pull request of their own."""
-    from health_data_registry import decisions
+    from health_data_registry import decisions, golive
 
     paths = sorted({p for _, p in changed})
     out = []
     export = decisions.EXPORT_DIR.as_posix()
+    runs = golive.EXPORT_DIR.as_posix()
+    golive_config = golive.CONFIG_PATH.as_posix()
     groups: dict[str, tuple[Callable[[str], bool], str]] = {
         CONFIG.as_posix(): (lambda p: p == CONFIG.as_posix(), "the change-class config"),
         export: (lambda p: p.startswith(export + "/"), "the owner-decision export"),
+        runs: (lambda p: p.startswith(runs + "/"), "the go-live run export"),
+        golive_config: (lambda p: p == golive_config, "the go-live config (hard rule 17)"),
     }
     for key, (member, what) in groups.items():
         mine = [p for p in paths if member(p)]
@@ -239,7 +245,7 @@ def _pair(
 
 def check(root: Path, base: str) -> tuple[list[str], list[str]]:
     """(every problem, every notice) with the contract changes since `base`, in plain words."""
-    from health_data_registry import decisions
+    from health_data_registry import decisions, golive
     from health_data_registry.registry import RegistryError, load_registry
 
     commit = _commit(root, base)
@@ -250,15 +256,31 @@ def check(root: Path, base: str) -> tuple[list[str], list[str]]:
     changed = changed_files(root, commit)
     events_path = (decisions.EXPORT_DIR / decisions.EVENTS_FILE).as_posix()
     base_export = show(root, commit, events_path)
+    base_runs = show(root, commit, (golive.EXPORT_DIR / golive.EVENTS_FILE).as_posix())
     found += isolation(
         changed,
         {
             CONFIG.as_posix(): show(root, commit, CONFIG.as_posix()) is not None,
             decisions.EXPORT_DIR.as_posix(): base_export is not None,
+            golive.EXPORT_DIR.as_posix(): base_runs is not None,
+            golive.CONFIG_PATH.as_posix(): show(root, commit, golive.CONFIG_PATH.as_posix()) is not None,
         },
     )
     before = decisions.parse_events(base_export.decode("utf-8")) if base_export is not None else ()
     found += decisions.append_only(before, log.events)
+    # The go-live run export only grows, as the decisions do (hard rule 17).
+    try:
+        runs_before = golive.parse_runs(base_runs.decode("utf-8")) if base_runs is not None else ()
+        runs_now = golive.load_export(root).runs
+        if len(runs_now) < len(runs_before) or any(
+            a != b for a, b in zip(runs_before, runs_now, strict=False)
+        ):
+            found.append(
+                "the go-live run export lost or changed a run; runs are never edited, only added. Write it again "
+                "with `health-data-registry readiness export` from an ops log that holds every run"
+            )
+    except golive.GoLiveError as e:
+        found.append(str(e))
     found += recheck_decisions(root, log.events[len(before) :], rules)
     hosted = hub_served(root) | hub_served(root, commit)
     pairs, deleted = _pair(root, commit, changed)

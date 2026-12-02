@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import deadline
+from health_data_registry import deadline, golive
 from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import StagingReport
@@ -513,7 +513,13 @@ class Hub:
             )
         release_cv = str((sm.get("contract") or {}).get("version", ""))
         release_sha = (sm.get("contract") or {}).get("sha256")
-        if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
+        # The go-live gate (golive.py, hard rule 17). A dataset a maintainer kept live until it passes is read only
+        # as the release it was kept from holds it (same contract version, snapshot and data file), so its contract
+        # version is not compared: it was built with the earlier text on purpose. Anything else must have passed.
+        kept = golive.grandfathered_match(ds, sm, rel.get("files") or {})
+        if not kept and (why := golive.stamp_problem(ds, sm)):
+            raise HubError("not_live", golive.not_live_message(ds.entry.title, why))
+        if not kept and not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
             logger.warning(
                 "hub release %s was built with %s contract %s; the server reads %s", ref, ds.id, release_cv,
                 ds.contract.version,
@@ -549,7 +555,7 @@ class Hub:
                 "run_date": str(rel.get("run_date", "")),
                 "release_contract_version": release_cv,
                 "release_files": files,
-                "notes": hub_notes(snap),
+                "notes": [*hub_notes(snap), *([golive.kept_note(ds)] if kept else [])],
                 "quality": dict(sm.get("quality") or {}),
             }
         )

@@ -3,6 +3,8 @@
 `health-data-registry serve --http` runs it (a Hugging Face Docker Space in production; see docs/dev/hosting.md).
 The same tools as the stdio server (server.build_server), with these rules on top:
 
+- Serves only datasets that passed the go-live gate, or that a maintainer kept live until they pass (golive.py,
+  hard rule 17); any other dataset is refused in plain words, with a next step.
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
   newest release-<date> tag and kept for the life of the process) and restricted sources read live per their
   rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
@@ -739,6 +741,9 @@ def build_hosted(
         # Every query runs in a killable child process (isolation.py).
         engine = Engine(registry=reg, lake=cfg.cache / "no-local-lake", hub=hub, cache=cfg.cache,
                         isolation=Isolation())  # fmt: skip
+    # Hard rule 17: the hosted server serves only datasets that passed the go-live gate, or that a maintainer kept
+    # live until they pass (golive.py); every other one is refused in plain words.
+    engine.require_live = True
     metrics = Metrics(cfg.metrics_every_s, clock=clock)
     guard = CallGuard(cfg, metrics, engine)
     limiter = RateLimiter(cfg.rate_per_session, cfg.rate_global, clock=clock)
