@@ -17,11 +17,11 @@ our own.
 | [`cflite_batch.yml`](../../.github/workflows/cflite_batch.yml) | ClusterFuzzLite: fuzzes every harness for about 30 minutes each and keeps the grown corpus | Thursday 02:53 | Run artifacts only (the corpus) |
 | [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment; release milestones only | The job summary; one comment per run on the issue "Sealed TEST use log" |
 | [`check-crawl-keys.yml`](../../.github/workflows/check-crawl-keys.yml) | Checks the `crawl` environment's API keys (Census, Socrata, OpenAlex), one request per publisher; never prints a key ([README](README.md)) | Manual dispatch only, on main, in the `crawl` environment | Nothing |
-| [`mutation.yml`](../../.github/workflows/mutation.yml) | Mutation tests on every function changed on main since the last green run, with the 70% floor ([Nightly mutation tests](README.md#nightly-mutation-tests)) | Daily 02:41, and by hand | One issue per originating PR or commit with survivors (label `mutation-survivors`) |
+| [`mutation.yml`](../../.github/workflows/mutation.yml) | Mutation tests on every function changed on main since the last green run, with the 70% floor ([Nightly mutation tests](README.md#nightly-mutation-tests)) | After each merge to main; nightly sweep 02:41; by hand | One issue per originating PR or commit with survivors (label `mutation-survivors`) |
 
 CI runs only what a change can affect, with one required check, "CI result" ([CI](README.md#ci)). CodeQL, Scorecard
-and npm-publish are described in their own files. Release, the Space deploy and the hub publish each wait for the
-mutation gate (`scripts/mutation_nightly.py gate`).
+and npm-publish are described in their own files. Mutation tests block nothing (hard rule 13): survivors are
+issues, and the release PR shows a red mutation run as a warning.
 
 Every action is pinned to a full commit SHA. Every workflow's top-level token is `contents: read` or narrower
 (`check-crawl-keys.yml`, `sealed-test.yml` and `branch-hygiene.yml` have `permissions: {}`); `issues: write` is granted only to the jobs
@@ -29,8 +29,8 @@ that open an issue or write the sealed TEST use log, `actions: write` only to th
 only to the deploy's verify job, the sealed TEST workflow's inputs job (to check the `eval` environment allows main
 only), the two fuzzing jobs (to read earlier runs' corpus artifacts), CI's Changes job (the merge-queue rule and a
 green pre-pr verdict for the same commit, [the pre-PR gate](README.md#the-pre-pr-gate)), CI's "CI result" (this
-run's job times, for the budgets), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
-jobs (with `issues: read`). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
+run's job times, for the budgets), the mutation run's plan job (its last green run) and the release PR's job (with `issues: read`, for the
+advisory mutation status). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
 `v1` tag inside the action, which a workflow can't pin. Every checkout drops its credentials, and no workflow pushes to
 git; only `branch-hygiene.yml` writes refs, through the API (`contents: write` on its sweep and pull-request jobs). Each source has its own concurrency group, and no scheduled workflow's group cancels a running job. The PR
 fuzzing group (`cflite_pr.yml`) is the exception: a newer push to the same PR or `pre-pr/` branch cancels the

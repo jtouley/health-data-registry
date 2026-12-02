@@ -411,8 +411,8 @@ pull requests before merging them: their narrowed runs relied on the queue.
 
 ## Nightly mutation tests
 
-`.github/workflows/mutation.yml` runs at 02:41 UTC on main, and by hand (Actions, Mutation, Run workflow). It
-mutates every function changed on main since the last green run (`scripts/mutation_nightly.py base`; before the
+`.github/workflows/mutation.yml` runs on main after each merge, as a nightly sweep at 02:41 UTC, and by hand
+(Actions, Mutation, Run workflow). It mutates every function changed on main since the last green run (`scripts/mutation_nightly.py base`; before the
 first, since the commit that added the workflow). A dispatch may give an earlier base, never a later one, so no
 change is skipped. A red run never moves the base: the next run covers its range again.
 
@@ -425,12 +425,11 @@ change is skipped. A red run never moves the base: the next run covers its range
   function, or else its file. Kill each survivor with a test, or explain in the issue why it is equivalent, then
   close the issue. A closed issue that already lists the same survivors is not reopened.
 - **The run's own failure** (a red run) shows on the run, and the next run covers the same range.
-- **The release gate.** A release waits for `scripts/mutation_nightly.py gate`: the latest completed nightly run
-  on main whose commit is the released commit or an ancestor of it must be green, no file under
-  `src/health_data_registry/` or `eval/` may have changed since that commit, and no `mutation-survivors` issue may
-  be open. `release.yml` (v-tags), `deploy-space.yml` (the Space) and `refresh.yml` (the hub publish) each run it
-  as a `mutation-gate` job before the job that publishes. Any doubt, an API error included, blocks the release.
-  Until the first nightly run, nothing can be released: start one by hand.
+- **Mutation blocks nothing** (hard rule 13; the maintainer's decisions of 2 Dec 2026: "Mutation shouldn't block
+  pulling data", and "If you're going to block on mutation then PRs need to be opened. If not then issues is
+  fine."). No data refresh, hub publish, tag, release or Space deploy waits for it. The release PR
+  (`release-pr.yml`) runs `scripts/mutation_nightly.py gate --advisory`: when the latest run covering its commit
+  is red or below the floor, mutated code changed since, or a survivor issue is open, the PR says so as a warning.
 
 ## Smoke journey
 

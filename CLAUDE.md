@@ -21,7 +21,7 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
-| `make mutate` | Mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); CI runs them nightly on main |
+| `make mutate` | Mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); main runs them after each merge and nightly |
 | `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, and the tool lists in README.md, docs/tools.md and this file from the server |
 | `make kit` | Build the Claude Projects kit into `dist/projects-kit/` ([docs/dev/distribution.md](docs/dev/distribution.md)) |
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
@@ -56,8 +56,8 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
      CodeQL still runs on the PR.
    - While main has a merge queue, a PR's CI runs only what the change can affect (`scripts/ci_impact.py`) and the
      queue runs everything before the merge; without a queue, a PR runs everything. Main and nightly run
-     everything. "CI result" is the one required CI check. Mutation tests are not part of CI: they run nightly
-     (hard rule 13).
+     everything. "CI result" is the one required CI check. Mutation tests are not part of CI: they run on main
+     after each merge and nightly, and block nothing (hard rule 13).
    - Fix-round pushes follow the same path. Merging main into a branch is a change like any other: precheck, then
      pre-pr, then the PR branch.
    - Locally, the `pre-push` hook (`make hooks`, `scripts/pre_push_gate.py`) refuses a push to a PR branch (any
@@ -302,9 +302,13 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
     exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then
     `make docs` (a test fails if `docs/helpers.md` drifts). The main path in the README never needs a terminal.
-13. **Mutation tests run nightly on everything changed on main**; survivors are killed with a test or explained in
-    an issue before the next release; floor 70%. (`.github/workflows/mutation.yml`; the maintainer's decision of
-    25 Nov 2026. A release waits for the gate in `scripts/mutation_nightly.py`.)
+13. **Mutation tests block nothing, data or code** (the maintainer's decisions of 2 Dec 2026: "Mutation shouldn't
+    block pulling data", and "If you're going to block on mutation then PRs need to be opened. If not then issues
+    is fine."; issues were chosen). They run on the functions changed on main after each merge, plus a nightly
+    sweep (`.github/workflows/mutation.yml`); floor 70%. Every survivor is filed as an issue automatically, or an
+    existing one updated, naming the function and the mutant; kill it with a test or explain it there. No data
+    refresh, hub publish, tag, release or Space deploy waits for them: a drop below the floor, or an open survivor
+    issue, shows on the release PR as a warning (`scripts/mutation_nightly.py gate --advisory`), never a block.
 14. **Sealed sets stay sealed.** Don't read `eval/sealed/` while developing, and never change prompts, contracts or
     metrics because of a held-out result.
 15. **ELT, not ETL** ([ADR 0015](docs/adr/0015-elt-raw-data-stored-as-sent.md), proposed; audit in

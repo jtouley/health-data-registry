@@ -1,9 +1,9 @@
-"""The nightly mutation run (.github/workflows/mutation.yml): its base, its survivor issues, and the release gate.
+"""The mutation run (.github/workflows/mutation.yml): its base, its survivor issues, and its advisory status.
 
 Usage:
   python scripts/mutation_nightly.py base --repo OWNER/NAME [--input-base SHA] [--github-output FILE]
   python scripts/mutation_nightly.py issues --repo OWNER/NAME --reports DIR --base SHA --run-url URL [--dry-run]
-  python scripts/mutation_nightly.py gate --repo OWNER/NAME --sha SHA
+  python scripts/mutation_nightly.py gate --repo OWNER/NAME --sha SHA [--advisory]
 
 base: the commit the run mutates from: the head commit of the last green nightly run on main, so each run covers
 every function changed on main since then. With none yet, the commit that added the workflow (mutation tests ran
@@ -18,10 +18,12 @@ file. An open issue with the same title is updated; a closed one that already li
 closed (explained); otherwise a new issue opens. Kill a survivor with a test, or explain in the issue why the
 mutant is equivalent, then close it.
 
-gate (the release gate, hard rule 13): passes only when the latest completed nightly run on main whose commit is
+gate (hard rule 13): reports whether mutation testing covers a commit cleanly. It passes only when the latest completed nightly run on main whose commit is
 the released commit or an ancestor of it is green, and no file it mutates (src/health_data_registry, eval) changed
 between that commit and the released one; and when no `mutation-survivors` issue is open. Any doubt, an API error
-included, fails: the release waits, nothing is published.
+included, does not pass. Mutation blocks nothing (the maintainer's decision of 2 Dec 2026: "If you're going to block
+on mutation then PRs need to be opened. If not then issues is fine."; issues were chosen): no workflow runs the gate
+as a required step. The release PR runs it with --advisory, which prints each finding as a warning and exits 0.
 
 The token is the run's own GITHUB_TOKEN (scripts/_github_api.py: https only, never sent on a redirect).
 """
@@ -303,6 +305,11 @@ def main(
     g = sub.add_parser("gate")
     g.add_argument("--repo", required=True)
     g.add_argument("--sha", required=True)
+    g.add_argument(
+        "--advisory",
+        action="store_true",
+        help="report only: print each finding as a warning and exit 0 (mutation blocks nothing, hard rule 13)",
+    )
     a = ap.parse_args(argv)
     if not REPO.fullmatch(a.repo):
         ap.error(f"not a repository name: {a.repo!r}")
@@ -334,9 +341,14 @@ def main(
         if not SHA.fullmatch(a.sha):
             ap.error(f"--sha is not a full commit SHA: {a.sha!r}")
         ok, lines = gate(get, a.repo, a.sha)
+        if a.advisory and not ok:
+            lines = [f"::warning::{line}" for line in lines]
         print("\n".join(lines))
-        return 0 if ok else 1
+        return 0 if ok or a.advisory else 1
     except Exception as e:  # noqa: BLE001 (fail closed, in plain words)
+        if a.cmd == "gate" and a.advisory:
+            print(f"::warning::The mutation status could not be read ({type(e).__name__}: {e}).")
+            return 0
         print(f"::error::The nightly mutation step could not finish ({type(e).__name__}: {e}).")
         return 1
 
