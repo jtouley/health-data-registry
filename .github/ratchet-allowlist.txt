@@ -29,3 +29,8 @@ src/health_data_registry/staging.py :: row = con.execute(f"SELECT count(*) FROM 
 # exception classes on a broken or hostile file, and each must become a plain refusal, never a traceback.
 src/health_data_registry/adapters/pdf_tables.py :: except Exception as e:  # noqa: BLE001 - a broken or hostile PDF is a refusal, whatever the library raised
 src/health_data_registry/adapters/xlsx.py :: except Exception as e:  # noqa: BLE001 - defusedxml's and expat's errors, whatever their class: a refusal
+# Conformance tests (tests/conformance/): every case that fails on main runs as a strict expected failure, named for
+# the fix builder that owns it, so it turns into a hard failure the moment a fix makes it pass and the entry must
+# come out of known_failures.KNOWN. strict=True means the mark can't hide a case that starts passing. This is the
+# one line that applies the mark; the cases it applies to are listed in KNOWN, which shrinks as fixes land.
+tests/conformance/known_failures.py :: marks = [pytest.mark.xfail(strict=True, reason=f"fails on main; owned by {owner}")] if owner else []
