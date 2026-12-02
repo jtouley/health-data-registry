@@ -342,12 +342,11 @@ def series_for(
     want = norm_label(condition)
     said = set(want.split())
     found: list[tuple[Dataset, Series]] = []
-    ds: Dataset
 
     def asked(s: Series) -> bool:
         # Naming the source (source_id) asks for its series: the publisher's own label ('Tetanus') then reads
         # the coverage series it labels.
-        return bool(source_id) or asks_for(s, said) or _named_alone(ds, s, said)
+        return bool(source_id) or asks_for(s, said) or _named_alone(registry, s, said)
 
     def fits(s: Series) -> bool:
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
@@ -396,16 +395,22 @@ def asks_for(s: Series, said: set[str]) -> bool:
     return uses and bool(said - _gate_words(s) - _CONNECTORS)
 
 
-def _named_alone(ds: Dataset, s: Series, said: set[str]) -> bool:
+def _named_alone(registry: Registry, s: Series, said: set[str]) -> bool:
     """Whether a question made only of s's asked_with words names s by itself: one of them (a vaccine's name, such
-    as "Tdap" or "MMR") is a word of s's label and of no other series' label in its dataset. A word every label
-    holds ("vaccination") names none of them alone, so a bare "vaccination" question still gets no gated series."""
+    as "Tdap" or "MMR") is a word of s's label, and no other series in the registry has it both as an asked_with
+    word and in its label. A word many gated series share ("vaccination", "deaths") names none of them alone, so a
+    bare "vaccination" question still gets no gated series."""
     gate = _gate_words(s)
     asked_words = said - _CONNECTORS
     if not gate or not asked_words or not asked_words <= gate:
         return False
-    others = [set(norm_label(o.label).split()) for o in ds.semantic.series if o is not s]
     own = set(norm_label(s.label).split())
+    others = [
+        _gate_words(o) & set(norm_label(o.label).split())
+        for ds in registry
+        for o in ds.semantic.series
+        if o is not s and o.asked_with
+    ]
     return any(w in own and not any(w in o for o in others) for w in asked_words)
 
 
