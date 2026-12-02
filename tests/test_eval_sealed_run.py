@@ -480,3 +480,52 @@ def test_round_trip_with_a_throwaway_key_prints_aggregates_only(
     )
     assert "could not decrypt" in capsys.readouterr().out
     assert not (tmp_path / "x").exists()
+
+
+# ------------------------------------------------------------------------------------------ the key and the defaults
+
+KEYGEN_FILE = f"# created: 2026-12-01T10:00:00Z\n# public key: age1synthetic\n{FAKE_KEY}\n"
+
+
+@pytest.mark.parametrize(
+    "secret", [FAKE_KEY, f"  {FAKE_KEY}\n", KEYGEN_FILE, KEYGEN_FILE.replace("\n", "\r\n")]
+)
+def test_identity_line_takes_the_one_key_line(secret: str) -> None:
+    assert sealed_run.identity_line(secret) == FAKE_KEY
+
+
+@pytest.mark.parametrize(
+    ("secret", "message"),
+    [
+        ("", "is empty"),
+        ("# only a comment\n", "is empty"),
+        (f"{FAKE_KEY}\n{FAKE_KEY}", "2 key lines and 0 other lines"),
+        (f"{FAKE_KEY}\nsomething else", "1 key lines and 1 other lines"),
+        ("age1notanidentity", "0 key lines and 1 other lines"),
+    ],
+)
+def test_identity_line_refuses_anything_else_without_quoting_it(secret: str, message: str) -> None:
+    with pytest.raises(SealedRunError, match=message) as exc:
+        sealed_run.identity_line(secret)
+    assert "SYNTHETIC" not in str(exc.value) and "something" not in str(exc.value)
+
+
+def test_decrypt_hands_age_only_the_key_line_of_a_keygen_file(tmp_path: Path, fake_age: Path) -> None:
+    cipher = tmp_path / "test.age"
+    cipher.write_bytes(labels_bytes())
+    out = tmp_path / "test.jsonl"
+    decrypt(
+        cipher, out, KEYGEN_FILE, expect_sha=hashlib.sha256(labels_bytes()).hexdigest(), age=str(fake_age)
+    )
+    assert out.read_bytes() == labels_bytes()
+
+
+def test_the_default_ciphertext_is_declared_and_a_valid_source(tmp_path: Path) -> None:
+    assert sealed_run.parse_source(sealed_run.default_ciphertext()).kind in ("hf", "release")
+    bad = tmp_path / "d.toml"
+    bad.write_text('ciphertext = "../x"\n', encoding="utf-8")
+    with pytest.raises(SealedRunError, match="plain names"):
+        sealed_run.default_ciphertext(bad)
+    bad.write_text("other = 1\n", encoding="utf-8")
+    with pytest.raises(SealedRunError, match="no ciphertext"):
+        sealed_run.default_ciphertext(bad)
