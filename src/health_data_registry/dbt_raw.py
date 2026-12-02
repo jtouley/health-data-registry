@@ -6,6 +6,14 @@ raw_records/<id>/<snapshot id>.ndjson. Every field comes as published text. Ever
 id and the sha256 of the raw bytes it was parsed from (hard rule 8), so marts and metrics built on staging can
 name their source. Older loads are never read.
 
+The private_raw sources are the private-tier sources (private_store: true, e.g. the conference abstract indexes),
+read from each source's own private store on this machine (private.py: lake/private/<id>/<partition>.jsonl), never
+from the public lake. Only partitions whose manifest says they were read in full are read, and each file's bytes
+must match the sha256 its manifest records, or the build stops naming the file. Each row carries the store's
+version ('private:' and the digest private.read_rows gives) as its snapshot id and its partition file's sha256.
+Nothing is downloaded: a store this machine doesn't hold is empty, with a warning. dbt_project.yml enables these
+sources only when the build turns the private tier on, so the public build never reads them.
+
 The control_plane sources are the owner-decision exports (decisions.py, ADR 0017): `source('control_plane',
 'owner_decisions')` reads the export every other reader reads (decisions.export_dir beside the registry, or under
 HDR_CONTROL_PLANE), with the same checks the server runs (decisions.validate_export: the sha256 its manifest names,
@@ -25,6 +33,7 @@ partial sample (only full loads are kept for dbt), or when the load predates kep
 
 from __future__ import annotations
 
+import hashlib
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -95,6 +104,74 @@ def load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tuple[str, s
     )
 
 
+PRIVATE_SCHEMA = "private_raw"
+FILE_COLUMN = "_hdr_partition_file"  # which partition file a row came from; read only to name its sha256
+
+
+class PrivateStoreChanged(ValueError):
+    """A private partition's bytes no longer match the sha256 its manifest records."""
+
+
+def private_load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tuple[str, str | None]:
+    """The SQL that reads a private-tier source's complete partitions from its own private store, and a plain
+    warning when there is nothing to read or a partition was left out. Raises PrivateStoreChanged when a file's
+    bytes don't match its manifest."""
+    from health_data_registry import private
+
+    model = f"stg_{dataset_id}"
+    folder = private.area(lake, dataset_id)
+    files = sorted(folder.glob("*.jsonl")) if folder.is_dir() else []
+    if not files:
+        return empty_sql(fields), (
+            f"{dataset_id} has no private store on this machine at {folder}, so {model} is empty. Run its "
+            "harvest to fill it."
+        )
+    read: list[tuple[Path, str]] = []
+    left_out: list[str] = []
+    for path in files:
+        partition = path.name.removesuffix(".jsonl")
+        manifest = private.read_manifest(folder, partition)
+        if manifest is None or manifest.get("complete") is not True:
+            left_out.append(partition)
+            continue
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        if manifest.get("sha256") != sha:
+            raise PrivateStoreChanged(
+                f"{dataset_id}: {path} no longer matches the sha256 its manifest records, so nothing of the source "
+                "is read; restore it from the source's private hub dataset or harvest it again"
+            )
+        read.append((path, sha))
+    warning = (
+        f"{dataset_id}: partitions {', '.join(left_out)} were not read in full (a sample, or no manifest), so "
+        f"{model} leaves them out. Run the full harvest to include them."
+        if left_out
+        else None
+    )
+    if not read:
+        return empty_sql(fields), warning
+    version = "private:" + hashlib.sha256("".join(sha for _p, sha in read).encode()).hexdigest()[:12]
+    columns = "{" + ", ".join(f"{_lit(f)}: 'VARCHAR'" for f in fields) + "}"
+    paths = "[" + ", ".join(_lit(str(p)) for p, _s in read) + "]"
+    by_file = " ".join(f"WHEN {_lit(str(p))} THEN {_lit(sha)}" for p, sha in read)
+    select = ", ".join([*(_q(f) for f in fields), f"{_lit(version)} AS {_q(SNAPSHOT_COLUMN)}"])
+    # Built from quoted identifiers and literals only, as load_sql's.
+    reader = (
+        f"read_json({paths}, format='newline_delimited', columns={columns}, filename={_lit(FILE_COLUMN)})"
+    )
+    parts = (
+        "SELECT",
+        f"{select},",
+        "CASE",
+        _q(FILE_COLUMN),
+        by_file,
+        "END AS",
+        _q(SHA256_COLUMN),
+        "FROM",
+        reader,
+    )
+    return " ".join(parts), warning
+
+
 EXPORT_SHA256_COLUMN = "_export_sha256"
 _TYPES = frozenset({"BIGINT", "VARCHAR"})
 
@@ -162,7 +239,8 @@ def control_plane_sql(root: Path, table: str) -> str:
 
 
 class Plugin(BasePlugin):
-    """Resolves `source('raw', <id>)` to the load LATEST names (see the module docstring)."""
+    """Resolves `source('raw', <id>)` to the load LATEST names, and `source('private_raw', <id>)` to the source's
+    private store (see the module docstring)."""
 
     def initialize(self, plugin_config: dict[str, Any]) -> None:
         self.lake = Path(str(plugin_config.get("lake") or "../lake"))
@@ -178,6 +256,7 @@ class Plugin(BasePlugin):
         # Made once here: dbt loads sources on parallel threads, and two of them creating it at once conflict.
         conn.execute("CREATE SCHEMA IF NOT EXISTS raw")
         conn.execute("CREATE SCHEMA IF NOT EXISTS control_plane")
+        conn.execute(f"CREATE SCHEMA IF NOT EXISTS {PRIVATE_SCHEMA}")
 
     def load(self, source_config: SourceConfig) -> duckdb.DuckDBPyRelation:
         if self._con is None:
@@ -185,7 +264,10 @@ class Plugin(BasePlugin):
         if source_config.schema == "control_plane":
             return self._con.cursor().sql(control_plane_sql(self.root, source_config.identifier))
         fields = [str(f) for f in source_config.meta.get("source_fields") or []]
-        sql, warning = load_sql(self.lake, source_config.identifier, fields)
+        if source_config.schema == PRIVATE_SCHEMA:
+            sql, warning = private_load_sql(self.lake, source_config.identifier, fields)
+        else:
+            sql, warning = load_sql(self.lake, source_config.identifier, fields)
         if warning:
             print(f"WARNING: {warning}", file=sys.stderr)
         return self._con.cursor().sql(sql)

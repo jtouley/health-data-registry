@@ -442,3 +442,16 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
     )
     assert "release-2026-11-26 was not recorded as served: build" in capsys.readouterr().err
     assert rg.serving(ops)["release_ref"] == "release-2026-11-25"  # type: ignore[index]
+
+
+def test_private_tier_models_are_never_expected_of_the_public_build() -> None:
+    from health_data_registry import transform_gen as tg
+    from health_data_registry.registry import load_registry
+
+    registry = load_registry(Path(__file__).resolve().parents[1])
+    expected = rg.expected_from(registry)
+    for ds in tg.private_stored(registry):
+        assert f"stg_{ds.id}" not in expected.models and f"int_{ds.id}" not in expected.models
+        assert not any(t.startswith(f"{ds.id}_") for t in expected.tests)
+    assert not {"fct_research_abstracts", "fct_research_abstract_tags"} & expected.models
+    assert "fct_cdc_heptracker" in expected.models

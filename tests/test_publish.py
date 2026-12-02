@@ -121,6 +121,59 @@ def test_export_leaves_private_tier_sources_out(tmp_path: Path) -> None:
     assert "toy_private" not in json.loads((out / "manifest.json").read_text())["sources"]
 
 
+def test_private_store_rows_in_the_lake_never_reach_a_public_release(tmp_path: Path) -> None:
+    """A private-tier source's rows sit in the same lake as the public snapshots (lake/private/<id>/), and the
+    private dbt models read them from there. Nothing of them reaches the public release: no file, no row, no
+    DOI, no text, not even the source's name, and the release still passes its own pre-publish checks."""
+    root = write_hub_registry(tmp_path / "reg")
+    listed = (root / "catalog" / "toy_listed.yaml").read_text()
+    (root / "catalog" / "toy_private.yaml").write_text(
+        listed.replace("toy_listed", "toy_private") + "hosting: private\nprivate_store: true\n"
+    )
+    (root / "contracts" / "toy_private.odcs.yaml").write_text(
+        CONTRACT.replace("toy_cases", "toy_private").replace(
+            "customProperties:\n", "customProperties:\n  - {property: tier, value: private}\n", 1
+        )
+    )
+    (root / "semantic" / "toy_private.yaml").write_text(SEMANTIC.replace("toy_cases", "toy_private"))
+    reg = load_registry(root)
+    lake = make_lake(tmp_path / "lake", reg, tmp_path)
+    # The synthetic private stores CI's dbt build reads, plus one for toy_private, each under lake/private/.
+    fixtures = Path(__file__).resolve().parent / "fixtures" / "transform" / "private"
+    shutil.copytree(fixtures, lake / "private")
+    marker = "PRIVATE-SENTINEL-7f3a"
+    store = lake / "private" / "toy_private"
+    store.mkdir(parents=True)
+    body = json.dumps({"doi": f"10.5555/{marker}", "abstract_text": marker}) + "\n"
+    (store / "year=2025.jsonl").write_text(body)
+    (store / "year=2025.manifest.json").write_text(
+        json.dumps({"complete": True, "rows": 1, "sha256": sha256_file(store / "year=2025.jsonl")})
+    )
+    private_ids = {p.name for p in (lake / "private").iterdir()}
+    private_dois = {
+        json.loads(line)["doi"]
+        for f in (lake / "private").rglob("*.jsonl")
+        for line in f.read_text().splitlines()
+        if line.strip()
+    }
+    assert private_dois and "toy_private" in private_ids
+
+    out = tmp_path / "hub"
+    rel = export_public(reg, lake, str(out), run_date=RUN)
+    assert check_release(reg, lake, out) == []
+    assert not private_ids & {*rel.hosted, *rel.listed}
+    staged = [p for p in out.rglob("*") if p.is_file()]
+    assert staged and not any(part in private_ids or part == "private" for p in staged for part in p.parts)
+    for path in staged:
+        data = path.read_bytes()
+        assert marker.encode() not in data, path
+        assert not any(doi.encode() in data for doi in private_dois), path
+        assert not any(sid.encode() in data for sid in private_ids), path
+    for parquet in out.rglob("*.parquet"):
+        rows = duckdb.read_parquet(str(parquet)).fetchall()
+        assert not any(marker in str(r) for r in rows)
+
+
 def test_export_to_directory_manifest_hashes_and_rows(
     tmp_path: Path, hub_registry: Registry, hub_lake: Path
 ) -> None:
