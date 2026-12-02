@@ -26,9 +26,7 @@ request's head with its merge base (git merge-base BASE HEAD) and fails when the
    skip and allow-no-config variables), or removes a hook from .pre-commit-config.yaml;
 7. allowlist and gate: changes the allowlist together with anything else, or changes the gate's own files
    together with anything but files under docs/ and CHANGELOG.md;
-8. CI budgets: loosens ci/budgets.yml: raises a time budget, adds a key (a new budget is a new allowance), removes
-   one, or deletes the file;
-9. mutation: weakens a job that runs mutation tests, in any workflow (the PR mutation shards, the nightly run, the
+8. mutation: weakens a job that runs mutation tests, in any workflow (the PR mutation shards, the nightly run, the
    release gate's mutation check): removes it, makes it conditional, adds continue-on-error, drops a mutation
    command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release
    job, an aggregate) waiting for it. Each may be allowlisted except continue-on-error.
@@ -83,7 +81,6 @@ NEXT_STEPS = {
     "threshold": "Restore it. Only the maintainer can lower a floor, by changing the gate in a pull request of its"
     " own.",
     "sealed sets": "Revert the change under eval/sealed/.",
-    "budgets": "Restore it; budgets only tighten. Only the maintainer can loosen one, by changing the gate.",
     "allowlist": "Move the allowlist change to a pull request of its own, merge that first, then this one.",
     "gate files": "Move the gate change to a pull request of its own; only files under docs/ and CHANGELOG.md may"
     " come with it.",
@@ -1352,88 +1349,7 @@ def check_hooks(
     return out
 
 
-# Rule 8: CI time budgets only tighten ------------------------------------------------------------------------
-
-BUDGETS = "ci/budgets.yml"
-
-
-def _budget_leaves(data: Any, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], Any]:
-    """Every value in the budgets file by its key path; an empty table counts as a value of its own."""
-    if isinstance(data, dict) and data:
-        out: dict[tuple[str, ...], Any] = {}
-        for key, value in data.items():
-            out.update(_budget_leaves(value, (*prefix, _scalar(key))))
-        return out
-    return {prefix: data}
-
-
-def _number(value: Any) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-
-
-def _parse_budgets(text: str | None) -> Any:
-    """The parsed budgets, or a ValueError saying why they could not be read."""
-    if text is None or len(text) > MAX_PARSE_BYTES:
-        raise ValueError("missing or too large to check")
-    try:
-        return yaml.safe_load(text)
-    except yaml.YAMLError as exc:
-        raise ValueError(f"not valid YAML ({str(exc).splitlines()[0]})") from exc
-
-
-def check_budgets(changes: list[Change], base: Snapshot, head: Snapshot) -> list[Finding]:
-    """A budget is a ceiling: every value at the merge base stays, numbers may only go down, nothing is added."""
-    out: list[Finding] = []
-    for change in changes:
-        if change.old != BUDGETS:
-            continue  # another file, or the budgets are new: there was nothing to loosen
-        if change.new != BUDGETS:
-            out.append(
-                Finding("budgets", BUDGETS, 0, "deletes or moves the CI time budgets; they only tighten")
-            )
-            continue
-        try:
-            before = _budget_leaves(_parse_budgets(base.read(BUDGETS)))
-        except ValueError:
-            continue  # main's own file does not parse; a pull request can only repair it
-        head_text = head.read(BUDGETS)
-        try:
-            after = _budget_leaves(_parse_budgets(head_text))
-        except ValueError as exc:
-            out.append(
-                Finding("budgets", BUDGETS, 0, f"could not read the CI time budgets to check them: {exc}")
-            )
-            continue
-        for key, was in before.items():
-            name = " > ".join(key) or "(the whole file)"
-            if key not in after:
-                out.append(Finding("budgets", BUDGETS, 0, f"removes the budget {name} (was {was!r})"))
-                continue
-            now = after[key]
-            old_n, new_n = _number(was), _number(now)
-            if old_n is not None and (new_n is None or new_n > old_n):
-                number, _ = _locate(head_text, f"{json.dumps(key[-1]) if key else ''}\0{now}")
-                out.append(
-                    Finding("budgets", BUDGETS, number, f"loosens the budget {name} from {was!r} to {now!r}")
-                )
-            elif old_n is None and now != was:
-                out.append(
-                    Finding("budgets", BUDGETS, 0, f"changes the budget {name} from {was!r} to {now!r}")
-                )
-        for key in after:
-            if key not in before:
-                name = " > ".join(key)
-                number, _ = _locate(head_text, json.dumps(key[-1]) if key else "")
-                out.append(
-                    Finding(
-                        "budgets", BUDGETS, number,
-                        f"adds the budget {name} ({after[key]!r}); a new budget is a new allowance, so it loosens",
-                    )
-                )  # fmt: skip
-    return out
-
-
-# Rule 9: mutation jobs, wherever they run ---------------------------------------------------------------------
+# Rule 8: mutation jobs, wherever they run ---------------------------------------------------------------------
 
 MUTATION = re.compile(r"mutmut|mutat(?:e|ion)", re.IGNORECASE)
 
@@ -1548,7 +1464,6 @@ def check(
         + check_side_configs(changes)
         + check_tests(changes, base, head, allow)
         + (check_required(base, head, required, allow) if required is not None else [])
-        + check_budgets(changes, base, head)
         + check_hooks(changes, base, head, allow)
         + check_mutation(base, head, allow)
     )

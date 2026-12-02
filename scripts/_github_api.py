@@ -1,4 +1,4 @@
-"""The one GitHub REST client the CI scripts share (ci_budget.py, merge_queue.py, mutation_nightly.py).
+"""The one GitHub REST client the CI scripts share (ci_time.py, merge_queue.py, mutation_nightly.py).
 
 https only, and the token never leaves api.github.com's host: it is sent as an unredirected header, and any
 redirect is refused rather than followed. urllib's default redirect handler copies every header but

@@ -69,7 +69,7 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
    - Every PR into main also runs the **Trusted gate**, from main's copy, never the PR's (a required check once
      [#138](https://github.com/jtouley/health-data-registry/issues/138) is done): it fails a PR
      that lowers a coverage or mutation floor, adds a skip, pragma, type-ignore, noqa or lint relaxation not in
-     `.github/ratchet-allowlist.txt`, drops tests, loosens a required check or `ci/budgets.yml`, weakens a mutation
+     `.github/ratchet-allowlist.txt`, drops tests, loosens a required check, weakens a mutation
      job (PR, nightly or release gate), touches `eval/sealed/` or bypasses the hooks
      ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands first, in a PR
      that changes nothing else.

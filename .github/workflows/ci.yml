@@ -10,7 +10,8 @@ name: CI
 #   coverage floor.
 # Mutation tests are not part of CI: they run nightly on main (.github/workflows/mutation.yml; hard rule 13).
 # The one required check is "CI result": it passes only when every job the changes job selected passed and every
-# other job was skipped for a reason it knows.
+# other job was skipped for a reason it knows. Time never decides it: "CI time" compares each job with recent green
+# runs on main and flags a clear regression (scripts/ci_time.py), and on main and nightly runs files it as an issue.
 on:
   pull_request:
   # pre-pr/** is the pre-PR gate (CLAUDE.md, "How changes land"): a commit goes green there before it reaches a PR.
@@ -114,7 +115,7 @@ jobs:
       # A pull request compares with its base branch; a push to pre-pr/** compares with main, the branch its PR will
       # target. With a merge queue on main, only what the change can affect runs; without one, everything. Any
       # other event runs everything; the merge queue also compares with the main it merges into
-      # (merge_group.base_sha), so checks that read a merge base (budgets, contract versions) run on the merged
+      # (merge_group.base_sha), so checks that read a merge base (contract versions) run on the merged
       # tree before it lands. Fail if the base was not fetched (fetch-depth 0 above).
       - name: What the change can affect
         id: impact
@@ -157,7 +158,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.reused_run == ''
     runs-on: ubuntu-latest
-    # The pre-PR budget is 2 minutes (ci/budgets.yml); the limit leaves a minute over it for a slow runner.
+    # A runaway guard, not a time target: CI time (below) flags a job that got slower.
     timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 10 || 3 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -169,12 +170,6 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies (locked)
         run: uv sync --locked
-      # A budget in ci/budgets.yml may only tighten, unless the change touches that file alone (scripts/ci_budget.py).
-      - name: Budgets only tighten
-        if: needs.changes.outputs.merge_base != ''
-        env:
-          MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
-        run: python3 scripts/ci_budget.py ratchet --base "${MERGE_BASE}"
       # Every contract changed since the merge base carries a version bump its change class allows, every new
       # owner decision matches the contract texts in git history, and the owner-decision export only grows and
       # changes alone (contracts/_change_classes.yaml, the stricter of main's and the change's copy;
@@ -234,7 +229,8 @@ jobs:
           retention-days: 30
 
   # Offline tests, one worker per core (pytest-xdist). A PR runs the test files its change can reach; a full run
-  # runs every test, with the coverage floor (a subset cannot meet a floor set for the whole suite).
+  # runs every test, with the coverage floor (a subset cannot meet a floor set for the whole suite). pytest lists
+  # its 25 slowest tests (--durations) in a log uploaded for CI time.
   test:
     name: Tests (Python ${{ matrix.python-version }})
     needs: changes
@@ -258,7 +254,12 @@ jobs:
         env:
           TESTS: ${{ needs.changes.outputs.tests }}
           TEST_ARGS: ${{ needs.changes.outputs.test_args }}
+          PYTEST_ADDOPTS: --durations=25
         run: |
+          # Everything the tests print also goes to the log CI time reads (the slowest tests, --durations).
+          set -o pipefail
+          mkdir -p "${RUNNER_TEMP}/test-durations"
+          {
           if [ "${TESTS}" = "all" ]; then
             make test
             exit 0
@@ -277,6 +278,14 @@ jobs:
           mapfile -t files <<< "${list}"
           echo "Running ${#files[@]} test files the change can reach (scripts/ci_impact.py)."
           uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"
+          } 2>&1 | tee "${RUNNER_TEMP}/test-durations/pytest.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-durations-${{ matrix.python-version }}
+          path: ${{ runner.temp }}/test-durations/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
   # The one required check. always(), not !cancelled(), on purpose: GitHub counts a skipped required check as
   # passing, so a cancelled run must still end this check as a failure. It passes only when the changes job passed,
@@ -288,10 +297,6 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    # actions: read only for the CI budget step, which reads this run's job times.
-    permissions:
-      contents: read
-      actions: read
     env:
       REUSED_RUN: ${{ needs.changes.outputs.reused_run }}
     steps:
@@ -320,23 +325,79 @@ jobs:
           else
             [ "${TEST}" = "success" ] || fail "The tests ended with '${TEST}'."
           fi
+
+  # Time is a regression check that flags, never a limit that fails a run (the maintainer's decision, 2 Dec 2026).
+  # Each job's work time (its steps without setup and install, so no queue or download time) against the same job
+  # in the last 20 green runs on main: a clear regression is a step summary and a warning naming the job, the
+  # baseline, the new time and the slowest tests (scripts/ci_time.py). "CI result" does not wait for this job, so
+  # it never changes the verdict, and the script exits 0 whatever it finds. A narrowed run is reported, not
+  # compared: its tests are a subset of the baseline's.
+  time:
+    name: CI time
+    needs: [changes, checks, test]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.reused_run == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: read only to read job times (this run's and main's recent green runs) and this run's artifacts.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      flagged: ${{ steps.time.outputs.flagged }}
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: always() && env.REUSED_RUN == ''
         with:
           persist-credentials: false
-      # Every job of this run, and the run's critical path, against its budget (ci/budgets.yml), slow ones listed.
-      # Runs even when a step above failed, so a slow run is reported either way. Not this job (still running). On
-      # a pull request or a pre-pr push it fails the run; on the merge queue, main and nightly it only warns, since
-      # runner speed is no reason to block a merge. An API error warns in either case.
-      - name: CI budget
-        if: always() && env.REUSED_RUN == ''
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.test.result == 'success'
+        with:
+          pattern: test-durations-*
+          path: ${{ runner.temp }}/test-durations
+      - name: Compare with recent green runs on main
+        id: time
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
-          PROFILE: ${{ needs.changes.outputs.full == 'true' && 'full' || 'pr' }}
-          STRICT: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/pre-pr/') }}
+          SCOPE: ${{ needs.changes.outputs.full == 'true' && 'full' || 'narrowed' }}
         run: |
-          mode=(--warn-only)
-          if [ "${STRICT}" = "true" ]; then mode=(); fi
-          python3 scripts/ci_budget.py check --repo "${REPO}" --run-id "${RUN_ID}" --profile "${PROFILE}" --skip "CI result" "${mode[@]}"
+          python3 scripts/ci_time.py check --repo "${REPO}" --run-id "${RUN_ID}" --scope "${SCOPE}" \
+            --durations "${RUNNER_TEMP}/test-durations" --report "${RUNNER_TEMP}/ci-time/report.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.time.outputs.flagged == 'true'
+        with:
+          name: ci-time-report
+          path: ${{ runner.temp }}/ci-time/report.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  # On main and nightly runs only, a flagged regression opens the one open issue labelled ci-time-regression, or
+  # comments on it, so it gets fixed. A job of its own, so issues: write is held only here, on main's own code.
+  time-issue:
+    name: CI time issue
+    needs: time
+    if: >-
+      needs.time.outputs.flagged == 'true' && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || github.event_name == 'schedule')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: read to download the report; issues: write to open the issue or comment on it.
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-time-report
+          path: ${{ runner.temp }}/ci-time
+      - name: Open or update the ci-time-regression issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/ci_time.py issue --repo "${REPO}" --report "${RUNNER_TEMP}/ci-time/report.json" --run-url "${RUN_URL}"

@@ -9,7 +9,8 @@
 #         with `text`).
 #   expect: the jobs a pull request's run selects while main has a merge queue (Changes, Checks and CI result
 #           always run), whether dbt runs in Checks, and whether the nightly mutation run makes shards for it.
-#   budget: seconds, push to every job done, queue excluded (ci/budgets.yml holds the per-job budgets).
+#   budget: seconds, push to every job done, queue excluded: a target for a live timing run by hand. CI never
+#           fails on time; scripts/ci_time.py flags a job that got slower than recent green runs on main.
 probes:
   - name: docs-only
     edit: append

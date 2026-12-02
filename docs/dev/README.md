@@ -226,7 +226,6 @@ when the change:
 | sealed sets | touches `eval/sealed/` | no |
 | hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables; removes a hook from `.pre-commit-config.yaml` | only prose in Markdown, and a removed hook |
 | allowlist, gate files | changes the allowlist with anything else; changes the gate's own files with anything but files under `docs/` and `CHANGELOG.md` | no |
-| budgets | loosens `ci/budgets.yml`: raises a time budget, adds a key (a new budget is a new allowance), removes one, or deletes the file | no |
 | mutation | weakens a job that runs, gathers or checks mutation tests, in any workflow (the PR shards, the nightly run, the release gate's mutation check): removes it, makes it or a step conditional, adds continue-on-error, drops a mutation command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release job, an aggregate) waiting for it | yes, except continue-on-error |
 
 The gate's own files are `trusted-gate.yml`, `src/health_data_registry/ratchet.py`, `tests/test_ratchet.py` and
@@ -363,31 +362,45 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
 - **Changes** (seconds): whether main has a merge queue (`scripts/merge_queue.py`: a `merge_queue` rule in effect
   on main; any doubt answers no), what the change can affect, and on a PR whether a green pre-pr run already
   checked this exact tree (then every other job is skipped).
-- **Checks**: budgets only tighten, contract versions bumped (`make contract-versions`), generated files current (`make docs`, `make contracts`), then in parallel every
+- **Checks**: contract versions bumped (`make contract-versions`), generated files current (`make docs`, `make contracts`), then in parallel every
   pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and `dbt build` on the fixtures
   when dbt inputs or the Python dbt imports changed.
 - **Tests**: `pytest -n auto` (one worker per core). A README-only change runs no test; a change to a module runs
   every test file that imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path
   the map does not know runs everything.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
-  every other job was skipped. A cancelled run fails it.
+  every other job was skipped. A cancelled run fails it. Time never decides it.
+- **CI time** and **CI time issue** (not required; "CI result" doesn't wait for them): time as a regression check
+  that flags, below.
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
 actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
 
 **Job limits.** Checks: 3 minutes on a narrowed run, 10 on a full one. Tests: 3 and 15. Changes: 5. CI result: 3.
+CI time and CI time issue: 5. These are runaway guards for a hung job, not time targets.
 
-**Budgets.** `ci/budgets.yml` holds a running-time budget for every job and for the run's critical path (Changes
-plus the longest job after it; queue time is printed, never counted). The pre-PR target is 3 minutes from push to
-every check done; the `pr` profile's job budgets add up to that on the critical path (`tests/test_ci_probes.py`
-checks the sum). "CI result"'s CI budget step reads this run's job times from the Actions API, with the `pr`
-profile on a narrowed run and `full` on a full one. On a pull request or a pre-pr push it fails the run when a
-job or the run went over, listing them. On the merge queue, main and nightly it only warns: runner speed is no
-reason to block a merge. If the job times cannot be read, it warns and passes. Budgets only tighten: the Checks job
-fails a change that gives any job a larger effective budget (a larger number, a budget taken away, a new key or a
-reordered pattern), unless the change touches `ci/budgets.yml` alone (a pull request of its own, for the
-maintainer to approve).
+**CI time: a regression check that flags, never a limit that fails a run.** The maintainer's decision (2 Dec
+2026): "why do you have limits in there? That should be a regression test that then flags something that you fix.
+Limits that then cause failures is counterintuitive." The CI time job (`scripts/ci_time.py`) runs after Checks and
+the tests, on every run but a reused one, and always passes:
+
+- It judges each job on its work time: the sum of its steps' times without the runner's own steps, the checkout,
+  the setup and the locked install, so queue time and a slow download don't count.
+- The baseline is the same job in the last 20 green CI runs on main (pushes, nightly, by hand; each runs
+  everything), read from the Actions API with the run's own token (`actions: read`). Nothing is committed or
+  refreshed: the baseline moves with main.
+- A job is flagged when its work time is over both 1.25 times the baseline's p90 and the baseline's median plus
+  60 seconds, with at least 5 baseline runs. A narrowed run runs a subset of the tests, so it is reported, not
+  compared.
+- Each test job runs pytest with `--durations=25` and uploads the log (`test-durations-<python>`). A flag is a
+  warning annotation naming the job, the baseline's median and p90, the new time and the slowest tests; the step
+  summary has the whole table and each test job's slowest tests.
+- On a push to main or a nightly run, a flag also opens the one open issue labelled `ci-time-regression`, or
+  comments on it with the new numbers (CI time issue, the only job with `issues: write`, which never runs on a
+  pull request or pre-pr push). Fix the slowdown and close the issue.
+- If the job times can't be read, it warns and passes. `tests/test_ci_time.py` checks the flagging on synthetic
+  timings.
 
 **Probes.** `tests/ci_probes/probes.yml` is a fixed set of tiny synthetic changes (docs only, a contract, a function
 in sql_guard.py and in registry.py, an allowlist constant in sql_guard.py, a new file), each with the jobs it must
