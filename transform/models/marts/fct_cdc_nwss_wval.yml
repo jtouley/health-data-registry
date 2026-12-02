@@ -19,11 +19,25 @@ models:
     - site
     - pathogen
     - week_end
+    conformed_dimensions:
+      place:
+        column: state
+        keyedBy: label
+      condition:
+        column: pathogen
+        keyedBy: label
+      time:
+        column: week_end
+        grain: week
   data_tests:
   - one_row_per_key:
       name: fct_cdc_nwss_wval_one_row_per_site_pathogen_week_end
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_nwss_wval_rows_match_int_cdc_nwss_wval
+      arguments:
+        compare_model: ref('int_cdc_nwss_wval')
   columns:
   - name: site
     data_type: varchar
@@ -108,7 +122,8 @@ models:
   - name: data_source
     data_type: varchar
     description: Which programs supplied the site's data, as written (State_Territory, CDC_Verily, CDC_Biobot, WastewaterSCAN;
-      comma-separated when more than one). WastewaterSCAN's terms are an open question in the source contract.
+      comma-separated when more than one). The source contract's licenceDecision records the maintainer's ruling
+      on WastewaterSCAN's terms.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -187,6 +202,14 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nwss_wval_value_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: the publisher''''s cell is empty'''
+          quote: false
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
