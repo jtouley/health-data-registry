@@ -17,9 +17,10 @@ models:
     contract_status: draft
     primary_key: &id001
     - county_fips
+    - year
   data_tests:
   - one_row_per_key:
-      name: dim_cdc_svi_county_one_row_per_county_fips
+      name: dim_cdc_svi_county_one_row_per_county_fips_year
       arguments:
         columns: *id001
   columns:
@@ -31,6 +32,46 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: county_fips
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: year
+    data_type: integer
+    description: The SVI edition's year (2022), the last year of its ACS five-year period, so a county's infectious-disease
+      rate for that year joins on county_fips and year. Setting this edition beside another year's rate is a choice
+      the answer names, never made here.
+    meta:
+      logical_type: integer
+      physical_type: INTEGER
+      source_field: year
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: place
+    data_type: varchar
+    description: The same five-digit county FIPS code as county_fips, under the name the other marts join places
+      by; place_kind says what kind of place it is.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: place_kind
+    data_type: varchar
+    description: 'The kind of place: ''county'' in every row (a county or county equivalent; Connecticut''s are
+      planning regions). SVI is area-level only, never a person.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_kind
       unit: null
       codes: []
       missing_codes: []

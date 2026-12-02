@@ -7,7 +7,7 @@ status: draft
 domain: covariate
 description:
   purpose: "One row per US county with its CDC/ATSDR Social Vulnerability Index 2022 percentile ranks, keyed by five-digit county FIPS so an infectious-disease rate for the same county can be set beside it (hard rule 11, ADR 0019). Every county row of cdc_svi_county is kept, with its ranks as published."
-  usage: "Join on county_fips to a county infectious-disease table, then compare the rate across ranks. Never add ranks; an average of ranks is qualified as a position, not an amount. Compare ranks only within one svi_edition and ranking_scope. acs_population is shown for context and is never a denominator: rates use the Census July 1 estimates."
+  usage: "Join on county_fips and year (or place and year) to a county infectious-disease table, then compare the rate across ranks. Never add ranks; an average of ranks is qualified as a position, not an amount. Compare ranks only within one svi_edition and ranking_scope. acs_population is shown for context and is never a denominator: rates use the Census July 1 estimates."
   limitations: "Inherits every open question of contracts/cdc_svi_county.odcs.yaml. No quartile or category is computed: the publisher names no cut points. Connecticut rows are its nine planning regions, which join only to tables that use them."
 schema:
   - name: dim_cdc_svi_county
@@ -30,6 +30,26 @@ schema:
         primaryKeyPosition: 1
         description: "Five-digit county FIPS code (state code plus county code), the key to join a county's infectious-disease rate."
         customProperties: [{property: role, value: dimension}]
+      - name: year
+        physicalType: INTEGER
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The SVI edition's year (2022), the last year of its ACS five-year period, so a county's infectious-disease rate for that year joins on county_fips and year. Setting this edition beside another year's rate is a choice the answer names, never made here."
+        customProperties: [{property: role, value: dimension}]
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The same five-digit county FIPS code as county_fips, under the name the other marts join places by; place_kind says what kind of place it is."
+        customProperties: [{property: role, value: dimension}]
+      - name: place_kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The kind of place: 'county' in every row (a county or county equivalent; Connecticut's are planning regions). SVI is area-level only, never a person."
+        customProperties: [{property: role, value: attribute}]
       - name: state_fips
         physicalType: VARCHAR
         logicalType: string

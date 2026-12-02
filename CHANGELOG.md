@@ -141,7 +141,8 @@ All notable changes to this project are documented here. The format follows
   answers a question on its own and its ACS population is never a denominator; `suggest_datasets` offers it only
   beside an infectious-disease source that fits, and the registry refuses a covariate with a series, conditions or
   a disease area. Ranks are read as published, -999 becomes no value, and the `dim_cdc_svi_county` mart keys
-  them by county FIPS with the edition and ranking scope on every row.
+  them by county FIPS (also as `place`) and the edition's year, so a county rate joins on place and year, with
+  the edition and ranking scope on every row.
 - New source, draft (contract not yet reviewed): `cdc_haicviz_isa`, CDC's Emerging Infections Program case and
   death rates for invasive Staphylococcus aureus since 2005 (HAICViz iSA, data.cdc.gov ssz5-s49e), on the existing
   Socrata adapter. Every rate is for the EIP sites combined, never called a state figure, and nothing is added;
