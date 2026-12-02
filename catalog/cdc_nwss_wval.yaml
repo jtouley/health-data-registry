@@ -43,7 +43,7 @@ caveats:
   - "CDC recalculates baselines twice a year for SARS-CoV-2 (1 April and 1 October) and once for influenza A and RSV (1 August), and revised the method on 14 August 2026, each time rewriting every earlier week. Each load is kept whole, so a figure can be traced to the load it came from."
   - "A few sites have very large values (on 2 December 2026 the largest was about 2.7 × 10^21, for RSV). They are kept as published; what they mean is an open question in the contract."
   - "Influenza A only: this table has no influenza B."
-  - "About one row in six names WastewaterSCAN as a data source. CDC marks this table public domain (https://data.cdc.gov/api/views/atcp-73re.json), and it is shared on that basis; but CDC's sample-level wastewater table says WastewaterSCAN's own results are experimental and under Stanford's non-commercial licence, CC BY-NC 4.0 (https://data.cdc.gov/api/views/j9g8-acpt.json). Check that licence before reusing those rows commercially."
+  - "About one row in six names WastewaterSCAN as a data source. CDC marks this table public domain (https://data.cdc.gov/d/atcp-73re), and it is shared on that basis; but CDC's sample-level wastewater table says WastewaterSCAN's own results are experimental and under Stanford's non-commercial licence, CC BY-NC 4.0 (https://data.cdc.gov/d/j9g8-acpt). Check that licence before reusing those rows commercially."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): a wastewater activity level is not a GBD measure, so these
   # key a row to a cause only. A maintainer confirms them on review.
