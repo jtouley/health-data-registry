@@ -1,0 +1,49 @@
+dataset: cdc_nwss_wval
+# 0.1.0: first draft. Every figure is read from its one published cell, for one site, virus and week; nothing is
+# added or averaged (a standardised level never is). The table has sampling sites only, so a series is keyed by
+# site: the state is a dimension to filter on, never a place whose figure is made from its sites (CDC's state level
+# is a median of sites and is not in this table).
+version: 0.1.0
+dimensions:
+  - {name: pathogen, column: pathogen_target, type: categorical, non_additive: true, non_additive_reason: "each virus has its own baseline and cut-offs, so two viruses' levels can't be added or compared as one", description: "The virus: SARS-CoV-2, Influenza A virus or RSV, as CDC labels it."}
+  - {name: week_ending, column: week_end, type: time, non_additive: true, non_additive_reason: "an activity level for one week can't be added to the next week's", description: "The Saturday that ends the CDC/MMWR week the samples were collected in."}
+  - {name: sewershed, column: site, type: categorical, non_additive: true, non_additive_reason: "each site's level is measured against its own baseline, and sites can serve overlapping areas, so levels are never added or averaged across sites", description: "The sampling site (one wastewater treatment plant's sewershed, or an upstream part of it), by CDC's anonymous site identifier such as ID:2377."}
+  - {name: place, column: state_territory, type: categorical, non_additive: true, non_additive_reason: "a state's rows are its separate sampling sites; CDC's state level is their median, which is not in this table and is never made by adding them", description: "The state, District of Columbia or territory the site is in, by full name."}
+  - {name: data_source, column: source, type: categorical, non_additive: true, non_additive_reason: "the programs share sites, and one row can name more than one", description: "Which programs supplied the site's samples: State_Territory, CDC_Verily, CDC_Biobot or WastewaterSCAN, comma-separated when more than one."}
+measures:
+  - {name: wval, column: site_wval, kind: estimate, unit: "WVAL (standard deviations above the site's baseline)", description: "CDC's wastewater viral activity level for the site and week: how far the week's virus level is above the site's usual low level, in standard deviations."}
+metrics:
+  - name: site_wastewater_viral_activity_level
+    description: "CDC's wastewater viral activity level (WVAL) for one virus at one sampling site in one week, read as published; never added or averaged across sites, viruses or weeks."
+    measure: wval
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    # Structural: the contract has no interval column, and no concentrations or sample counts to compute one from.
+    uncertainty_reason: "CDC publishes no interval for a site's WVAL, nor the concentrations or number of samples behind it."
+series:
+  - condition: "SARS-CoV-2"
+    label: "SARS-CoV-2 wastewater viral activity level (NWSS, by sampling site)"
+    metric: site_wastewater_viral_activity_level
+    measure: estimate
+    filters: {pathogen: "SARS-CoV-2"}
+    location_dimension: sewershed
+    time_dimension: week_ending
+    # A wastewater level names a virus but counts no cases: only a question about wastewater gets it.
+    asked_with: ["wastewater", "sewage", "sewershed", "WVAL", "NWSS"]
+  - condition: "Influenza A virus"
+    label: "Influenza A wastewater viral activity level (NWSS, by sampling site)"
+    metric: site_wastewater_viral_activity_level
+    measure: estimate
+    filters: {pathogen: "Influenza A virus"}
+    location_dimension: sewershed
+    time_dimension: week_ending
+    asked_with: ["wastewater", "sewage", "sewershed", "WVAL", "NWSS"]
+  - condition: "RSV"
+    label: "RSV wastewater viral activity level (NWSS, by sampling site)"
+    metric: site_wastewater_viral_activity_level
+    measure: estimate
+    filters: {pathogen: "RSV"}
+    location_dimension: sewershed
+    time_dimension: week_ending
+    asked_with: ["wastewater", "sewage", "sewershed", "WVAL", "NWSS"]

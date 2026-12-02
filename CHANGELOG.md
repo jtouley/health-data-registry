@@ -101,6 +101,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_nwss_wval`, CDC's weekly wastewater viral activity level
+  (WVAL) for SARS-CoV-2, influenza A and RSV at each NWSS sampling site, with CDC's category and per-virus
+  cut-offs (data.cdc.gov atcp-73re), on the existing Socrata adapter, with a fact model `fct_cdc_nwss_wval`. Read
+  by sampling site and only for questions about wastewater; no state or national figure is made from the sites.
 - A contract is shown as reviewed only when a maintainer records the review of its exact text with
   `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
   hosted release built with an earlier contract version is read only when a maintainer's compatibility decision
