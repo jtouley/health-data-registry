@@ -28,7 +28,7 @@ source:
   api_url: https://data.cdc.gov/resource/ssz5-s49e.json
 codebook_url: https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/invasive-staphylococcus.html
 caveats:
-  - "Population-based surveillance in the Emerging Infections Program sites, not all US states; the figures are pooled across sites and give no state values."
+  - "Population-based surveillance in the Emerging Infections Program sites, not all US states; the figures are pooled across sites and give no state values. The pooled figure is not a national estimate and is never the United States figure."
   - "Whether these figures are for methicillin-resistant S. aureus (MRSA) only, or for all invasive S. aureus, is not stated in the table: CDC's reports before 2016 were MRSA only. Read them as CDC's HAICViz iSA figures until a maintainer confirms which."
   - "Rates are never added. The age, sex, race and epidemiologic-class groups each cover the same cases again, beside their 'All cases' row."
   - "The table states no unit; the rates are read as published (per 100,000 population is assumed, not confirmed), and the dialysis rate uses a different, unstated population."

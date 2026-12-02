@@ -1,7 +1,8 @@
 dataset: cdc_haicviz_mugsi
 # 0.1.0: first draft. Every figure is a rate read from its one published cell, for the EIP sites combined; nothing
 # is ever added.
-version: 0.1.0
+# 0.2.0: place_coverage says the pooled EIP figure is not a national estimate, on every row it labels.
+version: 0.2.0
 dimensions:
   - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
   - name: organism
@@ -63,7 +64,7 @@ series:
     metric: mugsi_case_rate
     measure: rate
     filters: {organism: "CRE"}
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
     time_dimension: year
     case_definition: "MuGSI CRE (definition in CDC's annual MuGSI reports; not yet in the contract)"
   - condition: "CRE"
@@ -71,7 +72,7 @@ series:
     metric: mugsi_death_rate
     measure: rate
     filters: {organism: "CRE"}
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
     time_dimension: year
     case_definition: "MuGSI CRE (definition in CDC's annual MuGSI reports; not yet in the contract)"
   - condition: "CRAB"
@@ -79,7 +80,7 @@ series:
     metric: mugsi_case_rate
     measure: rate
     filters: {organism: "CRAB"}
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
     time_dimension: year
     case_definition: "MuGSI CRAB (definition in CDC's annual MuGSI reports; not yet in the contract)"
   - condition: "CRAB"
@@ -87,12 +88,12 @@ series:
     metric: mugsi_death_rate
     measure: rate
     filters: {organism: "CRAB"}
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
     time_dimension: year
     case_definition: "MuGSI CRAB (definition in CDC's annual MuGSI reports; not yet in the contract)"
 # Any catalogued organism label (catalog conditions.labels): the case rate for all cases, as published, never added.
 generic_series:
   - metric: mugsi_case_rate
     measure: rate
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
     time_dimension: year

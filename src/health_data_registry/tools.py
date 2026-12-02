@@ -527,12 +527,22 @@ def search_datasets(
     fmt: Fmt = "csv",
 ) -> Out:
     want = _tokens(topic)
+    levels = {lvl for ds in registry for lvl in ds.entry.geography}
+    level, read_as = geography_level(geography, levels)
+    if geography and level is None:
+        return message(
+            f"'{geography}' isn't a place or a geography level this registry knows.",
+            fmt,
+            refused="unknown_geography",
+            next_step=f"Give geography as a level ({', '.join(sorted(levels))}) or a place name such as a state, "
+            "a county with its state, a city or a country, or leave it out.",
+        )
     ranked: list[tuple[int, str, list[Any]]] = []
     for ds in registry:
         e = ds.entry
         if id_area and id_area not in e.research_areas:
             continue
-        if geography and geography not in e.geography:
+        if level and level not in e.geography:
             continue
         if not _years_overlap(ds, year_start, year_end):
             continue
@@ -555,8 +565,39 @@ def search_datasets(
             outside_registry=_gbd_causes_named(registry, topic),
         )
     notes = ["Next: describe_dataset with a source_id to see what it can and can't answer."]
+    if read_as:
+        notes.insert(0, read_as)
     cols = ["source_id", "title", "agency", "years", "geography", "why_it_fits", *PROVENANCE_COLUMNS]
     return Result(cols, rows, notes).render(fmt)
+
+
+def geography_level(geography: str | None, levels: set[str]) -> tuple[str | None, str]:
+    """The catalog geography level a search asks for, and how a place name was read: a level as given ("state"),
+    or a place name read through the place reference list ("Michigan" is a state, "Detroit" a city, "Brazil" a
+    country, "Wayne County, Michigan" a county). (None, "") when nothing was given or nothing matched."""
+    if not geography:
+        return None, ""
+    words = " ".join(geography.strip().lower().split())
+    if words in levels:
+        return words, ""
+    if words in _GEO_WORDS:
+        return _GEO_WORDS[words], ""
+    p = geo.place(geography)
+    name = geo.place_name(geography)
+    if p is not None:
+        level = "nation" if p.level == "nation" else "state"
+    elif name is not None and geo.country(geography) is None:
+        level = "city"
+    elif geo.country(geography) is not None:
+        level = "country"
+    elif geo.containing_state(geography) is not None:
+        level = "county" if "county" in words.replace(",", " ").split() else "city"
+    else:
+        return None, ""
+    return level, (
+        f"Read geography '{geography}' as a {level}: listed are sources that report by {level}. Ask get_series with "
+        f"locations=['{geography}'] for its numbers."
+    )
 
 
 def describe_dataset(
@@ -924,6 +965,9 @@ class SeriesRow(NamedTuple):
     observation_type: str = "as_published"
     partial: str | None = None  # the contract's note when the place label covers only part of that place
     national: str | None = None  # the contract's note when the label is the publisher's own national figure
+    as_published: str = (
+        ""  # the publisher's own place label for the row, before it is shown by its place name
+    )
 
 
 def series_rows(
@@ -986,8 +1030,9 @@ def series_rows(
             None,
             None,
         )
+        published = s.place_coverage or ""
         if loc_col is not None:
-            raw = str(r[0])
+            raw = published = str(r[0])
             label = places.get(r[0]) or by_key.get(loc_col.canonical_label(raw)) or raw
             national = loc_col.national_note(raw)
             partial = loc_col.partial_note(raw) if geo.place(label) and national is None else None
@@ -1008,7 +1053,7 @@ def series_rows(
             status += "; the publisher gives no uncertainty interval for this row"
         rows.append(
             SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
-                      get(r, "flag"), "year_end_ytd" if running else "as_published", partial, national)
+                      get(r, "flag"), "year_end_ytd" if running else "as_published", partial, national, published)
         )  # fmt: skip
         r_status = str(get(r, "restated_status") or "")
         if r_status.startswith("unverified_restatement"):
@@ -1018,7 +1063,7 @@ def series_rows(
             )
             rows.append(
                 SeriesRow(label, year, get(r, "restated"), revised, None, None, get(r, "restated_flag"),
-                          "subsequent_year_restatement", partial, national)
+                          "subsequent_year_restatement", partial, national, published)
             )  # fmt: skip
     return rows, unmatched, str(out["method"])
 
@@ -1178,7 +1223,8 @@ def get_series(
     if not matches:
         return unknown_condition(registry, condition, fmt, measure or "")
     columns = ["location", "year", "value", "lower", "upper", "observation_type", "period_status", "flag",
-               "measure", "condition", "case_status", "case_definition", "source_id", "retrieved_at"]  # fmt: skip
+               "measure", "condition", "case_status", "case_definition", "source_id", "retrieved_at",
+               "location_as_published"]  # fmt: skip
     rows: list[list[Any]] = []
     notes: list[str] = []
     ran: list[tuple[Dataset, Series, list[str]]] = []
@@ -1196,7 +1242,7 @@ def get_series(
         ran.append((ds, s, unmatched))
         for r in got:
             rows.append(
-                [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, s.case_status or "", s.case_definition or "", ds.id, m.retrieved_at[:19]]
+                [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, s.case_status or "", s.case_definition or "", ds.id, m.retrieved_at[:19], r.as_published]
             )  # fmt: skip
         notes += row_place_notes(ds, got)
         if got:

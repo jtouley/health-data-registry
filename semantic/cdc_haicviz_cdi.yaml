@@ -1,7 +1,8 @@
 dataset: cdc_haicviz_cdi
 # 0.2.0: the total is read from its one published cell (grouping 'All cases'); counts by epi class, sex or age are
 # read one patient group at a time; rates state that CDC gives no interval.
-version: 0.2.0
+# 0.3.0: place_coverage says the pooled EIP figure is not a national estimate, on every row it labels.
+version: 0.3.0
 dimensions:
   - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
   - name: topic
@@ -80,11 +81,11 @@ series:
     label: "C. difficile infection (EIP sites, all ages)"
     metric: cdi_cases_total
     measure: cases
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
     time_dimension: year
   - condition: "Clostridioides difficile infection"
     label: "C. difficile infection (EIP sites, all ages)"
     metric: cdi_incidence_rate
     measure: rate
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
     time_dimension: year

@@ -297,3 +297,28 @@ def test_the_national_label_is_translated_in_dbt(tmp_path: Path) -> None:
     cols = {name: sql for name, _t, sql, _d in transform_gen.derived_columns(reg.get("toy_cases").contract)}
     assert "reporting_area_national_note" in cols
     assert "WHEN 'OVERALL' THEN" in cols["reporting_area_national_note"]
+
+
+# ------------------------------------------------------------------------- nndss set A, items 2 and 3
+
+
+def test_each_row_carries_the_publishers_own_place_label(setup: tuple[Registry, Engine]) -> None:
+    reg, eng = setup
+    out = _json(tools.get_series(reg, eng, condition="legionellosis", locations=["Michigan", "United States"],
+                                 measure="rate", fmt="json"))  # fmt: skip
+    shown = {(r["location"], r["location_as_published"]) for r in _rows(out)}
+    assert shown == {("Michigan", "MICHIGAN"), ("Overall", "Overall")}
+
+
+def test_search_datasets_reads_a_place_name_as_its_level(setup: tuple[Registry, Engine]) -> None:
+    reg, _ = setup
+    for place, level in (("Michigan", "state"), ("United States", "nation"), ("Wayne County, Michigan", "county"),
+                         ("Detroit", "city"), ("Brazil", "country"), ("state", "state")):  # fmt: skip
+        assert tools.geography_level(place, {"nation", "state", "county", "city", "country"})[0] == level, (
+            place
+        )
+    out = tools.search_datasets(reg, topic="legionellosis", geography="Michigan", fmt="json")
+    assert isinstance(out, dict) and [r[0] for r in out["rows"]] == ["toy_cases"]
+    assert out["notes"][0].startswith("Read geography 'Michigan' as a state")
+    bad = tools.search_datasets(reg, topic="legionellosis", geography="Atlantis", fmt="json")
+    assert isinstance(bad, dict) and bad["refused"] == "unknown_geography"

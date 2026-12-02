@@ -1,7 +1,8 @@
 dataset: cdc_haicviz_isa
 # 0.1.0: first draft. Every figure is a rate read from its one published cell, for the EIP sites combined; nothing
 # is ever added. The syndrome and PFGE shares have no metric until their unit is confirmed (contract openQuestions).
-version: 0.1.0
+# 0.2.0: place_coverage says the pooled EIP figure is not a national estimate, on every row it labels.
+version: 0.2.0
 dimensions:
   - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
   - name: topic
@@ -64,13 +65,13 @@ series:
     label: "Invasive Staphylococcus aureus case rate (EIP sites, all ages)"
     metric: isa_case_rate
     measure: rate
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
     time_dimension: year
     case_definition: "HAIC invasive S. aureus (definition, and whether MRSA only, in CDC's reports; not yet in the contract)"
   - condition: "Invasive Staphylococcus aureus"
     label: "Invasive Staphylococcus aureus death rate (EIP sites, all ages)"
     metric: isa_death_rate
     measure: rate
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
     time_dimension: year
     case_definition: "HAIC invasive S. aureus (definition, and whether MRSA only, in CDC's reports; not yet in the contract)"

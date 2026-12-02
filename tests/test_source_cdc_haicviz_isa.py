@@ -23,7 +23,9 @@ from tests.conftest import raw_fetch
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_haicviz_isa"
 BUG = "Invasive Staphylococcus aureus"
-PLACE = "the Emerging Infections Program sites combined, not by state"
+PLACE = (
+    "the Emerging Infections Program sites combined: catchment areas in some states, not a national estimate"
+)
 
 
 def _row(year: str, topic: str, viewby: str, series: str, value: str | None) -> dict[str, str]:
