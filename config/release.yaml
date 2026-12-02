@@ -1,0 +1,67 @@
+# The release PR (.github/workflows/release-pr.yml, scripts/release_pr.py). Reviewed in pull requests: a change here
+# changes how the next version is chosen, which files carry it, and how CHANGELOG.md is written.
+#
+# After every merge to main the workflow rebuilds one open "Release vX.Y.Z" pull request from main: the version
+# bumped by the commits merged since the last vX.Y.Z tag, every file below set to it, and a CHANGELOG.md section
+# generated from those commits. Merging that pull request creates the tag, which runs release.yml and
+# deploy-space.yml. Nobody pushes a vX.Y.Z tag by hand.
+
+# The branch the release pull request comes from, rebuilt from main each time (main plus one commit).
+branch: release/next
+# {version} is the next version.
+title: "Release v{version}"
+commit_message: "release: v{version}"
+
+# Where the version is read from, and every file that carries it. `pattern` is a Python regular expression with a
+# group named `version`; `count` is how many times it must match, every match holding the current version, or the
+# script stops and changes nothing (a file that drifted from the others is never half-updated).
+version:
+  source: pyproject.toml
+  files:
+    - path: pyproject.toml
+      pattern: '(?m)^version = "(?P<version>[^"]+)"$'
+      count: 1
+    - path: src/health_data_registry/__init__.py
+      pattern: '(?m)^__version__ = "(?P<version>[^"]+)"$'
+      count: 1
+    - path: uv.lock
+      pattern: '(?m)^name = "health-data-registry"\nversion = "(?P<version>[^"]+)"$'
+      count: 1
+    - path: npm/package.json
+      pattern: '(?m)^  "version": "(?P<version>[^"]+)",$'
+      count: 1
+    - path: packaging/server.json
+      pattern: '"version": "(?P<version>[^"]+)"'
+      count: 3
+    - path: packaging/mcpb/manifest.json
+      pattern: '(?m)^  "version": "(?P<version>[^"]+)",$'
+      count: 1
+    - path: plugin/.claude-plugin/plugin.json
+      pattern: '(?m)^  "version": "(?P<version>[^"]+)",$'
+      count: 1
+
+# How each commit's type moves the version, and where it is listed in the CHANGELOG section. A commit subject is
+# `type(scope)!: description` (Conventional Commits 1.0.0); this repo also writes an area as the type ("sources:",
+# "transform, store, release gate:"), whose first word is read. `bump` is major, minor, patch or none; a type with
+# bump none is left out of the section too. A type not listed takes `default`.
+types:
+  feat: {bump: minor, section: Added}
+  source: {bump: minor, section: Added}
+  sources: {bump: minor, section: Added}
+  fix: {bump: patch, section: Fixed}
+  security: {bump: patch, section: Security}
+  perf: {bump: patch, section: Changed}
+  refactor: {bump: patch, section: Changed}
+  docs: {bump: patch, section: Documentation}
+  build: {bump: patch, section: Dependencies}
+  ci: {bump: none, section: null}
+  test: {bump: none, section: null}
+  chore: {bump: none, section: null}
+  style: {bump: none, section: null}
+  release: {bump: none, section: null}
+default: {bump: patch, section: Changed}
+# A breaking change: `!` before the colon, or a "BREAKING CHANGE:" footer. Before 1.0.0 it bumps `before_1`
+# (SemVer 2.0.0, item 4: anything may change before 1.0.0, so 0.y.z moves its minor).
+breaking: {bump: major, before_1: minor}
+# The order of the sections in the generated CHANGELOG entry.
+sections: [Security, Added, Changed, Fixed, Dependencies, Documentation]

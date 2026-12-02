@@ -10,6 +10,7 @@ our own.
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
+| [`release-pr.yml`](../../.github/workflows/release-pr.yml) | Keeps one open "Release vX.Y.Z" pull request, rebuilt from main after every merge; once CI passes on the commit that merged it, creates the `vX.Y.Z` tag | After each merge to main; after CI on main | The branch `release/next`, its pull request, `vX.Y.Z` tags |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI | Space `jtouley/health-data-registry-mcp` |
 | [`drift-check.yml`](../../.github/workflows/drift-check.yml) | `check-contracts` against every publisher, opening or updating an issue on failure; re-enables the scheduled workflows | Friday 05:37 | Issues; workflow enabled state |
 | [`branch-hygiene.yml`](../../.github/workflows/branch-hygiene.yml) | Archive-tags, verifies, then deletes inactive and finished branches; deletes a PR's `pre-pr/` twin when it closes ([branch-hygiene.md](branch-hygiene.md)) | 03:41 daily; when a PR closes | Tags `archive/<branch>/<date>`; branch deletes; the tracking issue |
@@ -173,6 +174,39 @@ pages). The crawlers read that diff as their queue.
   (for example with `--from-file`) never empties that day's diff.
 
 Until `browser_fetch.py` is on main, the job uses `--fetcher http` with a notice.
+
+### Release PR (`release-pr.yml`)
+
+Nobody pushes a `vX.Y.Z` tag by hand. After every merge to main, the **pr** job rebuilds the branch `release/next`
+as main plus one commit and opens or updates the pull request "Release vX.Y.Z" (`scripts/release_pr.py`, configured
+in `config/release.yaml`, nothing in the script about this project):
+
+- **Version.** The commits merged since the newest `vX.Y.Z` tag decide the bump: each commit's type (its subject's
+  `type(scope)!:`, Conventional Commits 1.0.0, or this repo's area prefix) maps to major, minor, patch or none in
+  the config, and the largest wins. A breaking change (`!`, or a `BREAKING CHANGE:` footer) bumps major, or minor
+  before 1.0.0. Nothing to release: an open release pull request is closed.
+- **Files.** Every file the config lists gets the new version; each pattern must match exactly as often as the
+  config says, all at the current version, or nothing is written.
+- **CHANGELOG.** The `[Unreleased]` notes move into a new `## [X.Y.Z] - date` section, followed by the merged
+  commits grouped by the config's sections. `release.yml` publishes that section as the release notes.
+- **Mutation** is shown as a warning in the pull request's description (`mutation_nightly.py gate --advisory`):
+  it blocks nothing (hard rule 13).
+
+The release pull request goes through CI, the Trusted gate and review like any other. When it merges and CI passes
+on main for that commit, the **tag** job (on `workflow_run` of CI) creates `vX.Y.Z` on it, which runs
+`release.yml` and `deploy-space.yml`. The go-live gate still decides which datasets the deployed connector serves.
+
+**Token.** GitHub starts no workflow for a push, pull request or tag made with a workflow's own `GITHUB_TOKEN`,
+so CI would never run on the release pull request and the tag would never start a release. Both jobs use
+`RELEASE_PR_TOKEN`: a fine-grained token for this repository only, with contents and pull requests read and write,
+stored in the GitHub environment `release-pr`, whose deployment rule allows only main. It is set only on the steps
+that push, tag or call the API; the workflow's own token stays read-only. Without it the jobs end with a notice
+and change nothing.
+
+**Why a script, not an action.** Maintained release actions read only Conventional Commit types, while most of
+this repo's subjects name an area (`sources:`, `transform, store, release gate:`), and they would run third-party
+code beside a token that can push and tag. A small script, tested in `tests/test_release_pr.py`, reads every rule
+from `config/release.yaml` and runs only with the repository's locked dependencies.
 
 ### Deploy the Space (`deploy-space.yml`)
 

@@ -109,7 +109,8 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
    the review round and the fix round are done and every posted finding is addressed or filed as a follow-up.
    GitHub doesn't let a PR's author approve their own PR, and Scorecard's Code-Review check counts only approvals
    from people with write access. Then the PR is squash-merged into main and its branch deleted. Follow-ups get
-   their own PRs on the same cycle.
+   their own PRs on the same cycle. Releases come only from the bot's "Release vX.Y.Z" PR (`release-pr.yml`,
+   `config/release.yaml`), reviewed and merged like any other; merging it makes the tag. Nobody tags by hand.
 5. **Branch cleanup.** `wip/*` and `claude/*` branches are deleted once their work is in main, or once an issue
    or PR comment records them as abandoned.
 
@@ -205,7 +206,8 @@ transform/        the dbt project on DuckDB (dbt-duckdb): models/staging/ genera
                   tests/fixtures/transform/
 eval/sealed/      held-out blind sets, hash-sealed, when present; don't read them while developing
 tests/            synthetic data only; tests/golden holds golden SQL; tests/integration the live `network` checks
-scripts/          mutate_changed.py, write_template.py (make docs, make kit), pre_push_gate.py (the pre-push hook)
+scripts/          mutate_changed.py, write_template.py (make docs, make kit), pre_push_gate.py (the pre-push hook),
+                  release_pr.py (the release PR)
 plugin/, template/, packaging/, npm/
                   generated plugin and template; MCP Registry, mcpb and npm packaging
 docs/             setup.md, helpers.md and tools.md (clinicians), dev/ (developers), architecture.md,

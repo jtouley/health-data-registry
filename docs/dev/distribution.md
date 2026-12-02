@@ -105,7 +105,8 @@ published for classic chat Projects, so it is applied to both until one is.
 Do these in order. Nothing here is automated yet.
 
 1. **PyPI first.** Configure the PyPI trusted publisher for `release.yml` (environment `pypi`), add the
-   `mcp-name` comment to README.md, then tag `vX.Y.Z`. The npm job waits up to 40 minutes for that version on
+   `mcp-name` comment to README.md, then merge the open "Release vX.Y.Z" pull request, which tags the release
+   ([automation.md](automation.md#release-pr-release-pryml)); nobody tags by hand. The npm job waits up to 40 minutes for that version on
    PyPI and fails rather than ship a launcher that cannot start.
 2. **npm account.** Create an npm account for the GitHub owner (or an npm org) with two-factor authentication on.
    The unscoped name `health-data-registry` and the scope `@jtouley/health-data-registry` were both free on
