@@ -1,0 +1,71 @@
+# Issue triage (CONTRIBUTING.md, "Issues"): every new issue gets `needs-triage` unless it was filed with a type,
+# an area and a priority label already (agents file theirs that way). An issue opened from a form in
+# .github/ISSUE_TEMPLATE/ also gets the `type: ...` and `area: ...` labels its required dropdowns chose.
+#
+# Anyone can open an issue, so the issue's text is untrusted. It never reaches a shell or an expression: the
+# script reads the event file GitHub writes, and only the issue number goes through env. A form answer becomes a
+# label only when it names an existing `type: ` or `area: ` label exactly, one of each; priority, phase and
+# status labels are never taken from an issue's text. No checkout, no third-party action, no secret: the job's
+# token has issues: write and nothing else, and the workflow-level token has no permissions.
+name: Issue triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  label:
+    name: Label a new issue for triage
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - name: Add needs-triage and the form's type and area
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
+          issue = event["issue"]
+          number = int(issue["number"])
+          have = {label["name"] for label in issue.get("labels") or []}
+          repo = os.environ["REPO"]
+
+          def gh(*args: str) -> str:
+              return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout
+
+          pages = json.loads(gh("--paginate", "--slurp", f"repos/{repo}/labels?per_page=100"))
+          existing = {label["name"] for page in pages for label in page}
+
+          # An issue form writes each answer under its field's label as "### <label>", then a blank line.
+          answers: dict[str, str] = {}
+          for block in re.split(r"^### ", issue.get("body") or "", flags=re.M)[1:]:
+              heading, _, rest = block.partition("\n")
+              answers[heading.strip().lower()] = rest.strip().split("\n", 1)[0].strip()
+
+          add = []
+          for field, family in (("type", "type: "), ("area", "area: ")):
+              chosen = answers.get(field, "").split(" (", 1)[0].strip()
+              if chosen.startswith(family) and chosen in existing and not any(h.startswith(family) for h in have):
+                  add.append(chosen)
+
+          labelled = have | set(add)
+          if not all(any(name.startswith(f) for name in labelled) for f in ("type: ", "area: ", "priority: ")):
+              add.append("needs-triage")
+          add = [name for name in add if name in existing]
+          if add:
+              payload = json.dumps({"labels": add})
+              subprocess.run(["gh", "api", "-X", "POST", f"repos/{repo}/issues/{number}/labels", "--input", "-"],
+                             input=payload, check=True, capture_output=True, text=True)
+          print(f"Issue #{number}: added {', '.join(add) or 'nothing'}")
+          PY

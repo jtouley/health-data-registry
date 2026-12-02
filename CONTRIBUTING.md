@@ -4,6 +4,11 @@ Issues and pull requests are welcome. The project has one maintainer, so for any
 open an issue first to agree the change.
 
 - **Bugs, wrong numbers and dataset requests:** use the forms in `.github/ISSUE_TEMPLATE/`.
+- **Issues carry a type, an area and a priority.** Every issue an agent files carries a `type: ...`, an
+  `area: ...` and a `priority: ...` label (p0 only when a physician is misled or blocked today), and a phase label
+  when it belongs to the current plan. Other follow-ups and findings use the **Task or finding** form, which asks
+  for the type and area. A new issue without all three gets `needs-triage` ([`issue-triage.yml`](.github/workflows/issue-triage.yml))
+  until the maintainer labels it.
 - **Vulnerabilities:** don't open an issue. Follow [SECURITY.md](SECURITY.md).
 - **Conduct:** see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 

@@ -1,0 +1,58 @@
+name: Task or finding
+description: For maintainers and agents. A follow-up, a review finding or planned work, with its type and area.
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A vulnerability goes to [SECURITY.md](https://github.com/jtouley/health-data-registry/blob/main/SECURITY.md),
+        never here. No patient information. Agents filing through the API set the type, area and priority labels
+        directly instead (CONTRIBUTING.md, "Issues"); a maintainer adds the priority and phase to issues from this form.
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      options:
+        - "type: bug (something is wrong: a wrong answer, a crash, a refusal that shouldn't happen)"
+        - "type: data (a publisher's data, a contract fact, a quality rule or a data check)"
+        - "type: docs (README, setup guide, developer docs, ADRs, CLAUDE.md)"
+        - "type: ci (CI, workflows, merge gating, mutation and fuzzing jobs)"
+        - "type: security (fetchers, the SQL sandbox, tokens, workflows, the hosted server)"
+        - "type: enhancement (new capability or a planned improvement)"
+        - "type: question (something to settle before anything is built)"
+    validations: {required: true}
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: The part of the project it belongs to.
+      options:
+        - "area: tools (series, describe, caveats, provenance, query_sql, prior work)"
+        - "area: analysis (rates, comparisons, trends, age adjustment, signals)"
+        - "area: routing (suggest_datasets, search, condition matching, hand-offs, declines)"
+        - "area: places (nation, states, counties, cities, countries, GBD locations)"
+        - "area: contracts (ODCS contracts, semantic models, the catalog)"
+        - "area: dbt (transform/: staging, intermediate, marts, dbt tests, generators)"
+        - "area: hosted (the hosted server, hub releases, live reads, deploys)"
+        - "area: refresh (adapters, crawl, the lake, the weekly refresh)"
+        - "area: eval (question sets, eval driver, scorer, sealed sets, smoke)"
+        - "area: control-plane (owner decisions, change classes, the decision log)"
+        - "area: ci (workflows, the Trusted gate, budgets, branch hygiene)"
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: What is wrong or missing, with the file, tool call or run that shows it.
+    validations: {required: true}
+  - type: textarea
+    id: found
+    attributes:
+      label: Where it was found
+      description: The pull request, review, test report or run, with a link.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: What a reviewer checks to call it fixed, such as a test that fails today.
+    validations: {required: true}
