@@ -241,8 +241,13 @@ def stage(
     table: str,
     temp: bool = False,
     present: set[str] | None = None,
+    query: str | None = None,
 ) -> StagingReport:
     """Build the typed table `table` from `source` (a relation of text fields) and check it against the contract.
+
+    `query`, when given, is the whole SELECT that builds the table instead of the contract's typed projection over
+    `source`: the live read passes the generated dbt staging model's SQL (live_models.py), which is that same
+    projection with each row's provenance beside it. Every check below runs on its result all the same.
 
     `present` is every field name seen in the load's records, when the caller knows them: a declared field that
     never appears refuses the load (ContractLayoutRefused). An empty required value or a count with a fraction
@@ -258,7 +263,8 @@ def stage(
     kind = "TEMP TABLE" if temp else "TABLE"
     try:
         try:
-            con.execute(f"CREATE {kind} {_q(table)} AS SELECT\n  {typed_select(contract)}\nFROM {source}")  # noqa: S608 - quoted contract identifiers
+            select = query if query is not None else f"SELECT\n  {typed_select(contract)}\nFROM {source}"  # noqa: S608 - quoted contract identifiers
+            con.execute(f"CREATE {kind} {_q(table)} AS {select}")
         except duckdb.Error as e:
             if FRACTION_MARK in str(e):
                 raise PublisherDataRefused(f"{contract.id}: {str(e).split('Error: ', 1)[-1].strip()}") from e
@@ -322,7 +328,12 @@ def stage_checked(
     else:
         report = stage_entry(con, entry, contract, source, table=table, temp=temp, present=present)
 
-    return Staged(report, run_rules(con, table, rules_for(contract)))
+    return Staged(report, check_rules(con, contract, table))
+
+
+def check_rules(con: duckdb.DuckDBPyConnection, contract: Contract, table: str) -> QualityReport:
+    """Every quality rule of the contract on `table`: the one place the live paths run them."""
+    return run_rules(con, table, rules_for(contract))
 
 
 def check_snapshot(path: str, contract: Contract, table: str) -> QualityReport:
@@ -437,14 +448,16 @@ def stage_entry(
     table: str,
     temp: bool = False,
     present: set[str] | None = None,
+    query: str | None = None,
 ) -> StagingReport:
     """``stage`` after the entry's staging extensions, with the row guard on what they make and their declared
-    cardinality checked (staged rows = raw rows x rows_per_row), so a step that drops or repeats rows is refused."""
+    cardinality checked (staged rows = raw rows x rows_per_row), so a step that drops or repeats rows is refused.
+    ``query`` is as for ``stage``: a SELECT that already applies the extensions to ``source``."""
     from health_data_registry.adapters.extensions import ExtensionRefused
     from health_data_registry.adapters.row_guard import check_grain
 
     if not _steps(entry):
-        return stage(con, contract, source, table=table, temp=temp, present=present)
+        return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
     try:
         sql, fields, rows_per_row = staged_source(entry, source, present)
     except ExtensionRefused as e:
@@ -452,7 +465,7 @@ def stage_entry(
     check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
     row = con.execute(f"SELECT count(*) FROM {source}").fetchone()  # noqa: S608 - a relation built by the caller
     raw_rows = int(row[0]) if row else 0
-    report = stage(con, contract, sql, table=table, temp=temp, present=fields)
+    report = stage(con, contract, sql, table=table, temp=temp, present=fields, query=query)
     if report.row_count != raw_rows * rows_per_row:
         con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
         raise ContractLayoutRefused(
