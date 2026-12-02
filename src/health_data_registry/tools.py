@@ -341,7 +341,7 @@ def series_for(
             found += [(ds, s) for s in matched if fits(s)]
             continue
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
-        for label in catalogued_labels(ds, condition):
+        for label in catalogued_labels(registry, ds, condition):
             found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
     return found
 
@@ -365,27 +365,26 @@ def _names_match(want: str, names: set[str]) -> bool:
     return bool(want) and any(f" {want} " in f" {norm_label(n)} " for n in names)
 
 
-def catalogued_labels(ds: Dataset, condition: str) -> list[str]:
-    """The catalog labels the words name, each a separate series: every spelling the publisher uses of the label
-    asked for, or the labels of a synonym the semantic model declares; else, for text long enough that includes a
-    specific word (not only declared general words like "acute" or "virus"), the labels holding those words whole
-    as a phrase, then the labels or synonyms holding every specific word in any order ("primary and secondary
-    syphilis" for "Syphilis, Primary and secondary")."""
-    exact = ds.labels_for(condition)
+def catalogued_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
+    """The source's labels the words name, each a separate series, looked up in dim_condition (conditions.py):
+    every spelling the publisher uses of the label asked for, or the labels of a synonym its semantic model
+    declares; else, for text long enough that includes a specific word (not only declared general words like
+    "acute" or "virus"), the labels holding those words whole as a phrase, then the labels or synonyms holding
+    every specific word in any order ("primary and secondary syphilis" for "Syphilis, Primary and secondary")."""
+    dim = registry.conditions
+    exact, _ = dim.exact(ds.id, condition)
     if exact:
         return exact
     want = norm_label(condition)
     words = _specific_words(want, ds.matching)
     if len(want) < ds.matching.min_phrase_length or not words:
         return []
-    phrase = [x for x in ds.condition_labels if _names_match(want, {x})]
+    own = [n for n in dim.of(ds.id) if n.name_kind == dim.label_kind]
+    phrase = [n.label for n in own if f" {want} " in f" {n.name_words} "]
     if phrase:
         return phrase
-    hits: set[str] = {x for x in ds.condition_labels if words <= set(norm_label(x).split())}
-    for syn in ds.semantic.condition_synonyms:
-        if words <= set(norm_label(syn.synonym).split()):
-            hits.update(syn.labels)
-    return [x for x in ds.condition_labels if x in hits]
+    hits = {n.label for n in dim.of(ds.id) if words <= set(n.name_words.split())}
+    return [n.label for n in own if n.label in hits]
 
 
 def sources(datasets: Iterable[Dataset]) -> list[Dataset]:
@@ -397,36 +396,41 @@ def sources(datasets: Iterable[Dataset]) -> list[Dataset]:
 
 
 def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset]) -> list[str]:
-    """For each source that read the words through a declared synonym: which of its labels they were read as,
-    why (the declaration's note), and the publisher's own words with the page they are on."""
+    """For each source that read the words through a declared synonym (dim_condition): which of its labels they
+    were read as, why (the declaration's note), and the publisher's own words with the page they are on."""
     notes = []
     for ds in sources(datasets):
-        syn = ds.synonym_for(condition)
-        if syn is None or ds.labels_for(condition) != [x for x in ds.condition_labels if x in syn.labels]:
+        labels, syn = registry.conditions.exact(ds.id, condition)
+        if syn is None:
             continue
-        labels = "; ".join(f"'{x}'" for x in syn.labels)
+        shown = "; ".join(f"'{x}'" for x in labels)
         notes.append(
-            f"{ds.id}: '{condition}' is read as {ds.entry.agency}'s label {labels}. {syn.note} "
+            f"{ds.id}: '{condition}' is read as {ds.entry.agency}'s label {shown}. {syn.note} "
             f"(Source: '{syn.quote}', {syn.source}.)"
         )
     return notes
 
 
-def linked_labels(ds: Dataset, labels: Sequence[str]) -> list[str]:
-    """Labels the contract's labelCrosswalk links to these (the same condition under another label in other
-    years), not already among them, in catalog order."""
-    linked = {x for label in labels for link in ds.label_links(label) for x in (link.earlier, *link.later)}
-    return [x for x in ds.condition_labels if x in linked and x not in labels]
+def linked_labels(registry: Registry, ds: Dataset, labels: Sequence[str]) -> list[str]:
+    """Labels dim_condition_link links to these (the same condition under another label in other years), not
+    already among them, in catalog order."""
+    dim = registry.conditions
+    linked = {
+        x for label in labels for link in dim.links_of(ds.id, label) for x in (link.earlier, link.later)
+    }
+    return [x for x in dim.labels(ds.id) if x in linked and x not in labels]
 
 
-def with_linked(matches: list[tuple[Dataset, Series]], measure: str | None) -> list[tuple[Dataset, Series]]:
-    """The matched series plus, for each source, the series of labels its contract links to them across years
-    (labelCrosswalk), each kept as its own series so both are shown apart."""
+def with_linked(
+    registry: Registry, matches: list[tuple[Dataset, Series]], measure: str | None
+) -> list[tuple[Dataset, Series]]:
+    """The matched series plus, for each source, the series of labels dim_condition_link links to them across
+    years, each kept as its own series so both are shown apart."""
     out = list(matches)
     for ds in sources(ds for ds, _ in matches):
-        shown = [s for d, s in matches if d is ds]
-        for label in linked_labels(ds, [s.condition for s in shown]):
-            kinds = {(s.metric, s.measure) for s in shown}
+        shown = [s for d, s in matches if d.id == ds.id]
+        kinds = {(s.metric, s.measure) for s in shown}
+        for label in linked_labels(registry, ds, [s.condition for s in shown]):
             out += [
                 (ds, s)
                 for s in ds.condition_series(label)
@@ -435,21 +439,25 @@ def with_linked(matches: list[tuple[Dataset, Series]], measure: str | None) -> l
     return out
 
 
-def link_notes(ds: Dataset, labels: Sequence[str]) -> list[str]:
-    """One note per declared link between the labels shown: what the publisher's evidence says, and whether the
+def link_notes(registry: Registry, ds: Dataset, labels: Sequence[str]) -> list[str]:
+    """One note per earlier label linked to the labels shown: what the publisher's evidence says, and whether the
     years may be read as one series (same_series) or must stay apart (related_not_same)."""
-    links = {link for label in labels for link in ds.label_links(label)}
+    dim = registry.conditions
+    links = {
+        (x.earlier, x.relation, x.evidence, x.quote, x.note): None
+        for label in labels
+        for x in dim.links_of(ds.id, label)
+    }
     out = []
-    for link in sorted(links, key=lambda x: x.earlier):
-        later = "; ".join(f"'{x}'" for x in link.later)
+    for earlier, relation, evidence, quote, note in sorted(links):
+        later = "; ".join(f"'{x.later}'" for x in dim.links_of(ds.id, earlier) if x.earlier == earlier)
         how = (
             "the publisher's text says it is the same series, so its years continue the earlier label's"
-            if link.same_series
+            if relation == dim.same_series
             else "related, not the same: both are shown apart and never joined or added"
         )
         out.append(
-            f"{ds.id}: '{link.earlier}' was followed by {later} ({how}). {link.note} "
-            f"(Source: '{link.quote}', {link.evidence}.)"
+            f"{ds.id}: '{earlier}' was followed by {later} ({how}). {note} (Source: '{quote}', {evidence}.)"
         )
     return out
 
@@ -501,25 +509,6 @@ def edits(a: str, b: str, limit: int) -> int:
     return min(prev[len(b)], limit + 1)
 
 
-def known_words(registry: Registry) -> frozenset[str]:
-    """Every word of every condition label and declared synonym, normalised (worked out once per registry)."""
-    cached = _KNOWN.get(id(registry))
-    if cached is not None and cached[0] is registry:
-        return cached[1]
-    words = frozenset(
-        w
-        for ds in registry
-        for x in [*ds.condition_labels, *(s.synonym for s in ds.semantic.condition_synonyms)]
-        for w in norm_label(x).split()
-    )
-    _KNOWN.clear()  # one registry at a time: the server loads one, tests load a few in turn
-    _KNOWN[id(registry)] = (registry, words)
-    return words
-
-
-_KNOWN: dict[int, tuple[Registry, frozenset[str]]] = {}
-
-
 @functools.lru_cache(maxsize=1 << 12)
 def _near_words(known: frozenset[str], word: str, limit: int) -> tuple[str, ...]:
     """The known words within `limit` edits of `word`."""
@@ -534,7 +523,7 @@ def near_spellings(registry: Registry, condition: str) -> list[str]:
     rubeola, measles; rubella) offers both and never picks one. Labels are returned for the clinician to choose;
     nothing is read on a guess."""
     matching = _matching(registry)
-    known = known_words(registry)
+    known = registry.conditions.words
     options: list[list[str]] = []
     changed = False
     for word in norm_label(condition).split():
@@ -553,7 +542,7 @@ def near_spellings(registry: Registry, condition: str) -> list[str]:
     out: list[str] = []
     for phrase in phrases:
         for ds in registry:
-            out += catalogued_labels(ds, phrase)
+            out += catalogued_labels(registry, ds, phrase)
     return list(dict.fromkeys(out))
 
 
@@ -762,7 +751,11 @@ def describe_dataset(
         **provenance_fields(ds, engine),
         "condition_labels": ds.condition_labels,
         "condition_labels_from": e.conditions.source,
-        "condition_synonyms": [x.model_dump() for x in ds.semantic.condition_synonyms],
+        "condition_synonyms": [
+            {"synonym": n.name, "label": n.label, "kind": n.name_kind, "source": n.source, "quote": n.quote}
+            for n in registry.conditions.of(ds.id)
+            if n.name_kind != registry.conditions.label_kind
+        ],
         "dimension_values": dimension_values(ds, engine),
         "presentation_rules": PRESENTATION_RULES,
     }
@@ -1184,7 +1177,7 @@ def get_series(
     matches = series_for(registry, condition, measure, source_id)
     if not matches:
         return unknown_condition(registry, condition, fmt, measure or "")
-    matches = with_linked(matches, measure)
+    matches = with_linked(registry, matches, measure)
     columns = ["location", "year", "value", "lower", "upper", "observation_type", "period_status", "flag",
                "measure", "condition", "case_status", "case_definition", "source_id", "retrieved_at"]  # fmt: skip
     rows: list[list[Any]] = []
@@ -1228,7 +1221,7 @@ def get_series(
     notes[0:0] = [
         *synonym_notes(registry, condition, [ds for ds, _ in matches]),
         *spelling_notes(labels),
-        *[n for ds in sources(ds for ds, _ in matches) for n in link_notes(ds, labels)],
+        *[n for ds in sources(ds for ds, _ in matches) for n in link_notes(registry, ds, labels)],
     ]
     notes.append(
         "lower and upper are the publisher's own uncertainty bounds, shown only where published; observed counts "

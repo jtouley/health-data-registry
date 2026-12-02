@@ -89,10 +89,12 @@ def test_catalog_vocabulary_loads_and_binds(vocab: tuple[Registry, Engine]) -> N
     reg, _ = vocab
     ds = reg.get("toy_cases")
     assert ds.condition_labels == LABELS
-    assert ds.labels_for("Tularemia") == ["Tularemia"]
-    assert ds.labels_for("q  FEVER acute") == ["Q fever, Acute"]
-    assert ds.labels_for("Rabbit fever") == ["Tularemia"]  # a synonym from the (synthetic) codebook
-    assert ds.labels_for("rabbit") == []
+    assert reg.conditions.exact(ds.id, "Tularemia")[0] == ["Tularemia"]
+    assert reg.conditions.exact(ds.id, "q  FEVER acute")[0] == ["Q fever, Acute"]
+    assert reg.conditions.exact(ds.id, "Rabbit fever")[0] == [
+        "Tularemia"
+    ]  # a synonym from the (synthetic) codebook
+    assert reg.conditions.exact(ds.id, "rabbit")[0] == []
     [s] = ds.condition_series("Tularemia")
     assert (s.condition, s.label, s.metric, s.filters) == ("Tularemia", "Tularemia", "case_count",
                                                             {"condition": "Tularemia"})  # fmt: skip
@@ -533,7 +535,7 @@ def test_every_spelling_of_a_label_comes_back_apart(spelled: tuple[Registry, Eng
     """The publisher's two spellings of one condition: both come back, each under its own label, never added and
     never one dropped, with a note naming both."""
     reg, eng = spelled
-    assert reg.get("toy_cases").labels_for(asked) == ["Hepatitis B, acute", "Hepatitis, B, acute"]
+    assert reg.conditions.exact("toy_cases", asked)[0] == ["Hepatitis B, acute", "Hepatitis, B, acute"]
     out = _json(tools.get_series(reg, eng, condition=asked, fmt="json"))
     assert sorted((r[1], r[2], r[9]) for r in out["rows"]) == [
         (2022, 4, "Hepatitis B, acute"), (2023, 6, "Hepatitis, B, acute"),
@@ -561,19 +563,19 @@ def test_general_words_never_pick_a_label() -> None:
     """A word like "population", "acute" or "virus" names no condition on its own; the specific word does."""
     reg = load_registry(ROOT)
     who, nndss = reg.get("who_gho_tb_incidence"), reg.get("cdc_nndss_weekly")
-    assert tools.catalogued_labels(who, "population") == []
+    assert tools.catalogued_labels(reg, who, "population") == []
     for word in ("acute", "confirmed", "virus", "infection", "total", "acute virus infection"):
-        assert tools.catalogued_labels(nndss, word) == [], word
-    assert tools.catalogued_labels(nndss, "Q fever") == [
+        assert tools.catalogued_labels(reg, nndss, word) == [], word
+    assert tools.catalogued_labels(reg, nndss, "Q fever") == [
         "Q fever, Acute",
         "Q fever, Chronic",
         "Q fever, Total",
     ]
-    assert tools.catalogued_labels(nndss, "Paratyphi infection") == [
+    assert tools.catalogued_labels(reg, nndss, "Paratyphi infection") == [
         "Salmonella Paratyphi infection", "Salmonellosis (excluding Salmonella Typhi infection and Salmonella "
         "Paratyphi infection)",
     ]  # fmt: skip
-    assert tools.catalogued_labels(nndss, "SalmonellaParatyphi infection") == [
+    assert tools.catalogued_labels(reg, nndss, "SalmonellaParatyphi infection") == [
         "Salmonella Paratyphi infection", "SalmonellaParatyphi infection",
     ]  # fmt: skip
     assert tools.series_for(reg, "population", "cases") == []

@@ -15,12 +15,15 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
+
+if TYPE_CHECKING:
+    from health_data_registry.conditions import ConditionDim
 from health_data_registry.source_config import (
     BLOCK_REQUIRED,
     CONFIG_MODELS,
@@ -1508,7 +1511,7 @@ class SpellingTolerance(_Strict):
 
 class ConditionMatching(_Strict):
     """How a physician's words are matched to the publishers' condition labels and their declared synonyms
-    (semantic/_condition_matching.yaml). Nothing about matching is kept in code: an absent file means no general
+    (config/condition_matching.yaml, the control plane's config). Nothing about matching is kept in code: an absent file means no general
     words, no connectors and no tolerance for misspellings (the strictest reading)."""
 
     version: str = ""
@@ -1540,7 +1543,7 @@ class ConditionMatching(_Strict):
         return frozenset(norm_label(w) for w in self.connector_words)
 
 
-CONDITION_MATCHING = Path("semantic") / "_condition_matching.yaml"
+CONDITION_MATCHING = Path("config") / "condition_matching.yaml"
 
 
 @functools.lru_cache(maxsize=8)
@@ -1566,7 +1569,7 @@ class Dataset:
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
-    # How words are matched to condition labels (semantic/_condition_matching.yaml), shared by every dataset.
+    # How words are matched to condition labels (config/condition_matching.yaml), shared by every dataset.
     matching: ConditionMatching = field(default_factory=ConditionMatching)
 
     @property
@@ -1577,34 +1580,6 @@ class Dataset:
     def condition_labels(self) -> list[str]:
         """The publisher's own condition labels, as catalogued."""
         return list(self.entry.conditions.labels)
-
-    def labels_for(self, text: str) -> list[str]:
-        """Every catalogued label `text` names, exactly or through a declared synonym, as the publisher writes them.
-
-        Labels are compared by spelling only (case, spaces and punctuation ignored), so a condition the publisher
-        spells two ways in different years ("Hepatitis B, acute" and "Hepatitis, B, acute") returns both labels.
-        Each stays its own series: the variants are never merged or dropped (hard rule 2). A label the words name
-        exactly wins over a synonym."""
-        labels = self.entry.conditions.labels
-        key = spelling_key(text)
-        exact = [x for x in labels if spelling_key(x) == key]
-        if exact:
-            return exact
-        syn = self.synonym_for(text)
-        return [x for x in labels if syn is not None and x in syn.labels]
-
-    def label_links(self, label: str) -> list[LabelLink]:
-        """The contract's declared links (labelCrosswalk) that name this label, earlier or later."""
-        dim = self.entry.conditions.dimension
-        if dim is None:
-            return []
-        column = self.contract.column(self.semantic.dimension(dim).column)
-        return [x for x in column.label_links if label in (x.earlier, *x.later)]
-
-    def synonym_for(self, text: str) -> ConditionSynonym | None:
-        """The semantic model's declared synonym these words are (compared by spelling only), if any."""
-        key = spelling_key(text)
-        return next((s for s in self.semantic.condition_synonyms if spelling_key(s.synonym) == key), None)
 
     def not_a_human_case_count(self, label: str) -> str | None:
         """Why this label's counts are not cases in people (so no rate per 100,000 people), or None."""
@@ -1667,6 +1642,13 @@ class Registry:
 
     def __iter__(self) -> Iterator[Dataset]:
         return iter(self.datasets[k] for k in sorted(self.datasets))
+
+    @functools.cached_property
+    def conditions(self) -> ConditionDim:
+        """dim_condition and dim_condition_link for this registry (conditions.py), built once on first use."""
+        from health_data_registry.conditions import ConditionDim
+
+        return ConditionDim(self)
 
     @property
     def hosts(self) -> frozenset[str]:

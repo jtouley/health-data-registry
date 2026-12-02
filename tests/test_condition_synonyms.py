@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools, transform_gen
-from health_data_registry.registry import Registry, RegistryError, load_registry, norm_label
+from health_data_registry.registry import Registry, RegistryError, load_registry, norm_label, spelling_key
 from tests.conftest import CATALOG, SEMANTIC, write_registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +45,10 @@ def test_rubeola_is_measles_and_never_rubella(reg: Registry) -> None:
     got = labels(reg, "rubeola")
     assert {x for x in got if x[0] == "cdc_nndss_weekly"} == MEASLES
     assert not any("rubella" in label.lower() for _, label in got)
-    assert reg.get("cdc_nndss_weekly").labels_for("Rubeola") == ["Measles, Imported", "Measles, Indigenous"]
+    assert reg.conditions.exact("cdc_nndss_weekly", "Rubeola")[0] == [
+        "Measles, Imported",
+        "Measles, Indigenous",
+    ]
 
 
 def test_an_ambiguous_misspelling_lists_both_diseases_and_reads_neither(reg: Registry) -> None:
@@ -86,10 +89,10 @@ def test_influenza_pediatric_deaths_never_offers_covid(reg: Registry) -> None:
 def test_hai_abbreviations_reach_every_source_that_publishes_them(reg: Registry) -> None:
     """HAI report #15: 'CRE' reached MuGSI only, never NHSN's 'Carbapenem-resistant Enterobacterales'."""
     nhsn = reg.get("cdc_nhsn_ar_hai")
-    assert "Carbapenem-resistant Enterobacterales" in tools.catalogued_labels(nhsn, "CRE")
+    assert "Carbapenem-resistant Enterobacterales" in tools.catalogued_labels(reg, nhsn, "CRE")
     assert {ds.id for ds, _ in tools.series_for(reg, "CRE")} >= {"cdc_nhsn_ar_hai", "cdc_haicviz_mugsi"}
-    assert tools.catalogued_labels(nhsn, "MRSA") == ["Methicillin-resistant Staphylococcus aureus"]
-    assert tools.catalogued_labels(nhsn, "VRE") == [
+    assert tools.catalogued_labels(reg, nhsn, "MRSA") == ["Methicillin-resistant Staphylococcus aureus"]
+    assert tools.catalogued_labels(reg, nhsn, "VRE") == [
         "Vancomycin-resistant Enterococcus faecalis",
         "Vancomycin-resistant Enterococcus faecium",
     ]
@@ -149,7 +152,7 @@ def test_no_misspelling_of_any_label_or_synonym_reads_another_disease(reg: Regis
     checked = 0
     for ds in reg:
         for name in [*ds.condition_labels, *(s.synonym for s in ds.semantic.condition_synonyms)]:
-            right = set(tools.catalogued_labels(ds, name))
+            right = set(tools.catalogued_labels(reg, ds, name))
             assert right, (ds.id, name)
             words = norm_label(name).split()
             for i, word in enumerate(words):
@@ -159,7 +162,7 @@ def test_no_misspelling_of_any_label_or_synonym_reads_another_disease(reg: Regis
                     if variant in known or matching.max_edits(variant) == 0:
                         continue  # another real word names something else; a short word is never corrected
                     asked = " ".join([*words[:i], variant, *words[i + 1 :]])
-                    got = set(tools.catalogued_labels(ds, asked))
+                    got = set(tools.catalogued_labels(reg, ds, asked))
                     assert got <= right, (ds.id, name, asked, got)
                     if not got:
                         offered = set(tools.near_spellings(reg, asked))
@@ -197,10 +200,10 @@ def _toy(
 
 
 def test_a_declared_synonym_reads_as_its_labels(tmp_path: Path) -> None:
-    ds = _toy(tmp_path).get("toy_cases")
-    assert ds.labels_for("Rabbit  fever") == ["Tularemia"]
-    assert ds.labels_for("rabbit") == []
-    assert ds.labels_for("Tularemia") == ["Tularemia"]
+    dim = _toy(tmp_path).conditions
+    assert dim.exact("toy_cases", "Rabbit  fever")[0] == ["Tularemia"]
+    assert dim.exact("toy_cases", "rabbit")[0] == []
+    assert dim.exact("toy_cases", "Tularemia") == (["Tularemia"], None)
 
 
 @pytest.mark.parametrize(
@@ -217,11 +220,38 @@ def test_synonyms_are_strict(tmp_path: Path, kwargs: dict[str, str], expect: str
         _toy(tmp_path, **kwargs)
 
 
-def test_dbt_model_lists_every_declared_synonym(reg: Registry) -> None:
-    sql = transform_gen.condition_synonyms_sql(reg)
-    assert "('cdc_nndss_weekly', 'rubeola', 'Measles, Imported', 'other_name', " in sql
+def test_the_server_reads_the_same_dim_sql_dbt_runs(reg: Registry) -> None:
+    """Until the server reads gate-passed builds (ADR 0020), it runs the generated dim SQL in memory: the very
+    text `make contracts` writes for dbt, so the server and dbt translate a name the same way."""
+    for path in (transform_gen.DIM_CONDITION, transform_gen.DIM_CONDITION_LINK):
+        assert reg.conditions.sql[path.stem] == (ROOT / path).read_text(encoding="utf-8"), path
     rows = sum(len(s.labels) for ds in reg for s in ds.semantic.condition_synonyms)
-    assert sql.count("\n    (") == rows
+    assert len(reg.conditions.names) == rows + sum(len(ds.condition_labels) for ds in reg)
+    assert ("cdc_nndss_weekly", "rubeola", "Measles, Imported", "other_name") in {
+        (n.dataset, n.name, n.label, n.name_kind) for n in reg.conditions.names
+    }
+
+
+def test_dbt_keys_match_the_service_reading_of_a_question(reg: Registry) -> None:
+    """dbt computes name_key and name_words in SQL; the service reduces a question's words the same way."""
+    for n in reg.conditions.names:
+        assert (n.name_key, n.name_words) == (spelling_key(n.name), norm_label(n.name)), n.name
+
+
+def test_a_synonym_kind_outside_the_dims_code_list_fails(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="codeList allows"):
+        _ = load_registry(
+            write_registry(
+                tmp_path / "r",
+                catalog=CATALOG.replace(
+                    "contract: contracts/", textwrap.dedent(VOCAB) + "contract: contracts/"
+                ),
+                semantic=SEMANTIC
+                + SYN.format(synonym="rabbit fever", labels="Tularemia", source="https://x.test").replace(
+                    "kind: other_name", "kind: nickname"
+                ),
+            )
+        ).conditions
 
 
 # ------------------------------------------------------------------------- labels across years (NNDSS F5)
@@ -230,20 +260,21 @@ def test_dbt_model_lists_every_declared_synonym(reg: Registry) -> None:
 def test_renamed_labels_are_linked_and_never_joined(reg: Registry) -> None:
     nndss = reg.get("cdc_nndss_weekly")
     assert tools.linked_labels(
-        nndss, ["Carbapenemase-producing carbapenem-resistant Enterobacteriaceae"]
+        reg, nndss, ["Carbapenemase-producing carbapenem-resistant Enterobacteriaceae"]
     ) == ["Carbapenemase-Producing Organisms (CPO), Total"]
-    assert tools.linked_labels(nndss, ["Hepatitis B, acute"]) == [
+    assert tools.linked_labels(reg, nndss, ["Hepatitis B, acute"]) == [
         "Hepatitis B, acute, Confirmed",
         "Hepatitis B, acute, Probable",
     ]
-    assert "Coccidioidomycosis, Confirmed" in tools.linked_labels(nndss, ["Coccidioidomycosis"])
-    notes = tools.link_notes(nndss, ["Coccidioidomycosis"])
+    assert "Coccidioidomycosis, Confirmed" in tools.linked_labels(reg, nndss, ["Coccidioidomycosis"])
+    notes = tools.link_notes(reg, nndss, ["Coccidioidomycosis"])
     assert notes and all("related, not the same" in n and "https://" in n for n in notes)
     # Spellings CDC uses in different years stay the maintainer's open question: never linked here.
-    assert "Coccidioidomycosis, Total" not in [
-        x for link in nndss.label_links("Coccidioidomycosis, total") if link.earlier == "Coccidioidomycosis, total"
-        for x in link.later
-    ]  # fmt: skip
+    assert not reg.conditions.links_of("cdc_nndss_weekly", "Coccidioidomycosis, Total") or all(
+        "Coccidioidomycosis, total" not in (x.earlier, x.later)
+        for x in reg.conditions.links_of("cdc_nndss_weekly", "Coccidioidomycosis, Total")
+        if x.earlier != "Coccidioidomycosis"
+    )
 
 
 LINKS = (

@@ -1,6 +1,7 @@
-# How a physician's words are matched to the publishers' condition labels (catalog conditions.labels) and to the
-# synonyms each semantic model declares (condition_synonyms). Read by the registry (registry.ConditionMatching) and
-# used by every tool that takes a condition; nothing about matching is kept in code. The project's own matching
+# Control-plane config: how a physician's words are matched to the names in dim_condition (each source's condition
+# labels and the synonyms its semantic model declares). Validated by the registry at load (registry.ConditionMatching,
+# so a bad edit fails `validate` and CI) and used by every tool that takes a condition; nothing about matching is
+# kept in code. The project's own matching
 # rules, not facts about any publisher's data: they decide which labels a question reaches and which spellings are
 # offered back, never a number. Without this file the reading is the strictest one (no general words, no tolerance).
 #

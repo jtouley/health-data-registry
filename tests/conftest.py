@@ -158,6 +158,7 @@ def write_registry(
     (root / "semantic" / "toy_cases.yaml").write_text(textwrap.dedent(semantic))
     # The project's condition-matching declaration, as the real registry has it (general words, misspellings).
     matching = Path(__file__).resolve().parents[1] / CONDITION_MATCHING
+    (root / CONDITION_MATCHING).parent.mkdir(parents=True, exist_ok=True)
     (root / CONDITION_MATCHING).write_text(matching.read_text(encoding="utf-8"))
     return root
 
