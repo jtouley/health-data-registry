@@ -6,12 +6,15 @@
 #            artifact; nothing is restored from the Actions cache, so every run starts from the publishers
 #   raw      optional: the raw publisher bytes, fetch logs and parsed raw records with their load metadata go
 #            to a maintainer-only PRIVATE dataset (vars.HDR_RAW_DATASET), never to the public release
-#   transform  pins the build (`pin-build`: each source's LATEST load with its sha256, the contracts, the commit,
-#            uv.lock, dbt vars and engine versions), then dbt builds staging, intermediate and the review queues
-#            from exactly the pinned loads and runs every contract rule as a test. It holds no secret and runs
-#            outside the hub-publish environment, so third-party code (dbt and its dependencies) never shares a
-#            job with the publish token; its only output is the pin and dbt's run record (build-pin.json,
-#            run_results.json, manifest.json), as an artifact.
+#   transform  pins the build (`pin-build`: each source's LATEST load with its sha256, the owner-decision export
+#            with its sha256, the contracts, the commit, uv.lock, dbt vars and engine versions), then dbt builds
+#            staging, intermediate and the review queues from exactly the pinned loads and runs every contract rule
+#            as a test. It holds no secret and runs outside the hub-publish environment, so third-party code never
+#            shares a job with the publish token: dbt and its dependencies (uv.lock), and the dbt packages `dbt deps`
+#            fetches at run time from hub.getdbt.com and codeload.github.com, outside PyPI and uv.lock (pinned in
+#            transform/package-lock.yml and checked against the reviewed sha256s in transform/package-digests.yml
+#            before the build). Its only output is the pin and dbt's run record (build-pin.json, run_results.json,
+#            manifest.json), as an artifact.
 #   publish  runs only when every fetch job passed: it checks each planned source has a snapshot, merges the
 #            per-source lakes, re-checks every contract, runs the release gate on the transform job's run record
 #            and pin (it writes the build manifest, builds/<build id>/build.json, and holds unless the pin matches
@@ -217,6 +220,17 @@ jobs:
           pattern: lake-*
           path: lake/
           merge-multiple: true
+      # The dbt packages the generated tests use, at the exact versions in transform/package-lock.yml
+      # (metaplane/dbt_expectations 0.10.10, godatadriven/dbt_date 0.21.0). The job fails if `dbt deps` would
+      # change the lock (re-resolved versions) or the installed files are not the reviewed ones (a moved tag), so
+      # the build never runs without its data-quality tests or on unreviewed macro code.
+      - name: dbt deps (pinned and checked packages)
+        env:
+          DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+        run: |
+          uv run --no-sync --directory transform dbt deps --profiles-dir . --project-dir .
+          git diff --exit-code transform/package-lock.yml
+          uv run --no-sync python scripts/dbt_packages.py
       # LATEST is resolved once, here; dbt then reads only the pinned loads and checks their sha256 (dbt_raw).
       - name: Pin the build's inputs
         env:

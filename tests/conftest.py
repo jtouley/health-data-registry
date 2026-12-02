@@ -177,6 +177,8 @@ def _isolated_read_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("HDR_HUB", "off")  # the default public hub is never read by an offline test
     monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.setenv("HDR_FETCH_AT_RUN_TIME", "0")
+    monkeypatch.delenv("HDR_CONTROL_PLANE", raising=False)  # owner decisions: the export beside the registry
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data-home"))  # the default lake: never the user's own
 
 
 @pytest.fixture(autouse=True)
@@ -240,7 +242,7 @@ def pass_toy_build(registry: Registry, lake: Path, *, servable: bool = True) -> 
         invocation_id="inv-toy",
         models_built=1,
         tests_passed=1,
-        passed_tests=["toy_cases_has_rows"],
+        passed=[{"test": "toy_cases_has_rows"}],
         data_failures=[] if servable else [{"test": "toy_cases_codes", "failures": 2}],
     )
     bm.write_manifest(lake, bm.manifest_of(pinned, build))

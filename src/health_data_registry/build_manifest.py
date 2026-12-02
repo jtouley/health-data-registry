@@ -13,10 +13,16 @@ The pinned part, which alone decides the build id ("build-" + the sha256 of its 
 
     manifest_version  the layout of this file (MANIFEST_VERSION)
     inputs            per stored source: the snapshot id LATEST named, its raw sha256s (in the snapshot manifest's
-                      order), whether it is a partial sample, and the records file dbt read with its sha256 (null
-                      when dbt read nothing: no load, a partial sample, or no kept records)
-    control_plane     each control-plane export read, with its sha256 (none yet: stage c adds the first)
-    contracts         id, version, path and sha256 of each source contract and each model contract
+                      order), whether it is a partial sample, the sha256 of the contract text the snapshot was
+                      built with (its manifest's contract_sha256; null for a snapshot made before it was recorded),
+                      and the records file dbt read with its sha256 (null when dbt read nothing: no load, a partial
+                      sample, or no kept records)
+    control_plane     each control-plane export dbt reads, by id: the sha256 its own manifest names (checked against
+                      its text) and its event count; sha256 null when there is no export. The dbt_raw plugin refuses
+                      an export whose sha256 is not the pinned one, so the decisions a build read are the pinned ones
+    contracts         id, version, path and sha256 of each source contract and each model contract (a source
+                      contract's file hash, as the registry's Dataset.contract_sha256 and so a release manifest and
+                      an owner decision name it, read again here)
     semantic          version, path and sha256 of each stored source's semantic model
     transform         path -> sha256 of every file of the dbt project (generated staging included)
     code              the git commit, the sha256 of uv.lock, and for uncommitted changes the sha256 of the diff of
@@ -126,7 +132,13 @@ def resolve_inputs(registry: Any, lake: Path) -> dict[str, Any]:
                 f"`health-data-registry refresh {ds.id}` and pin the build again"
             ) from e
         if found is None:
-            out[ds.id] = {"snapshot_id": None, "raw_sha256": [], "partial": False, "records": None}
+            out[ds.id] = {
+                "snapshot_id": None,
+                "raw_sha256": [],
+                "partial": False,
+                "contract_sha256": None,
+                "records": None,
+            }
             continue
         m = found[1]
         rel = records_path(ds.id, m.snapshot_id)
@@ -137,6 +149,7 @@ def resolve_inputs(registry: Any, lake: Path) -> dict[str, Any]:
             "snapshot_id": m.snapshot_id,
             "raw_sha256": list(m.raw_sha256),
             "partial": m.partial,
+            "contract_sha256": m.contract_sha256,
             "records": records,
         }
     return out
@@ -161,6 +174,22 @@ def contract_files(registry: Any) -> dict[str, Any]:
         for p, c in model_contracts(root)
     }
     return {"sources": sources, "models": models}
+
+
+def control_plane_files(root: Path) -> dict[str, Any]:
+    """Each control-plane export dbt reads (decisions.export_dir, the one place the registry, the gate and dbt find
+    it): the sha256 its manifest names, after read_export checks it against the text, and its event count. No
+    folder path: $HDR_CONTROL_PLANE differs between machines, and the sha256 already names the content."""
+    from health_data_registry.decisions import EXPORT_ID, DecisionError, export_dir, read_export
+
+    try:
+        found = read_export(export_dir(root))
+    except DecisionError as e:
+        raise BuildManifestError(f"the owner-decision export can't be pinned: {e}") from e
+    if found is None:
+        return {EXPORT_ID: {"sha256": None, "events": 0}}
+    manifest = found[1]
+    return {EXPORT_ID: {"sha256": str(manifest["sha256"]), "events": manifest.get("events")}}
 
 
 def semantic_files(registry: Any) -> dict[str, Any]:
@@ -255,7 +284,7 @@ def pin(
         return {
             "manifest_version": MANIFEST_VERSION,
             "inputs": resolve_inputs(registry, lake),
-            "control_plane": {},
+            "control_plane": control_plane_files(root),
             "contracts": contract_files(registry),
             "semantic": semantic_files(registry),
             "transform": transform_files(root),
@@ -337,8 +366,8 @@ def verdict_of(build: Any) -> dict[str, Any]:
             count = failures if isinstance(failures, int) and not isinstance(failures, bool) else None
             results[name] = {"outcome": outcome, "failures": count}
 
-    for name in build.passed_tests:
-        put(name, "pass", 0)
+    for p in build.passed:
+        put(str(p["test"]), "pass", 0)
     for w in build.warnings:
         put(str(w["test"]), "warn", w.get("failures"))
     for f in build.data_failures:

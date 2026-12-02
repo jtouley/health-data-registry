@@ -29,10 +29,12 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
 | `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`; CI fails if the committed files differ |
 | `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it |
+| `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
 | `make eval` | Verify the sealed sets; never run or read the held-out pool while developing |
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
 | `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model |
+| `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |
 | `uv run health-data-registry gate <release>` | Serve a hub release only if its dbt build passed every error-severity test; logs to `lake/ops/` |
 
 ## How changes land
@@ -135,10 +137,11 @@ src/health_data_registry/
                   runs guarded SQL, wraps every answer with its source, version, SQL and method
   sql_guard.py    governed read-only SQL: one SELECT, allowlisted functions, declared joins only
   fetch.py        HTTPS-only fetcher to catalogued, publicly routable publisher hosts
-  store.py        the lake ($HDR_LAKE, default ./lake): raw/<sha256>, datasets/<id>/run_date=<d>/<snapshot>/
-                  with data.parquet, data.duckdb and manifest.json, LATEST, fetch_log/, and
-                  raw_records/<id>/<snapshot>.ndjson (parsed records that dbt staging reads), and
-                  builds/<build_id>/build.json with builds/LATEST (the build manifests; build_manifest.py)
+  store.py        the lake ($HDR_LAKE as a full path, else a per-user data folder): raw/<sha256>,
+                  datasets/<id>/run_date=<d>/<snapshot>/ with data.parquet, data.duckdb and manifest.json,
+                  LATEST, fetch_log/, raw_records/<id>/<snapshot>.ndjson (parsed records that dbt staging
+                  reads), and builds/<build_id>/build.json with builds/LATEST (the build manifests;
+                  build_manifest.py)
   staging.py      the one contract-driven typed projection (names, types, missing codes, required, code
                   lists); the lake, the live read and the generated dbt staging models all use it
   transform_gen.py  `make contracts`: writes transform/'s raw sources, staging and intermediate models,
@@ -157,21 +160,48 @@ src/health_data_registry/
   release_gate.py the release gate: passes a hub release only after a complete, clean dbt build of the pinned
                   inputs, and records it served only after its upload; ops/builds.jsonl, ops/serving_log.jsonl and ops/SERVING, kept in
                   the private ops dataset health-data-registry-ops-release-gate
-  crawl.py        fetch one source into a lake (refresh, fetch, and run-time fetches)
+  crawl.py        fetch one source into a lake (refresh, fetch, and run-time fetches); the access policy
+                  (crawl.Robots) and the one polite getter every type and runner fetches through
+  access.py       the shared fetch rules beside it: a source's own hosts and scope paths, link normalising,
+                  pace that config can only slow, persisted pace and per-host locks, keys stripped from
+                  provenance, live reads clamped to the deadline, the 8-week stop rule
+  listing.py      the resumable listing crawl (html_table, shape listing): checkpoints in the lake, data first
+                  and checkpoint last, a snapshot only when the crawl matches the listing's own total
+  source_config.py  the crawler factory's catalog schema (ADR 0016): type names, strict per-type config blocks
+                  with bounded caps, checked scope patterns, extension choices
   publish.py      export-public to the open data hub: cards, licence, manifest, pre-publish checks, tag
   hosted.py       serve --http: stateless Streamable HTTP for the claude.ai connector; hub releases and live only,
                   rate limits per session and overall, result cap, no request content in any log
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
-  hub.py          hosted read path: immutable hub release, sha256 and contract checks, bounded cache
+  hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract
+                  text only by a maintainer's decision), bounded cache
+  decisions.py    owner decisions (the control plane, ADR 0017): an append-only log written only by the
+                  maintainer's `decide`, one read-only file per event, latest per subject wins, each naming exact
+                  contract texts by sha256; its export control_plane/owner_decisions/ (ODCS contract, sha256) is
+                  what the registry, hub, release gate, validate and dbt read, with the same checks. Kinds:
+                  contract compatibility and contract review (hard rule 3)
+  contract_changes.py  classifies a contract change by contracts/_change_classes.yaml (config, not code)
+  contract_check.py  make contract-versions: every contract changed since the merge base is bumped as its
+                  class requires (the stricter of main's and the change's config); new decisions reclassified
+                  from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
-  adapters/       socrata.py (CDC portals), who_gho.py (WHO GHO OData), https_csv.py (one CSV file, e.g. Census)
-catalog/          one reviewed YAML per dataset (6 sources: 5 infectious-disease, plus Census county population
-                  as the denominator; contracts all draft)
-contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, and models/: one contract per
-                  model computed in dbt (e.g. the MMWR calendar)
+  adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
+                  socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
+                  or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
+                  metadata), tableau, doi; adapters.pages runs every page through
+                  the row guard; extensions/ holds the named, pure extensions a source opts in to by name
+catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators, and
+                  covariates that explain their rates (hard rule 11); contracts all draft
+contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, models/: one contract per
+                  model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
+                  and _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
+                  bump each needs
+control_plane/    the control-plane exports (owner_decisions/: events.ndjson and its manifest), written by the
+                  maintainer's `decide` and committed through a PR that changes nothing else; $HDR_CONTROL_PLANE (an
+                  absolute path) overrides the folder
 semantic/         one dbt-style semantic model per dataset
 transform/        the dbt project on DuckDB (dbt-duckdb): models/staging/ generated from contracts/ (never edit),
                   then intermediate/ (generated: total rows, place keys, renamed labels, partial places, flag
@@ -226,10 +256,31 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 1. **Facts that change a number** ([ADR 0007](docs/adr/0007-odcs-contracts-and-semantic-models.md), carried over
    from ADR017). A fact that changes a number comes only from the publisher's own codebook, an exact structural
    fact, or a maintainer's reviewed declaration. Anything else is an open question in the contract, never a guess.
-2. **Aggregation.** Frequency tables sum their count column and exclude total rows. Rates and estimates are never
-   summed. Published uncertainty ranges are returned, never dropped.
+2. **Show everything; qualify, don't decide** ([ADR 0018](docs/adr/0018-show-everything-qualify-dont-decide.md),
+   the maintainer's decision of 27 Nov 2026; it replaces the aggregation rule from ADR 0007). The ADR has the
+   examples; the clinician's copy is
+   [docs/data-conventions.md](docs/data-conventions.md#show-everything-qualify-dont-decide).
+   - Every row the publisher sent is returned with its flag and what it means (`-` is never turned into 0).
+     Published uncertainty ranges are always returned. Gaps are data a researcher can ask for
+     ([#223](https://github.com/jtouley/health-data-registry/issues/223)).
+   - Any figure we compute is computed when asked. Where a contract rule, a data check's result or a recorded
+     finding says it may mislead, the answer says so in plain words, cites that source
+     ([#225](https://github.com/jtouley/health-data-registry/issues/225)) and, where there is one, puts the figure
+     without that problem beside it, described by what it is, never as the safer or right one (ADR 0004).
+   - One thing still blocks: a data check that never ran
+     ([#222](https://github.com/jtouley/health-data-registry/issues/222)). That is about our own honesty, not
+     deciding for physicians.
+   - Binding now for new code and for any refusal or dropped row a PR's own change touches. Code that already
+     refuses sums and rates or leaves total rows out moves in
+     [#226](https://github.com/jtouley/health-data-registry/issues/226), and code that holds back a copy after a
+     failed check moves in [#243](https://github.com/jtouley/health-data-registry/issues/243); a PR is not wrong
+     for leaving that code untouched. Comments and tests citing "hard rule 2" for a refusal mean the old rule.
 3. **Review.** Contracts and semantic models may be drafted by inference or a model, but merge only after a
-   maintainer reviews them. Until then `list_caveats` reports the contract as a draft.
+   maintainer reviews them. A review is an owner decision, recorded per contract text with
+   `health-data-registry decide review` (decisions.py); until one is in force `list_caveats` reports the contract
+   as a draft, and a catalog entry that claims a review the decisions don't record is shown as a draft with a
+   caveat and fails `validate` and CI. Decisions are the maintainer's: agents never run `decide`, a change to
+   `control_plane/owner_decisions/` lands in a PR that changes nothing else, and only the maintainer approves it.
 4. **No patient data.** No upload or local-file tool, ever. Tools read only catalogued public sources. Never join
    record-level public-use files to anything that could re-identify a person; keep publishers' suppression flags.
 5. **No data in git.** Snapshots, raw fetches, Parquet and DuckDB files stay out of the repo (`lake/` is ignored).
@@ -246,8 +297,13 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 10. **Licences decide what is mirrored.** Public-domain US federal data may be snapshotted and published;
     restricted terms (e.g. WHO, non-commercial) are never published and their terms show with every result
     ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)).
-11. **Infectious disease only** for now. Don't add datasets from other fields until ID passes its evaluation bar.
-    Population denominators (Census) are allowed: they serve only as the denominators of infectious-disease rates.
+11. **Infectious disease, its denominators and its covariates** for now
+    ([ADR 0019](docs/adr/0019-covariates-for-infectious-disease-rates.md)). Don't add datasets from other fields
+    until ID passes its evaluation bar. Population denominators (Census) are allowed: they serve only as the
+    denominators of infectious-disease rates. Covariates that explain infectious-disease rates (e.g. CDC/ATSDR's
+    Social Vulnerability Index) are allowed, with research area `covariate` and no conditions, series or GBD cause.
+    They are served only beside an infectious-disease answer, never as a topic of their own; the rate tools never
+    use them as a denominator; and they are area-level only (rule 4). They open no new fields of medicine.
 12. **Built for clinicians** ([ADR 0012](docs/adr/0012-built-for-clinicians.md)). Tool descriptions, helpers and
     every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
     exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then

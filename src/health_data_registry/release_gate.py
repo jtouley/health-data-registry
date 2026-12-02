@@ -17,12 +17,14 @@ for each node's resource type, severity and dimension) and sorts every result in
 The gate fails closed. Any result type it does not know, with any status but success, holds the build. So does a
 run record and manifest from different dbt runs (their invocation_id must match), and so does a missing model or
 test: the expected set comes from the contracts (expected_from: every staging, intermediate and model-contract
-model, and one named test per contract quality rule), and each expected test must pass, or warn when its rule is
-warn-severity. A missing or unreadable artifact holds it too.
+model, one named test per contract quality rule, and each generated dbt-expectations check), and each expected
+test must pass, or warn when its rule is warn-severity. A missing or unreadable artifact holds it too. Every pass
+is kept too (Build.passed), by test and rule, so the build record says which rules qualified the data.
 
 The build id is the hash of the build's pinned inputs (build_manifest.py, ADR 0017 section 2): every snapshot id
-and raw sha256 dbt read, the contracts, semantic models and dbt project files, the code commit and uv.lock, the
-engine versions and the dbt vars. Never dbt's run id, its thread count or the clock, so the same inputs always give
+and raw sha256 dbt read with the contract sha256 each snapshot was built with, the owner-decision export's sha256,
+the contracts, semantic models and dbt project files, the code commit and uv.lock, the engine versions and the dbt
+vars. Never dbt's run id, its thread count or the clock, so the same inputs always give
 the same id. The CLI's check also re-derives the pin made before dbt ran from its own checkout and lake and holds
 the release unless they match, and holds a build of uncommitted code, a run record from another dbt than the pinned
 one, and a run given dbt vars on its command line. It then writes the build manifest,
@@ -68,6 +70,11 @@ NOT_EVALUATED = "not evaluated:"  # odcs_check's error for a value rule with not
 RELEASE_TAG = re.compile(r"release-\d{4}-\d{2}-\d{2}(\.[2-9]|\.[1-9]\d+)?")
 
 
+# An expected test missing from the run: not evaluated. Its item carries "reason": "no_result", which reason()
+# reads, so rewording this text never moves a test under another label.
+NO_RESULT = "expected by the contracts, no result"
+
+
 class GateInputMissing(FileNotFoundError):
     """dbt's run record is missing or unreadable, so there is nothing to judge (the gate holds)."""
 
@@ -87,11 +94,14 @@ class Expected:
 def expected_from(registry: Any) -> Expected:
     """The models and named tests the contracts say a build must have (transform_gen names them)."""
     from health_data_registry.quality import rules_for
-    from health_data_registry.transform_gen import generate, model_contracts, stored
+    from health_data_registry.transform_gen import dq_test_severities, generate, model_contracts, stored
 
     models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
     models |= {c.id for _path, c in model_contracts(registry.root)}
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
+    # The generated dbt-expectations checks: reconciliation, freshness and value ranges.
+    for ds in stored(registry):
+        tests |= dq_test_severities(ds)
     return Expected(frozenset(models), tests)
 
 
@@ -110,10 +120,12 @@ class Build:
     warnings: list[dict[str, Any]] = field(default_factory=list)
     incomplete: list[str] = field(default_factory=list)
     tests_passed: int = 0
-    passed_tests: list[str] = field(default_factory=list)
     # What the build read does not match what it pinned, or can't be published (build_manifest.py).
     input_problems: list[str] = field(default_factory=list)
     threads: int | None = None  # run metadata, never in the build id or the build manifest
+    # Every check that passed, by test name with its rule, dimension and severity (dbt's run_results.json), so an
+    # answer can cite the rule that qualified it, not only the ones that failed.
+    passed: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def servable(self) -> bool:
@@ -138,11 +150,14 @@ class Build:
             )
         if self.rule_errors:
             parts.append(f"{len(self.rule_errors)} check(s) could not run")
-        if self.not_evaluated:
-            names = ", ".join(f["test"] for f in self.not_evaluated)
+        empty = [f["test"] for f in self.not_evaluated if f.get("reason") != "no_result"]
+        if empty:
             parts.append(
-                f"{len(self.not_evaluated)} check(s) could not be judged, having no values to check ({names})"
+                f"{len(empty)} check(s) could not be judged, having no values to check ({', '.join(empty)})"
             )
+        absent = [f["test"] for f in self.not_evaluated if f.get("reason") == "no_result"]
+        if absent:
+            parts.append(f"{len(absent)} check(s) the contracts expect have no result ({', '.join(absent)})")
         if self.data_failures:
             names = ", ".join(f["test"] for f in self.data_failures)
             parts.append(f"{len(self.data_failures)} error-severity check(s) failed ({names})")
@@ -189,8 +204,8 @@ def read_build(
     unjudged: list[dict[str, str]] = []
     failures: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
+    passes: list[dict[str, Any]] = []
     built = passed = 0
-    passed_names: list[str] = []
     seen: set[str] = set()
     rows = results.get("results") or []
     for r in rows:
@@ -209,18 +224,21 @@ def read_build(
                 model_errors.append({"model": name, "type": kind, "error": message or status})
         elif kind in TEST_TYPES:
             config = node.get("config") or {}
+            test_meta = config.get("meta") or node.get("meta") or {}
             item = {
                 "test": name,
                 "type": kind,
                 "severity": "error"
                 if kind == "unit_test"
                 else str(config.get("severity") or "error").lower(),
-                "dimension": (config.get("meta") or node.get("meta") or {}).get("dimension"),
+                "dimension": test_meta.get("dimension"),
+                # Every result names its contract rule, so a pass, a warning and a failure join to it alike.
+                "rule": test_meta.get("rule"),
                 "failures": r.get("failures"),
             }
             if status == "pass":
                 passed += 1
-                passed_names.append(name)
+                passes.append({k: v for k, v in item.items() if k != "failures"})
             elif status == "warn":
                 warnings.append(item)
             elif status == "fail":
@@ -263,7 +281,7 @@ def read_build(
             "one build"
         )
     if expected is not None:
-        _check_expected(expected, rows, nodes, model_errors, rule_errors, failures)
+        _check_expected(expected, rows, nodes, model_errors, unjudged, failures)
     generated = str(meta.get("generated_at") or "")
     raw_args = results.get("args")
     args: Mapping[str, Any] = raw_args if isinstance(raw_args, Mapping) else {}
@@ -287,9 +305,9 @@ def read_build(
         warnings=warnings,
         incomplete=incomplete,
         tests_passed=passed,
-        passed_tests=sorted(passed_names),
         input_problems=input_problems,
         threads=_int(args.get("threads")),
+        passed=passes,
     )
 
 
@@ -320,10 +338,12 @@ def _check_expected(
     rows: list[Any],
     nodes: Mapping[str, Any],
     model_errors: list[dict[str, str]],
-    rule_errors: list[dict[str, str]],
+    unjudged: list[dict[str, str]],
     failures: list[dict[str, Any]],
 ) -> None:
-    """Every model and test the contracts expect must be in the run record with an acceptable status."""
+    """Every model and test the contracts expect must be in the run record with an acceptable status. An expected
+    test with no result was never evaluated (issue #222): it holds the release under that label, apart from a
+    rule that ran and errored and from a data failure."""
     status: dict[str, str] = {}
     for r in rows:
         uid = str(r.get("unique_id", ""))
@@ -336,9 +356,7 @@ def _check_expected(
     for name, severity in sorted(expected.tests.items()):
         got = status.get(name)
         if got is None:
-            rule_errors.append(
-                {"test": name, "type": "test", "error": "expected by the contracts, did not run"}
-            )
+            unjudged.append({"test": name, "type": "test", "error": NO_RESULT, "reason": "no_result"})
         elif got == "warn" and severity != "warn":  # the run downgraded an error-severity rule
             failures.append(
                 {"test": name, "type": "test", "severity": severity, "dimension": None, "failures": None}

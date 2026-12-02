@@ -57,7 +57,7 @@ def _build(pinned: dict[str, Any], **kw: Any) -> rg.Build:
         "invocation_id": "inv-1",
         "models_built": 2,
         "tests_passed": 1,
-        "passed_tests": ["toy_cases_has_rows"],
+        "passed": [{"test": "toy_cases_has_rows"}],
         "warnings": [{"test": "toy_cases_fill_rate_m1", "failures": 3, "type": "test"}],
         "threads": 4,
     }
@@ -78,13 +78,18 @@ def test_the_pin_names_every_input_and_its_id_covers_each(toy: tuple[Registry, P
         "snapshot_id": sid,
         "raw_sha256": snap.raw_sha256,
         "partial": False,
+        "contract_sha256": snap.contract_sha256,
         "records": {"path": f"raw_records/toy_cases/{sid}.ndjson", "sha256": bm.sha256_file(records)},
     }
+    # The contract text the snapshot was built with is the registry's (store.Manifest.contract_sha256).
+    assert snap.contract_sha256 == reg.get("toy_cases").contract_sha256
     contract = pinned["contracts"]["sources"]["toy_cases"]
     assert contract["version"] == "0.1.0" and contract["path"] == "contracts/toy_cases.odcs.yaml"
     assert pinned["semantic"]["toy_cases"]["path"] == "semantic/toy_cases.yaml"
     assert pinned["transform"] == {"transform/dbt_project.yml": bm.sha256_file(reg.root / bm.DBT_PROJECT)}
-    assert pinned["vars"] == {"near_zero_ytd_max": 1} and pinned["control_plane"] == {}
+    assert pinned["vars"] == {"near_zero_ytd_max": 1}
+    # No owner-decision export beside the toy registry: pinned as none, never left out.
+    assert pinned["control_plane"] == {"owner_decisions": {"sha256": None, "events": 0}}
     first = bm.build_id_of(pinned)
     assert bm.BUILD_ID.fullmatch(first) and pin_toy_build(reg, lake) == pinned  # the same inputs, the same id
 
@@ -126,6 +131,7 @@ def test_a_source_with_nothing_to_read_is_pinned_as_empty(tmp_path: Path) -> Non
         "snapshot_id": None,
         "raw_sha256": [],
         "partial": False,
+        "contract_sha256": None,
         "records": None,
     }
     lake = tmp_path / "lake"
@@ -150,7 +156,7 @@ def test_a_rebuild_gives_a_byte_identical_manifest(toy: tuple[Registry, Path], t
         generated_at="2026-12-01T00:00:00Z",
         invocation_id="inv-2",
         threads=1,
-        passed_tests=["toy_cases_has_rows"],
+        passed=[{"test": "toy_cases_has_rows"}],
     )
     assert bm.render(bm.manifest_of(pinned, other_run)) == one
     assert b"inv-1" not in one and b"2026-11-25T12:00:00Z" not in one and b"threads" not in one
@@ -194,7 +200,7 @@ def test_the_verdict_names_each_check_once_by_its_strongest_outcome(toy: tuple[R
     pinned = pin_toy_build(reg, lake)
     build = _build(
         pinned,
-        passed_tests=["b_rule"],
+        passed=[{"test": "b_rule"}],
         warnings=[{"test": "a_rule", "failures": 1}],
         data_failures=[{"test": "a_rule", "failures": None}],  # an error rule downgraded to warn
         not_evaluated=[{"test": "c_rule"}],
@@ -372,3 +378,49 @@ def test_a_release_never_names_a_build_that_did_not_read_it(tmp_path: Path) -> N
     (lake / "builds" / "LATEST").unlink()
     with pytest.raises(PublishCheckFailed, match="no build has passed the release gate in this lake"):
         export_public(reg, lake, "hf://datasets/org/hub", run_date="2026-11-25", api=object())
+
+
+def test_the_pin_names_the_owner_decision_export_and_dbt_reads_only_that_one(
+    toy: tuple[Registry, Path], tmp_path: Path
+) -> None:
+    """The owner-decision export (#311) is a build input: its sha256 is pinned, a new export is a new build, and
+    the dbt plugin refuses an export that is not the pinned one (or one that appeared when none was pinned)."""
+    import shutil
+
+    from health_data_registry import contract_changes, decisions
+    from tests.test_contract_compatibility import REPO, _event
+
+    reg, lake = toy
+    for rel in (decisions.EXPORT_CONTRACT, contract_changes.CONFIG):
+        (reg.root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / rel, reg.root / rel)
+    none = pin_toy_build(reg, lake)
+    assert none["control_plane"] == {decisions.EXPORT_ID: {"sha256": None, "events": 0}}
+    # Nothing pinned, nothing read: an export that appears after the pin is refused, not read.
+    dbt_raw.control_plane_sql(reg.root, decisions.EXPORT_ID, none["control_plane"])
+    decisions.write_export(reg.root / decisions.EXPORT_DIR, (_event("contract_review"),), "0.1.0")
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="pinned none"):
+        dbt_raw.control_plane_sql(reg.root, decisions.EXPORT_ID, none["control_plane"])
+    one = pin_toy_build(reg, lake)
+    sha = one["control_plane"][decisions.EXPORT_ID]["sha256"]
+    found = decisions.read_export(reg.root / decisions.EXPORT_DIR)
+    assert found is not None and sha == found[1]["sha256"]
+    assert one["control_plane"][decisions.EXPORT_ID]["events"] == 1
+    assert bm.build_id_of(one) != bm.build_id_of(none) and bm.differences(none, one) == [
+        f"control_plane.{decisions.EXPORT_ID}"
+    ]
+    assert sha in dbt_raw.control_plane_sql(
+        reg.root, decisions.EXPORT_ID, one["control_plane"]
+    )  # on every row
+    # A decision recorded between the pin and dbt: refused, so the build never reads unpinned decisions.
+    decisions.write_export(
+        reg.root / decisions.EXPORT_DIR,
+        (_event("contract_review"), _event("contract_review", 2, state="draft")),
+        "0.1.0",
+    )
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match=f"pinned {sha}"):
+        dbt_raw.control_plane_sql(reg.root, decisions.EXPORT_ID, one["control_plane"])
+    # A damaged export can't be pinned: the build fails before dbt runs.
+    (reg.root / decisions.EXPORT_DIR / "events.ndjson").write_text("{}\n")
+    with pytest.raises(bm.BuildManifestError, match="can't be pinned"):
+        pin_toy_build(reg, lake)

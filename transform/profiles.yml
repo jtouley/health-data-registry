@@ -1,8 +1,10 @@
 # One local DuckDB file; nothing here is a secret. HDR_TRANSFORM_DB moves it (default: target/transform.duckdb).
 # HDR_LAKE is the lake the raw sources are read from (default ../lake, relative to transform/; an absolute path is
-# safest). HDR_BUILD_PIN is the build's pin (`health-data-registry pin-build`, relative to transform/ or absolute):
-# with it, the dbt_raw plugin reads only the loads the pin names and checks their sha256; without it (a quick local
-# run), the full load each dataset's LATEST pointer names.
+# safest). The dbt_raw plugin resolves each control_plane source to the owner-decision export the server reads
+# (HDR_CONTROL_PLANE, an absolute path, else control_plane/ beside the registry: HDR_REGISTRY or this checkout).
+# HDR_BUILD_PIN is the build's pin (`health-data-registry pin-build`, relative to transform/ or absolute): with it,
+# the plugin reads only the loads and the export the pin names and checks their sha256; without it (a quick local
+# run), the full load each dataset's LATEST pointer names and the export as it stands.
 health_data_registry:
   target: local
   outputs:
