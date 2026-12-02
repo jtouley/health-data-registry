@@ -94,7 +94,9 @@ All notable changes to this project are documented here. The format follows
   Trusted gate's budgets rule. The new CI time job (`scripts/ci_time.py`) compares each job's work time with the
   same job in the last 20 green runs on main and flags a clear regression (over 1.25 x the p90 and the median +
   60 s) as a warning and a step summary with the slowest tests (pytest `--durations=25`); on main and nightly it
-  opens or comments on one `ci-time-regression` issue. "CI result" never waits for it.
+  opens or comments on one `ci-time-regression` issue, and also files a check that could not compare anything.
+  "CI result" never waits for it, and the time jobs' `continue-on-error` keeps a failure in them from turning the
+  run red.
 
 - The README is rewritten for clinicians: five setup steps that each say what you'll see (the Start here
   helper is the check step), a C. auris in Michigan example checked against CDC with every year provisional and

@@ -2,8 +2,8 @@
 
 Usage:
   python scripts/ci_time.py check --repo OWNER/NAME --run-id ID --scope full|narrowed [--durations DIR]
-                                  [--report FILE]
-  python scripts/ci_time.py issue --repo OWNER/NAME --report FILE
+                                  [--report-blind]
+  CI_TIME_REPORT=JSON python scripts/ci_time.py issue --repo OWNER/NAME --run-url URL
 
 check: compares each job of this run with the same job in the last BASELINE_RUNS green CI runs on main (push,
 nightly or by hand; each runs everything), read from the Actions API with the run's own GITHUB_TOKEN (actions:
@@ -13,11 +13,13 @@ regression when its work time is over both BASELINE_P90_FACTOR times the baselin
 plus BASELINE_MIN_EXTRA_S seconds, with at least BASELINE_MIN_RUNS baseline runs. A narrowed run (a subset of the
 tests) has no like-for-like baseline, so it is reported, not judged. Each flag is a warning annotation naming the
 job, the baseline, the new time and the slowest tests (pytest --durations, from the test jobs' artifacts); the
-step summary holds the whole table. With --report it writes the findings as JSON and sets the step output
-`flagged`. It always exits 0: time never fails a run, and an API error is a warning.
+step summary holds the whole table. It sets the step outputs `flagged` and `report` (the findings as one line of
+JSON). It always exits 0: time never fails a run, and an API error is a warning. A baseline run whose jobs can't be
+read is left out, and the rest still judge. With --report-blind (a full run on main: a push or a nightly run), a
+check that could not compare anything is a finding too, so a broken check is filed rather than silent.
 
-issue: from a report with flags, opens the one open issue labelled LABEL, or comments on it with this run's
-numbers. Run only on main and nightly runs, in a job of its own with issues: write.
+issue: from the report in CI_TIME_REPORT, opens the one open issue labelled LABEL, or comments on it with this
+run's numbers. Run only on main and nightly runs, in a job of its own with issues: write.
 
 Standard library only.
 """
@@ -30,6 +32,7 @@ import os
 import re
 import statistics
 import sys
+import urllib.error
 import urllib.parse
 from collections.abc import Callable
 from datetime import datetime
@@ -56,9 +59,10 @@ SLOWEST_SHOWN = 10
 REPO = re.compile(r"^(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$")
 # The jobs that report time, not the jobs being timed.
 OWN_JOBS = frozenset({"CI time", "CI time issue", "CI result"})
-# A step the runner or the setup owns: not the change's time.
+# A step the runner or the setup owns: not the change's time. Exact names, so a new step is counted unless it is
+# added here (tests/test_ci_time.py pins this against ci.yml's steps).
 OVERHEAD = re.compile(
-    r"^(Set up job|Complete job|Post .*|Run actions/.*|Run astral-sh/.*|Install dependencies.*)$"
+    r"^(Set up job|Complete job|(Post )?Run (actions|astral-sh)/\S+|Install dependencies \(locked\))$"
 )
 # One line of pytest's "slowest N durations" section: `12.34s call     tests/test_x.py::test_y`.
 DURATION = re.compile(r"^\s*(\d+(?:\.\d+)?)s\s+(setup|call|teardown)\s+(\S.*?)\s*$")
@@ -145,8 +149,10 @@ def read_durations(folder: Path | None) -> dict[str, list[tuple[float, str, str]
 
 
 def clean(text: str, limit: int = 160) -> str:
-    """Text from a log, safe in Markdown, an annotation and an issue: no mention, no code fence, no table break."""
+    """Text from a log, safe in Markdown, an annotation and an issue: no mention, no code fence, no table break,
+    no HTML (the issue puts the table in a <details> block) and no issue link (#12)."""
     text = "".join(c if c.isprintable() else " " for c in text)
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("#", "&#35;")
     text = text.replace("@", "(at)").replace("`", "'").replace("|", "/")
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
@@ -167,8 +173,9 @@ def get_jobs(repo: str, run_id: int, get: GetJson) -> list[dict[str, Any]]:
     return jobs
 
 
-def baseline(repo: str, run_id: int, get: GetJson) -> dict[str, list[float]]:
-    """Job name -> its work times in the last BASELINE_RUNS green runs on main, newest first."""
+def baseline(repo: str, run_id: int, get: GetJson) -> tuple[dict[str, list[float]], int]:
+    """Job name -> its work times in the last BASELINE_RUNS green runs on main, newest first, and how many of those
+    runs could not be read (left out, so one bad call doesn't discard the rest)."""
     query = urllib.parse.urlencode({"branch": "main", "status": "success", "per_page": 50})
     runs = (get(f"/repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs?{query}") or {}).get(
         "workflow_runs"
@@ -179,10 +186,16 @@ def baseline(repo: str, run_id: int, get: GetJson) -> dict[str, list[float]]:
         if r.get("head_branch") == "main" and r.get("event") in BASELINE_EVENTS and r.get("id") != run_id
     ][:BASELINE_RUNS]
     out: dict[str, list[float]] = {}
+    unread = 0
     for run in picked:
-        for name, took in work_times(get_jobs(repo, int(run["id"]), get)).items():
+        try:
+            jobs = get_jobs(repo, int(run["id"]), get)
+        except Exception:  # one unreadable run leaves the baseline, not the whole check
+            unread += 1
+            continue
+        for name, took in work_times(jobs).items():
             out.setdefault(name, []).append(took)
-    return out
+    return out, unread
 
 
 def compare(current: dict[str, float], base: dict[str, list[float]], scope: str) -> dict[str, dict[str, Any]]:
@@ -253,12 +266,27 @@ def flag_lines(
     return out
 
 
+def blind_finding(reason: str) -> str:
+    return (
+        f"CI time could not compare this run with main's recent green runs ({reason}). The check is not working:"
+        " fix scripts/ci_time.py or the workflow (a renamed workflow file or job, an API change, or no green run"
+        " on main to compare with)."
+    )
+
+
+def _write_outputs(env: dict[str, str], flags: list[str], text: str) -> None:
+    if env.get("GITHUB_OUTPUT"):
+        report = json.dumps({"flags": flags, "summary": text})  # one line: json escapes every newline
+        with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"flagged={'true' if flags else 'false'}\nreport={report}\n")
+
+
 def check(
     repo: str,
     run_id: int,
     scope: str,
     durations: Path | None,
-    report: Path | None,
+    report_blind: bool = False,
     get: GetJson | None = None,
     env: dict[str, str] | None = None,
 ) -> int:
@@ -271,14 +299,24 @@ def check(
                 raise ValueError("GITHUB_TOKEN is not set")
             get = _github_api.get_json(token)
         current = work_times(get_jobs(repo, run_id, get))
-        base = baseline(repo, run_id, get) if scope == "full" else {}
+        base, unread = baseline(repo, run_id, get) if scope == "full" else ({}, 0)
     except Exception as e:  # time never fails a run: an unreadable time is a warning
         print(
             f"::warning title=CI time::The job times could not be read ({type(e).__name__}), so nothing was compared."
         )
+        flags = (
+            [blind_finding(f"the job times could not be read: {type(e).__name__}")] if report_blind else []
+        )
+        _write_outputs(
+            env, flags, "## CI time\n\nThe job times could not be read, so nothing was compared.\n"
+        )
         return 0
     verdicts = compare(current, base, scope)
     text = summary(verdicts, slowest, scope)
+    if unread:
+        text += (
+            f"\n{unread} of main's recent green runs could not be read and were left out of the baseline.\n"
+        )
     print(text)
     if env.get("GITHUB_STEP_SUMMARY"):
         with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
@@ -286,21 +324,21 @@ def check(
     flags = flag_lines(verdicts, slowest)
     for line in flags:
         print(f"::warning title=CI time regression::{_annotation(line)}")
-    if report is not None:
-        report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text(json.dumps({"flags": flags, "summary": text}, indent=2), encoding="utf-8")
-    if env.get("GITHUB_OUTPUT"):
-        with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-            fh.write(f"flagged={'true' if flags else 'false'}\n")
+    if report_blind and scope == "full" and verdicts and not any("median" in v for v in verdicts.values()):
+        flags.append(
+            blind_finding(f"no job had {BASELINE_MIN_RUNS} or more green runs on main to compare with")
+        )
+    _write_outputs(env, flags, text)
     return 0
 
 
 def issue_body(flags: list[str], summary_text: str, run_url: str) -> str:
     listed = "\n".join(f"- {f}" for f in flags)
     return (
-        f"CI run {run_url} took clearly longer than recent green runs on main (scripts/ci_time.py):\n\n{listed}\n\n"
-        "Find what made these jobs slower (the slowest tests are listed) and fix it; close this issue when the"
-        " times are back. Time never fails a run: this issue is how a regression gets fixed.\n\n"
+        f"The CI time check (scripts/ci_time.py) flagged CI run {run_url}:\n\n{listed}\n\n"
+        "For a job that got slower, find what made it slower (the slowest tests are listed) and fix it. For a check"
+        " that could not compare, fix the check. Close this issue when the times are back. Time never fails a run:"
+        " this issue is how a regression gets fixed.\n\n"
         f"<details><summary>The run's full table</summary>\n\n{summary_text}\n</details>\n\n"
         "---\n_Opened by the CI time check (.github/workflows/ci.yml, job CI time issue)._"
     )
@@ -313,12 +351,18 @@ def sync_issue(
     body = issue_body(flags, summary_text, run_url)
     try:
         get(f"/repos/{repo}/labels/{LABEL}")
-    except Exception:  # a missing label is created; any other error fails below, on the issue call
-        send(
-            "POST",
-            f"/repos/{repo}/labels",
-            {"name": LABEL, "color": "d93f0b", "description": "CI got slower"},
-        )
+    except urllib.error.HTTPError as e:  # only a missing label is created; any other error propagates
+        if e.code != 404:
+            raise
+        try:
+            send(
+                "POST",
+                f"/repos/{repo}/labels",
+                {"name": LABEL, "color": "d93f0b", "description": "CI got slower"},
+            )
+        except urllib.error.HTTPError as taken:  # 422: another run created it first
+            if taken.code != 422:
+                raise
     query = urllib.parse.urlencode({"labels": LABEL, "state": "open", "per_page": 100})
     open_ = [i for i in (get(f"/repos/{repo}/issues?{query}") or []) if "pull_request" not in i]
     if open_:
@@ -337,17 +381,18 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--run-id", type=int, required=True)
     c.add_argument("--scope", choices=["full", "narrowed"], required=True)
     c.add_argument("--durations", type=Path, help="the downloaded test-durations-* artifacts")
-    c.add_argument("--report", type=Path, help="write the findings here as JSON")
+    c.add_argument(
+        "--report-blind", action="store_true", help="a check that compared nothing is a finding (main only)"
+    )
     i = sub.add_parser("issue")
     i.add_argument("--repo", required=True)
-    i.add_argument("--report", type=Path, required=True)
     i.add_argument("--run-url", required=True)
     a = ap.parse_args(argv)
     if not REPO.fullmatch(a.repo):
         ap.error(f"not a repository name: {a.repo!r}")
     if a.cmd == "check":
-        return check(a.repo, a.run_id, a.scope, a.durations, a.report)
-    data = json.loads(a.report.read_text(encoding="utf-8"))
+        return check(a.repo, a.run_id, a.scope, a.durations, a.report_blind)
+    data = json.loads(os.environ.get("CI_TIME_REPORT") or "{}")
     if not data.get("flags"):
         print("No regression flagged: no issue to open.")
         return 0

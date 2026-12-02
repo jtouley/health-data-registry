@@ -8,6 +8,8 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -32,6 +34,10 @@ def ct() -> ModuleType:
 def _at(seconds: float) -> str:
     whole = int(seconds)
     return f"2026-12-01T10:{whole // 60:02d}:{whole % 60:02d}Z"
+
+
+def _http_error(url: str, code: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(url, code, "error", Message(), None)
 
 
 def _job(name: str, work: float, setup: float = 40.0, conclusion: str = "success") -> dict[str, Any]:
@@ -140,20 +146,25 @@ def _api(current: list[dict[str, Any]], main_runs: list[list[dict[str, Any]]]) -
 
 
 def _check(
-    ct: ModuleType, tmp_path: Path, now: float, scope: str = "full", get: Any = None
+    ct: ModuleType, tmp_path: Path, now: float, scope: str = "full", get: Any = None, blind: bool = False
 ) -> tuple[int, str, dict[str, Any], str]:
     durations = tmp_path / "d"
     (durations / "test-durations-3.12").mkdir(parents=True, exist_ok=True)
     (durations / "test-durations-3.12" / "pytest.log").write_text(PYTEST_LOG, encoding="utf-8")
-    summary, output, report = tmp_path / "summary.md", tmp_path / "output", tmp_path / "r" / "report.json"
+    summary, output = tmp_path / "summary.md", tmp_path / "output"
+    summary.unlink(missing_ok=True)
+    output.unlink(missing_ok=True)
     env = {"GITHUB_STEP_SUMMARY": str(summary), "GITHUB_OUTPUT": str(output)}
     if get is None:
         main = [[_job("Tests (Python 3.12)", w), _job("Checks", 80)] for w in BASE]
         get = _api([_job("Tests (Python 3.12)", now), _job("Checks", 85)], main)
-    code = ct.check("o/r", 7, scope, durations, report, get=get, env=env)
-    data = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
+    code = ct.check("o/r", 7, scope, durations, blind, get=get, env=env)
+    lines = output.read_text(encoding="utf-8").splitlines() if output.exists() else []
+    assert all("\n" not in line for line in lines)
+    outputs = dict(line.split("=", 1) for line in lines)
+    data = json.loads(outputs["report"]) if "report" in outputs else {}
     text = summary.read_text(encoding="utf-8") if summary.exists() else ""
-    return code, text, data, output.read_text(encoding="utf-8") if output.exists() else ""
+    return code, text, data, outputs.get("flagged", "")
 
 
 def test_a_regression_warns_with_the_numbers_and_the_slowest_tests_and_passes(
@@ -162,7 +173,7 @@ def test_a_regression_warns_with_the_numbers_and_the_slowest_tests_and_passes(
     code, summary, report, output = _check(ct, tmp_path, 400)
     out = capsys.readouterr().out
     assert code == 0  # time never fails a run
-    assert output == "flagged=true\n"
+    assert output == "true"
     warning = next(
         line for line in out.splitlines() if line.startswith("::warning title=CI time regression::")
     )
@@ -179,7 +190,7 @@ def test_an_ordinary_run_flags_nothing(
     ct: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, summary, report, output = _check(ct, tmp_path, 215)
-    assert code == 0 and output == "flagged=false\n" and report["flags"] == []
+    assert code == 0 and output == "false" and report["flags"] == []
     assert "::warning" not in capsys.readouterr().out
     assert "### Slowest tests: Tests (Python 3.12)" in summary
 
@@ -204,7 +215,43 @@ def test_unreadable_job_times_warn_and_never_fail(
     assert capsys.readouterr().out.startswith(
         "::warning title=CI time::The job times could not be read (OSError)"
     )
-    assert ct.check("o/r", 7, "full", None, None, env={}) == 0  # no token: a warning too
+    assert ct.check("o/r", 7, "full", None, env={}) == 0  # no token: a warning too
+
+
+def test_on_main_a_check_that_compared_nothing_is_a_finding(ct: ModuleType, tmp_path: Path) -> None:
+    def down(path: str) -> Any:
+        raise OSError("api down")
+
+    _, _, report, flagged = _check(ct, tmp_path, 0, get=down)
+    assert flagged == "false" and report["flags"] == []  # a PR or pre-pr run only warns
+    _, _, report, flagged = _check(ct, tmp_path, 0, get=down, blind=True)
+    assert flagged == "true" and "could not compare" in report["flags"][0] and "OSError" in report["flags"][0]
+    no_base = _api([_job("Tests (Python 3.12)", 200)], [])
+    _, _, report, flagged = _check(ct, tmp_path, 0, get=no_base, blind=True)
+    assert flagged == "true" and "no job had 5 or more green runs" in report["flags"][0]
+    _, _, report, flagged = _check(ct, tmp_path, 215, blind=True)
+    assert flagged == "false" and report["flags"] == []  # compared and fine: nothing to file
+
+
+def test_one_unreadable_baseline_run_is_left_out_not_the_whole_check(ct: ModuleType, tmp_path: Path) -> None:
+    main = [[_job("Tests (Python 3.12)", w)] for w in BASE]
+    ok = _api([_job("Tests (Python 3.12)", 400)], main)
+
+    def get(path: str) -> Any:
+        if "/actions/runs/100/" in path:
+            raise OSError("502")
+        return ok(path)
+
+    _, summary, report, flagged = _check(ct, tmp_path, 400, get=get)
+    assert flagged == "true" and "(9 green runs on main)" in report["flags"][0]
+    assert "1 of main's recent green runs could not be read" in summary
+
+
+def test_log_text_cannot_break_the_issue_html_or_link_an_issue(ct: ModuleType) -> None:
+    assert (
+        ct.clean("test_x[</details><b>x] #12 & @me")
+        == "test_x[&lt;/details&gt;&lt;b&gt;x] &#35;12 &amp; (at)me"
+    )
 
 
 def test_the_issue_is_opened_once_then_commented_on(ct: ModuleType) -> None:
@@ -213,7 +260,7 @@ def test_the_issue_is_opened_once_then_commented_on(ct: ModuleType) -> None:
 
     def get(path: str) -> Any:
         if path.endswith(f"/labels/{ct.LABEL}"):
-            raise OSError("404")
+            raise _http_error(path, 404)
         assert f"labels={ct.LABEL}" in path and "state=open" in path
         return issues
 
@@ -230,23 +277,88 @@ def test_the_issue_is_opened_once_then_commented_on(ct: ModuleType) -> None:
     assert [(m, p) for m, p, _ in sent][-1] == ("POST", "/repos/o/r/issues/5/comments")
 
 
+@pytest.mark.parametrize("code", [500, 403])
+def test_only_a_missing_label_is_created(ct: ModuleType, code: int) -> None:
+    def get(path: str) -> Any:
+        raise _http_error(path, code)
+
+    def send(method: str, path: str, body: dict[str, Any]) -> Any:
+        raise AssertionError("no label is created when the lookup failed for another reason")
+
+    with pytest.raises(urllib.error.HTTPError):
+        ct.sync_issue(get, send, "o/r", ["x"], "t", "u")
+
+
+def test_a_label_another_run_just_made_is_fine(ct: ModuleType) -> None:
+    sent: list[str] = []
+
+    def get(path: str) -> Any:
+        if path.endswith(f"/labels/{ct.LABEL}"):
+            raise _http_error(path, 404)
+        return []
+
+    def send(method: str, path: str, body: dict[str, Any]) -> Any:
+        sent.append(path)
+        if path.endswith("/labels"):
+            raise _http_error(path, 422)
+        return {"number": 3}
+
+    assert ct.sync_issue(get, send, "o/r", ["x"], "t", "u") == "opened #3"
+    assert sent == ["/repos/o/r/labels", "/repos/o/r/issues"]
+
+
 def test_the_issue_step_does_nothing_without_flags(
-    ct: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ct: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    report = tmp_path / "report.json"
-    report.write_text(json.dumps({"flags": [], "summary": ""}), encoding="utf-8")
-    assert ct.main(["issue", "--repo", "o/r", "--report", str(report), "--run-url", "u"]) == 0
+    monkeypatch.setenv("CI_TIME_REPORT", json.dumps({"flags": [], "summary": ""}))
+    assert ct.main(["issue", "--repo", "o/r", "--run-url", "u"]) == 0
     assert "no issue to open" in capsys.readouterr().out
 
 
+def _ci_jobs() -> dict[str, Any]:
+    jobs: dict[str, Any] = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    )["jobs"]
+    return jobs
+
+
 def test_time_never_decides_the_verdict_and_issues_write_stays_on_main() -> None:
-    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    jobs = _ci_jobs()
     assert "time" not in jobs["result"]["needs"] and "time-issue" not in jobs["result"]["needs"]
     assert "permissions" not in jobs["result"]  # reads no API
+    # A failed time job must not turn the run's own conclusion red either: the pre-push hook, the deploy and the
+    # baseline read that conclusion, not "CI result".
+    assert jobs["time"]["continue-on-error"] is True and jobs["time-issue"]["continue-on-error"] is True
     assert jobs["time"]["permissions"] == {"contents": "read", "actions": "read"}
     issue = jobs["time-issue"]
-    assert issue["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
+    assert issue["permissions"] == {"contents": "read", "issues": "write"}
+    assert issue["concurrency"] == {"group": "ci-time-issue", "cancel-in-progress": False}
     assert "github.ref == 'refs/heads/main'" in issue["if"] and "pull_request" not in issue["if"]
+    assert "!cancelled()" in issue["if"]
+    upload = next(s for s in jobs["test"]["steps"] if "upload-artifact" in str(s.get("uses")))
+    assert upload["with"]["if-no-files-found"] == "warn"  # a missing log never fails a required job
     tests = next(s for s in jobs["test"]["steps"] if s.get("name") == "Tests")
     assert tests["env"]["PYTEST_ADDOPTS"] == "--durations=25" and "set -o pipefail" in tests["run"]
     assert not (ROOT / "ci" / "budgets.yml").exists()
+
+
+def test_overhead_matches_only_the_setup_steps_ci_yml_has(ct: ModuleType) -> None:
+    """A named step counts as work unless it is the locked install; an unnamed one is overhead only if it is an
+    action from actions/ or astral-sh/ (checkout, setup, artifacts)."""
+    for job_id, job in _ci_jobs().items():
+        for step in job.get("steps", []):
+            if "name" in step:
+                assert bool(ct.OVERHEAD.fullmatch(step["name"])) == (
+                    step["name"] == "Install dependencies (locked)"
+                ), (
+                    job_id,
+                    step["name"],
+                )
+            else:
+                shown = f"Run {step['uses']}".split(" #")[0]
+                assert ct.OVERHEAD.fullmatch(shown) and ct.OVERHEAD.fullmatch(f"Post {shown}"), (
+                    job_id,
+                    shown,
+                )
+    assert not ct.OVERHEAD.fullmatch("Install dependencies and run dbt")
+    assert not ct.OVERHEAD.fullmatch("Post results")

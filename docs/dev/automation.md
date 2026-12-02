@@ -29,7 +29,7 @@ that open an issue or write the sealed TEST use log, `actions: write` only to th
 only to the deploy's verify job, the sealed TEST workflow's inputs job (to check the `eval` environment allows main
 only), the two fuzzing jobs (to read earlier runs' corpus artifacts), CI's Changes job (the merge-queue rule and a
 green pre-pr verdict for the same commit, [the pre-PR gate](README.md#the-pre-pr-gate)), CI's "CI time" (this
-run's and main's recent job times, and this run's test-durations artifacts) and "CI time issue" (its report), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
+run's and main's recent job times, and this run's test-durations artifacts), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
 jobs (with `issues: read`). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
 `v1` tag inside the action, which a workflow can't pin. Every checkout drops its credentials, and no workflow pushes to
 git; only `branch-hygiene.yml` writes refs, through the API (`contents: write` on its sweep and pull-request jobs). Each source has its own concurrency group, and no scheduled workflow's group cancels a running job. The PR

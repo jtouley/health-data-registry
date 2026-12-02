@@ -383,7 +383,9 @@ CI time and CI time issue: 5. These are runaway guards for a hung job, not time 
 **CI time: a regression check that flags, never a limit that fails a run.** The maintainer's decision (2 Dec
 2026): "why do you have limits in there? That should be a regression test that then flags something that you fix.
 Limits that then cause failures is counterintuitive." The CI time job (`scripts/ci_time.py`) runs after Checks and
-the tests, on every run but a reused one, and always passes:
+the tests, on every run but a reused one, and always passes. Both time jobs have job-level `continue-on-error`, so
+even a timeout or an artifact error in them leaves the run's own conclusion green: the pre-push hook, the deploy
+and the baseline read that conclusion, not only "CI result".
 
 - It judges each job on its work time: the sum of its steps' times without the runner's own steps, the checkout,
   the setup and the locked install, so queue time and a slow download don't count.
@@ -393,14 +395,20 @@ the tests, on every run but a reused one, and always passes:
 - A job is flagged when its work time is over both 1.25 times the baseline's p90 and the baseline's median plus
   60 seconds, with at least 5 baseline runs. A narrowed run runs a subset of the tests, so it is reported, not
   compared.
-- Each test job runs pytest with `--durations=25` and uploads the log (`test-durations-<python>`). A flag is a
+- The baseline moves with main, so it catches a step change, not a slow drift: a run of PRs that each add a little
+  time goes unflagged. It is a regression check, not an absolute bound.
+- Each test job runs pytest with `--durations=25` and uploads the log (`test-durations-<python>`; a missing log
+  only warns, so it never fails a test job). A flag is a
   warning annotation naming the job, the baseline's median and p90, the new time and the slowest tests; the step
   summary has the whole table and each test job's slowest tests.
 - On a push to main or a nightly run, a flag also opens the one open issue labelled `ci-time-regression`, or
   comments on it with the new numbers (CI time issue, the only job with `issues: write`, which never runs on a
-  pull request or pre-pr push). Fix the slowdown and close the issue.
-- If the job times can't be read, it warns and passes. `tests/test_ci_time.py` checks the flagging on synthetic
-  timings.
+  pull request or pre-pr push). Fix the slowdown and close the issue. The report reaches that job as a job output,
+  and one such job runs at a time, so two overlapping runs don't open two issues.
+- If the job times can't be read, it warns and passes; a baseline run that can't be read is left out and the rest
+  still judge. On main's own push and nightly runs, a check that could not compare anything (the times unreadable,
+  or no job with a baseline) is filed in the same issue, so a broken check doesn't stay silent.
+  `tests/test_ci_time.py` checks the flagging on synthetic timings.
 
 **Probes.** `tests/ci_probes/probes.yml` is a fixed set of tiny synthetic changes (docs only, a contract, a function
 in sql_guard.py and in registry.py, an allowlist constant in sql_guard.py, a new file), each with the jobs it must

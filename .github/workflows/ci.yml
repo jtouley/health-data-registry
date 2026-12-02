@@ -257,6 +257,8 @@ jobs:
           PYTEST_ADDOPTS: --durations=25
         run: |
           # Everything the tests print also goes to the log CI time reads (the slowest tests, --durations).
+          # The group below runs in a subshell: an exit inside it ends the group only, and the step's status is the
+          # pipeline's (pipefail), so add nothing after the tee.
           set -o pipefail
           mkdir -p "${RUNNER_TEMP}/test-durations"
           {
@@ -283,7 +285,8 @@ jobs:
         with:
           name: test-durations-${{ matrix.python-version }}
           path: ${{ runner.temp }}/test-durations/
-          if-no-files-found: error
+          # A missing log is CI time's "not recorded", never a red test job.
+          if-no-files-found: warn
           overwrite: true
           retention-days: 14
 
@@ -330,12 +333,15 @@ jobs:
   # Each job's work time (its steps without setup and install, so no queue or download time) against the same job
   # in the last 20 green runs on main: a clear regression is a step summary and a warning naming the job, the
   # baseline, the new time and the slowest tests (scripts/ci_time.py). "CI result" does not wait for this job, so
-  # it never changes the verdict, and the script exits 0 whatever it finds. A narrowed run is reported, not
-  # compared: its tests are a subset of the baseline's.
+  # it never changes the verdict, and the script exits 0 whatever it finds. continue-on-error keeps the run's own
+  # conclusion green if this job fails anyway (a timeout, an artifact error), since the pre-push hook, the deploy and
+  # the baseline read that conclusion. A narrowed run is reported, not compared: its tests are a subset of the
+  # baseline's.
   time:
     name: CI time
     needs: [changes, checks, test]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.reused_run == '' }}
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # actions: read only to read job times (this run's and main's recent green runs) and this run's artifacts.
@@ -344,12 +350,15 @@ jobs:
       actions: read
     outputs:
       flagged: ${{ steps.time.outputs.flagged }}
+      report: ${{ steps.time.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Whatever the test legs ended with: a passing leg's log is read even when the other leg failed.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.test.result == 'success'
+        if: needs.test.result != 'skipped'
+        continue-on-error: true
         with:
           pattern: test-durations-*
           path: ${{ runner.temp }}/test-durations
@@ -360,44 +369,43 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           SCOPE: ${{ needs.changes.outputs.full == 'true' && 'full' || 'narrowed' }}
+          # On main's own push and nightly runs, a check that compared nothing is filed too, so it can't break
+          # unseen.
+          ON_MAIN: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         run: |
+          blind=()
+          if [ "${ON_MAIN}" = "true" ]; then blind=(--report-blind); fi
           python3 scripts/ci_time.py check --repo "${REPO}" --run-id "${RUN_ID}" --scope "${SCOPE}" \
-            --durations "${RUNNER_TEMP}/test-durations" --report "${RUNNER_TEMP}/ci-time/report.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.time.outputs.flagged == 'true'
-        with:
-          name: ci-time-report
-          path: ${{ runner.temp }}/ci-time/report.json
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 30
+            --durations "${RUNNER_TEMP}/test-durations" "${blind[@]}"
 
   # On main and nightly runs only, a flagged regression opens the one open issue labelled ci-time-regression, or
   # comments on it, so it gets fixed. A job of its own, so issues: write is held only here, on main's own code.
+  # !cancelled(): a slower job is filed even when another job of the run failed. One at a time across runs (a push
+  # and a nightly run can overlap), so two runs never open two issues. continue-on-error, as for CI time.
   time-issue:
     name: CI time issue
     needs: time
     if: >-
-      needs.time.outputs.flagged == 'true' && github.ref == 'refs/heads/main'
-      && (github.event_name == 'push' || github.event_name == 'schedule')
+      ${{ !cancelled() && needs.time.outputs.flagged == 'true' && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || github.event_name == 'schedule') }}
+    continue-on-error: true
+    concurrency:
+      group: ci-time-issue
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # actions: read to download the report; issues: write to open the issue or comment on it.
+    # issues: write to open the issue or comment on it. The report comes as a job output, so no artifact is read.
     permissions:
       contents: read
-      actions: read
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ci-time-report
-          path: ${{ runner.temp }}/ci-time
       - name: Open or update the ci-time-regression issue
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python3 scripts/ci_time.py issue --repo "${REPO}" --report "${RUNNER_TEMP}/ci-time/report.json" --run-url "${RUN_URL}"
+          CI_TIME_REPORT: ${{ needs.time.outputs.report }}
+        run: python3 scripts/ci_time.py issue --repo "${REPO}" --run-url "${RUN_URL}"
