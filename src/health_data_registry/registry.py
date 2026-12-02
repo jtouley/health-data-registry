@@ -1493,6 +1493,11 @@ class Dataset:
         column = self._condition_column()
         return None if column is None else dict(column.not_incidence).get(label)
 
+    def not_incidence_labels(self) -> tuple[str, ...]:
+        """Every label the contract's notIncidence on the condition column declares, in its order."""
+        column = self._condition_column()
+        return () if column is None else tuple(label for label, _ in column.not_incidence)
+
     def not_incidence_label(self, label: str) -> str:
         """The words a rate from this notIncidence label is labelled with: the contract's notIncidenceLabel, or
         "not incidence" when it gives none."""

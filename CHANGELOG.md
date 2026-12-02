@@ -37,6 +37,11 @@ All notable changes to this project are documented here. The format follows
   - `compare_rates` with no rate on one side returns what each side holds and the next question, not a refusal.
   - The tool text Claude receives and the docs no longer say "never add them"; they say what a tool's note
     means.
+  - Nothing in these notes is written into code (the maintainer's standing rule of 2 Dec 2026): the words about a
+    sum across a running total's periods, and the columns put beside it, are named from the semantic model's
+    declared columns (for NNDSS `year` and `week`: `year_to_date_at_last_week`, as before), and the
+    not-incidence notes and the `list_caveats` row (kind `not incidence`) quote the contract's `notIncidence`,
+    `notIncidenceLabel` and `incidenceCounterpart`; the C. auris line is gone from the code's geography caveats.
   - Contract versions: `cdc_nndss_weekly` 0.1.2 -> 0.3.0 (new `notIncidenceLabel` and `incidenceCounterpart`
     and a changed `notIncidence`: a minor change that needs a hub release rebuilt under 0.3.0, never a
     compatibility decision); `cdc_haicviz_isa`, `cdc_haicviz_mugsi` and `detroit_dhd_covid_archive_daily`

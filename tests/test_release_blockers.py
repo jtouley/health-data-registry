@@ -225,8 +225,8 @@ def test_query_sql_refuses_adding_weeks_into_a_year(served: tuple[Registry, Engi
     # Worked out as asked (was refused): weeks 1-21 add up to 39, week 16's '-' not counted, with the note.
     # An unaliased sum's beside column is named from what it adds up (sharp-edges finding 2).
     assert rows(out) == [{"sum(m1)": 39, "sum_m1_values_with_no_number": 1}]
-    note = method(out).split("This adds up weekly counts")[1]
-    assert "Weekly counts undercount the year" in note and "late" in note
+    note = method(out).split("This adds up counts per week")[1]
+    assert "Counts per week undercount the year" in note and "late" in note
     assert "semantic model for cdc_nndss_weekly: weeks are non-additive" in note
     assert "the year-to-date count (m3) at the year's last week" in note
     # The figure without that problem: the year-to-date count at the year's last published week, 51.
@@ -266,7 +266,7 @@ def test_the_weekly_metric_is_never_added_into_a_year(served: tuple[Registry, En
                          "year_to_date_at_last_week": 51, "year_to_date_week_read": "21",
                          "year_to_date_series_with_no_number": 0}  # fmt: skip
     method = out["method"]
-    assert "Weekly counts undercount the year" in method and "late" in method
+    assert "Counts per week undercount the year" in method and "late" in method
     assert "semantic model for cdc_nndss_weekly: weeks are non-additive, because late reports" in method
     assert "year_to_date_at_last_week is CDC's year-to-date count at the last week asked for" in method
     assert "safer" not in method and "right" not in method
@@ -309,7 +309,7 @@ def test_the_weekly_rule_reads_one_week_however_it_is_pinned(
         out = eng.query_metric(NNDSS, metric, filters=f, group_by=group_by)
         assert out["rows"]
         assert ("year_to_date_at_last_week" in out["columns"]) is not allowed, metric
-        assert ("Weekly counts undercount the year" in out["method"]) is not allowed, metric
+        assert ("Counts per week undercount the year" in out["method"]) is not allowed, metric
     out = eng.query_metric(
         NNDSS, "us_resident_weekly_cases", filters={"condition": LEGIO}, group_by=["mmwr_year"]
     )
@@ -501,6 +501,7 @@ def _guard(sql: str) -> Any:
         measures=frozenset({"m1", "m3"}),
         per_week=frozenset({"m1", "m3"}),
         within="week",
+        period="year",
         running=frozenset({"m3"}),
         within_reason="late reports reach only the year-to-date count",
         year_to_date="m3",

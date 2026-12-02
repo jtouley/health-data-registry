@@ -54,8 +54,8 @@ locations=[...])
 totals together yourself: weekly counts undercount the year, and a tool that adds them says so.
   "this year" for a running total is provisional; say so.
   clinical vs screening, confirmed vs probable, or any two condition labels: different series; keep them apart, \
-and if a figure across them is asked for, give the tool's note with it (C. auris screening: screening detections, \
-not incidence).
+and if a figure across them is asked for, give the tool's note with it (a label its contract declares not \
+incidence comes with the contract's own words).
   rates, percents and estimates: don't add them up yourself; a tool that works out such a figure says what it \
 can't mean.
   a county or city: pass it as a location; the place resolver matches it to the source's own place labels, and a \
@@ -265,8 +265,9 @@ def build_server(
         """Is it rising? Annual percent change with a 95% interval from a Poisson regression on year. Split where
         the case definition changed; provisional years are left out unless include_provisional is true; needs at
         least 3 usable years. fit_on "rates" (default) needs Census population for every year and refuses
-        otherwise; "counts" is a trend in case counts that ignores population change. Rates from counts that are
-        not incidence (C. auris screening) are fitted when asked and labelled so, with the clinical trend beside."""
+        otherwise; "counts" is a trend in case counts that ignores population change. Rates from counts the
+        contract declares not incidence are fitted when asked and labelled in the contract's words, with the trend of
+        the label it names as their incidence counterpart beside."""
         return safe(
             "get_trend",
             lambda: analysis.get_trend(
@@ -308,9 +309,9 @@ def build_server(
     ) -> Out:
         """Is this week unusual? The last 4 weeks' cases against the same, preceding and following 4 weeks of the
         past 5 years, in the style of CDC's historical limits for notifiable diseases. A signal is not an outbreak.
-        A week with no number (CDC's '-', read as not reported) is never counted as zero: the 4-week totals add the
-        weeks that have a number and name the ones that don't, and the signal says when the current total may be
-        too low."""
+        A week with no number (the publisher's no-cases code, read as the contract declares) is never counted as
+        zero: the 4-week totals add the weeks that have a number and name the ones that don't, and the signal says
+        when the current total may be too low."""
         return safe(
             "check_signal",
             lambda: analysis.check_signal(

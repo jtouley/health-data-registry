@@ -138,12 +138,12 @@ class Result:
 
 
 PRESENTATION_RULES = [
-    "Don't add up numbers yourself, especially rates, percents, estimates or year-to-date (running) totals: ask a "
-    "tool, which works out a sum when asked and says in a note what it can't mean. A year-to-date figure is read "
-    "at one week.",
+    "Don't add up numbers yourself, especially rates, percents, estimates or running totals (such as year-to-date "
+    "counts): ask a tool, which works out a sum when asked and says in a note what it can't mean. A running total "
+    "is read at one point in its period.",
     "Different condition labels (clinical and screening, confirmed and probable, or any two labels) are different "
-    "things: show them apart, and if a figure across them is asked for, give the tool's note with it (for C. auris "
-    "screening: screening detections, not incidence).",
+    "things: show them apart, and if a figure across them is asked for, give the tool's note with it (a label its "
+    "contract declares not incidence comes with the contract's own words).",
     "Report a change, ratio, difference or share only when a tool returned it (compare_rates, get_trend), quoted as "
     "returned; never work one out yourself.",
     "Never give a number from memory or from another source. If no tool returned a number, there is no number.",
@@ -1104,11 +1104,20 @@ def get_series(
     labels = sorted({s.label for _, s in matches})
     conditions = {spelling_key(x) for x in labels}
     if len(conditions) > 1:
+        # Labels the contract declares not incidence, each with the contract's own words (notIncidenceLabel).
+        declared = sorted(
+            {
+                f"'{s.label}' counts {d.not_incidence_label(x)}"
+                for d, s in matches
+                for x in [next((y for y in (s.condition, s.label) if d.not_incidence(y)), None)]
+                if x
+            }
+        )
+        why = f" ({'; '.join(declared)})" if declared else ""
         notes.insert(
             0,
             f"Rows cover {len(conditions)} different condition labels (see the condition column): they are "
-            "different things, so a sum of them is not a count of any one of them (C. auris screening counts "
-            "screening detections, not incidence).",
+            f"different things, so a sum of them is not a count of any one of them{why}.",
         )
     notes[0:0] = spelling_notes(labels)
     notes.append(
@@ -1327,12 +1336,20 @@ def get_provenance(
     return Result(cols, rows, notes)
 
 
+def _not_incidence_caveat(ds: Dataset, label: str) -> str:
+    """The caveat on a label the contract declares not incidence, in the contract's own words (notIncidence,
+    notIncidenceLabel and incidenceCounterpart on the condition column)."""
+    other = ds.incidence_counterpart(label)
+    beside = f", with the '{other}' figure beside it" if other else ""
+    return (
+        f"'{label}' counts {ds.not_incidence(label)}. A sum of it with other labels, or a rate from it, counts "
+        f"{ds.not_incidence_label(label)}; answers that work one out say so{beside}."
+    )
+
+
 GEOGRAPHY_TRAPS = [
     "Out-Wayne County reports exclude the City of Detroit, which has its own health department.",
     "NNDSS counts cases by state of residence; some CDC tracking pages count by the state of the facility.",
-    "C. auris clinical cases and screening (colonisation) cases are different series. A sum of the two, or a rate "
-    "from screening, counts screening detections, not incidence; answers that work one out say so, with the "
-    "clinical figure beside it.",
     "C. auris numbers differ by source: NNDSS (cdc_nndss_weekly) counts cases by the week they were reported; "
     "CDC's C. auris tracking page counts cases by specimen collection date; the AR Lab Network counts isolates, "
     "not cases. Say which one a number is from, and don't compare them as if they were the same count.",
@@ -1361,6 +1378,9 @@ def list_caveats(
                     "Compare with the publisher's page before relying on them.",
                 ]
             )
+        rows += [
+            [ds.id, "not incidence", _not_incidence_caveat(ds, label)] for label in ds.not_incidence_labels()
+        ]
         if ds.entry.status != "reviewed":
             rows.append([ds.id, "review", "Contract is a draft; no maintainer has reviewed it yet."])
     rows += [["all", "geography", t] for t in GEOGRAPHY_TRAPS]

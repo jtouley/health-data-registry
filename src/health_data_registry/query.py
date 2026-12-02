@@ -115,7 +115,7 @@ def _select(sel: Sequence[str], table: str, where_sql: str = "") -> str:
 
 
 def within_period(sem: Any) -> str | None:
-    """The column a source's running total is kept along within each period (NNDSS: week), or None.
+    """The column a source's running total is kept along within each period, or None.
 
     Declared by the semantic model: its cumulative_latest metrics' order_by, which SemanticModel validation
     requires to name one column, through dimensions declared non_additive. In such a source, late reports are
@@ -327,7 +327,7 @@ def compile_metric(
             method += " " + _across_weeks_note(ds, measure.kind == "running_count", ytd is not None)
             if ytd is not None:
                 sql = _with_running_total(ds, ytd, where_sql, select_dims, group_by, group_cols, sel)
-                out_cols = [*out_cols, RUNNING_TOTAL_BESIDE, RUNNING_TOTAL_WEEK, RUNNING_TOTAL_EMPTY]
+                out_cols = [*out_cols, *running_total_columns(ds.semantic)]
         elif running_across:
             method += (
                 f" This adds up running totals across {', '.join(running_across)}, so the same cases are counted "
@@ -358,15 +358,29 @@ def compile_metric(
     return CompiledMetric(sql=sql, params=params, columns=out_cols, method=method)
 
 
-RUNNING_TOTAL_BESIDE = "year_to_date_at_last_week"
-# Beside it: the week (or span of weeks, across series) it was read at, and how many series had no number at all.
-RUNNING_TOTAL_WEEK = "year_to_date_week_read"
-RUNNING_TOTAL_EMPTY = "year_to_date_series_with_no_number"
+def running_period(sem: Any) -> str | None:
+    """The time column a running total restarts at (the period it counts within), or None: the semantic model's
+    one other time dimension beside within_period."""
+    within = within_period(sem)
+    return next((d.column for d in sem.dimensions if d.type == "time" and d.column != within), None)
+
+
+def running_total_columns(sem: Any) -> tuple[str, str, str]:
+    """The columns put beside a sum across within_period, named from the semantic model's declared columns: the
+    running total at the last value of within with a number, the value (or span, across series) it was read at,
+    and how many series had no number at all. For period `year` and within `week`: year_to_date_at_last_week,
+    year_to_date_week_read and year_to_date_series_with_no_number."""
+    within, period = within_period(sem), running_period(sem) or "period"
+    return (
+        f"{period}_to_date_at_last_{within}",
+        f"{period}_to_date_{within}_read",
+        f"{period}_to_date_series_with_no_number",
+    )
 
 
 def _running_total_beside(ds: Dataset, column: str | None) -> str | None:
     """The running-total column to put beside a sum across weeks: the summed column itself when it is a running
-    total, else the measure the source's cumulative_latest metric reads (NNDSS: the year-to-date count)."""
+    total, else the measure the source's cumulative_latest metric reads."""
     if column is not None:
         return column
     sem = ds.semantic
@@ -386,27 +400,28 @@ def _running_total_beside(ds: Dataset, column: str | None) -> str | None:
 
 def _across_weeks_note(ds: Dataset, running: bool, beside: bool) -> str:
     """The qualification on a sum across the weeks a running total is kept along, citing the semantic model."""
+    # Every word about the periods comes from the semantic model's declared columns, never written in here.
     sem = ds.semantic
-    within = within_period(sem)
-    dim = next(d for d in sem.dimensions if d.column == within)
+    w = str(within_period(sem))
+    p = running_period(sem) or "period"
+    dim = next(d for d in sem.dimensions if d.column == w)
     why = dim.non_additive_reason or "the model declares them so"
     agency = ds.entry.agency
+    at, read, empty = running_total_columns(sem)
     head = (
-        "This adds up running totals across weeks, so each case is counted again in every later week"
+        f"This adds up running totals across {w}s, so each case is counted again in every later {w}"
         if running
-        else "This adds up weekly counts across weeks. Weekly counts undercount the year: reports that arrive late "
-        "are added to the year-to-date count, not to the week they belong to"
+        else f"This adds up counts per {w} across {w}s. Counts per {w} undercount the {p}"
     )
     tail = (
-        f" Beside it, {RUNNING_TOTAL_BESIDE} is {agency}'s year-to-date count at the last week asked for that has "
-        "a number (it counts from the first week of the year), read for each place and condition in the row and "
-        f"added up; {RUNNING_TOTAL_WEEK} gives the week it was read at (a span when they differ), and "
-        f"{RUNNING_TOTAL_EMPTY} how many of them had no year-to-date number at any week asked for, which are not "
-        "in it (never counted as 0)."
+        f" Beside it, {at} is {agency}'s {p}-to-date count at the last {w} asked for that has a number (it counts "
+        f"from the first {w} of the {p}), read for each place and condition in the row and added up; {read} gives "
+        f"the {w} it was read at (a span when they differ), and {empty} how many of them had no {p}-to-date "
+        f"number at any {w} asked for, which are not in it (never counted as 0)."
         if beside
         else ""
     )
-    return f"{head} (semantic model for {ds.id}: weeks are non-additive, because {why}).{tail}"
+    return f"{head} (semantic model for {ds.id}: {w}s are non-additive, because {why}).{tail}"
 
 
 def _with_running_total(
@@ -424,7 +439,7 @@ def _with_running_total(
     column that changes week by week can't split a series into one per week."""
     sem = ds.semantic
     within = within_period(sem)
-    period = next((d.column for d in sem.dimensions if d.type == "time" and d.column != within), None)
+    period = running_period(sem)
     keys = list(
         dict.fromkeys(
             d.column
@@ -443,13 +458,14 @@ def _with_running_total(
     )
     inner_sql = _select([inner], "base") + (" GROUP BY ALL" if select_dims or keys else "")
     names = [_q(g) for g in group_by]
+    at, read, empty = running_total_columns(sem)
     beside = _select(
         [
             *names,
-            f"sum(v) AS {_q(RUNNING_TOTAL_BESIDE)}",
+            f"sum(v) AS {_q(at)}",
             "CASE WHEN min(v_at) = max(v_at) THEN CAST(min(v_at) AS VARCHAR) "
-            f"ELSE min(v_at) || '-' || max(v_at) END AS {_q(RUNNING_TOTAL_WEEK)}",
-            f"count(*) FILTER (WHERE v IS NULL) AS {_q(RUNNING_TOTAL_EMPTY)}",
+            f"ELSE min(v_at) || '-' || max(v_at) END AS {_q(read)}",
+            f"count(*) FILTER (WHERE v IS NULL) AS {_q(empty)}",
         ],
         f"({inner_sql})",
     )
@@ -460,7 +476,7 @@ def _with_running_total(
     on = " AND ".join(f"agg.{n} IS NOT DISTINCT FROM beside.{n}" for n in names)
     join = f"LEFT JOIN beside ON {on}" if names else "CROSS JOIN beside"
     ctes = f"WITH base AS ({_select(['*'], _q(ds.id), where_sql)}), agg AS ({agg}), beside AS ({beside}) "
-    out = [f"beside.{_q(c)}" for c in (RUNNING_TOTAL_BESIDE, RUNNING_TOTAL_WEEK, RUNNING_TOTAL_EMPTY)]
+    out = [f"beside.{_q(c)}" for c in (at, read, empty)]
     return ctes + _select(["agg.*", *out], f"agg {join}") + " ORDER BY ALL"
 
 
@@ -506,6 +522,7 @@ def sum_rules(ds: Dataset) -> SumRules:
             m.column.casefold() for m in sem.measures if within and m.kind in ("count", "running_count")
         ),
         within=within.casefold() if within else None,
+        period=running_period(sem) if within else None,
         running=frozenset(m.column.casefold() for m in sem.measures if within and m.kind == "running_count"),
         within_reason=(week.non_additive_reason or "") if week else "",
         year_to_date=_running_total_beside(ds, None) if within else None,

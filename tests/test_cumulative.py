@@ -246,7 +246,7 @@ def test_weekly_counts_are_never_the_annual_figure(tmp_path: Path) -> None:
         "year_to_date_week_read",
         "year_to_date_series_with_no_number",
     ]
-    assert "Weekly counts undercount the year" in added["method"]
+    assert "Counts per week undercount the year" in added["method"]
     weekly = eng.query_metric(
         "toy_cases", "weekly", filters={"state": ["MICHIGAN"]}, group_by=["year", "week"]
     )

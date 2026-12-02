@@ -99,10 +99,10 @@ class SumRules:
         a sum adds the reported values only; the answer says so and, for a sum in the outer query's select list,
         adds a column counting the values with no number. `empty_meaning` is the contract's reading of the
         publisher's no-cases code, quoted in that note.
-    per_week, within: columns (per-week counts and running totals) that mislead when added up across `within`
-        (NNDSS: week), because late reports reach only the year-to-date count; `running` are the running totals
-        among them, `within_reason` the semantic model's reason and `year_to_date` the running-total column that
-        is the figure without that problem.
+    per_week, within: columns (per-period counts and running totals) that mislead when added up across `within`,
+        the column the semantic model keeps its running total along; `period` is the time column the running total
+        restarts at, `running` are the running totals among them, `within_reason` the semantic model's reason and
+        `year_to_date` the running-total column that is the figure without that problem.
     """
 
     total_rows: str | None = None
@@ -110,6 +110,7 @@ class SumRules:
     measures: frozenset[str] = frozenset()
     per_week: frozenset[str] = frozenset()
     within: str | None = None
+    period: str | None = None
     running: frozenset[str] = frozenset()
     within_reason: str = ""
     year_to_date: str | None = None
@@ -1160,24 +1161,26 @@ def _sum_notes(
     notes: list[str] = []
     running = [c for c in across_weeks if c.casefold() in rule.running]
     weekly = [c for c in across_weeks if c.casefold() not in rule.running]
+    # Every word about the periods comes from the semantic model's declared columns, never written in here.
+    w, p = rule.within or "", rule.period or "period"
     why = (
-        f" (semantic model for {table}: weeks are non-additive, because {rule.within_reason})"
+        f" (semantic model for {table}: {w}s are non-additive, because {rule.within_reason})"
         if rule.within_reason
         else ""
     )
-    ytd = f"the year-to-date count ({rule.year_to_date})" if rule.year_to_date else "the year-to-date count"
+    ytd = f"the {p}-to-date count" + (f" ({rule.year_to_date})" if rule.year_to_date else "")
     where = f" in {', '.join(across_items)}" if across_items else ""
     if weekly:
         notes.append(
-            f"This adds up weekly counts ({', '.join(weekly)}) across weeks{where}. Weekly counts undercount the year: "
-            f"reports that arrive late are added to the year-to-date count, not to the week they belong to{why}. "
-            f"The figure without that problem is {ytd} at the year's last week; get_series gives it for each year."
+            f"This adds up counts per {w} ({', '.join(weekly)}) across {w}s{where}. Counts per {w} undercount the "
+            f"{p}{why}. The figure without that problem is {ytd} at the {p}'s last {w}; get_series gives it for "
+            f"each {p}."
         )
     if running:
         notes.append(
-            f"This adds up running totals ({', '.join(running)}) across weeks{where}, so each case is counted again in "
-            f"every later week{why}. A running total read at one week is the figure without that problem; "
-            "get_series gives the year's for each year."
+            f"This adds up running totals ({', '.join(running)}) across {w}s{where}, so each case is counted again in "
+            f"every later {w}{why}. A running total read at one {w} is the figure without that problem; "
+            f"get_series gives the {p}'s for each {p}."
         )
     if totals_beside or totals_unseen:
         without = (

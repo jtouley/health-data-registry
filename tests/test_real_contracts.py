@@ -267,3 +267,25 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     with pytest.raises(HubError) as refused:
         Hub(url=str(released), cache=tmp_path / "c3").snapshot(load_registry(root).get("cdc_nndss_weekly"))
     assert refused.value.code == "contract_mismatch"
+
+
+def test_list_caveats_reads_not_incidence_from_the_contract() -> None:
+    """The not-incidence caveat is built from the NNDSS contract's declarations (notIncidence, notIncidenceLabel,
+    incidenceCounterpart), not written into code: each declared label gets one row, in the contract's own words."""
+    from health_data_registry import tools
+
+    reg = load_registry(ROOT)
+    ds = reg.get("cdc_nndss_weekly")
+    labels = ds.not_incidence_labels()
+    assert labels, "the NNDSS contract declares at least one notIncidence label"
+    out = tools.list_caveats(reg, source_id="cdc_nndss_weekly", fmt="json")
+    assert isinstance(out, dict)
+    rows = [r[2] for r in out["rows"] if r[:2] == ["cdc_nndss_weekly", "not incidence"]]
+    assert len(rows) == len(labels)
+    for label, text in zip(labels, rows, strict=True):
+        assert text.startswith(f"'{label}' counts {ds.not_incidence(label)}.")
+        assert f"counts {ds.not_incidence_label(label)};" in text
+        other = ds.incidence_counterpart(label)
+        assert other is not None and f"with the '{other}' figure beside it" in text
+    # No geography row restates a not-incidence declaration in code.
+    assert not any("not incidence" in r[2] for r in out["rows"] if r[0] == "all")
