@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_heptracker
 name: HepTracker Dashboard
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -268,7 +268,8 @@ customProperties:
       - "The codes: CDC's Count column description lists not reported (—), unavailable (U), not reportable (N), suppressed (S) and unreliable (UR) for case or death data. The Rate column carries the same codes (—, U, N, UR) without its own description. What threshold makes a death count suppressed or a rate unreliable? Not in the data; a maintainer reads it in the Technical Notes before any rule uses it."
       - "Are rates crude or age-adjusted, and from which census population estimates? Not stated in the data; until confirmed, no rate here is compared with an age-standardised rate."
       - "Is a case placed by the reporting jurisdiction or by residence, and does CDC's 'Total' include cases reported by territories or non-residents? Until confirmed, 'Total' is shown as CDC labels it (nationwide), never relabelled United States."
-      - "Case definitions: acute, chronic and perinatal hepatitis B and C and hepatitis A as CSTE defines them change over 2011-2023 (for example the 2020 hepatitis C definition). Which definition applies each year is in the Technical Notes, not the data; add as caseDefinitions after a maintainer reads them."
+      - about: caseDefinitions
+        question: "Case definitions: acute, chronic and perinatal hepatitis B and C and hepatitis A as CSTE defines them change over 2011-2023 (for example the 2020 hepatitis C definition). Which definition applies each year is in the Technical Notes, not the data; add as caseDefinitions after a maintainer reads them."
       - "Deaths: underlying or multiple cause of death, and which ICD-10 codes? Not stated in the data."
       - "Year: is it the year a case was reported (cases) and the year of death (deaths), or another date such as onset? Not stated in the data; read in the Technical Notes."
       - "Do the age groups, sexes, races and ethnicities or HHS regions add up to the nationwide Total, and do the states? Not stated. totalRows marks the labelled Total and nothing is added."

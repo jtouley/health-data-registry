@@ -63,15 +63,16 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
                                fmt="json"))  # fmt: skip
     assert out["columns"] == ["location", "year", "condition", "cases", "population", "rate_per_100k", "lower_95",
                               "upper_95", "period_status", "flags", "case_source", "population_source",
-                              "computed"]  # fmt: skip
+                              "observation_type", "computed"]  # fmt: skip
     label = ("computed here: crude rate per 100,000 with an exact Poisson (Garwood) 95% interval; cases and "
              "population as published")  # fmt: skip
     assert out["rows"] == [
         ["Michigan", 2023, "Legionellosis", 310, 10000000, 3.1, 2.764, 3.465, "", "", "toy_cases", "toy_cases",
-         label],
+         "as_published", label],
         # A zero population is no denominator: no rate, and it says why.
         ["Ohio", 2023, "Legionellosis", 400, 0, None, None, None, "",
-         "the Census population for Ohio in 2023 is 0, so no rate", "toy_cases", "toy_cases", label],
+         "the Census population for Ohio in 2023 is 0, so no rate", "toy_cases", "toy_cases", "as_published",
+         label],
     ]  # fmt: skip
     assert out["notes"][0] == (
         "Method: crude rate = cases / Census July 1 population x 100,000, with the exact Poisson (Garwood) 95% "
@@ -89,7 +90,7 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     csv = tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2023)
     assert isinstance(csv, str) and csv.startswith("location,year,condition,cases,population,")
     assert tools.get_rate(reg, eng, condition="mumps", year=2023, fmt="json") == {
-        "message": "No loaded source reports 'mumps' as case counts.",
+        "message": "No loaded source reports 'mumps' as counts of cases or deaths.",
         "refused": "unknown_condition",
         "next_step": "Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
         "and ask again with that label.",

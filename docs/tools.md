@@ -238,14 +238,24 @@ age-standardised.
 
 | Parameter | Required | What it does |
 |---|---|---|
-| `condition` | yes | A condition reported as case counts |
-| `year` | yes | One year |
+| `condition` | yes | A condition reported as counts of cases or deaths |
+| `year` | yes | One year, or the first year with `year_end` |
+| `year_end` | no | The last year: one row per year from `year` to `year_end` |
 | `locations` | no | As for `get_series` |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `year`, `condition`, `cases`, `population`, `rate_per_100k`, `lower_95` and `upper_95`
 (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, an unreliable-rate flag
-from the source's own rule, or "provisional"), `case_source`, `population_source` and `computed`, and a note that
-the rate is crude and must not be compared with age-standardised GBD or CDC rates.
+from the source's own rule, or "provisional"), `case_source`, `population_source`, `observation_type` and
+`computed`, and a note that the rate is crude and must not be compared with age-standardised GBD or CDC rates.
+For a source that publishes running totals (NNDSS), each year can have two rows: the year's own running total at
+year end (`year_end_ytd`) and the publisher's figure for the same year in next year's table
+(`subsequent_year_restatement`), each with its own rate. They are never merged, and the gap between them is
+reporting lag, which differs by year.
+
+When one of the sources for a condition can't be read just now (a publisher that can't be reached, an open data
+release built for an older contract), the answer comes from the others and a note names the one left out. A source
+whose contract lists every place it covers is not read for a place outside that list.
 
 The population is the Census Bureau's 1 July estimate (Vintage 2025) for states and the nation, 2020–2025. A count
 that is suppressed, has no number (CDC's `-`, read as not reported), covers only part of a place (for example New
@@ -334,6 +344,7 @@ with a 95% interval.
 | `year` | yes | The first year |
 | `other_location` | one of these | A second place, same year |
 | `other_year` | one of these | A second year, same place |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** a row per rate, then the rate ratio and the rate difference (`what`, `estimate`, `lower_95`,
 `upper_95`, `cases`, `population`, `period_status`, `flags`, `computed`). With fewer than 5 cases in a group, the
@@ -350,15 +361,19 @@ for overdispersion.
 
 | Parameter | Required | What it does |
 |---|---|---|
-| `condition` | yes | A condition reported as case counts |
+| `condition` | yes | A condition reported as counts of cases or deaths |
 | `location` | yes | One place |
 | `year_start`, `year_end` | no | The years to fit; all years by default |
-| `include_provisional` | no | `true` adds the year still in progress (left out by default) |
+| `include_provisional` | no | Kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own |
 | `fit_on` | no | `"rates"` (default): cases against the Census population, and it refuses a year with no population; `"counts"`: case counts only, ignoring population change. One is never used in place of the other |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `condition`, `years`, `points_used`, `annual_percent_change`, `lower_95`, `upper_95`,
-`fit_on`, `case_definition_from`, `left_out` (each year left out and why), `dispersion`, `source_id`, `computed`.
-The fit is split where the contract records a case-definition change; the parts are never joined. At least 3
+`fit_on`, `case_definition_from`, `left_out` (each year left out and why), `dispersion`, `source_id`,
+`observation_type`, `computed`. The fit is split where the contract records a case-definition change; the parts
+are never joined. When the contract says a change of case definition is not yet confirmed, the answer quotes that
+open question. A year still in progress is never fitted; its count so far is a row of its own, with no percent
+change. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
 usable years are needed.
 
 **Try:** "Is reported legionellosis rising in Michigan since 2016?"
@@ -373,6 +388,7 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `condition` | yes | A condition with case counts by age group |
 | `location` | yes | One place |
 | `year` | yes | One year |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `year`, `condition`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
 `crude_rate_per_100k`, `cases`, `population`, `standard`, `case_source`, `population_source`, `computed`. It
@@ -385,7 +401,8 @@ today it says so.
 ### `check_signal`
 
 **Is this week unusual?** CDC's historical-limits check for notifiable diseases: the last 4 weeks' cases against
-the same, preceding and following 4 weeks in each of the past 5 years.
+the same, preceding and following 4 weeks in each of the past 5 years. When the data holds fewer past years, it
+uses those and says how many.
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -393,10 +410,12 @@ the same, preceding and following 4 weeks in each of the past 5 years.
 | `location` | yes | One place |
 | `year` | yes | The year |
 | `week` | yes | The last week of the 4 compared (8 to 48, so the comparison stays inside the year) |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `condition`, `year`, `weeks`, `current_4_week_total`, `historical_mean`, `historical_sd`,
 `ratio`, `lower_limit`, `upper_limit`, `signal` (above, below or within limits), `source_id`, `computed`. A
-week with no number, CDC's `-` (read as not reported) included, is never counted as zero: it refuses instead.
+week with no number, CDC's `-` (read as not reported) included, is never counted as zero: it refuses instead and
+says how many of the weeks read carry that flag.
 For rare conditions and small places most 4-week windows include a `-` week, so it often refuses there. A signal
 means more or fewer reports than usual, not an outbreak.
 
