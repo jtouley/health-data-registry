@@ -28,6 +28,11 @@ vars:
   # the zone every snapshot id's retrieval time is written in (store.py). It is project-wide: any later dbt_date
   # use (an MMWR calendar, say) inherits UTC, so set a local zone there explicitly if one is meant.
   "dbt_date:time_zone": "UTC"
+  # The private tier (models/private/ and the private_raw source): rows of the private-store sources, such as the
+  # conference abstract indexes, whose terms forbid publishing them. Off unless a build turns it on
+  # (`--vars '{private_tier: true}'`): the maintainer's own build and CI's synthetic fixtures (make transform). The
+  # weekly public build leaves it off, so it never reads a private row and builds none of these models.
+  private_tier: false
 
 models:
   health_data_registry:
@@ -51,3 +56,23 @@ models:
     marts:
       +materialized: table
       +schema: marts
+    # Private-tier staging, intermediate and marts: their own schema, never `marts`, so nothing that reads the
+    # public marts reads a private row; built only with the private tier on.
+    private:
+      +enabled: "{{ var('private_tier', false) | as_bool }}"
+      +materialized: table
+      +schema: private
+      +tags: [private]
+      intermediate:
+        +materialized: view
+
+sources:
+  health_data_registry:
+    staging:
+      private_raw:
+        +enabled: "{{ var('private_tier', false) | as_bool }}"
+
+unit_tests:
+  health_data_registry:
+    private:
+      +enabled: "{{ var('private_tier', false) | as_bool }}"

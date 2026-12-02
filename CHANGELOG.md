@@ -101,6 +101,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- dbt models for the four private-store abstract indexes (APIC, ICID, IDWeek, SHEA; maintainer's decision of
+  2 Dec 2026): generated staging and intermediate models under `transform/models/private/`, read by a new
+  `private_raw` source from each source's own private store (complete partitions only, each checked against its
+  manifest's sha256), and two marts: `fct_research_abstracts` (one row per abstract, with conference, year, tags
+  and DOI link, never the abstract's text) and `fct_research_abstract_tags` (one row per abstract and tag, for
+  counts by condition, design, kind of data and place). They build into the `private` schema only with
+  `--vars '{private_tier: true}'`; the weekly public build never reads a private row, and the release gate expects
+  none of these models.
+
 - A contract is shown as reviewed only when a maintainer records the review of its exact text with
   `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
   hosted release built with an earlier contract version is read only when a maintainer's compatibility decision

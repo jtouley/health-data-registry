@@ -1,0 +1,44 @@
+# Hand-written dbt unit tests for the private-tier abstract facts (built only with the private tier on).
+# 1. fct_research_abstracts stacks the four abstract indexes, one row per source and DOI, each with the source it came
+#    from and its store provenance; the same DOI in two indexes stays two rows. The abstract text is never selected.
+#    retrieved_at is typed from the form the harvester writes; any other form reads empty (and fails not-null).
+# 2. fct_research_abstract_tags gives one row per abstract and tag of each kind, trimmed; an empty piece of a list,
+#    an empty list and a missing list make no row, and nothing is added up.
+version: 2
+unit_tests:
+- name: fct_research_abstracts_stacks_every_index_and_leaves_the_text_out
+  model: fct_research_abstracts
+  given:
+  - input: ref('int_apic_abstracts')
+    rows:
+    - {doi: 10.1/a, conference: APIC Annual Conference, year: 2024, abstract_text: secret text, abstract_tier: private, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private:aaa", _raw_sha256: h1}
+  - input: ref('int_icid_abstracts')
+    rows:
+    - {doi: 10.1/b, conference: ICID, year: 2024, abstract_text: null, abstract_tier: link_only, retrieved_at: "24 Nov 2026", _snapshot_id: "private:bbb", _raw_sha256: h2}
+  - input: ref('int_idweek_abstracts')
+    rows:
+    - {doi: 10.1/a, conference: IDWeek, year: 2025, abstract_text: shareable text, abstract_tier: public, retrieved_at: "2026-01-02T03:04:05+00:00", _snapshot_id: "private:ccc", _raw_sha256: h3}
+  - input: ref('int_shea_abstracts')
+    rows: []
+  expect:
+    rows:
+    - {source_id: apic_abstracts, doi: 10.1/a, conference: APIC Annual Conference, year: 2024, abstract_tier: private, retrieved_at: "2026-11-24 12:00:00", store_version: "private:aaa", store_sha256: h1}
+    - {source_id: icid_abstracts, doi: 10.1/b, conference: ICID, year: 2024, abstract_tier: link_only, retrieved_at: null, store_version: "private:bbb", store_sha256: h2}
+    - {source_id: idweek_abstracts, doi: 10.1/a, conference: IDWeek, year: 2025, abstract_tier: public, retrieved_at: "2026-01-02 03:04:05", store_version: "private:ccc", store_sha256: h3}
+- name: fct_research_abstract_tags_one_row_per_tag_trimmed_and_never_added
+  model: fct_research_abstract_tags
+  given:
+  - input: ref('fct_research_abstracts')
+    rows:
+    - {source_id: idweek_abstracts, doi: 10.1/a, conference: IDWeek, year: 2025, granularity: abstract, condition_tags: "hiv; tuberculosis", design_tags: cohort, data_source_tags: "surveillance;  laboratory ;", geography_tags: United States, store_version: "private:ccc"}
+    - {source_id: shea_abstracts, doi: 10.1/c, conference: SHEA Spring Conference, year: 2024, granularity: abstract, condition_tags: "", design_tags: null, data_source_tags: " ", geography_tags: null, store_version: "private:ddd"}
+    - {source_id: apic_abstracts, doi: 10.1/d, conference: APIC Annual Conference, year: 2024, granularity: congress, condition_tags: candida auris, design_tags: null, data_source_tags: null, geography_tags: null, store_version: "private:aaa"}
+  expect:
+    rows:
+    - {source_id: idweek_abstracts, doi: 10.1/a, tag_kind: condition, tag: hiv, conference: IDWeek, year: 2025, granularity: abstract, store_version: "private:ccc"}
+    - {source_id: idweek_abstracts, doi: 10.1/a, tag_kind: condition, tag: tuberculosis, conference: IDWeek, year: 2025, granularity: abstract, store_version: "private:ccc"}
+    - {source_id: idweek_abstracts, doi: 10.1/a, tag_kind: design, tag: cohort, conference: IDWeek, year: 2025, granularity: abstract, store_version: "private:ccc"}
+    - {source_id: idweek_abstracts, doi: 10.1/a, tag_kind: data_source, tag: surveillance, conference: IDWeek, year: 2025, granularity: abstract, store_version: "private:ccc"}
+    - {source_id: idweek_abstracts, doi: 10.1/a, tag_kind: data_source, tag: laboratory, conference: IDWeek, year: 2025, granularity: abstract, store_version: "private:ccc"}
+    - {source_id: idweek_abstracts, doi: 10.1/a, tag_kind: geography, tag: United States, conference: IDWeek, year: 2025, granularity: abstract, store_version: "private:ccc"}
+    - {source_id: apic_abstracts, doi: 10.1/d, tag_kind: condition, tag: candida auris, conference: APIC Annual Conference, year: 2024, granularity: congress, store_version: "private:aaa"}

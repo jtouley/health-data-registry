@@ -145,9 +145,11 @@ src/health_data_registry/
                   lists); the lake, the live read and the generated dbt staging models all use it
   transform_gen.py  `make contracts`: writes transform/'s raw sources, staging and intermediate models,
                   every model schema, the contract rules as dbt tests and the unmapped-labels queue; deletes
-                  only its own stale files in staging/ and refuses on anything hand-written there
+                  only its own stale files in staging/ and refuses on anything hand-written there;
+                  private-tier sources get theirs under models/private/
   dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load LATEST names, with snapshot id and
-                  raw sha256 on every row; empty, with a warning, when there is none
+                  raw sha256 on every row; empty, with a warning, when there is none; each private_raw source
+                  is the complete, sha256-checked partitions of that source's private store
   quality.py      runs each contract's ODCS quality rules (with dimension and severity), a has-rows check and
                   fill-rate checks on every snapshot and live read; rule SQL passes sql_guard and runs read-only;
                   data failures become caveats, rule errors stay apart for maintainers
@@ -200,7 +202,9 @@ semantic/         one dbt-style semantic model per dataset
 transform/        the dbt project on DuckDB (dbt-duckdb): models/staging/ generated from contracts/ (never edit),
                   then intermediate/ (generated: total rows, place keys, renamed labels, partial places, flag
                   meanings, every contract rule as a named dbt test), flag/ (review queues that remove nothing)
-                  and marts (dims, one fact per source). Every input is a raw source or a control-plane export
+                  and marts (dims, one fact per source); models/private/ holds the private-tier sources'
+                  models (the abstract indexes), built into the `private` schema only with `--vars
+                  '{private_tier: true}'`, never in the public build. Every input is a raw source or a control-plane export
                   with an ODCS contract: no seeds, no data files (a test enforces it); CI's synthetic lake is
                   tests/fixtures/transform/
 eval/sealed/      held-out blind sets, hash-sealed, when present; don't read them while developing

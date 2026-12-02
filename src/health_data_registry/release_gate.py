@@ -82,12 +82,21 @@ class Expected:
 
 
 def expected_from(registry: Any) -> Expected:
-    """The models and named tests the contracts say a build must have (transform_gen names them)."""
+    """The models and named tests the contracts say a build must have (transform_gen names them). Private-tier
+    models (transform/models/private/, model contracts with `layer: private`) are never expected: the public build
+    leaves the private tier off, so it reads no private row and builds none of them."""
     from health_data_registry.quality import rules_for
-    from health_data_registry.transform_gen import dq_test_severities, generate, model_contracts, stored
+    from health_data_registry.transform_gen import (
+        dq_test_severities,
+        generate,
+        is_private_model,
+        model_contracts,
+        model_layer,
+        stored,
+    )
 
-    models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
-    models |= {c.id for _path, c in model_contracts(registry.root)}
+    models = {p.stem for p in generate(registry) if p.suffix == ".sql" and not is_private_model(p)}
+    models |= {c.id for _path, c in model_contracts(registry.root) if model_layer(c) != "private"}
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
     # The generated dbt-expectations checks: reconciliation, freshness and value ranges.
     for ds in stored(registry):

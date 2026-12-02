@@ -91,7 +91,12 @@ flowchart LR
    The dbt project in `transform/` (dbt-duckdb) reads the full load each dataset's `LATEST` pointer names, from
    `raw_records/<id>/<snapshot_id>.ndjson` (`dbt_raw.py`, a dbt-duckdb plugin). Every staging row carries its
    snapshot id and raw sha256. A source with no load to read is empty, with a warning, so the rest still
-   builds. Staging models are generated from the contracts by `make contracts` and type the load: no row is
+   builds. Private-tier sources (`private_store: true`, the conference abstract indexes) are modelled too, under
+   `transform/models/private/` and into the `private` schema: their `private_raw` source reads the complete
+   partitions of each source's own private store, each checked against its manifest's sha256. They build only
+   when the build turns the private tier on (`--vars '{private_tier: true}'`: the maintainer's own build and CI's
+   synthetic fixtures); the weekly public build leaves it off, reads no private row, and the release gate expects
+   none of these models. Their marts never carry an abstract's text. Staging models are generated from the contracts by `make contracts` and type the load: no row is
    dropped or deduplicated, and a declared key that repeats fails a test. A source may also name staging
    extensions (ADR 0016), such as `wide_to_long`. They run in the one shared projection (`staging.py`), so the
    lake, the live read and the dbt model apply the same SQL. They may reshape, and so change the grain (one raw

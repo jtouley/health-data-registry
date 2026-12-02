@@ -142,3 +142,100 @@ def test_plugin_hands_dbt_the_latest_load_and_warns_when_there_is_none(
     assert plugin.load(other).fetchall() == []
     assert capsys.readouterr().err.startswith("WARNING: toy_other has no load in the lake at ")
     assert Plugin(name="x", plugin_config={}).lake == Path("../lake")
+
+
+# ------------------------------------------------------------------------------------------- private tier
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "transform"
+ABSTRACT_FIELDS = ["doi", "year", "abstract_tier"]
+
+
+def _private_lake(tmp_path: Path) -> Path:
+    """A copy of the fixture lake's idweek_abstracts private store (two complete partitions)."""
+    import shutil
+
+    lake = tmp_path / "lake"
+    src = FIXTURES / "private" / "idweek_abstracts"
+    shutil.copytree(src, lake / "private" / "idweek_abstracts")
+    return lake
+
+
+def test_private_store_is_read_with_its_version_and_each_rows_partition_sha256(tmp_path: Path) -> None:
+    import hashlib
+
+    from health_data_registry.dbt_raw import private_load_sql
+
+    lake = _private_lake(tmp_path)
+    folder = lake / "private" / "idweek_abstracts"
+    shas = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.glob("*.jsonl"))}
+    sql, warning = private_load_sql(lake, "idweek_abstracts", ABSTRACT_FIELDS)
+    assert warning is None
+    rows = _rows(sql)
+    version = "private:" + hashlib.sha256("".join(shas.values()).encode()).hexdigest()[:12]
+    assert [r[:2] for r in rows] == [
+        ("10.5555/synthetic.idweek_abstracts.2024.1", "2024"),
+        ("10.5555/synthetic.idweek_abstracts.2024.2", "2024"),
+        ("10.5555/synthetic.idweek_abstracts.2025.3", "2025"),
+    ]
+    assert {r[3] for r in rows} == {version}
+    assert [r[4] for r in rows] == [shas["year=2024.jsonl"]] * 2 + [shas["year=2025.jsonl"]]
+    # The partition file name is read only to name its sha256; it is never a column.
+    names = [d[0] for d in duckdb.connect().execute(sql).description]
+    assert names == [*ABSTRACT_FIELDS, *PROVENANCE]
+
+
+def test_a_private_sample_is_left_out_and_a_missing_store_is_empty(tmp_path: Path) -> None:
+    import json
+
+    from health_data_registry.dbt_raw import private_load_sql
+
+    sql, warning = private_load_sql(tmp_path / "nowhere", "idweek_abstracts", ABSTRACT_FIELDS)
+    assert sql == empty_sql(ABSTRACT_FIELDS)
+    assert warning is not None and "has no private store on this machine" in warning
+    assert warning.endswith("Run its harvest to fill it.")
+
+    lake = _private_lake(tmp_path)
+    folder = lake / "private" / "idweek_abstracts"
+    manifest = folder / "year=2025.manifest.json"
+    doc = json.loads(manifest.read_text())
+    manifest.write_text(json.dumps({**doc, "complete": False}))
+    sql, warning = private_load_sql(lake, "idweek_abstracts", ABSTRACT_FIELDS)
+    assert {r[1] for r in _rows(sql)} == {"2024"}
+    assert warning == (
+        "idweek_abstracts: partitions year=2025 were not read in full (a sample, or no manifest), so "
+        "stg_idweek_abstracts leaves them out. Run the full harvest to include them."
+    )
+    (folder / "year=2024.manifest.json").unlink()
+    sql, warning = private_load_sql(lake, "idweek_abstracts", ABSTRACT_FIELDS)
+    assert sql == empty_sql(ABSTRACT_FIELDS)
+    assert warning is not None and "partitions year=2024, year=2025 were not read in full" in warning
+
+
+def test_a_private_partition_that_no_longer_matches_its_manifest_stops_the_build(tmp_path: Path) -> None:
+    from health_data_registry.dbt_raw import PrivateStoreChanged, private_load_sql
+
+    lake = _private_lake(tmp_path)
+    part = lake / "private" / "idweek_abstracts" / "year=2024.jsonl"
+    part.write_text(part.read_text().replace("Synthetic abstract 1", "Edited abstract 1"))
+    with pytest.raises(PrivateStoreChanged, match=r"year=2024\.jsonl no longer matches the sha256"):
+        private_load_sql(lake, "idweek_abstracts", ABSTRACT_FIELDS)
+
+
+def test_plugin_reads_private_raw_from_the_private_store_never_the_lake(tmp_path: Path) -> None:
+    lake = _private_lake(tmp_path)
+    plugin = Plugin(name="hdr_raw", plugin_config={"lake": str(lake)})
+    con = duckdb.connect()
+    plugin.configure_connection(con)
+    assert con.execute(
+        "SELECT count(*) FROM duckdb_schemas() WHERE schema_name = 'private_raw'"
+    ).fetchone() == (1,)
+    config = SourceConfig(
+        name="private_raw",
+        identifier="idweek_abstracts",
+        schema="private_raw",
+        database=None,
+        meta={"source_fields": ABSTRACT_FIELDS},
+        tags=[],
+    )
+    rel = plugin.load(config)
+    assert len(rel.fetchall()) == 3
