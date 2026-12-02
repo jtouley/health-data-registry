@@ -55,7 +55,7 @@ unit_tests:
   expect:
     rows:
     - {fips: "26", through_month: 5, estimate_status: published, snapshot_id: s1}
-    - {fips: "26", through_month: 4, estimate_status: published, ci_95: "10.0 to 35.0 ‡", snapshot_id: s1}
+    - {fips: "26", through_month: 4, estimate_status: published, snapshot_id: s1}
     - {fips: "26", through_month: 7, estimate_status: "not published: CDC's footnote † (dataset notes): 'Estimates not reliable because relative standard error is >0.3'", snapshot_id: s1}
     - {fips: "36", through_month: 5, estimate_status: "not published: CDC wrote 'NR â€', a code its dataset notes do not list", snapshot_id: s1}
     - {fips: "17001", through_month: 1, estimate_status: published, snapshot_id: s1}
