@@ -1137,8 +1137,17 @@ def compare_rates(
     other_location: str | None = None,
     other_year: int | None = None,
     week: int | None = None,
+    group_by: str | None = None,
+    group: str | None = None,
+    other_group: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
+    if group_by is not None:
+        # Two groups of one declared dimension (sex, race and ethnicity, age group): the publisher's own figures.
+        return published.compare_rates(
+            registry, engine, condition=condition, location=location, year=year, other_location=other_location,
+            other_year=other_year, week=week, fmt=fmt, group_by=group_by, group=group, other_group=other_group,
+        )  # fmt: skip
     return published.either(
         fmt,
         condition,

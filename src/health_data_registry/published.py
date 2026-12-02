@@ -166,13 +166,15 @@ def read(
     *,
     metric: str | None = None,
     by: str | None = None,
+    pin: dict[str, Any] | None = None,
 ) -> tuple[list[Point], list[str]]:
     """The published figures of one series for the places and years asked: (points, places not found, with why).
 
     metric and by read the publisher's age-adjusted figure: the same filters, another metric, and the `by`
-    dimension's filter dropped and grouped by instead.
+    dimension's filter dropped and grouped by instead. pin sets a declared dimension to one value in place of the
+    series' own filter on it (one group of a comparison between groups).
     """
-    filters: dict[str, Any] = {k: v for k, v in s.filters.items() if k != by}
+    filters: dict[str, Any] = {**{k: v for k, v in s.filters.items() if k != by}, **(pin or {})}
     group_by = [s.time_dimension]
     places: dict[Any, str] = {}
     unmatched: list[str] = []
@@ -435,6 +437,111 @@ def _pick(points: Sequence[Point], week: int | None) -> dict[Any, Point]:
     return out
 
 
+@dataclass(frozen=True)
+class _Side:
+    location: str
+    year: int
+    pin: dict[str, Any]
+    group: str  # the group's value, '' for a comparison of places or years
+
+
+def _compare_one(
+    run: _Run,
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    a_side: _Side,
+    b_side: _Side,
+    week: int | None,
+    metric: str | None,
+    what: str,
+) -> tuple[list[list[Any]], list[str]]:
+    """Rows and notes comparing one metric of one series between two sides (places, years or groups)."""
+    rows: list[list[Any]] = []
+    notes: list[str] = []
+    a_pts, b_pts = (
+        [
+            p
+            for p in run.read(
+                engine, ds, s, [side.location], side.year, side.year, metric=metric, pin=side.pin
+            )
+            if p.when.calendar_year == side.year
+        ]
+        for side in (a_side, b_side)
+    )
+    a_by, b_by = _pick(a_pts, week), _pick(b_pts, week)
+    both = [k for k in a_by if k in b_by and a_by[k].value is not None and b_by[k].value is not None]
+    u = unit(ds, s, metric)
+
+    def name(p: Point, side: _Side) -> str:
+        return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
+
+    if not a_pts and not b_pts:
+        return rows, notes  # nothing read on either side; the run's notes say why
+    if not both:
+        for p, side in [*((p, a_side) for p in a_pts[-1:]), *((p, b_side) for p in b_pts[-1:])]:
+            rows.append([name(p, side), s.label, what, p.value, p.lower, p.upper, u, _flags(p, ds), ds.id])
+        which = f"MMWR week {week}" if week is not None else "period"
+        notes.append(
+            f"'{s.label}': no comparison, because the two sides share no {which} with a figure on both sides. The "
+            "latest figure on each side is shown. Ask get_series to see every period"
+            + (
+                ", then ask again with week=<an MMWR week both sides have>."
+                if any(p.when.weekly for p in a_pts + b_pts)
+                else ", then ask again for a year both sides have."
+            )
+        )
+        return rows, notes
+    key = max(both, key=lambda k: -1 if k == "year" else int(k))
+    a, b = a_by[key], b_by[key]
+    part = [why for p in (a, b) if (why := incomplete_period(p.status))]
+    for p, side in ((a, a_side), (b, b_side)):
+        rows.append([name(p, side), s.label, what, p.value, p.lower, p.upper, u, _flags(p, ds), ds.id])
+    name_a, name_b = name(a, a_side), name(b, b_side)
+    has_ci = all(x is not None for x in (a.lower, a.upper, b.lower, b.upper))
+    av, bv = float(a.value or 0), float(b.value or 0)
+    a_ci = (float(a.lower or 0), float(a.upper or 0))
+    b_ci = (float(b.lower or 0), float(b.upper or 0))
+    ratio_row: list[Any] = [f"ratio ({name_a} / {name_b})", s.label, what, None, None, None, "", "", ds.id]
+    diff_row: list[Any] = [f"difference ({name_a} - {name_b})", s.label, what, _sig(av - bv), None, None, u, "",
+                           ds.id]  # fmt: skip
+    why_none = f"no interval: {interval_note(ds, s, metric)}, and no counts are published to work one out"
+    try:
+        if has_ci:
+            d = stats.difference_of_estimates(av, a_ci, bv, b_ci)
+            diff_row[4:6] = [_sig(d.lower), _sig(d.upper)]
+        else:
+            diff_row[7] = why_none
+    except stats.StatsError as e:
+        diff_row[7] = f"no interval: {e}"
+    if bv <= 0 or av < 0:
+        ratio_row[7] = f"not computed: {name_b} is {bv:g}, so a ratio has no meaning"
+    else:
+        ratio_row[3] = _sig(av / bv)
+        try:
+            if has_ci and av > 0:
+                r = stats.ratio_of_estimates(av, a_ci, bv, b_ci)
+                ratio_row[4:6] = [_sig(r.lower), _sig(r.upper)]
+            else:
+                ratio_row[7] = why_none
+        except stats.StatsError as e:
+            ratio_row[7] = f"no interval: {e}"
+    if part:
+        ratio_row[7] = "; ".join(x for x in (ratio_row[7], *part) if x)
+        diff_row[7] = "; ".join(x for x in (diff_row[7], *part) if x)
+    rows += [ratio_row, diff_row]
+    notes.append(
+        f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({u}) compared as published: "
+        + (
+            f"MMWR week {key} on each side (the latest week both sides have, unless week= was given)"
+            if key != "year"
+            else "one figure per side"
+        )
+        + "."
+    )
+    return rows, notes
+
+
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -447,111 +554,82 @@ def compare_rates(
     week: int | None,
     fmt: Fmt,
     prior: Sequence[str] = (),
+    group_by: str | None = None,
+    group: str | None = None,
+    other_group: str | None = None,
 ) -> Result | Out:
+    """Two places, two years, or two groups of a declared dimension (group_by: group vs other_group)."""
     loc_b = other_location or location
     year_b = other_year if other_year is not None else year
-    if _place_key(loc_b) == _place_key(location) and year_b == year:
+    by_group = group_by is not None
+    if by_group and not (group and other_group):
         return message(
-            "Say what to compare with: another place (other_location) or another year (other_year).",
+            "To compare two groups, give group_by (a dimension describe_dataset lists), group and other_group.",
+            fmt,
+            refused="nothing_to_compare",
+        )
+    if not by_group and _place_key(loc_b) == _place_key(location) and year_b == year:
+        return message(
+            "Say what to compare with: another place (other_location), another year (other_year), or another "
+            "group (group_by with group and other_group).",
             fmt,
             refused="nothing_to_compare",
         )
     run = _Run()
-    cols = ["what", "condition", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
+    cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
     rows: list[list[Any]] = []
     notes: list[str] = []
     for ds, s in matches(registry, condition):
-        a_pts = [p for p in run.read(engine, ds, s, [location], year, year) if p.when.calendar_year == year]
-        b_pts = [
-            p for p in run.read(engine, ds, s, [loc_b], year_b, year_b) if p.when.calendar_year == year_b
-        ]
-        a_by, b_by = _pick(a_pts, week), _pick(b_pts, week)
-        both = [k for k in a_by if k in b_by and a_by[k].value is not None and b_by[k].value is not None]
-        u = unit(ds, s)
-        if not a_pts and not b_pts:
-            continue  # nothing read on either side; the notes say why
-        if not both:
-            for p in a_pts[-1:] + b_pts[-1:]:
-                rows.append([f"{p.place} {_when_text(p)}", s.label, p.value, p.lower, p.upper, u,
-                             _flags(p, ds), ds.id])  # fmt: skip
-            which = f"MMWR week {week}" if week is not None else "period"
-            notes.append(
-                f"'{s.label}': no comparison, because the two sides share no {which} with a figure on both "
-                "sides. The latest figure on each side is shown. Ask get_series to see every period"
-                + (
-                    ", then ask again with week=<an MMWR week both sides have>."
-                    if any(p.when.weekly for p in a_pts + b_pts)
-                    else ", then ask again for a year both sides have."
+        if by_group:
+            dims = {d.name: d for d in ds.semantic.dimensions}
+            dim = dims.get(str(group_by))
+            if (
+                dim is None
+                or dim.type != "categorical"
+                or dim.name in (s.location_dimension, s.time_dimension)
+            ):
+                notes.append(
+                    f"'{s.label}' ({ds.id}) has no group dimension '{group_by}'; the ones it has: "
+                    + ", ".join(d.name for d in ds.semantic.dimensions if d.type == "categorical")
+                    + "."
                 )
-            )
-            continue
-        key = max(both, key=lambda k: -1 if k == "year" else int(k))
-        a, b = a_by[key], b_by[key]
-        part = [why for p in (a, b) if (why := incomplete_period(p.status))]
-        for p in (a, b):
-            rows.append([f"{p.place} {_when_text(p)}", s.label, p.value, p.lower, p.upper, u, _flags(p, ds),
-                         ds.id])  # fmt: skip
-        name_a, name_b = f"{a.place} {_when_text(a)}", f"{b.place} {_when_text(b)}"
-        has_ci = all(x is not None for x in (a.lower, a.upper, b.lower, b.upper))
-        av, bv = float(a.value or 0), float(b.value or 0)
-        a_ci = (float(a.lower or 0), float(a.upper or 0))
-        b_ci = (float(b.lower or 0), float(b.upper or 0))
-        ratio_row: list[Any] = [f"ratio ({name_a} / {name_b})", s.label, None, None, None, "", "", ds.id]
-        diff_row: list[Any] = [
-            f"difference ({name_a} - {name_b})",
-            s.label,
-            _sig(av - bv),
-            None,
-            None,
-            u,
-            "",
-            ds.id,
-        ]
-        why_none = f"no interval: {interval_note(ds, s)}, and no counts are published to work one out"
-        try:
-            if has_ci:
-                d = stats.difference_of_estimates(av, a_ci, bv, b_ci)
-                diff_row[3:5] = [_sig(d.lower), _sig(d.upper)]
-            else:
-                diff_row[6] = why_none
-        except stats.StatsError as e:
-            diff_row[6] = f"no interval: {e}"
-        if bv <= 0 or av < 0:
-            ratio_row[6] = f"not computed: {name_b} is {bv:g}, so a ratio has no meaning"
+                continue
+            a_side = _Side(location, year, {dim.name: group}, str(group))
+            b_side = _Side(loc_b, year_b, {dim.name: other_group}, str(other_group))
         else:
-            ratio_row[2] = _sig(av / bv)
-            try:
-                if has_ci and av > 0:
-                    r = stats.ratio_of_estimates(av, a_ci, bv, b_ci)
-                    ratio_row[3:5] = [_sig(r.lower), _sig(r.upper)]
-                else:
-                    ratio_row[6] = why_none
-            except stats.StatsError as e:
-                ratio_row[6] = f"no interval: {e}"
-        if part:
-            ratio_row[6] = "; ".join(x for x in (ratio_row[6], *part) if x)
-            diff_row[6] = "; ".join(x for x in (diff_row[6], *part) if x)
-        rows += [ratio_row, diff_row]
-        notes.append(
-            f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({u}) compared as published: "
-            + (
-                f"MMWR week {key} in each year (the latest week both sides have, unless week= was given)"
-                if key != "year"
-                else "one figure per side"
+            dim = None
+            a_side, b_side = _Side(location, year, {}, ""), _Side(loc_b, year_b, {}, "")
+        crude = (
+            "the publisher's crude (not age-adjusted) figure"
+            if s.publisher_age_adjusted is not None
+            else f"the publisher's {scale_kind(ds, s)}"
+        )
+        got, said = _compare_one(run, engine, ds, s, a_side, b_side, week, None, crude)
+        rows += got
+        notes += said
+        adj = s.publisher_age_adjusted
+        if adj is not None and dim is not None and adj.by in (None, dim.name):
+            # The publisher's age-adjusted figure for the same two groups, beside the crude comparison.
+            got, said = _compare_one(
+                run, engine, ds, s, a_side, b_side, week, adj.metric, "the publisher's age-adjusted figure"
             )
-            + "."
-        )
-        notes.append(
-            "Method: the ratio and the difference of two published figures. Where both are published with 95% "
-            "intervals, the intervals come from Altman and Bland (BMJ 2003;326:219): each standard error is "
-            "recovered from its published interval (on the log scale for the ratio) and combined as for "
-            "independent estimates, which assumes each interval is symmetric on that scale. Without published "
-            "intervals no interval is given."
-        )
-    notes.append(
+            rows += got
+            notes += said
+    notes += [
+        "Method: the ratio and the difference of two published figures. Where both are published with 95% "
+        "intervals, the intervals come from Altman and Bland (BMJ 2003;326:219): each standard error is recovered "
+        "from its published interval (on the log scale for the ratio) and combined as for independent estimates, "
+        "which assumes each interval is symmetric on that scale. Without published intervals no interval is "
+        "given.",
         "What this can't say: a difference between published figures can come from differences in testing, "
         "reporting, case definitions or the area and population each covers, not only from the disease."
-    )
+        + (
+            " Groups compared on crude figures can differ by age alone; where the publisher gives an age-adjusted "
+            "figure it is compared too, on its own rows."
+            if by_group
+            else ""
+        ),
+    ]
     return _answer(
         cols,
         rows,

@@ -74,6 +74,12 @@ RESP_RECORDS = [
         if d.year == 2025
     ),
     *(_resp(d, "Overall", 2.5, race="Black, NH") for d in _saturdays() if d.year == 2025),
+    *(
+        _resp(d, "Overall", 1.5, rate_type="Age-Adjusted", race="White, NH")
+        for d in _saturdays()
+        if d.year == 2025
+    ),
+    *(_resp(d, "Overall", 2.0, race="White, NH") for d in _saturdays() if d.year == 2025),
 ]
 
 NHANES_BASE = {"taxonomy": "Infectious diseases", "estimate_type": "Percent of population, crude",
@@ -318,3 +324,19 @@ def test_mmwr_week_matches_the_dbt_mmwr_calendar_on_every_date() -> None:
         assert (end - start).days == 6
         for k in range(7):
             assert stats.mmwr_week(start + timedelta(days=k)) == (year, week)
+
+
+def test_compare_rates_between_two_groups_gives_crude_and_age_adjusted_ratios(
+    real: tuple[Registry, Engine],
+) -> None:
+    reg, eng = real
+    # resp question set B, B07-B09: the ratio between two race and ethnicity groups of a published rate.
+    out = analysis.compare_rates(reg, eng, condition="FluSurv-NET", location="Overall", year=2025,
+                                 group_by="race_ethnicity", group="Black, NH", other_group="White, NH")  # fmt: skip
+    ratios = {r["figure"]: r for r in _rows(out) if r["what"].startswith("ratio")}
+    assert float(ratios["the publisher's crude (not age-adjusted) figure"]["estimate"]) == pytest.approx(1.25)
+    assert float(ratios["the publisher's age-adjusted figure"]["estimate"]) == pytest.approx(2.0)
+    assert all("no interval" in r["flags"] for r in ratios.values())
+    bad = analysis.compare_rates(reg, eng, condition="FluSurv-NET", location="Overall", year=2025,
+                                 group_by="colour", group="a", other_group="b")  # fmt: skip
+    assert "no group dimension 'colour'" in _text(bad) and "race_ethnicity" in _text(bad)
