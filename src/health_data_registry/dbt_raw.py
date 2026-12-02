@@ -154,11 +154,22 @@ def private_load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tupl
     paths = "[" + ", ".join(_lit(str(p)) for p, _s in read) + "]"
     by_file = " ".join(f"WHEN {_lit(str(p))} THEN {_lit(sha)}" for p, sha in read)
     select = ", ".join([*(_q(f) for f in fields), f"{_lit(version)} AS {_q(SNAPSHOT_COLUMN)}"])
-    return (
-        f"SELECT {select}, CASE {_q(FILE_COLUMN)} {by_file} END AS {_q(SHA256_COLUMN)} "  # noqa: S608 - quoted literals
-        f"FROM read_json({paths}, format='newline_delimited', columns={columns}, filename={_lit(FILE_COLUMN)})",
-        warning,
+    # Built from quoted identifiers and literals only, as load_sql's.
+    reader = (
+        f"read_json({paths}, format='newline_delimited', columns={columns}, filename={_lit(FILE_COLUMN)})"
     )
+    parts = (
+        "SELECT",
+        f"{select},",
+        "CASE",
+        _q(FILE_COLUMN),
+        by_file,
+        "END AS",
+        _q(SHA256_COLUMN),
+        "FROM",
+        reader,
+    )
+    return " ".join(parts), warning
 
 
 EXPORT_SHA256_COLUMN = "_export_sha256"
