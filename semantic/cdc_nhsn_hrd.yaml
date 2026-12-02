@@ -1,0 +1,144 @@
+dataset: cdc_nhsn_hrd
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added: not places (the USA and
+# Region rows are CDC's own totals beside the states), not age groups, not weeks. Only the three per-100,000
+# admission-rate metrics feed a series (get_series), and only for a question about hospital admissions
+# (asked_with). The count, coverage and bed metrics are defined for the analysis path (Engine.query_metric) and for
+# search; query_sql reaches the same rows. Each is tested in tests/test_source_cdc_nhsn_hrd.py.
+version: 0.1.0
+dimensions:
+  - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "bed and patient counts are a single day's census, and rates and percents are per week, so weeks are never added", description: "The Saturday that ends the MMWR week the figures describe."}
+  - {name: place, column: jurisdiction, type: categorical, non_additive: true, non_additive_reason: "the USA row and the ten Region rows are CDC's own totals beside the states they cover", description: "The place as CDC writes it: USA for the nation, Region 1 to Region 10, or a two-letter postal code for a state, the District of Columbia or a territory."}
+  - {name: season, column: respseason, type: categorical, non_additive: false, description: "CDC's respiratory virus season the week falls in (MMWR week 40 to week 39 of the next year), such as 2025-2026."}
+measures:
+  - {name: covid_admissions, column: totalconfc19newadm, kind: count, unit: "admissions", description: "New hospital admissions of patients with confirmed COVID-19 in the week (Sunday to Saturday), all ages, from the hospitals that reported.", added_up: "Never added here: the USA and Region rows already hold CDC's own totals, and weeks are read one at a time."}
+  - {name: covid_admission_rate, column: totalconfc19newadmper100k, kind: rate, unit: "admissions per 100,000 population", description: "CDC's rate of new hospital admissions of patients with confirmed COVID-19 per 100,000 population in the week."}
+  - {name: covid_admissions_hospitals_reporting, column: totalconfc19newadmperchosprep, kind: percent, unit: "% of hospitals", description: "Percent of hospitals that reported new COVID-19 admissions for the whole week: the coverage of the count and rate beside it."}
+  - {name: covid_inpatient_bed_percent, column: pctconfc19inptbeds, kind: percent, unit: "%", description: "Percent of inpatient beds occupied by patients with confirmed COVID-19 (a Wednesday value from October 2024 on, a weekly average before)."}
+  - {name: influenza_admissions, column: totalconfflunewadm, kind: count, unit: "admissions", description: "New hospital admissions of patients with confirmed influenza in the week (Sunday to Saturday), all ages, from the hospitals that reported.", added_up: "Never added here: the USA and Region rows already hold CDC's own totals, and weeks are read one at a time."}
+  - {name: influenza_admission_rate, column: totalconfflunewadmper100k, kind: rate, unit: "admissions per 100,000 population", description: "CDC's rate of new hospital admissions of patients with confirmed influenza per 100,000 population in the week."}
+  - {name: influenza_admissions_hospitals_reporting, column: totalconfflunewadmperchosprep, kind: percent, unit: "% of hospitals", description: "Percent of hospitals that reported new influenza admissions for the whole week: the coverage of the count and rate beside it."}
+  - {name: influenza_inpatient_bed_percent, column: pctconffluinptbeds, kind: percent, unit: "%", description: "Percent of inpatient beds occupied by patients with confirmed influenza (a Wednesday value from October 2024 on, a weekly average before)."}
+  - {name: rsv_admissions, column: totalconfrsvnewadm, kind: count, unit: "admissions", description: "New hospital admissions of patients with confirmed RSV in the week (Sunday to Saturday), all ages, from the hospitals that reported.", added_up: "Never added here: the USA and Region rows already hold CDC's own totals, and weeks are read one at a time."}
+  - {name: rsv_admission_rate, column: totalconfrsvnewadmper100k, kind: rate, unit: "admissions per 100,000 population", description: "CDC's rate of new hospital admissions of patients with confirmed RSV per 100,000 population in the week."}
+  - {name: rsv_admissions_hospitals_reporting, column: totalconfrsvnewadmperchosprep, kind: percent, unit: "% of hospitals", description: "Percent of hospitals that reported new RSV admissions for the whole week: the coverage of the count and rate beside it."}
+  - {name: rsv_inpatient_bed_percent, column: pctconfrsvinptbeds, kind: percent, unit: "%", description: "Percent of inpatient beds occupied by patients with confirmed RSV (a Wednesday value from October 2024 on, a weekly average before)."}
+  - {name: inpatient_beds_occupied_percent, column: pctinptbedsocc, kind: percent, unit: "%", description: "Percent of inpatient beds occupied by any patient (a Wednesday value from October 2024 on, a weekly average before)."}
+  - {name: icu_beds_occupied_percent, column: pcticubedsocc, kind: percent, unit: "%", description: "Percent of ICU beds occupied by any patient (a Wednesday value from October 2024 on, a weekly average before)."}
+metrics:
+  - name: covid_hospital_admissions
+    description: "New hospital admissions of patients with confirmed COVID-19 in one week for one place (a state, a territory, a region or the United States), read from CDC's own row; never added across places, age groups or weeks."
+    measure: covid_admissions
+    aggregation: none
+    exclude_total_rows: false
+  - name: covid_hospital_admission_rate
+    description: "CDC's weekly rate of new hospital admissions of patients with confirmed COVID-19 per 100,000 population for one place, read as published; never added."
+    measure: covid_admission_rate
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: covid_admissions_percent_hospitals_reporting
+    description: "Percent of hospitals that reported new COVID-19 admissions for the whole week in one place: how complete that week's count and rate are."
+    measure: covid_admissions_hospitals_reporting
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: covid_percent_inpatient_beds
+    description: "Percent of inpatient beds occupied by patients with confirmed COVID-19 in one place and week, read as published."
+    measure: covid_inpatient_bed_percent
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: influenza_hospital_admissions
+    description: "New hospital admissions of patients with confirmed influenza in one week for one place (a state, a territory, a region or the United States), read from CDC's own row; never added across places, age groups or weeks."
+    measure: influenza_admissions
+    aggregation: none
+    exclude_total_rows: false
+  - name: influenza_hospital_admission_rate
+    description: "CDC's weekly rate of new hospital admissions of patients with confirmed influenza per 100,000 population for one place, read as published; never added."
+    measure: influenza_admission_rate
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: influenza_admissions_percent_hospitals_reporting
+    description: "Percent of hospitals that reported new influenza admissions for the whole week in one place: how complete that week's count and rate are."
+    measure: influenza_admissions_hospitals_reporting
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: influenza_percent_inpatient_beds
+    description: "Percent of inpatient beds occupied by patients with confirmed influenza in one place and week, read as published."
+    measure: influenza_inpatient_bed_percent
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: rsv_hospital_admissions
+    description: "New hospital admissions of patients with confirmed RSV in one week for one place (a state, a territory, a region or the United States), read from CDC's own row; never added across places, age groups or weeks."
+    measure: rsv_admissions
+    aggregation: none
+    exclude_total_rows: false
+  - name: rsv_hospital_admission_rate
+    description: "CDC's weekly rate of new hospital admissions of patients with confirmed RSV per 100,000 population for one place, read as published; never added."
+    measure: rsv_admission_rate
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: rsv_admissions_percent_hospitals_reporting
+    description: "Percent of hospitals that reported new RSV admissions for the whole week in one place: how complete that week's count and rate are."
+    measure: rsv_admissions_hospitals_reporting
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: rsv_percent_inpatient_beds
+    description: "Percent of inpatient beds occupied by patients with confirmed RSV in one place and week, read as published."
+    measure: rsv_inpatient_bed_percent
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: percent_inpatient_beds_occupied
+    description: "Percent of inpatient beds occupied by any patient in one place and week, read as published (CDC's values can fall outside 0 to 100; see the contract)."
+    measure: inpatient_beds_occupied_percent
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+  - name: percent_icu_beds_occupied
+    description: "Percent of ICU beds occupied by any patient in one place and week, read as published (CDC's values can fall outside 0 to 100; see the contract)."
+    measure: icu_beds_occupied_percent
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
+series:
+  - condition: "COVID-19"
+    label: "COVID-19 hospital admissions per 100,000 (NHSN)"
+    metric: covid_hospital_admission_rate
+    measure: rate
+    location_dimension: place
+    time_dimension: week_ending
+    case_status: "laboratory-confirmed"
+    asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "admission", "admissions", "admitted", "inpatient"]
+  - condition: "Influenza"
+    label: "Influenza hospital admissions per 100,000 (NHSN)"
+    metric: influenza_hospital_admission_rate
+    measure: rate
+    location_dimension: place
+    time_dimension: week_ending
+    case_status: "laboratory-confirmed"
+    asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "admission", "admissions", "admitted", "inpatient"]
+  - condition: "RSV"
+    label: "RSV hospital admissions per 100,000 (NHSN)"
+    metric: rsv_hospital_admission_rate
+    measure: rate
+    location_dimension: place
+    time_dimension: week_ending
+    case_status: "laboratory-confirmed"
+    asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "admission", "admissions", "admitted", "inpatient"]

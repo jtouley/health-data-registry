@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from health_data_registry.adapters import Fetcher, LayoutError, Page
+from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
 
 PAGE_SIZE = 50_000
@@ -23,12 +24,18 @@ def page_url(api_url: str, *, limit: int, offset: int, fields: list[str] | None 
     if any("`" in f for f in fields or ()):
         # The names are quoted with backticks below, so one inside a name would end the quote (SoQL injection).
         raise ValueError("a Socrata field name can't contain a backtick")
+    paging = [("$order", ":id"), ("$limit", str(limit)), ("$offset", str(offset))]
     if fields:
         # Only the columns the contract reads: the rest are never used, so they aren't fetched. Each name is quoted
         # with backticks, so a publisher field named after a SoQL keyword (NHANES's `group`) is read as a field.
-        query.append(("$select", ",".join(f"`{f}`" for f in sorted(fields))))
-    query += [("$order", ":id"), ("$limit", str(limit)), ("$offset", str(offset))]
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+        select = [("$select", ",".join(f"`{f}`" for f in sorted(fields)))]
+        url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query + select + paging), ""))
+        # A contract that reads hundreds of columns (NHSN's 322) can't name them in one link the fetcher accepts
+        # (fetch.MAX_URL_LENGTH). Then every column is fetched: the raw layer keeps them as sent and staging reads
+        # only the contract's, so the answer is the same and only the download is larger.
+        if len(url) <= MAX_URL_LENGTH:
+            return url
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query + paging), ""))
 
 
 def pages(
