@@ -24,6 +24,10 @@ sitemaps/
 *.xml.gz
 .claude/worktrees/
 # Outside skills are installed per session in ~/.claude/skills and never committed (CLAUDE.md, "Skills and how to
-# use them"). Only our own fix-round skill is versioned here.
+# use them"). Versioned here: our own fix-round and data-mart skills, and the vendored ODCS skills (Apache-2.0,
+# The Bitol Contributors; each folder's NOTICE).
 .claude/skills/*
 !.claude/skills/fix-round/
+!.claude/skills/data-mart/
+!.claude/skills/odcs-data-contracts/
+!.claude/skills/odcs-context/

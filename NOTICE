@@ -44,3 +44,14 @@ Code of Conduct
 
 CODE_OF_CONDUCT.md is the Contributor Covenant, version 2.1
 (https://www.contributor-covenant.org), licensed under CC BY 4.0.
+
+-------------------------------------------------------------------------------
+Bitol material (Apache License 2.0)
+-------------------------------------------------------------------------------
+
+The agent skills in .claude/skills/odcs-data-contracts/ and .claude/skills/odcs-context/
+and the JSON schemas in contracts/schemas/ are from the Bitol project
+(https://github.com/bitol-io/open-data-contract-standard and
+https://github.com/bitol-io/open-data-product-standard), Copyright The Bitol
+Contributors, licensed under the Apache License, Version 2.0. Each folder's NOTICE
+lists the changes made here.

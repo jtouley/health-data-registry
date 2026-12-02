@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12, <3.14"
 resolution-markers = [
     "python_full_version >= '3.13'",
@@ -657,7 +657,6 @@ wheels = [
 name = "health-data-registry"
 version = "0.0.1"
 source = { editable = "." }
-default-groups = ["dev", "transform"]
 dependencies = [
     { name = "defusedxml" },
     { name = "duckdb" },
@@ -681,6 +680,7 @@ dev = [
     { name = "actionlint-py" },
     { name = "anthropic" },
     { name = "hypothesis" },
+    { name = "jsonschema" },
     { name = "mutmut" },
     { name = "mypy" },
     { name = "playwright" },
@@ -720,6 +720,7 @@ dev = [
     { name = "actionlint-py", specifier = "==1.7.9.24" },
     { name = "anthropic", specifier = ">=1,<3" },
     { name = "hypothesis", specifier = ">=6.100" },
+    { name = "jsonschema", specifier = ">=4.18" },
     { name = "mutmut", specifier = ">=3.3" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "playwright", specifier = "==1.63.0" },

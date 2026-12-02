@@ -1,0 +1,9 @@
+The JSON schemas in this folder are copied unchanged from the Bitol project:
+
+  odcs-json-schema-v3.2.0.json  Open Data Contract Standard (ODCS)
+                                https://github.com/bitol-io/open-data-contract-standard
+  odps-json-schema-v1.1.0.json  Open Data Product Standard (ODPS)
+                                https://github.com/bitol-io/open-data-product-standard
+
+Copyright The Bitol Contributors. Licensed under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0; a copy is in this repository's LICENSE).

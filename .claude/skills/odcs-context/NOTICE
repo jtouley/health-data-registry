@@ -1,0 +1,13 @@
+odcs-context: an Agent Skill for the context block of the Open Data Contract Standard (ODCS) v3.2.0
+
+Copyright 2026 The Bitol Contributors
+Licensed under the Apache License, Version 2.0 (SPDX-License-Identifier: Apache-2.0);
+https://www.apache.org/licenses/LICENSE-2.0 (a copy is in this repository's LICENSE).
+Attributed to the Bitol project: https://github.com/bitol-io/open-data-contract-standard
+
+Vendored into health-data-registry on 2 Dec 2026, with these changes:
+- The test cases are kept under evals/, in the layout Claude Code's skill evals read.
+- In the add-ai-context test case's sample contract, the id, name, dataProduct and support link are replaced
+  with neutral example values; nothing else in it changed.
+Every file keeps its copyright and SPDX header. In this repository the data-mart skill
+(.claude/skills/data-mart/SKILL.md) says where the answers to this skill's interview come from.

@@ -341,9 +341,13 @@ Rules for every skill:
   `/sharp-edges <PR number>`); the fix agent's entire prompt is `/fix-round <PR number>`.
 - Outside skills are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table
   below: their markdown files only, with their `allowed-tools` lines removed. They are never committed;
-  `.gitignore` ignores everything under `.claude/skills/` except `fix-round/` as a guard (the `.claude/skills/*`
-  form is needed so the exception can re-include that directory). That one exception is our own fix-round skill,
-  `.claude/skills/fix-round/SKILL.md`, which is versioned in the repo.
+  `.gitignore` ignores everything under `.claude/skills/` except the folders versioned in the repo, as a guard
+  (the `.claude/skills/*` form is needed so each exception can re-include its directory). The exceptions are our
+  own `fix-round/` and `data-mart/` skills, and the two ODCS skills vendored from
+  [bitol-io/open-data-contract-standard](https://github.com/bitol-io/open-data-contract-standard) under
+  Apache-2.0, `odcs-data-contracts/` and `odcs-context/` (each folder's NOTICE lists our changes). Being in the
+  repo, their validator (`odcs-data-contracts/scripts/validate_contract.py`) is reviewed code: run it; it reads
+  only the vendored schemas in `contracts/schemas/` and never downloads.
 
 | Work | Skill (source) | When to use it |
 |---|---|---|
@@ -354,6 +358,9 @@ Rules for every skill:
 | Contracts and models | adding-dbt-unit-test (dbt Labs) | Unit tests for metric logic: totals never summed, rates never summed, snapshot changes. Rated 4.5 |
 | Contracts and models | maintaining-dbt-documentation (dbt Labs) | Describe every column in clinical words, never restate its name. Rated 2.5; docs only |
 | Contracts and models | dbt-transformation-patterns ([wshobson/agents](https://github.com/wshobson/agents)) | Layering: sources → staging → marts → metrics. Rated 3.5 |
+| Contracts and models | data-mart (this repo, [.claude/skills/data-mart/](.claude/skills/data-mart/SKILL.md)) | The one process from source to served mart; see [The data-mart skill](#the-data-mart-skill) |
+| Contracts and models | odcs-data-contracts (vendored, [bitol-io](https://github.com/bitol-io/open-data-contract-standard), Apache-2.0) | Writing and fixing contracts: validate against the vendored ODCS v3.2.0 schema, then fix until valid; facts, not filler. Unrated |
+| Contracts and models | odcs-context (vendored, [bitol-io](https://github.com/bitol-io/open-data-contract-standard), Apache-2.0) | A contract's `context` block, synonyms and verifiedStatements; answers from the codebook or go-live eval findings only, as data-mart step 3 says. Unrated |
 | Pipeline | build-data-pipeline, model-data, load-data ([motherduckdb/agent-skills](https://github.com/motherduckdb/agent-skills)) | Adapters, snapshot loading into Parquet, DuckDB modelling, constraints. Rated 4 |
 | Data quality | gx-configure-expectations (Great Expectations, shipped in the package) | Contract quality rules: only assert what the codebook states; an all-null column passes value checks, so add fill-rate checks; keep a metric error apart from a data failure. Rated 4 |
 | Data quality | SodaCL docs (no public skill) | Freshness and reconciliation rules per source. Rated 3 |
@@ -376,3 +383,17 @@ intermediate models, and every contract quality rule becomes a named dbt test. T
 layer on top. The dbt skills apply
 to `transform/`, to `semantic/` (dbt-style metric YAML), to `registry.py`, which loads and cross-checks the
 models, and to `query.py`, which compiles their metrics to SQL.
+
+## The data-mart skill
+
+[`.claude/skills/data-mart/`](.claude/skills/data-mart/SKILL.md) is the one process from source to served mart:
+catalog entry, contract and its review checklist, semantic model, `make contracts`, the model contract and its
+generated mart, the dbt build, nothing hard-coded, the go-live eval, and landing. It is required for every new
+source, every change to a contract or semantic model, and every mart.
+
+- A builder follows it end to end, in order, using the vendored odcs-data-contracts and odcs-context skills
+  where its steps say.
+- The PR body says which of its steps were done (and why any wasn't), gives the review checklist's result, and
+  links the go-live results, or says the gate is pending.
+- Review agents on a data PR use its [review checklist](.claude/skills/data-mart/references/review-checklist.md)
+  and its "done means" list as criteria.

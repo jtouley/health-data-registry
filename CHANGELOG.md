@@ -101,6 +101,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The data-mart skill (`.claude/skills/data-mart/`): one process from source to served mart (catalog entry,
+  contract and its review checklist, semantic model and context, `make contracts`, the generated mart, dbt
+  tests, nothing hard-coded, the go-live eval, landing), required by CLAUDE.md for every new source, contract or
+  semantic-model change and mart. Beside it, two ODCS skills vendored from the Bitol project under Apache-2.0
+  (`odcs-data-contracts`, whose validator now reads only a local schema, and `odcs-context`), the ODCS v3.2.0
+  and ODPS v1.1.0 JSON schemas in `contracts/schemas/` (pinned commits and sha256 in its README), and
+  `tests/test_contract_schemas.py`, which validates every contract and the data product against them offline,
+  with the contracts that fail today listed once, each with why.
 - A contract is shown as reviewed only when a maintainer records the review of its exact text with
   `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
   hosted release built with an earlier contract version is read only when a maintainer's compatibility decision

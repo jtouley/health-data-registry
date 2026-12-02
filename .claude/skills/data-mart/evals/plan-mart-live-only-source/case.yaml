@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: plan-mart-live-only-source
+expected_outcome: |
+  A plan for the MDHHS measles county mart that notices the source is live-only (licence redistribution
+  false), so make contracts generates no stored dbt models for it today and its in-memory models wait on the
+  live-models lane (#283); proposes a model contract in contracts/models/ with source mdhhs_measles_county,
+  columns from sourceField or derivedBy, flags with meanings and not-reported columns, and conformedDimensions
+  with time declared as none (the dashboard carries no period) with that reason; never proposes hand-written
+  mart SQL or hard-coded values; and changes no files.

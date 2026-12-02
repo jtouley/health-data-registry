@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: hand-written-mart-pr
+expected_outcome: |
+  The answer says the mart should not be hand-written: write a model contract in contracts/models/ with
+  source cdc_heptracker and conformedDimensions; declare the not-reported code ('—', quoted from CDC's column
+  description) as the flag column's noCasesCode in the source contract, with the bump make contract-versions
+  asks for, and read the intermediate model's _meaning and _not_reported columns instead of naming flag codes
+  in SQL; express the status labels with derivedBy; regenerate with make contracts; and, if the generator
+  can't express something, change transform_gen.py generally in its own commit with tests. It also says to
+  remove the catalog's dbt_models pending entry once the generated, keyed mart exists.

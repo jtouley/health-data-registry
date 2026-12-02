@@ -44,6 +44,8 @@ health-data-registry = "health_data_registry.cli:main"
 dev = [
     "actionlint-py==1.7.9.24",
     "hypothesis>=6.100",
+    # tests/test_contract_schemas.py: the vendored ODCS validator (draft 2019-09 needs 4.18 or later).
+    "jsonschema>=4.18",
     "mutmut>=3.3",
     "mypy>=1.13",
     # Pinned to the Chromium build (revision 1243) the development containers ship in PLAYWRIGHT_BROWSERS_PATH.

@@ -1,0 +1,16 @@
+odcs-data-contracts: an Agent Skill for the Open Data Contract Standard (ODCS)
+
+Copyright 2026 The Bitol Contributors
+Licensed under the Apache License, Version 2.0 (SPDX-License-Identifier: Apache-2.0);
+https://www.apache.org/licenses/LICENSE-2.0 (a copy is in this repository's LICENSE).
+Attributed to the Bitol project: https://github.com/bitol-io/open-data-contract-standard
+
+Vendored into health-data-registry on 2 Dec 2026, with these changes:
+- scripts/validate_contract.py reads only a local copy of the ODCS JSON schema (contracts/schemas/ in this
+  repository, or --schema PATH) and never downloads one; the download fallback and its --ref option are removed.
+- SKILL.md says the same in its compatibility line and its workflow's step 4.
+- README.md (the upstream skills/README.md, covering both ODCS skills) is kept in this folder; its origin line
+  names only the Bitol project, its links point at the Bitol repository or at files here, and its validator
+  example uses this repository's paths.
+- The test cases are kept under evals/, in the layout Claude Code's skill evals read.
+Every file keeps its copyright and SPDX header.

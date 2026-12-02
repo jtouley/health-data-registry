@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: review-contract-go-live-blockers
+expected_outcome: |
+  A read-only review of the NSSP lab positivity dataset against the data-mart skill's checklist. It names
+  the real blockers: the mart is hand-written (the catalog entry says dbt_models pending) and must move to a
+  generated mart from a model contract with source and conformedDimensions; the go-live gate's three new
+  question sets at 80% or more have not run, and the gate is not on main yet. It cites file paths, says what
+  to do for each blocker, does not ask for a human review or `decide`, and changes no files.
