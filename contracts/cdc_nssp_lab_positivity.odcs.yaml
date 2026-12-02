@@ -130,7 +130,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Number of NAAT tests for the virus classified as positive or negative that week in the state: the denominator of the percent. CDC's About page: 'Each row represents the number of laboratory tests performed with results considered either positive or negative' (read 2026-12-01; see evidence). Unknown, indeterminate and uninterpretable results are excluded (dataset description). Empty where CDC suppressed it."
+        description: "Number of NAAT tests for the virus classified as positive or negative that week in the state: the denominator of the percent. CDC's About page: 'Each row represents the number of laboratory tests performed with results considered either positive or negative' (read 2026-12-01; see the contract's evidence). Unknown, indeterminate and uninterpretable results are excluded (dataset description). Empty where CDC suppressed it."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: test_count}

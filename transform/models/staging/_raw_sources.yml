@@ -392,9 +392,11 @@ sources:
         oncology unit or other unit (ward, step-down, mixed acuity); or all units.)'
     - name: lower_confidence_interval
       data_type: varchar
-      description: Publisher field lower_confidence_interval, as text; read into lower_confidence_interval (Lower
+      description: 'Publisher field lower_confidence_interval, as text; read into lower_confidence_interval (Lower
         bound of the 95% mid-P exact confidence interval around percent resistant; only when percent resistant is
-        calculated (column descriptions for geography and this field).)
+        calculated (column descriptions for geography and this field). Kept as published and never rounded, so some
+        values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing a value on load, and the
+        methodology PDF (January 2026; see the contract''s evidence) states no precision for the bounds.)'
     - name: percent_resistant
       data_type: varchar
       description: 'Publisher field percent_resistant, as text; read into percent_resistant (Percent of tested isolates
@@ -431,8 +433,10 @@ sources:
         trains medical students and residents; only available for general acute care hospitals; or all.)
     - name: upper_confidence_interval
       data_type: varchar
-      description: Publisher field upper_confidence_interval, as text; read into upper_confidence_interval (Upper
-        bound of the 95% mid-P exact confidence interval around percent resistant.)
+      description: 'Publisher field upper_confidence_interval, as text; read into upper_confidence_interval (Upper
+        bound of the 95% mid-P exact confidence interval around percent resistant. Kept as published and never rounded,
+        so some values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing a value on load,
+        and the methodology PDF (January 2026; see the contract''s evidence) states no precision for the bounds.)'
     - name: year
       data_type: varchar
       description: Publisher field year, as text; read into year (Calendar year for which number resistant, number
@@ -817,8 +821,8 @@ sources:
       description: 'Publisher field test_count, as text; read into test_count (Number of NAAT tests for the virus
         classified as positive or negative that week in the state: the denominator of the percent. CDC''s About
         page: ''Each row represents the number of laboratory tests performed with results considered either positive
-        or negative'' (read 2026-12-01; see evidence). Unknown, indeterminate and uninterpretable results are excluded
-        (dataset description). Empty where CDC suppressed it.)'
+        or negative'' (read 2026-12-01; see the contract''s evidence). Unknown, indeterminate and uninterpretable
+        results are excluded (dataset description). Empty where CDC suppressed it.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -949,14 +953,18 @@ sources:
         check over an empty column.)'
     - name: dose
       data_type: varchar
-      description: Publisher field dose, as text; read into dose (The varicella dose counted ('1 Dose (or disease
-        history)', '2 Doses (or disease history)', 'UTD (or disease history)'), the exemption type on exemption
-        rows ('Any Exemption', 'Medical Exemption', 'Non-Medical Exemption'), or 'MMR (PAC)' on MMR (PAC) rows.
-        Empty for MMR, DTaP, polio and hepatitis B. For MMR, DTaP and polio in 2023–24, CDC's MMWR reports 'coverage
-        with the state-required number of DTaP, MMR, polio, and VAR doses' (see evidence); hepatitis B and other
-        years are open question 'Empty dose'. CDC's column description says this column holds the dose (≥1 to ≥4)
-        and applies only to coverage rows; what is published differs (no ≥n values, exemption types here), so the
-        description follows what is published.)
+      description: 'Publisher field dose, as text; read into dose (The varicella dose counted (''1 Dose (or disease
+        history)'', ''2 Doses (or disease history)'', ''UTD (or disease history)''), the exemption type on exemption
+        rows (''Any Exemption'', ''Medical Exemption'', ''Non-Medical Exemption''), or ''MMR (PAC)'' on MMR (PAC)
+        rows. Empty for MMR, DTaP, polio and hepatitis B. For MMR, DTaP and polio in the 2023-24 school year, an
+        empty dose means the number of doses the state requires for school entry (CDC''s MMWR; see the contract''s
+        evidence), except in nine states where a kindergartner counts as up to date with any vaccine only if they
+        had all doses of all required vaccines: Alabama, Delaware, Florida, Georgia, Iowa, Mississippi, New Hampshire
+        and New Jersey, and in Kentucky most private schools (public schools there reported each vaccine). In those
+        states a 2023-24 MMR, DTaP or polio percent is an all-required-vaccines percent, so it is not the same measure
+        as another state''s. Hepatitis B and other school years are open question ''Empty dose''. CDC''s column
+        description says this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published
+        differs (no ≥n values, exemption types here), so the description follows what is published.)'
     - name: foot_notes
       data_type: varchar
       description: Publisher field foot_notes, as text; read into foot_notes (CDC's footnote symbols for the row,
@@ -967,11 +975,13 @@ sources:
       data_type: varchar
       description: 'Publisher field geography, as text; read into geography (The place: a state or DC; a city or
         part of a state that reports separately (''NY-City of New York'', ''NY-Rest of state'', ''TX-City of Houston''),
-        published beside its state''s own row and never added to it (for 2023–24 the MMWR says Houston''s and New
+        published beside its state''s own row and never added to it (for 2023-24 the MMWR says Houston''s and New
         York City''s data ''were also included in data submitted by their state''; other years are open question
-        ''Places''); ''United States''; or ''U.S. Median'', a median as CDC labels it, never a national estimate
-        (for 2023–24 the MMWR''s medians ''indicate the midpoint of state-level estimates'' of 49 states and DC;
-        other years are open question ''National row''). No territory was published on 2026-11-25.)'
+        ''Places''); ''United States'' (for the 2023-24 school year the MMWR: ''National estimates measure coverage
+        and exemptions among all kindergartners'', from 49 states and DC); or ''U.S. Median'', a median as CDC labels
+        it, never a national estimate (for 2023-24 the MMWR: medians ''indicate the midpoint of state-level estimates'',
+        from 49 states and DC). Other school years are open question ''National row''. No territory was published
+        on 2026-11-25.)'
     - name: geography_type
       data_type: varchar
       description: 'Publisher field geography_type, as text; read into geography_type (The kind of place: ''National''

@@ -37,7 +37,7 @@ schema:
           organismResistance: null
           period: week_ending
           provisionalFlag: null
-        description: "The Diagnosis1 field names the condition. The dashboard's Notes say: 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see evidence). Which diagnosis codes is not stated."
+        description: "The Diagnosis1 field names the condition. The dashboard's Notes say: 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see the contract's evidence). Which diagnosis codes is not stated."
     properties:
       - name: view
         physicalType: VARCHAR

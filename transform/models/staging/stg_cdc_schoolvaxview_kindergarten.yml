@@ -61,13 +61,17 @@ models:
     - type: not_null
   - name: dose
     data_type: varchar
-    description: The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD
-      (or disease history)'), the exemption type on exemption rows ('Any Exemption', 'Medical Exemption', 'Non-Medical
-      Exemption'), or 'MMR (PAC)' on MMR (PAC) rows. Empty for MMR, DTaP, polio and hepatitis B. For MMR, DTaP and
-      polio in 2023–24, CDC's MMWR reports 'coverage with the state-required number of DTaP, MMR, polio, and VAR
-      doses' (see evidence); hepatitis B and other years are open question 'Empty dose'. CDC's column description
-      says this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published differs (no
-      ≥n values, exemption types here), so the description follows what is published.
+    description: 'The varicella dose counted (''1 Dose (or disease history)'', ''2 Doses (or disease history)'',
+      ''UTD (or disease history)''), the exemption type on exemption rows (''Any Exemption'', ''Medical Exemption'',
+      ''Non-Medical Exemption''), or ''MMR (PAC)'' on MMR (PAC) rows. Empty for MMR, DTaP, polio and hepatitis B.
+      For MMR, DTaP and polio in the 2023-24 school year, an empty dose means the number of doses the state requires
+      for school entry (CDC''s MMWR; see the contract''s evidence), except in nine states where a kindergartner
+      counts as up to date with any vaccine only if they had all doses of all required vaccines: Alabama, Delaware,
+      Florida, Georgia, Iowa, Mississippi, New Hampshire and New Jersey, and in Kentucky most private schools (public
+      schools there reported each vaccine). In those states a 2023-24 MMR, DTaP or polio percent is an all-required-vaccines
+      percent, so it is not the same measure as another state''s. Hepatitis B and other school years are open question
+      ''Empty dose''. CDC''s column description says this column holds the dose (≥1 to ≥4) and applies only to coverage
+      rows; what is published differs (no ≥n values, exemption types here), so the description follows what is published.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -98,11 +102,12 @@ models:
     data_type: varchar
     description: 'The place: a state or DC; a city or part of a state that reports separately (''NY-City of New
       York'', ''NY-Rest of state'', ''TX-City of Houston''), published beside its state''s own row and never added
-      to it (for 2023–24 the MMWR says Houston''s and New York City''s data ''were also included in data submitted
-      by their state''; other years are open question ''Places''); ''United States''; or ''U.S. Median'', a median
-      as CDC labels it, never a national estimate (for 2023–24 the MMWR''s medians ''indicate the midpoint of state-level
-      estimates'' of 49 states and DC; other years are open question ''National row''). No territory was published
-      on 2026-11-25.'
+      to it (for 2023-24 the MMWR says Houston''s and New York City''s data ''were also included in data submitted
+      by their state''; other years are open question ''Places''); ''United States'' (for the 2023-24 school year
+      the MMWR: ''National estimates measure coverage and exemptions among all kindergartners'', from 49 states
+      and DC); or ''U.S. Median'', a median as CDC labels it, never a national estimate (for 2023-24 the MMWR: medians
+      ''indicate the midpoint of state-level estimates'', from 49 states and DC). Other school years are open question
+      ''National row''. No territory was published on 2026-11-25.'
     meta:
       logical_type: string
       physical_type: VARCHAR

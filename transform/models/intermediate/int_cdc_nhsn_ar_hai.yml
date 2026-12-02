@@ -388,8 +388,10 @@ models:
       missing_codes: []
   - name: lower_confidence_interval
     data_type: double
-    description: Lower bound of the 95% mid-P exact confidence interval around percent resistant; only when percent
-      resistant is calculated (column descriptions for geography and this field).
+    description: 'Lower bound of the 95% mid-P exact confidence interval around percent resistant; only when percent
+      resistant is calculated (column descriptions for geography and this field). Kept as published and never rounded,
+      so some values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing a value on load, and
+      the methodology PDF (January 2026; see the contract''s evidence) states no precision for the bounds.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -399,7 +401,10 @@ models:
       missing_codes: []
   - name: upper_confidence_interval
     data_type: double
-    description: Upper bound of the 95% mid-P exact confidence interval around percent resistant.
+    description: 'Upper bound of the 95% mid-P exact confidence interval around percent resistant. Kept as published
+      and never rounded, so some values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing
+      a value on load, and the methodology PDF (January 2026; see the contract''s evidence) states no precision
+      for the bounds.'
     meta:
       logical_type: number
       physical_type: DOUBLE
