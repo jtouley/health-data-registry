@@ -163,6 +163,7 @@ def export_public(
 def check_contracts(registry: Registry) -> int:
     """Does each publisher still serve every field its contract reads? (The nightly drift check.)"""
     from health_data_registry.adapters import capabilities, publisher_fields
+    from health_data_registry.staging import raw_fields
 
     get = _fetcher(registry)
     bad = 0
@@ -176,7 +177,10 @@ def check_contracts(registry: Registry) -> int:
             bad += 1
             print(f"FAIL {ds.id}: could not read publisher metadata: {e}", file=sys.stderr)
             continue
-        missing = sorted({c.source_field for c in ds.contract.columns} - served)
+        # The raw fields a load reads: the contract's own, except those a staging extension makes (a pivot's
+        # year), and the fields each extension reads in their place.
+        reads = raw_fields(ds.entry, [c.source_field for c in ds.contract.columns])
+        missing = sorted(set(reads) - served)
         if missing:
             bad += 1
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)

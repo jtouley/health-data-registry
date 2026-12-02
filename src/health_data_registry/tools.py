@@ -849,14 +849,18 @@ def _match_places(
     """Map the dataset's own location labels to the places asked for: (raw label -> place name, unmatched).
 
     A label the publisher renamed between years (declared in the contract) matches the place its earlier
-    label does, so both years come back under one name.
+    label does, so both years come back under one name; a label the contract maps to a place's name (a footnote
+    marker printed after it, such as 'United States1') matches that place.
     """
     assert s.location_dimension is not None  # noqa: S101 - callers check; a series without places has none
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
     raw_values = engine.distinct_values(ds.id, col.name)
 
+    def place(text: str) -> geo.Place | None:
+        return geo.place(text) or geo.place(col.canonical_label(text))
+
     def key(text: str) -> str:
-        p = geo.place(text)
+        p = place(text)
         return p.name if p else norm_label(col.canonical_label(text))
 
     wanted = {loc: key(loc) for loc in locations}
@@ -864,7 +868,7 @@ def _match_places(
     for raw in raw_values:
         k = key(str(raw))
         if not locations or k in wanted.values():
-            out[raw] = k if geo.place(str(raw)) else col.display_label(str(raw))
+            out[raw] = k if place(str(raw)) else col.display_label(str(raw))
     got = {key(v) for v in out.values()}
     return out, [a for a, k in wanted.items() if k not in got]
 

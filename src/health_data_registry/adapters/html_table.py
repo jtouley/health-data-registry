@@ -3,7 +3,7 @@
 Shape ``table``: the one ``<table>`` the selector names on the page at ``api_url`` (an optional caption must match
 exactly). The type makes one request per call; a redirect is followed, as a request of its own, only to a page
 inside the source's own scope (at most ``MAX_HOPS``). Header cells give the field names, every body cell is a record value as printed (footnote markers
-kept). A header cell spanning columns or rows is joined top-down with ``header_separator`` when the catalog
+kept). With ``row_field`` set, each body row also carries its 1-based position in the table (metadata). A header cell spanning columns or rows is joined top-down with ``header_separator`` when the catalog
 declares one, else refused; a body cell that spans is refused. Nested tables are not read into their parent.
 
 Shape ``listing``: a paginated search listing and one page per item, crawled by the resumable runner in
@@ -138,7 +138,11 @@ def read_table(
     rows = _rows(table)
     head = [tr for tr in rows if tr.parent is not None and tr.parent.tag == "thead"] or rows[:1]
     labels = _header(entry, cfg, head)
-    records = []
+    if cfg.row_field is not None and cfg.row_field in labels:
+        raise LayoutError(
+            f"{entry.id}: the table has a column named {cfg.row_field}, the row_field the catalog names"
+        )
+    records: list[dict[str, str]] = []
     for tr in rows:
         if tr in head:
             continue
@@ -147,7 +151,10 @@ def read_table(
             raise LayoutError(f"{entry.id}: a body row of the table has a cell spanning columns or rows")
         if len(cells) != len(labels):
             raise LayoutError(f"{entry.id}: a body row has {len(cells)} cells for {len(labels)} columns")
-        records.append({label: cell.text() for label, cell in zip(labels, cells, strict=True)})
+        rec = {label: cell.text() for label, cell in zip(labels, cells, strict=True)}
+        if cfg.row_field is not None:
+            rec[cfg.row_field] = str(len(records) + 1)
+        records.append(rec)
     return labels, records
 
 
@@ -172,7 +179,7 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     if cfg.listing is not None:
         return set(cfg.listing.fields) | set(DOCUMENT_FIELDS)
     labels, _recs = read_table(entry, cfg, get_following(entry, get, entry.source.api_url).content)
-    return set(labels) | set(DOCUMENT_FIELDS)
+    return set(labels) | set(DOCUMENT_FIELDS) | ({cfg.row_field} if cfg.row_field is not None else set())
 
 
 # ------------------------------------------------------------------------------------------------- listing

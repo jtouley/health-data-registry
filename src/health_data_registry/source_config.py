@@ -317,6 +317,9 @@ class HtmlTableConfig(Strict):
     header_separator: str | None = (
         None  # spanning header cells joined by this; unset: a spanning header is refused
     )
+    # Shape table: each body row also carries its 1-based position in the table under this field name, as
+    # metadata (hard rule 15), so rows the publisher printed alike (blank spacer rows) stay apart. Unset: none.
+    row_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,40}$")
     listing: ListingConfig | None = None
 
     @field_validator("table_selector")
@@ -330,6 +333,8 @@ class HtmlTableConfig(Strict):
             raise ValueError("shape table names a table_selector and no listing")
         if self.shape == "listing" and (self.listing is None or self.table_selector is not None):
             raise ValueError("shape listing gives a listing block and no table_selector")
+        if self.shape == "listing" and self.row_field is not None:
+            raise ValueError("row_field applies to shape table only")
         return self
 
 

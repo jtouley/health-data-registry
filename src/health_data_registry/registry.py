@@ -1781,7 +1781,7 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles) needs a contract column reading each, typed; and a staging step that adds to the grain
+    the source reconciles; an html table's ``row_field`` when the catalog names one) needs a contract column reading each, typed; and a staging step that adds to the grain
     (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
@@ -1794,6 +1794,9 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     added = list(t.adds_fields) if t is not None else []
     if getattr(entry.source.config(), "reconcile", None) is not None:
         added.append("failed_checks")
+    row_field = getattr(entry.source.config(), "row_field", None)
+    if row_field is not None:
+        added.append(str(row_field))
     missing = [f for f in added if f not in by_field]
     if missing:
         raise RegistryError(

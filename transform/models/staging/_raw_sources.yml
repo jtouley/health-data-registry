@@ -1015,6 +1015,116 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_tb_reporting_areas
+    description: 'Raw records of Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas,
+      2023 and 2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it
+      out; staging reshapes it (wide_to_long). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_tb_reporting_areas.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Cases2023
+      - Cases2024
+      - CasesPercentage change
+      - Incidence rates2023
+      - Incidence rates2024
+      - Incidence ratesPercentage change
+      - Population estimatesJuly 1, 2024
+      - Reporting area
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - table_row
+    columns:
+    - name: Cases2023
+      data_type: varchar
+      description: 'Publisher field Cases2023, as text: the value of Cases for Year = 2023, unpivoted in staging
+        to one row per Year (wide_to_long), into cases (Number of verified cases of TB disease the reporting area
+        counted that year (column ''Cases'' under the year), as printed. Noncountable cases are not included (technical
+        notes). Empty only on the blank spacer rows; the table prints no suppression code.)'
+    - name: Cases2024
+      data_type: varchar
+      description: 'Publisher field Cases2024, as text: the value of Cases for Year = 2024, unpivoted in staging
+        to one row per Year (wide_to_long), into cases (Number of verified cases of TB disease the reporting area
+        counted that year (column ''Cases'' under the year), as printed. Noncountable cases are not included (technical
+        notes). Empty only on the blank spacer rows; the table prints no suppression code.)'
+    - name: CasesPercentage change
+      data_type: varchar
+      description: Publisher field CasesPercentage change, as text; read into cases_percent_change (CDC's percentage
+        change in the number of cases from 2023 to 2024 (column 'Percentage change' under 'Cases'), as printed to
+        one decimal. It describes the pair of years, so the pivot shows the same value on the 2023 and the 2024
+        row of the area.)
+    - name: Incidence rates2023
+      data_type: varchar
+      description: 'Publisher field Incidence rates2023, as text: the value of Incidence rates for Year = 2023,
+        unpivoted in staging to one row per Year (wide_to_long), into incidence_rate (CDC''s TB incidence rate:
+        cases that year per 100,000 persons (technical notes: ''Rates are expressed as the number of cases reported
+        each calendar year per 100,000 persons''; ''Percentages and rates are calculated using unrounded numbers''),
+        printed to one decimal. Denominators (the table''s notes): U.S. Census Bureau July 1 resident population
+        estimates (Vintage 2024) for the states, DC and Puerto Rico; the International Data Base for the other U.S.
+        territories; and the UN World Population Prospects 2024 for the freely associated states. A crude rate,
+        not age-adjusted. Empty only on the blank spacer rows.)'
+    - name: Incidence rates2024
+      data_type: varchar
+      description: 'Publisher field Incidence rates2024, as text: the value of Incidence rates for Year = 2024,
+        unpivoted in staging to one row per Year (wide_to_long), into incidence_rate (CDC''s TB incidence rate:
+        cases that year per 100,000 persons (technical notes: ''Rates are expressed as the number of cases reported
+        each calendar year per 100,000 persons''; ''Percentages and rates are calculated using unrounded numbers''),
+        printed to one decimal. Denominators (the table''s notes): U.S. Census Bureau July 1 resident population
+        estimates (Vintage 2024) for the states, DC and Puerto Rico; the International Data Base for the other U.S.
+        territories; and the UN World Population Prospects 2024 for the freely associated states. A crude rate,
+        not age-adjusted. Empty only on the blank spacer rows.)'
+    - name: Incidence ratesPercentage change
+      data_type: varchar
+      description: Publisher field Incidence ratesPercentage change, as text; read into rate_percent_change (CDC's
+        percentage change in the incidence rate from 2023 to 2024 (column 'Percentage change' under 'Incidence rates'),
+        computed from unrounded rates and reported to one decimal (technical notes). It describes the pair of years,
+        so the pivot shows the same value on the 2023 and the 2024 row of the area.)
+    - name: Population estimatesJuly 1, 2024
+      data_type: varchar
+      description: 'Publisher field Population estimatesJuly 1, 2024, as text; read into population_2024 (CDC''s
+        population estimate for the reporting area on July 1, 2024 (column ''Population estimates'', ''July 1, 2024''):
+        the denominator of the 2024 rate. Printed once per area, so the pivot shows it on the 2023 row too, where
+        it is not that year''s denominator (the 2023 population is not printed in this table).)'
+    - name: Reporting area
+      data_type: varchar
+      description: 'Publisher field Reporting area, as text; read into reporting_area (The reporting area exactly
+        as CDC printed it, footnote marker included: ''United States1'' (the 50 states and DC; footnote 1), a state,
+        ''District of Columbia'', ''New York State2'' (New York State without New York City; footnote 2), ''New
+        York City'', or one of five U.S. territories (American Samoa, Guam, Northern Mariana Islands, Puerto Rico,
+        U.S. Virgin Islands) or three freely associated states (Federated States of Micronesia, Republic of the
+        Marshall Islands, Republic of Palau). Cases are counted by the person''s reported residence (technical notes).
+        Empty on the table''s two blank spacer rows.)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the page was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the page''s bytes as CDC sent them (metadata
+        the adapter adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the page the row was read from (metadata the adapter adds).)'
+    - name: table_row
+      data_type: varchar
+      description: Publisher field table_row, as text; read into table_row (The row's position among the table's
+        printed body rows, 1 for the United States row (metadata the html_table adapter adds, not a publisher value).
+        It keeps apart rows CDC printed alike, the two blank spacer rows, and keeps CDC's printed order.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: census_county_pop
     description: 'Raw records of County and state resident population estimates, July 1, 2020-2025 (Census Vintage
       2025, CO-EST2025-ALLDATA) as the adapter hands them on, every value as text: the publisher''s own fields,
