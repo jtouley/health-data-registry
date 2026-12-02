@@ -19,6 +19,12 @@ schema:
     description: "One row per published cell of cdc_nhsn_ar_hai: every row of the latest load, none removed, none added. Grain: year x place level x place x infection type x phenotype x age group x sex x teaching status x hospital size x facility type x procedure x unit type, the source contract's granularity (unique over the full table, 2,627,313 rows, checked live 2026-12-02). Each stratifier has an 'All ...' margin value; a row is read with every other stratifier pinned, never summed across one."
     customProperties:
       - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: place, keyedBy: name, level: place_level}
+          condition: {column: phenotype, keyedBy: label}
+          time: {column: year, grain: year}
       - {property: source, value: cdc_nhsn_ar_hai}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: rate_table}
@@ -182,6 +188,22 @@ schema:
         required: true
         description: "True for a national or regional row, or a row on any stratifier's 'All ...' margin (all infection types, ages, sexes, teaching statuses, hospital sizes, facility types, procedures or units): the source contract's total-row rule. Such a row covers the rows beside it and is never added to them; a state's figure is read from its margin row with every stratifier pinned."
         customProperties: [{property: role, value: attribute}]
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The time grain of the row: 'year', a calendar year."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: year}}
+      - name: coverage_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Where the figures come from, in the source contract's own words (its geographyBasis), on every row so no answer leaves it out: whether places are by facility location or patient residence is not stated, so set them beside residence-based figures with care."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {sourceContract: geographyBasis}}}
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string

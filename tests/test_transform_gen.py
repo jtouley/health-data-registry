@@ -667,6 +667,8 @@ schema:
       - {property: source, value: toy_cases}
       - {property: candidateKey, value: [place, year]}
       - {property: totalRows, value: none}
+      - property: conformedDimensions
+        value: {place: {column: place, keyedBy: name}, condition: {none: "Toy reason."}, time: {column: year}}
     properties:
       - {name: place, physicalType: VARCHAR, logicalType: string, required: true, description: "Place.",
          customProperties: [{property: role, value: dimension}, {property: sourceField, value: reporting_area}]}
@@ -698,6 +700,25 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}
+      - name: title
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The catalog's title."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {catalog: title}}}
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "A key."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            value:
+              cases: [{when: {column: year, below: 2000}, then: {concat: [{text: OLD-}, reporting_area]}}]
+              otherwise: {concat: [{text: K-}, reporting_area, {text: "-"}, condition]}
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None of its own (toy)."}}
 """
@@ -727,6 +748,11 @@ def test_a_mart_with_a_source_is_generated_whole_from_its_contract(tmp_path: Pat
         " when \"rate_per_100k\" < 20 then 'small' else 'other' end as \"status\""
     ) in sql
     assert 'case when "cases" is null then true else false end as "is_x"' in sql
+    assert "'Toy notifiable condition cases by state and year' as \"title\"" in sql
+    assert (
+        'case when "year" < 2000 then \'OLD-\' || "reporting_area"'
+        ' else \'K-\' || "reporting_area" || \'-\' || "condition" end as "place_key"'
+    ) in sql
     assert sql.rstrip().endswith("from {{ ref('int_toy_cases') }}")
     model = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_toy.yml"])["models"][0]
     tests = model["data_tests"]
@@ -745,6 +771,11 @@ def test_a_mart_with_a_source_is_generated_whole_from_its_contract(tmp_path: Pat
     }
     is_x = next(c for c in model["columns"] if c["name"] == "is_x")
     assert "accepted_values" not in str(is_x.get("data_tests"))
+    assert model["meta"]["conformed_dimensions"] == {
+        "place": {"column": "place", "keyedBy": "name"},
+        "condition": {"none": "Toy reason."},
+        "time": {"column": "year"},
+    }
     # A hand-written model (no source) gets its schema only.
     assert tg.MODELS_DIR / "reference" / "mmwr_calendar.sql" not in tg.generate(load_registry(REPO))
 
@@ -759,14 +790,30 @@ def test_a_threshold_from_the_source_contract_follows_it(tmp_path: Path) -> None
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        ("unreliableRule.threshold", "unreliableRule.cutoff", "declares no unreliableRule.cutoff"),
+        ("unreliableRule.threshold", "unreliableRule.cutoff", "declares no single unreliableRule.cutoff"),
         ("{column: condition, equals: X}", "{column: condition}", "names its column and one test"),
         ("{column: condition, equals: X}", "{column: condition, equals: X, below: 3}", "one test"),
         ("{column: condition, equals: X}", "{column: condition, like: X}", "unknown derivedBy test"),
         ("{column: condition, blank: true}", "{column: condition, blank: false}", "unknown derivedBy test"),
         ("{column: cases, filled: true}", "{column: cases, filled: yes please}", "unknown derivedBy test"),
         ("then: code X", "then: [code, X]", "must be text, a number"),
-        ("{concat: [reporting_area, condition]}", "{join: [reporting_area, condition]}", "declares concat"),
+        (
+            "{concat: [reporting_area, condition]}",
+            "{join: [reporting_area, condition]}",
+            "declares value, concat",
+        ),
+        ("{catalog: title}", "{catalog: gbd}", "declares no single gbd"),
+        ("{catalog: title}", "{catalog: years}", "declares no single years"),
+        ("{text: OLD-}", "{words: OLD-}", "a concat part is a column name"),
+        ('{none: "Toy reason."}', "{none: ' '}", "gives its reason, alone"),
+        ('{none: "Toy reason."}', '{none: "Toy.", column: place}', "gives its reason, alone"),
+        ("time: {column: year}", "time: {column: nope}", "names a column the mart doesn't have"),
+        (", time: {column: year}}", "}", "declares time as"),
+        (
+            ", time: {column: year}}",
+            ", time: {column: year}, season: {column: year}}",
+            "has no dimension 'season'",
+        ),
     ],
 )
 def test_a_bad_derivation_is_refused_by_name(tmp_path: Path, old: str, new: str, message: str) -> None:

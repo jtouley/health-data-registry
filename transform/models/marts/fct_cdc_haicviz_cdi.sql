@@ -10,6 +10,9 @@ select
   "value" as "value",
   case when "value" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "value_status",
   "is_total_row" as "is_total_row",
+  'Clostridioides difficile infection' as "condition",
+  'year' as "period_grain",
+  'the Emerging Infections Program catchment areas combined; no state values' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_cdc_haicviz_cdi') }}

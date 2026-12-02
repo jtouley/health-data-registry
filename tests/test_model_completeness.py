@@ -5,6 +5,10 @@ The maintainer's decisions of 2 Dec 2026: every stored source needs dbt models a
 source's pull request ships stg_<id>, int_<id> and a mart in transform/models/marts/ that reads int_<id> (one mart
 may read several sources, as fct_cdc_lyme_county does for CDC's three Lyme tables).
 
+Each such mart is keyed to the conformed dimensions (ADR 0020): its model contract declares conformedDimensions
+(place, condition and time; transform_gen.conformed_dimensions), with condition on the catalog's condition column
+and time on the semantic model's time dimension.
+
 The only way past this check is the source's own catalog entry: `dbt_models` with its status and reason
 (registry.DbtModels). A "pending" entry names the issue or pull request bringing the models and fails as soon as
 those models exist, so the declarations only shrink. Nothing about any source is written here.
@@ -16,13 +20,23 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 from pydantic import ValidationError
 
-from health_data_registry.registry import DbtModels, load_registry
+from health_data_registry import transform_gen as tg
+from health_data_registry.registry import Dataset, DbtModels, load_registry, parse_contract
 
 REPO = Path(__file__).resolve().parents[1]
 MODELS = REPO / "transform" / "models"
 LAYERS = ("staging", "intermediate", "marts")
+
+
+def marts_reading(dataset_id: str, models: Path = MODELS) -> list[Path]:
+    """Every mart model whose SQL reads int_<id> with ref()."""
+    reads = re.compile(r"""ref\(\s*['"]int_""" + re.escape(dataset_id) + r"""['"]\s*\)""")
+    return [
+        p for p in sorted((models / "marts").rglob("*.sql")) if reads.search(p.read_text(encoding="utf-8"))
+    ]
 
 
 def missing_layers(dataset_id: str, models: Path = MODELS) -> list[str]:
@@ -33,28 +47,54 @@ def missing_layers(dataset_id: str, models: Path = MODELS) -> list[str]:
         missing.append("staging")
     if not (models / "intermediate" / f"int_{dataset_id}.sql").is_file():
         missing.append("intermediate")
-    reads = re.compile(r"""ref\(\s*['"]int_""" + re.escape(dataset_id) + r"""['"]\s*\)""")
-    if not any(reads.search(p.read_text(encoding="utf-8")) for p in (models / "marts").rglob("*.sql")):
+    if not marts_reading(dataset_id, models):
         missing.append("marts")
     return missing
+
+
+def unkeyed(ds: Dataset, root: Path = REPO) -> list[str]:
+    """What keeps a dataset's marts from being keyed to the conformed dimensions (ADR 0020): a mart with no model
+    contract or no conformedDimensions, a condition bound to a column other than the catalog's condition column,
+    or time bound to a column other than the semantic model's time dimension."""
+    problems = []
+    time_columns = {d.column for d in ds.semantic.dimensions if d.type == "time"}
+    for sql in marts_reading(ds.id, root / "transform" / "models"):
+        path = root / tg.MODEL_CONTRACTS / f"{sql.stem}.odcs.yaml"
+        if not path.is_file():
+            problems.append(f"{sql.stem} has no model contract")
+            continue
+        contract = parse_contract(yaml.safe_load(path.read_text(encoding="utf-8")), expected_id=sql.stem)
+        bound = tg.conformed_dimensions(contract)
+        if bound is None:
+            problems.append(f"{sql.stem} declares no conformedDimensions")
+            continue
+        source_of = {c.name: c.source_field for c in contract.columns}
+        condition, time = bound["condition"].get("column"), bound["time"].get("column")
+        if ds.entry.conditions.dimension and source_of.get(str(condition)) != ds.entry.conditions.dimension:
+            problems.append(f"{sql.stem}: condition is not the catalog's condition column")
+        if time_columns and source_of.get(str(time)) not in time_columns:
+            problems.append(f"{sql.stem}: time is not the semantic model's time dimension")
+    return problems
 
 
 REGISTRY = load_registry(REPO)
 
 
 @pytest.mark.parametrize("dataset_id", sorted(REGISTRY.datasets))
-def test_every_catalogued_dataset_has_staging_intermediate_and_a_mart(dataset_id: str) -> None:
+def test_every_catalogued_dataset_has_staging_intermediate_and_a_keyed_mart(dataset_id: str) -> None:
+    ds = REGISTRY.get(dataset_id)
     missing = missing_layers(dataset_id)
-    declared = REGISTRY.get(dataset_id).entry.dbt_models
-    if declared is None:
-        assert not missing, (
-            f"{dataset_id} has no {', '.join(missing)} model: a new source ships stg_{dataset_id}, "
-            f"int_{dataset_id} (make contracts) and a mart in transform/models/marts/ that reads int_{dataset_id}, "
-            "or its catalog entry declares dbt_models with its status and reason"
+    problems = [f"no {layer} model" for layer in missing] + ([] if missing else unkeyed(ds))
+    if ds.entry.dbt_models is None:
+        assert not problems, (
+            f"{dataset_id}: {'; '.join(problems)}. A new source ships stg_{dataset_id}, int_{dataset_id} (make "
+            f"contracts) and a mart reading int_{dataset_id} whose contract declares conformedDimensions, or its "
+            "catalog entry declares dbt_models with its status and reason"
         )
-    elif declared.status == "pending":
-        assert missing, (
-            f"{dataset_id} now has every layer ({', '.join(LAYERS)}): remove dbt_models from its catalog entry"
+    elif ds.entry.dbt_models.status == "pending":
+        assert problems, (
+            f"{dataset_id} now has every layer ({', '.join(LAYERS)}) and a keyed mart: remove dbt_models from its "
+            "catalog entry"
         )
 
 
@@ -89,3 +129,42 @@ def test_a_declaration_gives_its_reason_and_a_pending_one_its_tracker(declared: 
         DbtModels.model_validate(declared)
     DbtModels.model_validate({"status": "pending", "reason": "being built", "tracked_in": "#12"})
     DbtModels.model_validate({"status": "exempt", "reason": "a maintainer's decision"})
+
+
+def _one_mart(tmp_path: Path, contract_text: str | None) -> Path:
+    """A root holding only the NHSN mart's SQL, with the given model contract text (or none)."""
+    name = "fct_cdc_nhsn_ar_hai"
+    marts = tmp_path / "transform" / "models" / "marts"
+    marts.mkdir(parents=True)
+    (marts / f"{name}.sql").write_text((MODELS / "marts" / f"{name}.sql").read_text(encoding="utf-8"))
+    if contract_text is not None:
+        (tmp_path / tg.MODEL_CONTRACTS).mkdir(parents=True)
+        (tmp_path / tg.MODEL_CONTRACTS / f"{name}.odcs.yaml").write_text(contract_text, encoding="utf-8")
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        (None, None, "has no model contract"),
+        (
+            "- property: conformedDimensions",
+            "- property: conformedDimensionsLater",
+            "declares no conformedDimensions",
+        ),
+        ("condition: {column: phenotype", "condition: {column: place", "condition is not the catalog's"),
+        ("time: {column: year", "time: {column: place", "time is not the semantic model's"),
+    ],
+)
+def test_a_mart_is_keyed_to_the_conformed_dimensions(
+    tmp_path: Path, old: str | None, new: str | None, problem: str
+) -> None:
+    ds = REGISTRY.get("cdc_nhsn_ar_hai")
+    text = (REPO / tg.MODEL_CONTRACTS / "fct_cdc_nhsn_ar_hai.odcs.yaml").read_text(encoding="utf-8")
+    assert unkeyed(ds) == []
+    if old is None:
+        root = _one_mart(tmp_path, None)
+    else:
+        assert old in text
+        root = _one_mart(tmp_path, text.replace(old, str(new)))
+    assert any(problem in p for p in unkeyed(ds, root))

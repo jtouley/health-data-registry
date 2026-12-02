@@ -36,6 +36,6 @@ unit_tests:
     - {yearname: 2021, topic: Strain type, viewby: Ribotype, grouping: Epi class, series: CA - 027, value: 0.0, is_total_row: false, _snapshot_id: s3, _raw_sha256: h3a h3b}
   expect:
     rows:
-    - {year: 2022, topic: Number of cases, view: Total, epi_class: All cases, stratum: Total, value: 14000.0, value_status: published, is_total_row: true, snapshot_id: s1, raw_sha256: h1}
-    - {year: 2022, topic: "Case rates (cases per 100,000)", view: Sex, epi_class: Epi class, stratum: HA - Female, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, snapshot_id: s2, raw_sha256: h2}
-    - {year: 2021, topic: Strain type, view: Ribotype, epi_class: Epi class, stratum: CA - 027, value: 0.0, value_status: published, is_total_row: false, snapshot_id: s3, raw_sha256: h3a h3b}
+    - {year: 2022, topic: Number of cases, view: Total, epi_class: All cases, stratum: Total, value: 14000.0, value_status: published, is_total_row: true, snapshot_id: s1, raw_sha256: h1, condition: Clostridioides difficile infection, period_grain: year, coverage_note: the Emerging Infections Program catchment areas combined; no state values}
+    - {year: 2022, topic: "Case rates (cases per 100,000)", view: Sex, epi_class: Epi class, stratum: HA - Female, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, snapshot_id: s2, raw_sha256: h2, condition: Clostridioides difficile infection, period_grain: year, coverage_note: the Emerging Infections Program catchment areas combined; no state values}
+    - {year: 2021, topic: Strain type, view: Ribotype, epi_class: Epi class, stratum: CA - 027, value: 0.0, value_status: published, is_total_row: false, snapshot_id: s3, raw_sha256: h3a h3b, condition: Clostridioides difficile infection, period_grain: year, coverage_note: the Emerging Infections Program catchment areas combined; no state values}

@@ -14,6 +14,8 @@ select
   "division" as "census_division",
   "population" as "population",
   "is_total_row" as "is_total_row",
+  case when trim(cast("sumlev" as varchar)) = '040' then 'US-' || "state_fips" else 'US-' || "state_fips" || "county_fips" end as "place_key",
+  'year' as "period_grain",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_census_county_pop') }}

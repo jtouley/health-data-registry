@@ -19,6 +19,12 @@ schema:
     description: "One row per state or county and year: every row of the latest load of census_county_pop, none removed, none added. Grain: state FIPS x county FIPS x year (county FIPS 000 on state rows), unique by the publisher's file layout."
     customProperties:
       - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: place_key, keyedBy: key}
+          condition: {none: "A population denominator: it has no condition (hard rule 11)."}
+          time: {column: year, grain: year}
       - {property: source, value: census_county_pop}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: estimate_table}
@@ -111,6 +117,27 @@ schema:
         required: true
         description: "True on state rows (summary level 040), which the source contract records as the sum of their county rows: a state row sits beside its counties and is never added to them."
         customProperties: [{property: role, value: attribute}]
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS> on a state row, US-<5-digit county FIPS> on a county row. The key a rate's place joins on."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            description: "Key grammar of dim_place (contracts/models/dim_place.odcs.yaml in #290); a state row is SUMLEV 040 by the publisher's file layout."
+            value:
+              cases:
+                - {when: {column: sumlev, equals: "040"}, then: {concat: [{text: US-}, state_fips]}}
+              otherwise: {concat: [{text: US-}, state_fips, county_fips]}
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The time grain of the row: 'year', the population on July 1 of that year."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: year}}
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string

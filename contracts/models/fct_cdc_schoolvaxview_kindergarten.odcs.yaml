@@ -19,6 +19,12 @@ schema:
     description: "One row per published estimate of cdc_schoolvaxview_kindergarten: every row of the latest load, none removed, none added. Grain: vaccine x dose or exemption type x place x school year, unique over the full table (8,753 rows, checked live 2026-12-02) but not declared as a key until a maintainer confirms it (the source contract's open question 'Grain'); its candidateKey is watched by a warning-level dbt test."
     customProperties:
       - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: place, keyedBy: name, level: place_kind}
+          condition: {column: vaccine, keyedBy: label}
+          time: {column: school_year, grain: school_year}
       - {property: source, value: cdc_schoolvaxview_kindergarten}
       - {property: candidateKey, value: [vaccine, dose_or_exemption_type, place, school_year], description: "Unique over the whole table on 2026-11-25 and 2026-12-02, but the source contract leaves the key undeclared until a maintainer confirms it (open question 'Grain'); a warning-level test watches it."}
       - {property: totalRows, value: none}
@@ -130,6 +136,22 @@ schema:
         required: true
         description: "False on every row: the source contract declares no total row (totalRows none), because every estimate is a percent read on its own and nothing in this table is a sum of other rows it publishes. The national rows are marked in is_national_row instead."
         customProperties: [{property: role, value: attribute}]
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The time grain of the row: 'school_year', one school year as CDC writes it (school_year)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: school_year}}
+      - name: coverage_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Where the figures come from, in the source contract's own words (its geographyBasis), on every row so no answer leaves it out: whether children are placed by school location or residence is not stated."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {sourceContract: geographyBasis}}}
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string

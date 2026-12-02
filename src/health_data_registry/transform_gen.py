@@ -365,6 +365,7 @@ def _model_yml(
     extra_tests: list[dict[str, Any]] | None = None,
     column_tests: Mapping[str, list[dict[str, Any]]] | None = None,
     steps: list[dict[str, Any]] | None = None,
+    meta: Mapping[str, Any] | None = None,
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
     pk = primary_key(contract)
@@ -391,6 +392,7 @@ def _model_yml(
     }
     if steps:
         entry["meta"]["staging_extensions"] = steps
+    entry["meta"].update(meta or {})
     if pk:
         # A test, not a dedupe: two rows with one key in a load are a data finding, never resolved in SQL.
         entry["data_tests"] = [
@@ -462,15 +464,24 @@ def model_layer(contract: Contract) -> str:
 # A mart whose model contract names its `source` (a catalogued dataset) is generated whole from the contract: one
 # row per row of int_<source>, none removed or added. Each column is the intermediate column its sourceField names
 # (or its own name), or, when it declares `derivedBy`, an expression built from that declaration:
-#   {concat: [a, b]}                                      the text of a followed by b
+#   {value: <value>}                                      one value on every row
+#   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value). A value is a
-# literal from the contract, or {sourceContract: <property>.<key>} for a fact the source's own contract declares
-# (its document-level customProperties). Nothing about any source is written in this code.
+# literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
+# contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
+# catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
+#
+# The mart also declares how it is keyed to the conformed dimensions (ADR 0020): `conformedDimensions` names, for
+# each of place, condition and time, the mart column that holds it ({column: c, ...}, with how it is keyed or its
+# grain), or {none: <reason>} where the source has none. Generated into the model's meta, and required of every
+# stored dataset's mart by tests/test_model_completeness.py.
 MART_SOURCE = "source"
 DERIVED_BY = "derivedBy"
 CANDIDATE_KEY = "candidateKey"
+CONFORMED = "conformedDimensions"
+CONFORMED_DIMENSIONS = ("place", "condition", "time")
 
 
 def _custom_props(item: Mapping[str, Any]) -> dict[str, Any]:
@@ -483,19 +494,49 @@ def mart_source(contract: Contract) -> str | None:
     return None if value is None else str(value)
 
 
-def _source_fact(source: Contract, path: str) -> Any:
-    head, _, rest = path.partition(".")
-    value: Any = _custom_props(source.raw).get(head)
-    for key in [k for k in rest.split(".") if k]:
+def conformed_dimensions(contract: Contract) -> dict[str, dict[str, Any]] | None:
+    """How a mart is keyed to each conformed dimension, as its contract declares it (None when it declares none).
+    Refuses a declaration that leaves a dimension out, names a column the mart doesn't have, or gives no reason."""
+    declared = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CONFORMED)
+    if declared is None:
+        return None
+    columns = {str(p["name"]) for p in _mart_properties(contract)}
+    out: dict[str, dict[str, Any]] = {}
+    for dim in CONFORMED_DIMENSIONS:
+        binding = declared.get(dim) if isinstance(declared, Mapping) else None
+        if not isinstance(binding, Mapping):
+            raise ValueError(
+                f"{contract.id}: conformedDimensions declares {dim} as {{column: ...}} or {{none: why}}"
+            )
+        if "none" in binding:
+            if set(binding) != {"none"} or not str(binding["none"]).strip():
+                raise ValueError(f"{contract.id}: conformedDimensions.{dim} none gives its reason, alone")
+        elif str(binding.get("column")) not in columns:
+            raise ValueError(f"{contract.id}: conformedDimensions.{dim} names a column the mart doesn't have")
+        out[dim] = dict(binding)
+    extra = sorted(set(declared) - set(CONFORMED_DIMENSIONS))
+    if extra:
+        raise ValueError(f"{contract.id}: conformedDimensions has no dimension {extra[0]!r}")
+    return out
+
+
+def _fact(value: Any, path: str, owner: str) -> Any:
+    for key in [k for k in path.split(".") if k]:
         value = value.get(key) if isinstance(value, Mapping) else None
-    if value is None:
-        raise ValueError(f"{source.id} declares no {path} for a mart to read")
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    if value is None or isinstance(value, Mapping | list):
+        raise ValueError(f"{owner} declares no single {path} for a mart to read")
     return value
 
 
-def _value_sql(value: Any, source: Contract) -> str:
+def _value_sql(value: Any, ds: Dataset) -> str:
     if isinstance(value, Mapping) and set(value) == {"sourceContract"}:
-        value = _source_fact(source, str(value["sourceContract"]))
+        value = _fact(_custom_props(ds.contract.raw), str(value["sourceContract"]), ds.contract.id)
+    elif isinstance(value, Mapping) and set(value) == {"catalog"}:
+        value = _fact(ds.entry.model_dump(), str(value["catalog"]), f"catalog/{ds.id}")
+    elif isinstance(value, Mapping) and set(value) == {"concat"}:
+        return _derived_sql(value, ds)
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int | float):
@@ -503,11 +544,12 @@ def _value_sql(value: Any, source: Contract) -> str:
     if isinstance(value, str):
         return _lit(value)
     raise ValueError(
-        f"a derivedBy value must be text, a number, true or false, or a sourceContract fact: {value!r}"
+        "a derivedBy value must be text, a number, true or false, a concat, or a sourceContract or catalog "
+        f"fact: {value!r}"
     )
 
 
-def _condition_sql(cond: Mapping[str, Any], source: Contract) -> str:
+def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
     tests = sorted(set(cond) - {"column"})
     if "column" not in cond or len(tests) != 1:
         raise ValueError(f"a derivedBy condition names its column and one test: {dict(cond)!r}")
@@ -518,22 +560,31 @@ def _condition_sql(cond: Mapping[str, Any], source: Contract) -> str:
         return f"nullif(trim(cast({col} as varchar)), '') is null"
     if test == "equals":
         target = f"trim(cast({col} as varchar))" if isinstance(value, str) else col
-        return f"{target} = {_value_sql(value, source)}"
+        return f"{target} = {_value_sql(value, ds)}"
     if test == "below":
-        return f"{col} < {_value_sql(value, source)}"
+        return f"{col} < {_value_sql(value, ds)}"
     raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below)")
 
 
-def _derived_sql(spec: Mapping[str, Any], source: Contract) -> str:
+def _part_sql(part: Any) -> str:
+    if isinstance(part, Mapping) and set(part) == {"text"}:
+        return _lit(str(part["text"]))
+    if isinstance(part, str):
+        return _q(part)
+    raise ValueError(f"a concat part is a column name or {{text: ...}}: {part!r}")
+
+
+def _derived_sql(spec: Mapping[str, Any], ds: Dataset) -> str:
+    if set(spec) == {"value"}:
+        return _value_sql(spec["value"], ds)
     if set(spec) == {"concat"}:
-        return " || ".join(_q(str(c)) for c in spec["concat"])
+        return " || ".join(_part_sql(c) for c in spec["concat"])
     if set(spec) == {"cases", "otherwise"}:
         branches = "".join(
-            f" when {_condition_sql(c['when'], source)} then {_value_sql(c['then'], source)}"
-            for c in spec["cases"]
+            f" when {_condition_sql(c['when'], ds)} then {_value_sql(c['then'], ds)}" for c in spec["cases"]
         )
-        return f"case{branches} else {_value_sql(spec['otherwise'], source)} end"
-    raise ValueError(f"a derivedBy declares concat, or cases and otherwise: {dict(spec)!r}")
+        return f"case{branches} else {_value_sql(spec['otherwise'], ds)} end"
+    raise ValueError(f"a derivedBy declares value, concat, or cases and otherwise: {dict(spec)!r}")
 
 
 def _labels(spec: Mapping[str, Any]) -> list[str] | None:
@@ -551,12 +602,12 @@ def _mart_properties(contract: Contract) -> list[Mapping[str, Any]]:
 def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
     """A generated mart's SQL: every row of int_<source>, each column renamed or derived as its contract says."""
     source_id = str(mart_source(contract))
-    source = registry.get(source_id).contract
+    ds = registry.get(source_id)
     columns = []
     for prop in _mart_properties(contract):
         custom = _custom_props(prop)
         if DERIVED_BY in custom:
-            expr = _derived_sql(custom[DERIVED_BY], source)
+            expr = _derived_sql(custom[DERIVED_BY], ds)
         else:
             expr = _q(str(custom.get("sourceField") or prop["name"]))
         columns.append(f"  {expr} as {_q(str(prop['name']))}")
@@ -856,9 +907,16 @@ def generate(registry: Registry) -> dict[Path, str]:
             )
             continue
         tests, column_tests = mart_tests(contract)
+        conformed = conformed_dimensions(contract)
         out[MODELS_DIR / layer / f"{contract.id}.sql"] = mart_sql(contract, str(path), registry)
         out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
-            contract, contract.id, str(path), [layer], extra_tests=tests, column_tests=column_tests
+            contract,
+            contract.id,
+            str(path),
+            [layer],
+            extra_tests=tests,
+            column_tests=column_tests,
+            meta={"conformed_dimensions": conformed} if conformed else None,
         )
     return out
 

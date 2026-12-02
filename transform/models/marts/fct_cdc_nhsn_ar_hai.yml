@@ -31,6 +31,17 @@ models:
     - facility_type
     - surgical_procedure
     - unit_type
+    conformed_dimensions:
+      place:
+        column: place
+        keyedBy: name
+        level: place_level
+      condition:
+        column: phenotype
+        keyedBy: label
+      time:
+        column: year
+        grain: year
   data_tests:
   - one_row_per_key:
       name: fct_cdc_nhsn_ar_hai_one_row_per_year_place_level_place_infection_type_phenotype_age_group_sex_teaching_status_hospital_size_facility_type_surgical_procedure_unit_type
@@ -344,6 +355,32 @@ models:
       logical_type: boolean
       physical_type: BOOLEAN
       source_field: is_total_row
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: period_grain
+    data_type: varchar
+    description: 'The time grain of the row: ''year'', a calendar year.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_grain
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: coverage_note
+    data_type: varchar
+    description: 'Where the figures come from, in the source contract''s own words (its geographyBasis), on every
+      row so no answer leaves it out: whether places are by facility location or patient residence is not stated,
+      so set them beside residence-based figures with care.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: coverage_note
       unit: null
       codes: []
       missing_codes: []

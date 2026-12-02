@@ -17,6 +17,8 @@ select
   "number_of_exemptions" as "number_of_exemptions",
   case when trim(cast("geography_type" as varchar)) = 'National' then true else false end as "is_national_row",
   "is_total_row" as "is_total_row",
+  'school_year' as "period_grain",
+  'unresolved: the dataset doesn''t say whether children are placed by school location or residence (school location is likely for a school assessment, but it is not stated here), so comparisons with residence-based figures wait for a maintainer' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_cdc_schoolvaxview_kindergarten') }}

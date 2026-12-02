@@ -23,6 +23,8 @@ select
   "display_tested" as "display_tested",
   case when "percent_resistant" is not null then 'published' when "isolates_tested" < 20 then 'not calculated: fewer isolates tested than CDC''s minimum for a percent' when "suppressed" = true then 'suppressed by CDC' else 'not published: CDC gives no count and no reason' end as "value_status",
   "is_total_row" as "is_total_row",
+  'year' as "period_grain",
+  'unresolved: the dataset doesn''t say whether places are by facility location or patient residence (see openQuestions), so comparisons with residence-based figures are blocked' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_cdc_nhsn_ar_hai') }}

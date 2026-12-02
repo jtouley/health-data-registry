@@ -22,6 +22,16 @@ models:
     - view
     - epi_class
     - stratum
+    conformed_dimensions:
+      place:
+        none: 'The figures cover the Emerging Infections Program catchment areas combined, with no state values
+          (coverage_note); dim_place has no key for the catchment yet (coverage declarations, #223).'
+      condition:
+        column: condition
+        keyedBy: label
+      time:
+        column: year
+        grain: year
   data_tests:
   - one_row_per_key:
       name: fct_cdc_haicviz_cdi_one_row_per_year_topic_view_epi_class_stratum
@@ -147,6 +157,44 @@ models:
       logical_type: boolean
       physical_type: BOOLEAN
       source_field: is_total_row
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: condition
+    data_type: varchar
+    description: 'The one condition the whole source covers, as its catalog entry names it (conditions.labels):
+      Clostridioides difficile infection. The key to the condition dimension.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: condition
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: period_grain
+    data_type: varchar
+    description: 'The time grain of the row: ''year'', a surveillance (calendar) year.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_grain
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: coverage_note
+    data_type: varchar
+    description: 'Where the figures come from, in the source contract''s own words (its geographyBasis), on every
+      row so no answer leaves it out: the EIP catchment areas combined, not a national or state estimate.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: coverage_note
       unit: null
       codes: []
       missing_codes: []
