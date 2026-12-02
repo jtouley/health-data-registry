@@ -103,8 +103,10 @@ SEP = "ǁ"
 # to 264 shards at 150, past MAX_SHARDS (main alone had 227), and is 217 at 200. At the slowest ordinary rate 200
 # mutants take under 4 minutes, and crawl.py's slowest shard scales to about 14 minutes, well inside 60. Add a
 # module here when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears
-# MAX_SHARDS.
-SHARD_TARGET = 200
+# MAX_SHARDS. It went from 200 to 250 when the coverage model (#290) met main with #185: `--list --all` came to
+# 269 shards at 200 and is 232 at 250; 250 mutants at the slowest ordinary rate take about 5 minutes, and crawl.py's
+# slowest shard scales to about 18, still well inside 60.
+SHARD_TARGET = 250
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 40}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256

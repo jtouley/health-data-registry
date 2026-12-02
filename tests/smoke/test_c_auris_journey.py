@@ -34,6 +34,7 @@ from eval.scorer import (
     score_question,
     structured_fields,
 )
+from health_data_registry.registry import load_registry
 from tests.smoke import client
 from tests.smoke.conftest import NetworkBlocked
 from tests.smoke.fixtures import (
@@ -236,7 +237,8 @@ def test_step8_provenance_names_the_exact_fetch(journey: Journey) -> None:
     (row,) = client.table_rows(out)
     assert row["url"] == NNDSS_URL
     assert row["content_sha256"] == journey.raw[NNDSS].sha256
-    assert row["retrieved_at"].startswith("2026-11-24") and row["contract_version"] == "0.1.2"
+    nndss = load_registry(Path(__file__).resolve().parents[2]).get(NNDSS)
+    assert row["retrieved_at"].startswith("2026-11-24") and row["contract_version"] == nndss.contract.version
     assert row["snapshot_id"]
 
 

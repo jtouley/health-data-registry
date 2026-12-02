@@ -191,8 +191,8 @@ customProperties:
           validTo: 2025
           basisUrl: "https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/co-est2025-alldata.csv"
           basisQuote: "Structural, checked live 2026-11-24 and 2026-11-27: SUMLEV 040 rows for each of the 50 states and DC and SUMLEV 050 rows for each of their counties (62 for New York), every year 2020-2025; each state's population equals the sum of its counties (0 mismatches of 306), and the 51 state rows sum to the United States row of NST-EST2025-ALLDATA."
-          declaredInVersion: 0.1.0
-          declaredAt: 2026-11-27
+          declaredInVersion: "0.3.0"
+          declaredAt: "2026-11-27"
   - {property: licence, value: public-domain-us-federal}
   - {property: citation, value: "U.S. Census Bureau, Population Division. Annual Resident Population Estimates for States and Counties: April 1, 2020 to July 1, 2025 (CO-EST2025-ALLDATA). Vintage 2025."}
   - {property: refresh, value: annual}

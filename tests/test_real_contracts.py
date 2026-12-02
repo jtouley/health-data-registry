@@ -193,6 +193,15 @@ def _pre_174(text: str) -> str:
     return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
 
 
+def _at_174(text: str) -> str:
+    """The 0.1.2 contract (#174) rebuilt from the current text: later changes (the coverage declaration, #223) put
+    back, so the history the decision reads is the release's text, then #174's."""
+    doc = yaml.safe_load(text)
+    doc["version"] = "0.1.2"
+    doc["customProperties"] = [p for p in doc["customProperties"] if p["property"] != "coverage"]
+    return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
+
+
 def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -207,7 +216,7 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
 
     root, _ = _repo(tmp_path, "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"
-    text = contract.read_text(encoding="utf-8")
+    text = _at_174(contract.read_text(encoding="utf-8"))
     assert "\nversion: 0.1.2\n" in text
     # History as the decide command reads it: the text the hub release was built with, then this one.
     old_text = _pre_174(text)

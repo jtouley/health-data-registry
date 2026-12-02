@@ -216,7 +216,7 @@ def _full(*places: dict[str, Any], **over: Any) -> dict[str, Any]:
         (_full({**PLACE, "validFrom": "2022"}), "validFrom is a whole year"),
         (_full({**PLACE, "basisUrl": "http://data.cdc.gov/x"}), "cites its basis"),
         (_full({**PLACE, "basisQuote": " "}), "cites its basis"),
-        (_full({**PLACE, "declaredInVersion": "0.2.0"}), "not later than this contract's 0.1.0"),
+        (_full({**PLACE, "declaredInVersion": "99.0.0"}), "not later than this contract's"),
         (_full({**PLACE, "declaredInVersion": "v1"}), "declaredInVersion must be"),
         (_full({**PLACE, "declaredAt": "27 Nov 2026"}), "declaredAt must be"),
         (_full(PLACE, {**PLACE, "validFrom": 2024}), "overlapping intervals"),

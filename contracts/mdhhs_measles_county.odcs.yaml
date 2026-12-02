@@ -161,8 +161,8 @@ customProperties:
           validTo: null
           basisUrl: "https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap"
           basisQuote: "Structural, checked live 2026-11-24: the Case By Cty Map worksheet has 83 rows, one per Michigan county, zero included, and no total row."
-          declaredInVersion: 0.1.1
-          declaredAt: 2026-11-27
+          declaredInVersion: "0.3.0"
+          declaredAt: "2026-11-27"
   - {property: licence, value: no-terms-stated}
   - {property: redistribution, value: false}
   - {property: citation, value: "Michigan Department of Health and Human Services. Measles Tracking Dashboard, Case Map. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap"}
