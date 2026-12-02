@@ -1,0 +1,119 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_census_county_pop
+name: Dimension - Census resident population by state, county and year
+version: 0.1.0
+status: draft
+domain: denominator
+description:
+  purpose: "The US Census Bureau's estimate of the resident population of each state and county on July 1 of each year (census_county_pop, Vintage 2025), one row per place and year, every row kept: the denominator of infectious-disease rates (hard rule 11). It is a dimension, not a fact: it records no event, describes a place in a year, and other models join to it by FIPS code and year to divide by it."
+  usage: "Read one state's or county's population for one year, by fips_code and year, as the denominator of a rate. Add counties within a state or states within the nation if needed, but never add a state row (is_total_row) to its own counties. Never served as a topic of its own. Built by transform/models/marts/dim_census_county_pop.sql from int_census_county_pop; the source contract (contracts/census_county_pop.odcs.yaml) holds every fact about the numbers. The rate tools still read the source's snapshot, not this dimension (issue 131)."
+  limitations: "The same limits as the source contract: point estimates with no published uncertainty, revised in full by each new vintage; no Puerto Rico or other territories; total population only (no age, sex or race)."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/census_county_pop.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this dimension carries"}
+schema:
+  - name: dim_census_county_pop
+    physicalName: dim_census_county_pop
+    physicalType: table
+    logicalType: object
+    description: "One row per state or county and year: every row of the latest load of census_county_pop, none removed, none added. Grain: state FIPS x county FIPS x year (county FIPS 000 on state rows), unique by the publisher's file layout."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: totalRows, value: "is_total_row"}
+      - {property: tableShape, value: estimate_table}
+    properties:
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The reference year: the estimate is of the population on July 1 of this year (2020 to 2025 in Vintage 2025)."
+        customProperties: [{property: role, value: dimension}]
+      - name: fips_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The five-digit FIPS code of the place, the two-digit state code followed by the three-digit county code exactly as published (for example 26163 for Wayne County, Michigan, and 26000 for Michigan itself). The key a rate joins on."
+        customProperties: [{property: role, value: attribute}]
+      - name: state_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "Two-digit state FIPS code, as text so the leading zero stays (for example 26 for Michigan)."
+        customProperties: [{property: role, value: dimension}]
+      - name: county_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "Three-digit county FIPS code within the state, as text; 000 on state rows."
+        customProperties: [{property: role, value: dimension}]
+      - name: summary_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The Census Bureau's summary level code, as published (SUMLEV): 040 a state or DC, 050 a county or county equivalent."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: sumlev}]
+      - name: place_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What kind of place the row is, read from summary_level by the publisher's file layout: 'state' (040) or 'county' (050). Any other code is kept and says so ('not in the Census file layout: SUMLEV <code>'), never guessed."
+        customProperties: [{property: role, value: attribute}]
+      - name: state_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "State name as the Census Bureau writes it (for example Michigan, District of Columbia)."
+        customProperties: [{property: role, value: attribute}]
+      - name: county_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "County name with its type (for example Wayne County, Orleans Parish); on state rows it repeats the state name. County names repeat across states, so read it with the state."
+        customProperties: [{property: role, value: attribute}]
+      - name: census_region
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Census region code, as published: 1 Northeast, 2 Midwest, 3 South, 4 West."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: region}]
+      - name: census_division
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Census division code, as published: 1 New England to 9 Pacific."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: division}]
+      - name: population
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Estimated resident population of the place on July 1 of the year, in persons, as published (POPESTIMATE<year>). A point estimate: the Census Bureau publishes no uncertainty range for it, and each new vintage revises it."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "persons"}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True on state rows (summary level 040), which the source contract records as the sum of their county rows: a state row sits beside its counties and is never added to them."
+        customProperties: [{property: role, value: attribute}]
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address, retrieval time and vintage that go with every rate built on this row."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the file layout for CO-EST2025-ALLDATA gives no suppression or reliability rule; every value is a point estimate (see contracts/census_county_pop.odcs.yaml)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/census_county_pop.odcs.yaml applies here: this dimension only re-keys and qualifies the published estimates."

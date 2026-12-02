@@ -1,0 +1,41 @@
+# Hand-written dbt unit tests for cdc_haicviz_cdi, one file per source like its siblings.
+# 1. The total-row rule (contract totalRows, generated into the intermediate model): only CDC's overall row (view
+#    'Total' and series 'Total') is a total; the healthcare- and community-associated rows beside it in the Total
+#    view, an 'All cases' stratum inside a demographic view, and near misses ('total', an empty series) never are.
+# 2. The fact (marts): every row is kept with every renamed column, its provenance included (each input row has its
+#    own snapshot and hash, so a swapped rename fails), a published zero says "published", and an empty cell says
+#    "not published", never a zero.
+version: 2
+unit_tests:
+- name: int_cdc_haicviz_cdi_flags_only_cdcs_overall_total_row
+  model: int_cdc_haicviz_cdi
+  given:
+  - input: ref('stg_cdc_haicviz_cdi')
+    rows:
+    - {yearname: 2019, topic: Number of Cases, viewby: Total, grouping: All cases, series: Total, value: 15000.0}
+    - {yearname: 2019, topic: Number of Cases, viewby: Total, grouping: Epi Class, series: Healthcare-associated, value: 6000.0}
+    - {yearname: 2019, topic: Number of Cases, viewby: Age, grouping: All cases, series: All cases - 65+ years, value: 5000.0}
+    - {yearname: 2019, topic: Number of Cases, viewby: Age, grouping: All cases, series: Total, value: 15000.0}
+    - {yearname: 2019, topic: Number of Cases, viewby: Total, grouping: All cases, series: total, value: 15000.0}
+    - {yearname: 2019, topic: Number of Cases, viewby: Total, grouping: All cases, series: null, value: 15000.0}
+  expect:
+    rows:
+    - {viewby: Total, series: Total, is_total_row: true}
+    - {viewby: Total, series: Healthcare-associated, is_total_row: false}
+    - {viewby: Age, series: All cases - 65+ years, is_total_row: false}
+    - {viewby: Age, series: Total, is_total_row: false}
+    - {viewby: Total, series: total, is_total_row: false}
+    - {viewby: Total, series: null, is_total_row: false}
+- name: fct_cdc_haicviz_cdi_keeps_every_row_and_says_when_a_cell_is_empty
+  model: fct_cdc_haicviz_cdi
+  given:
+  - input: ref('int_cdc_haicviz_cdi')
+    rows:
+    - {yearname: 2022, topic: Number of cases, viewby: Total, grouping: All cases, series: Total, value: 14000.0, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {yearname: 2022, topic: "Case rates (cases per 100,000)", viewby: Sex, grouping: Epi class, series: HA - Female, value: null, is_total_row: false, _snapshot_id: s2, _raw_sha256: h2}
+    - {yearname: 2021, topic: Strain type, viewby: Ribotype, grouping: Epi class, series: CA - 027, value: 0.0, is_total_row: false, _snapshot_id: s3, _raw_sha256: h3a h3b}
+  expect:
+    rows:
+    - {year: 2022, topic: Number of cases, view: Total, epi_class: All cases, stratum: Total, value: 14000.0, value_status: published, is_total_row: true, snapshot_id: s1, raw_sha256: h1}
+    - {year: 2022, topic: "Case rates (cases per 100,000)", view: Sex, epi_class: Epi class, stratum: HA - Female, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, snapshot_id: s2, raw_sha256: h2}
+    - {year: 2021, topic: Strain type, view: Ribotype, epi_class: Epi class, stratum: CA - 027, value: 0.0, value_status: published, is_total_row: false, snapshot_id: s3, raw_sha256: h3a h3b}
