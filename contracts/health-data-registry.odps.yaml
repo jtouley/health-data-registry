@@ -90,22 +90,29 @@ outputPorts:
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_haicviz_cdi
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_haicviz_isa
     description: HAICViz - iSA (invasive Staphylococcus aureus case and death rates, Emerging Infections Program).
     type: tables
-    version: 0.1.0
+    version: 0.3.0
     contractId: cdc_haicviz_isa
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_haicviz_mugsi
     description: HAICViz - MuGSI (carbapenem-resistant Enterobacterales and Acinetobacter baumannii case and death rates, Emerging Infections Program).
     type: tables
-    version: 0.1.0
+    version: 0.3.0
     contractId: cdc_haicviz_mugsi
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_heptracker
+    description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_heptracker
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nhsn_ar_hai
@@ -115,18 +122,39 @@ outputPorts:
     contractId: cdc_nhsn_ar_hai
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nhanes_id_prevalence
+    description: NHANES herpes simplex virus type 1 and 2 antibody seroprevalence, US adults aged 20-49, 1999-2000 to 2017-2018, with 95% intervals.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nhanes_id_prevalence
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.1.0
+    version: 0.4.0
     contractId: cdc_nndss_weekly
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_nssp_ed_trajectories
+    description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nssp_ed_trajectories
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_respnet
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_nssp_lab_positivity
+    description: NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nssp_lab_positivity
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nrevss_positivity
@@ -143,10 +171,17 @@ outputPorts:
     contractId: cdc_schoolvaxview_kindergarten
     customProperties:
       - {property: hosted, value: true}
+  - name: nchs_resp_deaths_pct
+    description: NCHS provisional weekly percent of all deaths involving COVID-19, influenza and RSV, by age, sex and race and Hispanic origin, United States.
+    type: tables
+    version: 0.1.0
+    contractId: nchs_resp_deaths_pct
+    customProperties:
+      - {property: hosted, value: true}
   - name: census_county_pop
     description: Census Bureau county and state resident population estimates, the denominator for rates.
     type: tables
-    version: 0.1.0
+    version: 0.3.0
     contractId: census_county_pop
     customProperties:
       - {property: hosted, value: true}
@@ -160,7 +195,7 @@ outputPorts:
   - name: detroit_dhd_epi_annual
     description: Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: detroit_dhd_epi_annual
     customProperties:
       - {property: hosted, value: false}
@@ -184,7 +219,7 @@ outputPorts:
   - name: mdhhs_measles_county
     description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.3.0
     contractId: mdhhs_measles_county
     customProperties:
       - {property: hosted, value: false}

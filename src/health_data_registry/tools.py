@@ -335,26 +335,61 @@ def series_for(
     """Series whose condition code or clinical label matches the words asked for.
 
     kind "plain" (the default, used by get_series) leaves out weekly and age-specific series, so a year is never
-    built by adding up provisional weeks; "weekly" and "age" return only those (check_signal, age_adjust).
+    built by adding up provisional weeks; "weekly" and "age" return only those (check_signal, age_adjust). A series
+    with asked_with words (vaccination coverage, a percent of deaths) answers only a question that uses one of them.
     """
     want = norm_label(condition)
+    said = set(want.split())
     found: list[tuple[Dataset, Series]] = []
+
+    def asked(s: Series) -> bool:
+        return asks_for(s, said)
 
     def fits(s: Series) -> bool:
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
         return s_kind == kind and (measure is None or s.measure == measure)
 
+    def named(s: Series) -> bool:
+        if _names_match(want, {s.condition, s.label}):
+            return True
+        # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
+        # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
+        # "RSV deaths" never names a combined series whose condition merely holds "RSV".
+        gate = _gate_words(s)
+        core = set(norm_label(s.condition).split()) - gate - _CONNECTORS
+        return bool(gate) and bool(core) and core == said - gate - _CONNECTORS
+
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
-        named = [s for s in ds.semantic.series if _names_match(want, {s.condition, s.label})]
-        if named:
-            found += [(ds, s) for s in named if fits(s)]
+        # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
+        # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
+        matched = [s for s in ds.semantic.series if asked(s) and named(s)]
+        if matched:
+            found += [(ds, s) for s in matched if fits(s)]
             continue
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
         for label in catalogued_labels(ds, condition):
-            found += [(ds, s) for s in ds.condition_series(label) if fits(s)]
+            found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
     return found
+
+
+# Words that join a disease to a word like "deaths" without changing what is asked ("deaths from RSV").
+_CONNECTORS = frozenset({"from", "of", "for", "due", "to", "involving", "with", "by", "in", "and"})
+
+
+def _gate_words(s: Series) -> set[str]:
+    return {x for w in s.asked_with for x in norm_label(w).split()}
+
+
+def asks_for(s: Series, said: set[str]) -> bool:
+    """Whether a question (its normalised words) may get series s: always for a series with no asked_with words;
+    else only when the question uses one of them whole and also names something beyond them, so a bare
+    "vaccination" or "deaths" question never gets every gated series."""
+    if not s.asked_with:
+        return True
+    uses = any(set(norm_label(w).split()) <= said for w in s.asked_with)
+    return uses and bool(said - _gate_words(s) - _CONNECTORS)
 
 
 def _names_match(want: str, names: set[str]) -> bool:
@@ -942,6 +977,21 @@ def _suggest_literature(
     ).render(fmt)
 
 
+def _all_series(ds: Dataset) -> list[Series]:
+    return [
+        *ds.semantic.series,
+        *(g.bind("(any catalogued condition)", None) for g in ds.semantic.generic_series),
+    ]
+
+
+def _only_when_asked_with(ds: Dataset) -> list[str]:
+    """The asked_with words of a dataset whose every series, named or generic, is gated, else []."""
+    series = _all_series(ds)
+    if not series or any(not s.asked_with for s in series):
+        return []
+    return list(dict.fromkeys(w for s in series for w in s.asked_with))
+
+
 def suggest_datasets(
     registry: Registry, question: str, *, engine: Engine | None = None, fmt: Fmt = "csv"
 ) -> Out:
@@ -980,6 +1030,7 @@ def suggest_datasets(
     specific = {w for w in specific if not re.fullmatch(r"[\d-]+", w) and w not in _QUESTION_WORDS}
     gbd_measure = _GBD_MEASURE.search(question)
     asks_population = re.search(r"\b(populations?|denominators?|residents)\b", low) is not None
+    want_words = set(norm_label(" ".join(sorted(topic_words))).split())
     rows: list[list[Any]] = []
     for ds in registry:
         e = ds.entry
@@ -1028,6 +1079,10 @@ def suggest_datasets(
             why_not.append(f"goes down to {', '.join(e.geography)} only, not {', '.join(missing)}")
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
+        gated = _only_when_asked_with(ds)
+        if gated and topic_words and not any(asks_for(s, want_words) for s in _all_series(ds)):
+            # Every series here answers only a question that uses its words, as get_series does (series_for).
+            why_not.append(f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}")
         listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
         labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
         supports = "; ".join(dict.fromkeys(labels + listed))
@@ -1258,7 +1313,7 @@ def provenance_note(ds: Dataset, m: Any) -> str:
     release = f"; hub release {m.release_ref} ({m.release_id})" if getattr(m, "release_id", None) else ""
     return (
         f"Provenance for {ds.id}: {ds.entry.source.landing_url}; retrieved_at {str(m.retrieved_at)[:19]}; {sha}; "
-        f"snapshot {m.snapshot_id}; contract version {m.contract_version} (contract_status: {m.catalog_status})"
+        f"snapshot {m.snapshot_id}; contract version {m.contract_version} (contract_status: {ds.entry.status})"
         f"{release}; licence {ds.entry.licence.id} ({ds.entry.licence.terms_url}); cite as: {ds.entry.citation}"
     )
 
@@ -1334,6 +1389,7 @@ def get_series(
     notes: list[str] = []
     ran: list[tuple[Dataset, Series, list[str]]] = []
     failed: set[str] = set()
+    refused = False  # any series refused, its own source's other series included
     not_read: dict[str, str] = {}
     for ds, s in matches:
         if ds.id in failed or ds.id in not_read:
@@ -1348,7 +1404,9 @@ def get_series(
             raise  # out of time: no partial answer, whose pages could not be matched up later
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(f"{ds.id}: {plain(e)}")
-            failed.add(ds.id)
+            refused = True
+            if not _series_only(e):
+                failed.add(ds.id)
             continue
         ran.append((ds, s, unmatched))
         for r in got:
@@ -1361,11 +1419,11 @@ def get_series(
             notes.append(f"{ds.id}: '{place}' here is {note}.")
         notes += _dataset_notes(ds, m, method, got)
     notes += not_read.values()
-    if not rows and ran and not failed:
+    if not rows and ran and not refused:
         return matched_nothing(
             engine, ran, condition, locations, year_start, year_end, fmt, list(not_read.values())
         )
-    if not rows and not ran and not failed:
+    if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
     # Counted over the rows returned, never over series that matched but gave none (#112).
     if len({r[columns.index("measure")] for r in rows}) > 1:
@@ -1386,6 +1444,13 @@ def get_series(
         "have none. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
     return Result(columns, rows, notes)
+
+
+def _series_only(e: Exception) -> bool:
+    """Is a refusal about one series alone (a nationwide figure asked for by place), so the same source's other
+    series (its by-state table) are still read? Any other failure is the source's, and its other series are skipped.
+    """
+    return isinstance(e, QueryRefused) and e.code == "no_place_breakdown"
 
 
 def source_without_series(registry: Registry, source_id: str, fmt: Fmt) -> Out | None:
@@ -1555,7 +1620,8 @@ def get_aligned_with_gbd(
             raise  # out of time: no partial answer, whose pages could not be matched up later
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(f"{ds.id}: {plain(e)}")
-            skipped.add(ds.id)
+            if not _series_only(e):
+                skipped.add(ds.id)
             continue
         # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
         # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.

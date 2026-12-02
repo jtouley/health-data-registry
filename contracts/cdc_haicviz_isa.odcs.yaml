@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_isa
 name: HAICViz - iSA
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
