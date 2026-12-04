@@ -12,7 +12,7 @@ import csv
 import difflib
 import io
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple
 
@@ -29,7 +29,15 @@ from health_data_registry.query import (
     QueryRefused,
     next_step_for,
 )
-from health_data_registry.registry import Dataset, Registry, Series, UnknownDataset, norm_label, spelling_key
+from health_data_registry.registry import (
+    Column,
+    Dataset,
+    Registry,
+    Series,
+    UnknownDataset,
+    norm_label,
+    spelling_key,
+)
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -1149,6 +1157,34 @@ def _not_places(words: Sequence[str]) -> str:
 # ------------------------------------------------------------------------------------------ series
 
 
+def _place_key(col: Column) -> Callable[[str], str]:
+    """How a place label is compared with a place asked for: the place geo.py knows it as, else the label's key
+    with the contract's renamed labels mapped back."""
+
+    def key(text: str) -> str:
+        p = geo.place(text)
+        return p.name if p else norm_label(col.canonical_label(text))
+
+    return key
+
+
+def may_hold_places(ds: Dataset, s: Series, locations: Sequence[str]) -> bool:
+    """Whether series s could hold any of the places asked, from declarations only (nothing is read): False only
+    when the series' place column has a contract enum (every place it takes) and none of them is a place asked.
+    With no places asked, or no enum, it can. Pure, so a caller can filter sources before fetching any.
+
+    Nothing checks the enum against the data yet (no dbt accepted_values test is generated from it), so
+    _match_places trusts it only for a source read live, where a needless fetch costs minutes; a stored copy is
+    always read, so a place the publisher added since the contract was written is never hidden."""
+    if not locations or s.location_dimension is None:
+        return True
+    col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
+    if not col.enum:
+        return True
+    key = _place_key(col)
+    return bool({key(v) for v in col.enum} & {key(loc) for loc in locations})
+
+
 def _match_places(
     engine: Engine, ds: Dataset, s: Series, locations: Sequence[str]
 ) -> tuple[dict[Any, str], list[str]]:
@@ -1159,13 +1195,13 @@ def _match_places(
     """
     assert s.location_dimension is not None  # noqa: S101 - callers check; a series without places has none
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
-    raw_values = engine.distinct_values(ds.id, col.name)
-
-    def key(text: str) -> str:
-        p = geo.place(text)
-        return p.name if p else norm_label(col.canonical_label(text))
-
+    key = _place_key(col)
     wanted = {loc: key(loc) for loc in locations}
+    if ds.entry.tier == "live" and not may_hold_places(ds, s, locations):
+        # A source read live from the publisher whose contract lists every place the column takes, none of them
+        # asked for, is never fetched for it.
+        return {}, list(locations)
+    raw_values = engine.distinct_values(ds.id, col.name)
     out: dict[Any, str] = {}
     for raw in raw_values:
         k = key(str(raw))
