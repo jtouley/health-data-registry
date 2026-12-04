@@ -210,8 +210,20 @@ def gate(a: Any) -> int:
             a.target, ops, a.confirm, expected=expected, inputs=pinned, problems=problems, lake=lake
         )
     else:
+        # The dbt build's own DuckDB file (transform/profiles.yml: HDR_TRANSFORM_DB, relative to transform/), whose
+        # marts a passing build writes for the server to answer from.
+        database = Path(os.environ.get("HDR_TRANSFORM_DB") or "target/transform.duckdb")
+        if not database.is_absolute():
+            database = registry.root / "transform" / database
         ok, message = run(
-            a.target, ops, expected=expected, inputs=pinned, run_date=a.run_date, problems=problems, lake=lake
+            a.target,
+            ops,
+            expected=expected,
+            inputs=pinned,
+            run_date=a.run_date,
+            problems=problems,
+            lake=lake,
+            marts_from=(registry, database),
         )
     print(message, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1

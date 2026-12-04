@@ -135,13 +135,15 @@ class IsolationRefused(Exception):
 
 @dataclass(frozen=True)
 class Source:
-    """One table the child sets up: a lake snapshot (attach), a hub Parquet file (parquet) or a live table."""
+    """One table the child sets up: a lake snapshot (attach), a hub Parquet file (parquet), a gate-passed mart
+    (mart: its checked Parquet file read through `select`, marts.view_sql) or a live table."""
 
-    kind: str  # "attach" | "parquet" | "live"
+    kind: str  # "attach" | "parquet" | "mart" | "live"
     dataset_id: str
     path: str | None = None
     ds: Dataset | None = None  # live only: the contract that normalises the records
     records: list[dict[str, Any]] | None = None  # live only: held in memory, never written
+    select: str | None = None  # mart only: the view's SELECT over read_parquet(path), built by the engine
 
 
 @dataclass(frozen=True)
@@ -181,6 +183,9 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
         elif s.kind == "parquet" and s.path is not None:
             lit = s.path.replace("'", "''")
             con.execute(f"CREATE VIEW {_q(s.dataset_id)} AS SELECT * FROM read_parquet('{lit}')")  # noqa: S608 - quoted identifier, verified cache path
+            parquet.append(s.path)
+        elif s.kind == "mart" and s.path is not None and s.select is not None:
+            con.execute(f"CREATE VIEW {_q(s.dataset_id)} AS {s.select}")  # noqa: S608 - built by marts.view_sql from contract identifiers and a verified path
             parquet.append(s.path)
         elif s.kind == "live" and s.ds is not None:
             load_live(con, s.ds, list(s.records or []))

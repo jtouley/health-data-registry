@@ -12,7 +12,7 @@ from collections import OrderedDict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import duckdb
 import sqlglot
@@ -619,6 +619,10 @@ class Engine:
     isolation: Any = None
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
+    # Which layer each source was read from on this connection (ADR 0020): {"layer": "mart", "model", "version",
+    # "build_id"} for a gate-passed mart, {"layer": "snapshot", "why"} otherwise. Provenance names it; a reply
+    # names the source in plain words only.
+    layers: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def sum_rules(self) -> dict[str, SumRules]:
         """Each source's SumRules for query_sql, built once from the registry (it never changes in a process)."""
@@ -695,11 +699,18 @@ class Engine:
                     quality=report.quality.as_dict(),
                 )
                 sources.append(Source("live", ds.id, ds=ds, records=table.records))
+            elif (read := self._mart(con, ds)) is not None:
+                if read is False:
+                    continue  # its mart failed a check: refused in plain words, never the snapshot quietly
+                manifest, source = read
+                parquet.append(str(source.path))
+                sources.append(source)
             elif (found := self._lake_snapshot(ds)) is not None:
                 path, manifest = found
                 if not self._attach_lake(con, ds, path, manifest):
                     continue
                 sources.append(Source("attach", ds.id, path=str(path / "data.duckdb")))
+                manifest = self._snapshot_layer(ds, manifest)
             elif ds.id in self._hub_files and not self._hub_intact(self._hub_files[ds.id][0]):
                 del self._hub_files[
                     ds.id
@@ -711,6 +722,7 @@ class Engine:
                 con.execute(f"CREATE VIEW {_q(ds.id)} AS SELECT * FROM read_parquet('{lit}')")  # noqa: S608 - quoted identifier, verified cache path
                 parquet.append(str(file))
                 sources.append(Source("parquet", ds.id, path=str(file)))
+                manifest = self._snapshot_layer(ds, manifest)
             else:
                 continue
             self.manifests[ds.id] = manifest
@@ -718,6 +730,118 @@ class Engine:
         self._con = con
         self._sources = sources
         return con
+
+    def _passed_build(self) -> tuple[Path, dict[str, Any], dict[str, dict[str, Any]]] | None | QueryRefused:
+        """The lake's gate-passed build (builds/LATEST): its folder, manifest and mart listing. None when no build
+        has passed here; a QueryRefused when the pointer names a build that is unreadable or didn't pass."""
+        from health_data_registry import build_manifest as bm
+        from health_data_registry import marts
+        from health_data_registry.hub import LAKE_UNVERIFIED
+
+        try:
+            found = bm.latest_build(self.lake)
+            if found is None:
+                return None
+            path, doc = found
+            if doc["verdict"]["status"] != "pass":
+                raise bm.BuildManifestError(f"build {doc['build_id']} did not pass the quality gate")
+            return path.parent, doc, marts.read_listing(path.parent)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return QueryRefused(
+                LAKE_UNVERIFIED,
+                "The checked tables of this source were not used, because the build they come from could not be "
+                f"confirmed as one that passed its quality checks ({e}). No numbers were read from them.",
+                next_step="Run the Something's wrong helper. A maintainer can rebuild and gate the tables with "
+                "`make transform` and `health-data-registry gate`.",
+            )
+
+    def _mart(
+        self, con: duckdb.DuckDBPyConnection, ds: Dataset
+    ) -> tuple[Manifest, Any] | Literal[False] | None:
+        """Read a source from its gate-passed mart (ADR 0020): the mart file's sha256 checked against its build's
+        listing, viewed under the source's own column names (marts.view_sql), with the build's own snapshot for
+        provenance. None when the source has no mart or no build has passed here (read as before, and labelled);
+        False when a check failed (the source is refused in plain words, never read from the snapshot quietly)."""
+        from health_data_registry import marts
+        from health_data_registry.build_manifest import sha256_file
+        from health_data_registry.hub import LAKE_UNVERIFIED
+        from health_data_registry.isolation import Source
+
+        mart = marts.primary_mart(self.registry, ds.id)
+        if mart is None or not marts.may_write(ds):
+            return None
+        build = self._passed_build()
+        if build is None:
+            return None
+        if not isinstance(build, QueryRefused) and ds.id in self.lake_pins:
+            pinned_build = (build[1]["pinned"]["inputs"].get(ds.id) or {}).get("snapshot_id")
+            if self.lake_pins[ds.id] != pinned_build:
+                return None  # a later page pinned to another load: read that load, labelled
+        if isinstance(build, QueryRefused):
+            self._lake_refused[ds.id] = build
+            return False
+        folder, doc, listing = build
+        if not listing:
+            return None  # this build wrote no marts at all (its database wasn't where the gate ran): read as before
+
+        def refuse(why: str) -> Literal[False]:
+            self._lake_refused[ds.id] = QueryRefused(
+                LAKE_UNVERIFIED,
+                f"The checked tables of {ds.entry.title} were not used: {why}. No numbers were read from them.",
+                next_step="Run the Something's wrong helper. A maintainer can rebuild and gate the tables with "
+                "`make transform` and `health-data-registry gate`.",
+            )
+            return False
+
+        entry = listing.get(mart.name)
+        if entry is None:
+            return refuse(f"build {doc['build_id']}, which passed the quality gate, has no table for it")
+        file = folder / str(entry.get("file", ""))
+        try:
+            if file.parent != folder / marts.MARTS_DIR or sha256_file(file) != entry.get("sha256"):
+                return refuse("its table file is not the one its build wrote")
+            pinned = (doc["pinned"]["inputs"].get(ds.id) or {}).get("snapshot_id")
+            snap = snapshot_dir(self.lake, ds.id, str(pinned)) / "manifest.json" if pinned else None
+            if snap is None or not snap.is_file():
+                return refuse("the load its build read is not in this lake, so its source can't be cited")
+            manifest = Manifest.read(snap)
+            lit = str(file).replace("'", "''")
+            select = marts.view_sql(mart.contract, f"read_parquet('{lit}')")
+            con.execute(f"CREATE VIEW {_q(ds.id)} AS {select}")  # noqa: S608 - contract identifiers, verified path
+        except (OSError, ValueError, KeyError, TypeError, duckdb.Error) as e:
+            with contextlib.suppress(duckdb.Error):
+                con.execute(f"DROP VIEW IF EXISTS {_q(ds.id)}")
+            return refuse(f"its table could not be read ({type(e).__name__})")
+        self.layers[ds.id] = {
+            "layer": "mart",
+            "model": mart.name,
+            "version": mart.contract.version,
+            "build_id": doc["build_id"],
+        }
+        manifest = replace(
+            manifest, build_id=doc["build_id"], build_manifest_sha256=sha256_file(folder / "build.json")
+        )
+        return manifest, Source("mart", ds.id, path=str(file), select=select)
+
+    def _snapshot_layer(self, ds: Dataset, manifest: Manifest) -> Manifest:
+        """A source read from its snapshot: labelled, and, where it has a mart that no passed build supplies here,
+        said in plain words with the answer (never a silent change of layer)."""
+        from health_data_registry import marts
+
+        has_mart = marts.primary_mart(self.registry, ds.id) is not None and marts.may_write(ds)
+        why = (
+            "no passed build of its checked tables is available here"
+            if has_mart
+            else "it has no checked table yet"
+        )
+        self.layers[ds.id] = {"layer": "snapshot", "why": why}
+        if not has_mart:
+            return manifest
+        note = (
+            f"{ds.entry.title} was read from its stored copy, not from its checked tables, because no build of "
+            "those tables that passed the quality checks is available here yet."
+        )
+        return replace(manifest, notes=[*manifest.notes, note])
 
     def _lake_refusal(self, ds: Dataset, message: str) -> QueryRefused:
         """A lake_unverified refusal whose next step names this lake's folder for the source."""
@@ -1074,6 +1198,7 @@ class Engine:
             "release_files": dict(m.release_files) if m else {},
             "build_id": m.build_id if m else None,
             "build_manifest_sha256": m.build_manifest_sha256 if m else None,
+            "read_from": dict(self.layers.get(dataset_id) or {}),
             "quality": dict(m.quality) if m and m.quality else {"tool": None, "results": []},
             "add_to_claude": add_to_claude(
                 ds,

@@ -578,8 +578,14 @@ def run(
     run_date: str | None = None,
     problems: Sequence[str] = (),
     lake: Path | None = None,
+    marts_from: tuple[Any, Path] | None = None,
 ) -> tuple[bool, str]:
     """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
+
+    With `marts_from` (the registry and the dbt build's DuckDB file), a build that passes first writes its marts,
+    the tables the server answers from (marts.export, ADR 0020), into builds/<build_id>/marts/; a mart that can't be
+    written holds the build. Without the database file no marts are written (the server then reads the snapshots,
+    labelled as such).
 
     With `inputs` (the pin) and `lake`, a build that passed is written to builds/<build_id>/build.json and
     builds/LATEST points at it. A hold writes no build manifest (the run log records it), so a hold for a passing
@@ -594,6 +600,21 @@ def run(
         return False, str(e)
     written: Path | None = None
     sha = None
+    if inputs is not None and lake is not None and build.servable and marts_from is not None:
+        import duckdb
+
+        from health_data_registry import marts
+
+        registry, database = marts_from
+        try:
+            # Where the build's database isn't here (a job that has only dbt's run record), no marts are written
+            # and the server reads each source as before, saying so; a mart that can't be written holds.
+            if database.is_file():
+                marts.export(registry, database, bm.build_dir(lake, build.build_id), sha256=bm.sha256_file)
+        except (marts.MartError, OSError, duckdb.Error) as e:
+            build = replace(
+                build, input_problems=[*build.input_problems, f"its marts could not be written ({e})"]
+            )
     if inputs is not None and lake is not None and build.servable:
         try:
             written = bm.write_manifest(lake, bm.manifest_of(inputs, build))
