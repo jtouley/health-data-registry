@@ -200,7 +200,8 @@ src/health_data_registry/
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name; a
-                  country by name or ISO3), read from contracts/reference/places.odcs.yaml
+                  country by name or ISO3; WHO and HHS regions and their members; misspellings read only when
+                  close to one place), read from contracts/reference/places.odcs.yaml
   evaluation.py   sealed blind sets: seal check, scorer, release gate
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
