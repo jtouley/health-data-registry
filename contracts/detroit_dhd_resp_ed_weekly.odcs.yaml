@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_weekly
 name: Share of Detroit emergency department visits for COVID-19, influenza and RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -37,7 +37,7 @@ schema:
           organismResistance: null
           period: week_ending
           provisionalFlag: null
-        description: "The Diagnosis1 field names the condition. How a visit is classed as COVID-19, influenza or RSV (diagnosis codes, chief complaint, a laboratory result) is not in the data."
+        description: "The Diagnosis1 field names the condition. The dashboard's Notes say: 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see the contract's evidence). Which diagnosis codes is not stated."
     properties:
       - name: view
         physicalType: VARCHAR
@@ -92,21 +92,29 @@ schema:
           - {property: flagFor, value: share_of_ed_visits}
     quality:
       - id: shown_weeks_row_count
+        dimension: completeness
+        severity: warn
         type: library
         metric: rowCount
         description: "3 diagnoses x the 7 most recent weeks the dashboard shows: 21 rows on 2026-11-24. A different count means the dashboard shows another span of weeks and the contract needs review."
         mustBeBetween: [21, 21]
       - id: one_row_per_diagnosis_week
+        dimension: uniqueness
+        severity: error
         type: sql
         description: "Grain: one row per diagnosis and week."
         query: "SELECT COUNT(*) FROM (SELECT diagnosis, week_ending FROM {object} GROUP BY diagnosis, week_ending HAVING COUNT(*) > 1)"
         mustBe: 0
       - id: some_shares_present
+        dimension: completeness
+        severity: error
         type: sql
         description: "Fill rate: an all-empty share column would pass every value check, so at least one week must carry a share (all 21 did on 2026-11-24)."
         query: "SELECT COUNT(*) FROM {object} WHERE share_of_ed_visits IS NOT NULL"
         mustBeGreaterThan: 0
       - id: empty_share_only_where_flagged
+        dimension: consistency
+        severity: error
         type: sql
         description: "A week's share is empty only where the dashboard shows a suppression marker for it."
         query: "SELECT COUNT(*) FROM {object} WHERE share_of_ed_visits IS NULL AND share_flag IS NULL"
@@ -131,11 +139,19 @@ customProperties:
         layout_sha256: 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124
         read: "Diagnoses by Week: 21 rows (COVID, Influenza, RSV x 7 weeks ending 2026-10-03 to 2026-11-14); columns Y Axis Title (cstring, 'Percent of All ED Visits'), Diagnosis1 (cstring), WeekEnding Date (date), SUM(Percent) (real), ATTR(Diagnosis1), ATTR(WeekEnding Date). Values are fractions below 0.01. Case Timestamp reads 'Nov 14, 2026'. No suppression markers."
         not_read: "Diagnoses by Age (21 rows) and Diagnoses by RaceEth (12 rows) carry SUM(Count) as fractions (each diagnosis's visits split by age band or race and ethnicity), aggregate but not catalogued yet. The Immunization tab was not opened."
+      - retrieved_at: "2026-12-01"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
+        route: "Headless render (Playwright Chromium, one page load) of the catalogued Tableau host on 2026-12-01; the page's rendered text was read. detroitmi.gov's own pages were not fetched."
+        rendered_text_sha256: 3177a4666e9a60a45bb80059029cfe731f96f5c82802b575d1f287f488593c11
+        quotes:
+          - "COVID-19, influenza, and RSV visits are classified by their discharge diagnoses. This page is updated weekly by Friday."
+          - "Data Source: Michigan Syndromic Surveillance System (MSSS)"
+        settles: "How a visit is classed (discharge diagnoses) and the data source (MSSS). The diagnosis codes, the EDs counted and the denominator stay open."
   - property: openQuestions
     value:
       - "Unit: the chart's axis says 'Percent of All ED Visits' but the data are fractions (0.0042). Read as a fraction of all ED visits; a maintainer to confirm from DHD that 0.0042 means 0.42% before the value is shown as a percent."
-      - "Denominator and network: which emergency departments are counted (all Detroit hospitals, a syndromic surveillance feed such as MSSS?), and is the denominator all ED visits at those hospitals or only visits by Detroit residents? Not stated."
-      - "Diagnosis definition: how a visit is classed as COVID-19, influenza or RSV (discharge diagnosis codes, chief complaint, laboratory confirmation) is not in the data. Until confirmed, no case definition or case status is stated for the series."
+      - "Denominator and network: the dashboard's Notes name the source, 'Data Source: Michigan Syndromic Surveillance System (MSSS)' (read 2026-12-01; see evidence). Still open: which emergency departments in MSSS are counted, and whether the denominator is all ED visits at them or only visits by Detroit residents."
+      - "Diagnosis definition: settled in part by the dashboard's Notes, 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see evidence). Still open: which diagnosis codes. A visit classed by diagnosis is not a case, so no case status is stated for the series."
       - "History: the dashboard shows the latest 7 weeks only. Are earlier weeks published anywhere by DHD? A weekly live read keeps no history (nothing is stored)."
       - "Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution are acceptable."
       - "GBD alignment: an ED-visit share is not an incidence; COVID-19, influenza and RSV map to GBD causes for keying only, and no comparison with GBD estimates is implied."

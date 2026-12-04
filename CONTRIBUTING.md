@@ -4,6 +4,13 @@ Issues and pull requests are welcome. The project has one maintainer, so for any
 open an issue first to agree the change.
 
 - **Bugs, wrong numbers and dataset requests:** use the forms in `.github/ISSUE_TEMPLATE/`.
+- **Issues carry a type, an area and a priority.** Every issue an agent files carries a `type: ...`, an
+  `area: ...` and a `priority: ...` label (p0 only when a physician is misled or blocked today), and a phase label
+  when it belongs to the current plan. Other follow-ups and findings use the **Task or finding** form, which asks
+  for the type and area. An issue opened from the website or the API without all three gets `needs-triage`
+  ([`issue-triage.yml`](.github/workflows/issue-triage.yml)) until the maintainer labels it. Issues that the
+  repository's own workflows open (mutation survivors, drift and refresh reports) don't pass through it: GitHub
+  starts no workflow for them.
 - **Vulnerabilities:** don't open an issue. Follow [SECURITY.md](SECURITY.md).
 - **Conduct:** see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
@@ -15,7 +22,7 @@ contribution is licensed under the [Apache License 2.0](LICENSE).
 ```bash
 make install   # uv sync
 make hooks     # once per checkout: the pre-commit and pre-push hooks
-make check     # lint, type check, tests and mutation tests on changed modules (make precheck adds the rest of CI)
+make check     # lint, type check, tests and mutation tests on changed functions (make precheck: the full CI run, optional)
 make help      # every target
 ```
 
@@ -26,10 +33,18 @@ publishers and are left out of `make test`; run them with `make test-network`.
 ## Requirements for every pull request
 
 - `make check` passes: ruff lint and format, mypy (strict), pytest with at least 85% coverage, and mutation tests
-  (`make mutate`) on the modules you changed, with at least 70% of mutants killed. Kill survivors with a test, or
+  (`make mutate`) on the functions you changed, with at least 70% of mutants killed. Kill survivors with a test, or
   say in the pull request why a mutant is equivalent.
-- CI is green before the pull request: merge `origin/main`, `make precheck` passes, then the commit goes green
-  on `pre-pr/<branch>`, and only that commit goes to the PR branch ([the pre-PR gate](docs/dev/README.md#the-pre-pr-gate)).
+- Mutation tests are not part of CI on a pull request: they run nightly on everything changed on main
+  ([`mutation.yml`](.github/workflows/mutation.yml)). Survivors open an issue named after your pull request
+  (label `mutation-survivors`); kill each with a test, or explain in the issue why it is equivalent, then close
+  it. A release waits while one is open.
+- CI is green before the pull request: merge `origin/main`, run the fast checks (the hooks from `make hooks` run
+  ruff, mypy and the changed modules' tests; until [#336](https://github.com/jtouley/health-data-registry/pull/336)
+  lands, also run `make docs`, `make contracts` and `make contract-versions` and check nothing changed), then the
+  commit goes green on `pre-pr/<branch>`, where the full CI run happens once, and only that commit goes to the PR
+  branch ([the pre-PR gate](docs/dev/README.md#the-pre-pr-gate)). `make precheck` is optional: the full CI run
+  locally.
 - **New features and bug fixes add tests.** A bug fix includes a test that fails without it.
 - No data is committed. Snapshots live in the Hugging Face dataset, and only for sources whose terms allow it
   (see [licenses/README.md](licenses/README.md)). Small hand-written fixtures in `tests/` are the exception.
@@ -38,16 +53,17 @@ publishers and are left out of `make test`; run them with `make test-network`.
 
 ## Review
 
-Every change, including the maintainer's, lands through a pull request; nothing is pushed straight to main. Each
-pull request gets one review round, then one round of fixes, and then it is merged. The review is always posted on
-the pull request. If your change touches data (catalog entries, contracts, semantic models, adapters, storage or
-export code), data-quality rules and tests, the README and user docs, or anything security-sensitive (fetchers,
-the SQL sandbox, workflows, tokens, the hosted server: a sharp-edges review), you'll also see a separate posted
-review for each matching skill in [CLAUDE.md](CLAUDE.md#skills-and-how-to-use-them), in the same round. The fix round
-addresses every posted finding. Anything the fix round doesn't
-cover becomes a follow-up issue or a later pull request, which goes through the same cycle. There is no second
-review round, so expect a short, predictable path to merge rather than repeated back-and-forth. Every pull request is
-squash-merged into `main`, and its branch is deleted afterwards.
+Every change, including the maintainer's, lands through a pull request; nothing is pushed straight to main. Each pull
+request gets one review round, then one round of fixes, and then it is merged. Each review comes from a fresh agent
+and is posted on the pull request in full, by that agent, unedited. A round is at most three reviews: a code review
+always, one area review chosen by the paths your change touches (security-sensitive code first, then data, then CI
+and merge gating, then docs), and a second area review only when the change spans two of those areas
+([CLAUDE.md](CLAUDE.md#how-changes-land), item 2). A change in none of those areas gets the code review only. For
+data changes, the evaluation's sealed question sets (`make eval` checks them) are the functional review. The fix round is one more fresh agent, started
+with `/fix-round <PR number>`, and it addresses every posted finding.
+Anything the fix round doesn't cover becomes a follow-up issue or a later pull request, which goes through the same
+cycle. There is no second review round, so expect a short, predictable path to merge rather than repeated
+back-and-forth. Every pull request is squash-merged into `main`, and its branch is deleted afterwards.
 
 ## Adding a dataset
 
@@ -64,7 +80,9 @@ A dataset is added in one pull request with four parts:
    does not write them.
 
 `make check-contracts` must pass against the live source. A dataset is merged only after the maintainer has reviewed
-the contract against the publisher's documentation. Sources whose terms forbid redistribution are fetched at run
+the contract against the publisher's documentation, and the maintainer records that review with
+`health-data-registry decide review` ([docs/dev/README.md](docs/dev/README.md#contract-versions-and-owner-decisions)),
+never by editing `status:` in the catalog. Sources whose terms forbid redistribution are fetched at run
 time and never snapshotted.
 
 If you want a dataset but can't do the work, open a **Dataset request** issue instead.
