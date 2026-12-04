@@ -61,35 +61,37 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     reg, eng = pop
     out = _json(tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan", "Ohio"], year=2023,
                                fmt="json"))  # fmt: skip
-    assert out["columns"] == ["location", "year", "condition", "cases", "population", "rate_per_100k", "lower_95",
-                              "upper_95", "period_status", "flags", "case_source", "population_source",
-                              "computed"]  # fmt: skip
-    label = ("computed here: crude rate per 100,000 with an exact Poisson (Garwood) 95% interval; cases and "
+    assert out["columns"] == ["location", "year", "condition", "measure", "cases", "population", "rate_per_100k",
+                              "lower_95", "upper_95", "period_status", "flags", "case_source", "population_source",
+                              "observation_type", "computed"]  # fmt: skip
+    label = ("computed here: crude rate per 100,000 with an exact Poisson (Garwood) 95% interval; count and "
              "population as published")  # fmt: skip
     assert out["rows"] == [
-        ["Michigan", 2023, "Legionellosis", 310, 10000000, 3.1, 2.764, 3.465, "", "", "toy_cases", "toy_cases",
-         label],
+        ["Michigan", 2023, "Legionellosis", "cases", 310, 10000000, 3.1, 2.764, 3.465, "", "", "toy_cases",
+         "toy_cases", "as_published", label],
         # A zero population is no denominator: no rate, and it says why.
-        ["Ohio", 2023, "Legionellosis", 400, 0, None, None, None, "",
-         "the Census population for Ohio in 2023 is 0, so no rate", "toy_cases", "toy_cases", label],
+        ["Ohio", 2023, "Legionellosis", "cases", 400, 0, None, None, None, "",
+         "the Census population for Ohio in 2023 is 0, so no rate", "toy_cases", "toy_cases", "as_published",
+         label],
     ]  # fmt: skip
     assert out["notes"][0] == (
-        "Method: crude rate = cases / Census July 1 population x 100,000, with the exact Poisson (Garwood) 95% "
-        "interval for the count divided by the population."
+        "Method: crude rate = count / Census July 1 population x 100,000, with the exact Poisson (Garwood) 95% "
+        "interval for the count divided by the population. The count is in the cases column; the measure column "
+        "says whether it counts cases or deaths."
     )
     assert "not age-standardised" in out["notes"][1]
     empty = _json(
         tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2024, fmt="json")
     )
-    assert [r[:6] + r[9:12] for r in empty["rows"]] == [
-        ["Michigan", 2024, "Legionellosis", None, 10000000, None,
+    assert [r[:7] + r[10:13] for r in empty["rows"]] == [
+        ["Michigan", 2024, "Legionellosis", "cases", None, 10000000, None,
          "1 value in this count suppressed or missing in the source, so no total and no rate (it is not zero)",
          "toy_cases", "toy_cases"]
     ]  # fmt: skip
     csv = tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2023)
-    assert isinstance(csv, str) and csv.startswith("location,year,condition,cases,population,")
+    assert isinstance(csv, str) and csv.startswith("location,year,condition,measure,cases,population,")
     assert tools.get_rate(reg, eng, condition="mumps", year=2023, fmt="json") == {
-        "message": "No loaded source reports 'mumps' as case counts.",
+        "message": "No loaded source reports 'mumps' as counts of cases or deaths.",
         "refused": "unknown_condition",
         "next_step": "Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
         "and ask again with that label.",
@@ -115,6 +117,15 @@ def test_get_rate_refusal_is_plain(pop: tuple[Registry, Engine], tmp_path: Path)
     assert out["refused"] == "no_snapshot" and "has reading data turned off" in out["message"]
 
 
+def _snapshot_id(lake: Path) -> str:
+    """The toy snapshot's id: it hashes the method digest (ADR 0016) as well as the raw bytes and versions."""
+    from health_data_registry.store import latest_snapshot
+
+    found = latest_snapshot(lake, "toy_cases")
+    assert found is not None
+    return found[1].snapshot_id
+
+
 def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     eng = Engine(registry=registry, lake=lake)
     out = _json(tools.list_sources(registry, eng, fmt="json"))
@@ -125,7 +136,7 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   "Centers for Disease Control and Prevention", "2022-2024", "nation state", "weekly", "2026-11-24",
                   "draft", "0.1.0", "the local lake (a maintainer's copy)", "https://data.cdc.gov/d/toy0-toy0",
                   "2026-11-24T12:00:00", "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
-                  "snapshot 20261124T120000Z-c1d38a70c53f; contract 0.1.0",
+                  f"snapshot {_snapshot_id(lake)}; contract 0.1.0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
                   "CDC. Toy table. https://data.cdc.gov/d/toy0-toy0", "draft"]],
         "notes": ["review = draft means no maintainer has checked this source's contract yet."],
@@ -181,7 +192,7 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
                   "CDC. Toy table. https://data.cdc.gov/d/toy0-toy0", "draft"]],
         "notes": [
-            "Read as: condition words ['legionellosis'], places ['Michigan'], years [2019, 2021].",
+            "Read as: condition words legionellosis, places Michigan, years 2019 to 2021.",
             "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
             "Never put patient information in the chat.",
             "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
@@ -190,7 +201,11 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         "presentation_rules": tools.PRESENTATION_RULES,
     }  # fmt: skip
     ok = _json(tools.suggest_datasets(registry, "syphilis in Ohio 2023", fmt="json"))
-    assert ok["rows"][0][:3] == ["toy_cases", "yes", "fits"]
+    assert ok["rows"][0][:3] == [
+        "toy_cases",
+        "unknown",  # its catalog's level never declares places (#111)
+        "this source doesn't declare which places it covers yet, so it isn't known whether it covers Ohio",
+    ]
     off = _json(tools.suggest_datasets(registry, "measles", fmt="json"))
     assert off["rows"][0][1:3] == ["no", "doesn't cover this condition"]
 
@@ -249,13 +264,20 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
     assert len(_json(tools.get_provenance(registry, eng, source_id="toy_cases", fmt="json"))["notes"]) == 6
     cav = _json(tools.list_caveats(registry, source_id="toy_cases", fmt="json"))
     assert cav["columns"] == ["source_id", "kind", "caveat"]
-    assert cav["rows"][:4] == [
+    assert cav["rows"][:5] == [
         ["toy_cases", "caveat", "Counts for the latest year are provisional."],
         ["toy_cases", "not yet confirmed", "Is 'N' a true zero or not notifiable?"],
         ["toy_cases", "unreliable values", "None stated (toy)."],
+        [
+            "toy_cases",
+            "data checks",
+            "This source's contract sets no checks of its own on these numbers. Only the general checks run: "
+            "that the table has rows, and a warning when an optional column is empty in every row. Compare with "
+            "the publisher's page before relying on them.",
+        ],
         ["toy_cases", "review", "Contract is a draft; no maintainer has reviewed it yet."],
     ]
-    assert [r[:2] for r in cav["rows"][4:]] == [["all", "geography"]] * len(tools.GEOGRAPHY_TRAPS)
+    assert [r[:2] for r in cav["rows"][5:]] == [["all", "geography"]] * len(tools.GEOGRAPHY_TRAPS)
     other = _json(tools.list_caveats(registry, source_id="nope", fmt="json"))
     assert all(r[0] == "all" for r in other["rows"])
     assert all(

@@ -28,7 +28,7 @@ from health_data_registry.publish import (
 )
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, latest_snapshot, write_ndjson
-from tests.conftest import CATALOG, CONTRACT, RECORDS, SEMANTIC, raw_fetch
+from tests.conftest import CATALOG, CONTRACT, RECORDS, SEMANTIC, pass_toy_build, raw_fetch
 
 RUN = "2026-11-24"
 LISTED_TERMS = "https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions"
@@ -85,6 +85,8 @@ def make_lake(lake: Path, registry: Registry, tmp: Path, *, partial: bool = Fals
         [f],
         partial=partial,
     )
+    if not partial:  # a hub upload carries the build that passed the gate on this lake
+        pass_toy_build(registry, lake)
     return lake
 
 
@@ -131,7 +133,13 @@ def test_export_to_directory_manifest_hashes_and_rows(
     assert m["release_id"].startswith(f"{RUN}-") and m["run_date"] == RUN and m["tag"] == f"release-{RUN}"
     assert m["data_product"] == {"id": "toy-hub", "version": "0.1.0"}
     src = m["sources"]["toy_cases"]
-    assert src["contract"] == {"id": "toy_cases", "version": "0.1.0", "status": "draft"}
+    contract_sha = hub_registry.get("toy_cases").contract_sha256
+    assert src["contract"] == {
+        "id": "toy_cases",
+        "version": "0.1.0",
+        "status": "draft",
+        "sha256": contract_sha,
+    }
     assert src["licence"]["id"] == "public-domain-us-federal" and src["licence"]["redistribution"] is True
     assert src["data_product"] == {"id": "toy-hub", "port": "toy_cases", "version": "0.1.0"}
     data = out / "toy_cases" / "data" / "toy_cases.parquet"
@@ -499,6 +507,7 @@ def test_upload_one_commit_then_new_tag(tmp_path: Path, hub_registry: Registry, 
     assert paths == [
         "CHANGELOG.md",
         "README.md",
+        "build.json",
         "manifest.json",
         "toy_cases/LICENSE.md",
         "toy_cases/README.md",

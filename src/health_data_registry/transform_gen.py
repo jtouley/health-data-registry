@@ -19,8 +19,10 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
                                                 test, and a one-row-per-key test when the contract declares a key
 
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
-transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the same enforced dbt contract; the
-model's SQL is hand-written beside it.
+transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the same enforced dbt contract. A mart
+whose contract names its `source` dataset is generated whole: its SQL (every row of int_<source>, each column
+renamed or derived as its contract declares; see MART_SOURCE) and its tests. Any other model's SQL is hand-written
+beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
 no seeds and no data files (owner decision, 25 Nov).
 
@@ -44,17 +46,19 @@ from typing import Any
 import yaml
 
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
+from health_data_registry.dq_checks import dbt_test
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
     Contract,
     Dataset,
     Registry,
+    RegistryError,
     label_key,
     label_key_sql,
     load_registry,
     parse_contract,
 )
-from health_data_registry.staging import silver_schema, typed_select
+from health_data_registry.staging import raw_fields, silver_schema, staged_source, typed_select
 
 MODELS_DIR = Path("transform/models")
 STAGING_DIR = MODELS_DIR / "staging"
@@ -70,6 +74,21 @@ PROVENANCE_DOCS = {
     "source address, retrieval time and dataset version that go with every answer built on this row.",
     SHA256_COLUMN: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch "
     "order: the exact bytes the publisher sent.",
+}
+
+# What the adapter itself adds to a row (never a publisher value; hard rule 15), described as what it is, so the
+# raw source never calls it a publisher field.
+ADDED_DOCS = {
+    "document_url": "Added by the adapter: the address of the document this row was read from, with any access "
+    "key removed.",
+    "document_sha256": "Added by the adapter: the sha256 fingerprint of that document's raw bytes, as kept in the "
+    "lake's raw store.",
+    "document_retrieved_at": "Added by the adapter: when that document was fetched (ISO 8601, UTC).",
+    "failed_checks": "Added by the adapter: each check of the table against its own printed totals that this row "
+    "(or, in the long layout, this cell) failed, as a JSON array of plain sentences; [] when it failed none or none "
+    "applied. No value is changed by a check.",
+    "column_header": "Built by the adapter (long layout): the printed header of the column this cell sits in.",
+    "cell_text": "Built by the adapter (long layout): the cell's text exactly as printed.",
 }
 
 DBT_TYPES = {
@@ -112,30 +131,58 @@ def _dump(header: str, doc: Mapping[str, Any]) -> str:
     return f"# {header}\n{body}"
 
 
+def _staging_steps(ds: Dataset) -> list[tuple[Any, Any]]:
+    from health_data_registry.adapters.extensions import resolved
+
+    return resolved(ds.entry.source.extensions, "staging")
+
+
+def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) -> str:
+    """What one raw field holds: the adapter's own metadata as such; a publisher field and the contract column it
+    is read into, or, for a field a staging step reads, which value it holds and the column it lands in."""
+    into = "; read into " + "; ".join(read_into[f]) if f in read_into else ""
+    if f in ADDED_DOCS:
+        return ADDED_DOCS[f] + into
+    if into:
+        return f"Publisher field {f}, as text{into}"
+    for ext, args in _staging_steps(ds):
+        explained = ext.explain_input(args, f) if ext.explain_input is not None else None
+        if explained is not None:
+            lands, what = explained
+            column = "; ".join(read_into.get(lands, [])) or lands
+            return f"Publisher field {f}, as text: {what} ({ext.name}), into {column}"
+    names = ", ".join(ext.name for ext, _a in _staging_steps(ds))
+    return f"Publisher field {f}, as text; read by staging ({names}) and kept as it is"
+
+
 def raw_sources(registry: Registry) -> str:
     tables = []
     for ds in stored(registry):
-        fields = source_fields(ds.contract)
+        fields = raw_fields(ds.entry, source_fields(ds.contract))
         read_into: dict[str, list[str]] = {}
         for c in ds.contract.columns:
             read_into.setdefault(c.source_field, []).append(f"{c.name} ({c.description})")
         columns = [
-            {
-                "name": f,
-                "data_type": "varchar",
-                "description": f"Publisher field {f}, as text; read into " + "; ".join(read_into[f]),
-            }
+            {"name": f, "data_type": "varchar", "description": _raw_description(ds, f, read_into)}
             for f in fields
         ]
         columns += [
             {"name": p, "data_type": "varchar", "description": PROVENANCE_DOCS[p]} for p in PROVENANCE
         ]
+        steps = _staging_steps(ds)
+        held = (
+            "the file exactly as the publisher laid it out; staging reshapes it ("
+            + ", ".join(ext.name for ext, _a in steps)
+            + ")"
+            if steps
+            else "the publisher's own fields, or for a wide table the adapter's structural reshaping of them (see "
+            "the staging model)"
+        )
         tables.append(
             {
                 "name": ds.id,
                 "description": f"Raw records of {ds.entry.title} as the adapter hands them on, every value as "
-                "text: the publisher's own fields, or for a wide table the adapter's structural reshaping of "
-                "them (see the staging model). Only the full load the dataset's LATEST pointer names is read.",
+                f"text: {held}. Only the full load the dataset's LATEST pointer names is read.",
                 "meta": {
                     "raw_contract_version": ds.contract.version,
                     "contract": ds.entry.contract,
@@ -163,26 +210,108 @@ def raw_sources(registry: Registry) -> str:
     return _dump(HEADER.format(src="contracts/"), doc)
 
 
+CONTROL_PLANE_CONTRACTS = Path("contracts/control_plane")
+CONTROL_PLANE_SOURCES = MODELS_DIR / "reference" / "_control_plane_sources.yml"
+EXPORT_SHA256_DOC = (
+    "The sha256 the export's manifest names, which the dbt_raw plugin checked the file against (with the numbering, "
+    "the count and every rule, decisions.validate_export) before any row was read."
+)
+
+
+def control_plane_contracts(root: Path) -> list[tuple[Path, Contract]]:
+    """The contracts of the control-plane exports (contracts/control_plane/<id>.odcs.yaml)."""
+    out = []
+    for path in sorted((root / CONTROL_PLANE_CONTRACTS).glob("*.odcs.yaml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        out.append(
+            (path.relative_to(root), parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml")))
+        )
+    return out
+
+
+def control_plane_sources(root: Path) -> str:
+    """The control_plane source, from each export's ODCS contract: every column with its type, description and
+    code list. No dbt test reads the source itself: each would make the plugin load it again, at the same time as
+    the model, and DuckDB refuses two concurrent loads of one source table. The plugin has already run every check
+    the server runs (decisions.validate_export: seq unique and gap-free, required fields, kinds and states) before
+    dbt sees a row, and the model's own tests (codes, not null, one row per subject) check what dbt builds."""
+    tables = []
+    for path, contract in control_plane_contracts(root):
+        pk = set(primary_key(contract))
+        columns = []
+        for col in _columns(contract, f"src_{contract.id}"):
+            col.pop("data_tests", None)
+            col.pop("constraints", None)
+            columns.append(col)
+        columns.append({"name": "_export_sha256", "data_type": "varchar", "description": EXPORT_SHA256_DOC})
+        schema = (contract.raw.get("schema") or [{}])[0]
+        tables.append(
+            {
+                "name": contract.id,
+                "description": str(schema.get("description") or contract.id).strip(),
+                "meta": {
+                    "contract": path.as_posix(),
+                    "contract_version": contract.version,
+                    "plugin": "hdr_raw",
+                    "primary_key": sorted(pk),
+                },
+                "columns": columns,
+            }
+        )
+    doc = {
+        "version": 2,
+        "sources": [
+            {
+                "name": "control_plane",
+                "description": "Control-plane exports (ADR 0017): records only the maintainer decides, each with its "
+                "own ODCS contract. The dbt_raw plugin resolves each table to the export the server reads, after "
+                "the server's own checks (profiles.yml).",
+                "schema": "control_plane",
+                "tables": tables,
+            }
+        ],
+    }
+    return _dump(HEADER.format(src=f"{CONTROL_PLANE_CONTRACTS.as_posix()}/"), doc)
+
+
 def staging_sql(ds: Dataset) -> str:
     provenance = ",\n  ".join(f'"{p}"' for p in PROVENANCE)
+    # The source's staging extensions (if any) wrap the raw relation: the same SQL the lake and the live read run.
+    raw = f"{{{{ source('raw', '{ds.id}') }}}}"
+    sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
+    steps = _staging_steps(ds)
+    reshape = (
+        "-- Staging steps: "
+        + ", ".join(ext.name for ext, _a in steps)
+        + f" (one raw row makes {rows_per_row} rows; they reshape, never compute or filter). The load checks the\n"
+        "-- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.\n"
+        if steps
+        else ""
+    )
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         "-- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.\n"
+        f"{reshape}"
         "-- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.\n"
         f"select\n  {typed_select(ds.contract)},\n  {provenance}\n"
-        f"from {{{{ source('raw', '{ds.id}') }}}}\n"
+        f"from {sql}\n"
     )
 
 
-def _columns(contract: Contract, model: str) -> list[dict[str, Any]]:
-    """The dbt columns of a model: every type, description, constraint and code list from its contract."""
+def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """The dbt columns of a model: every type, description, constraint and code list from its contract. ``made``
+    names the staging step that makes a source field the publisher never sent (wide_to_long's key)."""
     columns = []
+    derived = {str(p.get("name")): _custom_props(p).get(DERIVED_BY) for p in _mart_properties(contract)}
     for c in silver_schema(contract):
         column = contract.column(c.name)
         description = c.description
         if column.flag_codes:
             meanings = "; ".join(f"{code} = {meaning}" for code, meaning in column.flag_codes)
             description = f"{description} Codes (publisher's codebook): {meanings}."
+        if column.code_list:
+            meanings = "; ".join(f"{code} = {meaning}" for code, meaning in column.code_list)
+            description = f"{description} Values: {meanings}."
         if column.not_incidence:
             reasons = "; ".join(f"'{label}' counts {why}" for label, why in column.not_incidence)
             description = f"{description} Not new cases of disease, so no rate per 100,000 people: {reasons}."
@@ -200,6 +329,12 @@ def _columns(contract: Contract, model: str) -> list[dict[str, Any]]:
                 **({"not_incidence": dict(column.not_incidence)} if column.not_incidence else {}),
             },
         }
+        if derived.get(c.name) is not None:
+            # A derived column reads no single upstream field: its lineage is the derivation, never its own name.
+            col["meta"]["source_field"] = None
+            col["meta"]["derived_by"] = derived[c.name]
+        if made and c.source_field in made:
+            col["meta"]["made_by"] = made[c.source_field]
         tests: list[dict[str, Any]] = []
         if column.required:
             col["constraints"] = [{"type": "not_null"}]
@@ -226,13 +361,31 @@ def _columns(contract: Contract, model: str) -> list[dict[str, Any]]:
 
 
 def _model_yml(
-    contract: Contract, model: str, contract_path: str, tags: list[str], *, provenance: bool = False
+    contract: Contract,
+    model: str,
+    contract_path: str,
+    tags: list[str],
+    *,
+    provenance: bool = False,
+    extra_tests: list[dict[str, Any]] | None = None,
+    column_tests: Mapping[str, list[dict[str, Any]]] | None = None,
+    steps: list[dict[str, Any]] | None = None,
+    meta: Mapping[str, Any] | None = None,
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
     pk = primary_key(contract)
+    description = str(schema.get("description") or contract.id).strip()
+    if steps:
+        grain = " and ".join(k for s in steps for k in s["adds_to_grain"])
+        description = description if description.endswith(".") else description + "."
+        description += (
+            f" Staging reshapes the raw load ({', '.join(s['name'] for s in steps)}): one row per raw row"
+            + (f" and {grain}" if grain else "")
+            + "; no row is dropped."
+        )
     entry: dict[str, Any] = {
         "name": model,
-        "description": str(schema.get("description") or contract.id).strip(),
+        "description": description,
         "config": {"materialized": "table", "contract": {"enforced": True}, "tags": tags},
         "meta": {
             "contract": contract_path,
@@ -242,12 +395,18 @@ def _model_yml(
             "primary_key": pk,
         },
     }
+    if steps:
+        entry["meta"]["staging_extensions"] = steps
+    entry["meta"].update(meta or {})
     if pk:
         # A test, not a dedupe: two rows with one key in a load are a data finding, never resolved in SQL.
         entry["data_tests"] = [
             {"one_row_per_key": {"name": f"{model}_one_row_per_{'_'.join(pk)}", "arguments": {"columns": pk}}}
         ]
-    entry["columns"] = _columns(contract, model)
+    if extra_tests:
+        entry["data_tests"] = entry.get("data_tests", []) + extra_tests
+    made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
+    entry["columns"] = _with_column_tests(_columns(contract, model, made), column_tests or {})
     if provenance:
         entry["columns"] += [
             {
@@ -262,17 +421,38 @@ def _model_yml(
 
 
 def staging_yml(ds: Dataset) -> str:
-    return _model_yml(ds.contract, f"stg_{ds.id}", ds.entry.contract, ["staging"], provenance=True)
+    steps = []
+    for ext, args in _staging_steps(ds):
+        step = ext.run(args, "raw", list(ext.input_fields(args)))
+        steps.append({"name": ext.name, "hook": "staging", "rows_per_row": step.rows_per_row,
+                      "adds_to_grain": list(step.key_fields)})  # fmt: skip
+    return _model_yml(
+        ds.contract,
+        f"stg_{ds.id}",
+        ds.entry.contract,
+        ["staging"],
+        provenance=True,
+        extra_tests=dq_tests(ds, "staging"),
+        column_tests=dq_column_tests(ds, "staging"),
+        steps=steps or None,
+    )
 
 
 def model_contracts(root: Path) -> list[tuple[Path, Contract]]:
-    """The contracts of models computed in dbt (contracts/models/<id>.odcs.yaml), each parsed like a dataset's."""
+    """The contracts of models computed in dbt (contracts/models/<id>.odcs.yaml), each parsed like a dataset's.
+
+    A model contract may not declare dbt-expectations checks yet: they compare a source's layers, which a model
+    computed in dbt doesn't have. Refused here, where the contract is parsed, so `validate` says so plainly."""
     out = []
     for path in sorted((root / MODEL_CONTRACTS).glob("*.odcs.yaml")):
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-        out.append(
-            (path.relative_to(root), parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml")))
-        )
+        contract = parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml"))
+        if contract.checks:
+            raise RegistryError(
+                f"{contract.id}: dbt-expectations checks are declared on source contracts only, so far; "
+                "declare a library or sql quality rule on a model contract"
+            )
+        out.append((path.relative_to(root), contract))
     return out
 
 
@@ -284,6 +464,248 @@ def model_layer(contract: Contract) -> str:
             f"{contract.id}: a model contract declares its layer once, as one of {', '.join(LAYERS)}"
         )
     return str(layers[0])
+
+
+# A mart whose model contract names its `source` (a catalogued dataset) is generated whole from the contract: one
+# row per row of int_<source>, none removed or added. Each column is the intermediate column its sourceField names
+# (or its own name), or, when it declares `derivedBy`, an expression built from that declaration:
+#   {value: <value>}                                      one value on every row
+#   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
+#   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
+# A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
+# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value). A value is a
+# literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
+# contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
+# catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
+#
+# The mart also declares how it will key to the conformed dimensions (ADR 0020): `conformedDimensions` names, for
+# each of place, condition and time, the mart column that holds it, or {none: <reason>} where the source has none.
+# Place and condition say how the column keys ({column: c, keyedBy: key|name|label}, place optionally with
+# `level`, the mart column giving the place's kind); time gives its grain ({column: c, grain: <text>}). Generated
+# into the model's meta, and required of every stored dataset's mart by tests/test_model_completeness.py. It is a
+# declaration: no relationships test checks a key resolves until the conformed dims exist.
+MART_SOURCE = "source"
+DERIVED_BY = "derivedBy"
+CANDIDATE_KEY = "candidateKey"
+CONFORMED = "conformedDimensions"
+CONFORMED_DIMENSIONS = ("place", "condition", "time")
+KEYED_BY = ("key", "name", "label")
+# The fields each dimension's binding declares (beside `column`), required first, then optional.
+CONFORMED_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "place": (("keyedBy",), ("level",)),
+    "condition": (("keyedBy",), ()),
+    "time": (("grain",), ()),
+}
+
+
+def _custom_props(item: Mapping[str, Any]) -> dict[str, Any]:
+    return {str(p.get("property")): p.get("value") for p in item.get("customProperties") or []}
+
+
+def mart_source(contract: Contract) -> str | None:
+    """The catalogued dataset a generated mart reads (its schema's `source`), or None for a hand-written model."""
+    value = _custom_props((contract.raw.get("schema") or [{}])[0]).get(MART_SOURCE)
+    return None if value is None else str(value)
+
+
+def conformed_dimensions(contract: Contract) -> dict[str, dict[str, Any]] | None:
+    """How a mart is keyed to each conformed dimension, as its contract declares it (None when it declares none).
+    Refuses a declaration that leaves a dimension out, names a column the mart doesn't have, or gives no reason."""
+    declared = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CONFORMED)
+    if declared is None:
+        return None
+    columns = {str(p["name"]) for p in _mart_properties(contract)}
+    out: dict[str, dict[str, Any]] = {}
+    for dim in CONFORMED_DIMENSIONS:
+        binding = declared.get(dim) if isinstance(declared, Mapping) else None
+        if not isinstance(binding, Mapping):
+            raise ValueError(
+                f"{contract.id}: conformedDimensions declares {dim} as {{column: ...}} or {{none: why}}"
+            )
+        if "none" in binding:
+            if set(binding) != {"none"} or not str(binding["none"]).strip():
+                raise ValueError(f"{contract.id}: conformedDimensions.{dim} none gives its reason, alone")
+        else:
+            _check_binding(contract.id, dim, binding, columns)
+        out[dim] = dict(binding)
+    extra = sorted(set(declared) - set(CONFORMED_DIMENSIONS))
+    if extra:
+        raise ValueError(f"{contract.id}: conformedDimensions has no dimension {extra[0]!r}")
+    return out
+
+
+def _check_binding(model: str, dim: str, binding: Mapping[str, Any], columns: set[str]) -> None:
+    required, optional = CONFORMED_FIELDS[dim]
+    where = f"{model}: conformedDimensions.{dim}"
+    if str(binding.get("column")) not in columns:
+        raise ValueError(f"{where} names a column the mart doesn't have")
+    missing = [f for f in required if f not in binding]
+    unknown = sorted(set(binding) - {"column", *required, *optional})
+    if missing or unknown:
+        raise ValueError(
+            f"{where} declares column and {', '.join(required)} (optional: {', '.join(optional) or 'none'})"
+        )
+    if "keyedBy" in binding and binding["keyedBy"] not in KEYED_BY:
+        raise ValueError(f"{where} keyedBy is one of {', '.join(KEYED_BY)}")
+    if "level" in binding and str(binding["level"]) not in columns:
+        raise ValueError(f"{where} level names a column the mart doesn't have")
+    if "grain" in binding and not (isinstance(binding["grain"], str) and binding["grain"].strip()):
+        raise ValueError(f"{where} grain is named in words")
+
+
+def _fact(value: Any, path: str, owner: str) -> Any:
+    for key in [k for k in path.split(".") if k]:
+        value = value.get(key) if isinstance(value, Mapping) else None
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    if value is None or isinstance(value, Mapping | list):
+        raise ValueError(f"{owner} declares no single {path} for a mart to read")
+    return value
+
+
+def _resolve(value: Any, ds: Dataset) -> Any:
+    """A derivedBy value with any sourceContract or catalog fact read from where it is declared."""
+    if isinstance(value, Mapping) and set(value) == {"sourceContract"}:
+        return _fact(_custom_props(ds.contract.raw), str(value["sourceContract"]), ds.contract.id)
+    if isinstance(value, Mapping) and set(value) == {"catalog"}:
+        return _fact(ds.entry.model_dump(), str(value["catalog"]), f"catalog/{ds.id}")
+    return value
+
+
+def _value_sql(value: Any, ds: Dataset) -> str:
+    value = _resolve(value, ds)
+    if isinstance(value, Mapping) and set(value) == {"concat"}:
+        return _derived_sql(value, ds)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, str):
+        return _lit(value)
+    raise ValueError(
+        "a derivedBy value must be text, a number, true or false, a concat, or a sourceContract or catalog "
+        f"fact: {value!r}"
+    )
+
+
+def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
+    tests = sorted(set(cond) - {"column"})
+    if "column" not in cond or len(tests) != 1:
+        raise ValueError(f"a derivedBy condition names its column and one test: {dict(cond)!r}")
+    col, test, value = _q(str(cond["column"])), tests[0], cond[tests[0]]
+    if test == "filled" and isinstance(value, bool):
+        return f"{col} is {'not ' if value else ''}null"
+    if test == "blank" and value is True:
+        return f"nullif(trim(cast({col} as varchar)), '') is null"
+    if test == "equals":
+        # Text is compared trimmed whether the contract writes it or reads it from a declared fact.
+        value = _resolve(value, ds)
+        target = f"trim(cast({col} as varchar))" if isinstance(value, str) else col
+        return f"{target} = {_value_sql(value, ds)}"
+    if test == "below":
+        return f"{col} < {_value_sql(value, ds)}"
+    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below)")
+
+
+def _part_sql(part: Any, ds: Dataset) -> str:
+    if isinstance(part, Mapping) and set(part) == {"text"}:
+        return _lit(str(part["text"]))
+    if isinstance(part, str):
+        # `||` gives null when any part is null, which would fail the mart's not-null constraint at build time:
+        # refused here instead, so a concat reads only columns the source contract requires on every row.
+        if part not in ds.contract.column_names or not ds.contract.column(part).required:
+            raise ValueError(
+                f"a concat part reads a column the source contract {ds.contract.id} declares required: {part!r}"
+            )
+        return _q(part)
+    raise ValueError(f"a concat part is a column name or {{text: ...}}: {part!r}")
+
+
+def _derived_sql(spec: Mapping[str, Any], ds: Dataset) -> str:
+    if set(spec) == {"value"}:
+        return _value_sql(spec["value"], ds)
+    if set(spec) == {"concat"}:
+        return " || ".join(_part_sql(c, ds) for c in spec["concat"])
+    if set(spec) == {"cases", "otherwise"}:
+        otherwise = _value_sql(spec["otherwise"], ds)
+        whens = [(_condition_sql(c["when"], ds), _value_sql(c["then"], ds)) for c in spec["cases"]]
+        if all(then == otherwise for _, then in whens):
+            # Every branch gives the same value: it is that value, on every row, whatever the column holds.
+            return otherwise
+        branches = "".join(f" when {when} then {then}" for when, then in whens)
+        return f"case{branches} else {otherwise} end"
+    raise ValueError(f"a derivedBy declares value, concat, or cases and otherwise: {dict(spec)!r}")
+
+
+def _labels(spec: Mapping[str, Any]) -> list[str] | None:
+    """Every text a cases derivation can give, in declared order, or None when any outcome isn't literal text."""
+    if "cases" not in spec:
+        return None
+    outcomes = [c["then"] for c in spec["cases"]] + [spec["otherwise"]]
+    return list(dict.fromkeys(outcomes)) if all(isinstance(o, str) for o in outcomes) else None
+
+
+def _mart_properties(contract: Contract) -> list[Mapping[str, Any]]:
+    return list((contract.raw.get("schema") or [{}])[0].get("properties") or [])
+
+
+def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
+    """A generated mart's SQL: every row of int_<source>, each column renamed or derived as its contract says."""
+    source_id = str(mart_source(contract))
+    ds = registry.get(source_id)
+    columns = []
+    for prop in _mart_properties(contract):
+        custom = _custom_props(prop)
+        if DERIVED_BY in custom:
+            expr = _derived_sql(custom[DERIVED_BY], ds)
+        else:
+            expr = _q(str(custom.get("sourceField") or prop["name"]))
+        columns.append(f"  {expr} as {_q(str(prop['name']))}")
+    return (
+        f"-- {HEADER.format(src=contract_path)}\n"
+        f"-- Every row of int_{source_id}, none removed, added or summed: each column is renamed from its contract's\n"
+        "-- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.\n"
+        "select\n" + ",\n".join(columns) + f"\nfrom {{{{ ref('int_{source_id}') }}}}\n"
+    )
+
+
+def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """A generated mart's own tests: its row count equals int_<source>'s; each cases column gives only the labels
+    its contract declares; and a declared candidate key (not yet confirmed as the key) holds, as a warning."""
+    source_id, model = str(mart_source(contract)), contract.id
+    tests: list[dict[str, Any]] = [
+        {
+            "dbt_expectations.expect_table_row_count_to_equal_other_table": {
+                "name": f"{model}_rows_match_int_{source_id}",
+                "arguments": {"compare_model": f"ref('int_{source_id}')"},
+            }
+        }
+    ]
+    candidate = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CANDIDATE_KEY)
+    if candidate:
+        tests.append(
+            {
+                "one_row_per_key": {
+                    "name": f"{model}_candidate_key_holds",
+                    "arguments": {"columns": [str(c) for c in candidate]},
+                    "config": {"severity": "warn"},
+                }
+            }
+        )
+    column_tests: dict[str, list[dict[str, Any]]] = {}
+    for prop in _mart_properties(contract):
+        labels = _labels(_custom_props(prop).get(DERIVED_BY) or {})
+        if labels:
+            column_tests[str(prop["name"])] = [
+                {
+                    "accepted_values": {
+                        "name": f"{model}_{prop['name']}_declared",
+                        # Written as SQL literals: dbt's accepted_values doesn't escape a quote in a label.
+                        "arguments": {"values": [_lit(label) for label in labels], "quote": False},
+                    }
+                }
+            ]
+    return tests, column_tests
 
 
 def _q(ident: str) -> str:
@@ -415,6 +837,45 @@ def quality_tests(ds: Dataset) -> list[dict[str, Any]]:
     ]
 
 
+def dq_tests(ds: Dataset, model: str) -> list[dict[str, Any]]:
+    """The dbt-expectations tests the contract declares on one layer (staging or intermediate) that run on the
+    model, as dbt config. Each is a `custom` quality rule in the contract; dq_checks.CHECK_TYPES maps its check
+    type to the test. Tests dbt runs under a column are in dq_column_tests."""
+    return [
+        dbt_test(c, ds.id, ds.entry.contract)
+        for c in ds.contract.checks
+        if c.model == model and not c.on_column
+    ]
+
+
+def dq_column_tests(ds: Dataset, model: str) -> dict[str, list[dict[str, Any]]]:
+    """The dbt-expectations tests on one layer that dbt runs under their column, by column name."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for c in ds.contract.checks:
+        if c.model == model and c.on_column and c.column is not None:
+            out.setdefault(c.column, []).append(dbt_test(c, ds.id, ds.entry.contract))
+    return out
+
+
+def _with_column_tests(
+    columns: list[dict[str, Any]], tests: Mapping[str, list[dict[str, Any]]]
+) -> list[dict[str, Any]]:
+    """The columns, each with the column tests given for it added to its own data_tests."""
+    unknown = sorted(set(tests) - {c["name"] for c in columns})
+    if unknown:
+        raise ValueError(f"a column check names {unknown[0]}, which the model has no column for")
+    return [
+        {**c, "data_tests": c.get("data_tests", []) + tests[c["name"]]} if c["name"] in tests else c
+        for c in columns
+    ]
+
+
+def dq_test_severities(ds: Dataset) -> dict[str, str]:
+    """Every dbt-expectations test a source's contract declares, by test name, with its severity: the release
+    gate expects each one in a build's run record."""
+    return {f"{ds.id}_{c.id}": c.severity for c in ds.contract.checks}
+
+
 UNMAPPED_LABELS = MODELS_DIR / "flag" / "flag_unmapped_labels.sql"
 
 
@@ -471,8 +932,8 @@ def intermediate_yml(ds: Dataset) -> str:
             "contract_version": ds.contract.version,
             "contract_status": ds.contract.status,
         },
-        "data_tests": quality_tests(ds),
-        "columns": columns,
+        "data_tests": quality_tests(ds) + dq_tests(ds, "intermediate"),
+        "columns": _with_column_tests(columns, dq_column_tests(ds, "intermediate")),
     }
     return _dump(HEADER.format(src=ds.entry.contract), {"version": 2, "models": [entry]})
 
@@ -486,9 +947,27 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[INTERMEDIATE_DIR / f"int_{ds.id}.sql"] = intermediate_sql(ds)
         out[INTERMEDIATE_DIR / f"int_{ds.id}.yml"] = intermediate_yml(ds)
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
+    if control_plane_contracts(registry.root):
+        out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     for path, contract in model_contracts(registry.root):
         layer = model_layer(contract)
-        out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(contract, contract.id, str(path), [layer])
+        if mart_source(contract) is None:
+            out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+                contract, contract.id, str(path), [layer]
+            )
+            continue
+        tests, column_tests = mart_tests(contract)
+        conformed = conformed_dimensions(contract)
+        out[MODELS_DIR / layer / f"{contract.id}.sql"] = mart_sql(contract, str(path), registry)
+        out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+            contract,
+            contract.id,
+            str(path),
+            [layer],
+            extra_tests=tests,
+            column_tests=column_tests,
+            meta={"conformed_dimensions": conformed} if conformed else None,
+        )
     return out
 
 

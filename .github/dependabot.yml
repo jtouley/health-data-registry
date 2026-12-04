@@ -18,9 +18,13 @@ updates:
     schedule:
       interval: "weekly"
     groups:
+      # Playwright is left out of the group: its dev pin must match the Chromium revision the development
+      # containers ship (pyproject.toml), so its bump comes as a PR of its own and moves with the containers.
+      # Not an ignore rule, which would also silence Playwright's security updates.
       python-minor-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]
+        exclude-patterns: ["playwright"]
       python-major:
         applies-to: version-updates
         update-types: ["major"]

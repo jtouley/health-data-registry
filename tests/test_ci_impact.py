@@ -55,6 +55,12 @@ def test_a_contract_change_runs_dbt_and_the_tests_that_read_contracts(ci: Module
     assert isinstance(got["tests"], list) and "tests/test_real_contracts.py" in got["tests"]
 
 
+def test_an_owner_decision_runs_dbt_and_the_decision_readers_tests(ci: ModuleType) -> None:
+    got = run(ci, "control_plane/owner_decisions/events.ndjson")
+    assert got["dbt"] is True and got["full"] is False
+    assert isinstance(got["tests"], list) and "tests/test_contract_compatibility.py" in got["tests"]
+
+
 def test_a_registry_change_runs_dbt_and_its_dependent_tests(ci: ModuleType) -> None:
     got = run(ci, "src/health_data_registry/registry.py")
     assert got["dbt"] is True
