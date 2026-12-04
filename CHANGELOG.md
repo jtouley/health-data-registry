@@ -88,6 +88,14 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
+- `describe_dataset`, `list_sources` and `get_provenance` say what the copy on this computer holds: its total
+  rows, the rows under each flag value, and each date or year dimension's first and last value with how many there
+  are. A date dimension in `dimension_values` is given as first, last and count, never as a list cut at 300. The
+  old "Total rows" line, which names the publisher's summary rows, is unchanged. Read from the loaded copy only,
+  never downloaded.
+- `query_sql` refused for a column the tables don't have now lists each named source's real columns
+  (`available`). Provenance columns give the snapshot id and the contract version apart (`audit_snapshot_id`,
+  `audit_contract_version`), and no answer calls a snapshot id the data's "version".
 - Routing and answers from the MCP tests of 2 and 4 Dec 2026, read from the declarations rather than keywords
   (`suggest_datasets` keeps #185's declared coverage):
   - A question for DALYs, YLLs, YLDs, a ranking of causes or deaths gets the IHME GBD connector call as its first
