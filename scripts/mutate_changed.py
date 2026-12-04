@@ -88,7 +88,7 @@ NO_COVER = re.compile(r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)")
 SEP = "ǁ"
 
 # Shard sizes, in estimated mutants (estimate_mutants comes within about 0.7 to 1.3 times mutmut's count), for
-# under 5 minutes of mutants per shard at the slowest ordinary rate (the history below). Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
+# about 5 minutes of mutants per shard at the slowest ordinary rate (the history below; 280 is about 5.2). Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
 # mutants ran at 54 to 145 a minute, except registry.py's at 13 a minute (most tests load the registry, so each of
 # its mutants runs most of the suite). 150 is under 3 minutes at the slowest ordinary rate, and 40 is about that
 # for registry.py. Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
@@ -108,7 +108,7 @@ SEP = "ǁ"
 # at 250. At the slowest ordinary rate 250 mutants take under 5 minutes, and crawl.py's slowest shard scales
 # to about 18 minutes, still well inside 60. It went from 250 to 280 when the go-live gate (#398) met main: that
 # branch came to 243 shards at 250, past the headroom, and is 224 at 280 (main alone 212). 280 mutants take about
-# 5.5 minutes at the slowest ordinary rate, and crawl.py's slowest shard scales to about 20 minutes, still well
+# 5.2 minutes at the slowest ordinary rate (280 / 54), and crawl.py's slowest shard scales to about 20 minutes, still well
 # inside 60. Every mutant still runs; only the shards are fewer. Add a module here
 # when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears MAX_SHARDS.
 # SHARD_HEADROOM's check fails 16 shards before the hard limit, in whichever PR first goes past it. That is often a
