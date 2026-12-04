@@ -8,8 +8,11 @@ contract-versions and ci-budgets run on every commit, because the CI steps they 
 against its merge base: a commit of unrelated files after a lone ci/budgets.yml change, or after a decision export,
 can break them. Each first asks which paths the branch changes (the working tree and untracked files against the
 merge base of origin/main and HEAD, or, while a merge is being committed, of origin/main and the merge
-of HEAD and MERGE_HEAD) and returns at once when none is a path it reads (BRANCH_PATHS); otherwise it
-runs its check against that merge base, as `make contract-versions` does. At commit time pre-commit has set the
+of HEAD and every MERGE_HEAD) and returns at once when none is a path it reads (BRANCH_PATHS); otherwise it
+runs its check against that merge base, as `make contract-versions` does, and contract-versions also looks for
+decided contract texts in the history of each MERGE_HEAD. Only a true merge (`git merge`, with or without
+--no-commit) is recognised: `git merge --squash` leaves no MERGE_HEAD, so its commit is judged against the old fork
+point and main's own changes count as the branch's. Merge main with `git merge`, as CLAUDE.md says. At commit time pre-commit has set the
 unstaged changes to tracked files aside, so tracked files are what is being committed. They read origin/main as it
 was last fetched and never fetch: run `git fetch origin main` when main has moved.
 
@@ -67,24 +70,30 @@ def _git_lines(*args: str) -> list[str]:
     return [ln for ln in proc.stdout.splitlines() if ln]
 
 
-def merge_head() -> str | None:
-    """The commit being merged in, while a merge is in progress (MERGE_HEAD); None otherwise."""
+def merge_heads() -> list[str]:
+    """Every commit being merged in, while a merge is in progress: the MERGE_HEAD file holds one per line, more than
+    one for an octopus merge (`git rev-parse MERGE_HEAD` gives only the first). Empty otherwise."""
     proc = subprocess.run(
-        ["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"],
+        ["git", "rev-parse", "--git-path", "MERGE_HEAD"],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
-    return proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return []
+    path = ROOT / proc.stdout.strip()
+    if not path.is_file():
+        return []
+    return [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
 
 def merge_base(base: str = BASE) -> str | None:
     """The merge base of `base` and what is being committed. While a merge is in progress, HEAD is still the branch's
-    old tip, so that is the merge base of `base` with the would-be merge of HEAD and MERGE_HEAD (git merge-base with
-    three commits): merging main into a branch gives main's tip, and main's own changes are not counted as the
-    branch's."""
-    heads = ["HEAD", *([m] if (m := merge_head()) else [])]
+    old tip, so that is the merge base of `base` with the would-be merge of HEAD and every MERGE_HEAD (git merge-base
+    with more than two commits): merging main into a branch gives main's tip, and main's own changes are not counted
+    as the branch's."""
+    heads = ["HEAD", *merge_heads()]
     proc = subprocess.run(
         ["git", "merge-base", base, *heads], cwd=ROOT, capture_output=True, text=True, check=False
     )
@@ -113,7 +122,8 @@ def in_github_actions() -> bool:
 
 
 def against_merge_base(what: str, cmd: list[str]) -> int:
-    """Run cmd + [--base, <merge base of origin/main and HEAD>]; refuse when there is none."""
+    """Run cmd + [--base, <merge_base()>]: the merge base of origin/main and HEAD, or, while a merge is being
+    committed, of origin/main and the would-be merge of HEAD and every MERGE_HEAD. Refuse when there is none."""
     commit = merge_base()
     if commit is None and in_github_actions():
         # CI's Checks job runs every hook (pre-commit run --all-files), also where it fetched no main to compare
@@ -137,6 +147,8 @@ def against_merge_base(what: str, cmd: list[str]) -> int:
 
 def contract_versions() -> int:
     cmd = [sys.executable, "-m", "health_data_registry.contract_check", "--root", str(ROOT)]
+    # While a merge is being committed, HEAD's history lacks main's: a new decision may name a text only it holds.
+    cmd += [f"--also-history={head}" for head in merge_heads()]
     return against_merge_base("contract versions", cmd)
 
 

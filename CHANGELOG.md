@@ -40,7 +40,10 @@ All notable changes to this project are documented here. The format follows
 - The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
   branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
   fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main
-  and the merge being made (HEAD and MERGE_HEAD).
+  and the merge being made (HEAD and every MERGE_HEAD, so an octopus merge too), and the contract-versions hook also
+  looks for decided contract texts in the history being merged in (`contract_check --also-history`). A
+  `git merge --squash` leaves no MERGE_HEAD and is still judged against the old fork point: merge main with
+  `git merge`.
 - `get_series` and `get_aligned_with_gbd` now carry each source's own data-check results: a failed or warning
   check, or a code the contract doesn't list, comes with the rows as a plain-words caveat. Before, only
   `query_sql` answers showed them.
