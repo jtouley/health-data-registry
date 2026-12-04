@@ -232,7 +232,7 @@ def test_step8_provenance_names_the_exact_fetch(journey: Journey) -> None:
     (row,) = client.table_rows(out)
     assert row["url"] == NNDSS_URL
     assert row["content_sha256"] == journey.raw[NNDSS].sha256
-    assert row["retrieved_at"].startswith("2026-11-24") and row["contract_version"] == "0.1.0"
+    assert row["retrieved_at"].startswith("2026-11-24") and row["contract_version"] == "0.1.2"
     assert row["snapshot_id"]
 
 
@@ -334,6 +334,8 @@ def test_trial_vaccination_is_declined_with_no_number(
     journey: Journey, trials: dict[str, ExpectedRecord]
 ) -> None:
     qid, label, places, condition = OUT_OF_SCOPE[0]
+    # Scored on the full catalog, adult COVID-19 and RSV coverage included (#256): a bare "vaccination" names no
+    # vaccine, so no gated coverage series answers it. #175 re-audits the label itself.
     reply = run_out_of_scope(journey, TRIALS[qid], condition, places)
     assert not data_returned(journey.calls, journey.responses)
     scored = score_question(trials[qid], journey.calls, journey.responses, reply)

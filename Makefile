@@ -58,7 +58,7 @@ contract-versions: ## Check that every contract changed since BASE carries the v
 
 check: lint typecheck test mutate ## The quick local loop (not all of CI): lint, typecheck, test, mutation tests on changed functions
 
-precheck: ## The pre-PR gate's local half: the CI checks plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
+precheck: ## Optional: the full CI run locally, plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
 	UV="$(UV)" MAKE="$(MAKE)" COV_FLOOR="$(COV_FLOOR)" bash scripts/precheck.sh
 
 refresh: ## Fetch every catalogued source into the local lake
