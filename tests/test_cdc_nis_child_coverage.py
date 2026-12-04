@@ -220,4 +220,8 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
     reg, eng = built
     question = "MMR vaccination coverage among young children in Michigan"
     out = tools.suggest_datasets(reg, question, engine=eng, fmt="json")
-    assert {r["source_id"]: r["can_answer"] for r in _rows(out)}[DS] == "yes"
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone.
+    row = {r["source_id"]: r for r in _rows(out)}[DS]
+    assert row["can_answer"] == "unknown", row
+    assert row["why"].startswith("this source doesn't declare which places it covers yet"), row
+    assert ";" not in row["why"], row
