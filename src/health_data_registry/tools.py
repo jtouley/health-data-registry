@@ -1447,14 +1447,14 @@ def _holds_deaths(registry: Registry, ds: Dataset) -> bool:
 def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
     """The nearest place a source's declared coverage holds for places it can't be said to report (a city's
     state), as a clause: "; the nearest place it reports is Michigan"; empty when there is none."""
+    named = {geo.key_of(x): x.name for x in geo.PLACES}  # the places an answer can name: states, the nation
     near = []
     for key in keys:
         parent = geo.parent_key(key)
-        while parent is not None and cov.holds(parent) is not True:
+        while parent is not None and not (parent in named and cov.holds(parent) is True):
             parent = geo.parent_key(parent)
-        p = next((x for x in geo.PLACES if parent is not None and geo.key_of(x) == parent), None)
-        if p is not None:
-            near.append(p.name)
+        if parent is not None:
+            near.append(named[parent])
     near = list(dict.fromkeys(near))
     return f"; the nearest place it reports is {_listed(near, 'or')}" if near else ""
 
