@@ -242,9 +242,12 @@ All notable changes to this project are documented here. The format follows
   `fct_cdc_nssp_ed_trajectories`, generated from their model contracts (0.1.0, draft): every row kept, total rows
   marked, each flag with its meaning, each week on the MMWR calendar. NNDSS's year is read once, in dbt
   (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
-  year-to-date at the last week with a number, whether the whole table has reached the year's last week
-  (`year_complete`, `value_kind`), and next year's restated count beside it, never in its place. CDC's '-' reads
-  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`).
+  year-to-date at the last week with a number, with CDC's flag from that same week, whether the whole table has
+  reached the year's last week (`year_complete`, `value_kind`), and next year's restated count beside it, never in
+  its place (read against next year's own last week after a 53-week year). Two published spellings of one area in
+  one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns. CDC's '-' reads
+  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`). NNDSS semantic model
+  0.3.1: its year and week declare their grains.
 - RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
   clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
   Overall for FluSurv-NET and All for COVID-NET and RSV-NET.

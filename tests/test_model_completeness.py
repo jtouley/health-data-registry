@@ -71,7 +71,10 @@ def unkeyed(ds: Dataset, root: Path = REPO) -> list[str]:
         if bound is None:
             problems.append(f"{sql.stem} declares no conformedDimensions")
             continue
-        source_of = {c.name: c.source_field for c in contract.columns}
+        # A mart reading a period model names that model's columns: trace them to int_<id>'s own.
+        read = re.search(r"""ref\(\s*['"](int_[a-z0-9_]+)['"]\s*\)""", sql.read_text(encoding="utf-8"))
+        lineage = tg.period_lineage(ds).get(read.group(1) if read else "", {})
+        source_of = {c.name: lineage.get(c.source_field, c.source_field) for c in contract.columns}
         condition, time = bound["condition"].get("column"), bound["time"].get("column")
         # The catalog names the condition's semantic dimension; the mart reads that dimension's column.
         if ds.entry.conditions.dimension and source_of.get(str(condition)) != condition_column:

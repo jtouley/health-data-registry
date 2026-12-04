@@ -18,6 +18,7 @@ select
   "cases_year_to_date_flag" as "ytd_cases_flag",
   "cases_year_to_date_flag_meaning" as "ytd_cases_flag_meaning",
   "cases_year_to_date_not_reported" as "ytd_cases_not_reported",
+  "rows_per_mmwr_week" as "rows_per_week",
   "calendar_last_mmwr_week" as "calendar_weeks",
   "table_last_mmwr_week" as "table_last_week",
   "period_complete" as "year_complete",

@@ -223,8 +223,8 @@ models:
     - type: not_null
   - name: ytd_cases_flag
     data_type: varchar
-    description: CDC's flag on the year-to-date count at the label's last week, exactly as written; empty where
-      there is none.
+    description: CDC's flag on the year-to-date count at the week ytd_cases is from, or, where no week of the year
+      has a number, at the label's last week (where it says why); exactly as written, empty where there is none.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -253,6 +253,20 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: rows_per_week
+    data_type: bigint
+    description: 'The most rows the area and label have at any one MMWR week of the year: 1 when each week is one
+      row. More means two published spellings share one area key in one week; the year is then read from one of
+      them in a fixed order, and the period model''s data test warns.'
+    meta:
+      logical_type: integer
+      physical_type: BIGINT
+      source_field: rows_per_mmwr_week
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: calendar_weeks
     data_type: bigint
     description: How many MMWR weeks the year has (52, or 53 in a year such as 2025), from the MMWR calendar.
@@ -334,7 +348,8 @@ models:
       missing_codes: []
   - name: restated_flag
     data_type: varchar
-    description: CDC's flag on the restated count at next year's last week for this label, exactly as written.
+    description: CDC's flag on the restated count at the week restated_cases is from, or, where none has a number,
+      at next year's last week for this label; exactly as written.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -355,8 +370,9 @@ models:
   - name: restated_kind
     data_type: varchar
     description: 'What restated_cases is: ''published''; ''partial'' (next year''s tables reach an earlier week
-      than this year''s own tables did); ''not_published'' (next year''s tables have no number for this area and
-      label); or ''no_next_table'' (CDC has published no table for the next year yet). Never a final count.'
+      than this year''s own tables did, or than next year''s own last week where that is earlier: a 52-week year
+      after a 53-week one); ''not_published'' (next year''s tables have no number for this area and label); or ''no_next_table''
+      (CDC has published no table for the next year yet). Never a final count.'
     meta:
       logical_type: string
       physical_type: VARCHAR
