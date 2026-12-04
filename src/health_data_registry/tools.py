@@ -522,13 +522,15 @@ def unknown_condition(
     places: Sequence[str] = (),
     year: int | None = None,
     gbd_fallback: bool = False,
+    needed: Callable[[Dataset, Series], bool] | None = None,
 ) -> Out:
     """No source serves these words (as `what`, when a tool needs one kind of figure): say so, with what is served
     under these words as other figures, spelling suggestions (did_you_mean, never the words just asked),
     labels sharing a word (nearest_served), series that answer only a question using their words, and, when the
     words name a GBD cause or ask for a modelled measure, the IHME GBD connector call (outside_registry). GBD is
     never fetched. With source_id, only that source is searched and suggested: the source asked for is
-    honoured, never swapped for another."""
+    honoured, never swapped for another. `needed` tells the series of the kind the tool needs, which are never
+    listed as served "as other figures"."""
     modelled = read_question(registry, condition).modelled
     if modelled:
         return gbd_handoff(registry, condition, places, year, modelled, fmt)
@@ -538,6 +540,7 @@ def unknown_condition(
             (ds, s)
             for kind in ("plain", "weekly")
             for ds, s in series_for(registry, condition, source_id=source_id, kind=kind)
+            if needed is None or not needed(ds, s)
         ]
         if served:
             figures = sorted({s.measure for _, s in served})
@@ -609,7 +612,7 @@ def gbd_burden_calls(
         # The declared crosswalk names the GBD cause and, for a pathogen within it, GBD's etiology call.
         return list(
             dict.fromkeys(
-                gbd_call(c, p, _gbd_places(places), None, year)
+                gbd_call(c, p, _gbd_places(places), None, year, measure)
                 if p
                 else _burden_call(c, places, year, measure)
                 for c, p in crosswalk
@@ -630,17 +633,22 @@ def gbd_burden_calls(
 
 def no_gbd_cause(registry: Registry, topic: str) -> list[str]:
     """Why GBD has no cause for these words, as the catalog entries of the sources reporting them record it
-    (gbd.no_cause), one line each; [] when no entry records one."""
+    (gbd.no_cause); [] when no entry records one. A no_cause often speaks of a source's measure ("vaccination
+    coverage is not a GBD measure"), not of the condition, so it counts only when every source reporting the words
+    records one and no catalog crosswalk maps them to a GBD cause: COVID-19 deaths still get their GBD call."""
     want = coverage.question_words(topic) - coverage.GENERIC_WORDS - STOP_WORDS
-    out = []
-    for ds in registry:
-        cov = coverage.declared_coverage(ds)
-        if ds.entry.gbd.no_cause and want and coverage.condition_hits(want, cov.condition_words):
-            out.append(
-                f"No IHME GBD call for '{topic.strip()}': {ds.entry.gbd.no_cause} (recorded in {ds.id}'s catalog "
-                "entry). The observed rows here are the figures there are."
-            )
-    return list(dict.fromkeys(out))[:1]
+    if not want or _gbd_crosswalk_named(registry, topic) or _gbd_cause_names(registry, topic):
+        return []
+    reporting = [
+        ds for ds in registry if coverage.condition_hits(want, coverage.declared_coverage(ds).condition_words)
+    ]
+    if not reporting or not all(ds.entry.gbd.no_cause for ds in reporting):
+        return []
+    ds = reporting[0]
+    return [
+        f"No IHME GBD call for '{topic.strip()}': {ds.entry.gbd.no_cause} (recorded in {ds.id}'s catalog "
+        "entry). The observed rows here are the figures there are."
+    ]
 
 
 def _top_causes_call(places: Sequence[str], year: int | None, measure: str) -> str:
@@ -715,10 +723,12 @@ def _gbd_causes_named(
 ) -> list[str]:
     """Where modelled burden for the GBD causes the words name lives, with the IHME GBD connector call to run.
     Only the name and the call are given; this server never fetches GBD."""
+    # The cause named is asked for itself: going back through the crosswalks would turn "lower respiratory
+    # infections" into one call per pathogen under it, and never the cause's own.
     return [
-        f"For modelled burden of {c} (GBD cause '{c}'), ask the IHME GBD connector: {call}"
+        f"For modelled burden of {c} (GBD cause '{c}'), ask the IHME GBD connector: "
+        + _burden_call(c, places, year, "incidence")
         for c in _gbd_cause_names(registry, text)
-        for call in gbd_burden_calls(registry, c, places, year, "incidence")
     ]
 
 
@@ -1986,10 +1996,31 @@ def _failure_note(ds: Dataset, e: Exception) -> str:
     return f"{ds.id}: {ds.entry.title} also reports this, but couldn't be read: {text}{tail}"
 
 
+# An age band's open end, in words, before punctuation is dropped: "18+ yr" and "<18 yr" are different bands and must
+# never both read "18". Each pattern maps one way a publisher or a clinician writes the end to one word.
+_AGE_BOUNDS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:≥|>=)\s*(\d+)"), r" \1 plus "),
+    (re.compile(r"(\d+)\s*\+"), r" \1 plus "),
+    (re.compile(r"(\d+)\s*(?:years?|yrs?)?\s*(?:and|or)\s+(?:over|older|above|up)\b", re.I), r" \1 plus "),
+    (re.compile(r"\b(?:over|above)\s+(\d+)", re.I), r" over \1 "),
+    (re.compile(r"(?:≤|<=)\s*(\d+)"), r" \1 or under "),
+    (re.compile(r"(?:<|\bunder\b|\byounger than\b|\bless than\b)\s*(\d+)", re.I), r" under \1 "),
+    (re.compile(r">\s*(\d+)"), r" over \1 "),
+)
+
+
+def _subgroup_text(kind: str, text: str) -> str:
+    """A subgroup value with an age band's open end in words, so the comparison keeps it."""
+    if kind == BREAKDOWN_AGE_GROUP:
+        for pattern, words in _AGE_BOUNDS:
+            text = pattern.sub(words, text)
+    return text
+
+
 def _subgroup_keys(registry: Registry, kind: str, text: str) -> set[str]:
     """The keys a subgroup asked in plain words matches: the asked words, and the declared synonyms of them."""
     noise = set(registry.words.subgroup_value_noise.get(kind, []))
-    key = " ".join(w for w in norm_label(text).split() if w not in noise)
+    key = " ".join(w for w in norm_label(_subgroup_text(kind, text)).split() if w not in noise)
     keys = {key}
     for value, ws in registry.words.subgroup_words.get(kind, {}).items():
         if key in {norm_label(w) for w in [value, *ws]}:
@@ -1999,7 +2030,11 @@ def _subgroup_keys(registry: Registry, kind: str, text: str) -> set[str]:
 
 def _value_key(registry: Registry, kind: str, value: str) -> str:
     noise = set(registry.words.subgroup_value_noise.get(kind, []))
-    return " ".join(w for w in norm_label(value).split() if w not in noise)
+    return " ".join(w for w in norm_label(_subgroup_text(kind, value)).split() if w not in noise)
+
+
+# Subgroup values that ask for no subgroup at all (get_series sex="both", age_group="all ages").
+NO_SUBGROUP = frozenset({"", "both", "both sexes", "all", "all sexes", "all ages", "any", "overall", "total"})
 
 
 def with_breakdowns(
@@ -2050,37 +2085,53 @@ def with_breakdowns(
     return out, notes, available
 
 
-def condition_group(ds: Dataset, s: Series) -> tuple[str, ...]:
-    """What condition a series is about, from its declared GBD crosswalk (cause and pathogen), else its own
-    condition name before any comma, where publishers put a subtype or case status ("Q fever, Acute"): C. auris
-    clinical and screening are one condition, Q fever acute and chronic one (their rows are shown, each labelled),
-    hepatitis A and B two."""
-    xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
-    return (xw.cause, xw.pathogen or "") if xw else (spelling_key(s.condition.split(",")[0]),)
+def condition_groups(matches: Sequence[tuple[Dataset, Series]]) -> list[int]:
+    """Which condition each series is about, as a group number per series. Every series is keyed the same way, by
+    its own condition name before its last comma, where publishers put a subtype or case status ("Q fever, Acute",
+    "Hepatitis, A, acute"); a declared GBD crosswalk (cause and pathogen) only joins keys, so one source's
+    crosswalk never splits a disease from another source's spelling of it. C. auris clinical and screening are one condition, Q fever acute and
+    chronic one, hepatitis A from HepTracker and NNDSS one, hepatitis A and B two."""
+    parent: dict[tuple[str, ...], tuple[str, ...]] = {}
+
+    def find(k: tuple[str, ...]) -> tuple[str, ...]:
+        parent.setdefault(k, k)
+        while parent[k] != k:
+            k = parent[k]
+        return k
+
+    keys = []
+    for ds, s in matches:
+        k = (spelling_key(s.condition.rsplit(",", 1)[0]),)
+        find(k)
+        xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
+        if xw is not None:
+            parent[find(k)] = find(("gbd", xw.cause, xw.pathogen or ""))
+        keys.append(k)
+    roots = [find(k) for k in keys]
+    number = {r: i for i, r in enumerate(dict.fromkeys(roots))}
+    return [number[r] for r in roots]
 
 
-def _which_condition(
-    condition: str, matches: Sequence[tuple[Dataset, Series]], fmt: Fmt, also: Sequence[str] = ()
-) -> Out | None:
-    """A broad term that names several conditions ("hepatitis", "fungal infections") is asked back: each matching
-    condition with its series and source, before any number. A named condition's rows are never hidden."""
-    if len({condition_group(ds, s) for ds, s in matches}) < 2:
-        return None
+def _conditions_named(
+    condition: str, matches: Sequence[tuple[Dataset, Series]], also: Sequence[str] = ()
+) -> list[str]:
+    """A broad term that names several conditions ("hepatitis", "fungal infections"): every condition's rows are
+    returned, each labelled in the condition column (hard rule 2), and these notes, read first, name the
+    conditions and how to ask for one. [] when the words name one condition."""
+    if len(set(condition_groups(matches))) < 2:
+        return []
     if all(norm_label(s.condition) == norm_label(condition) for _, s in matches):
-        return None
+        return []
     by_condition: dict[str, list[str]] = {}
     for ds, s in matches:
-        by_condition.setdefault(s.condition, []).append(f"{s.label} ({ds.id}, {s.measure})")
-    return message(
-        f"'{condition}' names {len(by_condition)} different conditions here. Which one is meant? Each is listed "
-        "below with what is served for it.",
-        fmt,
-        refused="ambiguous_condition",
-        next_step="Ask which condition is meant, then ask again with that condition's name as written in did_you_mean.",
-        did_you_mean=list(by_condition)[:20],
-        available={c: "; ".join(dict.fromkeys(v)) for c, v in list(by_condition.items())[:20]},
-        nearest_served=list(also),
-    )
+        by_condition.setdefault(s.condition, []).append(ds.id)
+    named = "; ".join(f"{c} ({', '.join(dict.fromkeys(v))})" for c, v in list(by_condition.items())[:20])
+    return [
+        f"'{condition}' names {len(by_condition)} different conditions here, and the rows of each are below, "
+        f"labelled in the condition column; they are different conditions, so read them apart. {named}. "
+        "Next step: to see one condition only, ask again with its name as written here.",
+        *also,
+    ]
 
 
 @paged("get_series")
@@ -2108,14 +2159,13 @@ def get_series(
         return unknown_condition(
             registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
         )
-    if ask := _which_condition(condition, matches, fmt, gated_hints(registry, condition, source_id)):
-        return ask
+    notes: list[str] = _conditions_named(condition, matches, gated_hints(registry, condition, source_id))
+    # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
         k: str(v)
         for k, v in zip((BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP), (sex, age_group), strict=True)
-        if v not in (None, "")
+        if v is not None and norm_label(str(v)) not in NO_SUBGROUP
     }
-    notes: list[str] = []
     if asked:
         matches, split_notes, available = with_breakdowns(registry, engine, matches, asked)
         if not matches:
@@ -2363,6 +2413,10 @@ def matched_nothing(
     )
 
 
+# The measures the IHME GBD connector's get_etiology documents.
+ETIOLOGY_MEASURES = ("deaths", "dalys", "ylds", "ylls")
+
+
 def gbd_call(
     cause: str,
     pathogen: str | None,
@@ -2372,13 +2426,17 @@ def gbd_call(
     measure: str = "incidence",
 ) -> str:
     """The IHME GBD connector call that returns the modelled counterpart (parameter names as that server documents),
-    in the GBD measure matching what was observed (semantic/_question_words.yaml gbd_measures)."""
+    in the GBD measure matching what was observed (semantic/_question_words.yaml gbd_measure_for_series_measure).
+    get_etiology takes only the measures it documents (deaths, DALYs, YLDs, YLLs), and no locations argument when
+    none was asked (it then reads Global)."""
     locs = "[" + ", ".join(repr(p) for p in places) + "]"
     end = min(y1 or GBD_LAST_YEAR, GBD_LAST_YEAR)
     if pathogen:
+        where = f"locations={locs}, " if places else ""
+        how = f"measure={measure!r}, " if measure in ETIOLOGY_MEASURES else ""
         return (
-            f"get_etiology(pathogen_name={pathogen!r}, cause_name={cause!r}, locations={locs}, "
-            f"year={end}, fmt='csv', language='en')"
+            f"get_etiology(pathogen_name={pathogen!r}, cause_name={cause!r}, {where}"
+            f"year={end}, {how}fmt='csv', language='en')"
         )
     start = max(min(y0 or 1990, end), 1990)
     return (
@@ -2456,12 +2514,20 @@ def get_aligned_with_gbd(
             and geo.place(r.place)
             and not blocked
         }
-        gbd_measure = registry.words.gbd_measures.get(s.measure, "incidence")
+        gbd_measure = registry.words.gbd_measure_for_series_measure.get(s.measure)
         call = (
             gbd_call(xw.cause, xw.pathogen, sorted(keyed), year_start, year_end, gbd_measure)
-            if keyed and xw is not None
+            if keyed and xw is not None and gbd_measure
             else ""
         )
+        if keyed and xw is not None and not gbd_measure:
+            # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
+            # positivity, a share of isolates resistant); nothing declares it, so no call is made up (hard rule 1).
+            notes.append(
+                f"{ds.id}: '{s.label}' is a {s.measure} figure, and which GBD measure matches it isn't declared, so "
+                f"its rows name the GBD cause ({xw.cause}) but suggest no call. Choose the GBD measure that "
+                "counts what this figure counts before you compare."
+            )
         for r in got:
             p = geo.place(r.place) if r.place in keyed else None
             rows.append(
@@ -2509,18 +2575,33 @@ def get_aligned_with_gbd(
         causes = sorted(
             {x.cause for ds, s in matches for x in ds.entry.gbd.causes if x.condition == s.condition}
         )
-        topic = causes or _gbd_cause_names(registry, condition) or [condition]
-        extra["suggested_gbd_call"] = list(
+        why_none = [] if causes else no_gbd_cause(registry, condition)
+        topic = causes or _gbd_cause_names(registry, condition) or ([] if why_none else [condition])
+        gbd_measures = sorted(
+            {g for _, s in matches if (g := registry.words.gbd_measure_for_series_measure.get(s.measure))}
+        )
+        calls = list(
             dict.fromkeys(
                 gbd_call(c, None, _gbd_places(locations), year_start, year_end, m)
                 for c in topic
-                for m in sorted({registry.words.gbd_measures.get(s.measure, "incidence") for _, s in matches})
+                for m in gbd_measures
             )
         )
-        notes.append(
-            "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you asked: run "
-            "it with the IHME GBD connector, and read it beside these observed rows with the cautions above."
-        )
+        if calls:
+            extra["suggested_gbd_call"] = calls
+            notes.append(
+                "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you asked: "
+                "run it with the IHME GBD connector, and read it beside these observed rows with the cautions above."
+            )
+        elif why_none:
+            # The catalog records that GBD has no cause for this condition: no call is made up.
+            notes += why_none
+        elif topic:
+            notes.append(
+                f"No suggested_gbd_call: the figures here are {_listed(sorted({s.measure for _, s in matches}))} figures, "
+                f"and which GBD measure matches them isn't declared. Ask the IHME GBD connector "
+                f"about {_listed(topic)} in the measure that counts what these figures count."
+            )
     return Result(columns, rows, notes, extra=extra)
 
 

@@ -96,19 +96,21 @@ metrics:
     # Structural: the contract has no interval column.
     uncertainty_reason: "CDC's HepTracker table gives no confidence interval for these rates."
   # One published subgroup's nationwide figure (grouping Sex or AgeGroups, its value in stratum), for the
-  # breakdowns below; each row read from its one published cell, never added.
+  # breakdowns below; each row read from its one published cell, never added. Each metric keeps to those two
+  # groupings by itself, so read on its own it never mixes in Area, SexAgeGroups, RaceEth or risk-exposure rows;
+  # the breakdown pins one of the two.
   - name: group_case_count
     description: "Cases of one condition reported to NNDSS nationwide in one published subgroup (a sex or an age group), with CDC's code where no count was published; never added."
     measure: hep_count
     aggregation: none
     exclude_total_rows: true
-    filters: ["case_or_death = 'Case'"]
+    filters: ["case_or_death = 'Case'", "grouping IN ('Sex', 'AgeGroups')"]
   - name: group_case_rate
     description: "Reported cases of one condition per 100,000 nationwide in one published subgroup, with CDC's code where no rate was published; never added."
     measure: hep_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["case_or_death = 'Case'"]
+    filters: ["case_or_death = 'Case'", "grouping IN ('Sex', 'AgeGroups')"]
     uncertainty: none
     # Structural: the contract has no interval column.
     uncertainty_reason: "CDC's HepTracker table gives no confidence interval for these rates."
@@ -117,13 +119,13 @@ metrics:
     measure: hep_count
     aggregation: none
     exclude_total_rows: true
-    filters: ["case_or_death = 'Death'"]
+    filters: ["case_or_death = 'Death'", "grouping IN ('Sex', 'AgeGroups')"]
   - name: group_death_rate
     description: "Deaths from one viral hepatitis condition per 100,000 nationwide in one published subgroup, with CDC's code where no rate was published; never added."
     measure: hep_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["case_or_death = 'Death'"]
+    filters: ["case_or_death = 'Death'", "grouping IN ('Sex', 'AgeGroups')"]
     uncertainty: none
     # Structural: the contract has no interval column.
     uncertainty_reason: "CDC's HepTracker table gives no confidence interval for these rates."

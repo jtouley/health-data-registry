@@ -1695,7 +1695,7 @@ class QuestionWords(_Strict):
     question_words: list[str] = Field(default_factory=list)
     geography_words: dict[str, list[str]] = Field(default_factory=dict)
     subgroup_value_noise: dict[str, list[str]] = Field(default_factory=dict)
-    gbd_measures: dict[str, str] = Field(default_factory=dict)
+    gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
@@ -1707,9 +1707,11 @@ class QuestionWords(_Strict):
             raise ValueError(
                 f"_question_words.yaml: {unknown[0]} is not a series measure the models can declare"
             )
-        unknown = [m for m in self.gbd_measures if m not in SERIES_MEASURES]
+        unknown = [m for m in self.gbd_measure_for_series_measure if m not in SERIES_MEASURES]
         if unknown:
-            raise ValueError(f"_question_words.yaml: gbd_measures names {unknown[0]}, not a series measure")
+            raise ValueError(
+                f"_question_words.yaml: gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
         kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
         if kinds:
             raise ValueError(

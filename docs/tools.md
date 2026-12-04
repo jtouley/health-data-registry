@@ -503,7 +503,7 @@ The common ones:
 | "No loaded source reports '…'. Conditions available now: …" | The condition isn't in any loaded source, or is spelt differently | Use one of the listed names, or ask `suggest_datasets` |
 | "… has no rows for: …" | That place isn't in the source (for example, a state in a source that covers EIP sites only) | Check `describe_dataset` for the places it covers |
 | "No source that reports '…' publishes it for sex '…'" | The publisher gives no figures for that subgroup; the groups it does give are listed | Ask for a listed group, or without `sex` or `age_group` |
-| "'…' names N different conditions here. Which one is meant?" | A broad term ("hepatitis") matches several conditions | Ask again with one of the names listed |
+| "'…' names N different conditions here, and the rows of each are below …" | A broad term ("hepatitis") matches several conditions; each one's rows are shown, labelled in the condition column | Read each condition on its own, or ask again with one of the names listed to see only that one |
 | "… are modelled estimates from the Global Burden of Disease study …" | DALYs, YLLs, YLDs and rankings of causes come from GBD, not from surveillance | Run the listed call with the IHME GBD connector |
 | "Rates and estimates can't be added up …" | More than one published rate matches, and rates are never combined (today; this is changing) | Choose the breakdown it names |
 | "… is a running total, so it is read once per …" or "… is read at one …" | A running total asked for the wrong way (today; this is changing) | Ask by year, for one place at a time, or at one week |

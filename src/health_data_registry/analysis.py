@@ -459,16 +459,21 @@ def count_series(
     """The series for a condition that the rate, trend, age and signal methods can work from, chosen by what the
     semantic model declares: the measure its metric reads is a count (cases or deaths, as the series' measure
     says), never a population, rate, percent or estimate. No source or condition is named here."""
-    out = []
-    for ds, s in series_for(registry, condition, None, source_id, kind=kind):
-        measure = ds.semantic.measure(ds.semantic.metric(s.metric).measure)
-        if measure.kind in PEOPLE_COUNT_KINDS and s.measure != "population":
-            out.append((ds, s))
-    return out
+    return [
+        (ds, s) for ds, s in series_for(registry, condition, None, source_id, kind=kind) if _is_count(ds, s)
+    ]
 
 
-def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt) -> Out:
-    return unknown_condition(registry, condition, fmt, what)
+def _is_count(ds: Dataset, s: Series) -> bool:
+    """A series whose metric reads a count of people (cases or deaths), the kind the count tools work from."""
+    measure = ds.semantic.measure(ds.semantic.metric(s.metric).measure)
+    return measure.kind in PEOPLE_COUNT_KINDS and s.measure != "population"
+
+
+def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt, source_id: str | None = None) -> Out:
+    """No count series for the condition (in the source asked for, when one is): what is served under these words
+    as other figures, from that source only, and never a count series said to be "not counts"."""
+    return unknown_condition(registry, condition, fmt, what, source_id, needed=_is_count)
 
 
 def no_rate_reason(ds: Dataset, s: Series) -> tuple[str, str] | None:
@@ -742,7 +747,7 @@ def get_rate(
         return _no_population(fmt)
     matches = count_series(registry, condition, source_id=source_id)
     if not matches:
-        return _unknown(registry, condition, "counts of cases or deaths", fmt)
+        return _unknown(registry, condition, "counts of cases or deaths", fmt, source_id)
     if _all_without_rate(matches):
         return _no_human_rate(condition, matches, fmt)
     unread = Unread()
@@ -824,7 +829,7 @@ def compare_rates(
         return _no_population(fmt)
     matches = count_series(registry, condition, source_id=source_id)
     if not matches:
-        return _unknown(registry, condition, "counts of cases or deaths", fmt)
+        return _unknown(registry, condition, "counts of cases or deaths", fmt, source_id)
     if _all_without_rate(matches):
         return _no_human_rate(condition, matches, fmt)
     unread = Unread()
@@ -997,7 +1002,7 @@ def get_trend(
         return message('fit_on must be "rates" or "counts".', fmt, refused="bad_fit_on")
     matches = count_series(registry, condition, source_id=source_id)
     if not matches:
-        return _unknown(registry, condition, "counts of cases or deaths", fmt)
+        return _unknown(registry, condition, "counts of cases or deaths", fmt, source_id)
     asked = matches
     if fit_on == "rates" and _not_human(matches):
         if _all_without_rate(matches):

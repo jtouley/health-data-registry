@@ -764,6 +764,19 @@ def _unqualified_known(scope: Scope, name: str, tables: Mapping[str, frozenset[s
     return False
 
 
+def _columns_in_reach(scope: Scope, tables: Mapping[str, frozenset[str]]) -> frozenset[str]:
+    """The columns of the catalogued tables this query reads, in this scope and the scopes around it, so a hint
+    never points at another table's column."""
+    out: set[str] = set()
+    current: Scope | None = scope
+    while current is not None:
+        for _node, source in current.selected_sources.values():
+            if isinstance(source, exp.Table):
+                out |= tables.get(source.name.casefold(), frozenset())
+        current = current.parent
+    return frozenset(out)
+
+
 def _closest(name: str, known: frozenset[str]) -> str:
     """The table's own columns closest to a name that isn't one ("mmwr_year" -> "year"), as a hint."""
     folded = name.casefold()
@@ -798,7 +811,7 @@ def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
         if isinstance(column.this, exp.Star):
             continue
         if not _unqualified_known(scope, column.name.casefold(), tables):
-            known = frozenset(c for cols in tables.values() for c in cols)
+            known = _columns_in_reach(scope, tables)
             raise SqlRefused(
                 "unknown_column",
                 f"There is no column named {column.name} in the tables this query reads."
