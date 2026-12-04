@@ -95,8 +95,11 @@ def test_a_state_question_about_lyme_disease_routes_to_the_three_tables() -> Non
     rows = {
         r["source_id"]: r for r in _rows(tools.suggest_datasets(reg, "Lyme disease cases in Pennsylvania"))
     }
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone.
     for ds in (NOW, MID, OLD):
-        assert rows[ds]["can_answer"] == "yes", rows[ds]
+        assert rows[ds]["can_answer"] == "unknown", rows[ds]
+        assert rows[ds]["why"].startswith("this source doesn't declare which places it covers yet"), rows[ds]
+        assert ";" not in rows[ds]["why"], rows[ds]
 
 
 def test_a_question_about_other_countries_is_told_no() -> None:
@@ -124,7 +127,9 @@ def test_a_county_question_is_told_the_series_go_down_to_state_only() -> None:
 def test_a_years_question_is_told_which_table_covers_it() -> None:
     reg = load_registry(ROOT)
     rows = {r["source_id"]: r for r in _rows(tools.suggest_datasets(reg, "Lyme disease in Michigan in 2015"))}
-    assert rows[MID]["can_answer"] == "yes"
+    # The place alone is open (no source declares its places yet, #111); the years fit only the middle table.
+    assert rows[MID]["can_answer"] == "unknown", rows[MID]
+    assert ";" not in rows[MID]["why"], rows[MID]
     assert rows[NOW]["can_answer"] == "no" and rows[OLD]["can_answer"] == "no"
 
 
