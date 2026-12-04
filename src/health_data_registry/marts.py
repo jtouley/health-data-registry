@@ -19,6 +19,7 @@ same names as before: each mart column whose contract names a sourceField is sho
 from __future__ import annotations
 
 import json
+import weakref
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,8 +52,23 @@ class Mart:
         return self.contract.id
 
 
+# marts_of, read once per registry: a Registry never changes in a process, and the engine asks on every connect.
+# Keyed by the registry object itself (a weak reference, so a dropped registry's entry is dropped too).
+_BY_REGISTRY: dict[int, tuple[weakref.ref[Registry], dict[str, list[Mart]]]] = {}
+
+
 def marts_of(registry: Registry) -> dict[str, list[Mart]]:
     """Every generated mart, by the source it reads; the primary one first."""
+    key = id(registry)
+    held = _BY_REGISTRY.get(key)
+    if held is not None and held[0]() is registry:
+        return held[1]
+    out = _read_marts(registry)
+    _BY_REGISTRY[key] = (weakref.ref(registry, lambda _: _BY_REGISTRY.pop(key, None)), out)
+    return out
+
+
+def _read_marts(registry: Registry) -> dict[str, list[Mart]]:
     out: dict[str, list[Mart]] = {}
     for _, contract in tg.model_contracts(registry.root):
         source = tg.mart_source(contract)
