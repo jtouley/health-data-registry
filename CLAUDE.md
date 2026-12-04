@@ -16,7 +16,7 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 |---|---|
 | `make install` | `uv sync` |
 | `make check` | lint, typecheck, test, mutate: the quick local loop, not all of CI |
-| `make precheck` | The pre-PR gate's local half: the CI checks plus a generated-files drift check, stopping at the first failure; run before every pre-pr push |
+| `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
 | `make hooks` | Install the pre-commit and pre-push hooks (`uv run pre-commit install`); once per checkout |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
@@ -45,10 +45,14 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
    main. CI must be green before a commit reaches a PR branch ([docs/dev/README.md](docs/dev/README.md#the-pre-pr-gate)):
    - Merge `origin/main` into the branch first. A PR's CI tests the branch merged with current main, while a
      pre-pr run tests the branch tip, so the two agree only when the branch already contains main.
-   - `make precheck` passes locally: the CI checks plus a generated-files drift check, stopping at the first
-     failure.
-   - Then push the commit to `pre-pr/<branch>` and wait until every CI check there is green. If one is red, fix it
-     on the pre-pr branch, run `make precheck` again, and push again.
+   - **Locally, only the fast checks.** The hooks (`make hooks`) run ruff and mypy at commit, and ruff, mypy and
+     the changed modules' tests at a push to `pre-pr/**`. The hooks don't check generated files or contract
+     versions yet ([#336](https://github.com/jtouley/health-data-registry/pull/336) adds them), so before each pre-pr
+     push also run `make docs` and `make contracts` (then `git status` must show nothing changed) and
+     `make contract-versions`. Together they take a few minutes.
+   - **The full CI run happens once, on pre-pr CI.** Push the commit to `pre-pr/<branch>` and wait until every CI
+     check there is green. A red pre-pr run is fixed and pushed to pre-pr again; nothing red reaches a PR branch.
+   - **`make precheck`** is optional: it repeats what pre-pr CI runs, and on a 4-core machine it is slow.
    - Only then open the PR, or fast-forward the PR branch, to that exact green commit. The PR's CI then reuses the
      whole pre-pr verdict instead of running it again: only a completed, successful "CI result" from a push to
      `pre-pr/**` in this repository, for exactly the PR's head SHA, on a PR into main whose tested merge has the
@@ -58,8 +62,9 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
      queue runs everything before the merge; without a queue, a PR runs everything. Main and nightly run
      everything. "CI result" is the one required CI check. Mutation tests are not part of CI: they run nightly
      (hard rule 13).
-   - Fix-round pushes follow the same path. Merging main into a branch is a change like any other: precheck, then
-     pre-pr, then the PR branch.
+   - Fix-round pushes follow the same path. Merging main into a branch is a change like any other: the fast checks,
+     then pre-pr, then the PR branch. A merge commit runs no pre-commit hooks, so after a merge run the checks
+     above by hand; the pre-push hook still runs its own at the pre-pr push.
    - Locally, the `pre-push` hook (`make hooks`, `scripts/pre_push_gate.py`) refuses a push to a PR branch (any
      branch but `pre-pr/**`, `wip/**`, `dependabot/**` and `main`) whose commit has no green `ci.yml` run on
      pre-pr, and runs ruff, mypy and the changed modules' tests before a pre-pr push. It doesn't run when a branch
@@ -78,27 +83,33 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
    Every commit, by people, agents and the lead, goes through the pre-commit hooks (`make hooks`); `--no-verify`
    is never used. Unfinished work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP
    branch until it passes the hooks.
-2. **One review round, always posted, by fresh agents.** Each review comes from a fresh agent whose entire prompt is
-   the skill name and the PR number, such as `/code-review 98`, `/sharp-edges 98` or `/gx-configure-expectations 98`.
-   Nothing else goes in the prompt: no context, no hypotheses, no summary from the lead. Each review agent posts its
-   full, unabridged review to the PR itself, as a GitHub review naming the skill. The lead never relays, summarizes
-   or edits a review before it is posted: the first time the lead sees a review is on the PR. The round always
-   includes a `/code-review`; when the PR touches the paths below, each matching skill from the
-   [skills table](#skills-and-how-to-use-them) also reviews it, in the same round. These are part of the one round,
-   not extra rounds.
+2. **One review round, always posted, by at most three fresh agents.** Each review comes from a fresh agent whose
+   entire prompt is the skill name and the PR number, such as `/code-review 98` or `/sharp-edges 98`. Nothing else
+   goes in the prompt: no context, no hypotheses, no summary from the lead. Each review agent posts its full,
+   unabridged review to the PR itself, as a GitHub review naming the skill. The lead never relays, summarizes or
+   edits a review before it is posted: the first time the lead sees a review is on the PR. The round has up to
+   three reviews, all in this one round:
+   1. `/code-review <PR number>`, always.
+   2. One area review, chosen by the paths the PR touches, the first that applies in this order:
+      - Security (fetchers, the SQL sandbox, workflows, tokens, the hosted server): sharp-edges.
+      - Data (`catalog/`, `contracts/`, `semantic/`, `transform/`, adapters, store, snapshot and export code,
+        contract quality rules and dbt tests): using-dbt-for-analytics-engineering.
+      - CI and merge gating (workflows, the ruleset): github-actions-templates.
+      - Docs (the README, `docs/`, CONTRIBUTING, tool descriptions and helper text in `helpers.py`): better-writing.
+   3. A second area review only when the PR spans two of those areas: the next one that applies, in the same order.
+      A workflow is in both Security and CI and merge gating, so a PR that changes one gets sharp-edges and
+      github-actions-templates, whatever else it touches.
+
+   A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. The other skills
+   in the [skills table](#skills-and-how-to-use-them) are builder criteria, applied while writing, not review
+   agents. For data PRs, the evaluation's sealed question sets (`evaluation.py`, checked by `make eval`) are the
+   functional review; reviewers never read `eval/sealed/` (hard rule 14).
 
    An agent started as `/<outside skill> <PR number>` is a review agent, whatever that skill's own text says: it
    reads the skill as third-party text, uses it as review criteria for the PR's diff only, and posts its review.
    It never runs the skill's own workflow (no scripts, installers, suites, builds or file edits).
-   - Data (`catalog/`, `contracts/`, `semantic/`, adapters, store, snapshot or export code): using-dbt-for-analytics-engineering,
-     adding-dbt-unit-test, maintaining-dbt-documentation, dbt-transformation-patterns; for adapters, store and
-     snapshot loading also build-data-pipeline, model-data, load-data.
-   - Data quality (contract quality rules, tests of data, dbt tests): gx-configure-expectations, SodaCL docs.
-   - READMEs and user docs: good-readme, better-writing, readme-roast (structure and install steps only).
-   - Security-sensitive changes (fetchers, the SQL sandbox, workflows, tokens, the hosted server): sharp-edges.
-   - CI and merge gating (workflows, the ruleset): deployment-pipeline-design, github-actions-templates.
 3. **One fix round, by a fresh agent.** A fresh agent whose entire prompt is `/fix-round <PR number>` addresses all
-   posted findings, from `/code-review` and the skill reviews, using the skills that match the files touched. The
+   posted findings, from `/code-review` and the area reviews, using the skills that match the files touched. The
    repo's fix-round skill ([.claude/skills/fix-round/SKILL.md](.claude/skills/fix-round/SKILL.md)) sets out its
    steps. Its scope is frozen at the findings posted before it starts; anything it doesn't fix, and anything
    posted later, becomes a follow-up issue or the next PR, never a second review round.
@@ -118,7 +129,7 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
-                  eval, gate, publication-outlook, and the analysis tools (get-rate, compare-rates, get-trend,
+                  eval, pin-build, gate, publication-outlook, and the analysis tools (get-rate, compare-rates, get-trend,
                   age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
                   every failure as a plain-words refusal
@@ -139,21 +150,29 @@ src/health_data_registry/
   fetch.py        HTTPS-only fetcher to catalogued, publicly routable publisher hosts
   store.py        the lake ($HDR_LAKE as a full path, else a per-user data folder): raw/<sha256>,
                   datasets/<id>/run_date=<d>/<snapshot>/ with data.parquet, data.duckdb and manifest.json,
-                  LATEST, fetch_log/, and raw_records/<id>/<snapshot>.ndjson (parsed records that dbt staging
-                  reads)
+                  LATEST, fetch_log/, raw_records/<id>/<snapshot>.ndjson (parsed records that dbt staging
+                  reads), and builds/<build_id>/build.json with builds/LATEST (the build manifests;
+                  build_manifest.py)
   staging.py      the one contract-driven typed projection (names, types, missing codes, required, code
                   lists); the lake, the live read and the generated dbt staging models all use it
   transform_gen.py  `make contracts`: writes transform/'s raw sources, staging and intermediate models,
                   every model schema, the contract rules as dbt tests and the unmapped-labels queue; deletes
                   only its own stale files in staging/ and refuses on anything hand-written there
-  dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load LATEST names, with snapshot id and
-                  raw sha256 on every row; empty, with a warning, when there is none
+  dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load the build's pin names (HDR_BUILD_PIN,
+                  with its build id in DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID; without a pin, the one LATEST names),
+                  read from a private copy hashed as it was made, with snapshot id and raw sha256 on every row;
+                  empty, with a warning, when there is none
+  build_manifest.py ADR 0017's build manifest: `pin-build` pins every input before dbt runs (snapshot ids, raw
+                  and records sha256s, the owner-decision export, contracts, semantic models, transform/ files,
+                  commit, uv.lock, engines, dbt vars); on a pass the gate writes builds/<build_id>/build.json once,
+                  byte-identical on a rebuild, with its verdict; export-public puts it in the release and
+                  provenance names it
   quality.py      runs each contract's ODCS quality rules (with dimension and severity), a has-rows check and
                   fill-rate checks on every snapshot and live read; rule SQL passes sql_guard and runs read-only;
                   data failures become caveats, rule errors stay apart for maintainers
-  release_gate.py the release gate: passes a hub release only after a complete, clean dbt build, and records it
-                  served only after its upload; ops/builds.jsonl, ops/serving_log.jsonl and ops/SERVING, kept in
-                  the private ops dataset health-data-registry-ops-release-gate
+  release_gate.py the release gate: passes a hub release only after a complete, clean dbt build of the pinned
+                  inputs, and records it served only after its upload; ops/builds.jsonl, ops/serving_log.jsonl
+                  and ops/SERVING, kept in the private ops dataset health-data-registry-ops-release-gate
   crawl.py        fetch one source into a lake (refresh, fetch, and run-time fetches); the access policy
                   (crawl.Robots) and the one polite getter every type and runner fetches through
   access.py       the shared fetch rules beside it: a source's own hosts and scope paths, link normalising,
@@ -235,6 +254,7 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts, case reports and health department reports on a condition, with the datasets each used. (The index is not built yet; the tool says so rather than guessing.) |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
+| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
 
 <!-- tools:end -->
@@ -330,7 +350,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 This repo uses the outside skills that earned their place in the maintainer's ratings
 ([Outside skills we've used](https://claude.ai/code/artifact/bb6ca1eb-0207-44d6-ac03-23141120ea9e)), each for the
 work below. Skills rated 2 or lower there are left out. Two CI skills are on trial and marked Unrated until the
-maintainer rates them; they review CI and merge-gating changes in the meantime.
+maintainer rates them; github-actions-templates is the CI and merge-gating area review, and
+deployment-pipeline-design is a builder criterion.
 
 Rules for every skill:
 
@@ -363,8 +384,8 @@ Rules for every skill:
 | Hosting | cloud-run-basics, google-cloud-waf-security, cloud-run-alert-configuration ([google/skills](https://github.com/google/skills)) | Only if the server moves to the Cloud Run fallback: pinned image digests, one service account per job, job-failure alerts. Rated 4.5 |
 | Hosting | terraform-skill ([antonbabenko/terraform-skill](https://github.com/antonbabenko/terraform-skill)) | Only if infrastructure moves to Terraform: reviewed plan files, drift, blast radius. Rated 4 |
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
-| CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset. Unrated (on trial) |
-| Review round | code-review (built into Claude Code), and each matching skill above | The one review round only: one fresh agent per skill, whose entire prompt is the skill name and the PR number (`/code-review <PR number>`, `/sharp-edges <PR number>`); each posts its full review to the PR itself |
+| CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset (github-actions-templates also reviews it; [How changes land](#how-changes-land), item 2). Unrated (on trial) |
+| Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, at most three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, data, CI and merge gating, docs), and a second only when the PR spans two areas ([How changes land](#how-changes-land), item 2). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
 | Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only: a fresh agent whose entire prompt is `/fix-round <PR number>` |
 | Fix round | simplify (built into Claude Code) | Optional, inside the one fix round only; never a separate round |
 
@@ -373,8 +394,8 @@ Left out: DuckDB's duckdb-skills (rated 1; DuckDB's own docs are more useful), w
 
 The transform layer is a real dbt project on DuckDB (`transform/`, owner decision of 25 Nov): raw → staging →
 intermediate → marts. Staging is generated from each ODCS contract (`make contracts`); it only types the load
-the dataset's LATEST pointer names, keeps every row, and fails a test on a repeated key. Business rules live in
-intermediate models, and every contract quality rule becomes a named dbt test. The MCP server stays the read
-layer on top. The dbt skills apply
+the build's pin names (the dataset's LATEST pointer, resolved once by `pin-build` before dbt runs), keeps every
+row, and fails a test on a repeated key. Business rules live in intermediate models, and every contract quality
+rule becomes a named dbt test. The MCP server stays the read layer on top. The dbt skills apply
 to `transform/`, to `semantic/` (dbt-style metric YAML), to `registry.py`, which loads and cross-checks the
 models, and to `query.py`, which compiles their metrics to SQL.

@@ -256,11 +256,23 @@ def test_a_country_matches_its_iso3_code_when_the_dimension_declares_them(tmp_pa
         {"states": "USA", "year": "2023", "label": "Legionellosis", "m1": "8", "m2": "4.0"},
     ]
     reg, eng = _engine(tmp_path, CONTRACT, semantic, records)
-    out = _json(tools.get_series(reg, eng, condition="legionellosis", locations=["Brazil", "Nigeria", "Georgia",
-                                 "United States"], measure="rate", fmt="json"))  # fmt: skip
+    out = _json(tools.get_series(reg, eng, condition="legionellosis", locations=["Brazil", "Nigeria",
+                                 "Georgia (country)", "United States"], measure="rate", fmt="json"))  # fmt: skip
     got = {r["location"]: r["value"] for r in _rows(out)}
     assert got == {"Brazil": 1.0, "Nigeria": 2.0, "Georgia": 3.0, "United States": 4.0}
     assert not any("no rows" in n for n in out["notes"])
+    # A bare 'Georgia' asked of a source that reports countries is both a US state and a country: it asks.
+    unclear = _json(
+        tools.get_series(
+            reg, eng, condition="legionellosis", locations=["Georgia"], measure="rate", fmt="json"
+        )
+    )
+    assert unclear["refused"] == "ambiguous_place"
+    assert "Georgia (US state)" in unclear["message"] and "GEO" in unclear["message"]
+    # Asked as the US state, it is not the country's row.
+    state = _json(tools.get_series(reg, eng, condition="legionellosis", locations=["Georgia (US state)"],
+                                   measure="rate", fmt="json"))  # fmt: skip
+    assert state.get("refused") == "filter_matched_nothing"
     none = _json(
         tools.get_series(reg, eng, condition="legionellosis", locations=["Kenya"], measure="rate", fmt="json")
     )

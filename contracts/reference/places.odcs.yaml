@@ -11,6 +11,8 @@ description:
   limitations: "Country names are ISO 3166-1's short names, which are not always GBD's location names, so a country is never keyed to a GBD location from this list. The territories' names are GBD 2023's location names (checked with the IHME GBD connector's lookup_term, 2 Dec 2026)."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau, ANSI/FIPS codes for states and territories (the FIPS codes below)"}
+    - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues", description: "WHO Global Health Observatory, each country's WHO region (ParentCode); the regions' codes and names from DIMENSION/REGION"}
+    - {type: businessDefinition, url: "https://www.hhs.gov/about/agencies/iea/regional-offices/index.html", description: "HHS regional offices: the ten HHS regions and their states and territories"}
     - {type: businessDefinition, url: "https://www.iso.org/iso-3166-country-codes.html", description: "ISO 3166-1 country codes; alpha-3 is the code WHO's Global Health Observatory uses for countries (SpatialDim)"}
 schema:
   - name: places
@@ -121,6 +123,9 @@ customProperties:
         national: US
         nation: US
         new york state: NY
+        washington dc: DC
+        washington, dc: DC
+        washington d.c.: DC
         virgin islands: VI
         us virgin islands: VI
         u.s. virgin islands: VI
@@ -158,9 +163,59 @@ customProperties:
         north macedonia: MKD
         brunei: BRN
         tanzania: TZA
+      # Aliases that mean a place only as a whole label a publisher writes in a cell, never as a word in a question.
+      labelOnlyAliases: [us, national, nation]
+      # key: the city's conformed place key, the part of a bigger place it is. Detroit's names its county (Wayne,
+      # FIPS 26163); New York City's says only that it is part of New York State.
       cities:
-        - {name: Detroit, state: MI, aliases: [City of Detroit]}
-        - {name: New York City, state: NY, aliases: [NYC, City of New York]}
+        - {name: Detroit, state: MI, key: US-26163/detroit, aliases: [City of Detroit]}
+        - {name: New York City, state: NY, key: US-36/nyc, aliases: [NYC, City of New York]}
+      # WHO's six regions: the codes and names of the Global Health Observatory's REGION dimension, and each
+      # region's countries as GHO's COUNTRY dimension gives them (ParentCode), read from
+      # https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues on 4 Dec 2026. A WHO source's region row
+      # is matched by its code or any of these names; a country with no row points to its region's row.
+      whoRegions:
+        - code: AFR
+          name: "African Region"
+          aliases: ["Africa", "WHO African Region", "AFRO"]
+          members: [AGO, BDI, BEN, BFA, BWA, CAF, CIV, CMR, COD, COG, COM, CPV, DZA, ERI, ETH, GAB, GHA, GIN, GMB, GNB, GNQ, KEN, LBR, LSO, MDG, MLI, MOZ, MRT, MUS, MWI, MYT, NAM, NER, NGA, REU, RWA, SEN, SHN, SLE, SSD, STP, SWZ, SYC, TCD, TGO, TZA, UGA, ZAF, ZMB, ZWE]
+        - code: AMR
+          name: "Region of the Americas"
+          aliases: ["Americas", "Americas region", "Americas Region", "WHO Region of the Americas", "PAHO", "AMRO"]
+          members: [ABW, AIA, ARG, ATG, BES, BHS, BLZ, BMU, BOL, BRA, BRB, CAN, CHL, COL, CRI, CUB, CUW, CYM, DMA, DOM, ECU, FLK, GLP, GRD, GTM, GUF, GUY, HND, HTI, JAM, KNA, LCA, MEX, MSR, MTQ, NIC, PAN, PER, PRI, PRY, SLV, SPM, SUR, SXM, TCA, TTO, URY, USA, VCT, VEN, VGB, VIR]
+        - code: SEAR
+          name: "South-East Asia Region"
+          aliases: ["South-East Asia", "South East Asia", "Southeast Asia", "WHO South-East Asia Region", "SEARO"]
+          members: [BGD, BTN, IND, LKA, MDV, MMR, NPL, PRK, THA, TLS]
+        - code: EUR
+          name: "European Region"
+          aliases: ["Europe", "WHO European Region", "EURO"]
+          members: [ALB, AND, ARM, AUT, AZE, BEL, BGR, BIH, BLR, CHE, CYP, CZE, DEU, DNK, ESP, EST, FIN, FRA, FRO, GBR, GEO, GIB, GRC, GRL, HRV, HUN, IMN, IRL, ISL, ISR, ITA, KAZ, KGZ, LIE, LTU, LUX, LVA, MCO, MDA, MKD, MLT, MNE, NLD, NOR, POL, PRT, ROU, RUS, SMR, SRB, SVK, SVN, SWE, TJK, TKM, TUR, UKR, UZB]
+        - code: EMR
+          name: "Eastern Mediterranean Region"
+          aliases: ["Eastern Mediterranean", "WHO Eastern Mediterranean Region", "EMRO"]
+          members: [AFG, ARE, BHR, DJI, EGY, IRN, IRQ, JOR, KWT, LBN, LBY, MAR, OMN, PAK, PSE, QAT, SAU, SDN, SDN736, SOM, SYR, TUN, YEM]
+        - code: WPR
+          name: "Western Pacific Region"
+          aliases: ["Western Pacific", "WHO Western Pacific Region", "WPRO"]
+          members: [ASM, AUS, BRN, CHN, COK, FJI, FSM, GUM, IDN, JPN, KHM, KIR, KOR, LAO, MHL, MNG, MNP, MYS, NCL, NIU, NRU, NZL, PHL, PLW, PNG, PYF, SGP, SLB, TKL, TON, TUV, VNM, VUT, WLF, WSM]
+      # WHO's figure for the whole world (SpatialDim GLOBAL).
+      global: {code: GLOBAL, name: "Global", aliases: [world, worldwide, the world, globally, whole world]}
+      # HHS's ten regions and the states and territories in each (HHS regional offices,
+      # https://www.hhs.gov/about/agencies/iea/regional-offices/index.html). Region 9 also serves the Federated States
+      # of Micronesia, the Marshall Islands and Palau, which are not places on this list. A source's rows are read as
+      # HHS regions only where its semantic model says so (place dimension regions: hhs).
+      hhsRegions:
+        - {number: 1, members: [CT, ME, MA, NH, RI, VT]}
+        - {number: 2, members: [NJ, NY, PR, VI]}
+        - {number: 3, members: [DE, DC, MD, PA, VA, WV]}
+        - {number: 4, members: [AL, FL, GA, KY, MS, NC, SC, TN]}
+        - {number: 5, members: [IL, IN, MI, MN, OH, WI]}
+        - {number: 6, members: [AR, LA, NM, OK, TX]}
+        - {number: 7, members: [IA, KS, MO, NE]}
+        - {number: 8, members: [CO, MT, ND, SD, UT, WY]}
+        - {number: 9, members: [AZ, CA, HI, NV, AS, GU, MP]}
+        - {number: 10, members: [AK, ID, OR, WA]}
       countries:
         - ["ABW", "Aruba"]
         - ["AFG", "Afghanistan"]
@@ -412,5 +467,4 @@ customProperties:
         - ["ZWE", "Zimbabwe"]
   - property: openQuestions
     value:
-      - "Which WHO region each country belongs to is not declared here, so a country is never matched to a WHO region row."
       - "Country names are ISO's short names; whether each is also GBD's location name is not checked, so no country is keyed to a GBD location."

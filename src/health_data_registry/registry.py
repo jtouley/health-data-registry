@@ -556,6 +556,11 @@ class Conditions(_Strict):
         return self
 
 
+# Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
+# `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
+Hosting = Literal["public", "private"]
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -582,7 +587,7 @@ class CatalogEntry(_Strict):
     status: Literal["draft", "reviewed"]
     # Whether the open data release may carry this source's data files. Private unless a maintainer's reviewed
     # catalog change says public; only `hosting: public` is planned by the weekly refresh or published.
-    hosting: Literal["public", "private"] = "private"
+    hosting: Hosting = "private"
     # Where the rows live when the licence forbids redistribution: unset, they are read live from the publisher
     # per question (live.py); true, they are kept only in the source's own private store (private.py), never in
     # the public lake or a release. Needs `hosting: private` and a licence that forbids redistribution.
@@ -1070,8 +1075,13 @@ class Dimension(_Strict):
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
     # The standard code list a place dimension's values are written in, when they are codes rather than names:
-    # iso3166_alpha3 (WHO GHO's SpatialDim: BRA for Brazil). A place asked by name matches its code through it.
-    place_codes: Literal["iso3166_alpha3"] | None = None
+    # iso3166_alpha3 (BRA for Brazil), or who_spatial_dim (WHO GHO's SpatialDim: ISO 3166-1 alpha-3 for a country,
+    # WHO's region codes such as AFR, and GLOBAL). A place asked by name matches its code through it, and the
+    # region and global codes are matched to the WHO regions the place reference contract declares.
+    place_codes: Literal["iso3166_alpha3", "who_spatial_dim"] | None = None
+    # hhs: the dimension's 'Region 1' to 'Region 10' labels are HHS regions (the place reference contract lists
+    # their states), so 'HHS Region 5' matches 'Region 5' and the answer names the region's states.
+    regions: Literal["hhs"] | None = None
     # Places the publisher counts only inside another of its rows, never shown apart (NHSN: small territories are
     # only in its national figure): place asked -> the label of the row that counts it. A question about such a
     # place is pointed to that row, with counted_within_reason (the publisher's words, and where they are).

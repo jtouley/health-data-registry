@@ -1,18 +1,19 @@
 dataset: who_gho_tb_incidence
 # 0.2.0: the place dimension declares its values are ISO 3166-1 alpha-3 codes for countries (the contract's
-# spatial_dim description), so a country asked by name (Brazil) matches its code (BRA).
+# spatial_dim description), so a country asked by name (Brazil) matches its code (BRA); its WHO region codes (AFR)
+# and GLOBAL match the WHO regions and the world (place_codes: who_spatial_dim).
 version: 0.2.0
 dimensions:
-  - {name: place, column: spatial_dim, type: categorical, place_codes: iso3166_alpha3, description: "Country (ISO3), WHO region, income group or GLOBAL."}
+  - {name: place, column: spatial_dim, type: categorical, place_codes: who_spatial_dim, description: "Country (ISO3), WHO region, income group or GLOBAL."}
   - {name: place_type, column: spatial_dim_type, type: categorical, description: "COUNTRY, REGION, WORLDBANKINCOMEGROUP or GLOBAL."}
   - {name: year, column: time_dim, type: time, description: "Calendar year."}
 measures:
   - {name: tb_incidence, column: numeric_value, kind: estimate, unit: "per 100,000 population per year", description: "WHO estimated tuberculosis incidence."}
-  - {name: tb_incidence_low, column: low, kind: lower_bound, unit: "per 100,000 population per year", description: "Lower uncertainty bound."}
-  - {name: tb_incidence_high, column: high, kind: upper_bound, unit: "per 100,000 population per year", description: "Upper uncertainty bound."}
+  - {name: tb_incidence_low, column: low, kind: lower_bound, unit: "per 100,000 population per year", description: "Lower bound of WHO's 95% uncertainty interval: the 2.5th percentile (Global tuberculosis report 2026, technical appendix)."}
+  - {name: tb_incidence_high, column: high, kind: upper_bound, unit: "per 100,000 population per year", description: "Upper bound of WHO's 95% uncertainty interval: the 97.5th percentile (Global tuberculosis report 2026, technical appendix)."}
 metrics:
   - name: tb_incidence_rate
-    description: "WHO's estimated rate of new and relapse tuberculosis per 100,000 people per year, with its uncertainty range."
+    description: "WHO's estimated rate of new and relapse tuberculosis per 100,000 people per year, with its 95% uncertainty interval."
     measure: tb_incidence
     aggregation: none
     exclude_total_rows: false

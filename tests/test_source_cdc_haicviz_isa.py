@@ -66,9 +66,11 @@ def _rows(out: Any) -> list[dict[str, str]]:
 
 def test_a_plain_question_about_invasive_staph_aureus_routes_here() -> None:
     rows = _rows(tools.suggest_datasets(load_registry(ROOT), "invasive Staphylococcus aureus rates"))
-    row = next(r for r in rows if r["source_id"] == DS)
-    assert row["can_answer"] == "yes", row
-    assert rows.index(row) < 3
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone:
+    # it is offered first, with that one open question.
+    assert rows[0]["source_id"] == DS and rows[0]["can_answer"] == "unknown", rows[0]
+    assert rows[0]["why"].startswith("this source doesn't declare which places it covers yet"), rows[0]
+    assert ";" not in rows[0]["why"], rows[0]
 
 
 def test_a_state_question_is_told_there_are_no_state_values() -> None:
@@ -116,7 +118,9 @@ def test_get_series_names_the_eip_sites_and_never_a_state(real: tuple[Registry, 
     assert got == [(2020, 20.1), (2021, 3.2), (2021, 19.0)]
     declined = tools.get_series(reg, eng, condition=BUG, locations=["Ohio"], source_id=DS, fmt="json")
     assert isinstance(declined, dict)
-    assert declined["rows"] == []
+    # The pooled EIP figure is never shown as a state's: the answer declines, with what the source does have.
+    assert declined.get("refused") == "filter_matched_nothing", declined
+    assert not declined.get("rows")
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

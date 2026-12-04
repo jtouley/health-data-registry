@@ -22,12 +22,14 @@ from health_data_registry.tools import (
     Out,
     Result,
     _match_places,
+    ambiguous_place,
     covered_asked,
     covers_name,
     message,
     nearest_served,
     places_not_served,
     provenance_note,
+    read_places,
     refusal,
     series_for,
     spelling_notes,
@@ -221,6 +223,28 @@ def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
                     "helper to report it.",
                 ) from None
     return sorted(out)
+
+
+def _case_definition_note(ds: Dataset, changes: Sequence[tuple[int, str]]) -> str:
+    """What a trend's fit assumes about the case definition: split at each recorded change; one fit that may
+    cross changes the contract says it can't date yet (caseDefinitionYearsUnrecorded); or, with neither, one
+    definition throughout."""
+    if changes:
+        return (
+            f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is split "
+            "there and the parts are never joined."
+        )
+    unrecorded = str(contract_property(ds, "caseDefinitionYearsUnrecorded") or "").strip()
+    if unrecorded:
+        return (
+            f"{ds.id}: {unrecorded.rstrip('.')}. The contract doesn't yet record the years a definition changed, "
+            "so this is one trend fitted across them and it may mix definitions. Use get_series to read each "
+            "year with its case definition, and list_caveats for the open question."
+        )
+    return (
+        f"{ds.id}: the contract records no change in case definition, so this trend assumes the definition "
+        "stayed the same over these years."
+    )
 
 
 def is_count(value: float | None) -> bool:
@@ -515,9 +539,12 @@ def get_rate(
         return _unknown(registry, condition, "case counts", fmt)
     if _all_without_rate(matches):
         return _no_human_rate(condition, matches, fmt)
+    locations, read_notes, unclear = read_places(matches, locations)
+    if unclear:
+        return ambiguous_place(unclear, fmt)
     try:
         rows, ran, used = _rate_rows(registry, engine, condition, locations, year, year)
-        notes = spelling_notes([r.label for r in rows]) + _source_notes(engine, used)
+        notes = read_notes + spelling_notes([r.label for r in rows]) + _source_notes(engine, used)
     except QueryRefused as e:
         return refusal(e, fmt)
     cols = ["location", "year", "condition", "cases", "population", "rate_per_100k", "lower_95", "upper_95",
@@ -580,10 +607,13 @@ def compare_rates(
         return _unknown(registry, condition, "case counts", fmt)
     if _all_without_rate(matches):
         return _no_human_rate(condition, matches, fmt)
+    (location, loc_b), read_notes, unclear = read_places(matches, [location, loc_b])
+    if unclear:
+        return ambiguous_place(unclear, fmt)
     try:
         a_rows, _, used_a = _rate_rows(registry, engine, condition, [location], year, year)
         b_rows, _, used_b = _rate_rows(registry, engine, condition, [loc_b], year_b, year_b)
-        notes = _source_notes(engine, used_a + used_b)
+        notes = list(dict.fromkeys(read_notes)) + _source_notes(engine, used_a + used_b)
     except QueryRefused as e:
         return refusal(e, fmt)
     # Both sides come from one series (same source and label), so a ratio never mixes two kinds of count.
@@ -724,8 +754,11 @@ def get_trend(
         skipped = []
     cols = ["location", "condition", "years", "points_used", "annual_percent_change", "lower_95", "upper_95",
             "fit_on", "case_definition_from", "left_out", "dispersion", "source_id"]  # fmt: skip
+    (location,), read_notes, unclear = read_places(matches, [location])
+    if unclear:
+        return ambiguous_place(unclear, fmt)
     table: list[list[Any]] = []
-    notes: list[str] = []
+    notes: list[str] = list(read_notes)
     used: list[Dataset] = []
     too_few: list[str] = []
     no_denominator: list[str] = []
@@ -787,13 +820,7 @@ def get_trend(
                     "rates (cases per Census population)" if on_rates else "case counts (population change ignored)",
                     eff if eff is not None else "", "; ".join(left_out), _sig(fit.dispersion, 3), ds.id,
                 ])  # fmt: skip
-            notes.append(
-                f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is split "
-                "there and the parts are never joined."
-                if changes
-                else f"{ds.id}: the contract records no change in case definition, so this trend assumes the "
-                "definition stayed the same over these years."
-            )
+            notes.append(_case_definition_note(ds, changes))
         notes += _source_notes(engine, used)
     except (QueryRefused, stats.StatsError) as e:
         if isinstance(e, stats.StatsError):

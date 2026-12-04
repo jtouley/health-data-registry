@@ -67,9 +67,11 @@ def _json(out: Any) -> tuple[dict[str, int], list[list[Any]]]:
 
 def test_a_plain_hepatitis_c_question_by_state_routes_here() -> None:
     rows = _rows(tools.suggest_datasets(load_registry(ROOT), "acute hepatitis C cases by state"))
-    row = next(r for r in rows if r["source_id"] == DS)
-    assert row["can_answer"] == "yes", row
-    assert rows.index(row) < 3
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone:
+    # it is offered first, with that one open question.
+    assert rows[0]["source_id"] == DS and rows[0]["can_answer"] == "unknown", rows[0]
+    assert rows[0]["why"].startswith("this source doesn't declare which places it covers yet"), rows[0]
+    assert ";" not in rows[0]["why"], rows[0]
 
 
 def test_a_county_question_is_told_there_are_no_county_values() -> None:
@@ -125,7 +127,7 @@ def test_the_nationwide_total_is_its_own_row_never_a_sum_of_states(
     reg, eng, _ = real
     out = tools.get_series(reg, eng, condition="Acute Hepatitis C", measure="rate", source_id=DS, fmt="json")
     at, rows = _json(out)
-    national = [r for r in rows if "nationwide 'Total'" in str(r[at["location"]])]
+    national = [r for r in rows if "nationwide 'Total'" in str(r[at["location_as_published"]])]
     assert sorted((r[at["year"]], r[at["value"]]) for r in national) == [(2021, 1.5), (2022, 1.5)]
     # The state series leaves CDC's Total out: it is never shown as if it were a state.
     states = {r[at["location"]] for r in rows if r not in national}

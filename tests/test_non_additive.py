@@ -484,11 +484,11 @@ def test_real_percents_estimates_and_rates_say_where_their_uncertainty_is() -> N
 def test_changed_models_carry_a_new_version() -> None:
     """Provenance reports the semantic model's version (ADR 0003): answers from before and after this change differ."""
     reg = load_registry(ROOT)
-    for ds_id in ("cdc_haicviz_cdi", "cdc_respnet"):
-        assert reg.get(ds_id).semantic.version == "0.2.0", ds_id
+    assert reg.get("cdc_haicviz_cdi").semantic.version == "0.3.0"  # place_coverage: not a national estimate
+    assert reg.get("cdc_respnet").semantic.version == "0.2.0"
     assert reg.get("cdc_nndss_weekly").semantic.version == "0.3.0"  # weeks non-additive, '-' never 0 (#173)
-    for ds_id in ("detroit_dhd_epi_annual", "detroit_dhd_resp_ed_weekly"):
-        assert reg.get(ds_id).semantic.version == "0.1.1", ds_id
+    assert reg.get("detroit_dhd_epi_annual").semantic.version == "0.1.1"
+    assert reg.get("detroit_dhd_resp_ed_weekly").semantic.version == "0.2.0"  # covers_place: Detroit
 
 
 PCT = SEMANTIC.replace(
