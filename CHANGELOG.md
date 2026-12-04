@@ -88,6 +88,14 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
+- Every answer's source line is now the part a reply may show: publisher and data set, the data's URL, the date it
+  was retrieved and its licence. The record-only line (raw file hashes, snapshot id, contract version, hub release)
+  is labelled "record only, never quote it in a reply", and the server's instructions forbid any of those ids in a
+  reply. A live source's attribution and a release's download line no longer carry the catalog's citation template
+  ("accessed <retrieved_at>"); the finished APA 7 citation is on the citation line. A source outside the served
+  release is refused without naming the release id. The instructions and the helpers' rules now ask back when a
+  question names no condition, place or period, quote only numbers a tool returned (no remainders, no outside
+  figures such as a population) and say which period (season) was chosen.
 - Routing and answers from the MCP tests of 2 and 4 Dec 2026, read from the declarations rather than keywords
   (`suggest_datasets` keeps #185's declared coverage):
   - A question for DALYs, YLLs, YLDs, a ranking of causes or deaths gets the IHME GBD connector call as its first

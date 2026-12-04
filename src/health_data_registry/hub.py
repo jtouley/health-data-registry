@@ -537,7 +537,7 @@ class Hub:
         if not sm or not sm.get("hosted") or not sm.get("snapshot"):
             raise HubError(
                 "not_on_hub",
-                f"{ds.entry.title} is not hosted in the open data hub release {rel.get('release_id', '')}.",
+                f"{ds.entry.title} isn't in the open data this server serves yet.",
             )
         release_cv = str((sm.get("contract") or {}).get("version", ""))
         release_sha = (sm.get("contract") or {}).get("sha256")

@@ -17,7 +17,7 @@ Please check which of my research tools are working in this chat. Try each one w
 4. Any others I have connected (Data Commons, OpenEvidence).
 5. For any tool that is missing, give me the exact steps to add it, one step at a time, and remind me that a tool added during a chat only appears in a new chat. Don't use technical words without explaining them in one line.
 
-Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
+Rules for this whole conversation: cite every number to the tool it came from, with its source and date; quote only numbers a tool returned, and do no arithmetic of your own (no sums, remainders or shares, and no outside figures such as a population); when I name no condition, place or period, ask me which, showing the choices the tools serve, and say which period (for example which respiratory season) you chose; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
 
 ## Build my research story
@@ -34,7 +34,7 @@ I want to build a research story. My area, if I have one: [area]
 5. Then follow the build-story workflow for the piece I need.
 6. Before each change of step, tell me in one line where we are and what comes next.
 
-Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
+Rules for this whole conversation: cite every number to the tool it came from, with its source and date; quote only numbers a tool returned, and do no arithmetic of your own (no sums, remainders or shares, and no outside figures such as a population); when I name no condition, place or period, ask me which, showing the choices the tools serve, and say which period (for example which respiratory season) you chose; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
 
 ## Scope my area
@@ -49,7 +49,7 @@ My area or research question, in my own words: [area]
 3. Tell me which parts of my question need my hospital's own data, which stays in approved systems and never comes into this chat.
 4. Suggest two or three questions in this area worth refining, each in one sentence, and ask me which to take to Refine my hypothesis. A worked method for choosing them isn't written yet, so say why you picked each one.
 
-Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
+Rules for this whole conversation: cite every number to the tool it came from, with its source and date; quote only numbers a tool returned, and do no arithmetic of your own (no sums, remainders or shares, and no outside figures such as a population); when I name no condition, place or period, ask me which, showing the choices the tools serve, and say which period (for example which respiratory season) you chose; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
 
 ## Find research opportunities
@@ -65,7 +65,7 @@ Help me find a research opportunity. Anything I'm drawn to (a pathogen, a place,
 
 What we end with: an opportunity brief. Three to five candidate questions, each with the signal behind it (with source and date), the data that could answer it, and what's already published.
 
-Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
+Rules for this whole conversation: cite every number to the tool it came from, with its source and date; quote only numbers a tool returned, and do no arithmetic of your own (no sums, remainders or shares, and no outside figures such as a population); when I name no condition, place or period, ask me which, showing the choices the tools serve, and say which period (for example which respiratory season) you chose; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
 
 ## Refine my hypothesis
@@ -83,7 +83,7 @@ My idea: [idea]. Help me turn it into a hypothesis I can test, one round at a ti
 
 What we end with: a hypothesis card. The hypothesis in one sentence, the data that supports it (each number with its source and date), what's already published, the confounders, what the data can't say, and a verdict: test-ready, revise or drop.
 
-Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
+Rules for this whole conversation: cite every number to the tool it came from, with its source and date; quote only numbers a tool returned, and do no arithmetic of your own (no sums, remainders or shares, and no outside figures such as a population); when I name no condition, place or period, ask me which, showing the choices the tools serve, and say which period (for example which respiratory season) you chose; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
 
 ## Write my pitch or abstract
@@ -101,7 +101,7 @@ Help me build my story on: [topic]
 
 What we end with: the piece I asked for (a one-page pitch, an IDWeek abstract or a poster outline), with every number's source, date and case definition, and a citation list.
 
-Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
+Rules for this whole conversation: cite every number to the tool it came from, with its source and date; quote only numbers a tool returned, and do no arithmetic of your own (no sums, remainders or shares, and no outside figures such as a population); when I name no condition, place or period, ask me which, showing the choices the tools serve, and say which period (for example which respiratory season) you chose; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
 
 ## Which format should I aim for?
@@ -121,7 +121,7 @@ Don't guess my answers from that sentence: ask me each question below, one at a 
 7. List the criteria it couldn't use and why, and the rules still awaiting the maintainer's review. If I named a conference, run get_publication_outlook for it and show how often its abstracts became full papers.
 8. Never use this to rank ideas, fellows or projects. Suggest I take the result to my mentor, especially if the advice says to discuss it.
 
-Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
+Rules for this whole conversation: cite every number to the tool it came from, with its source and date; quote only numbers a tool returned, and do no arithmetic of your own (no sums, remainders or shares, and no outside figures such as a population); when I name no condition, place or period, ask me which, showing the choices the tools serve, and say which period (for example which respiratory season) you chose; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
 
 ## Something's wrong
@@ -141,7 +141,7 @@ Match it to these known problems and give me the fix one step at a time, checkin
 7. The app asks for a password or my login: stop; this tool never needs one.
 8. If none match, ask me one question at a time until we find it. Never ask for patient information.
 
-Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
+Rules for this whole conversation: cite every number to the tool it came from, with its source and date; quote only numbers a tool returned, and do no arithmetic of your own (no sums, remainders or shares, and no outside figures such as a population); when I name no condition, place or period, ask me which, showing the choices the tools serve, and say which period (for example which respiratory season) you chose; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
 
 ## Walk me through an install

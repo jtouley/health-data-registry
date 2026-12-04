@@ -447,4 +447,6 @@ def test_an_answer_names_the_source_and_keeps_the_audit_record_apart(reg: Regist
     assert name and cite and audit
     assert "sha256" not in cite[0] and "snapshot" not in cite[0] and "https://" in cite[0]
     assert "sha256" in audit[0] and "snapshot" in audit[0]
-    assert "https://" not in name[0]
+    # The reply-facing line: publisher and data set, URL, retrieved date and licence; never an id of the record.
+    assert "https://" in name[0] and "retrieved " in name[0] and "licence: " in name[0]
+    assert "sha256" not in name[0] and "snapshot" not in name[0] and "contract version" not in name[0]

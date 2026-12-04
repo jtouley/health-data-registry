@@ -305,12 +305,13 @@ def test_query_sql_tool_exact(registry: Registry, lake: Path) -> None:
     assert out["notes"][:2] == ["SQL run: " + out["notes"][0][9:], "Method: Read-only SQL."]
     assert out["notes"][0].startswith("SQL run: SELECT")
     assert out["notes"][2] == (
-        "Name the source in your answer as: CDC, Toy notifiable condition cases by state and year (toy_cases)"
+        "Name the source in your answer as: CDC, Toy notifiable condition cases by state and year (toy_cases); "
+        "data at https://data.cdc.gov/d/toy0-toy0, retrieved 2026-11-24; licence: public-domain-us-federal"
     )
     assert out["notes"][3].startswith(
         "Citation, give only when asked for sources or a citation: Centers for "
     )
-    assert out["notes"][4].startswith("Provenance for toy_cases: (audit record, never quote it in a reply) ")
+    assert out["notes"][4].startswith("Provenance for toy_cases: (record only, never quote it in a reply) ")
     assert "retrieved_at 2026-11-24T12:00:00; raw file sha256 " in out["notes"][4]
     assert "contract_status: draft" in out["notes"][4]
     bad = _json(tools.query_sql(eng, "DELETE FROM toy_cases", fmt="json"))

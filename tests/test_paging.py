@@ -193,7 +193,7 @@ def test_provenance_is_on_every_page(
     pages = walk(registry, eng, "csv")
     assert len(pages) > 2
     line = (
-        f"# Provenance for toy_cases: (audit record, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0; "
+        f"# Provenance for toy_cases: (record only, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0; "
         f"retrieved_at {m.retrieved_at[:19]}; raw file sha256 {m.raw_sha256[0]}; snapshot {m.snapshot_id}; contract "
         f"version 0.1.0 (contract_status: {m.catalog_status}); licence: public-domain-us-federal "
         "(https://www.cdc.gov/other/agencymaterials.html)"
@@ -214,7 +214,7 @@ def test_every_paged_tool_carries_provenance(registry: Registry, eng: Engine) ->
     ]
     for out in calls:
         assert (
-            "# Provenance for toy_cases: (audit record, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0;"
+            "# Provenance for toy_cases: (record only, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0;"
             in out
         )
 
@@ -336,7 +336,11 @@ def test_public_domain_hub_source_gets_a_static_download_link(
         static.fullmatch(u) for u in hub_urls
     )  # no question, no argument, no query string
     assert "legionellosis" not in " ".join(hub_urls).lower() and "?" not in " ".join(hub_urls)
-    assert "Licence public-domain-us-federal" in link[0] and "cite as: CDC. Toy table." in link[0]
+    assert (
+        "Licence public-domain-us-federal" in link[0]
+        and "cite as: Centers for Disease Control and Prevention. (n.d.)." in link[0]
+    )
+    assert "<retrieved_at>" not in link[0]  # a finished citation, never the template
     sha = e.manifest("toy_cases").release_files["toy_cases/data/toy_cases.parquet"]
     assert len(sha) == 64 and f"), sha256 {sha}. It holds every row of" in link[0]
 
@@ -591,7 +595,7 @@ def test_provenance_lines_name_every_part(registry: Registry, eng: Engine) -> No
     assert [name, cite, line] == tools.provenance_notes(ds, many)
     assert name.startswith("Name the source in your answer as: ") and "sha256" not in cite
     assert line == (
-        f"Provenance for toy_cases: (audit record, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0; "
+        f"Provenance for toy_cases: (record only, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0; "
         f"retrieved_at {m.retrieved_at[:19]}; raw file sha256 s1, s2 and 1 more (get_provenance lists every file); "
         f"snapshot {m.snapshot_id}; contract version 0.1.0 (contract_status: {m.catalog_status}); hub release "
         "release-2026-11-24 (r1); licence: public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)"

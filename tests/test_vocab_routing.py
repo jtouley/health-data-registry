@@ -385,7 +385,7 @@ def test_describe_returns_dimension_values_rules_and_provenance(vocab: tuple[Reg
         in text
     )
     assert (
-        "Provenance for toy_cases: (audit record, never quote it in a reply) source_url "
+        "Provenance for toy_cases: (record only, never quote it in a reply) source_url "
         "https://data.cdc.gov/d/toy0-toy0; retrieved_at 2026-11-24T12:00:00"
     ) in text
     assert all(f"- {r}" in text for r in tools.PRESENTATION_RULES)

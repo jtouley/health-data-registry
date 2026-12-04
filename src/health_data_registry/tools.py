@@ -1851,11 +1851,13 @@ def apa_citation(ds: Dataset, retrieved_at: str) -> str:
     return f"{head} Retrieved {when}, from {url}"
 
 
-# A reply cites each source in APA 7 (source, title, URL, retrieved date); the audit record (raw file hashes,
-# snapshot id, contract version) stays in the tool result and the provenance log and is never quoted to a doctor.
+# Every answer carries, per source, a reply-facing part and a record-only part. A reply names the source (publisher
+# and data set, with its URL, retrieved date and licence) and gives the APA 7 citation when asked; the record (raw
+# file hashes, snapshot id, contract version, hub release) stays in the tool result and the provenance log and is
+# never quoted to a doctor.
 NAME_LABEL = "Name the source in your answer as:"
 CITE_LABEL = "Citation, give only when asked for sources or a citation:"
-AUDIT_LABEL = "audit record, never quote it in a reply"
+AUDIT_LABEL = "record only, never quote it in a reply"
 
 
 def source_name(ds: Dataset) -> str:
@@ -1880,7 +1882,18 @@ def cite_note(ds: Dataset, m: Any) -> str:
 def provenance_notes(ds: Dataset, m: Any) -> list[str]:
     """What every answer carries for each source it read: the plain name an answer uses, the citation (given only
     when the doctor asks where the data came from), and the audit record (never quoted)."""
-    return [f"{NAME_LABEL} {source_name(ds)} ({ds.id})", cite_note(ds, m), provenance_note(ds, m)]
+    return [source_line(ds, m), cite_note(ds, m), provenance_note(ds, m)]
+
+
+def source_line(ds: Dataset, m: Any) -> str:
+    """The reply-facing line: the source in plain words (publisher and data set), its URL, the date it was
+    retrieved and its licence. No hash, snapshot id, contract version or release id."""
+    when = str(getattr(m, "retrieved_at", "") or "")[:10]
+    return (
+        f"{NAME_LABEL} {source_name(ds)} ({ds.id}); data at {cite_url(ds)}"
+        + (f", retrieved {when}" if when else "")
+        + f"; licence: {ds.entry.licence.plain_name}"
+    )
 
 
 def provenance_note(ds: Dataset, m: Any) -> str:

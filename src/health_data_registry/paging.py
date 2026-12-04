@@ -205,6 +205,7 @@ def provenance_lines(used: Sequence[tuple[Dataset, Manifest]]) -> list[str]:
 def download_lines(engine: Engine, used: Sequence[tuple[Dataset, Manifest]]) -> list[str]:
     """Direct links to a whole release file, only for redistributable sources read from a hub release."""
     from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id
+    from health_data_registry.tools import apa_citation
 
     if engine.hub is None or not engine.hub.url.startswith(HF_PREFIX):
         return []
@@ -218,8 +219,8 @@ def download_lines(engine: Engine, used: Sequence[tuple[Dataset, Manifest]]) -> 
                 f"Whole dataset {ds.id}: rather than paging, download the release file {HF_WEB}{repo}/resolve/"
                 f"{m.release_ref}/{path} (or {HF_PREFIX}{repo}@{m.release_ref}/{path}), sha256 "
                 f"{m.release_files.get(path, 'not recorded')}. It holds every row of {ds.entry.title}, not only "
-                f"this answer's. Licence {ds.entry.licence.id} ({ds.entry.licence.terms_url}); cite as: "
-                f"{ds.entry.citation}"
+                f"this answer's. Licence {ds.entry.licence.plain_name} ({ds.entry.licence.terms_url}); cite as: "
+                f"{apa_citation(ds, m.retrieved_at)}"
             )
     return lines
 

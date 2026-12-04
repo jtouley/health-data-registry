@@ -570,7 +570,7 @@ def test_restricted_source_is_live_only_and_never_written(
     assert (
         LISTED_TERMS in attribution
         and "not stored" in attribution
-        and "Cite as: CDC. Toy table." in attribution
+        and "<retrieved_at>" not in attribution  # the finished APA citation is on the answer's citation line
     )
     assert out["method"].startswith(attribution)
     assert out["source"]["data_from"] == "publisher" and out["source"]["snapshot_id"].startswith("live-")

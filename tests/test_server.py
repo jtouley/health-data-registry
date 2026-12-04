@@ -78,8 +78,10 @@ def test_instructions_route_every_tool_and_close_on_numbers(registry: Registry, 
     assert "Do no arithmetic of your own" in INSTRUCTIONS and "never add rows" in INSTRUCTIONS
     flat = " ".join(INSTRUCTIONS.split())
     assert "when the doctor asks for one, call the tool that works it out" in flat
-    assert "publisher, data set, URL and retrieved date" in flat
-    assert "never put one in a reply, even when asked" in flat
+    assert "the publisher and the data set, with its URL, retrieved date and licence" in flat
+    assert "never put one in a reply, even when asked" in flat and "hub release or build id" in flat
+    assert "ask which before giving a number" in flat and "say which one you chose" in flat
+    assert "quote only numbers a tool returned" in flat and "(such as a population)" in flat
 
 
 def test_publication_outlook_over_mcp(registry: Registry, lake: Path) -> None:

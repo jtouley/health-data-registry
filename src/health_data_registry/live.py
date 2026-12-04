@@ -62,7 +62,7 @@ def attribution(ds: Dataset) -> str:
     e = ds.entry
     return (
         f"Data from {e.publisher}, used under {e.licence.plain_name} ({e.licence.terms_url}); fetched live "
-        f"from the publisher for this answer and not stored. Cite as: {e.citation}"
+        "from the publisher for this answer and not stored."
     )
 
 

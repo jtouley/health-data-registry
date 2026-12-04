@@ -31,6 +31,9 @@ DOC_PATH = "docs/helpers.md"
 
 RULES = (
     "Rules for this whole conversation: cite every number to the tool it came from, with its source and date; "
+    "quote only numbers a tool returned, and do no arithmetic of your own (no sums, remainders or shares, and no "
+    "outside figures such as a population); when I name no condition, place or period, ask me which, showing the "
+    "choices the tools serve, and say which period (for example which respiratory season) you chose; "
     "never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that "
     "observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes "
     "in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into "
