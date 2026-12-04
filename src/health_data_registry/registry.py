@@ -859,7 +859,17 @@ class ConformedPlace:
 
 
 PLACE_MATCHES = ("state_name", "fips", "iso3", "fixed", "none")
-_CONFORMED_LEVELS = ("nation", "state", "county", "city", "country", "who_region", "catchment")
+_CONFORMED_LEVELS = (
+    "nation",
+    "state",
+    "county",
+    "city",
+    "country",
+    "who_region",
+    "global",
+    "hhs_region",
+    "catchment",
+)
 
 
 @dataclass(frozen=True)

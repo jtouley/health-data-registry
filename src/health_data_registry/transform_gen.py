@@ -1053,8 +1053,18 @@ def dim_place_sql(contract: Contract) -> str:
     rows += [
         [c["key"], c["name"], "city", geo.parent_key(c["key"]), None, None, None] for c in places["cities"]
     ]
-    rows += [[k, name, "country", None, None, None, None] for k, name in places["countries"]]
+    # A country's parent is the WHO region whose members the contract lists it in (WHO GHO's own list).
+    region_of = {str(m): str(r["key"]) for r in places["whoRegions"] for m in r.get("members") or ()}
+    rows += [[k, name, "country", region_of.get(str(k)), None, None, None] for k, name in places["countries"]]
     rows += [[r["key"], r["name"], "who_region", None, None, None, None] for r in places["whoRegions"]]
+    if places.get("global"):
+        g = places["global"]
+        rows.append([g["key"], g["name"], "global", None, None, None, None])
+    # HHS regions: groups of states, never their parent (a state's parent stays the nation); membership is
+    # declared in the contract (hhsRegions.members) and read by geo.members.
+    rows += [
+        [r["key"], r["name"], "hhs_region", None, None, None, None] for r in places.get("hhsRegions") or ()
+    ]
     names = ("place_key", "place_name", "place_level", "parent_key", "territory_of", "fips", "postal")
     cols = [(c, "varchar") for c in names]
     return (

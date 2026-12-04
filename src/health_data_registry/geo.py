@@ -1,11 +1,15 @@
-"""US place names: one place, whatever the publisher calls it ("Michigan", "MI", "MICHIGAN", FIPS 26).
+"""Place names to dim_place keys: one place, whatever the publisher or the clinician calls it ("Michigan", "MI",
+"MICHIGAN", FIPS 26; "Swaziland", "SWZ"; "Africa", "WHO-AFR"; "HHS Region 5").
 
-GBD location names for US states are the plain state names, and "United States" for the nation
-(the names the IHME GBD connector accepts in `locations=[...]`).
+A thin resolver: every name, code, alias, region and member is declared in dim_place's contract
+(contracts/models/dim_place.odcs.yaml) and read on first use; nothing about a place is written here. GBD location
+names for US states, territories and the nation are their names in that list (the names the IHME GBD connector
+accepts in `locations=[...]`).
 """
 
 from __future__ import annotations
 
+import difflib
 import functools
 import os
 import re
@@ -22,7 +26,7 @@ class Place:
     name: str  # also the GBD location name
     postal: str
     fips: str
-    level: str  # nation | state
+    level: str  # nation | state (a state, DC or Puerto Rico) | territory (the other territories)
 
 
 PLACE_CONTRACT = Path("contracts") / "models" / "dim_place.odcs.yaml"
@@ -90,7 +94,19 @@ def containing_state(text: str) -> Place | None:
 # keys follow the grammar, and dim_place lists the ones the Census file has. The nation's key is the grammar's own
 # USA, and the contract must say the same.
 NATION_KEY = "USA"
-KEY_GRAMMAR = re.compile(r"^(?:USA|US-\d{2}(?:\d{3})?(?:/[a-z0-9-]+)?|[A-Z]{3}|WHO-[A-Z]{3,4})$")
+KEY_GRAMMAR = re.compile(
+    r"^(?:USA|US-\d{2}(?:\d{3})?(?:/[a-z0-9-]+)?|[A-Z]{3}|WHO-(?:[A-Z]{3,4}|GLOBAL)|HHS-(?:[1-9]|10))$"
+)
+
+
+@dataclass(frozen=True)
+class Group:
+    """A group of places a publisher reports as one row: a WHO region, WHO's global figure, or an HHS region.
+    Its figure is the publisher's own for the group, never the sum of its members'."""
+
+    key: str  # WHO-AFR, WHO-GLOBAL, HHS-5
+    name: str
+    members: tuple[str, ...] = ()  # member keys: ISO3 countries (USA for the nation), or US-<fips> states
 
 
 @dataclass(frozen=True)
@@ -112,6 +128,9 @@ class _Places:
     label_aliases: Mapping[str, str]  # a publisher's label for a place -> its conformed key
     named: tuple[tuple[str, str, str], ...]
     names: Mapping[str, str]
+    groups: tuple[Group, ...]
+    words: Mapping[str, tuple[str, ...]]  # any name, code or alias, lower case -> every key it can mean
+    iso3: Mapping[str, str]  # a US territory's key -> the ISO 3166-1 alpha-3 code it also has (US-66 -> GUM)
 
 
 @functools.cache
@@ -125,6 +144,8 @@ def _load() -> _Places:
         Place(str(n["name"]), str(n["postal"]), str(n["fips"]), "nation"),
         *(Place(str(a), str(b), str(c), "state") for a, b, c in d["states"]),
     )
+    # The other territories: places of their own, named by their GBD 2023 names (the contract says where checked).
+    terr_places = tuple(Place(str(a), str(b), str(c), "territory") for a, b, c in d["territories"])
     # Only the cities a catalogued source reports apart from its state (the contract says why each key is so).
     cities = tuple(
         City(str(c["name"]), str(c["key"]), tuple(str(a) for a in c.get("aliases") or ()))
@@ -132,28 +153,18 @@ def _load() -> _Places:
     )
     who = tuple((str(r["key"]), str(r["name"])) for r in d["whoRegions"])
     countries = tuple((str(k), str(v)) for k, v in d["countries"])
-    # Territories other than Puerto Rico: keys only, never read from a question's words (GBD names unconfirmed).
-    territories = tuple((f"US-{f}", str(v)) for v, _p, f in d["territories"])
-    by_key = {k.lower(): p for p in places for k in (p.name, p.postal, p.fips)}
-    by_place_key = {key_of(p): p for p in places}
-    # Other names for a place (dim_place's `aliases`), each read in publishers' labels, questions or both.
-    aliases = [
-        (str(a["alias"]).lower(), str(a["key"]), frozenset(str(r) for r in a["readIn"])) for a in d["aliases"]
-    ]
-    unknown = sorted({k for _, k, _ in aliases if k not in by_place_key})
-    if unknown:
-        raise RuntimeError(
-            f"{PLACE_CONTRACT}: aliases name keys that aren't a nation, state, DC or territory: {unknown}"
-        )
-    label_aliases = {a: k for a, k, read in aliases if "labels" in read}
-    # Names written out in full, matched as whole words in any case; postal codes only as written ("US", "U.S.").
-    named = tuple(
-        sorted(
-            [(p.name.lower(), p.name, key_of(p)) for p in places]
-            + [(a, by_place_key[k].name, k) for a, k, read in aliases if "questions" in read]
-            + [(x.lower(), c.name, c.key) for c in cities for x in (c.name, *c.aliases)],
-            key=lambda t: -len(t[0]),
-        )
+    territories = tuple((key_of(p), p.name) for p in terr_places)
+    by_key = {k.lower(): p for p in (*places, *terr_places) for k in (p.name, p.postal, p.fips)}
+    by_place_key = {key_of(p): p for p in (*places, *terr_places)}
+    groups = tuple(
+        Group(str(r["key"]), str(r["name"]), tuple(str(m) for m in r.get("members") or ()))
+        for r in d["whoRegions"]
+    )
+    if d.get("global"):
+        groups += (Group(str(d["global"]["key"]), str(d["global"]["name"])),)
+    groups += tuple(
+        Group(str(r["key"]), str(r["name"]), tuple(str(m) for m in r["members"]))
+        for r in d.get("hhsRegions") or ()
     )
     names = {
         **{key_of(p): p.name for p in places},
@@ -161,10 +172,70 @@ def _load() -> _Places:
         **dict(who),
         **dict(countries),
         **dict(territories),
+        **{g.key: g.name for g in groups},
     }
-    return _Places(
-        places, cities, who, countries, territories, by_key, by_place_key, label_aliases, named, names
+    # Other names for a place (dim_place's `aliases`), each read in publishers' labels, questions or both. An alias
+    # may name any key the contract lists (a country's former name, a territory's other name).
+    aliases = [
+        (str(a["alias"]).lower(), str(a["key"]), frozenset(str(r) for r in a["readIn"])) for a in d["aliases"]
+    ]
+    unknown = sorted({k for _, k, _ in aliases if k not in names})
+    if unknown:
+        raise RuntimeError(f"{PLACE_CONTRACT}: aliases name keys the contract doesn't list: {unknown}")
+    label_aliases = {a: k for a, k, read in aliases if "labels" in read}
+    # Names written out in full, matched as whole words in any case; postal codes only as written ("US", "U.S.").
+    named = tuple(
+        sorted(
+            [(p.name.lower(), p.name, key_of(p)) for p in (*places, *terr_places)]
+            + [(a, names[k], k) for a, k, read in aliases if "questions" in read and k in by_place_key]
+            + [(x.lower(), c.name, c.key) for c in cities for x in (c.name, *c.aliases)],
+            key=lambda t: -len(t[0]),
+        )
     )
+    # Every word that names a place, for resolve(): names, postal codes, FIPS, ISO3 codes, country short names
+    # ("Bolivia" for "Bolivia, Plurinational State of"), aliases, WHO regions (code, name, aliases), HHS regions.
+    words: dict[str, list[str]] = {}
+
+    def add(word: str, key: str) -> None:
+        w = _norm(word)
+        if w and key not in words.setdefault(w, []):
+            words[w].append(key)
+
+    for p in (*places, *terr_places):
+        for w in (p.name, p.postal, p.fips):
+            add(w, key_of(p))
+    for c in cities:
+        for w in (c.name, *c.aliases):
+            add(w, c.key)
+    for k, v in countries:
+        add(k, k)
+        add(v, k)
+    short: dict[str, set[str]] = {}
+    for k, v in countries:
+        short.setdefault(_norm(v.split(",")[0].split(" (")[0]), set()).add(k)
+    for w, ks in short.items():
+        if w not in words and len(ks) == 1:  # a short name two countries share ("Korea") names neither
+            add(w, next(iter(ks)))
+    for a, k, read in aliases:
+        if "questions" in read or k not in by_place_key:
+            add(a, k)
+    for r in [*d["whoRegions"], *([d["global"]] if d.get("global") else [])]:
+        for w in [r["name"], *(r.get("aliases") or [])] + ([r["code"]] if r.get("code") else []):
+            add(str(w), str(r["key"]))
+    for g in groups:
+        if g.key.startswith("HHS-"):
+            n = g.key.split("-", 1)[1]
+            for w in (g.name, f"hhs region {n}", f"region {n} (hhs)"):
+                add(w, g.key)
+    return _Places(
+        places, cities, who, countries, territories, by_key, by_place_key, label_aliases, named, names, groups,
+        {w: tuple(ks) for w, ks in words.items()},
+        {str(k): str(v) for k, v in (d.get("territoryIso3") or {}).items()},
+    )  # fmt: skip
+
+
+def _norm(text: str) -> str:
+    return " ".join(str(text).strip().lower().replace("_", " ").split())
 
 
 def places() -> tuple[Place, ...]:
@@ -249,13 +320,18 @@ def is_place_key(key: str) -> bool:
 
 
 def level_of(key: str) -> str:
-    """The kind of place a conformed key names: nation, state, county, city, country or who_region."""
+    """The kind of place a conformed key names: nation, state, county, city, country, who_region, global or
+    hhs_region."""
     if key == NATION_KEY:
         return "nation"
     if "/" in key:
         return "city"
+    if key == "WHO-GLOBAL":
+        return "global"
     if key.startswith("WHO-"):
         return "who_region"
+    if key.startswith("HHS-"):
+        return "hhs_region"
     if key.startswith("US-"):
         return "county" if len(key) == 8 else "state"
     return "country"
@@ -304,3 +380,93 @@ def key_for(text: str) -> str | None:
             return c.key
     st = containing_state(text)
     return key_of(st) if st is not None else None
+
+
+# ------------------------------------------------------------------------------- resolving a clinician's words
+
+# How a clinician says which of two places with one name is meant: "Georgia (country)", "Georgia (US state)".
+_QUALIFIERS = {"(country)": "country", "(the country)": "country", "(us state)": "state", "(state)": "state"}
+
+
+def _qualified(text: str) -> tuple[str, str | None]:
+    k = _norm(text)
+    for tail, kind in _QUALIFIERS.items():
+        if k.endswith(" " + tail):
+            return k[: -len(tail) - 1].strip(), kind
+    return k, None
+
+
+def resolve(text: str) -> tuple[str, ...]:
+    """Every dim_place key a label can mean, from the declared names, codes, aliases and regions: one key for most
+    ("Swaziland" -> SWZ, "Africa" -> WHO-AFR, "HHS Region 5" -> HHS-5, "Guam" -> US-66), two for a name a US state
+    and a country share ("Georgia" -> US-13, GEO), none for a name the contract doesn't know. "Georgia (country)"
+    and "Georgia (US state)" say which. A bare "Region 5" is no key here: only a source that declares its regions
+    are HHS regions reads it so."""
+    k, kind = _qualified(text)
+    keys = _load().words.get(k, ())
+    if kind == "country":
+        keys = tuple(x for x in keys if level_of(x) == "country")
+    elif kind == "state":
+        keys = tuple(x for x in keys if level_of(x) == "state")
+    return keys
+
+
+def ambiguous(text: str) -> list[str]:
+    """The places one name means when it names more than one ("Georgia"), each in plain words with the way to ask
+    for it; [] when it means one place, or none."""
+    keys = resolve(text)
+    same = {k for k in keys if (iso := _load().iso3.get(k)) is not None and iso in keys}
+    if len(keys) - len(same) < 2:  # a territory and its own ISO code are one place (Guam is US-66 and GUM)
+        return []
+    out = []
+    for key in keys:
+        p = _load().by_place_key.get(key)
+        if p is not None:
+            out.append(f"{p.name}, the US state (ask for '{p.name} (US state)' or '{p.postal}')")
+        else:
+            out.append(f"{name_of(key)}, the country (ask for '{name_of(key)} (country)' or '{key}')")
+    return out
+
+
+def iso3_of(key: str) -> str | None:
+    """The ISO 3166-1 alpha-3 code a US place also has: USA for the nation, GUM for Guam; None for a state."""
+    return NATION_KEY if key == NATION_KEY else _load().iso3.get(key)
+
+
+def members(key: str) -> tuple[str, ...]:
+    """The member keys of a WHO or HHS region (none for the globe or any other place)."""
+    return next((g.members for g in _load().groups if g.key == key), ())
+
+
+def region_of(key: str, kind: str) -> str | None:
+    """The key of the region (kind who_region or hhs_region) a place is in: USA -> WHO-AMR, US-26 -> HHS-5."""
+    return next((g.key for g in _load().groups if level_of(g.key) == kind and key in g.members), None)
+
+
+def world() -> str | None:
+    """WHO's global figure's key, as dim_place's contract declares it."""
+    return next((g.key for g in _load().groups if level_of(g.key) == "global"), None)
+
+
+def known(text: str) -> bool:
+    """Does any declared name, code or alias, or a place written inside a state ("Travis County, Texas"), match?"""
+    return bool(resolve(text)) or containing_state(text) is not None
+
+
+def misspelt(text: str) -> str | None:
+    """The one place key a label that names no place most likely means, when it is a close misspelling of exactly
+    one declared name ("Michgan" -> US-26, "Swazilnd" -> SWZ); None when it is known as written, too short to
+    read safely, or close to two places ("Nigera": Nigeria or Niger). Short names need a closer match (Lagos is not
+    Laos). The caller says in the answer how the label was read."""
+    k = _norm(text)
+    if known(text) or len(k) < 4:
+        return None
+    words = {w: ks for w, ks in _load().words.items() if len(w) > 3 and len(ks) == 1}
+    close = difflib.get_close_matches(k, list(words), 5, 0.9 if len(k) <= 6 else 0.84)
+    scored = sorted(((difflib.SequenceMatcher(None, k, w).ratio(), words[w][0]) for w in close), reverse=True)
+    if not scored:
+        return None
+    best, key = scored[0]
+    if any(other != key and best - score < 0.05 for score, other in scored[1:]):
+        return None
+    return key
