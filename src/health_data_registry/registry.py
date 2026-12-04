@@ -1083,24 +1083,37 @@ class Dimension(_Strict):
         return self
 
 
+class Suppression(_Strict):
+    """The range a publisher suppresses a count in, [low, high] from its codebook, and the column flagging it."""
+
+    low: int
+    high: int
+    flag: str
+
+    @model_validator(mode="after")
+    def _a_range(self) -> Suppression:
+        if not 0 < self.low <= self.high:
+            raise ValueError("suppressed: low and high are whole numbers from 1 up, low no more than high")
+        return self
+
+
 class Measure(_Strict):
     name: str
     column: str
     kind: MeasureKind
     unit: str = ""
     description: str = ""
-    # A count the publisher leaves empty when it falls in this range, [low, high], quoted from its codebook (NCHS:
-    # death counts from 1 to 9). query_sql then sums the column as a lower bound, with the rows it left out counted
-    # beside it (sql_guard.SumRules.lower_bound), instead of refusing the sum.
-    suppressed_range: tuple[int, int] | None = None
+    # A count the publisher leaves empty when it falls in a range its codebook gives, on rows it marks in a flag
+    # column (NCHS: death counts from 1 to 9, the suppressed note). query_sql then sums the column as a lower
+    # bound, with the flagged rows it left out counted beside it (sql_guard.SumRules.lower_bound), instead of
+    # refusing the sum; an empty value without the flag still stops it. validate checks the range against the
+    # contract's unreliableRule and the flag against its columns.
+    suppressed: Suppression | None = None
 
     @model_validator(mode="after")
-    def _range_on_a_count(self) -> Measure:
-        rng = self.suppressed_range
-        if rng is not None and (self.kind != "count" or not 0 < rng[0] <= rng[1]):
-            raise ValueError(
-                f"measure {self.name}: suppressed_range is [low, high], whole numbers from 1 up, on a count measure"
-            )
+    def _suppressed_on_a_count(self) -> Measure:
+        if self.suppressed is not None and self.kind != "count":
+            raise ValueError(f"measure {self.name}: suppressed goes only on a count measure")
         return self
 
 
@@ -1680,6 +1693,27 @@ def check_predicate(sql: str, columns: frozenset[str], *, where: str) -> None:
                 raise RegistryError(f"{where}: predicate function {name!r} is not allowed")
 
 
+def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
+    """A measure's suppressed range is the contract's own rule, so the two can't drift: the contract declares
+    unreliableRule publisher_suppressed, the range ends just below its threshold, and the flag is a contract
+    column."""
+    sup = m.suppressed
+    if sup is None:
+        return
+    rule = contract.unreliable
+    if rule.kind != "publisher_suppressed" or rule.threshold is None or sup.high != rule.threshold - 1:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} declares suppressed {sup.low} to {sup.high}, but the contract's "
+            f"unreliableRule is {rule.kind}"
+            + (f" with threshold {rule.threshold:g}" if rule.threshold is not None else "")
+            + "; the range must end just below a publisher_suppressed threshold"
+        )
+    if sup.flag not in contract.column_names:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names suppressed flag {sup.flag}, not a contract column"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -1708,6 +1742,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
+        _check_suppressed(entry.id, contract, m)
     loc = entry.gbd.location_column
     if loc is not None and loc not in cols:
         raise RegistryError(f"{entry.id}: gbd.location_column {loc} is not a contract column")

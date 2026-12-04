@@ -32,6 +32,7 @@ from health_data_registry.registry import label_key_sql as registry_label_key_sq
 from health_data_registry.sql_guard import (
     GuardedQuery,
     SumRules,
+    Suppressed,
     guard_sql,
     harden,
     run_guarded,
@@ -399,7 +400,9 @@ def sum_rules(ds: Dataset) -> SumRules:
         ),
         within=within.casefold() if within else None,
         lower_bound={
-            m.column.casefold(): m.suppressed_range for m in sem.measures if m.suppressed_range is not None
+            m.column.casefold(): Suppressed(m.suppressed.low, m.suppressed.high, m.suppressed.flag.casefold())
+            for m in sem.measures
+            if m.suppressed is not None
         },
     )
 

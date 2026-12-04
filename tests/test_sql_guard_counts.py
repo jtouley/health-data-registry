@@ -11,9 +11,18 @@ from typing import Any
 import duckdb
 import pytest
 
+from health_data_registry import tools
 from health_data_registry.query import additive_across, non_additive_columns, sum_rules
-from health_data_registry.registry import Registry, SemanticModel, load_registry
-from health_data_registry.sql_guard import GuardedQuery, SqlRefused, SumRules, guard_sql
+from health_data_registry.registry import (
+    Measure,
+    Registry,
+    RegistryError,
+    SemanticModel,
+    Suppression,
+    _check_suppressed,
+    load_registry,
+)
+from health_data_registry.sql_guard import GuardedQuery, SqlRefused, SumRules, Suppressed, guard_sql
 
 NCHS = "nchs_resp_deaths_pct"
 PIN = "pathogen = 'COVID-19' AND demographic_type = 'Age Group' AND demographic_values = '65+ years'"
@@ -79,27 +88,43 @@ def test_row_counts_by_flag_group_or_place_are_allowed(reg: Registry, sql: str) 
 
 def test_a_row_count_runs_and_counts_rows(reg: Registry) -> None:
     q = _guard(reg, f"SELECT pathogen, SUM(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END) suppressed_weeks, "
-                    f"COUNT(*) weeks FROM {NCHS} GROUP BY pathogen")  # fmt: skip
+                    f"COUNT(*) AS weeks FROM {NCHS} GROUP BY pathogen")  # fmt: skip
     cols, rows = _run(q)
     assert cols[:3] == ["pathogen", "suppressed_weeks", "weeks"]
     assert sorted(r[:3] for r in rows) == [("COVID-19", 1, 4), ("RSV", 1, 1)]
 
 
 @pytest.mark.parametrize("alias", ["weeks", "year", "days", "month"])
-def test_an_alias_without_as_that_is_a_date_word_is_read_as_an_alias(reg: Registry, alias: str) -> None:
-    q = _guard(reg, f"SELECT pathogen, COUNT(*) {alias} FROM {NCHS} GROUP BY pathogen")
-    assert f"COUNT(*) AS {alias}" in q.sql
+def test_an_alias_without_as_that_is_a_date_word_is_refused_with_the_fix(reg: Registry, alias: str) -> None:
+    with pytest.raises(SqlRefused) as e:
+        _guard(reg, f"SELECT pathogen, COUNT(*) {alias} FROM {NCHS} GROUP BY pathogen")
+    assert e.value.code == "parse_error" and f"COUNT(*) AS {alias}" in str(e.value)
+    q = _guard(reg, f"SELECT pathogen, COUNT(*) AS {alias} FROM {NCHS} GROUP BY pathogen")
     assert _run(q)[0] == ["pathogen", alias]
 
 
-def test_as_is_never_added_inside_an_interval_or_a_function(reg: Registry) -> None:
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # An INTERVAL's unit is never turned into an output name (it would read as seconds): the query is refused.
+        f"SELECT DATE '2024-01-27' - INTERVAL -2 weeks, COUNT(*) weeks FROM {NCHS}",
+        f"SELECT DATE '2024-01-27' - INTERVAL ('2') weeks, COUNT(*) weeks FROM {NCHS}",
+        f"SELECT COUNT(*) year FROM {NCHS} WHERE weekending_date > DATE '2024-02-01' - INTERVAL 2 weeks",
+    ],
+)
+def test_a_query_is_never_rewritten_around_an_interval(reg: Registry, sql: str) -> None:
+    assert _refused(reg, sql) == "parse_error"
+
+
+def test_valid_intervals_and_other_words_are_unchanged(reg: Registry) -> None:
     q = _guard(
-        reg, f"SELECT COUNT(*) year FROM {NCHS} WHERE weekending_date > DATE '2024-02-01' - INTERVAL 2 weeks"
+        reg,
+        f"SELECT COUNT(*) AS year FROM {NCHS} WHERE weekending_date > DATE '2024-02-01' - INTERVAL 2 weeks",
     )
-    assert "INTERVAL '2' WEEKS" in q.sql and "COUNT(*) AS year" in q.sql
+    assert "INTERVAL '2' WEEKS" in q.sql
     q = _guard(reg, f"SELECT EXTRACT(year FROM weekending_date) AS y, COUNT(*) FROM {NCHS} GROUP BY 1")
     assert "AS y" in q.sql
-    # A word that is not a date part, and a query that is wrong for other reasons, are not rewritten.
+    # A word that is not a date part is refused as before.
     assert _refused(reg, f"SELECT COUNT(*) group FROM {NCHS}") == "parse_error"
 
 
@@ -114,7 +139,7 @@ def test_weekly_deaths_add_up_across_weeks_with_cause_and_group_pinned(reg: Regi
 
 def test_a_sum_of_suppressed_deaths_is_a_lower_bound_with_the_rows_left_out_beside_it(reg: Registry) -> None:
     q = _guard(reg, f"SELECT year, SUM(deaths) d FROM {NCHS} WHERE {PIN} GROUP BY year")
-    assert "COUNT(*) FILTER(WHERE deaths IS NULL) AS deaths_suppressed_rows" in q.sql
+    assert "deaths_suppressed_rows" in q.sql and "suppressed IS NULL" in q.sql
     assert len(q.notes) == 1 and "lower bound" in q.notes[0] and "from 1 to 9" in q.notes[0]
     cols, rows = _run(q)
     assert cols == ["year", "d", "deaths_suppressed_rows"]
@@ -156,6 +181,106 @@ def test_a_suppressed_count_still_stops_any_other_kind_of_sum(reg: Registry) -> 
 )
 def test_estimates_and_sums_across_groups_are_still_refused(reg: Registry, sql: str) -> None:
     assert _refused(reg, sql) == "non_additive"
+
+
+BITS = " + ".join(f"{2**k}*(((deaths // {2**k}) % 2) = 1)::INT" for k in range(6))
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # A sum that passes a value through tests is not a row count: it would add deaths across causes and groups.
+        f"SELECT SUM({BITS}) AS d FROM {NCHS}",
+        f"SELECT pathogen, SUM(CASE WHEN deaths = 5 THEN 5 WHEN deaths = 6 THEN 6 ELSE 0 END) FROM {NCHS} "
+        "GROUP BY pathogen",
+        f"SELECT SUM(IF(deaths > 0, deaths, 0)) FROM {NCHS} WHERE demographic_type = 'Age Group'",
+    ],
+)
+def test_a_sum_that_rebuilds_a_value_through_tests_is_not_a_row_count(reg: Registry, sql: str) -> None:
+    assert _refused(reg, sql) == "non_additive"
+
+
+def test_a_sum_that_tests_a_count_stops_on_its_empty_value(reg: Registry) -> None:
+    # CASE WHEN deaths IS NULL THEN 0 would read a suppressed week as 0: the empty value stops the sum instead.
+    q = _guard(reg, f"SELECT weekending_date, SUM(CASE WHEN deaths IS NULL THEN 0 ELSE deaths END) FROM {NCHS} "
+                    f"WHERE {PIN} GROUP BY weekending_date")  # fmt: skip
+    assert "ERROR('hdr-empty-value-in-sum')" in q.sql and "suppressed_rows" not in q.sql
+    with pytest.raises(duckdb.Error, match="hdr-empty-value-in-sum"):
+        _run(q)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # Only a sum that is a whole output column, read by nothing else, is answered as a lower bound. Inside
+        # arithmetic it could be an upper bound or a percent of a lower bound; under COALESCE an all-suppressed sum
+        # would read as 0; in HAVING, QUALIFY or ORDER BY it would filter or rank on a lower bound.
+        f"SELECT SUM(total_deaths) - SUM(deaths) AS other FROM {NCHS} WHERE {PIN}",
+        f"SELECT 100.0 * SUM(deaths) / SUM(total_deaths) AS pct FROM {NCHS} WHERE {PIN}",
+        f"SELECT COALESCE(SUM(deaths), 0) AS d FROM {NCHS} WHERE {PIN}",
+        f"SELECT year, SUM(deaths) AS d FROM {NCHS} WHERE {PIN} GROUP BY year HAVING SUM(deaths) < 40",
+        f"SELECT year, SUM(deaths) AS d FROM {NCHS} WHERE {PIN} GROUP BY year HAVING d < 40",
+        f"SELECT year, SUM(deaths) AS d FROM {NCHS} WHERE {PIN} GROUP BY year ORDER BY d DESC LIMIT 1",
+        f"SELECT year, SUM(deaths) AS d FROM {NCHS} WHERE {PIN} GROUP BY year ORDER BY 2 DESC LIMIT 1",
+        f"SELECT year, SUM(deaths) AS d, d * 2 AS twice FROM {NCHS} WHERE {PIN} GROUP BY year",
+        # A FILTER on the count itself would drop the suppressed rows before they were counted.
+        f"SELECT SUM(deaths) FILTER (WHERE deaths IS NOT NULL) AS d FROM {NCHS} WHERE {PIN}",
+        f"SELECT SUM(deaths) FILTER (WHERE deaths > 5) AS d FROM {NCHS} WHERE {PIN}",
+    ],
+)
+def test_a_suppressed_count_stops_a_sum_that_is_not_a_whole_output_column(reg: Registry, sql: str) -> None:
+    q = _guard(reg, sql)
+    assert "ERROR('hdr-empty-value-in-sum')" in q.sql
+    if "HAVING SUM" not in sql:  # there the HAVING sum stops; the output sum beside it is a lower bound
+        assert "suppressed_rows" not in q.sql and not q.notes
+    with pytest.raises(duckdb.Error, match="hdr-empty-value-in-sum"):
+        _run(q)
+
+
+def test_an_empty_count_without_the_publishers_flag_still_stops_the_lower_bound_sum(reg: Registry) -> None:
+    q = _guard(reg, f"SELECT SUM(deaths) AS d FROM {NCHS} WHERE {PIN}")
+    con = duckdb.connect()
+    con.execute(
+        f"CREATE TABLE {NCHS} AS SELECT * FROM (VALUES "
+        "('COVID-19', 'Age Group', '65+ years', DATE '2024-01-06', 10, NULL),"
+        "('COVID-19', 'Age Group', '65+ years', DATE '2024-01-13', NULL, NULL)"
+        ") AS t(pathogen, demographic_type, demographic_values, weekending_date, deaths, suppressed)"
+    )
+    with pytest.raises(duckdb.Error, match="hdr-empty-value-in-sum"):
+        con.execute(q.sql).fetchall()
+
+
+def test_the_suppressed_count_leaves_out_the_total_rows_its_sum_leaves_out() -> None:
+    rules = SumRules(
+        total_rows="area = 'All'",
+        areas=frozenset({"area"}),
+        measures=frozenset({"n"}),
+        lower_bound={"n": Suppressed(1, 4, "flag")},
+    )
+    q = guard_sql(
+        "SELECT yr, SUM(n) AS n FROM t GROUP BY yr",
+        allowed_tables={"t": frozenset({"yr", "area", "n", "flag"})},
+        sum_rules={"t": rules},
+    )
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE t AS SELECT * FROM (VALUES (2024, 'A', 5, NULL), (2024, 'B', NULL, 'x'), "
+        "(2024, 'All', NULL, 'x')) AS v(yr, area, n, flag)"
+    )
+    # The total row is suppressed too, but the sum leaves it out, so its count does as well.
+    assert con.execute(q.sql).fetchall() == [(2024, 5, 1)]
+    assert any("lower bound" in note for note in q.notes)
+
+
+def test_describe_dataset_says_which_counts_add_up_across_weeks_and_which_are_suppressed(
+    reg: Registry,
+) -> None:
+    out = tools.describe_dataset(reg, NCHS, fmt="json")
+    assert isinstance(out, dict)
+    week = out["dimension_values"]["week_ending"]
+    assert week["counts_that_add_up_across_it"] == ["deaths_involving", "all_cause_deaths"]
+    assert "deaths" in week["never_added_up_because"]
+    assert any("lower bound" in c for c in out["counts_and_rates"] if c.startswith("deaths_involving"))
 
 
 def test_without_the_declaration_weeks_are_held_as_before() -> None:
@@ -212,16 +337,31 @@ def test_only_counts_may_be_declared_additive_or_suppressed() -> None:
         _model({"additive_measures": ["pct"]})
     with pytest.raises(ValueError, match="only goes with non_additive: true"):
         _model({"additive_measures": ["deaths"], "non_additive": False, "non_additive_reason": None})
-    assert _model(measure={"suppressed_range": [1, 9]}).measures[0].suppressed_range == (1, 9)
-    for bad in ([0, 9], [9, 1]):
-        with pytest.raises(ValueError, match="suppressed_range"):
-            _model(measure={"suppressed_range": bad})
-    with pytest.raises(ValueError, match="suppressed_range"):
-        _model(measure={"suppressed_range": [1, 9], "kind": "rate"})
+    sup = {"low": 1, "high": 9, "flag": "note"}
+    got = _model(measure={"suppressed": sup}).measures[0].suppressed
+    assert got is not None and (got.low, got.high, got.flag) == (1, 9, "note")
+    for low, high in ((0, 9), (9, 1)):
+        with pytest.raises(ValueError, match="low and high"):
+            _model(measure={"suppressed": {**sup, "low": low, "high": high}})
+    with pytest.raises(ValueError, match="only on a count"):
+        _model(measure={"suppressed": sup, "kind": "rate"})
 
 
 def test_nchs_declares_weekly_deaths_additive_and_suppressed_from_1_to_9(reg: Registry) -> None:
     ds = reg.get(NCHS)
     assert additive_across(ds) == {"weekending_date": frozenset({"deaths", "total_deaths"})}
-    assert sum_rules(ds).lower_bound == {"deaths": (1, 9)}
+    assert sum_rules(ds).lower_bound == {"deaths": Suppressed(1, 9, "suppressed")}
     assert ds.semantic.version == "0.2.0"
+
+
+def test_the_suppressed_range_and_flag_must_match_the_contract(reg: Registry) -> None:
+    contract = reg.get(NCHS).contract
+    ok = Measure(
+        name="d", column="deaths", kind="count", suppressed=Suppression(low=1, high=9, flag="suppressed")
+    )
+    _check_suppressed(NCHS, contract, ok)
+    for bad in (Suppression(low=1, high=10, flag="suppressed"), Suppression(low=1, high=9, flag="no_such")):
+        with pytest.raises(RegistryError):
+            _check_suppressed(
+                NCHS, contract, Measure(name="d", column="deaths", kind="count", suppressed=bad)
+            )

@@ -9,15 +9,18 @@ All notable changes to this project are documented here. The format follows
 ### Security
 
 - `query_sql` counts rows in more ways and adds up the counts a source says add up, and nothing else (sql_guard
-  stays one read-only SELECT with allowlisted functions). A sum that only tests its columns, such as
-  `SUM(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END)`, counts rows like `COUNT(*)`, so it may group by a flag, group,
-  level or place. A count a semantic model marks additive across a dimension (`additive_measures`: NCHS's weekly
-  deaths and deaths from all causes across weeks, with the cause and group pinned) may be summed across it; a
-  percent, a sum of ratios, and a sum across causes or groups are still refused. A count with a declared
-  suppression range (`suppressed_range`: NCHS's 1 to 9) is summed as a lower bound, with the rows it left out
-  counted beside it (`deaths_suppressed_rows`) and the range in the method; any other sum of it still stops on an
-  empty value. An alias written without AS that is a date word (`COUNT(*) weeks`, `COUNT(*) year`) is read as an
-  alias. NCHS semantic model 0.2.0.
+  stays one read-only SELECT with allowlisted functions). A sum whose every row gives only 0 or 1, such as
+  `SUM(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END)` or `SUM((x)::INT)`, counts rows like `COUNT(*)`, so it may
+  group by a flag, group, level or place; any other sum is held to every rule, and every column it reads, tested or
+  not, stops it on an empty value. A count a semantic model marks additive across a dimension (`additive_measures`:
+  NCHS's weekly deaths and deaths from all causes across weeks, with the cause and group pinned) may be summed
+  across it, and describe_dataset lists it; a percent, a sum of ratios, and a sum across causes or groups are still
+  refused. A count with a declared suppression (`suppressed: {low, high, flag}`: NCHS's 1 to 9, flagged in
+  `suppressed`, checked against the contract's unreliableRule) is summed as a lower bound when the sum is a whole
+  output column that nothing else in the query reads, with the flagged rows it left out counted beside it
+  (`deaths_suppressed_rows`) and the range in the method; an empty value without the flag, and any other sum of
+  it, still stops on an empty value. An output name written without AS that is a date word (`COUNT(*) weeks`) is
+  refused with the fix (`COUNT(*) AS weeks`); the query is never rewritten. NCHS semantic model 0.2.0.
 - `query_sql` refuses queries that could build values too large to answer safely (#74): `lpad`/`rpad` lengths
   over 1,000, `string_agg`/`list`/`array_agg` and the other ways to gather a whole column into one value
   (`ARRAY(SELECT ...)`, `max`/`min`/`arg_max`/`arg_min` with a count), `levenshtein`, recursive `WITH`,
