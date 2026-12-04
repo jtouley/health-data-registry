@@ -277,7 +277,14 @@ def test_the_build_record_keeps_every_pass_by_its_contract_rule(tmp_path: Path) 
     (tmp_path / "manifest.json").write_text(json.dumps({"metadata": {"invocation_id": "i"}, "nodes": nodes}))
     build = rg.read_build(tmp_path)
     assert build.passed == [
-        {"test": "toy_r1", "type": "test", "severity": "error", "dimension": "timeliness", "rule": "r1"}
+        {
+            "test": "toy_r1",
+            "node": "test.p.toy_r1.1",
+            "type": "test",
+            "severity": "error",
+            "dimension": "timeliness",
+            "rule": "r1",
+        }
     ]
     assert build.tests_passed == 1 and [w["test"] for w in build.warnings] == ["toy_r2"]
     # A warning names its rule as a pass does.
