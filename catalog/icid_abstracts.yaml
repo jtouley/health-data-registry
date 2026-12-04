@@ -35,6 +35,9 @@ hosting: private
 private_store: true
 citation: <authors>. <title>. International Journal of Infectious Diseases <volume>(<issue>):<pages>. https://doi.org/<doi>
   (abstract, ICID <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "International Society for Infectious Diseases"
+  publisher: "Elsevier"
 source:
   portal: doi
   host: api.crossref.org

@@ -16,6 +16,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention. National Notifiable Diseases Surveillance System (NNDSS). NNDSS Weekly Data. https://data.cdc.gov/d/x9gk-5huc (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -35,12 +38,16 @@ caveats:
   - "New York (state) excludes New York City, which is reported as its own area."
   - "Reporting-area names are upper case for 2022-2024 and title case from 2025 (for example MICHIGAN versus Michigan)."
   - "Total rows include US residents, US territories and non-US residents; US RESIDENTS excludes territories."
+  - "C. auris numbers differ by source: NNDSS counts cases by the week they were reported; CDC's C. auris tracking page counts cases by specimen collection date; the AR Lab Network counts isolates, not cases. Say which one a number is from, and don't compare them as if they were the same count."
+  - "NNDSS counts cases by state of residence; some CDC tracking pages count by the state of the facility."
 gbd:
   location_column: states
   causes:
     - {condition: "Candida auris, clinical", cause: "Other infectious diseases", pathogen: "Candida spp."}
     - {condition: "Candida auris, screening", cause: "Other infectious diseases", pathogen: "Candida spp."}
     - {condition: "Legionellosis", cause: "Lower respiratory infections", pathogen: "Legionella spp"}
+    - {condition: "Measles, Imported", cause: "Measles", pathogen: null}
+    - {condition: "Measles, Indigenous", cause: "Measles", pathogen: null}
     - {condition: "Syphilis, Primary and secondary", cause: "Syphilis", pathogen: null}
     - {condition: "Syphilis, Congenital", cause: "Syphilis", pathogen: null}
     - {condition: "Tuberculosis", cause: "Tuberculosis", pathogen: null}

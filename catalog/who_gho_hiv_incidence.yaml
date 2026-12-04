@@ -19,6 +19,8 @@ licence:
   redistribution: false
   terms_url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
 citation: "World Health Organization. Global Health Observatory: New HIV infections (per 1000 uninfected population), indicator SDGHIV. https://ghoapi.azureedge.net/api/SDGHIV (accessed <retrieved_at>)."
+apa:
+  author: "World Health Organization"
 source:
   portal: who_gho
   host: ghoapi.azureedge.net

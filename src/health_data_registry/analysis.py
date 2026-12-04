@@ -16,14 +16,14 @@ from typing import Any, Literal
 from health_data_registry import geo, stats
 from health_data_registry.paging import paged
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series
+from health_data_registry.registry import BREAKDOWN_AGE_GROUP, Dataset, Registry, Series
 from health_data_registry.tools import (
     Fmt,
     Out,
     Result,
     _match_places,
     message,
-    provenance_note,
+    provenance_notes,
     refusal,
     series_for,
     spelling_notes,
@@ -313,7 +313,7 @@ def _source_notes(engine: Engine, datasets: Sequence[Dataset]) -> list[str]:
     notes: list[str] = []
     for ds in _unique(datasets):
         m = engine.manifest(ds.id)
-        notes.append(provenance_note(ds, m))
+        notes += provenance_notes(ds, m)
         if ds.entry.status != "reviewed":
             notes.append(
                 f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet."
@@ -912,12 +912,28 @@ def age_adjust(
     ]
     if not case_series or not pop_series:
         missing = "case counts by age group" if not case_series else "population by age group"
+        # Age groups a source publishes as its own figures (its declared breakdowns) are named, so the refusal
+        # never says no source has age groups when one does.
+        by_age = list(
+            dict.fromkeys(
+                f"{s.label} ({ds.id}): get_series with {BREAKDOWN_AGE_GROUP}"
+                for ds, s in series_for(registry, condition)
+                if any(b.by == BREAKDOWN_AGE_GROUP and b.applies_to(s) for b in ds.semantic.breakdowns)
+            )
+        )
         return message(
             f"An age-adjusted rate needs case counts and population for the same age groups, and no loaded source "
-            f"has {missing} for '{condition}'. Use get_rate for the crude rate, and say in your write-up that it is "
-            "not age-adjusted.",
+            f"has {missing} for '{condition}' that can be matched to the standard population's age groups."
+            + (" The publisher's own figures by age group are listed below." if by_age else ""),
             fmt,
             refused="no_age_groups",
+            next_step="Use get_rate for the crude rate, and say in your write-up that it is not age-adjusted"
+            + (
+                "; or read the age groups the publisher gives with get_series and age_group."
+                if by_age
+                else "."
+            ),
+            nearest_served=by_age[:8],
         )
     (cds, cs), (pds, ps) = case_series[0], pop_series[0]
     try:

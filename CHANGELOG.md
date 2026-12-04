@@ -88,6 +88,35 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
+- Routing and answers from the MCP tests of 2 and 4 Dec 2026, read from the declarations rather than keywords
+  (`suggest_datasets` keeps #185's declared coverage):
+  - A question for DALYs, YLLs, YLDs, a ranking of causes or deaths gets the IHME GBD connector call as its first
+    next step (`outside_registry`), then one line on what this registry holds for the condition. Where a catalog
+    entry records that GBD has no cause (`gbd.no_cause`: Lyme disease, vaccination coverage, NCHS percent of
+    deaths), the answer says so and makes up no call. `get_aligned_with_gbd` returns the observed rows even when
+    no GBD cause is mapped, says why, and carries the publisher's lower and upper bounds.
+  - "Vaccination coverage" and "died" now reach the coverage and NCHS deaths sources (a series' asked-for words
+    and their synonyms in `semantic/_question_words.yaml` count, with no other word needed). A deaths question
+    marks a source that reports the condition but no deaths as "no" ("holds percent figures, not deaths"). A
+    city a source can't be said to report names the nearest place it does (its state).
+  - `get_series` takes `sex` and `age_group` and reads the publisher's own subgroup rows where a semantic model
+    declares them (`breakdowns`: HepTracker, NHANES, RESP-NET, NCHS deaths). The fixed "no source splits this by
+    sex" refusal is gone.
+  - A plain disease question ("hepatitis B") no longer gets kindergarten vaccination coverage; coverage answers a
+    question that asks about vaccination or coverage, and is labelled "Kindergarten Hepatitis B vaccination
+    coverage". A nationwide series no longer says "nothing is shown for Michigan" under Michigan rows, and a
+    source with no series that reports the condition is named. A broad term naming different conditions
+    ("hepatitis") is asked back; subtypes of one condition ("Q fever, Acute") are all shown, each labelled.
+  - Declines carry `refused:` and `next_step:` lines and named fields in CSV too. A decline for one source
+    (`source_id`) names the other sources that report the condition (`served_elsewhere`). When every source that
+    reports a condition fails, the answer is a decline with each source's reason. "Did you mean: MMR" after MMR is
+    gone: a label served as another kind of figure says so. `list_caveats` lists only the asked source's caveats
+    (the geography notes moved to the catalog entries they concern). Licences show in plain words.
+  - Every source carries a finished APA 7 data set citation (author, year or n.d., title, [Data set], publisher,
+    retrieved date and URL; catalog `apa`), and every answer names its source in plain words. The server's
+    instructions and each answer's presentation rules now forbid arithmetic of the model's own (adding rows,
+    rounding ranges, bounds, lags, fractions, recalled codes): a total or difference comes from a tool, which
+    works it out when asked. Hashes, snapshot ids and versions stay in the tool results, never in a reply.
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and
