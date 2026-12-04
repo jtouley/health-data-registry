@@ -157,10 +157,14 @@ def test_an_estimate_outside_its_bounds_warns_and_is_shown_as_published() -> Non
 def test_the_both_sexes_series_keeps_whos_region_and_global_rows(live: tuple[Registry, Engine, Path]) -> None:
     """totalRows marks the region and GLOBAL rows; the metric reads them as published (exclude_total_rows: false)."""
     reg, eng, _ = live
-    out = tools.get_series(reg, eng, condition="HIV", locations=["GLOBAL"], source_id=DS, fmt="json")
-    assert [(r["location"], r["year"], r["value"], r["lower"], r["upper"]) for r in _table(out)] == [
-        ("GLOBAL", 2024, 0.2, 0.15, 0.27)
-    ]
+    # GLOBAL is matched however it is asked ('GLOBAL', 'world') and shown by its name, with WHO's code beside it.
+    for asked in ("GLOBAL", "world"):
+        out = tools.get_series(reg, eng, condition="HIV", locations=[asked], source_id=DS, fmt="json")
+        rows = _table(out)
+        assert [(r["location"], r["year"], r["value"], r["lower"], r["upper"]) for r in rows] == [
+            ("Global", 2024, 0.2, 0.15, 0.27)
+        ], asked
+        assert [r["location_as_published"] for r in rows] == ["GLOBAL"]
 
 
 def test_gbd_alignment_keeps_whos_bounds(live: tuple[Registry, Engine, Path]) -> None:

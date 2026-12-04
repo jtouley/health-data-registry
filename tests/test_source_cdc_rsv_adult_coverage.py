@@ -150,10 +150,14 @@ def test_get_series_reads_the_estimate_as_published_never_rescaled(
         if "75 and older" in r[at["condition"]]
     )
     assert old == [
-        ("Region 5", "2025-11-01", 0.39903),
+        ("HHS Region 5", "2025-11-01", 0.39903),  # regions: hhs, shown with its states in the notes
         ("United States", "2025-11-01", 0.408344),
         ("United States", "2025-11-08", 0.41),
     ]
+    assert any(
+        "HHS Region 5 is Illinois, Indiana, Michigan, Minnesota, Ohio and Wisconsin" in n
+        for n in out["notes"]
+    )
     risk = [r[at["value"]] for r in out["rows"] if "high-risk" in r[at["condition"]]]
     assert risk == [0.243274]  # the intent row (0.057686) is a different measure and never shows here
     # A proportion is never labelled percent: 0.41 beside "percent" would read as 0.41%.
