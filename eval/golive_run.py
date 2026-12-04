@@ -164,9 +164,14 @@ def registered() -> dict[str, dict[str, Any]]:
 
 
 def _write_private(path: Path, data: bytes) -> None:
+    """A new file, owner-only: an existing file (its mode may be wider) or a symlink is refused, never followed."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PLAINTEXT_MODE)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, PLAINTEXT_MODE)
+    except FileExistsError as e:
+        raise RunError(f"{path} already exists; choose a new file, nothing was written") from e
     with os.fdopen(fd, "wb") as fh:
+        os.fchmod(fh.fileno(), PLAINTEXT_MODE)
         fh.write(data)
 
 
@@ -212,12 +217,16 @@ def seal(
     SETS.parent.mkdir(parents=True, exist_ok=True)
     with SETS.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, sort_keys=True) + "\n")
+    # Sealed and registered: the answer key now lives only in the ciphertext, as the module docstring promises.
+    plaintext.unlink()
     return entry
 
 
 def unseal(ciphertext: Path, set_sha: str, out: Path, identity: str, *, age: str = "age") -> None:
     from .sealed_run import SealedRunError, decrypt
 
+    if out.resolve().is_relative_to(REPO):
+        raise RunError("write the unsealed set outside the repository, where no builder reads it")
     reg = registered().get(set_sha)
     if reg is None:
         raise RunError("that set is not registered in control_plane/readiness_runs/sets.jsonl")
@@ -336,6 +345,11 @@ def build_record(
         else {str(r.get("server_commit")) for r in log}
     )
     commits.discard("None")
+    if any(h.get("server_dirty") for h in headers) or any(r.get("server_dirty") for r in log):
+        raise RunError(
+            "the call log comes from a server checkout with uncommitted changes, so the run can't be credited to "
+            "its commit; commit them and run again with a new set"
+        )
     if len(commits) != 1:
         raise RunError("the call log must come from one server commit (it has none or several)")
     # The score is computed here, from the judge's criteria, by eval/score.py (eval/rubric.md); never by the judge.

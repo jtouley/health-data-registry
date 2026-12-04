@@ -619,7 +619,7 @@ class Engine:
     isolation: Any = None
     # The hosted server (hard rule 17): serve only datasets that passed the go-live gate, or that a maintainer kept
     # live until they pass (golive.py); refuse every other one in plain words. The stdio server and the CLI read
-    # them all, and list_sources marks each one that isn't live.
+    # them all, and list_sources marks each one that isn't live. An engine at() builds for a later page inherits it.
     require_live: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
@@ -1013,7 +1013,8 @@ class Engine:
             if hub is None and any(r for _, r in pins.values()):
                 return None
             alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
-                         getter=self.getter, isolation=self.isolation, lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
+                         getter=self.getter, isolation=self.isolation, require_live=self.require_live,
+                         lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):
                 alt.close(release_hub=alt.hub is not self.hub)
                 return None

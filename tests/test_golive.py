@@ -282,6 +282,7 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_adds_only_what_passed(
     assert kept["contract"]["version"] == "0.1.0" and kept["snapshot"] == old_sm["snapshot"]
     assert kept["golive"]["status"] == "grandfathered" and kept["golive"]["ready"] is False
     assert kept["golive"]["contract_sha256"] == entry["contract_sha256"]
+    assert kept["build"] is None  # this release's build never read the carried snapshot
     # The one that passed: from this run's lake, under the current contract, stamped ready.
     assert m["sources"]["toy_cases"]["golive"] == {
         "ready": True, "status": "live", "contract_sha256": reg.get("toy_cases").contract_sha256,
@@ -376,3 +377,110 @@ def test_the_real_registry_serves_only_the_grandfathered_five_hosted_today() -> 
     gf = golive.load_config(REPO).grandfathered
     assert gf is not None
     assert sorted(ds.id for ds in reg if ds.golive.served_hosted) == sorted(gf.datasets)
+
+
+# ---------------------------------------------------------------------------------------------- the fix round (#398)
+
+
+def test_the_committed_config_pins_every_threshold_and_weight() -> None:
+    """A config change that loosens the gate (partly correct as full credit, a wide number tolerance, a set of
+    declines) must show up here, not only as a number in a reviewed diff."""
+    cfg = golive.load_config(REPO)
+    q, s = cfg.question_sets, cfg.scoring
+    assert (q.min_questions, q.min_answer_share) == (12, 0.6)
+    assert (s.correct, s.partly_correct, s.number_tolerance) == (1.0, 0.5, 0.005)
+    doc = yaml.safe_load(config_text())
+    with pytest.raises(ValueError, match="less than scoring.correct"):
+        golive.Config.model_validate({**doc, "scoring": {**doc["scoring"], "partly_correct": 1.0}})
+
+
+def test_credit_and_answers_count_only_scored_questions(tmp_path: Path) -> None:
+    doc = run_doc("toy_cases", sha("c"), 1) | {"not_scored": 8, "correct": 12, "answered": 7}
+    doc |= {"score": golive.rate(12, 7), "answered_rate": golive.rate(7, 7)}
+    bad = golive.check_run(golive.Run(seq=1, **doc))
+    assert any("correct (12) is not between 0 and the 7 scored questions" in b for b in bad)
+    with pytest.raises(golive.GoLiveError, match="scored questions"):
+        golive.record(tmp_path / "ops", doc)
+
+
+def test_a_log_behind_the_export_records_nothing_and_keeps_the_set_unused(tmp_path: Path) -> None:
+    exported = [golive.record(tmp_path / "elsewhere", run_doc("toy_cases", sha("c"), n)) for n in range(2)]
+    ops = tmp_path / "ops"
+    with pytest.raises(golive.GoLiveError, match="don't match the 2 runs already exported"):
+        golive.record(ops, run_doc("toy_cases", sha("c"), 5), exported=exported)
+    assert golive.read_log(ops) == ()
+    # A log that holds the export records the next run after it.
+    for d in (run_doc("toy_cases", sha("c"), n) for n in range(2)):
+        golive.record(ops, d)
+    assert golive.record(ops, run_doc("toy_cases", sha("c"), 5), exported=exported).seq == 3
+
+
+def test_a_clinician_never_sees_why_the_records_broke(tmp_path: Path) -> None:
+    """Hard rule 12: one plain sentence in every answer; the technical reason goes to validate."""
+    root = toy_root(tmp_path)
+    (root / golive.CONFIG_PATH).unlink()
+    reg = load_registry(root)
+    ds = reg.get("toy_cases")
+    assert ds.golive.missing == (golive.UNREADABLE,)
+    assert "Errno" not in golive.not_live_message(ds.entry.title, "; ".join(ds.golive.missing))
+    assert any("Errno" in p or "No such file" in p for p in reg.golive_problems)  # validate still says why
+    assert golive.at_release(ds, root).missing == (golive.UNREADABLE,)
+
+
+def _with(ds: Any, ready: golive.GoLive) -> Any:
+    from dataclasses import replace
+
+    return replace(ds, golive=ready)
+
+
+def test_a_kept_dataset_stays_kept_after_it_passes_until_its_entry_is_removed(tmp_path: Path) -> None:
+    root = toy_root(tmp_path)
+    reg = load_registry(root)
+    entry = {"contract_version": "0.1.0", "contract_sha256": sha("old text"), "snapshot_id": "s1",
+             "data_sha256": sha("data")}  # fmt: skip
+    (root / golive.CONFIG_PATH).write_text(config_text({"toy_cases": entry}))
+    add_runs(root, [run_doc("toy_cases", reg.get("toy_cases").contract_sha256, n) for n in range(3)])
+    ds = load_registry(root).get("toy_cases")
+    assert ds.golive.ready and ds.golive.status == "live" and ds.golive.grandfathered is not None
+    sm = {"contract": {"version": "0.1.0"}, "snapshot": {"snapshot_id": "s1"}}
+    files = {"toy_cases/data/toy_cases.parquet": {"sha256": sha("data")}}
+    # A release made before it passed still carries the kept copy: still read, with a note saying it passed.
+    assert golive.grandfathered_match(ds, sm, files)
+    assert golive.kept_note(ds).startswith("Passed the go-live checks")
+    # A release that names another contract text for it is not the kept copy.
+    other = {**sm, "contract": {"version": "0.1.0", "sha256": sha("another text")}}
+    assert not golive.grandfathered_match(ds, other, files)
+    assert golive.grandfathered_match(
+        ds, {**sm, "contract": {"version": "0.1.0", "sha256": sha("old text")}}, files
+    )
+    # A release that can't publish it from the lake (a model is missing) carries the kept copy forward instead.
+    at = golive.at_release(ds, root)
+    assert at.status == "grandfathered" and at.grandfathered_from == HUB_URL
+
+
+def test_a_carried_file_name_stays_inside_its_folder() -> None:
+    from health_data_registry.publish import _carried_name_ok
+
+    for good in ("README.md", "data/toy_cases.parquet", "LICENCE.txt"):
+        assert _carried_name_ok(good)
+    for bad in ("", "/etc/x", "../x", "data/../../x", "./x", "a//b", "manifest.json", "a\\b", 3):
+        assert not _carried_name_ok(bad)
+
+
+def test_a_carried_source_keeps_its_earlier_build_as_a_record_only(tmp_path: Path) -> None:
+    from health_data_registry.publish import Carried, _carry
+
+    reg = load_registry(toy_root(tmp_path))
+    ds = reg.get("toy_cases")
+    src = tmp_path / "card.md"
+    src.write_text("card")
+    old_build = {"build_id": "b-1", "manifest": "build.json", "sha256": sha("build")}
+    sm = {"release_id": "old", "run_date": OLD_RUN, "build": old_build, "files": {"README.md": {}}}
+    folder = tmp_path / "out" / ds.id
+    folder.mkdir(parents=True)
+    ready = golive.GoLive(False, ("not yet",))
+    got = _carry(Carried(sm, {"README.md": src}), ds, ready, folder, release="new", run_date=RUN)
+    assert got["build"] is None and got["carried_build"] == old_build
+    assert (got["release_id"], got["run_date"]) == ("new", RUN) and (
+        folder / "README.md"
+    ).read_text() == "card"

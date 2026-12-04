@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from health_data_registry import decisions
 
@@ -70,6 +70,9 @@ _SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 _ID = re.compile(r"^[a-z][a-z0-9_]*$")
 _EVENT_FILE = re.compile(r"^(\d{8})\.json$")
 REWRITE_EXPORT = "Write it again from the ops log with `health-data-registry readiness export`"
+# What a clinician sees when the gate's own records can't be read (hard rule 12): one plain sentence. The technical
+# reason goes to the log and to `validate` (Registry.golive_problems), never into an answer.
+UNREADABLE = "this server's go-live records can't be read, so no dataset is treated as live until a maintainer repairs them"
 RESTORE_LOG = "Restore the readiness/ folder of the lake's ops log from its backup"
 
 
@@ -135,6 +138,13 @@ class Scoring(BaseModel):
     correct: float = Field(gt=0, le=1)
     partly_correct: float = Field(ge=0, le=1)
     number_tolerance: float = Field(ge=0, lt=1)
+
+    @model_validator(mode="after")
+    def _partly_below_correct(self) -> Scoring:
+        # A partly correct answer earning full credit would turn the bar into "at least partly right".
+        if self.partly_correct >= self.correct:
+            raise ValueError("scoring.partly_correct must be less than scoring.correct")
+        return self
 
 
 class Config(BaseModel):
@@ -270,11 +280,15 @@ def check_run(r: Run) -> list[str]:
             out.append(f"{where}: {name} can't be negative")
     if r.questions < 1:
         out.append(f"{where}: a run asks at least one question")
-    for name in ("not_scored", "answer_questions", "correct", "answered"):
+    for name in ("not_scored", "answer_questions"):
         v = getattr(r, name)
         if not 0 <= v <= r.questions:
             out.append(f"{where}: {name} ({v}) is not between 0 and the {r.questions} questions")
     scored = r.questions - r.not_scored
+    for name in ("correct", "answered"):  # only scored questions earn credit or count as answered
+        v = getattr(r, name)
+        if not 0 <= v <= scored:
+            out.append(f"{where}: {name} ({v}) is not between 0 and the {scored} scored questions")
     if r.score != rate(r.correct, scored) or r.answered_rate != rate(r.answered, scored):
         out.append(f"{where}: its score or answered rate doesn't match its counts")
     if r.checks.split(",") != list(REQUIRED_CHECKS):
@@ -476,7 +490,7 @@ def assess(ds: Dataset, state: State) -> GoLive:
     server, the hub and the hosted server all see the same answer. The passing runs are the review (the
     maintainer's decision of 2 Dec 2026): no human review decision is required. The model files are checked
     where transform/ is (missing_models): at release, and before every run is recorded."""
-    missing: list[str] = list(state.problems)
+    missing: list[str] = [UNREADABLE] if state.problems else []
     sets: tuple[str, ...] = ()
     if state.config is not None:
         q = state.config.question_sets
@@ -487,11 +501,13 @@ def assess(ds: Dataset, state: State) -> GoLive:
                 f"new sealed question set, at least {q.min_correct_rate:.0%} correct and "
                 f"{q.min_answered_rate:.0%} answered)"
             )
-    if not missing:
-        return GoLive(True, (), sets)
+    # A grandfathered entry stays attached after the dataset passes, until a pull request of its own removes it:
+    # a release made before it passed still carries the kept copy (grandfathered_match), and a release that can't
+    # publish it from the lake (a model missing, at_release) carries it forward instead of dropping it.
     gf = state.config.grandfathered if state.config is not None else None
     entry = gf.datasets.get(ds.id) if gf is not None else None
-    return GoLive(False, tuple(missing), sets, entry, gf.release if entry is not None and gf else None)
+    origin = gf.release if entry is not None and gf is not None else None
+    return GoLive(not missing, tuple(missing), sets, entry, origin)
 
 
 def missing_models(ds: Dataset, root: Path, cfg: Config) -> list[str]:
@@ -505,16 +521,14 @@ def missing_models(ds: Dataset, root: Path, cfg: Config) -> list[str]:
 
 def at_release(ds: Dataset, root: Path) -> GoLive:
     """Readiness as a release judges it: what every reader checks (ds.golive), plus the model files."""
+    g = ds.golive
     try:
         cfg = load_config(root)
-    except GoLiveError as e:
-        return GoLive(False, (*ds.golive.missing, str(e)))
-    missing = [*ds.golive.missing, *missing_models(ds, root, cfg)]
-    if not missing:
-        return GoLive(True, (), ds.golive.passing_sets)
-    return GoLive(
-        False, tuple(missing), ds.golive.passing_sets, ds.golive.grandfathered, ds.golive.grandfathered_from
-    )
+    except GoLiveError:
+        missing = [*g.missing, *([] if UNREADABLE in g.missing else [UNREADABLE])]
+        return GoLive(False, tuple(missing), g.passing_sets)
+    missing = [*g.missing, *missing_models(ds, root, cfg)]
+    return GoLive(not missing, tuple(missing), g.passing_sets, g.grandfathered, g.grandfathered_from)
 
 
 def stamp(ds: Dataset, ready: GoLive) -> dict[str, Any]:
@@ -535,19 +549,23 @@ def stamp(ds: Dataset, ready: GoLive) -> dict[str, Any]:
 
 
 def grandfathered_match(ds: Dataset, source_manifest: Mapping[str, Any], files: Mapping[str, Any]) -> bool:
-    """This release's source is exactly what the maintainer kept live for a dataset that hasn't passed yet: the
-    same contract version, snapshot and data file. Only then is it read without the gate (and without the
-    contract-version check: the earlier release is served as it was)."""
+    """This release's source is exactly what the maintainer kept live: the same contract version, snapshot and data
+    file, and the same contract text when the release names one (releases before 26 Nov 2026 name none). Only then
+    is it read without the gate (and without the contract-version check: the earlier release is served as it was).
+    It holds after the dataset passes too, while the config still lists it, so a release made before it passed
+    keeps serving until the next one publishes it from the lake."""
     gf = ds.golive.grandfathered
-    if ds.golive.ready or gf is None:
+    if gf is None:
         return False
     contract = source_manifest.get("contract") or {}
     snapshot = source_manifest.get("snapshot") or {}
     from health_data_registry.publish import data_path  # publish imports this module
 
     data = files.get(data_path(ds.id)) or {}
+    text = contract.get("sha256")
     return (
         contract.get("version") == gf.contract_version
+        and (text is None or text == gf.contract_sha256)
         and snapshot.get("snapshot_id") == gf.snapshot_id
         and data.get("sha256") == gf.data_sha256
     )
@@ -556,6 +574,8 @@ def grandfathered_match(ds: Dataset, source_manifest: Mapping[str, Any], files: 
 def stamp_problem(ds: Dataset, source_manifest: Mapping[str, Any]) -> str | None:
     """Why a hub release's source may not be served under the go-live gate, or None. The release must say it was
     ready for this exact contract text, and the readiness every reader checks must hold now too."""
+    # A release stamped ready while this server's packaged export doesn't hold those runs yet (the server is older
+    # than the release) is refused by the last check: fail closed until the server is redeployed from main.
     st = source_manifest.get(STAMP_KEY)
     if not isinstance(st, Mapping) or st.get("ready") is not True:
         return "the release it is in was published before it passed the go-live checks"
@@ -607,10 +627,18 @@ def record(ops: Path, doc: Mapping[str, Any], *, exported: Iterable[Run] = ()) -
     if not isinstance(doc, Mapping) or set(doc) != set(FIELDS) - {"seq"}:
         raise GoLiveError(f"a run record has exactly the fields {', '.join(f for f in FIELDS if f != 'seq')}")
     runs = read_log(ops)
+    before = tuple(exported)
+    # The log must already hold every exported run, in order (the check write_export makes), or this run would be
+    # numbered against a log that is behind and use up its question set with no way into the export.
+    if len(runs) < len(before) or any(a != b for a, b in zip(before, runs, strict=False)):
+        raise GoLiveError(
+            f"this machine's go-live run log holds {len(runs)} runs that don't match the {len(before)} runs already "
+            f"exported, so nothing was recorded and the question set is still unused. {RESTORE_LOG} first."
+        )
     run = _run_from({**doc, "seq": len(runs) + 1}, "the run record")
     if bad := check_run(run):
         raise GoLiveError("; ".join(bad))
-    for earlier in (*runs, *exported):
+    for earlier in runs:
         if earlier.set_sha256 == run.set_sha256:
             raise GoLiveError(
                 f"question set {run.set_sha256[:12]}... was already used (run {earlier.seq}); a set is used once. "
@@ -721,6 +749,13 @@ def kept_note(ds: Dataset) -> str:
     """The note every answer from a grandfathered source carries."""
     gf = ds.golive.grandfathered
     version = gf.contract_version if gf else "an earlier version"
+    if ds.golive.ready:
+        return (
+            f"Passed the go-live checks; these numbers are still served exactly as release "
+            f"{(ds.golive.grandfathered_from or '').rpartition('@')[2]} published them, built with version {version} "
+            f"of this dataset's contract (this server reads version {ds.contract.version}), until the next release "
+            "publishes it under the current contract."
+        )
     return (
         f"Live, not yet passed the go-live checks: these numbers are served exactly as release "
         f"{(ds.golive.grandfathered_from or '').rpartition('@')[2]} published them, built with version {version} "

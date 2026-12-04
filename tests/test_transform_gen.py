@@ -647,3 +647,15 @@ def test_a_full_load_missing_a_declared_field_is_refused_and_a_partial_one_is_no
     assert latest_snapshot(lake, "toy_cases") is None and not (lake / "raw_records").exists()
     m = build_snapshot(lake, ds, [fetch], [page], partial=True)
     assert m.partial and m.row_count == len(RECORDS)
+
+
+def test_a_control_plane_export_is_a_source_only_while_a_model_reads_it(tmp_path: Path) -> None:
+    """dbt-duckdb loads a plugin source only for a node that reads it: an export nothing reads would advertise a pin
+    check and plugin checks that never run in a build (#398's data review)."""
+    assert tg.control_plane_read(REPO) == {"owner_decisions"}
+    doc = yaml.safe_load(tg.control_plane_sources(REPO))
+    assert [t["name"] for t in doc["sources"][0]["tables"]] == ["owner_decisions"]
+    model = tmp_path / "transform" / "models" / "reference" / "x.sql"
+    model.parent.mkdir(parents=True)
+    model.write_text("select * from {{ source( \"control_plane\" , 'readiness_runs' ) }}\n")
+    assert tg.control_plane_read(tmp_path) == {"readiness_runs"}

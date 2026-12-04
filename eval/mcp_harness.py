@@ -14,8 +14,8 @@ later reads that log in full.
         several calls in one server session: a JSON list of {"tool": ..., "args": {...}}
 
 Each record: `seq` (one more than the last record in the log), `question` (the id the answerer is working on, when
-given), `tool`, `args`, `is_error`, `result` (the text the tool returned), `seconds`, `at` (UTC) and
-`server_commit`. The log is only appended to. The server gets the same environment eval/drive.py gives it
+given), `tool`, `args`, `is_error`, `result` (the text the tool returned), `seconds`, `at` (UTC), `server_commit`
+and `server_dirty` (the checkout had uncommitted changes: eval/golive_run.py then refuses to record the run). The log is only appended to. The server gets the same environment eval/drive.py gives it
 (`HDR_*` and the proxy and CA settings, never an API key).
 """
 
@@ -82,7 +82,7 @@ async def session_run(
     transport: Any = None,
 ) -> list[str]:
     """Run `calls` (or list the tools) in one server session; log each; return the texts the answerer sees."""
-    commit, _dirty = server_commit(server_dir)
+    commit, dirty = server_commit(server_dir)
     shown: list[str] = []
     with (log.parent / "server.log").open("a", encoding="utf-8") as errlog:
         async with stdio_connect(server_dir, server_env(env or os.environ), errlog, transport=transport) as (
@@ -107,7 +107,8 @@ async def session_run(
                 text = json.dumps(listing, indent=1, ensure_ascii=False)
                 append(log, {"seq": next_seq(log), "question": question, "tool": "__tools__", "args": {},
                              "is_error": False, "result": text, "seconds": 0.0,
-                             "at": datetime.now(UTC).isoformat(timespec="seconds"), "server_commit": commit})  # fmt: skip
+                             "at": datetime.now(UTC).isoformat(timespec="seconds"), "server_commit": commit,
+                             "server_dirty": dirty})  # fmt: skip
                 shown.append(text)
             for tool, args in calls:
                 started = time.monotonic()
@@ -125,6 +126,7 @@ async def session_run(
                         "seconds": round(time.monotonic() - started, 3),
                         "at": datetime.now(UTC).isoformat(timespec="seconds"),
                         "server_commit": commit,
+                        "server_dirty": dirty,
                     },
                 )
                 shown.append(f"### {tool} {json.dumps(args, ensure_ascii=False)}\n{text}")

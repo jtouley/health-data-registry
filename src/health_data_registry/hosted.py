@@ -740,9 +740,10 @@ def build_hosted(
         # Never a local lake: an empty directory that nothing writes to, so only the hub and live tiers answer.
         # Every query runs in a killable child process (isolation.py).
         engine = Engine(registry=reg, lake=cfg.cache / "no-local-lake", hub=hub, cache=cfg.cache,
-                        isolation=Isolation())  # fmt: skip
+                        isolation=Isolation(), require_live=True)  # fmt: skip
     # Hard rule 17: the hosted server serves only datasets that passed the go-live gate, or that a maintainer kept
-    # live until they pass (golive.py); every other one is refused in plain words.
+    # live until they pass (golive.py); every other one is refused in plain words. Set here as well, so an engine
+    # passed in (tests, another entry point) is held to the same rule; pinned engines for later pages inherit it.
     engine.require_live = True
     metrics = Metrics(cfg.metrics_every_s, clock=clock)
     guard = CallGuard(cfg, metrics, engine)
