@@ -438,7 +438,8 @@ def test_engine_query_sql_uses_the_models_flags(nndss_lake: tuple[Registry, Engi
     assert out["rows"][0] == ["Coccidioidomycosis, Confirmed", 7]
     # Declared columns, and every categorical column a model leaves undeclared (fail closed).
     assert non_additive_columns(reg.get("cdc_nndss_weekly")) == frozenset({"label"})
-    assert non_additive_columns(reg.get("cdc_respnet")) >= {"surveillance_network", "date"}
+    # RESP-NET's week is the period its cumulative rate runs along (within_period), so sum_rules handles it.
+    assert non_additive_columns(reg.get("cdc_respnet")) >= {"surveillance_network"}
     assert "season" not in non_additive_columns(reg.get("cdc_respnet"))
     assert non_additive_columns(reg.get("who_gho_tb_incidence")) == frozenset(
         {"spatial_dim", "spatial_dim_type"}
@@ -485,10 +486,10 @@ def test_changed_models_carry_a_new_version() -> None:
     """Provenance reports the semantic model's version (ADR 0003): answers from before and after this change differ."""
     reg = load_registry(ROOT)
     for ds_id in ("cdc_haicviz_cdi", "cdc_respnet"):
-        assert reg.get(ds_id).semantic.version == "0.2.0", ds_id
+        assert reg.get(ds_id).semantic.version == "0.3.0", ds_id  # 0.3.0: declared time grain
     assert reg.get("cdc_nndss_weekly").semantic.version == "0.3.0"  # weeks non-additive, '-' never 0 (#173)
     for ds_id in ("detroit_dhd_epi_annual", "detroit_dhd_resp_ed_weekly"):
-        assert reg.get(ds_id).semantic.version == "0.1.1", ds_id
+        assert reg.get(ds_id).semantic.version == "0.2.0", ds_id  # 0.2.0: declared time grain
 
 
 PCT = SEMANTIC.replace(

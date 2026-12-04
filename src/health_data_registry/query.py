@@ -24,6 +24,7 @@ from health_data_registry.registry import (
     Metric,
     Registry,
     Uncertainty,
+    filter_pins,
     is_single_value,
     label_key,
     unpinned_non_additive,
@@ -442,10 +443,14 @@ def _compile_cumulative(
         )
     # A running total is read once per group: with a place or condition neither grouped nor pinned, the last
     # week would pick one group's total at random instead of adding them up.
+    pinned = filter_pins(metric.filters, sem.dimensions)  # the metric's own reviewed filters fix these
     loose = [
         d.name
         for d in sem.dimensions
-        if d.type == "categorical" and d.name not in group_by and not is_single_value(filters.get(d.name))
+        if d.type == "categorical"
+        and d.name not in group_by
+        and d.name not in pinned
+        and not is_single_value(filters.get(d.name))
     ]
     if loose:
         raise QueryRefused(
@@ -457,7 +462,7 @@ def _compile_cumulative(
     col = {d.name: d.column for d in sem.dimensions}
     ob = _q(col[order_by])
     unit = "week" if "week" in order_by else order_by.replace("_", " ")
-    span = "year" if "year" in tname else "period"
+    span = sem.dimension(tname).grain or ("year" if "year" in tname else "period")
     others = [g for g in group_by if g != tname]
     # Publishers re-case and rename labels between years (NNDSS: MICHIGAN in 2024, Michigan from 2025), so a
     # period and its restatement are matched on the label key, with the contract's renamed labels mapped back.
