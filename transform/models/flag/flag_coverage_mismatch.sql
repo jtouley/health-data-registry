@@ -12,6 +12,14 @@ reconciled as (
     select distinct dataset_id from observed
 ),
 
+-- The levels a source's rows name at all. A declared place at a level its rows never name (Census declares the
+-- United States, but its file has no national row) is not expected to have rows of its own.
+observed_levels as (
+    select distinct o.dataset_id, p.place_level
+    from observed as o
+    inner join {{ ref('dim_place') }} as p on o.place_key = p.place_key
+),
+
 observed_not_declared as (
     select
         o.dataset_id,
@@ -38,9 +46,11 @@ declared_no_rows as (
         || 'late report, or a declaration to correct.' as reason
     from coverage as c
     inner join reconciled as r on c.dataset_id = r.dataset_id
+    inner join {{ ref('dim_place') }} as p on c.place_key = p.place_key
+    inner join observed_levels as l on c.dataset_id = l.dataset_id and p.place_level = l.place_level
     left join observed as o
         on c.dataset_id = o.dataset_id and c.place_key = o.place_key and c.year = o.year
-    where c.coverage_status in ('covered', 'partial_catchment') and o.place_key is null
+    where c.coverage_status in ('covered', 'partial_catchment', 'partial_counties') and o.place_key is null
 )
 
 select * from observed_not_declared

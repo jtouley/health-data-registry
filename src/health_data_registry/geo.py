@@ -266,6 +266,11 @@ def name_of(key: str) -> str:
     return _load().names.get(key, key)
 
 
+def label_aliases() -> Mapping[str, str]:
+    """The other names dim_place declares for a place in publishers' labels ("US RESIDENTS"): alias -> its key."""
+    return _load().label_aliases
+
+
 _NATION_MARKS = re.compile(r"(?<![\w.])(?:US|U\.S\.|USA|U\.S\.A\.)(?![\w])")
 
 

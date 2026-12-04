@@ -780,11 +780,15 @@ def observed_places_sql(registry: Registry) -> str:
             key, join, where = f"'US-' || {state}{tail}", "", f"{state} IS NOT NULL"
         else:
             levels = ", ".join(_lit(x) for x in ds.entry.geography)
-            labels = "".join(
-                f"\n        union select {_lit(label_key(c.label))}, {_lit(c.key)}"
-                for c in cd.places
-                if c.label is not None and c.key is not None
-            )
+            # The contract's own labels, then dim_place's label aliases at a level the source reports: one list of
+            # names for each place, shared with geo (#290).
+            named = {
+                label_key(c.label): c.key for c in cd.places if c.label is not None and c.key is not None
+            }
+            for alias, key in sorted(geo.label_aliases().items()):
+                if geo.level_of(key) in ds.entry.geography:
+                    named.setdefault(label_key(alias), key)
+            labels = "".join(f"\n        union select {_lit(k)}, {_lit(v)}" for k, v in named.items())
             join = "\n".join(
                 [
                     "",
@@ -815,7 +819,8 @@ def observed_places_sql(registry: Registry) -> str:
         f"-- {HEADER.format(src='contracts/ (schema customProperties.conformedDimensions)')}\n"
         "-- A place label matches dim_place by name (label_key: case, edge spaces and dots ignored) at the levels the\n"
         "-- source reports, or by its contract's conformedDimensions label; FIPS sources build the key (county 000 is\n"
-        "-- the Census file's state row). A label that names no place in dim_place is left out.\n"
+        "-- the Census file's state row). dim_place's label aliases (readIn: labels) are matched too. A label that names\n"
+        "-- no place in dim_place is left out.\n"
         f"{body}\n"
     )
 

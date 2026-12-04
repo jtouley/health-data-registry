@@ -2,7 +2,8 @@
 # what the fact gets wrong without them: a place inside a declared one counted at a level the source doesn't
 # report, a city counted through its state, a territory silently summed into the United States, a place declared as some
 # of its counties called whole, a county outside the listed ones called covered, unlisted counties guessed, a year
-# between two intervals called covered, and a catchment's denominator lost. The server applies the same rule
+# between two intervals called covered, a catchment's denominator lost, and a year given the denominator of a
+# version that doesn't decide it. The server applies the same rule
 # (coverage.Coverage.holds; tests/test_coverage_model.py).
 version: 2
 
@@ -35,7 +36,7 @@ unit_tests:
         - {dataset_id: toy, place_key: USA, year: 2023, coverage_status: covered, dim_dataset_coverage_sk: a}
         - {dataset_id: toy, place_key: US-26, year: 2023, coverage_status: covered, dim_dataset_coverage_sk: a}
         - {dataset_id: toy, place_key: US-26163, year: 2023, coverage_status: covered, dim_dataset_coverage_sk: a}
-        - {dataset_id: toy, place_key: US-36, year: 2023, coverage_status: partial_catchment, dim_dataset_coverage_sk: b}
+        - {dataset_id: toy, place_key: US-36, year: 2023, coverage_status: partial_counties, dim_dataset_coverage_sk: b}
         - {dataset_id: toy, place_key: US-36001, year: 2023, coverage_status: covered, dim_dataset_coverage_sk: b}
         - {dataset_id: toy, place_key: US-36005, year: 2023, coverage_status: not_covered, dim_dataset_coverage_sk: b}
         - {dataset_id: toy, place_key: US-36/nyc, year: 2023, coverage_status: covered, dim_dataset_coverage_sk: c}
@@ -64,6 +65,26 @@ unit_tests:
         - {dataset_id: net, place_key: US-26163, year: 2020, coverage_status: unknown, denominator: catchment_population, dim_dataset_coverage_sk: e}
         - {dataset_id: net, place_key: US-26163, year: 2021, coverage_status: not_covered, denominator: catchment_population, dim_dataset_coverage_sk: null}
         - {dataset_id: net, place_key: US-26163, year: 2022, coverage_status: unknown, denominator: catchment_population, dim_dataset_coverage_sk: f}
+
+  - name: fct_dataset_place_year_coverage_denominator_comes_from_the_deciding_version
+    model: fct_dataset_place_year_coverage
+    given:
+      - input: ref('dim_place')
+        rows:
+          - {place_key: USA, place_level: nation, parent_key: null}
+          - {place_key: US-26, place_level: state, parent_key: USA}
+      - input: ref('dim_dataset_coverage')
+        rows:
+          # A catchment in 2020, then full coverage of the whole state from 2022: each year takes its own version's
+          # denominator, never the other one's.
+          - {dim_dataset_coverage_sk: g, dataset_id: grew, place_key: US-26, valid_from: 2020, valid_to: 2020, coverage_kind: catchment, part: counties, counties: null, denominator: catchment_population, dataset_first_year: 2020, dataset_last_year: 2022, reported_levels: "state"}
+          - {dim_dataset_coverage_sk: h, dataset_id: grew, place_key: US-26, valid_from: 2022, valid_to: null, coverage_kind: full, part: whole, counties: null, denominator: census_place, dataset_first_year: 2020, dataset_last_year: 2022, reported_levels: "state"}
+    expect:
+      rows:
+        - {dataset_id: grew, place_key: US-26, year: 2020, coverage_status: partial_catchment, denominator: catchment_population, dim_dataset_coverage_sk: g}
+        # The gap year: no version decides it; the latest version's denominator stands as context only.
+        - {dataset_id: grew, place_key: US-26, year: 2021, coverage_status: not_covered, denominator: census_place, dim_dataset_coverage_sk: null}
+        - {dataset_id: grew, place_key: US-26, year: 2022, coverage_status: covered, denominator: census_place, dim_dataset_coverage_sk: h}
 
   - name: dim_dataset_coverage_keeps_every_version_and_marks_the_latest_current
     model: dim_dataset_coverage

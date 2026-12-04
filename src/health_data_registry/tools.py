@@ -786,6 +786,8 @@ _OUTLOOK = re.compile(
 )
 # Words that ask about population itself, which a population denominator answers whatever the condition.
 _POPULATION = coverage.phrase_pattern(_VOCAB.population_words)
+# Words that ask about population ("residents") are never a condition's words.
+_POPULATION_WORDS = frozenset(w for p in _VOCAB.population_words for w in coverage.words(p))
 # The longest question suggest_datasets reads: no clinician's question is longer, and it bounds every pattern below.
 MAX_QUESTION_CHARS = 2000
 # The connectors a literature question is handed to: the fellow's own, named here and never called by this server.
@@ -812,16 +814,20 @@ def _unplaced(registry: Registry, text: str) -> list[str]:
     known = set().union(*(_haystack(ds) for ds in registry)) | _STOP | STOP_WORDS | coverage.GENERIC_WORDS
     known |= set(_GEO_WORDS) | _VOCAB.question_words
     out: list[str] = []
+    known |= set(coverage.ABBREVIATIONS)
     lead = False  # the last word that wasn't a capitalised word, "and", "or" or "the" says a place may follow
-    for w in re.findall(r"[A-Za-z][A-Za-z'-]*", text):
+    found = re.findall(r"[A-Za-z][A-Za-z'-]*", text)
+    for i, w in enumerate(found):
         low = w.lower()
         if low in _VOCAB.place_lead:
             lead = True
         elif low in ("and", "or", "the"):
             continue
         elif lead and w[0].isupper():
+            named_condition = i + 1 < len(found) and found[i + 1].lower() in _VOCAB.condition_heads
             if (
                 any(c.islower() for c in w)
+                and not named_condition  # "Legionnaires disease", "Chagas disease": a condition, not a place
                 and low.strip("'") not in known
                 and not (coverage.words(w) & known)
             ):
@@ -1002,7 +1008,11 @@ def suggest_datasets(
     not_topic = set(_GEO_WORDS) | {w.lower() for w in unplaced}
     topic_words = {w for w in _tokens(low) if w not in not_topic and not re.fullmatch(r"[\d-]+", w)}
     specific = coverage.question_words(low) - not_topic - STOP_WORDS - coverage.GENERIC_WORDS - _STOP
-    specific = {w for w in specific if not re.fullmatch(r"[\d-]+", w) and w not in _VOCAB.question_words}
+    specific = {
+        w
+        for w in specific
+        if not re.fullmatch(r"[\d-]+", w) and w not in _VOCAB.question_words and w not in _POPULATION_WORDS
+    }
     gbd_measure = _GBD_MEASURE.search(question)
     asks_population = _POPULATION.search(low) is not None
     want_words = set(norm_label(" ".join(sorted(topic_words))).split())
@@ -1017,8 +1027,8 @@ def suggest_datasets(
             why_not.append(
                 f"{gbd_measure.group(0).lower()} is a modelled GBD estimate, which no source here holds"
             )
-        elif asks_population and "denominator" in e.research_areas:
-            pass  # a population denominator answers a question about population, whatever the condition
+        elif asks_population and not specific and "denominator" in e.research_areas:
+            pass  # a population denominator answers a question about population itself, naming no condition
         elif not specific:
             unknown.append("the question names no specific condition (a disease or pathogen)")
         elif "denominator" in e.research_areas:
@@ -1031,9 +1041,18 @@ def suggest_datasets(
             why_not.append("doesn't cover this condition")
         if unplaced:
             unknown.append(_not_places(unplaced))
-        held = {name: cov.holds(key) for name, key in named}
+        held = {name: cov.holds(key, y0, y1) for name, key in named}
         if outside := [n for n, h in held.items() if h is False]:
-            why_not.append(f"covers {cov.place_words} only, not {_listed(outside, 'or')}")
+            # A place declared for other years only is named as such, as the fact's not_covered years are (#290).
+            other_years = [
+                n for n, k in named if n in outside and cov.holds(k) is not False and cov.holds_years(y0, y1)
+            ]
+            if elsewhere := [n for n in outside if n not in other_years]:
+                why_not.append(f"covers {cov.place_words} only, not {_listed(elsewhere, 'or')}")
+            if other_years:
+                why_not.append(
+                    f"doesn't declare {_listed(list(dict.fromkeys(other_years)))} for {_year_span(years)}"
+                )
         elif cov.place_keys is not None and (cities := [n for n, h in held.items() if h is None]):
             if "city" in e.geography:  # otherwise its levels already say no, below
                 unknown.append(
@@ -1065,7 +1084,9 @@ def suggest_datasets(
         # A place the source covers only part of still fits, with the caveat in plain words; for the United States
         # the answer names what this source's national row includes (#223).
         partly = (
-            [n for _, k in named if (n := cov.partial_note(k) or cov.scope_note(k))] if can == "yes" else []
+            [n for _, k in named if (n := cov.partial_note(k, y0, y1) or cov.scope_note(k, y0, y1))]
+            if can == "yes"
+            else []
         )
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
         why = "; ".join(why_not or unknown) or "; ".join(["fits", *dict.fromkeys(partly)])

@@ -156,6 +156,8 @@ customProperties:
         - {alias: new york state, key: US-36, readIn: [labels, questions]}
         - {alias: washington dc, key: US-11, readIn: [questions]}
         - {alias: "washington, dc", key: US-11, readIn: [questions]}
+        - {alias: washington d.c., key: US-11, readIn: [questions]}
+        - {alias: "washington, d.c.", key: US-11, readIn: [questions]}
       whoRegions:
         - {key: WHO-AFR, name: African Region}
         - {key: WHO-AMR, name: Region of the Americas}

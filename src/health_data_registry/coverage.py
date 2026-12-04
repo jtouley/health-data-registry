@@ -16,9 +16,9 @@ Where it reads today, in order:
 
 The same coverage blocks feed the dbt models (``make contracts`` writes them into ``coverage_declarations``; then
 ``dim_dataset_coverage``, an SCD2 dimension, and ``fct_dataset_place_year_coverage``, one row per place and year).
-``holds`` applies the rule that fact applies: the most specific declaration of a place decides, a place inside a
-declared one counts only at a level the source reports (its catalog ``geography``), and a city counts only when
-declared itself. The dimension replaces places only; conditions and years still come from the catalog and the
+``holds`` applies the rule that fact applies: the most specific declaration of a place in force in the years asked
+decides, a place inside a declared one counts only at a level the source reports (its catalog ``geography``), and a
+city counts only when declared itself. The dimension replaces places only; conditions and years still come from the catalog and the
 semantic model. The stdio server has no dbt build to read, so this module reads the contracts the marts are built
 from; its callers don't change.
 """
@@ -62,6 +62,7 @@ class Vocabulary:
     place_lead: frozenset[str]
     question_words: frozenset[str]
     population_words: tuple[str, ...]
+    condition_heads: frozenset[str]
 
 
 def _words_of(raw: Mapping[str, Any], key: str) -> tuple[str, ...]:
@@ -110,6 +111,7 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
         place_lead=frozenset(_words_of(raw, "place_lead")),
         question_words=frozenset(_words_of(raw, "question_words")),
         population_words=_words_of(raw, "population_words"),
+        condition_heads=frozenset(_words_of(raw, "condition_heads")),
     )
 
 
@@ -133,6 +135,9 @@ GENERIC_WORDS = vocabulary().generic_words
 ABBREVIATIONS: Mapping[str, str] = vocabulary().abbreviations
 
 
+Span = tuple[int, int | None, str, tuple[str, ...] | None]  # valid_from, valid_to, part, counties
+
+
 @dataclass(frozen=True)
 class Coverage:
     """A source's declared coverage. `place_keys` is None when no place coverage is declared (unknown)."""
@@ -142,33 +147,66 @@ class Coverage:
     condition_words: frozenset[str]  # the specific words of the conditions it declares; empty means unknown
     year_start: int
     year_end: int | None
-    # Places declared as only some of their counties: key -> the counties (None when the publisher doesn't list them)
+    # Places declared as only some of their counties, over all their intervals: key -> the counties (None when the
+    # publisher doesn't list them, or when the intervals list different ones)
     partial: Mapping[str, tuple[str, ...] | None] = field(default_factory=dict)
     # The levels the source's rows report (catalog geography); empty: any.
     levels: frozenset[str] = frozenset()
     # What this source's own national row includes (coverage.nationalScope); None when not declared.
     national_scope: str | None = None
+    # Each place's declared intervals (the coverage block): key -> (valid_from, valid_to, part, counties). A key
+    # with none (a conformedDimensions label) is declared for every year of the source.
+    spans: Mapping[str, tuple[Span, ...]] = field(default_factory=dict)
 
-    def _declared_for(self, key: str) -> str | None:
-        """The most specific declared place that is `key` or contains it."""
+    def _in_force(self, key: str, start: int | None, end: int | None) -> tuple[Span, ...] | None:
+        """The intervals of `key` that overlap the years asked (all of them when no year is asked); None when the
+        key has no intervals (declared for every year)."""
+        spans = self.spans.get(key)
+        if spans is None:
+            return None
+        return tuple(
+            sp
+            for sp in spans
+            if not (
+                (start is not None and sp[1] is not None and start > sp[1])
+                or (end is not None and end < sp[0])
+            )
+        )
+
+    def _declared_for(self, key: str, start: int | None = None, end: int | None = None) -> str | None:
+        """The most specific declared place that is `key` or contains it, in force in the years asked."""
         k: str | None = key
         while k is not None:
-            if k in (self.place_keys or ()):
+            if k in (self.place_keys or ()) and self._in_force(k, start, end) != ():
                 return k
             k = geo.parent_key(k)
         return None
 
-    def holds(self, key: str) -> bool | None:
-        """Does the declared coverage contain the place `key`? None when nothing is declared, or when it can't say.
+    def _counties(self, key: str, start: int | None, end: int | None) -> tuple[bool, tuple[str, ...] | None]:
+        """Whether `key` is declared as only some of its counties in the years asked, and which (None: not
+        listed, or listed differently by the intervals in force)."""
+        if start is None and end is None:
+            return key in self.partial, self.partial.get(key)
+        spans = self._in_force(key, start, end) or ()
+        some = [sp for sp in spans if sp[2] == "counties"]
+        if not some:
+            return False, None
+        lists = {sp[3] for sp in some}
+        return True, (lists.pop() if len(lists) == 1 and len(some) == len(spans) else None)
 
-        The most specific declaration decides. A place inside a declared one is held only at a level the source
-        reports (a state-level source doesn't report a county), and inside a place declared as some of its counties
-        only when that county is listed (unknown when the counties aren't). A city a publisher reports apart from
-        its state (Detroit, New York City) is held only when the city itself is declared: a country or state
-        declaration says which states a source reports, never which cities it reports apart from them (#111)."""
+    def holds(self, key: str, start: int | None = None, end: int | None = None) -> bool | None:
+        """Does the declared coverage contain the place `key` (in the years asked, when given)? None when nothing
+        is declared, or when it can't say.
+
+        The most specific declaration in force decides. A place inside a declared one is held only at a level the
+        source reports (a state-level source doesn't report a county), and inside a place declared as some of its
+        counties only when that county is listed (unknown when the counties aren't). A city a publisher reports
+        apart from its state (Detroit, New York City) is held only when the city itself is declared: a country or
+        state declaration says which states a source reports, never which cities it reports apart from them (#111).
+        A declaration counts only for the years its interval holds, as in fct_dataset_place_year_coverage."""
         if self.place_keys is None:
             return None
-        outer = self._declared_for(key)
+        outer = self._declared_for(key, start, end)
         if outer is None:
             return False
         if geo.is_city(key) and outer != key:
@@ -177,28 +215,28 @@ class Coverage:
             return True
         if self.levels and geo.level_of(key) not in self.levels:
             return None
-        if outer in self.partial:
-            counties = self.partial[outer]
+        some, counties = self._counties(outer, start, end)
+        if some:
             if counties is None:
                 return None
             return any(geo.within(c, key) for c in counties)
         return True
 
-    def scope_note(self, key: str) -> str | None:
+    def scope_note(self, key: str, start: int | None = None, end: int | None = None) -> str | None:
         """For the United States: what this source's national figure includes, in its own terms (the nation as
         this publisher reports it, never redefined here); None for any other place, or when not declared."""
-        if key != geo.NATION_KEY or self.national_scope is None or self.holds(key) is not True:
+        if key != geo.NATION_KEY or self.national_scope is None or self.holds(key, start, end) is not True:
             return None
-        return f"its United States figure is {self.national_scope}"
+        return f"for the United States, {self.national_scope}"
 
-    def partial_note(self, key: str) -> str | None:
+    def partial_note(self, key: str, start: int | None = None, end: int | None = None) -> str | None:
         """Plain words for a held place this source covers only part of, or None for a whole place."""
-        outer = self._declared_for(key) if self.place_keys is not None else None
-        if outer != key or key not in self.partial:
+        outer = self._declared_for(key, start, end) if self.place_keys is not None else None
+        some, counties = self._counties(key, start, end) if outer == key else (False, None)
+        if not some:
             return None
-        counties = self.partial[key]
-        some = f"{len(counties)} of its counties" if counties else "some of its counties, not listed"
-        return f"its {geo.name_of(key)} rows cover only part of {geo.name_of(key)} ({some}), not all of it"
+        n = f"{len(counties)} of its counties" if counties else "some of its counties, not listed"
+        return f"its {geo.name_of(key)} rows cover only part of {geo.name_of(key)} ({n}), not all of it"
 
     def holds_years(self, start: int | None, end: int | None) -> bool:
         """Do the declared years overlap the years asked for (either end may be open)?"""
@@ -257,7 +295,17 @@ def declared_coverage(ds: Dataset) -> Coverage:
     keys = {p.key for p in ds.contract.conformed_places if p.key} | {
         p.place_key for p in (decl.places if decl else ())
     }
-    partial = {p.place_key: p.counties for p in (decl.places if decl else ()) if p.part == "counties"}
+    spans: dict[str, tuple[Span, ...]] = {}
+    for p in decl.places if decl else ():
+        spans[p.place_key] = (*spans.get(p.place_key, ()), (p.valid_from, p.valid_to, p.part, p.counties))
+    # A place declared as some of its counties in any interval: its counties when every interval lists the same
+    # ones, else None (not listed, or listed differently), so no county is guessed covered.
+    partial: dict[str, tuple[str, ...] | None] = {}
+    for k, sps in spans.items():
+        some = [sp for sp in sps if sp[2] == "counties"]
+        if some:
+            lists = {sp[3] for sp in some}
+            partial[k] = lists.pop() if len(lists) == 1 and len(some) == len(sps) else None
     names = [
         _place_name(k) + (" (part of it)" if k in partial else "") for k in sorted(keys, key=_place_name)
     ]
@@ -277,10 +325,14 @@ def declared_coverage(ds: Dataset) -> Coverage:
     return Coverage(
         place_keys=frozenset(keys) if keys else None,
         place_words=place_words,
-        condition_words=frozenset(w for w in words(" ".join(parts)) - not_conditions if not w.isdigit()),
+        # Each label read on its own, so a letter never pairs with the next label's word ("tuberculosis c").
+        condition_words=frozenset(
+            w for w in set().union(*map(words, parts)) - not_conditions if not w.isdigit()
+        ),
         year_start=e.years.start,
         year_end=e.years.end,
         partial=partial,
         levels=frozenset(e.geography),
         national_scope=decl.national_scope.includes if decl and decl.national_scope else None,
+        spans=spans,
     )

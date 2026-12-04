@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: fct_dataset_place_year_coverage
-  description: One row per source, place and year (or season).
+  description: One row per source, place and year (or season), for the places some declaration reaches; a missing
+    row is unknown, never not covered.
   config:
     materialized: table
     contract:
@@ -62,9 +63,10 @@ models:
     - type: not_null
   - name: coverage_status
     data_type: varchar
-    description: 'covered (the whole place, every row of it), partial_catchment (only part of the place: a catchment
-      or some counties; answers say so), not_covered (the declaration leaves this place or year out) or unknown
-      (inside a declaration that doesn''t list its counties).'
+    description: covered (the whole place, every row of it), partial_catchment (only a catchment within the place,
+      never the Census population of the whole place; answers say so), partial_counties (full surveillance of only
+      some of the place's counties, such as NNDSS's New York State without New York City; answers say so), not_covered
+      (the declaration leaves this place or year out) or unknown (inside a declaration that doesn't list its counties).
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -78,7 +80,9 @@ models:
     data_type: varchar
     description: 'What a rate for the place divides by: census_place (the Census population of the place, so get_rate
       may use it), catchment_population (the catchment''s own population: never the Census population of the whole
-      place) or not_stated.'
+      place) or not_stated. From the version that decides the year; on a not_covered row, where no version holds
+      the year, it is the latest version''s of the most specific declaration, for context only: no rate is built
+      for that year.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -43,8 +43,9 @@ schema:
             places:
               US RESIDENTS: {key: USA, level: nation}
               Commonwealth of Northern Mariana Islands: {key: US-69}
+              U.S. Virgin Islands: {key: US-78}
           time: {year: year, dateBasis: "the MMWR year of the report"}
-        description: "A reporting area is matched to dim_place by its name, ignoring case and dots, so MICHIGAN (2022-2024) and Michigan (2025 on) are both US-26 and NEW YORK CITY is US-36/nyc. Two labels don't carry their place's name: US RESIDENTS (U.S. Residents from 2025) is the United States, the 50 states and DC (structural check under totalRows), and Commonwealth of Northern Mariana Islands is the 2025 name of the Northern Mariana Islands (renamedLabels). TOTAL, US TERRITORIES, NON-US RESIDENTS and the census divisions are not places in dim_place."
+        description: "A reporting area is matched to dim_place by its name, ignoring case and dots, so MICHIGAN (2022-2024) and Michigan (2025 on) are both US-26 and NEW YORK CITY is US-36/nyc. Three labels don't carry their place's name: US RESIDENTS (U.S. Residents from 2025) is the United States, the 50 states and DC (structural check under totalRows), Commonwealth of Northern Mariana Islands is the 2025 name of the Northern Mariana Islands (renamedLabels), and U.S. VIRGIN ISLANDS is the territory dim_place names by its GBD name, United States Virgin Islands. TOTAL, US TERRITORIES, NON-US RESIDENTS and the census divisions are not places in dim_place."
       - property: idDimensions
         value:
           condition: label

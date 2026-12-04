@@ -84,7 +84,11 @@ def test_each_national_declaration_says_what_its_national_row_includes(reg: Regi
     out = tools.suggest_datasets(reg, "Syphilis in the United States 2023", fmt="json")
     assert isinstance(out, dict)
     got = {r[0]: r[2] for r in out["rows"]}
-    assert got["cdc_nndss_weekly"].startswith("fits; its United States figure is the US RESIDENTS row")
+    assert got["cdc_nndss_weekly"].startswith("fits; for the United States, the US RESIDENTS row")
+    out = tools.suggest_datasets(reg, "population of the United States 2023", fmt="json")
+    assert isinstance(out, dict)
+    census_why = {r[0]: r[2] for r in out["rows"]}["census_county_pop"]
+    assert census_why.startswith("fits; for the United States, the 50 states and DC"), census_why
 
 
 def test_dim_place_sql_lists_every_fixed_key_once(reg: Registry) -> None:
@@ -151,6 +155,7 @@ def test_conformed_dimensions_are_parsed_into_typed_places() -> None:
     assert {(p.label, p.key) for p in c.conformed_places} == {
         ("US RESIDENTS", "USA"),
         ("Commonwealth of Northern Mariana Islands", "US-69"),
+        ("U.S. Virgin Islands", "US-78"),
     }
     pooled = parse_contract(
         _with_conformed(
@@ -353,9 +358,114 @@ def test_the_server_and_the_fact_apply_one_rule(reg: Registry, source: str) -> N
         status = fact.get((source, key, year))
         held = cov.holds(key)
         expected = {
-            True: {"covered", "partial_catchment"},
+            True: {"covered", "partial_catchment", "partial_counties"},
             None: {"unknown", None},
             False: {"not_covered", None},
         }[held]
         assert status in expected, (source, key, held, status)
-        assert (status == "partial_catchment") == (cov.partial_note(key) is not None), (source, key)
+        partial = status in ("partial_catchment", "partial_counties")
+        assert partial == (cov.partial_note(key) is not None), (source, key)
+
+
+# --------------------------------------------------------------------------------------------- review fixes (#290)
+
+
+def test_a_declaration_counts_only_in_the_years_its_interval_holds() -> None:
+    """The server applies the fact's rule: a year between two intervals is not covered, as in dbt's gap year."""
+    cov = coverage.Coverage(
+        place_keys=frozenset({"US-26"}),
+        place_words="Michigan",
+        condition_words=frozenset({"measles"}),
+        year_start=2020,
+        year_end=2024,
+        levels=frozenset({"state", "county"}),
+        spans={"US-26": ((2020, 2020, "whole", None), (2022, None, "counties", ("US-26163",)))},
+        partial={"US-26": None},
+    )
+    assert cov.holds("US-26", 2020, 2020) and cov.holds("US-26", 2022, 2023)
+    assert cov.holds("US-26", 2021, 2021) is False and cov.holds("US-26163", 2021, 2021) is False
+    # Whole in 2020: every county; some counties from 2022: the listed one only.
+    assert cov.holds("US-26001", 2020, 2020) is True and cov.holds("US-26001", 2023, 2023) is False
+    assert cov.holds("US-26163", 2023, 2023) is True
+    assert cov.partial_note("US-26", 2020, 2020) is None
+    assert cov.partial_note("US-26", 2023, 2023) == (
+        "its Michigan rows cover only part of Michigan (1 of its counties), not all of it"
+    )
+    # Over every year, the intervals disagree on the counties, so none is guessed.
+    assert cov.holds("US-26001") is None
+
+
+def test_condition_words_never_pair_a_letter_across_two_labels(reg: Registry) -> None:
+    nndss = coverage.declared_coverage(reg.get("cdc_nndss_weekly")).condition_words
+    assert "c auris" in nndss and "hepatitis c" in nndss
+    assert not {"tuberculosis c", "psittacosis q"} & nndss
+    assert "difficile c" not in coverage.declared_coverage(reg.get("cdc_haicviz_cdi")).condition_words
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How many Legionella cases among Michigan residents in 2023?",
+        "TB among Hispanic residents in Texas 2023",
+    ],
+)
+def test_a_disease_question_about_residents_is_not_a_population_question(
+    reg: Registry, question: str
+) -> None:
+    out = tools.suggest_datasets(reg, question, fmt="json")
+    assert isinstance(out, dict)
+    got = {r[0]: (r[1], r[2]) for r in out["rows"]}
+    assert got["census_county_pop"][0] == "no", got["census_county_pop"]
+    assert got["cdc_nndss_weekly"][0] == "yes", got["cdc_nndss_weekly"]
+    assert "residents" not in out["notes"][0].split("places")[0], out["notes"][0]
+
+
+def test_a_population_question_still_fits_census(reg: Registry) -> None:
+    out = tools.suggest_datasets(reg, "How many residents in Michigan in 2023?", fmt="json")
+    assert isinstance(out, dict)
+    assert {r[0]: r[1] for r in out["rows"]}["census_county_pop"] == "yes"
+
+
+@pytest.mark.parametrize(
+    "written", ["Washington, D.C.", "Washington D.C.", "Washington, DC", "Washington DC"]
+)
+def test_washington_dc_is_never_washington_state(written: str) -> None:
+    assert geo.places_named(f"flu in {written} in 2023")[0] == [("District of Columbia", "US-11")]
+
+
+@pytest.mark.parametrize(
+    "question", ["data for Legionnaires disease in Ohio 2023", "cases for Chagas disease in Ohio"]
+)
+def test_a_condition_named_after_a_lead_word_is_not_an_unknown_place(reg: Registry, question: str) -> None:
+    out = tools.suggest_datasets(reg, question, fmt="json")
+    assert isinstance(out, dict)
+    assert not any("isn't a place" in r[2] for r in out["rows"]), out["rows"][:3]
+    if "Legionnaires" in question:  # Legionnaires' disease is legionellosis, which NNDSS reports
+        assert {r[0]: r[1] for r in out["rows"]}["cdc_nndss_weekly"] == "yes"
+
+
+def test_every_nndss_territory_label_reaches_its_place_in_dbt(reg: Registry) -> None:
+    """int_observed_places matches each territory label NNDSS sends (its basis quotes), and dim_place's label
+    aliases, so the reconciliation sees those rows; synthetic rows only."""
+    con = duckdb.connect()
+    labels = {
+        "U.S. VIRGIN ISLANDS": "US-78", "U.S. Virgin Islands": "US-78", "GUAM": "US-66", "AMERICAN SAMOA": "US-60",
+        "NORTHERN MARIANA ISLANDS": "US-69", "Commonwealth of Northern Mariana Islands": "US-69",
+        "PUERTO RICO": "US-72", "US RESIDENTS": "USA", "U.S. Residents": "USA", "NEW YORK CITY": "US-36/nyc",
+    }  # fmt: skip
+    rows = ", ".join(f"({tg._lit(label)}, 2024)" for label in [*labels, "TOTAL", "US TERRITORIES"])
+    con.execute(f"create table int_cdc_nndss_weekly as select * from (values {rows}) as t(states, year)")
+    con.execute(
+        "create table int_census_county_pop as select * from (values ('040', '26', '000', 'Michigan', 2024)) "
+        "as t(sumlev, state_fips, county_fips, county_name, year)"
+    )
+    dim_place = next(c for _p, c in tg.model_contracts(REPO) if c.id == "dim_place")
+    con.execute(f"create table dim_place as {_render(tg.dim_place_sql(dim_place))}")
+    con.execute(f"create table observed as {_render(tg.observed_places_sql(reg))}")
+    got = {
+        k
+        for (k,) in con.execute(
+            "select place_key from observed where dataset_id = 'cdc_nndss_weekly'"
+        ).fetchall()
+    }
+    assert got == set(labels.values())

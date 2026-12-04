@@ -3,7 +3,9 @@
 --   * a declared place, and every place inside it at a level the source reports (its catalog geography), but a
 --     city only when the city itself is declared;
 --   * for each year of the source, the most specific declaration whose interval holds the year decides;
---   * none holds the year: not_covered.
+--   * none holds the year: not_covered;
+--   * only part of the place: partial_catchment for a catchment (or other non-full kind), partial_counties for full
+--     surveillance of some of its counties.
 -- Years run from the source's first year to its last, or to var('coverage_through_year') while it is published.
 with recursive ancestry as (
     select place_key, place_key as ancestor_key, place_level, 0 as depth
@@ -64,7 +66,14 @@ decided as (
         arg_min(dim_dataset_coverage_sk, depth) filter (
             where year >= valid_from and (valid_to is null or year <= valid_to)
         ) as dim_dataset_coverage_sk,
-        arg_min(denominator, depth) as denominator
+        -- The denominator of the version that decides the year; with none in force (not_covered), the latest
+        -- version of the most specific declaration's, as the row's context only (deterministic on a tie).
+        coalesce(
+            arg_min(denominator, depth) filter (
+                where year >= valid_from and (valid_to is null or year <= valid_to)
+            ),
+            arg_min(denominator, depth * 100000 - valid_from)
+        ) as denominator
     from candidates
     group by dataset_id, place_key, year
 )
@@ -75,10 +84,9 @@ select
     x.year,
     case
         when c.dim_dataset_coverage_sk is null then 'not_covered'
-        when c.depth = 0 and c.coverage_kind = 'full' and c.part = 'whole' then 'covered'
-        when c.depth = 0 then 'partial_catchment'
-        when c.part = 'whole' and c.coverage_kind = 'full' then 'covered'
-        when c.part = 'whole' then 'partial_catchment'
+        when c.coverage_kind = 'full' and c.part = 'whole' then 'covered'
+        when c.coverage_kind <> 'full' and (c.depth = 0 or c.part = 'whole') then 'partial_catchment'
+        when c.depth = 0 then 'partial_counties'
         when c.counties is null then 'unknown'
         when list_contains(string_split(c.counties, ' '), x.place_key) then 'covered'
         else 'not_covered'

@@ -24,6 +24,7 @@ def _raw() -> dict[str, Any]:
         "place_lead": sorted(v.place_lead),
         "question_words": sorted(v.question_words),
         "population_words": list(v.population_words),
+        "condition_heads": sorted(v.condition_heads),
     }
 
 
@@ -41,7 +42,15 @@ def test_the_routing_constants_are_read_from_the_vocabulary() -> None:
 
 
 @pytest.mark.parametrize(
-    "key", ["generic_words", "gbd_measures", "literature_phrases", "place_lead", "question_words"]
+    "key",
+    [
+        "generic_words",
+        "gbd_measures",
+        "literature_phrases",
+        "place_lead",
+        "question_words",
+        "condition_heads",
+    ],
 )
 def test_a_missing_or_empty_word_list_is_refused(key: str) -> None:
     raw = _raw()
