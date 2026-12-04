@@ -6,6 +6,119 @@ sources:
     LATEST full load by the dbt_raw plugin (profiles.yml).
   schema: raw
   tables:
+  - name: cdc_covid_adult_coverage
+    description: 'Raw records of COVID-19 Vaccination Coverage Among Adults 18 Years and Older, by Season (NIS-FRVM)
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_covid_adult_coverage.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - ci_half_width_95pct
+      - covid_season
+      - current_season_week_ending
+      - demographic_level
+      - demographic_name
+      - estimate
+      - geographic_level
+      - geographic_name
+      - indicator_category_label
+      - indicator_label
+      - month_week
+      - suppression_flag
+      - unweighted_sample_size
+      - vaccine
+      - week_ending
+    columns:
+    - name: ci_half_width_95pct
+      data_type: varchar
+      description: 'Publisher field ci_half_width_95pct, as text; read into ci_half_width_95pct (Half the width
+        of the estimate''s 95% confidence interval, in percentage points (column ''95% Confidence Interval Half
+        Width''): the interval is the estimate minus and plus this value. Empty where the estimate is suppressed.)'
+    - name: covid_season
+      data_type: varchar
+      description: Publisher field covid_season, as text; read into covid_season (The vaccination season the week
+        belongs to, as CDC writes it ('2025-2026'); coverage counts vaccination since that season's vaccine became
+        available (column 'COVID Season').)
+    - name: current_season_week_ending
+      data_type: varchar
+      description: 'Publisher field current_season_week_ending, as text; read into current_season_week_ending (The
+        matching week ending date in the current season''s calendar, so the same point in different seasons can
+        be set side by side (column ''Current Season Week Ending Date''). Not required: the metadata doesn''t say
+        it is always filled, so an empty one is a fill-rate warning.)'
+    - name: demographic_level
+      data_type: varchar
+      description: 'Publisher field demographic_level, as text; read into demographic_level (The kind of group the
+        estimate is for, as published: Overall, an age breakdown, race and ethnicity, sex, poverty status, health
+        insurance, urbanicity, disability status, sexual orientation or chronic conditions (column ''Demographic
+        Level'').)'
+    - name: demographic_name
+      data_type: varchar
+      description: Publisher field demographic_name, as text; read into demographic_name (The group within that
+        kind, as CDC labels it (column 'Demographic Name').)
+    - name: estimate
+      data_type: varchar
+      description: 'Publisher field estimate, as text; read into estimate (Percent of adults vaccinated (Up-to-date
+        rows: received the season''s COVID-19 vaccine), or in the vaccination and intent category, weighted to the
+        population (column ''Estimate (%)''); cumulative through the week. Empty where CDC suppressed it, never
+        zero.)'
+    - name: geographic_level
+      data_type: varchar
+      description: 'Publisher field geographic_level, as text; read into geographic_level (The kind of place, as
+        published: National, Region (HHS region), State, or Substate (a city or county reported apart from the rest
+        of its state: on 2026-11-25 the cities of Chicago, Houston, Los Angeles, New York and Phoenix, Bexar County
+        (Texas) and Philadelphia County, each beside its ''Rest of State''). The column description lists National,
+        Region and State; Substate is published too.)'
+    - name: geographic_name
+      data_type: varchar
+      description: 'Publisher field geographic_name, as text; read into geographic_name (The place, as CDC names
+        it: ''National'', ''Region 1'' to ''Region 10'', a state, DC, Puerto Rico, or a part of a state such as
+        ''Illinois-City of Chicago'' and ''Illinois-Rest of State'' (column ''Geography Name'').)'
+    - name: indicator_category_label
+      data_type: varchar
+      description: 'Publisher field indicator_category_label, as text; read into indicator_category_label (The category
+        within the measure: ''Yes'' for coverage, or one of the four vaccination and intent levels (column ''Specific
+        Intention Category'').)'
+    - name: indicator_label
+      data_type: varchar
+      description: 'Publisher field indicator_label, as text; read into indicator_label (Which measure the row holds:
+        ''Up-to-date'' (vaccination coverage) or ''4-level vaccination and intent'' (column ''Intention Level'').)'
+    - name: month_week
+      data_type: varchar
+      description: Publisher field month_week, as text; read into month_week (The week as CDC names it, month and
+        week number (column 'Month and Week').)
+    - name: suppression_flag
+      data_type: varchar
+      description: 'Publisher field suppression_flag, as text; read into suppression_flag (CDC''s suppression flag,
+        exactly as published: ''1'' on rows whose estimate is empty, ''0'' otherwise (on 2026-11-25). The column
+        has no description; the footnotes give the suppression rule (open question ''Suppression flag''). Not required:
+        a column with no documented meaning never fails the load when empty; the fill-rate check warns instead.)'
+    - name: unweighted_sample_size
+      data_type: varchar
+      description: Publisher field unweighted_sample_size, as text; read into unweighted_sample_size (Number of
+        survey respondents behind the estimate, before weighting (column 'Unweighted Sample Size'). Filled on every
+        row on 2026-11-25, but the metadata doesn't say it always is, so an empty one is a fill-rate warning, not
+        a failed load.)
+    - name: vaccine
+      data_type: varchar
+      description: Publisher field vaccine, as text; read into vaccine (The vaccine, as CDC labels it (column 'Vaccine').)
+    - name: week_ending
+      data_type: varchar
+      description: Publisher field week_ending, as text; read into week_ending (The date the survey week ends (column
+        'Week Ending Date'); the estimate is cumulative through that week.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_haicviz_cdi
     description: 'Raw records of HAICViz - CDI as the adapter hands them on, every value as text: the publisher''s
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
@@ -229,6 +342,182 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_lyme_county
+    description: 'Raw records of Lyme disease public use aggregated data with geography, 2022 onward as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_lyme_county.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_cat_yrs
+      - case_status
+      - fips
+      - frequency
+      - sex
+      - state
+      - year
+    columns:
+    - name: age_cat_yrs
+      data_type: varchar
+      description: Publisher field age_cat_yrs, as text; read into age_cat_yrs (Patient age group in years, 0-19
+        or 20+ (column description), or Unknown, or Suppressed when CDC withheld it.)
+    - name: case_status
+      data_type: varchar
+      description: 'Publisher field case_status, as text; read into case_status (Surveillance case classification
+        as determined by local and state public health authorities (column description): Confirmed or Probable.)'
+    - name: fips
+      data_type: varchar
+      description: Publisher field fips, as text; read into fips (The county of residence as a five-digit FIPS code,
+        two digits for the state and three for the county (column description), kept as text so the leading zero
+        stays. 'Suppressed' when CDC withheld the county, 'Unknown' when it was not reported. Connecticut's codes
+        change to its planning regions from 2023.)
+    - name: frequency
+      data_type: varchar
+      description: 'Publisher field frequency, as text; read into frequency (Number of Lyme disease cases with this
+        year, county of residence, sex, age group and case status (column description). A count: rows add up.)'
+    - name: sex
+      data_type: varchar
+      description: 'Publisher field sex, as text; read into sex (Patient sex as reported to health authorities (column
+        description): Female, Male, Unknown, or Suppressed when CDC withheld it.)'
+    - name: state
+      data_type: varchar
+      description: Publisher field state, as text; read into state (The state of residence as a two-letter postal
+        abbreviation (column description), or 'Suppressed' when CDC withheld it to protect privacy, or 'Unknown'
+        when it was not reported.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Reporting year (2022 and 2023 on 2026-11-25).
+        The publisher sends it as text.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_lyme_county_1992_2007
+    description: 'Raw records of Lyme disease public use aggregated data with geography, 1992-2007 as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_lyme_county_1992_2007.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_cat_yrs
+      - case_status
+      - fips
+      - frequency
+      - sex
+      - state
+      - year
+    columns:
+    - name: age_cat_yrs
+      data_type: varchar
+      description: Publisher field age_cat_yrs, as text; read into age_cat_yrs (Patient age group in years, 0-19
+        or 20+ (column description), or Unknown, or Suppressed when CDC withheld it.)
+    - name: case_status
+      data_type: varchar
+      description: 'Publisher field case_status, as text; read into case_status (Surveillance case classification
+        as determined by local and state public health authorities (column description): Confirmed in every row
+        of these years, as the probable definition began in 2008.)'
+    - name: fips
+      data_type: varchar
+      description: Publisher field fips, as text; read into fips (The county of residence as a five-digit FIPS code,
+        two digits for the state and three for the county (column description), kept as text so the leading zero
+        stays. 'Suppressed' when CDC withheld the county, 'Unknown' when it was not reported.)
+    - name: frequency
+      data_type: varchar
+      description: 'Publisher field frequency, as text; read into frequency (Number of Lyme disease cases with this
+        year, county of residence, sex, age group and case status (column description). A count: rows add up.)'
+    - name: sex
+      data_type: varchar
+      description: 'Publisher field sex, as text; read into sex (Patient sex as reported to health authorities (column
+        description): Female, Male, Unknown, or Suppressed when CDC withheld it.)'
+    - name: state
+      data_type: varchar
+      description: Publisher field state, as text; read into state (The state of residence as a two-letter postal
+        abbreviation (column description), or 'Suppressed' when CDC withheld it to protect privacy, or 'Unknown'
+        when it was not reported.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Reporting year (1992 to 2007). The publisher sends
+        it as text.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_lyme_county_2008_2021
+    description: 'Raw records of Lyme disease public use aggregated data with geography, 2008-2021 as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_lyme_county_2008_2021.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_cat_yrs
+      - case_status
+      - fips
+      - frequency
+      - sex
+      - state
+      - year
+    columns:
+    - name: age_cat_yrs
+      data_type: varchar
+      description: Publisher field age_cat_yrs, as text; read into age_cat_yrs (Patient age group in years, 0-19
+        or 20+ (column description), or Unknown, or Suppressed when CDC withheld it.)
+    - name: case_status
+      data_type: varchar
+      description: 'Publisher field case_status, as text; read into case_status (Surveillance case classification
+        as determined by local and state public health authorities (column description): Confirmed or Probable.)'
+    - name: fips
+      data_type: varchar
+      description: Publisher field fips, as text; read into fips (The county of residence as a five-digit FIPS code,
+        two digits for the state and three for the county (column description), kept as text so the leading zero
+        stays. 'Suppressed' when CDC withheld the county, 'Unknown' when it was not reported.)
+    - name: frequency
+      data_type: varchar
+      description: 'Publisher field frequency, as text; read into frequency (Number of Lyme disease cases with this
+        year, county of residence, sex, age group and case status (column description). A count: rows add up.)'
+    - name: sex
+      data_type: varchar
+      description: 'Publisher field sex, as text; read into sex (Patient sex as reported to health authorities (column
+        description): Female, Male, Unknown, or Suppressed when CDC withheld it.)'
+    - name: state
+      data_type: varchar
+      description: Publisher field state, as text; read into state (The state of residence as a two-letter postal
+        abbreviation (column description), or 'Suppressed' when CDC withheld it to protect privacy, or 'Unknown'
+        when it was not reported.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Reporting year (2008 to 2021). The publisher sends
+        it as text.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nhanes_id_prevalence
     description: 'Raw records of DQS NHANES Select Infectious Diseases Prevalence Estimates as the adapter hands
       them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
@@ -329,7 +618,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
       load: snapshot
       load_key: []
@@ -392,9 +681,11 @@ sources:
         oncology unit or other unit (ward, step-down, mixed acuity); or all units.)'
     - name: lower_confidence_interval
       data_type: varchar
-      description: Publisher field lower_confidence_interval, as text; read into lower_confidence_interval (Lower
+      description: 'Publisher field lower_confidence_interval, as text; read into lower_confidence_interval (Lower
         bound of the 95% mid-P exact confidence interval around percent resistant; only when percent resistant is
-        calculated (column descriptions for geography and this field).)
+        calculated (column descriptions for geography and this field). Kept as published and never rounded, so some
+        values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing a value on load, and the
+        methodology PDF (January 2026; see the contract''s evidence) states no precision for the bounds.)'
     - name: percent_resistant
       data_type: varchar
       description: 'Publisher field percent_resistant, as text; read into percent_resistant (Percent of tested isolates
@@ -431,8 +722,10 @@ sources:
         trains medical students and residents; only available for general acute care hospitals; or all.)
     - name: upper_confidence_interval
       data_type: varchar
-      description: Publisher field upper_confidence_interval, as text; read into upper_confidence_interval (Upper
-        bound of the 95% mid-P exact confidence interval around percent resistant.)
+      description: 'Publisher field upper_confidence_interval, as text; read into upper_confidence_interval (Upper
+        bound of the 95% mid-P exact confidence interval around percent resistant. Kept as published and never rounded,
+        so some values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing a value on load,
+        and the methodology PDF (January 2026; see the contract''s evidence) states no precision for the bounds.)'
     - name: year
       data_type: varchar
       description: Publisher field year, as text; read into year (Calendar year for which number resistant, number
@@ -765,7 +1058,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -817,8 +1110,10 @@ sources:
     - name: test_count
       data_type: varchar
       description: 'Publisher field test_count, as text; read into test_count (Number of NAAT tests for the virus
-        classified as positive or negative that week in the state: the denominator of the percent. Unknown, indeterminate
-        and uninterpretable results are excluded (dataset description). Empty where CDC suppressed it.)'
+        classified as positive or negative that week in the state: the denominator of the percent. CDC''s About
+        page: ''Each row represents the number of laboratory tests performed with results considered either positive
+        or negative'' (read 2026-12-01; see the contract''s evidence). Unknown, indeterminate and uninterpretable
+        results are excluded (dataset description). Empty where CDC suppressed it.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -914,12 +1209,118 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_rsv_adult_coverage
+    description: 'Raw records of Weekly Cumulative RSV Vaccination Coverage and Intent Among Adults 75 and Older
+      and 50-74 with High-Risk Conditions (NIS-FRVM) as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
+      the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_group
+      - ci_half_width_95pct
+      - demographic_level
+      - demographic_name
+      - estimate
+      - geography_level
+      - geography_name
+      - indicator_category_label
+      - indicator_label
+      - month_week
+      - suppression_flag
+      - unweighted_sample_size
+      - vaccine
+      - week_ending
+    columns:
+    - name: age_group
+      data_type: varchar
+      description: 'Publisher field age_group, as text; read into age_group (The age group the estimate covers:
+        ''75+ years'', or ''50-74 years (high risk)'' for adults 50 to 74 with a condition that puts them at increased
+        risk of severe RSV disease (column ''Age Group''; the footnotes list the conditions).)'
+    - name: ci_half_width_95pct
+      data_type: varchar
+      description: Publisher field ci_half_width_95pct, as text; read into ci_half_width_95pct (Half the width of
+        the estimate's 95% confidence interval (column '95% Confidence Interval Half Width'). Its values (up to
+        62 on 2026-11-25) read as percentage points while the estimate reads as a proportion, so the two are on
+        different scales (open question 'Scale'); kept as published.)
+    - name: demographic_level
+      data_type: varchar
+      description: 'Publisher field demographic_level, as text; read into demographic_level (The kind of group the
+        estimate is for, as published: Overall, an age breakdown, race and ethnicity, sex, poverty status, health
+        insurance, urbanicity, disability status, sexual orientation or chronic conditions (column ''Demographic
+        Level'').)'
+    - name: demographic_name
+      data_type: varchar
+      description: Publisher field demographic_name, as text; read into demographic_name (The group within that
+        kind, as CDC labels it (column 'Demographic Name').)
+    - name: estimate
+      data_type: varchar
+      description: Publisher field estimate, as text; read into estimate (Share of adults in the age group ever
+        vaccinated against RSV (Up-to-date rows), or in the vaccination and intent category, weighted to the population
+        (column 'Estimate (%)'); cumulative through the week. Every value published on 2026-11-25 lay between 0
+        and 0.72, so it reads as a proportion although the column says % (open question 'Scale'); it is kept exactly
+        as published, never rescaled. Empty where CDC suppressed it, never zero.)
+    - name: geography_level
+      data_type: varchar
+      description: 'Publisher field geography_level, as text; read into geography_level (The kind of place, as published:
+        National or Region (HHS region). The column description also lists State, but no state row was published
+        on 2026-11-25 (open question ''States'').)'
+    - name: geography_name
+      data_type: varchar
+      description: 'Publisher field geography_name, as text; read into geography_name (The place, as CDC names it:
+        ''National'' or ''Region 1'' to ''Region 10'' (column ''Geography Name'').)'
+    - name: indicator_category_label
+      data_type: varchar
+      description: 'Publisher field indicator_category_label, as text; read into indicator_category_label (The category
+        within the measure: ''Yes'' for coverage, or one of the four vaccination and intent levels (column ''Specific
+        Intention Category'').)'
+    - name: indicator_label
+      data_type: varchar
+      description: 'Publisher field indicator_label, as text; read into indicator_label (Which measure the row holds:
+        ''Up-to-date'' (vaccination coverage) or ''4-level vaccination and intent'' (column ''Intention Level'').)'
+    - name: month_week
+      data_type: varchar
+      description: Publisher field month_week, as text; read into month_week (The week as CDC names it, month and
+        week number (column 'Month and Week').)
+    - name: suppression_flag
+      data_type: varchar
+      description: 'Publisher field suppression_flag, as text; read into suppression_flag (CDC''s suppression flag,
+        exactly as published: ''1'' on rows whose estimate is empty, ''0'' otherwise (on 2026-11-25). The column
+        has no description; the footnotes give the suppression rule (open question ''Suppression flag''). Not required:
+        a column with no documented meaning never fails the load when empty; the fill-rate check warns instead.)'
+    - name: unweighted_sample_size
+      data_type: varchar
+      description: Publisher field unweighted_sample_size, as text; read into unweighted_sample_size (Number of
+        survey respondents behind the estimate, before weighting (column 'Unweighted Sample Size'). Filled on every
+        row on 2026-11-25, but the metadata doesn't say it always is, so an empty one is a fill-rate warning, not
+        a failed load.)
+    - name: vaccine
+      data_type: varchar
+      description: 'Publisher field vaccine, as text; read into vaccine (The vaccine, as CDC labels it (column ''Vaccine'':
+        RSV vaccine).)'
+    - name: week_ending
+      data_type: varchar
+      description: Publisher field week_ending, as text; read into week_ending (The date the survey week ends (column
+        'Week Ending Date'); the estimate is cumulative through that week.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_schoolvaxview_kindergarten
     description: 'Raw records of Vaccination Coverage and Exemptions among Kindergartners as the adapter hands them
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
       load: snapshot
       load_key: []
@@ -951,13 +1352,18 @@ sources:
         check over an empty column.)'
     - name: dose
       data_type: varchar
-      description: Publisher field dose, as text; read into dose (The varicella dose counted ('1 Dose (or disease
-        history)', '2 Doses (or disease history)', 'UTD (or disease history)'), the exemption type on exemption
-        rows ('Any Exemption', 'Medical Exemption', 'Non-Medical Exemption'), or 'MMR (PAC)' on MMR (PAC) rows.
-        Empty for MMR, DTaP, polio and hepatitis B, whose doses follow each state's school-entry requirement (open
-        question 'Empty dose'). CDC's column description says this column holds the dose (≥1 to ≥4) and applies
-        only to coverage rows; what is published differs (no ≥n values, exemption types here), so the description
-        follows what is published.)
+      description: 'Publisher field dose, as text; read into dose (The varicella dose counted (''1 Dose (or disease
+        history)'', ''2 Doses (or disease history)'', ''UTD (or disease history)''), the exemption type on exemption
+        rows (''Any Exemption'', ''Medical Exemption'', ''Non-Medical Exemption''), or ''MMR (PAC)'' on MMR (PAC)
+        rows. Empty for MMR, DTaP, polio and hepatitis B. For MMR, DTaP and polio in the 2023-24 school year, an
+        empty dose means the number of doses the state requires for school entry (CDC''s MMWR; see the contract''s
+        evidence), except in nine states where a kindergartner counts as up to date with any vaccine only if they
+        had all doses of all required vaccines: Alabama, Delaware, Florida, Georgia, Iowa, Mississippi, New Hampshire
+        and New Jersey, and in Kentucky most private schools (public schools there reported each vaccine). In those
+        states a 2023-24 MMR, DTaP or polio percent is an all-required-vaccines percent, so it is not the same measure
+        as another state''s. Hepatitis B and other school years are open question ''Empty dose''. CDC''s column
+        description says this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published
+        differs (no ≥n values, exemption types here), so the description follows what is published.)'
     - name: foot_notes
       data_type: varchar
       description: Publisher field foot_notes, as text; read into foot_notes (CDC's footnote symbols for the row,
@@ -968,9 +1374,13 @@ sources:
       data_type: varchar
       description: 'Publisher field geography, as text; read into geography (The place: a state or DC; a city or
         part of a state that reports separately (''NY-City of New York'', ''NY-Rest of state'', ''TX-City of Houston''),
-        published beside its state''s own row and never added to it (how they overlap is open question ''Places'');
-        ''United States''; or ''U.S. Median'', a median as CDC labels it, never a national estimate (what it is
-        a median over is open question ''National row''). No territory was published on 2026-11-25.)'
+        published beside its state''s own row and never added to it (for 2023-24 the MMWR says Houston''s and New
+        York City''s data ''were also included in data submitted by their state''; other years are open question
+        ''Places''); ''United States'' (for the 2023-24 school year the MMWR: ''National estimates measure coverage
+        and exemptions among all kindergartners'', from 49 states and DC); or ''U.S. Median'', a median as CDC labels
+        it, never a national estimate (for 2023-24 the MMWR: medians ''indicate the midpoint of state-level estimates'',
+        from 49 states and DC). Other school years are open question ''National row''. No territory was published
+        on 2026-11-25.)'
     - name: geography_type
       data_type: varchar
       description: 'Publisher field geography_type, as text; read into geography_type (The kind of place: ''National''
