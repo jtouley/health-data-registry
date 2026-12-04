@@ -601,14 +601,12 @@ def test_get_series_honours_source_id(reg: Registry, tmp_path: Path) -> None:
         tools.get_series(reg, eng, condition="Candida auris", source_id="census_county_pop", fmt="json")
     )
     assert census["refused"] == "unknown_condition"
-    # The whole catalog is checked first: the sources that do report it are named (served_elsewhere).
-    assert (
-        census["message"]
-        == "census_county_pop doesn't report 'Candida auris', but other sources here do (served_elsewhere)."
-    )
-    assert any("cdc_nndss_weekly" in x for x in census["served_elsewhere"])
+    # NNDSS also reports it, but this engine can't read NNDSS (no copy, no release): an unbuilt source is never
+    # named as the way to an answer, so no served_elsewhere (test_answer_routing covers the served case).
+    assert census["message"] == "census_county_pop doesn't report 'Candida auris'."
+    assert not census.get("served_elsewhere")
     assert not census.get("nearest_served")  # never another source's labels
-    assert census["next_step"] == "Ask again without source_id to get the sources listed in served_elsewhere."
+    assert census["next_step"].startswith("Use describe_dataset on census_county_pop to see the conditions")
 
 
 def test_query_sql_on_a_private_source_offers_no_other_tool(reg: Registry, tmp_path: Path) -> None:

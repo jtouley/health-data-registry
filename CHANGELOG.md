@@ -88,6 +88,14 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
+- `search_datasets` reads a place in the topic ("hepatitis Michigan") against each source's declared places, never
+  its words, and says when a source doesn't declare them yet. `search_datasets` and `suggest_datasets` mark a source
+  missing from the served release as unavailable and rank it last; `what_it_supports` lists every series. A burden
+  question names the nearest observed series with its `get_series` call, and so does a subgroup a source doesn't
+  publish. A decline or note never names a source this server can't read.
+- HepTracker's contract (0.1.1) proposes GBD causes for chronic hepatitis B and C and for hepatitis B and C deaths
+  (`gbdCauseProposals`, checked against the GBD 2023 hierarchy with the IHME connector on 4 Dec 2026). Nothing
+  reads them until a maintainer reviews them.
 - Every answer's source line is now the part a reply may show: publisher and data set, the data's URL, the date it
   was retrieved and its licence. The record-only line (raw file hashes, snapshot id, contract version, hub release)
   is labelled "record only, never quote it in a reply", and the server's instructions forbid any of those ids in a

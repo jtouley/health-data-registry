@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_heptracker
 name: HepTracker Dashboard
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -255,6 +255,17 @@ customProperties:
   - {property: licence, value: public-domain-us-federal}
   - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-11-25; Common Core Public Access Level: public). A CDC work on data.cdc.gov, a US federal work under 17 USC 105. A maintainer confirms the wording (see openQuestions)."}
   - {property: citation, value: "Centers for Disease Control and Prevention, Division of Viral Hepatitis. HepTracker Dashboard. https://data.cdc.gov/d/jkcx-ndu8"}
+  - property: gbdCauseProposals
+    value:
+      review: pending_maintainer_review
+      source: "Drafted 4 Dec 2026 for the conditions the catalog's gbd.causes leaves unmapped. Every cause name was checked against the GBD 2023 reporting hierarchy with the IHME GBD connector's lookup_term('hepatitis') on 4 Dec 2026 (cause ids in each note). Proposals only: nothing reads them and nothing is keyed to GBD until a maintainer reviews them (hard rules 1 and 3)."
+      proposals:
+        - {condition: "Chronic Hepatitis B", causes: ["Chronic hepatitis B including cirrhosis"], note: "GBD cause 522, under Cirrhosis and other chronic liver diseases; GBD counts cirrhosis due to hepatitis B, CDC counts chronic infections reported to NNDSS, so the two count different things."}
+        - {condition: "Chronic Hepatitis C", causes: ["Chronic hepatitis C including cirrhosis"], note: "GBD cause 523; the same difference as for chronic hepatitis B."}
+        - {condition: "Hepatitis B", causes: ["Total burden related to hepatitis B"], note: "Death rows only (NVSS). GBD cause 1026 is a pre-computed aggregate over acute infection, cirrhosis and liver cancer; which of these CDC's death-certificate coding counts is in CDC's Technical Notes, not yet read."}
+        - {condition: "Hepatitis C", causes: ["Total burden related to hepatitis C"], note: "Death rows only (NVSS). GBD cause 1027, the same kind of aggregate as cause 1026."}
+        - {condition: "Perinatal Hepatitis B", causes: [], note: "No GBD 2023 cause chosen: GBD has no perinatal hepatitis cause; a maintainer decides."}
+        - {condition: "Perinatal Hepatitis C", causes: [], note: "No GBD 2023 cause chosen: GBD has no perinatal hepatitis cause; a maintainer decides."}
   - {property: refresh, value: annual}
   - property: rawLoad
     value: {mode: snapshot}
@@ -274,4 +285,4 @@ customProperties:
       - "Do the age groups, sexes, races and ethnicities or HHS regions add up to the nationwide Total, and do the states? Not stated. totalRows marks the labelled Total and nothing is added."
       - "Spelling: risk exposures use both 'Missing/Unknown' and 'Missing/unknown', and some age groups use an en dash (45–64) where others use a hyphen (0-19). Kept as published; filters copy the label exactly."
       - "Are recent years revised in later releases (rowsUpdatedAt 2026-01-29)?"
-      - "Proposed GBD keys (catalog gbd.causes): Hepatitis A, Acute Hepatitis B and Acute Hepatitis C to GBD's acute hepatitis causes. Chronic and perinatal infection and viral hepatitis deaths span GBD's cirrhosis and liver cancer causes, so they are left unmapped. A maintainer reviews the mapping."
+      - "Proposed GBD keys (catalog gbd.causes): Hepatitis A, Acute Hepatitis B and Acute Hepatitis C to GBD's acute hepatitis causes. Chronic and perinatal infection and viral hepatitis deaths span GBD's cirrhosis and liver cancer causes, so they are left unmapped; their proposed causes are in gbdCauseProposals. A maintainer reviews the mapping and the proposals."

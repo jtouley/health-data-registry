@@ -424,6 +424,23 @@ def gated_out(
     return out
 
 
+def unserved_ids(registry: Registry, engine: Engine | None) -> set[str]:
+    """The sources in the registry this server can't read at all (not in its release, live reading off)."""
+    if engine is None:
+        return set()
+    return {ds.id for ds in registry if engine.not_served_reason(ds.id) is not None}
+
+
+def served_only(registry: Registry, engine: Engine | None, items: Sequence[str]) -> list[str]:
+    """The lines of a decline or note that name no source this server can't read: an unbuilt source is never
+    offered as the way to an answer, so the nearest served series is what is named."""
+    gone = unserved_ids(registry, engine)
+    if not gone:
+        return list(items)
+    pattern = re.compile(r"\b(?:" + "|".join(re.escape(i) for i in sorted(gone)) + r")\b")
+    return [x for x in items if not pattern.search(x)]
+
+
 def table_only_sources(registry: Registry, condition: str) -> list[str]:
     """Sources whose declarations name the condition but whose semantic model maps no series yet, so get_series
     can't read them and query_sql can: named so a question never misses them silently."""
@@ -521,6 +538,7 @@ def unknown_condition(
     places: Sequence[str] = (),
     year: int | None = None,
     gbd_fallback: bool = False,
+    engine: Engine | None = None,
 ) -> Out:
     """No source serves these words (as `what`, when a tool needs one kind of figure): say so, with what is served
     under these words as other figures, spelling suggestions (did_you_mean, never the words just asked),
@@ -557,10 +575,18 @@ def unknown_condition(
     words = {w for w in _specific_words(want) if len(w) >= 4}
     nearest = [v for k, v in sorted(labels.items()) if words & set(k.split()) and v not in did_you_mean][:8]
     who = f"{source_id} doesn't report" if source_id else "No loaded source reports"
-    near = [*gated_hints(registry, condition), *table_only_sources(registry, condition), *nearest]
+    near = served_only(
+        registry,
+        engine,
+        [*gated_hints(registry, condition), *table_only_sources(registry, condition), *nearest],
+    )
     # A decline for one source checks the whole catalog first: other sources that report the words are named.
     elsewhere = (
-        list(dict.fromkeys(f"{s.label} ({ds.id})" for ds, s in series_for(registry, condition)))[:8]
+        served_only(
+            registry,
+            engine,
+            list(dict.fromkeys(f"{s.label} ({ds.id})" for ds, s in series_for(registry, condition))),
+        )[:8]
         if source_id
         else []
     )
@@ -781,8 +807,11 @@ def search_datasets(
     engine: Engine | None = None,
     fmt: Fmt = "csv",
 ) -> Out:
-    want = _tokens(topic)
-    ranked: list[tuple[int, str, list[Any]]] = []
+    # A place in the topic ("hepatitis Michigan") is matched against each source's declared places, never
+    # against its words: a state-level source's rows are where it reports, not words in its title.
+    named, rest = geo.places_named(topic)
+    want = _tokens(rest) - {w for n, _ in named for w in _tokens(n)}
+    ranked: list[tuple[tuple[int, int, int], str, list[Any]]] = []
     for ds in registry:
         e = ds.entry
         if id_area and id_area not in e.research_areas:
@@ -794,12 +823,31 @@ def search_datasets(
         hits = sorted(want & _haystack(ds))
         if want and not hits:
             continue
-        reason = ("mentions " + ", ".join(hits) + "; " if hits else "") + e.grain
+        cov = coverage.declared_coverage(ds)
+        held = {n: cov.holds(k) for n, k in named}
+        if named and all(h is False for h in held.values()):
+            continue  # its declared places leave out every place named
+        why = ["mentions " + ", ".join(hits)] if hits else []
+        if covered := [n for n, h in held.items() if h]:
+            why.append(f"covers {_listed(covered)}")
+        elif named:
+            why.append(
+                f"doesn't declare its places yet, so not whether it covers {_listed([n for n, _ in named])}"
+            )
+        unserved = engine.not_served_reason(ds.id) if engine is not None else None
+        if unserved:
+            why.append(f"unavailable here: {unserved}")
+        reason = "; ".join([*why, e.grain])
+        rank = (
+            bool(unserved),
+            -len(hits),
+            -len(covered),
+        )  # served first, then words matched, then places held
         ranked.append(
-            (len(hits), e.id, [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), reason,
-                               *provenance_fields(ds, engine).values()])
+            (rank, e.id, [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), reason,
+                          *provenance_fields(ds, engine).values()])
         )  # fmt: skip
-    ranked.sort(key=lambda t: (-t[0], t[1]))
+    ranked.sort(key=lambda t: (t[0], t[1]))
     rows = [r for _, _, r in ranked[: max(1, min(limit, 20))]]
     if not rows:
         return message(
@@ -1574,17 +1622,20 @@ def suggest_datasets(
         for kind, ws in registry.words.subgroup_question_words.items():
             if kind not in kinds and coverage.phrase_pattern(ws).search(low):
                 why_not.append(f"doesn't publish its figures by {kind.replace('_', ' ')}")
-        if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
-            why_not.append(reason)
-        listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
-        labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
+        unserved = engine.not_served_reason(ds.id) if engine is not None else None
+        if unserved:
+            why_not.append(unserved)  # marked unavailable, whatever else, and ranked last
+        listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series]
+        labels = [x for x in ds.condition_labels if coverage.words(x) & specific]
         supports = "; ".join(dict.fromkeys(labels + listed))
         can = "no" if why_not else "unknown" if unknown else "yes"
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
-        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports, (len(unknown), -len(hits)),
+        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports, (bool(unserved), len(unknown), -len(hits)),
                      *provenance_fields(ds, engine).values()])  # fmt: skip
     rank = {"yes": 0, "unknown": 1, "no": 2}
-    rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))  # then fewest unknowns, most condition words matched
+    rows.sort(
+        key=lambda r: (r[4][0], rank[r[1]], r[4][1:], r[0])
+    )  # unavailable last, then fewest unknowns, most words
     notes = [
         f"Read as: condition words {_listed(sorted(specific)) or 'none'}, places {_listed(place_names) or 'none'}, "
         f"years {_year_span(years)}.",
@@ -1633,7 +1684,8 @@ def suggest_datasets(
             if q.ranks_causes
             else gbd_burden_calls(registry, topic, gbd_places, y1, measure)
         )
-        held_here = [r[0] for r in rows if r[1] != "no" or r[4][1] < 0]  # fits, or reports the condition
+        # Fits, or reports the condition (and is served here): what this registry holds instead.
+        held_here = [r[0] for r in rows if not r[4][0] and (r[1] != "no" or r[4][2] < 0)]
         what = f"{measure[:-1].upper()}s" if measure != "deaths" else "Modelled deaths"
         notes.insert(
             0,
@@ -1644,14 +1696,28 @@ def suggest_datasets(
                 else "GBD has no cause for this condition, as outside_registry says, so there is no IHME call to run."
             ),
         )
+        # The nearest observed series, with the call that reads it.
+        nearest = next(
+            ((d, x) for d in held_here for _, x in series_for(registry, topic or question, source_id=d)), None
+        )
         notes.insert(
             1,
             "This registry holds observed figures only"
-            + (
-                f"; for this condition: {_listed(held_here)} (each row's why says what it holds; use get_series)."
-                if held_here
-                else ", and none of them reports this condition."
-            ),  # fmt: skip
+            + (f"; for this condition: {_listed(held_here)} (each row's why says what it holds)." if held_here
+               else ", and none of them reports this condition.")
+            + (f" The nearest observed series: {nearest[1].label}, read with get_series(condition="
+               f"{nearest[1].condition!r}, source_id={nearest[0]!r})." if nearest else ""),
+        )  # fmt: skip
+    if no_split := [
+        r for r in rows if "doesn't publish its figures by" in r[2] and r[4][2] < 0 and not r[4][0]
+    ]:
+        # The subgroup asked isn't published, but the condition is: the all-groups series is the nearest observed.
+        first = no_split[0][0]
+        call = next((f"get_series(condition={x.condition!r}, source_id={first!r})"
+                     for _, x in series_for(registry, " ".join(sorted(specific)), source_id=first)), "")  # fmt: skip
+        notes.append(
+            f"Not published by the subgroup asked: {_listed([r[0] for r in no_split])} report this condition for "
+            "all groups together" + (f"; the nearest observed series is read with {call}." if call else ".")
         )
     if engine is not None and any("isn't served by this server" in r[2] for r in rows):
         notes.append(
@@ -2090,7 +2156,7 @@ def get_series(
     matches = series_for(registry, condition, measure, source_id)
     if not matches:
         return unknown_condition(
-            registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
+            registry, condition, fmt, measure or "", source_id, places=locations, year=year_end, engine=engine
         )
     if ask := _which_condition(condition, matches, fmt, gated_hints(registry, condition, source_id)):
         return ask
@@ -2197,8 +2263,8 @@ def get_series(
             + "."
         )
     if not source_id:
-        notes += table_only_sources(registry, condition)
-    if hints := gated_hints(registry, condition, source_id):
+        notes += served_only(registry, engine, table_only_sources(registry, condition))
+    if hints := served_only(registry, engine, gated_hints(registry, condition, source_id)):
         notes.append("Also served, and shown only when asked for by name: " + "; ".join(hints[:6]) + ".")
     # Counted over the rows returned, never over series that matched but gave none (#112).
     if len({r[columns.index("measure")] for r in rows}) > 1:
@@ -2388,7 +2454,9 @@ def get_aligned_with_gbd(
     matches = series_for(registry, condition)
     if not matches:
         # The GBD side can still be read: the call names the words asked, which the connector matches itself.
-        return unknown_condition(registry, condition, fmt, places=locations, year=year_end, gbd_fallback=True)
+        return unknown_condition(
+            registry, condition, fmt, places=locations, year=year_end, gbd_fallback=True, engine=engine
+        )
     columns = ["gbd_location_name", "fips", "location_as_published", "year", "condition", "observed_value",
                "lower", "upper", "observation_type", "period_status", "flag", "measure", "case_status", "source_id",
                "retrieved_at", "gbd_cause", "gbd_pathogen", "suggested_gbd_call"]  # fmt: skip
