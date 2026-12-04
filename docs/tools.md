@@ -51,7 +51,7 @@ The same list, as the server itself describes each tool to Claude:
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts, case reports and health department reports on a condition, with the datasets each used. (The index is not built yet; the tool says so rather than guessing.) |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
-| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint. |
+| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
 
 <!-- tools:end -->
@@ -321,7 +321,7 @@ verified data says "unknown" and is never multiplied in. Today only IDWeek has a
 ### `choose_output_format`
 
 **Which output fits this project now**: conference abstract or poster, research letter or brief report, full
-original manuscript, or viewpoint. It is a decision under your stated priorities, never a prediction that the
+original manuscript, or viewpoint or perspective. It is a decision under your stated priorities, never a prediction that the
 work will be published, and never a ranking of ideas or people. See
 [publication-outlook.md](publication-outlook.md#choosing-an-output-format) for the method and sources.
 
@@ -331,14 +331,16 @@ work will be published, and never a ranking of ideas or people. See
 | `data_maturity` | yes | `idea`, `preliminary_counts`, `frozen_dataset` or `adjudicated` |
 | `worked_examples` | yes | How many worked examples the piece shows in full |
 | `needs_methods_section` | yes | `true` if a reader needs a methods section to trust the numbers |
-| `conference` | no | The target meeting, e.g. `IDWeek` |
-| `weeks_to_deadline` | no | Weeks before that meeting's deadline; not used without a conference |
-| `priorities` | no | From `speed`, `citable_record`, `reach`, `effort`, most important first; without them every criterion counts the same |
+| `conference` | no | The target conference, e.g. `IDWeek` |
+| `weeks_to_deadline` | no | Weeks before that conference's deadline; not used without a conference |
+| `priorities` | no | From `speed`, `citable_record`, `reach`, `effort`, most important first; without them every criterion counts the same. `reach` is accepted but not scored yet |
 
 **Returns:** the `choice`, each format's probability of ranking first, a `confidence` (how settled, not whether
 right), `review` advice (act, discuss with your mentor, or too close to call), the `flip_condition` (what would
-change it), the criteria it couldn't use and why, and one Score per criterion and format with its level, legend,
-weight and source. Every answer carries the rubric's version and sha256.
+change it), a caution when the chosen format sits at the lowest level on any criterion, the criteria it couldn't
+use and why, the formats left out of the ranking with the reason (still scored and shown), each format's 95%
+score interval, and one Score per criterion and format with its level, legend, weight and source. Every answer
+carries the rubric's version and sha256, and says while the rubric is still a draft.
 
 **Try:** "Which format should I aim for?" (the helper asks the questions one at a time).
 

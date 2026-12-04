@@ -178,9 +178,12 @@ def test_rubric_sha256_version_and_fixed_wording_in_every_answer(kw: dict[str, A
 def test_unknowns_are_named_and_never_imputed() -> None:
     out = _json(**PAPER)
     named = {u["criterion"]: u["reason"] for u in out["not_used"]}
-    assert named["reach"].startswith("unknown:")
-    assert named["acceptance_chance"].startswith("unknown:") and "for any" in named["acceptance_chance"]
-    assert "no venue was named" in named["deadline_fit"]
+    status = {u["criterion"]: u["status"] for u in out["not_used"]}
+    assert (
+        status["reach"] == status["acceptance_chance"] == "unknown" and status["deadline_fit"] == "not used"
+    )
+    assert "for any" in named["acceptance_chance"]
+    assert "no conference was named" in named["deadline_fit"]
     assert "never an imputed rate" in named["citable_record (abstract_poster upside)"]
     scored = {s["criterion"] for s in out["scores"]}
     assert not scored & {"reach", "acceptance_chance", "deadline_fit"}
@@ -237,7 +240,8 @@ def test_gate_leaves_out_a_format_that_does_not_fit_before_scoring() -> None:
     # ADR 0018: shown with its scores and the reason, never hidden.
     assert vp["status"].startswith("left out of the ranking") and "contribution = empirical" in vp["reason"]
     assert vp["score_interval_95"] is not None and vp["wins"] == 0.0
-    assert any(n.startswith("Left out: viewpoint") for n in out["notes"])
+    assert any(n.startswith("Left out of the ranking: viewpoint or perspective. This format isn't made")
+               for n in out["notes"])  # fmt: skip
 
 
 def test_argument_leaves_one_format_and_says_no_weight_can_flip_it() -> None:
@@ -249,9 +253,117 @@ def test_argument_leaves_one_format_and_says_no_weight_can_flip_it() -> None:
 def test_too_close_to_call_shows_the_flip_condition_first() -> None:
     out = _json(**IDWEEK_PRELIM)
     assert out["review"] == REVIEW_CLOSE
-    assert (
-        out["notes"][0].startswith("Too close to call.") and out["flip_condition"]["text"] in out["notes"][0]
+    notes = out["notes"]
+    flip = next(i for i, n in enumerate(notes) if n.startswith("What would change it:"))
+    choice = next(i for i, n in enumerate(notes) if n.startswith("Choice:"))
+    assert flip < choice and out["flip_condition"]["text"] in notes[flip]
+    assert sum("too close to call" in n.lower() for n in notes) == 1  # said once, in the Choice line
+
+
+def test_a_draft_rubric_says_so_first() -> None:
+    out = _json(**PAPER)
+    assert out["notes"][0] == format_choice.DRAFT_NOTE
+
+
+# The reviewers' cases: a choice that only the draws (not the declared weights) put first, a too-close case with
+# no single-weight flip, an idea scored for a full manuscript, and an unscorable priority alone.
+SENSITIVE = [
+    {"contribution": "empirical", "data_maturity": "preliminary_counts", "worked_examples": 0,
+     "needs_methods_section": True, "conference": "IDWeek"},
+    {"contribution": "empirical", "data_maturity": "idea", "worked_examples": 6, "needs_methods_section": True,
+     "priorities": ["speed"]},
+    {"contribution": "case", "data_maturity": "idea", "worked_examples": 0, "needs_methods_section": False},
+    {"contribution": "empirical", "data_maturity": "idea", "worked_examples": 6, "needs_methods_section": False},
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("kw", [*CASES, *SENSITIVE])
+def test_what_would_change_it_never_contradicts_the_choice(kw: dict[str, Any]) -> None:
+    out = _json(**kw)
+    flip = out["flip_condition"]
+    if flip["found"]:
+        assert flip["declared_top"] == out["choice"] and flip["format"] != out["choice"]
+    elif flip["declared_top"] != out["choice"]:
+        labels = {r["format"]: r["label"] for r in out["formats"]}
+        assert labels[flip["declared_top"]] in flip["text"] and labels[out["choice"]] in flip["text"]
+        assert "instead of" not in flip["text"]
+
+
+def test_a_flip_is_never_named_when_the_declared_weights_put_another_format_first() -> None:
+    rubric = load_rubric()
+    inp = format_choice._check_inputs(rubric, **SENSITIVE[0], weeks_to_deadline=None, priorities=None)
+    assert isinstance(inp, format_choice.Inputs)
+    used, _ = format_choice.evaluate(rubric, inp)
+    formats, _ = format_choice.gate(rubric, inp)
+    w = declared_weights(rubric, [e.criterion.id for e in used], inp.priorities)
+    top = format_choice.flip_condition(rubric, used, formats, w)["declared_top"]
+    other = next(f for f in formats if f != top)
+    flip = format_choice.flip_condition(rubric, used, formats, w, other)
+    assert flip["found"] is False and flip["declared_top"] == top
+    assert "only once the weights vary" in flip["text"]
+    assert format_choice.flip_condition(rubric, used, formats, w, top) == format_choice.flip_condition(
+        rubric, used, formats, w
     )
+
+
+def test_too_close_with_no_single_flip_says_several_weights_move_together() -> None:
+    out = _json(**SENSITIVE[2])
+    flip = out["flip_condition"]
+    if out["review"] == REVIEW_CLOSE and not flip["found"] and flip["declared_top"] == out["choice"]:
+        note = next(n for n in out["notes"] if n.startswith("What would change it:"))
+        assert "several weights changing together" in note
+
+
+@pytest.mark.parametrize("kw", [*CASES, *SENSITIVE])
+def test_a_choice_at_the_lowest_level_on_any_criterion_carries_a_caution(kw: dict[str, Any]) -> None:
+    out = _json(**kw)
+    lowest = {s["criterion"] for s in out["scores"]
+              if s["format"] == out["choice"] and s["score"] == 1.0 and not s["gate"]}  # fmt: skip
+    assert {c["criterion"] for c in out["choice_cautions"]} == lowest
+    for c in out["choice_cautions"]:
+        assert any(n.startswith("Caution:") and c["legend"] in n for n in out["notes"])
+
+
+def test_an_idea_chosen_for_a_manuscript_is_cautioned_that_the_data_cannot_support_it() -> None:
+    out = _json(**SENSITIVE[3])
+    readiness = {s["format"]: s["score"] for s in out["scores"] if s["criterion"] == "data_readiness"}
+    if readiness[out["choice"]] == 1.0:
+        assert any(c["criterion"] == "data_readiness" for c in out["choice_cautions"])
+        assert any("can't support this format yet" in n for n in out["notes"] if n.startswith("Caution:"))
+
+
+def test_the_cached_answer_cannot_be_changed_by_a_caller() -> None:
+    first = _fresh(**PAPER)
+    first["scores"].pop()
+    first["probabilities"]["viewpoint"] = 1.0
+    first["flip_condition"]["text"] = "changed"
+    first["not_used"].clear()
+    again = _json(**PAPER)
+    assert again == _fresh(**PAPER) and again["flip_condition"]["text"] != "changed"
+
+
+def test_a_base_rate_without_its_count_is_unknown_never_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    import dataclasses
+
+    from health_data_registry import publication
+
+    real = publication.load_base_rates()
+    conf = publication.find_conference("IDWeek")
+    assert conf is not None
+    key = conf.abstract_to_paper
+    no_count = dataclasses.replace(
+        real, rates={**real.rates, key: dataclasses.replace(real.rates[key], k=None)}
+    )
+    monkeypatch.setattr(publication, "load_base_rates", lambda: no_count)
+    rate, why = format_choice._rate_for("IDWeek")
+    assert rate is None and "no count" in why
+    out = _fresh(**IDWEEK_PRELIM)
+    assert any(u["criterion"].startswith("citable_record") for u in out["not_used"])
+    abstract = next(
+        s for s in out["scores"] if s["criterion"] == "citable_record" and s["format"] == "abstract_poster"
+    )
+    assert abstract["probabilities"] == {"2": 1.0}
+    format_choice._decide.cache_clear()
 
 
 # ------------------------------------------------------------------------------------------ weights and flips
@@ -281,6 +393,14 @@ def test_a_priority_that_cannot_be_scored_is_named() -> None:
     out = _json(**{**PAPER, "priorities": ["reach", "speed"]})
     assert any("reach as a priority" in n for n in out["notes"])
     assert "reach" not in out["weights"]
+
+
+def test_only_an_unscorable_priority_cites_the_unit_weights_actually_used() -> None:
+    out = _json(**{**PAPER, "priorities": ["reach"]})
+    assert len(set(out["weights"].values())) == 1  # unit weights
+    weights = next(n for n in out["notes"] if n.startswith("Weights:"))
+    assert "none of your priorities can be scored yet" in weights and "Dawes" in weights
+    assert "Barron" not in weights
 
 
 def test_priorities_change_the_weights_and_say_so() -> None:
@@ -325,7 +445,8 @@ def test_flip_condition_is_exact_on_the_declared_weights(kw: dict[str, Any]) -> 
     [
         ({"contribution": None}, "contribution must be one of"),
         ({"contribution": ""}, "contribution must be one of"),
-        ({"contribution": "opinion"}, "Got 'opinion'"),
+        ({"contribution": "opinion"}, "You gave: opinion."),
+        ({"priorities": ["fame", "speed"]}, "fame isn't on the priorities menu"),
         ({"data_maturity": None}, "data_maturity must be one of"),
         ({"data_maturity": "  "}, "data_maturity must be one of"),
         ({"worked_examples": None}, "worked_examples must be a whole number"),
@@ -442,6 +563,37 @@ def test_a_rubric_without_sources_or_with_contradictions_is_refused(edit: Any, m
         RubricError, match=message.replace("[", r"\[").replace("]", r"\]").replace("(", r"\(")
     ):
         parse_rubric(_rubric_with(edit))
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda r: r["simulation"].pop("flip_multipliers"),
+        lambda r: r.pop("formats"),
+        lambda r: r["weights"]["dirichlet"].update(concentration="twenty"),
+        lambda r: r["criteria"][0].pop("label"),
+        lambda r: r["review"].update(act=None),
+    ],
+)
+def test_a_malformed_rubric_is_refused_in_words_not_a_traceback(edit: Any) -> None:
+    with pytest.raises(RubricError, match="malformed"):
+        parse_rubric(_rubric_with(edit))
+
+
+@pytest.mark.parametrize("text", ["", "- a list\n", "key: [unclosed\n"])
+def test_an_empty_or_unreadable_rubric_is_refused(text: str) -> None:
+    with pytest.raises(RubricError):
+        parse_rubric(text)
+
+
+def test_validate_reports_a_malformed_rubric(registry: Any, lake: Any, monkeypatch: pytest.MonkeyPatch,
+                                             capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    bad = _rubric_with(lambda r: r["simulation"].pop("flip_multipliers"))
+    monkeypatch.setattr(format_choice, "load_rubric", lambda: parse_rubric(bad))
+    assert cli.validate(registry, lake) == 1
+    assert "FAIL format rubric: the rubric is malformed: the key 'flip_multipliers' is missing" in (
+        capsys.readouterr().err
+    )
 
 
 def test_the_answer_carries_the_shipped_files_sha256(real_rubric: None) -> None:

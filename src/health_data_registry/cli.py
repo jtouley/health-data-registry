@@ -644,15 +644,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     co.add_argument("--worked-examples", type=int, required=True, help="how many worked examples, 0 or more")
     co.add_argument("--needs-methods-section", required=True, choices=["yes", "no"])
     co.add_argument(
-        "--weeks-to-deadline", type=int, default=None, help="weeks before the named conference's deadline"
+        "--weeks-to-deadline",
+        type=int,
+        default=None,
+        help="weeks before the named conference's deadline; ignored without --conference",
     )
-    co.add_argument("--conference", default=None, help='the target meeting, e.g. "IDWeek"')
+    co.add_argument("--conference", default=None, help='the target conference, e.g. "IDWeek"')
     co.add_argument(
         "--priority",
         dest="priorities",
         action="append",
         default=None,
-        help="speed, citable_record, reach or effort; repeat, most important first",
+        help="speed, citable_record, reach or effort; repeat, most important first (reach can't be scored yet)",
     )
     co.add_argument("--json", action="store_true", help="JSON instead of CSV")
     from health_data_registry import sitemaps

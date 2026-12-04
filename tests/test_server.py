@@ -102,3 +102,20 @@ def test_choose_output_format_over_mcp(registry: Registry, lake: Path) -> None:
     assert text.startswith("row,format,criterion") and "full original manuscript ranks first" in text
     words = _text(asyncio.run(s.call_tool("choose_output_format", {**args, "contribution": "opinion"})))
     assert "contribution must be one of" in words and "Traceback" not in words
+
+
+def test_a_broken_rubric_never_stops_the_server(
+    registry: Registry, lake: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry import format_choice
+
+    def broken() -> format_choice.Rubric:
+        raise format_choice.RubricError("criterion speed has no basis")
+
+    monkeypatch.setattr(format_choice, "load_rubric", broken)
+    s = build_server(registry, Engine(registry=registry, lake=lake))  # builds; the other tools still work
+    assert "list_sources" in {t.name for t in asyncio.run(s.list_tools())}
+    args = {"contribution": "empirical", "data_maturity": "idea", "worked_examples": 0,
+            "needs_methods_section": False}  # fmt: skip
+    words = _text(asyncio.run(s.call_tool("choose_output_format", args)))
+    assert "has no basis" in words and "maintainer" in words and "Traceback" not in words

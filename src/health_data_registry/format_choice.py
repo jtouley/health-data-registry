@@ -4,7 +4,7 @@ The answer is a decision under stated priorities, never a prediction that the wo
 ranking of ideas, fellows or projects. Its parts, all from the reviewed rubric (format_rubric.yaml):
 
 - Inputs are structured answers only (fixed values and numbers), never read from free text (hard rule 9).
-- Each criterion gives every format a level from 1 to 5 by a deterministic rule with a named basis. A criterion
+- Each criterion gives every format a level (at most 5) by a deterministic rule with a named basis. A criterion
   whose evidence is unknown is left out for every format and named; nothing is imputed.
 - Gate: a format at level 1 on contribution fit can't rank first; it is still scored and shown, flagged, with
   the reason (ADR 0018: show everything; qualify, don't decide).
@@ -17,12 +17,14 @@ ranking of ideas, fellows or projects. Its parts, all from the reviewed rubric (
   how settled the answer is, not whether it is right. review: act, discuss with your mentor, or too close to call,
   from the rubric's thresholds.
 - flip_condition: on the declared weights (no simulation), the change to one weight between 0.25x and 4x, nearest
-  1x, that would put another format first.
+  1x, that would put another format ahead of the choice. When the declared weights alone rank another format
+  first, it says so instead of naming a change.
 - Every answer carries the rubric's version, status and sha256, the draws and the seed, so it can be reproduced.
 """
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import math
 from collections.abc import Sequence
@@ -55,14 +57,30 @@ NOT_A_RANKING = (
 REVIEW_ACT = "act"
 REVIEW_DISCUSS = "discuss with your mentor"
 REVIEW_CLOSE = "too close to call: decide with your mentor"
+# How each review value reads in the notes; the JSON keeps the short, stable value.
+REVIEW_SAYS = {
+    REVIEW_ACT: "act: go ahead with this format",
+    REVIEW_DISCUSS: REVIEW_DISCUSS,
+    REVIEW_CLOSE: REVIEW_CLOSE,
+}
 NEXT_STEP = (
-    "Answer each question with one of the listed values; the Which format should I aim for? helper asks them one "
-    "at a time."
+    'Answer each question with one of the listed values; the "Which format should I aim for?" helper asks them '
+    "one at a time."
+)
+DRAFT_NOTE = (
+    "Draft: this rubric's levels, weights and thresholds are the maintainer's proposals and have not been "
+    "reviewed yet, so treat the answer as a starting point for a talk with your mentor."
 )
 
 
 class RubricError(ValueError):
     """The rubric contradicts itself or names something without a source; the message says where."""
+
+    code = "rubric_unavailable"
+    next_step = (
+        "The format rubric needs the maintainer's attention; every other tool still works. Run the Something's "
+        "wrong helper and mention this message."
+    )
 
 
 # ------------------------------------------------------------------------------------------ the rubric
@@ -302,8 +320,23 @@ def _criterion(raw: dict[str, Any], rubric_inputs: dict[str, dict[str, str]], fo
 
 
 def parse_rubric(text: str) -> Rubric:
-    """Load and cross-check the rubric; any weight, rule, limit or threshold without a source is refused."""
+    """Load and cross-check the rubric; any weight, rule, limit or threshold without a source is refused.
+
+    A rubric that is malformed (a missing key, a wrong type, an empty file) is refused as a RubricError too, so
+    `validate` and the tool say what is wrong instead of failing with a traceback."""
+    try:
+        return _parse_rubric(text)
+    except RubricError:
+        raise
+    except (KeyError, TypeError, AttributeError, ValueError, yaml.YAMLError) as e:
+        what = f"the key {e.args[0]!r} is missing" if isinstance(e, KeyError) and e.args else str(e)
+        raise RubricError(f"the rubric is malformed: {what}") from e
+
+
+def _parse_rubric(text: str) -> Rubric:
     raw = yaml.safe_load(text)
+    if not isinstance(raw, dict):
+        raise RubricError("the rubric is empty or isn't a mapping of keys to values")
     if raw.get("schema_version") != 1:
         raise RubricError("the rubric's schema_version must be 1")
     sources = {str(k): dict(v) for k, v in (raw.get("sources") or {}).items()}
@@ -444,37 +477,37 @@ def _check_inputs(
     if c is None:
         return (
             f"What kind of work is this? contribution must be one of: {_menu(rubric.inputs['contribution'])}. "
-            f"Got {contribution!r}."
+            + _gave(contribution)
         )
     d = _enum("data_maturity", data_maturity, rubric.inputs["data_maturity"])
     if d is None:
         return (
             f"How far along is the data? data_maturity must be one of: {_menu(rubric.inputs['data_maturity'])}. "
-            f"Got {data_maturity!r}."
+            + _gave(data_maturity)
         )
     n = _whole(worked_examples)
     if n is None or n < 0:
         return (
             "worked_examples must be a whole number, 0 or more: how many worked examples (cases, places or "
-            f"analyses shown in full) the piece needs. Got {worked_examples!r}."
+            "analyses shown in full) the piece needs. " + _gave(worked_examples)
         )
     if not isinstance(needs_methods_section, bool):
         return (
             "needs_methods_section must be true or false: does a reader need a methods section to trust the "
-            f"numbers? Got {needs_methods_section!r}."
+            "numbers? " + _gave(needs_methods_section)
         )
     weeks: int | None = None
     if weeks_to_deadline is not None:
         weeks = _whole(weeks_to_deadline)
         if weeks is None or weeks < 0:
             return (
-                "weeks_to_deadline must be a whole number of weeks, 0 or more, before the named venue's deadline, "
-                f"or left out. Got {weeks_to_deadline!r}. If the deadline has passed, leave it out."
+                "weeks_to_deadline must be a whole number of weeks, 0 or more, before the named conference's "
+                f"deadline, or left out. {_gave(weeks_to_deadline)} If the deadline has passed, leave it out."
             )
     conf: str | None = None
     if conference is not None:
         if not isinstance(conference, str):
-            return f"conference must be a conference's name, such as IDWeek, or left out. Got {conference!r}."
+            return f"conference must be a conference's name, such as IDWeek, or left out. {_gave(conference)}"
         if conference.strip():
             found = publication.find_conference(conference)
             if found is None:
@@ -495,7 +528,7 @@ def _check_inputs(
             v = _norm(p) if isinstance(p, str) else ""
             if v not in PRIORITIES:
                 return (
-                    f"{p!r} isn't on the priorities menu. Choose from: {', '.join(PRIORITIES)}, most important "
+                    f"{p} isn't on the priorities menu. Choose from: {', '.join(PRIORITIES)}, most important "
                     "first; or leave priorities out to use the rubric's equal weights."
                 )
             if v in out:
@@ -503,6 +536,15 @@ def _check_inputs(
             out.append(v)
         prio = tuple(out)
     return Inputs(c, d, n, needs_methods_section, weeks, conf, prio)
+
+
+def _gave(value: Any) -> str:
+    """What the clinician gave, in plain text for a refusal (no Python quotes, brackets or None)."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return "Nothing was given."
+    if isinstance(value, list | tuple):
+        return f"You gave: {', '.join(str(v) for v in value) or 'an empty list'}."
+    return f"You gave: {value}."
 
 
 def _menu(values: dict[str, str]) -> str:
@@ -536,8 +578,9 @@ def _rate_for(conference: str | None) -> tuple[Rate | None, str]:
     if conf is None or conf.abstract_to_paper == publication.UNKNOWN:
         return None, f"no verified base rate yet for how often {conference} abstracts become full papers"
     r = publication.load_base_rates().rates[conf.abstract_to_paper]
-    k = r.k if r.k is not None else 0  # a conference's own base rate always has a count; the loader checks it
-    return Rate(f"{conference} abstracts that became full papers", k, r.n,
+    if r.k is None:  # a rate without its count is unknown: never read as 0 of n
+        return None, f"the base rate for {conference} abstracts has no count of papers yet, so it is unknown"
+    return Rate(f"{conference} abstracts that became full papers", r.k, r.n,
                 f"{r.short_citation}, PMID {r.pmid}, doi {r.doi}"), ""  # fmt: skip
 
 
@@ -547,12 +590,13 @@ def evaluate(rubric: Rubric, inp: Inputs) -> tuple[list[Evaluated], list[dict[st
     not_used: list[dict[str, str]] = []
     for c in rubric.criteria:
         if c.kind == "unknown":
-            not_used.append({"criterion": c.id, "reason": f"unknown: {c.unknown_reason}"})
+            not_used.append(
+                {"criterion": c.id, "label": c.label, "status": "unknown", "reason": c.unknown_reason}
+            )
             continue
         if c.requires == "conference" and inp.conference is None:
-            not_used.append(
-                {"criterion": c.id, "reason": "not used: no venue was named, so there is no deadline"}
-            )
+            not_used.append({"criterion": c.id, "label": c.label, "status": "not used",
+                             "reason": "no conference was named, so there is no deadline"})  # fmt: skip
             continue
         if c.kind == "table":
             value = (
@@ -564,7 +608,8 @@ def evaluate(rubric: Rubric, inp: Inputs) -> tuple[list[Evaluated], list[dict[st
         elif c.kind == "bands":
             value = getattr(inp, c.input)
             if value is None:
-                not_used.append({"criterion": c.id, "reason": f"not used: {c.input} was not given"})
+                not_used.append({"criterion": c.id, "label": c.label, "status": "not used",
+                                 "reason": f"no value for {c.input} was given"})  # fmt: skip
                 continue
             for lo, hi, row in c.bands:
                 if value >= lo and (hi is None or value <= hi):
@@ -576,14 +621,17 @@ def evaluate(rubric: Rubric, inp: Inputs) -> tuple[list[Evaluated], list[dict[st
             text = "by format"
             if c.upside is not None:
                 rate, why = _rate_for(inp.conference)
+                fmt_label = _label(rubric, c.upside["format"])
                 if rate is None:
                     not_used.append({
                         "criterion": f"{c.id} ({c.upside['format']} upside)",
-                        "reason": f"unknown: {why}; the {c.upside['format']} format keeps only the record it "
-                        "certainly gives, never an imputed rate",
+                        "label": f"{c.label}: the chance a {fmt_label} later becomes a full paper",
+                        "status": "unknown",
+                        "reason": f"{why}; the {fmt_label} keeps only the record it certainly gives, never an "
+                        "imputed rate",
                     })  # fmt: skip
                 else:
-                    text += (f"; {c.upside['format']} rises to level {c.upside['level']} with the sourced chance "
+                    text += (f"; the {fmt_label} rises to level {c.upside['level']} with the sourced chance "
                              "of a later full paper")  # fmt: skip
             used.append(Evaluated(c, "the format itself", text, c.fixed, rate))
     return used, not_used
@@ -597,7 +645,7 @@ def gate(rubric: Rubric, inp: Inputs) -> tuple[list[str], list[dict[str, str]]]:
     out = [
         {
             "format": f,
-            "reason": f"left out of the ranking: {g.legend[1]} (contribution = {inp.contribution}); its scores are still shown",
+            "reason": f"{g.legend[1]} (contribution = {inp.contribution}); its scores are still shown",
         }
         for f in rubric.format_ids
         if row[f] == 1
@@ -684,19 +732,27 @@ def _mean_level(e: Evaluated, f: str) -> float:
 
 
 def flip_condition(rubric: Rubric, used: Sequence[Evaluated], formats: Sequence[str],
-                   weights: dict[str, float]) -> dict[str, Any]:  # fmt: skip
+                   weights: dict[str, float], choice: str | None = None) -> dict[str, Any]:  # fmt: skip
     """On the declared weights: the one-weight multiplier in [low, high], nearest 1x, that puts another format first.
 
     Scaling weight c by m changes every format's total by the same normaliser, so the order follows
     S_f(m) = A_f + m * w_c * L_fc, with A_f the rest of the total. Another format g passes the top format t
     once m crosses m* = (A_t - A_g) / (w_c * (L_gc - L_tc)), which is exact; nothing is simulated.
+
+    `choice` is the format the draws put first. When the declared weights alone put another format first, no
+    single change is named: the text says so, so the answer never names the choice as the format it would flip to.
     """
     totals = {f: sum(weights[e.criterion.id] * _mean_level(e, f) for e in used) for f in formats}
     top = max(formats, key=lambda f: (totals[f], -formats.index(f)))
     result: dict[str, Any] = {"declared_top": top, "found": False}
     if len(formats) < 2:
+        result["text"] = "Only one format is left in the ranking, so no weight change can alter the choice."
+        return result
+    if choice is not None and choice != top:
         result["text"] = (
-            "Only one format is left after the fit check, so no weight change can alter the choice."
+            f"On the rubric's weights exactly as written, {_label(rubric, top)} scores highest; "
+            f"{_label(rubric, choice)} ranks first in more draws only once the weights vary. The choice turns "
+            "on how much each criterion counts, so small changes in what matters to you could change it."
         )
         return result
     best: tuple[float, str, str, float] | None = None
@@ -732,7 +788,7 @@ def flip_condition(rubric: Rubric, used: Sequence[Evaluated], formats: Sequence[
         found=True, criterion=c, format=g, multiplier=round(m, 2), direction="more" if more else "less"
     )
     result["text"] = (
-        f"If '{crit}' mattered {'more' if more else 'less'} than {m:.2f}x as much as declared, "
+        f"If '{crit}' counted for {'more' if more else 'less'} than {m:.2f} times its weight in the rubric, "
         f"{_label(rubric, g)} would rank first instead of {_label(rubric, top)}."
     )
     return result
@@ -779,7 +835,12 @@ def _decide(rubric_sha: str, inp: Inputs) -> dict[str, Any]:
     probabilities = {f: sim.wins.get(f, 0.0) / rubric.draws for f in rubric.format_ids}
     p_max = max(probabilities.values())
     choice = next(f for f in rubric.format_ids if probabilities[f] == p_max)
-    flip = flip_condition(rubric, used, formats, weights)
+    flip = flip_condition(rubric, used, formats, weights, choice)
+    cautions = [
+        {"criterion": e.criterion.id, "label": e.criterion.label, "level": 1, "legend": e.criterion.legend[1]}
+        for e in used
+        if not e.criterion.gate and e.levels[choice] == 1
+    ]
     priorities_unused = []
     by_priority = {c.priority: c for c in rubric.criteria if c.priority}
     for p in inp.priorities:
@@ -832,6 +893,8 @@ def _decide(rubric_sha: str, inp: Inputs) -> dict[str, Any]:
         "excluded": excluded,
         "weights": weights,
         "priorities_unused": priorities_unused,
+        "priorities_ranked": [p for p in inp.priorities if p not in priorities_unused],
+        "choice_cautions": cautions,
         "formats": format_rows,
         "scores": scores,
         "has_rate": any(e.rate is not None for e in used),
@@ -845,40 +908,56 @@ def _refuse(text: str, fmt: Fmt) -> Out:
 def _notes(rubric: Rubric, inp: Inputs, d: dict[str, Any]) -> list[str]:
     choice_label = _label(rubric, d["choice"])
     p = d["probabilities"][d["choice"]]
+    flip = d["flip"]
     notes = []
-    if d["review"] == REVIEW_CLOSE:
-        notes.append(f"Too close to call. {d['flip']['text']}")
+    if rubric.status != "reviewed":
+        notes.append(DRAFT_NOTE)
+    close = d["review"] == REVIEW_CLOSE
+    flip_text = flip["text"]
+    if close and not flip["found"] and flip.get("declared_top") == d["choice"]:
+        flip_text += (" The result is close because several weights changing together in the draws can put "
+                      "another format first, not any one weight alone.")  # fmt: skip
+    if close:
+        notes.append(f"What would change it: {flip_text}")
     notes += [
         f"Choice: {choice_label} ranks first in {p:.0%} of {rubric.draws:,} draws (seed {rubric.seed}); "
-        f"confidence {d['confidence']:.2f}; review: {d['review']}.",
+        f"confidence {d['confidence']:.2f}; review: {REVIEW_SAYS[d['review']]}.",
         CONFIDENCE_MEANS,
         NOT_A_PREDICTION,
     ]
-    if d["review"] != REVIEW_CLOSE:
-        notes.append(f"What would change it: {d['flip']['text']}")
+    if not close:
+        notes.append(f"What would change it: {flip_text}")
+    notes += [
+        f"Caution: {choice_label} is at the lowest level on '{x['label']}': {x['legend']}. It ranks first on the "
+        "strength of the other criteria; weigh this with your mentor."
+        for x in d["choice_cautions"]
+    ]
     notes.append(
-        "How the probabilities are made: each draw takes the weights from a Dirichlet centred on the declared "
-        f"weights (concentration {rubric.concentration:g})"
+        f"A probability is the share of {rubric.draws:,} reasonable weightings under which a format ranks first. "
+        f"Method: each draw takes the weights from a Dirichlet centred on the rubric's weights (concentration "
+        f"{rubric.concentration:g})"
         + (" and each sourced rate from its Beta posterior" if d["has_rate"] else "")
-        + ", so a probability is the share of reasonable weightings under which a format ranks first. Most "
-        "levels come from declared rules, not measured rates, so the answer is only as good as those rules."
+        + ". Most levels come from declared rules, not measured rates, so the answer is only as good as those rules."
     )
-    if inp.priorities:
+    if d["priorities_ranked"]:
         notes.append(
-            f"Weights: your priorities ({', '.join(inp.priorities)}) in order, then the rest tied; "
+            f"Weights: your priorities ({', '.join(d['priorities_ranked'])}) in order, then the rest tied; "
             + rubric.priority_weights.describe(rubric.sources)
         )
     else:
         notes.append(
-            "Weights: no priorities were given, so the rubric's defaults apply: "
+            ("Weights: none of your priorities can be scored yet" if inp.priorities
+             else "Weights: no priorities were given")
+            + ", so the rubric's defaults apply: "
             + rubric.default_weights.describe(rubric.sources)
-        )
+        )  # fmt: skip
     for pr in d["priorities_unused"]:
         notes.append(
             f"You named {pr} as a priority, but it can't be scored yet, so it was left out of the weights."
         )
-    notes += [f"Left out: {x['format']}: {x['reason']}." for x in d["excluded"]]
-    notes += [f"Not used: {x['criterion']}: {x['reason']}." for x in d["not_used"]]
+    notes += [f"Left out of the ranking: {_label(rubric, x['format'])}. {_sentence(x['reason'])}"
+              for x in d["excluded"]]  # fmt: skip
+    notes += [f"{x['status'].capitalize()}: {x['label']}. {_sentence(x['reason'])}" for x in d["not_used"]]
     if inp.contribution == "case":
         notes.append("A case report is its own format and isn't compared here; ask the journal for its case-report "
                      "instructions.")  # fmt: skip
@@ -888,6 +967,12 @@ def _notes(rubric: Rubric, inp: Inputs, d: dict[str, Any]) -> list[str]:
         f"{rubric.sha256}. The same inputs and rubric always give the same answer.",
     ]
     return notes
+
+
+def _sentence(text: str) -> str:
+    """A reason as a sentence: capital first letter, full stop at the end."""
+    text = text.strip()
+    return (text[:1].upper() + text[1:]).rstrip(".") + "." if text else ""
 
 
 def choose_output_format(
@@ -901,12 +986,20 @@ def choose_output_format(
     fmt: Fmt = "csv",
 ) -> Out:
     """Which output format fits this project now, as a Choice with per-criterion Scores."""
-    rubric = load_rubric()
+    try:
+        rubric = load_rubric()
+    except RubricError as e:  # a broken rubric is refused in words; it never takes another tool down
+        return message(
+            f"The rubric this tool uses can't be read, so no format is suggested ({e}).",
+            fmt,
+            refused=RubricError.code,
+            next_step=RubricError.next_step,
+        )
     inp = _check_inputs(rubric, contribution, data_maturity, worked_examples, needs_methods_section,
                         weeks_to_deadline, conference, priorities)  # fmt: skip
     if isinstance(inp, str):
         return _refuse(inp, fmt)
-    d = _decide(rubric.sha256, inp)
+    d = copy.deepcopy(_decide(rubric.sha256, inp))  # a caller may change its answer; never the cached one
     notes = _notes(rubric, inp, d)
     if fmt == "json":
         return {
@@ -917,6 +1010,7 @@ def choose_output_format(
             "confidence_means": CONFIDENCE_MEANS,
             "review": d["review"],
             "flip_condition": d["flip"],
+            "choice_cautions": d["choice_cautions"],
             "not_used": d["not_used"],
             "excluded": d["excluded"],
             "weights": {k: round(v, 4) for k, v in d["weights"].items()},
