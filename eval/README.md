@@ -359,7 +359,7 @@ and, apart, the number of label-check decryptions.
 Hard rule 17 (the maintainer's rule of 2 Dec 2026): a dataset goes live, meaning it is in a published hub release
 and served by the hosted server, only when its contract, semantic model and dbt models are in and pass validate,
 the conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
-different, newly written question set, each at least 80% correct and 80% answered. The passing runs are the
+different, newly written question set, each at least 80% correct with every question answered. The passing runs are the
 contract's review (the maintainer, 2 Dec 2026: "If it's not in CI for new datasets then it's never going to get
 done, this is why we have eval, why would I review these"); `decide review` is available but not required. The thresholds and the model paths are control-plane config (`control_plane/golive.yaml`);
 `health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
