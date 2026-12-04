@@ -103,8 +103,8 @@ def test_dim_place_sql_lists_every_fixed_key_once(reg: Registry) -> None:
 
 def _with_conformed(value: Any) -> dict[str, Any]:
     doc = copy.deepcopy(_doc("cdc_nndss_weekly"))
-    cps = [cp for cp in doc["schema"][0]["customProperties"] if cp["property"] != "conformedDimensions"]
-    doc["schema"][0]["customProperties"] = [*cps, {"property": "conformedDimensions", "value": value}]
+    cps = [cp for cp in doc["schema"][0]["customProperties"] if cp["property"] != "placeResolution"]
+    doc["schema"][0]["customProperties"] = [*cps, {"property": "placeResolution", "value": value}]
     return doc
 
 
@@ -171,10 +171,19 @@ def test_conformed_dimensions_are_parsed_into_typed_places() -> None:
     assert pooled.conformed_places[0].key is None  # a part of a place with no key of its own: never coverage
 
 
-def test_a_misspelled_conformed_dimensions_property_is_refused() -> None:
+def test_a_misspelled_place_resolution_property_is_refused() -> None:
     doc = _with_conformed({"place": {"match": "fixed", "fixed": {"key": "USA"}}})
-    doc["schema"][0]["customProperties"][-1]["property"] = "conformedDimension"
-    with pytest.raises(RegistryError, match="did you mean conformedDimensions"):
+    doc["schema"][0]["customProperties"][-1]["property"] = "placeResolutions"
+    with pytest.raises(RegistryError, match="did you mean placeResolution"):
+        parse_contract(doc, expected_id="cdc_nndss_weekly")
+
+
+def test_a_source_contract_never_declares_a_marts_conformed_dimensions() -> None:
+    """#436: conformedDimensions is a model contract's (the mart column holding each key); a source contract says
+    how its labels reach dim_place in placeResolution, and the old name is refused with the new one."""
+    doc = _with_conformed({"place": {"match": "fixed", "fixed": {"key": "USA"}}})
+    doc["schema"][0]["customProperties"][-1]["property"] = "conformedDimensions"
+    with pytest.raises(RegistryError, match="placeResolution; conformedDimensions is a model contract's"):
         parse_contract(doc, expected_id="cdc_nndss_weekly")
 
 

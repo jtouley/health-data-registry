@@ -29,7 +29,7 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x5j9-wybp.json"}
     customProperties:
-      - property: conformedDimensions
+      - property: placeResolution
         value:
           place:
             match: state_name

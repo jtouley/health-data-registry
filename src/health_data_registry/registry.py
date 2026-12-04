@@ -844,7 +844,7 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 @dataclass(frozen=True)
 class ConformedPlace:
-    """One place a contract's conformedDimensions names: fixed for the whole table, or for one publisher label.
+    """One place a source contract's placeResolution names: fixed for the whole table, or for one publisher label.
 
     `key` is its conformed key (dim_place); None for a part of a place with no key of its own (a network's sites
     combined), which names only its `parent`, and is never coverage."""
@@ -855,6 +855,7 @@ class ConformedPlace:
     level: str | None = None
 
 
+PLACE_RESOLUTION = "placeResolution"  # a source contract's schema property (#436)
 PLACE_MATCHES = ("state_name", "fips", "iso3", "fixed", "none")
 _CONFORMED_LEVELS = (
     "nation",
@@ -871,7 +872,7 @@ _CONFORMED_LEVELS = (
 
 @dataclass(frozen=True)
 class ConformedDimensions:
-    """The schema's conformedDimensions: how a row's place (and year) is read as conformed keys."""
+    """The schema's placeResolution: how a source's row's place (and year) is read as conformed keys."""
 
     match: str  # state_name: a label matched by name; fips: built from FIPS; iso3; fixed: one place; none
     places: tuple[ConformedPlace, ...] = ()
@@ -958,15 +959,15 @@ def _conformed_entry(value: Any, where: str, label: str | None) -> ConformedPlac
     return ConformedPlace(key, label, parent, level)
 
 
-def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) -> ConformedDimensions:
-    """The schema's conformedDimensions, checked strictly (#247): an unknown key, a match it doesn't know, a place
+def parse_place_resolution(value: Any, where: str, columns: frozenset[str]) -> ConformedDimensions:
+    """The schema's placeResolution, checked strictly (#247): an unknown key, a match it doesn't know, a place
     label written as a list, a key dim_place doesn't have (unpadded, lower case, misspelled) or a column the contract
     lacks is refused when the registry loads, never at question time."""
-    dims = _only(value, ("countedUnit", "condition", "place", "time"), f"{where}: conformedDimensions")
+    dims = _only(value, ("countedUnit", "condition", "place", "time"), f"{where}: placeResolution")
     raw_place = dims.get("place")
     if raw_place is None:
         return ConformedDimensions(match="none")
-    at = f"{where}: conformedDimensions.place"
+    at = f"{where}: placeResolution.place"
     place = _only(
         raw_place, ("match", "column", "fixed", "places", "stateColumn", "countyColumn", "unresolved"), at
     )
@@ -994,7 +995,7 @@ def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) 
         entries += [_conformed_entry(v, f"{at}.places[{k!r}]", str(k)) for k, v in labels.items()]
     time = dims.get("time")
     if time is not None and not isinstance(time, Mapping):
-        raise RegistryError(f"{where}: conformedDimensions.time must be a mapping")
+        raise RegistryError(f"{where}: placeResolution.time must be a mapping")
     year = (time or {}).get("year") or (time or {}).get("mmwrYear")
     named = {
         "column": place.get("column"),
@@ -1004,7 +1005,7 @@ def parse_conformed_dimensions(value: Any, where: str, columns: frozenset[str]) 
     }
     for name, col in named.items():
         if col is not None and str(col) not in columns:
-            raise RegistryError(f"{where}: conformedDimensions {name} {col!r} is not a contract column")
+            raise RegistryError(f"{where}: placeResolution {name} {col!r} is not a contract column")
     return ConformedDimensions(
         match=match,
         places=tuple(entries),
@@ -1146,14 +1147,14 @@ class Contract:
     # named dbt tests in the transform build only.
     checks: tuple[Any, ...] = ()
     raw_load: RawLoad = field(default_factory=RawLoad)
-    # How a row's place and year are read as conformed keys (the schema's conformedDimensions, checked on load).
+    # How a row's place and year are read as conformed keys (the schema's placeResolution, checked on load).
     conformed: ConformedDimensions | None = None
     # Which places the source covers, how and when (the coverage block); None when not declared yet.
     coverage: CoverageDeclaration | None = None
 
     @property
     def conformed_places(self) -> tuple[ConformedPlace, ...]:
-        """The places conformedDimensions names (fixed, or per publisher label)."""
+        """The places placeResolution names (fixed, or per publisher label)."""
         return self.conformed.places if self.conformed else ()
 
     @property
@@ -1320,25 +1321,28 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     top_custom = _custom(doc.get("customProperties"))
     oq = top_custom.get("openQuestions") or []
     version = str(doc.get("version", ""))
-    if "conformedDimensions" in top_custom:
+    # A source contract says how its own labels reach dim_place in placeResolution (#436); conformedDimensions is a
+    # model contract's (the mart column that holds each conformed key, checked by transform_gen.conformed_dimensions),
+    # so a source contract that writes it means placeResolution.
+    if PLACE_RESOLUTION in top_custom:
         raise RegistryError(
-            f"{expected_id}: declare conformedDimensions on the schema object, not the contract"
+            f"{expected_id}: declare {PLACE_RESOLUTION} on the schema object, not the contract"
+        )
+    if "conformedDimensions" in obj_custom and "layer" not in obj_custom:
+        raise RegistryError(
+            f"{expected_id}: a source contract declares how its labels reach dim_place in {PLACE_RESOLUTION}; "
+            "conformedDimensions is a model contract's"
         )
     misnamed = [
-        k
-        for k in (*obj_custom, *top_custom)
-        if k.lower().startswith("conformed") and k != "conformedDimensions" and "layer" not in obj_custom
+        k for k in (*obj_custom, *top_custom) if k.lower().startswith("placeresol") and k != PLACE_RESOLUTION
     ]
     if misnamed:
         raise RegistryError(
-            f"{expected_id}: {misnamed[0]!r} is not a property; did you mean conformedDimensions?"
+            f"{expected_id}: {misnamed[0]!r} is not a property; did you mean {PLACE_RESOLUTION}?"
         )
-    # A model contract (one that names its dbt layer) declares conformedDimensions as the mart column that holds each
-    # key (column, keyedBy, or none), checked by transform_gen.conformed_dimensions; a source contract declares how
-    # its own labels match dim_place, checked here.
     conformed = (
-        parse_conformed_dimensions(obj_custom["conformedDimensions"], expected_id, frozenset(names))
-        if "conformedDimensions" in obj_custom and "layer" not in obj_custom
+        parse_place_resolution(obj_custom[PLACE_RESOLUTION], expected_id, frozenset(names))
+        if PLACE_RESOLUTION in obj_custom
         else None
     )
     coverage = (
