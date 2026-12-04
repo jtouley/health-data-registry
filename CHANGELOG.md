@@ -242,12 +242,23 @@ All notable changes to this project are documented here. The format follows
   `fct_cdc_nssp_ed_trajectories`, generated from their model contracts (0.1.0, draft): every row kept, total rows
   marked, each flag with its meaning, each week on the MMWR calendar. NNDSS's year is read once, in dbt
   (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
-  year-to-date at the last week with a number, whether the whole table has reached the year's last week
-  (`year_complete`, `value_kind`), and next year's restated count beside it, never in its place. CDC's '-' reads
-  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`).
+  year-to-date at the last week with a number, with CDC's flag from that same week, whether the whole table has
+  reached the year's last week (`year_complete`, `value_kind`), and next year's restated count beside it, never in
+  its place (read against next year's own last week after a 53-week year). Two published spellings of one area in
+  one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns. CDC's '-' reads
+  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`). NNDSS semantic model
+  0.3.1: its year and week declare their grains.
 - RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
   clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
   Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
+- Marts generated from their model contracts (`make contracts`): `fct_cdc_haicviz_cdi`, `fct_cdc_nhsn_ar_hai`,
+  `fct_cdc_schoolvaxview_kindergarten` and the Census population dimension `dim_census_county_pop`. Each keeps
+  every row of its intermediate model, renames or derives each column as its contract declares, and is keyed to
+  the conformed place, condition and time dimensions (`conformedDimensions`, ADR 0020); coverage and grain are
+  columns on every row. A Census row of a summary level outside the file layout is never keyed as a county or a
+  state. A test checks that every catalogued source has staging, intermediate and a keyed mart, or a reasoned
+  `dbt_models` declaration in its catalog entry. C. difficile (CDI) gets its breakdown series (onset, sex, age,
+  race), CDC's own names for it, and a coverage of the pooled EIP sites, never the United States figure.
 - New source, draft (contract not yet reviewed): `cdc_nssp_lab_positivity`, CDC's weekly NSSP commercial
   laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV by state (data.cdc.gov
   jqxy-cyu2), on the existing Socrata adapter. Read as published and never added; a count or percent CDC

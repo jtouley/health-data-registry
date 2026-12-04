@@ -374,9 +374,11 @@ models:
     - type: not_null
   - name: coverage_note
     data_type: varchar
-    description: 'Where the figures come from, in the source contract''s own words (its geographyBasis), on every
-      row so no answer leaves it out: whether places are by facility location or patient residence is not stated,
-      so set them beside residence-based figures with care.'
+    description: 'Where the figures come from, on every row so no answer leaves it out: whether places are by facility
+      location or patient residence is not stated (the source contract''s geographyBasis and open question), so
+      set them beside residence-based figures with care. Worded as ADR 0018 qualifies a figure, never blocks it;
+      the source contract''s geographyBasis still says ''blocked'', which a metadata change there (a rules-class
+      bump and re-pull) will align.'
     meta:
       logical_type: string
       physical_type: VARCHAR

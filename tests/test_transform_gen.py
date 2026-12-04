@@ -791,6 +791,27 @@ def test_a_threshold_from_the_source_contract_follows_it(tmp_path: Path) -> None
     assert '"rate_per_100k" < 7.5 then' in sql
 
 
+def test_equals_trims_the_column_when_the_fact_it_reads_is_text(tmp_path: Path) -> None:
+    # The same trimmed comparison whether the contract writes the text or reads it from a declared fact
+    # (#346's review): a published 'X ' matches either way.
+    text = TOY_MART.replace("{column: condition, equals: X}", "{column: condition, equals: {catalog: title}}")
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert (
+        "when trim(cast(\"condition\" as varchar)) = 'Toy notifiable condition cases by state and year'"
+        in sql
+    )
+
+
+def test_cases_whose_branches_all_give_one_value_compile_to_that_value(tmp_path: Path) -> None:
+    # A constant written as cases reads the column for nothing (#346's review): it compiles to the value alone.
+    text = TOY_MART.replace(
+        "{cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}",
+        "{cases: [{when: {column: cases, filled: false}, then: true}], otherwise: true}",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert '  true as "is_x"' in sql and 'case when "cases" is null' not in sql
+
+
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
@@ -845,6 +866,20 @@ def test_a_running_total_metric_gets_a_period_model_from_the_semantic_model() ->
     assert "ref('mmwr_calendar')" in sql and '"year" - 1 as p' in sql
     # Nothing about the source is written in the generator: its columns come from the contract and semantic model.
     assert "'-'" not in sql and "'year_end'" in sql
+    # Every read takes one fixed order (week, then the whole row), never the engine's choice on a tie (#346's review).
+    assert 'order by "week", i) as _ord' in sql and 'arg_max("m3", "week")' not in sql
+    # The flag is read from the row the number is from, or the last row where no week has a number.
+    assert (
+        'case when count("m3") > 0 then arg_max("m3_flag_meaning", _ord) filter (where "m3" is not null)'
+        ' else arg_max("m3_flag_meaning", _ord) end'
+    ) in sql
+    # Two rows of one group at one week are counted before the group is read, and that count is what is tested.
+    rows_per = next(c for c in model["columns"] if c["name"] == "rows_per_mmwr_week")
+    assert rows_per["data_tests"][0]["accepted_values"]["arguments"] == {"values": [1], "quote": False}
+    assert "data_tests" not in model
+    # A 52-week year after a 53-week one: the restatement is read against the next year's own last week.
+    assert "least(tbl.table_last, coalesce(ncal.calendar_last, tbl.table_last))" in sql
+    assert tg.period_lineage(ds)["int_cdc_nndss_weekly_by_mmwr_year"]["condition_key"] == "label"
 
 
 def test_a_period_model_without_calendar_grains_reads_completeness_from_the_next_period(
@@ -874,6 +909,37 @@ metrics:
     cols = [c["name"] for c in yaml.safe_load(files[tg.INTERMEDIATE_DIR / "int_toy_cases_by_year.yml"])
             ["models"][0]["columns"]]  # fmt: skip
     assert "period_start" not in cols and "period_grain" not in cols
+
+
+def test_a_running_total_flag_without_flag_codes_is_carried_alone(tmp_path: Path) -> None:
+    """A flag column with no flagCodes has no meaning or not-reported column in int_<id>, so the period model reads
+    the flag alone, never a column that isn't there (#346's review)."""
+    semantic = """\
+dataset: toy_cases
+version: 0.1.0
+dimensions:
+  - {name: state, column: reporting_area, type: categorical, non_additive: false, description: Area}
+  - {name: year, column: year, type: time, non_additive: false, description: Year}
+  - {name: week, column: rate_per_100k, type: time, non_additive: true, non_additive_reason: within the year,
+     description: Week}
+measures:
+  - {name: ytd, column: cases, kind: running_count, unit: "1", description: so far}
+metrics:
+  - {name: annual, description: Year, measure: ytd, aggregation: cumulative_latest, order_by: week,
+     exclude_total_rows: true}
+"""
+    unflagged = FLAGGED.replace(
+        "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n", ""
+    )
+    for contract, has_codes in ((FLAGGED, True), (unflagged, False)):
+        reg = load_registry(write_registry(tmp_path / str(has_codes), contract=contract, semantic=semantic))
+        files = tg.period_models(reg.get("toy_cases"))
+        sql = files[tg.INTERMEDIATE_DIR / "int_toy_cases_by_year.sql"]
+        cols = [c["name"] for c in yaml.safe_load(files[tg.INTERMEDIATE_DIR / "int_toy_cases_by_year.yml"])
+                ["models"][0]["columns"]]  # fmt: skip
+        assert '"ytd_flag"' in sql and "ytd_flag" in cols
+        assert ('"cases_flag_meaning"' in sql) is has_codes and ("ytd_flag_meaning" in cols) is has_codes
+        assert ('"cases_flag_not_reported"' in sql) is has_codes and ("ytd_not_reported" in cols) is has_codes
 
 
 def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(tmp_path: Path) -> None:

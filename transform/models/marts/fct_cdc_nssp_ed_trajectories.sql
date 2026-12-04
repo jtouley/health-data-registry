@@ -5,7 +5,7 @@ select
   "week_end" as "week_end",
   "calendar.mmwr_year" as "mmwr_year",
   "calendar.mmwr_week" as "mmwr_week",
-  case when "week_end" is not null then 'week' else 'week' end as "period_grain",
+  'week' as "period_grain",
   "calendar.week_start" as "period_start",
   "week_end" as "period_end",
   "geography" as "state",

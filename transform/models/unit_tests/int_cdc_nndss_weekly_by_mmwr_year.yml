@@ -3,7 +3,10 @@
 # (year_end) with next year's partial restatement beside it; a label whose last number comes before the table's last
 # week, with '-' (not reported) after it (incomplete, never a zero); a total row with no number (not_published); and
 # a year the table hasn't finished (running_total) with no next-year table yet. Year completeness is read from the
-# whole table and the MMWR calendar, never from one label.
+# whole table and the MMWR calendar, never from one label. A flag is read at the week its number is from (Minnesota's
+# 1 at week 38 is not "not reported", though week 52's '-' is). The second test: two spellings of one area at one
+# week are counted (rows_per_mmwr_week 2) and read in one fixed order, and next year's restatement is "published"
+# when it reaches that year's own last week (52) after a 53-week year.
 version: 2
 unit_tests:
 - name: int_cdc_nndss_weekly_by_mmwr_year_reads_each_year_once_from_the_whole_table
@@ -28,7 +31,25 @@ unit_tests:
   expect:
     rows:
     - {reporting_area_key: MICHIGAN, condition_key: Legionellosis, reporting_area: MICHIGAN, mmwr_year: 2024, is_total_row: false, period_grain: year, period_start: 2023-12-31, period_end: 2024-12-28, calendar_last_mmwr_week: 52, cases_year_to_date: 300, cases_year_to_date_mmwr_week: 52, cases_year_to_date_last_mmwr_week: 52, cases_year_to_date_not_reported: true, table_last_mmwr_week: 52, period_complete: true, value_kind: year_end, cases_prior_year_to_date: 320, cases_prior_year_to_date_mmwr_week: 10, cases_prior_year_to_date_kind: partial}
-    - {reporting_area_key: MINNESOTA, condition_key: "Candida auris, clinical", reporting_area: MINNESOTA, mmwr_year: 2024, is_total_row: false, period_grain: year, period_start: 2023-12-31, period_end: 2024-12-28, calendar_last_mmwr_week: 52, cases_year_to_date: 1, cases_year_to_date_mmwr_week: 38, cases_year_to_date_last_mmwr_week: 52, cases_year_to_date_not_reported: true, table_last_mmwr_week: 52, period_complete: true, value_kind: incomplete, cases_prior_year_to_date: null, cases_prior_year_to_date_mmwr_week: null, cases_prior_year_to_date_kind: not_published}
+    - {reporting_area_key: MINNESOTA, condition_key: "Candida auris, clinical", reporting_area: MINNESOTA, mmwr_year: 2024, is_total_row: false, period_grain: year, period_start: 2023-12-31, period_end: 2024-12-28, calendar_last_mmwr_week: 52, cases_year_to_date: 1, cases_year_to_date_mmwr_week: 38, cases_year_to_date_last_mmwr_week: 52, cases_year_to_date_not_reported: false, table_last_mmwr_week: 52, period_complete: true, value_kind: incomplete, cases_prior_year_to_date: null, cases_prior_year_to_date_mmwr_week: null, cases_prior_year_to_date_kind: not_published}
     - {reporting_area_key: US RESIDENTS, condition_key: Legionellosis, reporting_area: US RESIDENTS, mmwr_year: 2024, is_total_row: true, period_grain: year, period_start: 2023-12-31, period_end: 2024-12-28, calendar_last_mmwr_week: 52, cases_year_to_date: null, cases_year_to_date_mmwr_week: null, cases_year_to_date_last_mmwr_week: 52, cases_year_to_date_not_reported: false, table_last_mmwr_week: 52, period_complete: true, value_kind: not_published, cases_prior_year_to_date: null, cases_prior_year_to_date_mmwr_week: null, cases_prior_year_to_date_kind: not_published}
     - {reporting_area_key: MICHIGAN, condition_key: Legionellosis, reporting_area: Michigan, mmwr_year: 2025, is_total_row: false, period_grain: year, period_start: 2024-12-29, period_end: 2026-01-03, calendar_last_mmwr_week: 53, cases_year_to_date: 20, cases_year_to_date_mmwr_week: 10, cases_year_to_date_last_mmwr_week: 10, cases_year_to_date_not_reported: false, table_last_mmwr_week: 10, period_complete: false, value_kind: running_total, cases_prior_year_to_date: null, cases_prior_year_to_date_mmwr_week: null, cases_prior_year_to_date_kind: no_next_table}
     - {reporting_area_key: OHIO, condition_key: Legionellosis, reporting_area: Ohio, mmwr_year: 2025, is_total_row: false, period_grain: year, period_start: 2024-12-29, period_end: 2026-01-03, calendar_last_mmwr_week: 53, cases_year_to_date: 50, cases_year_to_date_mmwr_week: 10, cases_year_to_date_last_mmwr_week: 10, cases_year_to_date_not_reported: false, table_last_mmwr_week: 10, period_complete: false, value_kind: running_total, cases_prior_year_to_date: null, cases_prior_year_to_date_mmwr_week: null, cases_prior_year_to_date_kind: no_next_table}
+- name: int_cdc_nndss_weekly_by_mmwr_year_counts_ties_and_reads_a_short_next_year_to_its_own_end
+  model: int_cdc_nndss_weekly_by_mmwr_year
+  given:
+  - input: ref('int_cdc_nndss_weekly')
+    rows:
+    - {states_key: NORTHERN MARIANA ISLANDS, states_label: COMMONWEALTH OF NORTHERN MARIANA ISLANDS, states_partial_note: null, label: Dengue, year: 2025, week: 53, is_total_row: false, m3: 5, m3_flag: null, m3_flag_meaning: null, m3_flag_not_reported: false, m4: null, m4_flag: null, m4_flag_meaning: null, m4_flag_not_reported: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {states_key: NORTHERN MARIANA ISLANDS, states_label: NORTHERN MARIANA ISLANDS, states_partial_note: null, label: Dengue, year: 2025, week: 53, is_total_row: false, m3: 7, m3_flag: null, m3_flag_meaning: null, m3_flag_not_reported: false, m4: null, m4_flag: null, m4_flag_meaning: null, m4_flag_not_reported: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {states_key: NORTHERN MARIANA ISLANDS, states_label: NORTHERN MARIANA ISLANDS, states_partial_note: null, label: Dengue, year: 2026, week: 52, is_total_row: false, m3: 3, m3_flag: null, m3_flag_meaning: null, m3_flag_not_reported: false, m4: 8, m4_flag: null, m4_flag_meaning: null, m4_flag_not_reported: false, _snapshot_id: s1, _raw_sha256: h1}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2025, mmwr_week: 1, week_start: 2024-12-29, week_end: 2025-01-04}
+    - {mmwr_year: 2025, mmwr_week: 53, week_start: 2025-12-28, week_end: 2026-01-03}
+    - {mmwr_year: 2026, mmwr_week: 1, week_start: 2026-01-04, week_end: 2026-01-10}
+    - {mmwr_year: 2026, mmwr_week: 52, week_start: 2026-12-27, week_end: 2027-01-02}
+  expect:
+    rows:
+    - {reporting_area_key: NORTHERN MARIANA ISLANDS, mmwr_year: 2025, reporting_area: NORTHERN MARIANA ISLANDS, cases_year_to_date: 7, rows_per_mmwr_week: 2, table_last_mmwr_week: 53, value_kind: year_end, cases_prior_year_to_date: 8, cases_prior_year_to_date_mmwr_week: 52, cases_prior_year_to_date_kind: published}
+    - {reporting_area_key: NORTHERN MARIANA ISLANDS, mmwr_year: 2026, reporting_area: NORTHERN MARIANA ISLANDS, cases_year_to_date: 3, rows_per_mmwr_week: 1, table_last_mmwr_week: 52, value_kind: year_end, cases_prior_year_to_date: null, cases_prior_year_to_date_mmwr_week: null, cases_prior_year_to_date_kind: no_next_table}

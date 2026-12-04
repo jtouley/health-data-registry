@@ -1,10 +1,11 @@
 # Hand-written dbt unit tests for census_county_pop, one file per source like its siblings.
 # 1. The total-row rule (contract totalRows, generated into the intermediate model): only state rows (SUMLEV 040)
 #    are totals; county rows (050) are not, and a near miss ('40', an unpadded code) is not.
-# 2. The dimension (marts): every row is kept with every renamed column; the FIPS code is the two published codes
-#    joined as text, leading zeros kept; the place key follows dim_place's grammar (US-<state FIPS> on a state row,
-#    US-<5-digit FIPS> otherwise); place_level reads SUMLEV by the publisher's file layout, and a code outside it
-#    is named as such, never guessed; the population passes through unchanged.
+# 2. The dimension (marts): every row is kept with every renamed column; the FIPS code is the state code on a state
+#    row (the contract's totalRows) and the two published codes joined as text on any other, leading zeros kept; the
+#    place key follows dim_place's grammar (US-<state FIPS> on a state row, US-<5-digit FIPS> on a county row) and
+#    a row of a level outside the file layout is not keyed, never keyed as a county; place_level reads SUMLEV by the
+#    publisher's file layout, and a code outside it is named as such; the population passes through unchanged.
 version: 2
 unit_tests:
 - name: int_census_county_pop_flags_only_state_rows_as_totals
@@ -30,6 +31,6 @@ unit_tests:
     - {sumlev: "060", region: "2", division: "3", state_fips: "26", county_fips: "163", state_name: Michigan, county_name: Toy place, year: 2020, population: 0, is_total_row: false, _snapshot_id: s3, _raw_sha256: h3}
   expect:
     rows:
-    - {year: 2025, fips_code: '01000', state_fips: '01', county_fips: '000', summary_level: '040', place_level: state, state_name: Alabama, county_name: Alabama, census_region: '3', census_division: '6', population: 5157699, is_total_row: true, snapshot_id: s1, raw_sha256: h1, place_key: US-01, period_grain: year}
+    - {year: 2025, fips_code: '01', state_fips: '01', county_fips: '000', summary_level: '040', place_level: state, state_name: Alabama, county_name: Alabama, census_region: '3', census_division: '6', population: 5157699, is_total_row: true, snapshot_id: s1, raw_sha256: h1, place_key: US-01, period_grain: year}
     - {year: 2025, fips_code: '01001', state_fips: '01', county_fips: '001', summary_level: '050', place_level: county, state_name: Alabama, county_name: Autauga County, census_region: '3', census_division: '6', population: 61000, is_total_row: false, snapshot_id: s2, raw_sha256: h2, place_key: US-01001, period_grain: year}
-    - {year: 2020, fips_code: '26163', state_fips: '26', county_fips: '163', summary_level: '060', place_level: 'not in the Census file layout (see summary_level)', state_name: Michigan, county_name: Toy place, census_region: '2', census_division: '3', population: 0, is_total_row: false, snapshot_id: s3, raw_sha256: h3, place_key: US-26163, period_grain: year}
+    - {year: 2020, fips_code: '26163', state_fips: '26', county_fips: '163', summary_level: '060', place_level: 'not in the Census file layout (see summary_level)', state_name: Michigan, county_name: Toy place, census_region: '2', census_division: '3', population: 0, is_total_row: false, snapshot_id: s3, raw_sha256: h3, place_key: not keyed (summary level 060), period_grain: year}
