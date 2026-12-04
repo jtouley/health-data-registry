@@ -17,16 +17,32 @@ for each node's resource type, severity and dimension) and sorts every result in
 The gate fails closed. Any result type it does not know, with any status but success, holds the build. So does a
 run record and manifest from different dbt runs (their invocation_id must match), and so does a missing model or
 test: the expected set comes from the contracts (expected_from: every staging, intermediate and model-contract
-model, and one named test per contract quality rule), and each expected test must pass, or warn when its rule is
-warn-severity. A missing or unreadable artifact holds it too.
+model, one named test per contract quality rule, and each generated dbt-expectations check), and each expected
+test must pass, or warn when its rule is warn-severity. A missing or unreadable artifact holds it too. Every pass
+is kept too (Build.passed), by test and rule, so the build record says which rules qualified the data.
 
-The build id is a content hash of the build's inputs (build_inputs: each stored dataset's sorted raw sha256s,
-each contract's version and file hash, the dbt vars and the code commit), never of a snapshot id, dbt's run id,
-its thread count or the clock, so the same inputs always give the same id.
+The build id is the hash of the build's pinned inputs (build_manifest.py, ADR 0017 section 2): every snapshot id
+and raw sha256 dbt read, the contracts, semantic models and dbt project files, the code commit and uv.lock, the
+engine versions and the dbt vars. Never dbt's run id, its thread count or the clock, so the same inputs always give
+the same id. The CLI's check also re-derives the pin made before dbt ran from its own checkout, lake and installed
+engines and holds the release unless they match. With a pin, it also holds:
+
+    a build of uncommitted code;
+    a run record that does not name the pin's build id (metadata.env.HDR_BUILD_ID, which the dbt_raw plugin
+    checks against the pin it reads), so a run that read LATEST instead of the pin is never passed;
+    a run record from another dbt than the pinned one;
+    a run that was not a plain `dbt build` of the whole project: dbt vars, a selection or exclusion, --empty,
+    --sample, or deferral to another state on its command line;
+    a test the project declares with no result.
+
+On a pass it writes the build manifest, builds/<build_id>/build.json (the pinned part and this verdict,
+byte-identical on a rerun), and points builds/LATEST at it; export-public publishes that manifest with the release.
+A hold writes no build manifest and removes builds/LATEST.
 
 Two steps, so "served" is only ever recorded for a release that was uploaded:
 
-    check     `gate --target T --ops O`: records the build in ops/builds.jsonl and its verdict, pass or hold, in
+    check     `gate --target T --ops O`: records the build in ops/builds.jsonl (the run log: dbt's run id, its
+              time and thread count, and the build manifest's sha256) and its verdict, pass or hold, in
               ops/serving_log.jsonl. A hold exits 1, so the refresh uploads nothing and the release served
               before stays served. ops/SERVING is not touched.
     confirm   `gate --confirm <tag>`: after export-public has uploaded and tagged the release, records
@@ -44,11 +60,14 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from health_data_registry import build_manifest as bm
+from health_data_registry.build_manifest import build_id_of
 
 BUILDS = "builds.jsonl"
 SERVING_LOG = "serving_log.jsonl"
@@ -83,56 +102,15 @@ class Expected:
 def expected_from(registry: Any) -> Expected:
     """The models and named tests the contracts say a build must have (transform_gen names them)."""
     from health_data_registry.quality import rules_for
-    from health_data_registry.transform_gen import generate, model_contracts, stored
+    from health_data_registry.transform_gen import dq_test_severities, generate, model_contracts, stored
 
     models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
     models |= {c.id for _path, c in model_contracts(registry.root)}
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
+    # The generated dbt-expectations checks: reconciliation, freshness and value ranges.
+    for ds in stored(registry):
+        tests |= dq_test_severities(ds)
     return Expected(frozenset(models), tests)
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-DBT_PROJECT = Path("transform/dbt_project.yml")
-
-
-def build_inputs(registry: Any, lake: Path, commit: str) -> dict[str, Any]:
-    """Everything a build is made from, and nothing about how it ran, for its content-hash id: the code commit;
-    for each stored dataset the sorted sha256s of the raw bytes its LATEST snapshot was made from (an empty list
-    when the lake has none) and its contract's version and file hash; each model contract's file hash; and the dbt
-    project's vars. Not the snapshot id or retrieval time: fetching identical bytes again gives the same id (the
-    snapshot id stays in each row and manifest as provenance). Not dbt's run id, thread count or the clock.
-    Vars passed on dbt's command line (--vars) are not read: the workflow passes none, so a run that adds some
-    must add them here too. Raises GateInputMissing when a snapshot, contract or the dbt project can't be read."""
-    import yaml
-
-    from health_data_registry.store import latest_snapshot
-    from health_data_registry.transform_gen import model_contracts, stored
-
-    datasets: dict[str, Any] = {}
-    try:
-        for ds in stored(registry):
-            found = latest_snapshot(lake, ds.id)
-            datasets[ds.id] = {
-                "raw_sha256": sorted(found[1].raw_sha256) if found else [],
-                "contract_version": ds.contract.version,
-                "contract_sha256": _sha256(registry.root / ds.entry.contract),
-            }
-        models = {c.id: _sha256(registry.root / p) for p, c in model_contracts(registry.root)}
-        project = registry.root / DBT_PROJECT
-        # A missing project can't have built anything: read_text raises, and the release is held.
-        dbt_vars = (yaml.safe_load(project.read_text(encoding="utf-8")) or {}).get("vars") or {}
-    except (OSError, ValueError, yaml.YAMLError) as e:
-        raise GateInputMissing(f"the build's inputs could not be read ({e}); the release is held") from e
-    return {"commit": commit, "datasets": datasets, "model_contracts": models, "dbt_vars": dbt_vars}
-
-
-def build_id_of(inputs: Mapping[str, Any]) -> str:
-    """The same inputs always give the same id."""
-    canonical = json.dumps(inputs, sort_keys=True, separators=(",", ":"))
-    return "build-" + hashlib.sha256(canonical.encode()).hexdigest()[:12]
 
 
 @dataclass(frozen=True)
@@ -150,11 +128,18 @@ class Build:
     warnings: list[dict[str, Any]] = field(default_factory=list)
     incomplete: list[str] = field(default_factory=list)
     tests_passed: int = 0
+    # What the build read does not match what it pinned, or can't be published (build_manifest.py).
+    input_problems: list[str] = field(default_factory=list)
+    threads: int | None = None  # run metadata, never in the build id or the build manifest
+    # Every check that passed, by test name with its rule, dimension and severity (dbt's run_results.json), so an
+    # answer can cite the rule that qualified it, not only the ones that failed.
+    passed: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def servable(self) -> bool:
         return not (
-            self.model_errors
+            self.input_problems
+            or self.model_errors
             or self.skipped
             or self.rule_errors
             or self.not_evaluated
@@ -164,7 +149,7 @@ class Build:
 
     def reason(self) -> str:
         """Why the build is held, in plain words; empty when it can be served."""
-        parts = list(self.incomplete)
+        parts = [*self.input_problems, *self.incomplete]
         if self.model_errors:
             parts.append(f"{len(self.model_errors)} model(s) failed to build")
         if self.skipped:
@@ -173,7 +158,7 @@ class Build:
             )
         if self.rule_errors:
             parts.append(f"{len(self.rule_errors)} check(s) could not run")
-        empty = [f["test"] for f in self.not_evaluated if f.get("reason") != "no_result"]
+        empty = [f["test"] for f in self.not_evaluated if f.get("reason") not in ("no_result", "not_run")]
         if empty:
             parts.append(
                 f"{len(empty)} check(s) could not be judged, having no values to check ({', '.join(empty)})"
@@ -181,6 +166,11 @@ class Build:
         absent = [f["test"] for f in self.not_evaluated if f.get("reason") == "no_result"]
         if absent:
             parts.append(f"{len(absent)} check(s) the contracts expect have no result ({', '.join(absent)})")
+        left_out = [f["test"] for f in self.not_evaluated if f.get("reason") == "not_run"]
+        if left_out:
+            parts.append(
+                f"{len(left_out)} check(s) the dbt project declares have no result ({', '.join(left_out)})"
+            )
         if self.data_failures:
             names = ", ".join(f["test"] for f in self.data_failures)
             parts.append(f"{len(self.data_failures)} error-severity check(s) failed ({names})")
@@ -204,13 +194,18 @@ def _kind(uid: str, node: Mapping[str, Any]) -> str:
 
 
 def read_build(
-    target: Path, *, expected: Expected | None = None, inputs: Mapping[str, Any] | None = None
+    target: Path,
+    *,
+    expected: Expected | None = None,
+    inputs: Mapping[str, Any] | None = None,
+    problems: Sequence[str] = (),
 ) -> Build:
     """Sort one dbt build (target/run_results.json and target/manifest.json) into the gate's outcomes.
 
     With `expected`, every expected model must have built and every expected test must have passed (or warned,
-    for a warn-severity rule). With `inputs`, the build id is their content hash (build_id_of); without, it is a
-    hash of the run record (tests only).
+    for a warn-severity rule). With `inputs` (the build's pinned part), the build id is their hash (build_id_of),
+    and the run must come from the pinned dbt and pass no dbt vars on its command line; without, the id is a hash
+    of the run record (tests only). `problems` are the caller's own reasons to hold (the pin doesn't match).
     """
     results = _read(target / "run_results.json")
     manifest = _read(target / "manifest.json")
@@ -222,6 +217,7 @@ def read_build(
     unjudged: list[dict[str, str]] = []
     failures: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
+    passes: list[dict[str, Any]] = []
     built = passed = 0
     seen: set[str] = set()
     rows = results.get("results") or []
@@ -241,17 +237,22 @@ def read_build(
                 model_errors.append({"model": name, "type": kind, "error": message or status})
         elif kind in TEST_TYPES:
             config = node.get("config") or {}
+            test_meta = config.get("meta") or node.get("meta") or {}
             item = {
                 "test": name,
+                "node": uid,  # dbt's unique id: two tests may share a name (the build manifest keys by it)
                 "type": kind,
                 "severity": "error"
                 if kind == "unit_test"
                 else str(config.get("severity") or "error").lower(),
-                "dimension": (config.get("meta") or node.get("meta") or {}).get("dimension"),
+                "dimension": test_meta.get("dimension"),
+                # Every result names its contract rule, so a pass, a warning and a failure join to it alike.
+                "rule": test_meta.get("rule"),
                 "failures": r.get("failures"),
             }
             if status == "pass":
                 passed += 1
+                passes.append({k: v for k, v in item.items() if k != "failures"})
             elif status == "warn":
                 warnings.append(item)
             elif status == "fail":
@@ -264,15 +265,27 @@ def read_build(
                 if severity == "warn":
                     warnings.append({**item, "error": message})
                 else:
-                    unjudged.append({"test": name, "type": kind, "error": message})
+                    unjudged.append({"test": name, "node": uid, "type": kind, "error": message})
             else:  # error, or a status this gate does not know: the check did not run
-                rule_errors.append({"test": name, "type": kind, "error": message or status})
+                rule_errors.append({"test": name, "node": uid, "type": kind, "error": message or status})
         elif status != "success":  # any other resource type: fail closed on anything but success
             model_errors.append({"model": name, "type": kind, "error": message or status})
     for uid, node in nodes.items():  # a node the project declares but the run never reached
-        if _kind(uid, node) in BUILT_TYPES and uid not in seen:
+        if uid in seen:
+            continue
+        if _kind(uid, node) in BUILT_TYPES:
             model_errors.append(
                 {"model": str(node.get("name") or uid), "type": _kind(uid, node), "error": "not built"}
+            )
+        elif _kind(uid, node) in TEST_TYPES:  # a test left out of the run (--exclude) is never a pass
+            unjudged.append(
+                {
+                    "test": str(node.get("name") or uid),
+                    "node": uid,
+                    "type": _kind(uid, node),
+                    "error": "declared by the project, no result",
+                    "reason": "not_run",
+                }
             )
     incomplete = []
     if not rows:
@@ -294,10 +307,15 @@ def read_build(
             "one build"
         )
     if expected is not None:
-        _check_expected(expected, rows, nodes, model_errors, unjudged, failures)
+        project = str((manifest.get("metadata") or {}).get("project_name") or "")
+        _check_expected(expected, rows, nodes, project, model_errors, unjudged, failures)
     generated = str(meta.get("generated_at") or "")
+    raw_args = results.get("args")
+    args: Mapping[str, Any] = raw_args if isinstance(raw_args, Mapping) else {}
+    input_problems = list(problems)
     if inputs is not None:
         build_id = build_id_of(inputs)
+        input_problems += _run_problems(meta, args, inputs)
     else:
         build_id = "build-" + hashlib.sha256(f"{invocation}|{generated}".encode()).hexdigest()[:12]
     return Build(
@@ -314,34 +332,103 @@ def read_build(
         warnings=warnings,
         incomplete=incomplete,
         tests_passed=passed,
+        input_problems=input_problems,
+        threads=_int(args.get("threads")),
+        passed=passes,
     )
+
+
+def _int(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+# dbt flags that would let a run pass without building and testing every pinned row: a selection or exclusion,
+# --empty and --sample (sources and refs read no or some rows), and deferral to another state's relations.
+_NARROWING = (
+    "select",
+    "exclude",
+    "selector",
+    "resource_types",
+    "exclude_resource_types",
+    "empty",
+    "sample",
+    "defer",
+    "defer_state",
+    "state",
+    "favor_state",
+)
+
+
+def _run_problems(meta: Mapping[str, Any], args: Mapping[str, Any], pinned: Mapping[str, Any]) -> list[str]:
+    """A run that isn't the build its pin describes: one that did not read the pin, another dbt, vars the pin
+    doesn't record, or a run narrowed by its command line."""
+    out = []
+    env = meta.get("env")
+    recorded = env.get(bm.BUILD_ID_ENV) if isinstance(env, Mapping) else None
+    if recorded != build_id_of(pinned):
+        out.append(
+            f"dbt's run record names build {recorded or '(none)'}, not the pinned {build_id_of(pinned)}, so the "
+            "run may have read LATEST instead of the pin; run dbt with HDR_BUILD_PIN and "
+            f"DBT_ENV_CUSTOM_ENV_{bm.BUILD_ID_ENV} set from `health-data-registry pin-build`"
+        )
+    pinned_dbt = (pinned.get("engines") or {}).get("dbt-core")
+    ran = str(meta.get("dbt_version") or "")
+    if ran != pinned_dbt:
+        out.append(
+            f"dbt {ran or '(unknown)'} made the run record, but the build pinned dbt-core {pinned_dbt}"
+        )
+    cli_vars = args.get("vars")
+    if cli_vars not in (None, {}, "", "{}"):
+        out.append(
+            "the run was given dbt vars on its command line, which the build manifest does not pin; set them in "
+            "transform/dbt_project.yml"
+        )
+    if args.get("which") != "build":
+        out.append(f"the run was `dbt {args.get('which') or '(unknown)'}`, not `dbt build`")
+    narrowed = sorted(k for k in _NARROWING if args.get(k) not in (None, False, "", [], {}))
+    if narrowed:
+        out.append(
+            "the run was narrowed on its command line ("
+            + ", ".join(f"--{k.replace('_', '-')}" for k in narrowed)
+            + "), so it did not build and test every pinned row"
+        )
+    return out
 
 
 def _check_expected(
     expected: Expected,
     rows: list[Any],
     nodes: Mapping[str, Any],
+    project: str,
     model_errors: list[dict[str, str]],
     unjudged: list[dict[str, str]],
     failures: list[dict[str, Any]],
 ) -> None:
     """Every model and test the contracts expect must be in the run record with an acceptable status. An expected
     test with no result was never evaluated (issue #222): it holds the release under that label, apart from a
-    rule that ran and errored and from a data failure."""
-    status: dict[str, str] = {}
+    rule that ran and errored and from a data failure.
+
+    Results are matched by resource type, package and name, so a model and a test that share a name, or a node of
+    an installed package, never stand in for one another; an expected model must be a model and an expected test
+    a data test of this project (`project`, the manifest's project_name)."""
+    status: dict[tuple[str, str, str], list[str]] = {}
     for r in rows:
         uid = str(r.get("unique_id", ""))
-        status[str((nodes.get(uid) or {}).get("name") or uid.split(".")[-1])] = str(r.get("status", ""))
+        node = nodes.get(uid) or {}
+        parts = uid.split(".")
+        package = str(node.get("package_name") or (parts[1] if len(parts) > 2 else ""))
+        key = (_kind(uid, node), package, str(node.get("name") or parts[-1]))
+        status.setdefault(key, []).append(str(r.get("status", "")))
     for name in sorted(expected.models):
-        if name not in status:
+        if ("model", project, name) not in status:
             model_errors.append(
                 {"model": name, "type": "model", "error": "expected by the contracts, not built"}
             )
     for name, severity in sorted(expected.tests.items()):
-        got = status.get(name)
+        got = status.get(("test", project, name))
         if got is None:
             unjudged.append({"test": name, "type": "test", "error": NO_RESULT, "reason": "no_result"})
-        elif got == "warn" and severity != "warn":  # the run downgraded an error-severity rule
+        elif "warn" in got and severity != "warn":  # the run downgraded an error-severity rule
             failures.append(
                 {"test": name, "type": "test", "severity": severity, "dimension": None, "failures": None}
             )
@@ -387,7 +474,12 @@ def _now(now: datetime | None) -> str:
 
 
 def decide(
-    ops: Path, build: Build, *, now: datetime | None = None, run_date: str | None = None
+    ops: Path,
+    build: Build,
+    *,
+    now: datetime | None = None,
+    run_date: str | None = None,
+    manifest_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Record the build and its verdict (pass or hold); returns the serving-log row written. SERVING is untouched:
     a passed build is served only once its upload is confirmed (confirm). A pass records the dbt run it judged
@@ -396,7 +488,15 @@ def decide(
     previous = serving(ops)
     read_log(ops, BUILDS)  # an unreadable log holds the release before anything is appended to it
     read_log(ops, SERVING_LOG)
-    _append(ops / BUILDS, {**asdict(build), "recorded_at": at, "servable": build.servable})
+    _append(
+        ops / BUILDS,
+        {
+            **asdict(build),
+            "recorded_at": at,
+            "servable": build.servable,
+            "build_manifest_sha256": manifest_sha256,
+        },
+    )
     kept = previous["release_ref"] if previous else None
     if build.servable:
         row = {"at": at, "action": "pass", "build_id": build.build_id, "serving": kept,
@@ -456,7 +556,7 @@ def confirm(ops: Path, build: Build, release_ref: str, *, now: datetime | None =
     return row
 
 
-def _hold(ops: Path, reason: str) -> None:
+def hold(ops: Path, reason: str) -> None:
     """Log a hold that has no build to record (no run record); never raises over unreadable ops state."""
     try:
         previous = serving(ops)
@@ -476,25 +576,49 @@ def run(
     expected: Expected | None = None,
     inputs: Mapping[str, Any] | None = None,
     run_date: str | None = None,
+    problems: Sequence[str] = (),
+    lake: Path | None = None,
 ) -> tuple[bool, str]:
-    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release."""
+    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
+
+    With `inputs` (the pin) and `lake`, a build that passed is written to builds/<build_id>/build.json and
+    builds/LATEST points at it. A hold writes no build manifest (the run log records it), so a hold for a passing
+    reason never stops a later run of the same inputs, and it removes builds/LATEST, so nothing is published from
+    an earlier pass. A manifest already there with other bytes holds the build."""
     try:
-        build = read_build(target, expected=expected, inputs=inputs)
+        build = read_build(target, expected=expected, inputs=inputs, problems=problems)
     except GateInputMissing as e:
-        _hold(ops, str(e))
+        if lake is not None:
+            bm.clear_latest(lake)
+        hold(ops, str(e))
         return False, str(e)
+    written: Path | None = None
+    sha = None
+    if inputs is not None and lake is not None and build.servable:
+        try:
+            written = bm.write_manifest(lake, bm.manifest_of(inputs, build))
+            sha = bm.sha256_file(written)
+        except bm.BuildManifestError as e:
+            build = replace(build, input_problems=[*build.input_problems, str(e)])
+    if lake is not None and not build.servable:
+        bm.clear_latest(lake)
     try:
-        row = decide(ops, build, run_date=run_date)
+        row = decide(ops, build, run_date=run_date, manifest_sha256=sha)
     except GateStateUnreadable as e:
+        if lake is not None:
+            bm.clear_latest(lake)
         return False, f"The release is held: {e}. Restore the file from the ops dataset, then run again."
+    where = f" Its build manifest is {written}." if written else ""
     if row["action"] == "pass":
+        if written is not None and lake is not None:
+            bm.point_latest(lake, build.build_id)
         warn = f", with {len(build.warnings)} warning(s)" if build.warnings else ""
         return (
             True,
-            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.",
+            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.{where}",
         )
     kept = row["kept"] or "no release (none was served before)"
-    return False, f"Build {build.build_id} is held: {row['reason']}. Still serving {kept}."
+    return False, f"Build {build.build_id} is held: {row['reason'].rstrip('.')}. Still serving {kept}.{where}"
 
 
 def run_confirm(
@@ -504,11 +628,17 @@ def run_confirm(
     *,
     expected: Expected | None = None,
     inputs: Mapping[str, Any] | None = None,
+    problems: Sequence[str] = (),
+    lake: Path | None = None,
 ) -> tuple[bool, str]:
-    """The CLI's confirm, after the upload: (recorded, plain-words message)."""
+    """The CLI's confirm, after the upload: (recorded, plain-words message). With `lake`, the build's manifest must
+    be on disk with a passing verdict."""
     try:
-        build = read_build(target, expected=expected, inputs=inputs)
-
+        build = read_build(target, expected=expected, inputs=inputs, problems=problems)
+        if lake is not None and build.servable:
+            recorded = bm.read_manifest(bm.build_dir(lake, build.build_id) / bm.MANIFEST_FILE)
+            if recorded["verdict"]["status"] != "pass":
+                raise ValueError(f"build {build.build_id}'s build manifest records a hold, not a pass")
         row = confirm(ops, build, release_ref)
     except (GateInputMissing, GateStateUnreadable, ValueError) as e:
         return False, f"{release_ref} was not recorded as served: {e}."

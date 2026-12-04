@@ -1,5 +1,5 @@
 # Hand-written dbt unit tests of the generated stg_cdc_svi_county typing (staging.typed_select) and of the
-# hand-written dim_cdc_svi_county mart. Staging: FIPS codes keep their leading zero, a rank reads as the number
+# dim_cdc_svi_county mart generated from its model contract. Staging: FIPS codes keep their leading zero, a rank reads as the number
 # sent (0 and 1 included, never rescaled), and the documentation's -999 ("unavailable or not computable") or an
 # empty value becomes no value, never zero or -999. Mart: every rank passes through unchanged, the edition and
 # ranking scope travel with each row, and Connecticut rows are qualified, not dropped. One file per source, as
@@ -46,5 +46,5 @@ unit_tests:
     - {county_fips: "09110", state_fips: "09", state_abbr: CT, state_name: Connecticut, county_name: Capitol Planning Region, rank_overall: null, rank_socioeconomic: 0.5, rank_household_characteristics: 0.5, rank_racial_ethnic_minority: 0.5, rank_housing_transportation: 0.5, flags_total: 2, acs_population: 976248, acs_population_moe: 0, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {county_fips: "01001", svi_edition: "2022", ranking_scope: "US counties (50 states and DC)", acs_period: "2018-2022", rank_overall: 0.2663, rank_socioeconomic: 0.2367, is_connecticut_planning_region: false}
-    - {county_fips: "09110", svi_edition: "2022", ranking_scope: "US counties (50 states and DC)", acs_period: "2018-2022", rank_overall: null, rank_socioeconomic: 0.5, is_connecticut_planning_region: true}
+    - {county_fips: "01001", place_key: US-01001, svi_edition: "2022", ranking_scope: "US counties (50 states and DC)", acs_period: "2018-2022", rank_overall: 0.2663, rank_socioeconomic: 0.2367, is_connecticut_planning_region: false}
+    - {county_fips: "09110", place_key: US-09110, svi_edition: "2022", ranking_scope: "US counties (50 states and DC)", acs_period: "2018-2022", rank_overall: null, rank_socioeconomic: 0.5, is_connecticut_planning_region: true}

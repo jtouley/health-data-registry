@@ -119,13 +119,29 @@ def test_a_covariate_question_on_its_own_is_told_it_needs_a_disease() -> None:
     assert "a covariate" in row["why"] and "never answers on its own" in row["why"]
 
 
-def test_beside_a_disease_that_fits_the_covariate_fits_too() -> None:
+def test_beside_a_disease_of_unknown_fit_the_covariate_is_unknown_too() -> None:
     reg = load_registry(ROOT)
     out = tools.suggest_datasets(reg, "measles by county and social vulnerability")
     rows = {r["source_id"]: r for r in _rows(out)}
-    assert rows["mdhhs_measles_county"]["can_answer"] == "yes"
-    assert rows[DS]["can_answer"] == "yes"
-    assert rows[DS]["why"].startswith("fits beside mdhhs_measles_county")
+    # No disease source declares its places yet (#223), so its fit is unknown, and the covariate's with it.
+    assert rows["mdhhs_measles_county"]["can_answer"] == "unknown"
+    assert rows[DS]["can_answer"] == "unknown"
+    assert rows[DS]["why"].startswith("may fit beside mdhhs_measles_county")
+
+
+def test_beside_a_disease_that_fits_the_covariate_fits_too() -> None:
+    rows = [
+        ["mdhhs_measles_county", "yes", "fits"],
+        [DS, "unknown", "this source doesn't declare its places"],
+    ]
+    tools._covariates_beside_disease(load_registry(ROOT), rows)
+    assert rows[1][1] == "yes" and rows[1][2].startswith("fits beside mdhhs_measles_county")
+
+
+def test_a_covariate_with_its_own_reason_for_no_stays_no() -> None:
+    rows = [["mdhhs_measles_county", "yes", "fits"], [DS, "no", "covers 2022 only"]]
+    tools._covariates_beside_disease(load_registry(ROOT), rows)
+    assert rows[1][1] == "no" and rows[1][2].endswith("covers 2022 only")
 
 
 def test_describe_dataset_says_it_is_a_covariate_and_never_a_denominator() -> None:
@@ -139,7 +155,7 @@ def test_get_series_never_answers_from_the_covariate(real: tuple[Registry, Engin
     reg, eng, _, _ = real
     out = tools.get_series(reg, eng, condition="social vulnerability", source_id=DS, fmt="json")
     assert isinstance(out, dict)
-    assert out["refused"] == "unknown_condition" and "rows" not in out
+    assert out["refused"] == "source_has_no_series" and "rows" not in out
 
 
 def test_raw_layer_keeps_every_column_as_sent(

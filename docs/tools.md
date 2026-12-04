@@ -23,6 +23,7 @@ Every tool only reads data. None of them can change anything, upload anything or
 | [`list_caveats`](#list_caveats) | What can't this data tell me? |
 | [`find_prior_work`](#find_prior_work) | Has this been looked at before? (coming) |
 | [`get_publication_outlook`](#get_publication_outlook) | How often do abstracts at this conference become papers? |
+| [`choose_output_format`](#choose_output_format) | Which format should I aim for with this project? |
 | [`compare_rates`](#compare_rates) | Is it higher here than there, or now than then? |
 | [`get_trend`](#get_trend) | Is it rising? |
 | [`age_adjust`](#age_adjust) | Does age explain the difference? |
@@ -35,21 +36,22 @@ The same list, as the server itself describes each tool to Claude:
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country. |
+| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
-| `get_rate` | How common is it here? Crude rate per 100,000 (cases / Census population) with an exact Poisson 95% interval, computed here and never age-standardised. |
+| `get_rate` | How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an exact Poisson 95% interval, computed here and never age-standardised. |
 | `compare_rates` | Is it higher here than there, or now than then? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location) or one place in two years (other_year). |
 | `get_trend` | Is it rising? Annual percent change with a 95% interval from a Poisson regression on year. |
 | `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses. |
-| `check_signal` | Is this week unusual? The last 4 weeks' cases against the same, preceding and following 4 weeks of the past 5 years, in the style of CDC's historical limits for notifiable diseases. |
+| `check_signal` | Is this week unusual? The last 4 weeks' cases against the same, preceding and following 4 weeks of the past 5 years (fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts, case reports and health department reports on a condition, with the datasets each used. (The index is not built yet; the tool says so rather than guessing.) |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
+| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
 
 <!-- tools:end -->
@@ -223,8 +225,10 @@ run next. This tool never calls GBD and never judges the two against each other.
 | `locations` | no | As for `get_series` |
 | `year_start`, `year_end` | no | As for `get_series` |
 
-**Returns:** `gbd_location_name`, `fips`, `year`, `condition`, `observed_value`, `period_status`, `measure`,
-`case_status`, `source_id`, `retrieved_at`, `gbd_cause`, `gbd_pathogen`, `suggested_gbd_call`. The suggested call
+**Returns:** `gbd_location_name`, `fips`, `location_as_published`, `year`, `condition`, `observed_value`, `lower`,
+`upper`, `observation_type`, `period_status`, `flag`, `measure`, `case_status`, `source_id`, `retrieved_at`,
+`gbd_cause`, `gbd_pathogen`, `suggested_gbd_call`. `lower` and `upper` are the publisher's own bounds, given only
+where the publisher's value is a modelled estimate (WHO); observed counts have none. The suggested call
 is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen), with years capped at 2023, the last
 GBD 2023 year. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
 
@@ -233,19 +237,33 @@ suggests."
 
 ### `get_rate`
 
-**A crude rate per 100,000** from case counts and Census population, labelled as computed here and never
-age-standardised.
+**A crude rate per 100,000** from counts of cases or deaths and Census population, labelled as computed here and
+never age-standardised.
 
 | Parameter | Required | What it does |
 |---|---|---|
-| `condition` | yes | A condition reported as case counts |
-| `year` | yes | One year |
+| `condition` | yes | A condition reported as counts of cases or deaths |
+| `year` | yes | One year, or the first year with `year_end` |
+| `year_end` | no | The last year: one row per year from `year` to `year_end` |
 | `locations` | no | As for `get_series` |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `cases`, `population`, `rate_per_100k`, `lower_95` and `upper_95`
-(the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, an unreliable-rate flag
-from the source's own rule, or "provisional"), `case_source`, `population_source` and `computed`, and a note that
-the rate is crude and must not be compared with age-standardised GBD or CDC rates.
+**Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases or deaths), `cases` (the
+count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, an unreliable-rate flag
+from the source's own rule, or "provisional"), `case_source`, `population_source`, `observation_type` and
+`computed`, and a note that the rate is crude and must not be compared with age-standardised GBD or CDC rates.
+For a source that publishes running totals (NNDSS), each year can have two rows: the year's own running total at
+year end (`year_end_ytd`) and the publisher's figure for the same year in next year's table
+(`subsequent_year_restatement`), each with its own rate. They are never merged. Much of the gap between them is
+likely late reports, and it differs by year, so compare years using the same kind of figure. A row that counts
+deaths has a note saying its rate is a crude death rate, not a case rate.
+
+When one of the sources for a condition can't be read just now (a publisher that can't be reached, an open data
+release built for an older contract), the answer comes from the others and a note names the one left out. Any other
+problem, such as a question that asks for too many rows, is the answer's own refusal, with its own next step. A
+source read live from the publisher whose contract lists every place it covers is not fetched for a place outside
+that list. A figure a source publishes for its whole area is used for the nation only when nothing says it covers
+less (for example the Emerging Infections Program sites), never divided by the nation's population otherwise.
 
 The population is the Census Bureau's 1 July estimate (Vintage 2025) for states and the nation, 2020–2025. A count
 that is suppressed, has no number (CDC's `-`, read as not reported), covers only part of a place (for example New
@@ -316,6 +334,32 @@ verified data says "unknown" and is never multiplied in. Today only IDWeek has a
 
 **Try:** "How often do IDWeek abstracts become full papers?"
 
+### `choose_output_format`
+
+**Which output fits this project now**: conference abstract or poster, research letter or brief report, full
+original manuscript, or viewpoint or perspective. It is a decision under your stated priorities, never a prediction that the
+work will be published, and never a ranking of ideas or people. See
+[publication-outlook.md](publication-outlook.md#choosing-an-output-format) for the method and sources.
+
+| Parameter | Required | What it does |
+|---|---|---|
+| `contribution` | yes | `empirical`, `methods_standard`, `argument` or `case` |
+| `data_maturity` | yes | `idea`, `preliminary_counts`, `frozen_dataset` or `adjudicated` |
+| `worked_examples` | yes | How many worked examples the piece shows in full |
+| `needs_methods_section` | yes | `true` if a reader needs a methods section to trust the numbers |
+| `conference` | no | The target conference, e.g. `IDWeek` |
+| `weeks_to_deadline` | no | Weeks before that conference's deadline; not used without a conference |
+| `priorities` | no | From `speed`, `citable_record`, `reach`, `effort`, most important first; without them every criterion counts the same. `reach` is accepted but not scored yet |
+
+**Returns:** the `choice`, each format's probability of ranking first, a `confidence` (how settled, not whether
+right), `review` advice (act, discuss with your mentor, or too close to call), the `flip_condition` (what would
+change it), a caution when the chosen format sits at the lowest level on any criterion, the criteria it couldn't
+use and why, the formats left out of the ranking with the reason (still scored and shown), each format's 95%
+score interval, and one Score per criterion and format with its level, legend, weight and source. Every answer
+carries the rubric's version and sha256, and says while the rubric is still a draft.
+
+**Try:** "Which format should I aim for?" (the helper asks the questions one at a time).
+
 ## Analysis tools
 
 Each returns the number, its 95% interval, the method in one plain sentence (in the notes and the `computed`
@@ -334,12 +378,14 @@ with a 95% interval.
 | `year` | yes | The first year |
 | `other_location` | one of these | A second place, same year |
 | `other_year` | one of these | A second year, same place |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** a row per rate, then the rate ratio and the rate difference (`what`, `estimate`, `lower_95`,
 `upper_95`, `cases`, `population`, `period_status`, `flags`, `computed`). With fewer than 5 cases in a group, the
 ratio uses an exact conditional interval and the difference has none. A note says if the case definition changed
 between the two years. When either side gets no rate (for the reasons under [`get_rate`](#get_rate)), it refuses
-and says which side and why.
+and says which side and why; when both sides have a rate but of different kinds (a year-end running total on one
+side, next year's restatement on the other), it says so and compares neither.
 
 **Try:** "Is legionellosis more common in Michigan than in Ohio in 2023?"
 
@@ -350,16 +396,21 @@ for overdispersion.
 
 | Parameter | Required | What it does |
 |---|---|---|
-| `condition` | yes | A condition reported as case counts |
+| `condition` | yes | A condition reported as counts of cases or deaths |
 | `location` | yes | One place |
 | `year_start`, `year_end` | no | The years to fit; all years by default |
-| `include_provisional` | no | `true` adds the year still in progress (left out by default) |
-| `fit_on` | no | `"rates"` (default): cases against the Census population, and it refuses a year with no population; `"counts"`: case counts only, ignoring population change. One is never used in place of the other |
+| `include_provisional` | no | Kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own |
+| `fit_on` | no | `"rates"` (default): counts against the Census population, and it refuses a year with no population; `"counts"`: the counts only, ignoring population change. One is never used in place of the other |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `condition`, `years`, `points_used`, `annual_percent_change`, `lower_95`, `upper_95`,
-`fit_on`, `case_definition_from`, `left_out` (each year left out and why), `dispersion`, `source_id`, `computed`.
-The fit is split where the contract records a case-definition change; the parts are never joined. At least 3
-usable years are needed.
+`fit_on`, `case_definition_from`, `left_out` (each year left out and why), `dispersion`, `source_id`,
+`observation_type`, `computed`. The fit is split where the contract records a case-definition change; the parts
+are never joined. When the contract says a change of case definition is not yet confirmed, the answer quotes that
+open question. A year still in progress is never fitted; its count so far is a row of its own, with no percent
+change. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
+usable years are needed. With few years the interval can widen sharply when the dispersion only just passes 1
+(Student's t replaces the normal there), so read the `dispersion` column beside it.
 
 **Try:** "Is reported legionellosis rising in Michigan since 2016?"
 
@@ -373,6 +424,7 @@ age groups), with the gamma (Fay–Feuer) 95% interval NCHS uses, beside the cru
 | `condition` | yes | A condition with case counts by age group |
 | `location` | yes | One place |
 | `year` | yes | One year |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `year`, `condition`, `age_adjusted_rate_per_100k`, `lower_95`, `upper_95`,
 `crude_rate_per_100k`, `cases`, `population`, `standard`, `case_source`, `population_source`, `computed`. It
@@ -385,7 +437,8 @@ today it says so.
 ### `check_signal`
 
 **Is this week unusual?** CDC's historical-limits check for notifiable diseases: the last 4 weeks' cases against
-the same, preceding and following 4 weeks in each of the past 5 years.
+the same, preceding and following 4 weeks in each of the past 5 years. When the data holds fewer past years, it
+uses those and says how many; a year missing between them is a gap, and it refuses rather than skip it.
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -393,10 +446,12 @@ the same, preceding and following 4 weeks in each of the past 5 years.
 | `location` | yes | One place |
 | `year` | yes | The year |
 | `week` | yes | The last week of the 4 compared (8 to 48, so the comparison stays inside the year) |
+| `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `condition`, `year`, `weeks`, `current_4_week_total`, `historical_mean`, `historical_sd`,
 `ratio`, `lower_limit`, `upper_limit`, `signal` (above, below or within limits), `source_id`, `computed`. A
-week with no number, CDC's `-` (read as not reported) included, is never counted as zero: it refuses instead.
+week with no number, CDC's `-` (read as not reported) included, is never counted as zero: it refuses instead and
+says how many of the weeks read carry that flag.
 For rare conditions and small places most 4-week windows include a `-` week, so it often refuses there. A signal
 means more or fewer reports than usual, not an outbreak.
 
@@ -481,6 +536,7 @@ is added; if your Claude app doesn't show them, copy them from the [helpers page
 | `find_opportunities` (`/find-opportunities`) | For a fellow without an area yet, looks for signals in the public data worth a study and returns a short opportunity brief |
 | `refine_hypothesis` (`/refine-hypothesis`) | States the hypothesis, checks the data and whether it's new, names the confounders and what the data can't say, and revises until it's test-ready, needs revising, or should be dropped |
 | `build_story` (`/build-story`), "Write my pitch or abstract" | Turns a refined hypothesis into a one-page pitch, an IDWeek abstract or a poster outline; for a case report, writes only the population-context paragraph |
+| `choose_format` (`/choose-format`), "Which format should I aim for?" | Asks five short questions about your project and returns which output fits now (abstract or poster, research letter, full manuscript or viewpoint), how settled that is, and what would change it |
 | `help_me_fix_it` (`/help-me-fix-it`) | Asks what you see, matches it to known problems, and gives the fix one step at a time |
 | `walk_me_through_install` | Step-by-step help installing a tool in the Claude Desktop app, including this one; never asks for a password |
 | `set_up_my_project` | Writes the Project instructions to paste, with the guardrails, and says where to paste them |

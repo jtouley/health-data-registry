@@ -204,7 +204,9 @@ def test_the_html_reader_extensions_may_use_is_pure() -> None:
 def test_the_layout_error_module_imports_nothing() -> None:
     tree = ast.parse((ADAPTERS / "errors.py").read_text(encoding="utf-8"))
     imports = [n for n in ast.walk(tree) if isinstance(n, ast.Import | ast.ImportFrom)]
-    assert [getattr(n, "module", None) for n in imports] == ["__future__"]
+    # Under mutation testing the file is mutmut's rewritten copy, which imports mutmut's trampoline; nothing else.
+    modules = [getattr(n, "module", None) for n in imports]
+    assert [m for m in modules if m != "mutmut.mutation.trampoline"] == ["__future__"]
 
 
 def test_the_purity_lint_catches_attribute_calls() -> None:
