@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_heptracker.odcs.yaml
     contract_id: fct_cdc_heptracker
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - condition
@@ -23,11 +23,26 @@ models:
     - grouping
     - stratum
     - case_or_death
+    conformed_dimensions:
+      place:
+        column: place
+        keyedBy: name
+        level: grouping
+      condition:
+        column: condition
+        keyedBy: label
+      time:
+        column: year
+        grain: year
   data_tests:
   - one_row_per_key:
       name: fct_cdc_heptracker_one_row_per_condition_year_grouping_stratum_case_or_death
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_heptracker_rows_match_int_cdc_heptracker
+      arguments:
+        compare_model: ref('int_cdc_heptracker')
   columns:
   - name: condition
     data_type: varchar
@@ -37,6 +52,21 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: condition
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: place
+    data_type: varchar
+    description: 'The place the row covers, by CDC''s grouping: on an Area row the state or DC as CDC names it (stratum),
+      and ''United States'' for the Area row CDC labels Total (nationwide, in CDC''s column description); on any
+      other grouping (age, sex, race and ethnicity, HHS region, risk exposure) CDC gives no place, and the row says
+      so.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place
       unit: null
       codes: []
       missing_codes: []
@@ -208,7 +238,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: snapshot_id
+      source_field: _snapshot_id
       unit: null
       codes: []
       missing_codes: []
@@ -221,7 +251,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: raw_sha256
+      source_field: _raw_sha256
       unit: null
       codes: []
       missing_codes: []

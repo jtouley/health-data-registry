@@ -21,6 +21,12 @@ schema:
     description: "One row per place key: the nation, each state, each county the Census file lists, each city reported apart from its state, each country and each WHO region."
     customProperties:
       - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "dim_place is the conformed place dimension itself: its place_key is the key every mart's place joins on. It has no condition and no time."
+        value:
+          place: {column: place_key, keyedBy: key}
+          condition: {none: "The place dimension: a list of places, with no condition."}
+          time: {none: "The place dimension: a place's key does not change with time; when a source covers it is fct_dataset_place_year_coverage's."}
       - {property: totalRows, value: none}
       - {property: tableShape, value: registry}
     properties:

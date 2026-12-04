@@ -556,6 +556,27 @@ class Conditions(_Strict):
         return self
 
 
+class DbtModels(_Strict):
+    """Why a catalogued source has no staging, intermediate or mart model yet, or never will (docs/dev/README.md,
+    Adding a dataset). Every source has all three unless its catalog entry declares this, with its reason;
+    tests/test_model_completeness.py reads it. "pending": the models are on their way, in the issue or pull
+    request tracked_in names; "exempt": a maintainer's decision that the source never gets them."""
+
+    status: Literal["pending", "exempt"]
+    reason: str
+    tracked_in: str | None = None
+
+    @model_validator(mode="after")
+    def _explained(self) -> DbtModels:
+        if not self.reason.strip():
+            raise ValueError("dbt_models.reason says why the source has no dbt models")
+        if self.status == "pending" and not re.fullmatch(r"#\d+", self.tracked_in or ""):
+            raise ValueError(
+                "a pending dbt_models entry names its issue or pull request in tracked_in ('#123')"
+            )
+        return self
+
+
 # Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
 # `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
 Hosting = Literal["public", "private"]
@@ -592,6 +613,8 @@ class CatalogEntry(_Strict):
     # per question (live.py); true, they are kept only in the source's own private store (private.py), never in
     # the public lake or a release. Needs `hosting: private` and a licence that forbids redistribution.
     private_store: bool = False
+    # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
+    dbt_models: DbtModels | None = None
 
     @property
     def tier(self) -> Tier:
@@ -1294,15 +1317,18 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     misnamed = [
         k
         for k in (*obj_custom, *top_custom)
-        if k.lower().startswith("conformed") and k != "conformedDimensions"
+        if k.lower().startswith("conformed") and k != "conformedDimensions" and "layer" not in obj_custom
     ]
     if misnamed:
         raise RegistryError(
             f"{expected_id}: {misnamed[0]!r} is not a property; did you mean conformedDimensions?"
         )
+    # A model contract (one that names its dbt layer) declares conformedDimensions as the mart column that holds each
+    # key (column, keyedBy, or none), checked by transform_gen.conformed_dimensions; a source contract declares how
+    # its own labels match dim_place, checked here.
     conformed = (
         parse_conformed_dimensions(obj_custom["conformedDimensions"], expected_id, frozenset(names))
-        if "conformedDimensions" in obj_custom
+        if "conformedDimensions" in obj_custom and "layer" not in obj_custom
         else None
     )
     coverage = (
@@ -1380,9 +1406,15 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
+    # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
+    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
+    grain: Literal["week", "year", "season", "school_year", "survey_cycle"] | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
+        if self.grain is not None and self.type != "time":
+            raise ValueError(f"dimension {self.name}: grain only goes on a time dimension")
         if self.non_additive and not (self.non_additive_reason or "").strip():
             raise ValueError(
                 f"dimension {self.name}: non_additive: true needs a non_additive_reason saying why"
@@ -1398,6 +1430,10 @@ class Measure(_Strict):
     kind: MeasureKind
     unit: str = ""
     description: str = ""
+    # How the measure may be added up, in plain words, when the kind's default wording would mislead (a count of
+    # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
+    # default.
+    added_up: str | None = None
 
 
 class Uncertainty(_Strict):

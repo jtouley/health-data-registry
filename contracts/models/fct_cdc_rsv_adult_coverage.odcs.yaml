@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_rsv_adult_coverage
 name: "Fact - RSV vaccination coverage and intent among older and high-risk adults (NIS-FRVM)"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Every row of the NIS-FRVM adult RSV coverage table (cdc_rsv_adult_coverage) as one fact per age group, place, group, measure, category and week, with the estimate exactly as published (a proportion), CDC's suppression flag as published and a status that says why an estimate is empty."
-  usage: "Read one place, group, measure and week as published. Every row is kept, suppressed ones included; nothing is added across places, groups, categories or weeks. The estimate is a proportion (0 to 1) and its half width reads as percentage points: never combine them as they stand. Left out on purpose: vaccine (always RSV) and month_week (the week's name; week_end is the week)."
+  usage: "Read one place, group, measure and week as published. Every row is kept, suppressed ones included; nothing is added across places, groups, categories or weeks. The estimate is a proportion (0 to 1) and its half width reads as percentage points: never combine them as they stand. Left out on purpose: month_week (the week's name; week_end is the week)."
   limitations: "A telephone survey estimate, self-reported; cumulative within a season and recalculated each week."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_rsv_adult_coverage.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
@@ -21,7 +21,30 @@ schema:
       - {property: layer, value: marts}
       - {property: totalRows, value: none}
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none.'
+        value:
+          place:
+            column: place
+            keyedBy: name
+            level: place_kind
+          condition:
+            column: vaccine
+            keyedBy: label
+          time:
+            column: week_end
+            grain: week
+      - property: source
+        value: cdc_rsv_adult_coverage
     properties:
+      - name: vaccine
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The vaccine the estimate is about, as CDC labels it (column 'Vaccine': RSV vaccine): the condition this fact is keyed to."
+        customProperties:
+          - property: role
+            value: dimension
       - name: age_group
         physicalType: VARCHAR
         logicalType: string
@@ -37,13 +60,13 @@ schema:
         primaryKey: true
         primaryKeyPosition: 2
         description: "The place, as CDC names it: 'National' or 'Region 1' to 'Region 10' on 2026-11-25 (the metadata also lists a State level, not yet published)."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography_name}]
       - name: place_kind
         physicalType: VARCHAR
         logicalType: string
         required: true
         description: "The kind of place, as published: National or Region (HHS region); State if CDC publishes state rows."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: geography_level}]
       - name: group_kind
         physicalType: VARCHAR
         logicalType: string
@@ -51,7 +74,7 @@ schema:
         primaryKey: true
         primaryKeyPosition: 3
         description: "The kind of group the estimate is for, as published: Overall, an age breakdown, race and ethnicity, sex, poverty status, health insurance, urbanicity, disability status, sexual orientation or chronic conditions. Overall sits beside the groups and each kind covers all adults again, so groups are never added."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: demographic_level}]
       - name: demographic_group
         physicalType: VARCHAR
         logicalType: string
@@ -59,7 +82,7 @@ schema:
         primaryKey: true
         primaryKeyPosition: 4
         description: "The group within that kind, as CDC labels it ('18+ years', 'Female', 'Hispanic')."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: demographic_name}]
       - name: measure_kind
         physicalType: VARCHAR
         logicalType: string
@@ -67,7 +90,7 @@ schema:
         primaryKey: true
         primaryKeyPosition: 5
         description: "Up-to-date (coverage) or 4-level vaccination and intent."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: indicator_label}]
       - name: category
         physicalType: VARCHAR
         logicalType: string
@@ -75,7 +98,7 @@ schema:
         primaryKey: true
         primaryKeyPosition: 6
         description: "Yes for coverage, or a vaccination and intent level."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: indicator_category_label}]
       - name: week_end
         physicalType: DATE
         logicalType: date
@@ -83,7 +106,7 @@ schema:
         primaryKey: true
         primaryKeyPosition: 7
         description: "The date the survey week ends; the estimate is cumulative through that week, so weeks are never added."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: week_ending}]
       - name: estimate
         physicalType: DOUBLE
         logicalType: number
@@ -117,7 +140,7 @@ schema:
         logicalType: string
         required: true
         description: "Whether the estimate is there, with CDC's suppression flag named beside it exactly as published and given no meaning: 'published' or 'empty', then '; publisher flag ' and the flag as sent (for example 'empty; publisher flag 1'), or '; no flag published' where the flag is empty. Reading flag 1 as suppression waits for a maintainer (open question). It qualifies the row and removes nothing."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: derivedBy, description: "The flag_value_status wording, written out: 'published' or 'empty', then '; publisher flag ' and CDC's flag as sent, or '; no flag published' where it is empty. The flag is named, never given a meaning.", value: {cases: [{when: {all: [{column: estimate, filled: true}, {column: suppression_flag, blank: true}]}, then: published; no flag published}, {when: {column: estimate, filled: true}, then: {concat: [text: 'published; publisher flag ', suppression_flag]}}, {when: {column: suppression_flag, blank: true}, then: empty; no flag published}], otherwise: {concat: [text: 'empty; publisher flag ', suppression_flag]}}}]
       - name: _snapshot_id
         physicalType: VARCHAR
         logicalType: string

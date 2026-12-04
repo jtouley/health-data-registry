@@ -257,6 +257,35 @@ All notable changes to this project are documented here. The format follows
 - Marts `fct_cdc_nssp_lab_positivity` and `fct_nchs_resp_deaths_pct`, one fact per source with every
   row kept, the publisher's own notes as published, and a `value_status` that says why a value is empty
   ("suppressed" only where a count is empty too; else "not published").
+- Marts `fct_cdc_nndss_weekly`, `fct_cdc_nndss_annual`, `fct_cdc_nrevss_positivity`, `fct_cdc_respnet` and
+  `fct_cdc_nssp_ed_trajectories`, generated from their model contracts (0.1.0, draft): every row kept, total rows
+  marked, each flag with its meaning, each week on the MMWR calendar. NNDSS's year is read once, in dbt
+  (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
+  year-to-date at the last week with a number, with CDC's flag from that same week, whether the whole table has
+  reached the year's last week (`year_complete`, `value_kind`), and next year's restated count beside it, never in
+  its place (read against next year's own last week after a 53-week year). Two published spellings of one area in
+  one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns. CDC's '-' reads
+  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`). NNDSS semantic model
+  0.3.1: its year and week declare their grains.
+- RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
+  clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
+  Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
+- The hand-written marts of COVID-19 and RSV adult vaccination coverage, the three Lyme disease county tables,
+  NHANES infectious disease prevalence, NCHS respiratory deaths, NSSP laboratory positivity and HepTracker are now
+  generated from their model contracts (0.2.0) and keyed to the conformed place, condition and time dimensions,
+  with the same rows, values and status wording as before. The coverage facts now carry the vaccine; the national
+  facts (NHANES, NCHS) carry the nation's place key; HepTracker says which place each row covers (a state or DC,
+  the United States for CDC's Total row, or none stated for other groupings); each Lyme fact names its one
+  condition. Their catalog entries no longer declare pending dbt models. Status columns can test two things on one
+  row (`all`) and a code's shape (`matches`).
+- Marts generated from their model contracts (`make contracts`): `fct_cdc_haicviz_cdi`, `fct_cdc_nhsn_ar_hai`,
+  `fct_cdc_schoolvaxview_kindergarten` and the Census population dimension `dim_census_county_pop`. Each keeps
+  every row of its intermediate model, renames or derives each column as its contract declares, and is keyed to
+  the conformed place, condition and time dimensions (`conformedDimensions`, ADR 0020); coverage and grain are
+  columns on every row. A Census row of a summary level outside the file layout is never keyed as a county or a
+  state. A test checks that every catalogued source has staging, intermediate and a keyed mart, or a reasoned
+  `dbt_models` declaration in its catalog entry. C. difficile (CDI) gets its breakdown series (onset, sex, age,
+  race), CDC's own names for it, and a coverage of the pooled EIP sites, never the United States figure.
 - New source, draft (contract not yet reviewed): `cdc_nssp_lab_positivity`, CDC's weekly NSSP commercial
   laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV by state (data.cdc.gov
   jqxy-cyu2), on the existing Socrata adapter. Read as published and never added; a count or percent CDC
