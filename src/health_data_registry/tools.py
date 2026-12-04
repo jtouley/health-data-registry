@@ -1176,7 +1176,8 @@ def _match_places(
     raw_values = engine.distinct_values(ds.id, col.name)
 
     def key(text: str) -> str:
-        p = geo.place(text)
+        # A renamed label is looked up by the earlier label it continues, so both names reach the same place.
+        p = geo.place(col.display_label(text)) or geo.place(text)
         return p.name if p else norm_label(col.canonical_label(text))
 
     wanted = {loc: key(loc) for loc in locations}
@@ -1184,7 +1185,11 @@ def _match_places(
     for raw in raw_values:
         k = key(str(raw))
         if not locations or k in wanted.values():
-            out[raw] = k if geo.place(str(raw)) else col.display_label(str(raw))
+            out[raw] = (
+                k
+                if geo.place(col.display_label(str(raw))) or geo.place(str(raw))
+                else col.display_label(str(raw))
+            )
     got = {key(v) for v in out.values()}
     return out, [a for a, k in wanted.items() if k not in got]
 

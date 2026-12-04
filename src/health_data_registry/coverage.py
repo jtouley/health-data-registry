@@ -179,7 +179,7 @@ class Coverage:
         while k is not None:
             if k in (self.place_keys or ()) and self._in_force(k, start, end) != ():
                 return k
-            k = geo.parent_key(k)
+            k = geo.container(k)  # parent key, then a country's WHO region, then the globe
         return None
 
     def _counties(self, key: str, start: int | None, end: int | None) -> tuple[bool, tuple[str, ...] | None]:
@@ -245,8 +245,9 @@ class Coverage:
 
     @property
     def nationwide(self) -> bool:
-        """Declares a whole country or more, so a question that names no place still fits it."""
-        return geo.NATION_KEY in (self.place_keys or ())
+        """Declares a whole country or more (the United States, or WHO's global figure for every country), so a
+        question that names no place still fits it."""
+        return any(k == geo.NATION_KEY or geo.level_of(k) == "global" for k in (self.place_keys or ()))
 
 
 def words(text: str) -> set[str]:
@@ -285,7 +286,26 @@ def condition_hits(asked: set[str], declared: frozenset[str]) -> set[str]:
 
 
 def _place_name(key: str) -> str:
-    return "the United States" if key == geo.NATION_KEY else geo.name_of(key)
+    if key == geo.NATION_KEY:
+        return "the United States"
+    return "the world (every country)" if geo.level_of(key) == "global" else geo.name_of(key)
+
+
+def _outermost(keys: set[str]) -> set[str]:
+    """The declared places not inside another declared one (the globe holds its WHO regions), for answers. A city
+    reported apart from its state is always named: a state's declaration never says which cities it reports."""
+
+    def inside(k: str) -> bool:
+        if geo.is_city(k):
+            return False
+        up = geo.container(k)
+        while up is not None:
+            if up in keys:
+                return True
+            up = geo.container(up)
+        return False
+
+    return {k for k in keys if not inside(k)}
 
 
 def declared_coverage(ds: Dataset) -> Coverage:
@@ -307,7 +327,8 @@ def declared_coverage(ds: Dataset) -> Coverage:
             lists = {sp[3] for sp in some}
             partial[k] = lists.pop() if len(lists) == 1 and len(some) == len(sps) else None
     names = [
-        _place_name(k) + (" (part of it)" if k in partial else "") for k in sorted(keys, key=_place_name)
+        _place_name(k) + (" (part of it)" if k in partial else "")
+        for k in sorted(_outermost(keys), key=_place_name)
     ]
     place_words = (
         (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0])

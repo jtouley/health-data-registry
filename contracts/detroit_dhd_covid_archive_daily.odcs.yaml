@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_archive_daily
 name: Daily COVID-19 cases in Detroit (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -26,6 +26,12 @@ schema:
     description: "One row per day for the daily case bars (case_status 'Confirmed'), and one per day for the chart's 7-day average line (case_status empty; not read by any metric)."
     dataGranularityDescription: "disease date (day) x chart layer"
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: US-26163/detroit, level: city}
+        description: "Every figure is the Detroit Health Department's for the City of Detroit."
       - property: totalRows
         value: none
         description: "The Epi Curve Cases by Combined worksheet has no total row: 4,480 rows on 2026-11-24, 2,240 days for the bars and 2,240 for the 7-day average line. The dashboard's headline totals are separate worksheets, not read."

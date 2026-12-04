@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nrevss_positivity
 name: Percent of Tests Positive for Viral Respiratory Pathogens (NREVSS)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -29,6 +29,12 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/seuz-s2cv.json"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: USA, level: nation}
+        description: "One figure for the United States as a whole: the table has no place column (the semantic model's place_coverage)."
       - property: totalRows
         value: none
         description: "No total or combined row: three columns, one row per week and virus (648 rows, 216 weeks x 3 viruses, 2022-10-01 to 2026-11-14, on 2026-11-25). No percent is ever added in any case."

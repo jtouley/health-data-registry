@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hiv_incidence
 name: New HIV infections (per 1000 uninfected population)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -30,6 +30,20 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/SDGHIV"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: iso3
+            column: spatial_dim
+            places:
+              AFR: {key: WHO-AFR, level: who_region}
+              AMR: {key: WHO-AMR, level: who_region}
+              SEAR: {key: WHO-SEAR, level: who_region}
+              EUR: {key: WHO-EUR, level: who_region}
+              EMR: {key: WHO-EMR, level: who_region}
+              WPR: {key: WHO-WPR, level: who_region}
+              GLOBAL: {key: WHO-GLOBAL, level: global}
+        description: "A country row's SpatialDim is its ISO 3166-1 alpha-3 code, dim_place's country key (ZAF); a region row's is WHO's region code (AFR is WHO-AFR, the African Region) and the world's is GLOBAL (WHO-GLOBAL), each WHO's own estimate for the group, never the sum of its countries."
       - property: totalRows
         value: "spatial_dim_type IN ('REGION', 'GLOBAL')"
         description: "Aggregate places: WHO regions and the globe (SpatialDimType values on 2026-11-25 and again on 2026-12-04: COUNTRY 14,898 rows, REGION 648, GLOBAL 108). Rates are never added, so this marks them only. Both sexes (SEX_BTSX) is not a total row: it is WHO's own estimate for everyone, not built from the female and male rows, and the sex dimension is non-additive in the semantic model."

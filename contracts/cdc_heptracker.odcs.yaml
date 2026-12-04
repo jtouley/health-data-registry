@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_heptracker
 name: HepTracker Dashboard
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -28,6 +28,14 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jkcx-ndu8.json"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: stratum
+            places:
+              Total: {key: USA, level: nation}
+        description: "On the Area rows (grouping 'Area'), a stratum is a state or DC by its name, or Total, CDC's nationwide row (Value column description: 'Total (nationwide) or individual jurisdictions'), the row a question about the United States gets. Other groupings' strata (age groups, sexes, HHS region numbers 1 to 10) are not places by name and match nothing; reading the HHS region numbers as HHS-1 to HHS-10 needs a match on grouping 'HHS region', which conformedDimensions can't say yet (open question)."
       - property: totalRows
         value: "grouping = 'Area' AND stratum = 'Total'"
         description: "CDC's 'Total' area row, nationwide (Value column description: 'the Area grouping category includes values such as Total (nationwide) or individual jurisdictions'). No other grouping has a total row (every distinct grouping and value checked on the full table, 8,588 rows, 2026-11-25). Whether the states add up to it is not stated; nothing here is ever added."

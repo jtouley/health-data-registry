@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhanes_id_prevalence
 name: DQS NHANES Select Infectious Diseases Prevalence Estimates
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -29,6 +29,12 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/v7tk-n6v3.json"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: USA, level: nation}
+        description: "NHANES estimates are for the US civilian noninstitutionalized population as a whole; the table has no place column."
       - property: totalRows
         value: "population_group = 'Total'"
         description: "The group NCHS labels Total (classification Total, subgroup 20-49 years): all adults the table covers, beside the age, sex, race and Hispanic origin, and sex-and-age groups of the same people (every distinct group checked on the full table, 340 rows, 2026-11-25). Nothing here is ever added."

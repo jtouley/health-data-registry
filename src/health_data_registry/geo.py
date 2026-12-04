@@ -294,6 +294,21 @@ def is_city(key: str) -> bool:
     return "/" in key
 
 
+def container(key: str) -> str | None:
+    """The next place up that contains `key`, for coverage: its parent key (a county's state, a state's nation),
+    else for a country or the nation the WHO region whose declared members list it (USA is in WHO-AMR), else for a
+    WHO region the globe. An HHS region is a group of states, never their container. None at the top."""
+    up = parent_key(key)
+    if up is not None:
+        return up
+    level = level_of(key)
+    if level in ("country", "nation"):
+        return region_of(key, "who_region")
+    if level == "who_region":
+        return world()
+    return None
+
+
 def within(outer: str, inner: str) -> bool:
     """Is the place `inner` the place `outer` or a part of it?"""
     k: str | None = inner

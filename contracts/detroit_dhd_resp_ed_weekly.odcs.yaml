@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_weekly
 name: Share of Detroit emergency department visits for COVID-19, influenza and RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -25,6 +25,12 @@ schema:
     description: "One row per diagnosis and week."
     dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date"
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: US-26163/detroit, level: city}
+        description: "Every figure is the Detroit Health Department's for the City of Detroit."
       - property: totalRows
         value: none
         description: "The Diagnoses by Week worksheet has no total row: 21 rows, 3 diagnoses x 7 weeks, on 2026-11-24."

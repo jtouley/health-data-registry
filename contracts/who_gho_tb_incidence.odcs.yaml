@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_tb_incidence
 name: Incidence of tuberculosis (per 100 000 population per year)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -30,6 +30,20 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/MDG_0000000020"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: iso3
+            column: spatial_dim
+            places:
+              AFR: {key: WHO-AFR, level: who_region}
+              AMR: {key: WHO-AMR, level: who_region}
+              SEAR: {key: WHO-SEAR, level: who_region}
+              EUR: {key: WHO-EUR, level: who_region}
+              EMR: {key: WHO-EMR, level: who_region}
+              WPR: {key: WHO-WPR, level: who_region}
+              GLOBAL: {key: WHO-GLOBAL, level: global}
+        description: "A country row's SpatialDim is its ISO 3166-1 alpha-3 code, dim_place's country key (BRA); a region row's is WHO's region code (AFR is WHO-AFR, the African Region) and the world's is GLOBAL (WHO-GLOBAL), each WHO's own estimate for the group, never the sum of its countries. Income groups and other aggregates match nothing."
       - property: totalRows
         value: "spatial_dim_type IN ('REGION', 'WORLDBANKINCOMEGROUP', 'GLOBAL')"
         description: "Aggregate places; SpatialDimType values observed for 2024 on 2026-11-24: COUNTRY 196, REGION 6, WORLDBANKINCOMEGROUP 4, GLOBAL 1."

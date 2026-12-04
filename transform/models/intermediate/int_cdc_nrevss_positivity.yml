@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nrevss_positivity.odcs.yaml
     contract_id: cdc_nrevss_positivity
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
