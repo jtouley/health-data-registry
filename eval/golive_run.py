@@ -45,7 +45,7 @@ SETS = Path(__file__).resolve().parents[1] / golive.SETS_FILE
 PROMPTS = HERE / "prompts"
 PROMPT_FILES = ("writer.md", "answerer.md", "evaluator.md")
 # Bump a version with any change to its files, and pin the new sha256 in tests/test_golive_run.py.
-PROMPTS_VERSION = "3"
+PROMPTS_VERSION = "4"
 RUBRIC_VERSION = "3"
 RUBRIC_FILES = ("../rubric.md", "evaluation.schema.json")
 HEADER_KEY = "golive_set"

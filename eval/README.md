@@ -117,7 +117,9 @@ rules:
   returned, rounded to the decimals the reply shows. A percentage also matches a fraction (12.5% and 0.125).
   A sign is read ("-35%"), and both ends of a range ("120-150"). A year counts only as a year: "in 2024"
   must match a year somewhere in the transcript, and "2024 cases" must match a returned count, never a year
-  in the call arguments or a year column. Sums the rubric allows pass and are listed apart as derived
+  in the call arguments or a year column. A written date ("week ending November 21, 2026", "28 Nov 2026") is a
+  date, not a value: it must appear in a tool result or argument, as an ISO date or as written, and only its year
+  is checked as a number. The two-digit end of a season label ("2025–26") is part of the label. Sums the rubric allows pass and are listed apart as derived
   numbers: weekly counts added across neighbouring weeks, and counts added across places without total rows,
   over the whole table, a run of rows, or places the call's filter or the reply names. Each row records how
   many candidate sums were tried (`sums_tried`). Sums it forbids (year-to-date across weeks, a total row

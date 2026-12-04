@@ -7,6 +7,7 @@ lake, with nothing about any dataset written here:
     the catalog entry, the ODCS contract and the semantic model, as committed (their files, verbatim);
     the dbt schema of each model layer control_plane/golive.yaml requires (the .yml beside each model), when present;
     the GBD alignment the catalog declares;
+    every catalogued source in one line (catalog_list), so a decline is never written for what another serves;
     the lake's LATEST snapshot of the dataset: its manifest, every column's type, count, empty cells and distinct
     values, the most frequent values of each column with few distinct values, the range of each numeric column,
     and a repeatable sample of rows. A dataset with no snapshot says so; nothing is fetched.
@@ -88,6 +89,23 @@ def profile(db: Path) -> dict[str, Any]:
         con.close()
 
 
+def catalog_list(registry: Registry) -> list[dict[str, Any]]:
+    """Every catalogued source in one line each (id, title, publisher, years, places, conditions), so the writer
+    never writes a decline for something another source serves."""
+    return [
+        {
+            "id": d.id,
+            "title": d.entry.title,
+            "publisher": d.entry.publisher,
+            "years": f"{d.entry.years.start}-{d.entry.years.end or 'present'}",
+            "geography": list(d.entry.geography),
+            "research_areas": list(d.entry.research_areas),
+            "conditions": list(d.entry.conditions.labels),
+        }
+        for d in registry
+    ]
+
+
 def build(registry: Registry, ds: Dataset, lake: Path) -> dict[str, Any]:
     root = registry.root
     pack: dict[str, Any] = {
@@ -97,6 +115,7 @@ def build(registry: Registry, ds: Dataset, lake: Path) -> dict[str, Any]:
         "files": {},
         "dbt_models": {},
         "gbd_alignment": ds.entry.gbd.model_dump(mode="json") if ds.entry.gbd else None,
+        "catalog_list": catalog_list(registry),
     }
     for label, rel in (
         ("catalog", Path("catalog") / f"{ds.id}.yaml"),
