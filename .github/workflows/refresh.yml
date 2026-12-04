@@ -322,8 +322,11 @@ jobs:
           fi
       - name: Cross-check the catalog, contracts and semantic models
         run: uv run --no-sync health-data-registry validate
+      # Exactly the sources the plan job listed (catalog `hosting: public`), from the same declaration: the
+      # live-only sources are never fetched here, and the Tableau ones need the browser extra, which this
+      # job (holding the publish token) does not install. The weekly drift check covers every source.
       - name: Publishers still serve every contract field
-        run: uv run --no-sync health-data-registry check-contracts
+        run: uv run --no-sync health-data-registry check-contracts --hosting public
       # The pre-publish checks include the data: every snapshot has rows, and each data file has exactly the
       # rows its snapshot's manifest records. Any problem stops the run before anything is uploaded.
       - name: Stage the release locally (pre-publish and row-count checks, no upload)
