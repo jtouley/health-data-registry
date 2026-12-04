@@ -1328,20 +1328,22 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         raise RegistryError(
             f"{expected_id}: declare conformedDimensions on the schema object, not the contract"
         )
+    # A generated mart (its schema names its `source` dataset, ADR 0020) binds its own columns to the conformed
+    # dimensions in another shape, which transform_gen.conformed_dimensions checks; the checks here are a source's
+    # (#247).
+    is_mart = "source" in obj_custom
     misnamed = [
         k
         for k in (*obj_custom, *top_custom)
-        if k.lower().startswith("conformed") and k != "conformedDimensions"
+        if k.lower().startswith("conformed") and k != "conformedDimensions" and not is_mart
     ]
     if misnamed:
         raise RegistryError(
             f"{expected_id}: {misnamed[0]!r} is not a property; did you mean conformedDimensions?"
         )
-    # A generated mart (its schema names its `source` dataset, ADR 0020) binds its own columns to the conformed
-    # dimensions in another shape, which transform_gen.conformed_dimensions checks; this parse is a source's (#247).
     conformed = (
         parse_conformed_dimensions(obj_custom["conformedDimensions"], expected_id, frozenset(names))
-        if "conformedDimensions" in obj_custom and "source" not in obj_custom
+        if "conformedDimensions" in obj_custom and not is_mart
         else None
     )
     coverage = (
