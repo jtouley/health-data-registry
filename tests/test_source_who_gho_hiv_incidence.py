@@ -222,3 +222,16 @@ def test_a_failed_check_reaches_the_series_answer(tmp_path: Path) -> None:
     assert isinstance(out, dict)
     notes = " ".join(out["notes"])
     assert "A data check on this source failed" in notes and "never negative" in notes
+
+
+def test_a_row_without_a_sex_is_kept_and_its_check_fails() -> None:
+    """Show everything (ADR 0018): a row with no sex fails every_row_has_a_sex but is still loaded as WHO sent it."""
+    reg = load_registry(ROOT)
+    rows = [*ROWS, _with(9, Dim1=None)]
+    got = load_live(
+        duckdb.connect(),
+        reg.get(DS),
+        [{k: (None if v is None else str(v)) for k, v in r.items()} for r in rows],
+    )
+    assert got.staging.row_count == len(rows)
+    assert {str(r["test"]): str(r["status"]) for r in got.quality.results}["every_row_has_a_sex"] == "fail"
