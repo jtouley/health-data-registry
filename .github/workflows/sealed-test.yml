@@ -1,8 +1,12 @@
 # The sealed TEST set: run it on a commit of main, or list the TEST items a catalog change may have made stale.
 # Manual dispatch only, from main, at release milestones; never per pull request (hard rule 14, issue #47).
 #
-#   inputs       refuses, and fails the run, unless it was started on main with well-formed inputs and the eval
-#                environment still allows main only (it reads the environment's settings; no secrets).
+#   inputs       fills in every input left blank, then refuses, and fails the run, unless it was started on main
+#                with well-formed inputs and the eval environment still allows main only (it reads the environment's
+#                settings; no secrets). Defaults: ciphertext, the current TEST ciphertext named in
+#                eval/sealed_test.toml at this workflow's commit; commit, the commit the run started on (main's
+#                head, github.sha); wave, the date and that short sha (2026-12-02-766642a). A typed value
+#                overrides each, and later jobs read the values from this job's outputs, never from inputs.*.
 #   evaluate     (mode evaluate) in the GitHub environment `eval`: checks the commit is on main and the driver
 #                is here, builds the server at that commit (`uv sync --locked`), fetches the ciphertext and
 #                checks its hash, builds a fresh lake of the public sources from their publishers, checks that
@@ -27,9 +31,12 @@
 # main, so every line of code that runs beside the plaintext was reviewed.
 #
 # Owner steps (docs/dev/automation.md): create the environment `eval` with deployment branches "main" only (the
-# inputs job refuses to run without it), add the maintainer as a required reviewer, and add EVAL_TEST_KEY (the age identity, one AGE-SECRET-KEY-1... line), ANTHROPIC_API_KEY and, for a source in the
-# ops dataset, EVAL_HF_TOKEN (read access to <owner>/health-data-registry-ops-eval). Add the environment variable
-# (not a secret) EVAL_MODEL: the id of the model that answers; the driver has no default. Docs: eval/README.md.
+# inputs job refuses to run without it), add the maintainer as a required reviewer, and add EVAL_TEST_KEY (the age
+# identity: its AGE-SECRET-KEY-1... line, or the whole file age-keygen writes, whose "#" comment lines are
+# skipped; anything else is refused, and only the key line reaches age), ANTHROPIC_API_KEY and, for a source in
+# the ops dataset, EVAL_HF_TOKEN (read access to <owner>/health-data-registry-ops-eval). Add the environment
+# variable (not a secret) EVAL_MODEL: the id of the model that answers; the driver has no default. Docs:
+# eval/README.md.
 name: Sealed TEST eval
 
 on:
@@ -41,12 +48,14 @@ on:
         options: [evaluate, label-check]
         default: evaluate
       ciphertext:
-        description: "Where the encrypted TEST labels are: a path in the private ops dataset <owner>/health-data-registry-ops-eval, or release:<tag>/<asset> for an asset of one of this repository's releases."
-        required: true
+        description: "Blank: the current TEST ciphertext named in eval/sealed_test.toml. Or where the encrypted TEST labels are: a path in the private ops dataset <owner>/health-data-registry-ops-eval, or release:<tag>/<asset> for an asset of one of this repository's releases."
+        required: false
+        default: ""
         type: string
       commit:
-        description: "The full 40-character sha of the commit on main to evaluate (label-check: the newer catalog)."
-        required: true
+        description: "Blank: the commit this run starts on (main's head). Or the full 40-character sha of a commit on main to evaluate (label-check: the newer catalog)."
+        required: false
+        default: ""
         type: string
       base_commit:
         description: "label-check only: the full sha of the older catalog on main, such as the commit the labels were audited against."
@@ -54,8 +63,9 @@ on:
         default: ""
         type: string
       wave:
-        description: "A short name for this run, such as v1-release-0.3 (letters, digits, '.', '_', '-' and spaces, up to 40)."
-        required: true
+        description: "Blank: the date and main's short sha, such as 2026-12-02-766642a. Or a short name for this run, such as v1-release-0.3 (letters, digits, '.', '_', '-' and spaces, up to 40)."
+        required: false
+        default: ""
         type: string
       reaudited_labels:
         description: "Blank for the frozen TEST v1. For a re-audited set: the sha256 of its ciphertext, which must already be listed in REAUDITED_TEST in eval/scorer.py."
@@ -82,10 +92,25 @@ jobs:
     timeout-minutes: 2
     permissions:
       actions: read # the eval environment's deployment-branch settings
+      contents: read # eval/sealed_test.toml at this workflow's commit
+    # The inputs as the run uses them: each one typed, or its default. Every later job reads these, never inputs.*.
+    outputs:
+      ciphertext: ${{ steps.check.outputs.ciphertext }}
+      commit: ${{ steps.check.outputs.commit }}
+      wave: ${{ steps.check.outputs.wave }}
     steps:
-      - name: Check the run is on main and every input is well formed
+      - name: Check out the TEST defaults (this workflow's commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: eval/sealed_test.toml
+          sparse-checkout-cone-mode: false
+
+      - name: Fill in the defaults and check the run is on main and every input is well formed
+        id: check
         env:
           REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
           MODE: ${{ inputs.mode }}
           CIPHERTEXT: ${{ inputs.ciphertext }}
           COMMIT: ${{ inputs.commit }}
@@ -95,6 +120,22 @@ jobs:
         run: |
           set +x
           bad=0
+          # A blank input takes its default; a typed one overrides it and is checked the same way below.
+          if [ -z "${CIPHERTEXT// /}" ]; then
+            if ! CIPHERTEXT=$(python3 -c 'import sys, tomllib; v = tomllib.load(open(sys.argv[1], "rb")).get("ciphertext"); print(v.strip()) if isinstance(v, str) else sys.exit(1)' eval/sealed_test.toml); then
+              echo "::error::eval/sealed_test.toml names no ciphertext, so there is no default. Type the ciphertext, or fix that file in a reviewed pull request."
+              exit 1
+            fi
+            echo "ciphertext: $CIPHERTEXT (the default, from eval/sealed_test.toml)"
+          fi
+          if [ -z "${COMMIT// /}" ]; then
+            COMMIT="$SHA"
+            echo "commit: $COMMIT (the default, the commit this run started on)"
+          fi
+          if [ -z "${WAVE// /}" ]; then
+            WAVE="$(date -u +%Y-%m-%d)-${SHA:0:7}"
+            echo "wave: $WAVE (the default, the date and the short sha)"
+          fi
           if [ "$REF" != "refs/heads/main" ]; then
             echo "::error::The sealed TEST set runs only from main, so EVAL_TEST_KEY is never read on another branch. Start it from the Actions tab with the branch set to main."
             bad=1
@@ -120,7 +161,15 @@ jobs:
             echo "::error::ciphertext must be a path in the ops dataset made of plain names (letters, digits, '.', '_', '-'), or release:<tag>/<asset>."
             bad=1
           fi
-          exit "$bad"
+          if [ "$bad" -ne 0 ]; then
+            exit 1
+          fi
+          # Each value is checked above: no newline or other text can reach the outputs.
+          {
+            echo "ciphertext=$CIPHERTEXT"
+            echo "commit=$COMMIT"
+            echo "wave=$WAVE"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Check the eval environment allows main only
         env:
@@ -172,15 +221,32 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
           EVAL_MODEL: ${{ vars.EVAL_MODEL }}
-          CIPHERTEXT: ${{ inputs.ciphertext }}
+          CIPHERTEXT: ${{ needs.inputs.outputs.ciphertext }}
         run: |
           set +x
           bad=0
-          if [ -z "$EVAL_TEST_KEY" ]; then
-            echo "::error::The eval environment has no EVAL_TEST_KEY secret, or it is empty. Add the age identity (one AGE-SECRET-KEY-1... line) under Settings > Environments > eval."
+          # EVAL_TEST_KEY may be the one AGE-SECRET-KEY-1... line or the whole file age-keygen writes (its "#"
+          # comment lines and that line). Count the key lines and any other text; never print the value.
+          keys=0
+          other=0
+          while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%$'\r'}"
+            line="${line#"${line%%[![:space:]]*}"}"
+            line="${line%"${line##*[![:space:]]}"}"
+            if [ -z "$line" ] || [[ "$line" == "#"* ]]; then
+              continue
+            fi
+            if [[ "$line" =~ ^AGE-SECRET-KEY-1[0-9A-Z]+$ ]]; then
+              keys=$((keys + 1))
+            else
+              other=$((other + 1))
+            fi
+          done < <(printf '%s\n' "$EVAL_TEST_KEY")
+          if [ "$keys" -eq 0 ] && [ "$other" -eq 0 ]; then
+            echo "::error::The eval environment has no EVAL_TEST_KEY secret, or it is empty. Add the age identity (the AGE-SECRET-KEY-1... line, or the whole file age-keygen writes) under Settings > Environments > eval."
             bad=1
-          elif ! [[ "$EVAL_TEST_KEY" =~ ^AGE-SECRET-KEY-1[0-9A-Z]+$ ]]; then
-            echo "::error::EVAL_TEST_KEY in the eval environment is not one age identity line (AGE-SECRET-KEY-1...). Paste only that line, without comments or spaces."
+          elif [ "$keys" -ne 1 ] || [ "$other" -ne 0 ]; then
+            echo "::error::EVAL_TEST_KEY must hold exactly one age identity line (AGE-SECRET-KEY-1...), alone or in the file age-keygen writes; it holds ${keys} key lines and ${other} other lines. Replace the secret with the key file or its key line."
             bad=1
           fi
           if [ -z "$ANTHROPIC_API_KEY" ]; then
@@ -207,7 +273,7 @@ jobs:
       - name: Check the commit is on main and the driver is here
         working-directory: harness
         env:
-          COMMIT: ${{ inputs.commit }}
+          COMMIT: ${{ needs.inputs.outputs.commit }}
         run: |
           set +x
           if ! git cat-file -e "${COMMIT}^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$COMMIT" HEAD; then
@@ -226,7 +292,7 @@ jobs:
       - name: Check out the server at the commit under test
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.commit }}
+          ref: ${{ needs.inputs.outputs.commit }}
           path: server
           persist-credentials: false
 
@@ -249,7 +315,7 @@ jobs:
         id: fetch
         working-directory: harness
         env:
-          CIPHERTEXT: ${{ inputs.ciphertext }}
+          CIPHERTEXT: ${{ needs.inputs.outputs.ciphertext }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -375,9 +441,9 @@ jobs:
       - name: Score the run and write the aggregate tables
         working-directory: harness
         env:
-          COMMIT: ${{ inputs.commit }}
+          COMMIT: ${{ needs.inputs.outputs.commit }}
           HARNESS: ${{ github.sha }}
-          WAVE: ${{ inputs.wave }}
+          WAVE: ${{ needs.inputs.outputs.wave }}
           EVAL_MODEL: ${{ vars.EVAL_MODEL }}
           PLAIN_SHA: ${{ steps.expect.outputs.plaintext_sha256 }}
           CIPHER_SHA: ${{ steps.expect.outputs.ciphertext_sha256 }}
@@ -436,15 +502,32 @@ jobs:
         env:
           EVAL_TEST_KEY: ${{ secrets.EVAL_TEST_KEY }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
-          CIPHERTEXT: ${{ inputs.ciphertext }}
+          CIPHERTEXT: ${{ needs.inputs.outputs.ciphertext }}
         run: |
           set +x
           bad=0
-          if [ -z "$EVAL_TEST_KEY" ]; then
-            echo "::error::The eval environment has no EVAL_TEST_KEY secret, or it is empty. Add the age identity (one AGE-SECRET-KEY-1... line) under Settings > Environments > eval."
+          # EVAL_TEST_KEY may be the one AGE-SECRET-KEY-1... line or the whole file age-keygen writes (its "#"
+          # comment lines and that line). Count the key lines and any other text; never print the value.
+          keys=0
+          other=0
+          while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%$'\r'}"
+            line="${line#"${line%%[![:space:]]*}"}"
+            line="${line%"${line##*[![:space:]]}"}"
+            if [ -z "$line" ] || [[ "$line" == "#"* ]]; then
+              continue
+            fi
+            if [[ "$line" =~ ^AGE-SECRET-KEY-1[0-9A-Z]+$ ]]; then
+              keys=$((keys + 1))
+            else
+              other=$((other + 1))
+            fi
+          done < <(printf '%s\n' "$EVAL_TEST_KEY")
+          if [ "$keys" -eq 0 ] && [ "$other" -eq 0 ]; then
+            echo "::error::The eval environment has no EVAL_TEST_KEY secret, or it is empty. Add the age identity (the AGE-SECRET-KEY-1... line, or the whole file age-keygen writes) under Settings > Environments > eval."
             bad=1
-          elif ! [[ "$EVAL_TEST_KEY" =~ ^AGE-SECRET-KEY-1[0-9A-Z]+$ ]]; then
-            echo "::error::EVAL_TEST_KEY in the eval environment is not one age identity line (AGE-SECRET-KEY-1...). Paste only that line, without comments or spaces."
+          elif [ "$keys" -ne 1 ] || [ "$other" -ne 0 ]; then
+            echo "::error::EVAL_TEST_KEY must hold exactly one age identity line (AGE-SECRET-KEY-1...), alone or in the file age-keygen writes; it holds ${keys} key lines and ${other} other lines. Replace the secret with the key file or its key line."
             bad=1
           fi
           if [[ "$CIPHERTEXT" != release:* ]] && [ -z "$EVAL_HF_TOKEN" ]; then
@@ -464,7 +547,7 @@ jobs:
         working-directory: harness
         env:
           BASE: ${{ inputs.base_commit }}
-          HEAD_COMMIT: ${{ inputs.commit }}
+          HEAD_COMMIT: ${{ needs.inputs.outputs.commit }}
         run: |
           set +x
           # Before anything is fetched or decrypted: a mistyped sha or a commit from an unreviewed branch would
@@ -497,7 +580,7 @@ jobs:
       - name: Fetch the ciphertext
         working-directory: harness
         env:
-          CIPHERTEXT: ${{ inputs.ciphertext }}
+          CIPHERTEXT: ${{ needs.inputs.outputs.ciphertext }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -556,7 +639,7 @@ jobs:
         working-directory: harness
         env:
           BASE: ${{ inputs.base_commit }}
-          HEAD_COMMIT: ${{ inputs.commit }}
+          HEAD_COMMIT: ${{ needs.inputs.outputs.commit }}
           PLAIN_SHA: ${{ steps.expect.outputs.plaintext_sha256 }}
         run: |
           set +x
@@ -575,7 +658,7 @@ jobs:
 
   use-log:
     name: Record the use of the sealed labels
-    needs: [evaluate, label-check]
+    needs: [inputs, evaluate, label-check]
     # Every run that reached the decrypt step is logged, even if decrypting or a later step failed: the count can
     # run high, never low.
     if: always() && (needs.evaluate.outputs.decrypt_started == 'true' || needs.label-check.outputs.decrypt_started == 'true')
@@ -588,8 +671,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MODE: ${{ inputs.mode }}
-          WAVE: ${{ inputs.wave }}
-          COMMIT: ${{ inputs.commit }}
+          WAVE: ${{ needs.inputs.outputs.wave }}
+          COMMIT: ${{ needs.inputs.outputs.commit }}
           HARNESS: ${{ github.sha }}
           ACTOR: ${{ github.triggering_actor }}
           CIPHER_SHA: ${{ needs.evaluate.outputs.ciphertext_sha256 || needs.label-check.outputs.ciphertext_sha256 }}

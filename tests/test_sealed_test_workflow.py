@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 import shlex
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +73,7 @@ def test_manual_dispatch_only_with_the_agreed_inputs(wf: dict[Any, Any]) -> None
 def test_no_token_by_default_and_least_privilege_per_job(wf: dict[Any, Any]) -> None:
     assert wf["permissions"] == {}
     assert {job: j.get("permissions") for job, j in wf["jobs"].items()} == {
-        "inputs": {"actions": "read"},
+        "inputs": {"actions": "read", "contents": "read"},
         "evaluate": {"contents": "read"},
         "label-check": {"contents": "read"},
         "use-log": {"issues": "write"},
@@ -191,7 +193,7 @@ def test_the_inputs_job_checks_the_environment_is_main_only(wf: dict[Any, Any]) 
 
 def test_use_log_runs_whenever_a_decrypt_was_started(wf: dict[Any, Any]) -> None:
     j = wf["jobs"]["use-log"]
-    assert j["needs"] == ["evaluate", "label-check"]
+    assert j["needs"] == ["inputs", "evaluate", "label-check"]
     assert j["if"].startswith("always() && (")
     for job in ("evaluate", "label-check"):
         assert f"needs.{job}.outputs.decrypt_started == 'true'" in j["if"]
@@ -255,3 +257,112 @@ def test_the_secrets_check_refuses_an_empty_model(wf: dict[Any, Any]) -> None:
     )
     assert 'if [ -z "${EVAL_MODEL// /}" ]; then' in check["run"]
     assert "no EVAL_MODEL variable" in check["run"]
+
+
+# ------------------------------------------------------------------------------------------ defaults and the key
+
+
+def test_every_input_but_mode_is_optional_and_blank_by_default(wf: dict[Any, Any]) -> None:
+    inputs = wf[True]["workflow_dispatch"]["inputs"]
+    for name, spec in inputs.items():
+        assert spec.get("required", False) is False, name
+        if name != "mode":
+            assert spec["default"] == "", name
+
+
+def test_later_jobs_read_the_resolved_inputs_never_the_typed_ones(wf: dict[Any, Any]) -> None:
+    outputs = wf["jobs"]["inputs"]["outputs"]
+    assert set(outputs) == {"ciphertext", "commit", "wave"}
+    for job, j in wf["jobs"].items():
+        if job == "inputs":
+            continue
+        text = yaml.safe_dump(j)
+        for name in outputs:
+            assert f"inputs.{name} " not in text and f"inputs.{name}}}" not in text, (job, name)
+        needs = j["needs"] if isinstance(j["needs"], list) else [j["needs"]]
+        assert "inputs" in needs, job  # the resolved values come from the inputs job
+
+
+def _run_step(run: str, env: dict[str, str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    """A step's script under bash -eo pipefail (the workflow's shell), with only `env` and a minimal PATH."""
+    (cwd / "step.sh").write_text(run, encoding="utf-8")
+    return subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "step.sh"],
+        env={"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", **env},  # python3 with tomllib
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _resolve(wf: dict[Any, Any], tmp_path: Path, **typed: str) -> tuple[int, str, dict[str, str]]:
+    step = next(s for s in wf["jobs"]["inputs"]["steps"] if s.get("id") == "check")
+    (tmp_path / "eval").mkdir(exist_ok=True)
+    (tmp_path / "eval" / "sealed_test.toml").write_bytes((ROOT / "eval" / "sealed_test.toml").read_bytes())
+    out = tmp_path / "out"
+    out.write_text("", encoding="utf-8")
+    env = {"REF": "refs/heads/main", "SHA": "a" * 40, "MODE": "evaluate", "CIPHERTEXT": "", "COMMIT": "",
+           "BASE": "", "WAVE": "", "REAUDITED": "", "GITHUB_OUTPUT": str(out)}  # fmt: skip
+    env.update({k.upper(): v for k, v in typed.items()})
+    proc = _run_step(step["run"], env, tmp_path)
+    values = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
+    return proc.returncode, proc.stdout, values
+
+
+def test_blank_inputs_take_their_defaults(wf: dict[Any, Any], tmp_path: Path) -> None:
+    from eval.sealed_run import default_ciphertext
+
+    code, out, values = _resolve(wf, tmp_path)
+    assert code == 0, out
+    assert values["ciphertext"] == default_ciphertext()  # the declared config, not the workflow
+    assert values["commit"] == "a" * 40
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}-aaaaaaa", values["wave"])
+
+
+def test_typed_inputs_override_the_defaults_and_are_still_checked(wf: dict[Any, Any], tmp_path: Path) -> None:
+    code, _, values = _resolve(wf, tmp_path, ciphertext="release:v1/t.age", commit="b" * 40, wave="v1 rc")
+    assert code == 0 and values == {"ciphertext": "release:v1/t.age", "commit": "b" * 40, "wave": "v1 rc"}
+    for bad in ({"commit": "main"}, {"ciphertext": "../x"}, {"wave": "a\nb"}, {"ref": "refs/heads/x"}):
+        code, _, values = _resolve(wf, tmp_path, **bad)
+        assert code != 0 and values == {}, bad
+
+
+def test_the_ciphertext_default_lives_in_eval_not_in_the_workflow(wf: dict[Any, Any]) -> None:
+    from eval.sealed_run import default_ciphertext
+
+    assert default_ciphertext() not in WORKFLOW.read_text(encoding="utf-8")
+
+
+KEY = "AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQS0SYNTH"
+KEYGEN_FILE = f"# created: 2026-12-01T10:00:00Z\n# public key: age1synthetic\n{KEY}\n"
+
+
+@pytest.mark.parametrize("job", ["evaluate", "label-check"])
+@pytest.mark.parametrize(
+    ("key", "ok"),
+    [
+        (KEY, True),
+        (KEYGEN_FILE, True),
+        (KEYGEN_FILE.replace("\n", "\r\n"), True),
+        (f"  {KEY}  \n\n", True),
+        ("", False),
+        ("# created: only comments\n", False),
+        (f"{KEY}\n{KEY}\n", False),
+        (f"{KEY}\nnot a key\n", False),
+        ("AGE-SECRET-KEY-1lowercase", False),
+    ],
+)
+def test_the_secrets_check_takes_the_key_line_of_an_age_keygen_file(
+    wf: dict[Any, Any], tmp_path: Path, job: str, key: str, ok: bool
+) -> None:
+    step = next(
+        s for s in wf["jobs"][job]["steps"] if s.get("name") == "Check the eval environment's secrets are set"
+    )
+    env = {"EVAL_TEST_KEY": key, "ANTHROPIC_API_KEY": "x", "EVAL_HF_TOKEN": "x", "EVAL_MODEL": "m",
+           "CIPHERTEXT": "test/t.age"}  # fmt: skip
+    proc = _run_step(step["run"], env, tmp_path)
+    assert (proc.returncode == 0) == ok, proc.stdout
+    assert "AGE-SECRET-KEY-1" + "Q" not in proc.stdout + proc.stderr  # the value is never printed
+    if not ok:
+        assert "EVAL_TEST_KEY" in proc.stdout

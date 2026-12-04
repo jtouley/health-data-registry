@@ -16,6 +16,7 @@ differences are listed below, so a later run can be compared with it.
 | `drive_prompt.md` | The driver's fixed system prompt (versioned; its sha256 is recorded in every run) |
 | `sealed_run.py` | The checks the sealed TEST workflow runs around decrypting, scoring and the use count |
 | `label_check.py` | Lists the items whose labels depend on catalog entries changed between two commits |
+| `sealed_test.toml` | The sealed TEST workflow's default ciphertext: the current TEST set, used when a run leaves it blank |
 | `dev/dev.jsonl` | The DEV questions: 29 expected records, no answers |
 
 Quick start, on DEV: drive the questions through the server ([Driving a run](#driving-a-run)), score the run
@@ -293,14 +294,21 @@ blocked." when it finds one; the DEV report only counts them.
 never on a pull request. It is started by hand from main, and its jobs read their secrets from the GitHub
 environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)).
 
-| Input | What it is |
-|---|---|
-| `mode` | `evaluate` runs and scores TEST; `label-check` lists the items a catalog change touches, with no server run |
-| `ciphertext` | A path in the private ops dataset `<owner>/health-data-registry-ops-eval`, or `release:<tag>/<asset>` for an asset of one of this repository's releases |
-| `commit` | The full sha of the commit on main to evaluate (for `label-check`, the newer catalog) |
-| `base_commit` | `label-check` only: the full sha of the older catalog on main, such as the commit the labels were audited against |
-| `wave` | A short name for the run, logged with it |
-| `reaudited_labels` | Blank for TEST v1 (frozen sha256 above). For a re-audited set, the sha256 of its ciphertext, which must already be listed in `REAUDITED_TEST` in `scorer.py` |
+Every input can be left blank: the run fills in the default below. A typed value overrides it and is checked the
+same way.
+
+| Input | What it is | Blank means |
+|---|---|---|
+| `mode` | `evaluate` runs and scores TEST; `label-check` lists the items a catalog change touches, with no server run | `evaluate` |
+| `ciphertext` | A path in the private ops dataset `<owner>/health-data-registry-ops-eval`, or `release:<tag>/<asset>` for an asset of one of this repository's releases | The current TEST ciphertext, named in [`sealed_test.toml`](sealed_test.toml) at the workflow's commit (today `test/test.jsonl.age.txt`); change it there in a reviewed pull request |
+| `commit` | The full sha of the commit on main to evaluate (for `label-check`, the newer catalog) | The commit the run started on: main's head |
+| `base_commit` | `label-check` only: the full sha of the older catalog on main, such as the commit the labels were audited against | Required for `label-check`; unused by `evaluate` |
+| `wave` | A short name for the run, logged with it | The date and main's short sha, such as `2026-12-02-766642a` |
+| `reaudited_labels` | For a re-audited set, the sha256 of its ciphertext, which must already be listed in `REAUDITED_TEST` in `scorer.py` | TEST v1 (frozen sha256 above) |
+
+`EVAL_TEST_KEY` may hold the one `AGE-SECRET-KEY-1...` line or the whole file `age-keygen` writes: its `#` comment
+lines are skipped, and the run refuses anything else (no key line, two of them, or any other text) without
+printing the value. Only the key line reaches age, on standard input.
 
 Before any job reads a secret, the workflow checks that the `eval` environment still allows main only, and stops
 with the owner step if it doesn't. That environment setting is what keeps `EVAL_TEST_KEY` off other branches: a
