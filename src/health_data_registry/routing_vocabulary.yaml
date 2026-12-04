@@ -1,0 +1,82 @@
+# Routing vocabulary: the words suggest_datasets reads a plain question with (coverage.py, tools.py).
+#
+# Declared here, never written into code (the maintainer's standing rule of 2 Dec 2026: nothing is hard-coded).
+# These are words about questions, not facts about any source: which places and conditions a source covers come
+# only from its catalog entry and contract. A word here never changes which rows are returned or any number; it only
+# decides how a question is read and where it is routed. coverage.vocabulary() loads and checks this file once and
+# refuses a missing or malformed one. Bump `version` on any change.
+version: 2
+
+# Words that appear in condition labels or questions but never name a condition on their own: a fit needs a word
+# that does. Measures, case statuses, settings, filler words of a question and population groups (who, never what).
+generic_words:
+  [a, acute, ages, all, and, associated, case, cases, chronic, clinical, combined, confirmed, count, counts,
+   daily, death, deaths, department, disease, diseases, emergency, estimate, estimates, for, health,
+   hospitalisations, hospitalizations, in, incidence, infection, infectious, infections, invasive, isolates,
+   lower, net, of, other, percent, per, population, prevalence, probable, rate, rates, reported, resistant,
+   screening, share, sites, spp, syndrome, the, total, unspecified, upper, virus, viral, visits, weekly, year,
+   years, adults, among, children, decline, declining, did, fall, give,
+   how, im, increase, increased, increasing, many, me, men, much, number, numbers, rise, risen, rising, rose,
+   show, studying, what, women, asian, black, hispanic, white, female, females, male, males, non, non-white,
+   patients, over, under]
+
+# Clinical abbreviations a question may use for a condition, read as the condition's own words.
+abbreviations:
+  tb: tuberculosis
+  hcv: hepatitis c
+  hbv: hepatitis b
+  flu: influenza
+  mrsa: methicillin-resistant staphylococcus aureus
+  cdi: clostridioides difficile
+
+# Measures only GBD models: no source here holds them, so a question about one is handed to the IHME GBD connector.
+gbd_measures:
+  [year of life lost, years of life lost, yll, ylls, daly, dalys, disability-adjusted, disability adjusted,
+   year lived with disability, years lived with disability, yld, ylds, life expectancy, burden of disease]
+
+# Phrases that make a question about the literature (papers, abstracts, prior work), not about counts: it goes to
+# the conference abstract tables here and to the fellow's own literature connectors, never to a surveillance source.
+literature_phrases:
+  [abstract, abstracts, paper, papers, publication, publications, literature, prior work, previous work,
+   presented at, poster, posters, case report, case reports, case series, systematic review,
+   systematic reviews, meta-analysis, meta-analyses, article, articles, preprint, preprints,
+   has anyone published, has anyone presented, has anyone reported, has anyone studied, has anyone written,
+   has anyone looked, published on, published about, published work, published studies]
+
+# How often abstracts became papers: a verb phrase, then within the same sentence an outcome word. Such a question
+# is pointed to get_publication_outlook.
+outlook:
+  verbs: [became, become, becomes, turned into, go on to be, went on to be, end up as, published as]
+  outcomes: [paper, papers, publication, publications, article, articles, published]
+
+# Words of a literature question that say what kind of answer is wanted, never what it is about: left out of the
+# search handed to the literature connectors.
+literature_words:
+  [abstract, abstracts, paper, papers, publication, publications, published, literature, prior, previous, work,
+   presented, presentation, presentations, poster, posters, report, reports, reported, series, systematic,
+   review, reviews, meta-analysis, meta-analyses, article, articles, preprint, preprints, anyone, studied,
+   written, looked, studies, study, conference, conferences, meeting, meetings, any, about, there, been, what,
+   which, who, were, share, proportion, percent, often, many, much, went, go, goes, become, became, becomes,
+   turned, into, end, up, full, later, eventually]
+
+# The fellow's own literature connectors a literature question is handed to, by name; this server never calls them.
+literature_connectors:
+  - {id: pubmed, name: PubMed}
+  - {id: openalex, name: OpenAlex}
+
+# A meeting alias that is also a condition's name is never read as a meeting on its own ("STI & HIV in Michigan" is a
+# data question; "STI & HIV World Congress" still names the meeting).
+not_a_meeting: [aids, "sti & hiv", sti and hiv]
+
+# Words after which a capitalised word may be a place ("in Lagos", "from Brazil", "in Lagos and Brazil").
+place_lead:
+  [in, for, from, across, within, at, near, to, versus, vs, than, between, outside]
+
+# Words a question uses that are neither a place nor a condition, so a capitalised one is never read as a place.
+question_words:
+  [among, between, during, after, before, latest, recent, last, past, give, list, find, tell, me, please,
+   number, numbers, january, february, march, april, may, june, july, august, september, october, november,
+   december, gbd, ihme]
+
+# Words that ask about population itself, which a population denominator answers whatever the condition.
+population_words: [population, populations, denominator, denominators, residents]
