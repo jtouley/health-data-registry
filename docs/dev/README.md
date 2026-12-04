@@ -185,11 +185,53 @@ it isn't on yet (tracked in [#138](https://github.com/jtouley/health-data-regist
 - **Locally, today (fast feedback):** the `pre-push` hook (`make hooks` installs it; `scripts/pre_push_gate.py`)
   refuses a push to a PR branch (any branch but `pre-pr/**`, `wip/**`, `dependabot/**` and `main`) unless that
   exact commit has a completed, green run of `ci.yml` from a push to `pre-pr/**` (asked with `gh api`; any error
-  refuses the push), and runs ruff, mypy and the changed modules' tests before a push to `pre-pr/**`. It has gaps
+  refuses the push), and runs the push checks below before a push to `pre-pr/**`. It has gaps
   pre-commit puts there: pre-commit runs pre-push hooks only for the first pushed ref that brings new commits, so
   the hook doesn't run when you create a PR branch at a commit already on `pre-pr/`, and in a push of several refs
   only the first is checked. It reads only `ci.yml`'s run: CodeQL and the other workflows on the pre-pr commit are
   yours to check before you push.
+
+### What blocks at commit and what at push
+
+The maintainer's decision of 2 Dec 2026: "Pre-commit should block the other failures." Every check in CI's Checks
+job has a local twin, at commit when it takes seconds, at push when it takes longer, and
+`tests/test_ci_hooks.py` fails when a Checks step has neither (or a stated reason it checks nothing). Each commit
+hook runs at commit only and writes nothing. Most run only when the files they read are staged; `ci-budgets` and
+`contract-versions` run on every commit, because CI judges the whole branch, and return at once when the branch
+changes nothing they read.
+
+At commit (`.pre-commit-config.yaml`):
+
+| Hook | Runs when these change | CI step it mirrors |
+|---|---|---|
+| whitespace, end of file, YAML, TOML, merge markers, large files, private keys, data files | any file | Hooks |
+| `ruff-check`, `ruff-format`, `mypy` | Python | Hooks |
+| `actionlint`, `shellcheck-present` | `.github/workflows/` | Hooks |
+| `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
+| `ci-budgets` (`scripts/ci_budget.py ratchet`) | every commit; checks only when the branch changes `ci/budgets.yml` or `scripts/ci_budget.py` | Budgets only tighten |
+| `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
+| `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Generated files are current (`make contracts`, `make docs`); validate has no CI step of its own (the tests reach it) |
+
+`contract-versions` and `ci-budgets` compare with the merge base of `origin/main` as last fetched; they never fetch,
+so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
+`make docs` and stage what it wrote. It reads the working tree, so it refuses while an untracked file sits where one
+of its checks reads: stage it if the commit needs it, or move it aside. Its three checks each load the whole registry, so they run at once: a commit
+that touches Python source waits for the slowest (about 3 seconds), not the sum.
+
+At push to `pre-pr/**` (`scripts/pre_push_gate.py`, scoped to the files the push changes):
+
+| Step | Runs when | CI step it mirrors |
+|---|---|---|
+| ruff, ruff format, mypy | always | Hooks |
+| the changed modules' tests | a test or module with a test changed | Tests |
+| dbt build on the fixtures (`make transform`) | `scripts/ci_impact.py` says CI would build dbt | Hooks, kit and dbt |
+| Projects kit (`make kit`) | `scripts/ci_impact.py` says CI would build the kit | Hooks, kit and dbt |
+
+The dbt build takes about half a minute and the kit a few seconds, too long for every commit. Mutation tests
+block no commit or push: they run nightly only ([Nightly mutation tests](#nightly-mutation-tests)).
+
+Not checked locally: CodeQL and the Python 3.13 leg of the tests (CI only), the whole test suite with its coverage
+floor (`make precheck` runs it), and the CI time budget, which measures CI's own runners.
 
 The actionlint and shellcheck hooks need `uv sync` first: both tools come from the locked dev environment
 (`actionlint-py` and `shellcheck-py`, pinned in `uv.lock`), and the `shellcheck-present` hook fails if shellcheck
