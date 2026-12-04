@@ -28,6 +28,13 @@ All notable changes to this project are documented here. The format follows
   compares the copy it publishes. Cached hub files are checked again each time the server reconnects (#74).
   Snapshots built before this change have no file fingerprints and must be rebuilt with `refresh`.
 
+### Added
+
+- Every hub release carries `build.json`, the build manifest of the transform build behind it: the snapshot ids
+  and raw file hashes it read, the contract and semantic model versions and hashes, the code commit, the dbt and
+  DuckDB versions, the dbt settings, and the quality checks it passed. The same inputs always give the same file,
+  byte for byte. `get_provenance` names the build and the file's fingerprint (ADR 0017).
+
 ### Fixed
 
 - `get_series` and `get_aligned_with_gbd` now carry each source's own data-check results: a failed or warning

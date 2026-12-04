@@ -102,11 +102,13 @@ SEP = "ǁ"
 # store.py hit the stop. SHARD_TARGET went from 150 to 200 when that branch met main with #147: `--list --all` came
 # to 264 shards at 150, past MAX_SHARDS (main alone had 227), and is 217 at 200. At the slowest ordinary rate 200
 # mutants take under 4 minutes, and crawl.py's slowest shard scales to about 14 minutes, well inside 60. It went
-# from 200 to 250 on 4 Dec 2026: main alone came to 250 shards at 200, and #297 (format_choice.py) merged with main
-# came to 261, past MAX_SHARDS. At 250 main is 222. At the slowest ordinary rate 250 mutants take under 5 minutes,
-# and crawl.py's slowest shard scales to about 18 minutes, still well inside 60. Every mutant still runs; only the
-# shards are fewer. Add a module here when its shards run long against that stop, and raise SHARD_TARGET when
-# `--list --all` nears MAX_SHARDS (SHARD_HEADROOM's test fails first, so the raise lands in a PR of its own).
+# from 200 to 220 when the build-manifest branch (#206) met main with #185: `--list --all` came to 258 shards at 200
+# and is 240 at 220; 220 mutants take about 4 minutes at the slowest ordinary rate. It went from 220 to 250 with
+# SHARD_HEADROOM (4 Dec 2026): main came to 240 shards at 220, only 16 under MAX_SHARDS before #297 adds its own, and
+# is 221 at 250. At the slowest ordinary rate 250 mutants take under 5 minutes, and crawl.py's slowest shard scales
+# to about 18 minutes, still well inside 60. Every mutant still runs; only the shards are fewer. Add a module here
+# when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears MAX_SHARDS
+# (SHARD_HEADROOM's test fails first, so the raise lands in a PR of its own).
 SHARD_TARGET = 250
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 40}
 # GitHub runs at most 256 jobs from one matrix.
