@@ -37,6 +37,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `query_sql` refuses a bare name that is the name of a function that reads files, settings or the catalogue
+  (`read_csv`, `glob`, `getenv`, `query`, `unnest`, any `duckdb_*` or `pragma_*`, and the other names on a reviewed,
+  fixed list) when the query uses it as a column alias, table alias, window or WITH name, and says to choose another
+  name or put it in double quotes. Before, `FROM deaths read_csv('x')` passed as a harmless alias; it read no file,
+  but the SQL that ran looked like a file read, and the guard's token-soup property test failed whenever it
+  generated that case. Everyday names such as `range`, `summary`, `version`, `ct_scan` and `care_setting` still work.
 - `get_series` and `get_aligned_with_gbd` now carry each source's own data-check results: a failed or warning
   check, or a code the contract doesn't list, comes with the rows as a plain-words caveat. Before, only
   `query_sql` answers showed them.
