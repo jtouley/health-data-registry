@@ -17,7 +17,7 @@ models:
   meta:
     contract: contracts/models/flag_near_zero_running_totals.odcs.yaml
     contract_id: flag_near_zero_running_totals
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   columns:
