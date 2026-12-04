@@ -372,7 +372,7 @@ def test_a_nationwide_declaration_is_unknown_for_a_city(reg: Registry) -> None:
     assert got["cdc_nndss_weekly"] == (
         "unknown",
         "covers the United States, but doesn't declare which cities it reports apart from their states, so not "
-        "whether it reports Detroit",
+        "whether it reports Detroit; the nearest place it reports is Michigan",
     )
     assert got["cdc_respnet"][0] == "no" and "cities" not in got["cdc_respnet"][1]  # its levels stop at state
 
