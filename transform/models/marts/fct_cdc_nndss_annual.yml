@@ -20,7 +20,7 @@ models:
     conformed_dimensions:
       place:
         column: place_key
-        keyedBy: label_key
+        keyedBy: key
       condition:
         column: condition_key
         keyedBy: label

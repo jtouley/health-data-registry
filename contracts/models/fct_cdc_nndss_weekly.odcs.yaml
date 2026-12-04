@@ -37,7 +37,7 @@ schema:
     value:
       place:
         column: place_key
-        keyedBy: label_key
+        keyedBy: key
       condition:
         column: condition
         keyedBy: label
@@ -277,8 +277,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the week''s count was published: ''published''; ''not reported ('' with what the flag means and
-      the flag, ''), never a zero'', for the code the source contract declares as not reported (its noCasesCode: ''-'', no
+    description: 'Whether the week''s count was published: ''published''; ''not reported (the publisher''s
+      '' and the flag, ''), never a zero'' (what the flag means is in week_cases_flag_meaning), for the code the source contract declares as not reported (its noCasesCode: ''-'', no
       reported cases, by the maintainer''s declaration of 25 Nov 2026); ''not published: '' and what CDC''s flag means; ''not
       published: the publisher''s cell is empty, with no flag''; or ''not published: the publisher wrote'' a code its contract
       does not list. It qualifies the row and removes nothing.'
@@ -293,13 +293,15 @@ schema:
             filled: true
           then: published
         - when:
+            column: m1_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
             column: m1_flag_not_reported
             equals: true
           then:
             concat:
-            - text: not reported (
-            - m1_flag_meaning
-            - text: ', the publisher''s '''
+            - text: not reported (the publisher's '
             - m1_flag
             - text: '''), never a zero'
         - when:
@@ -309,10 +311,6 @@ schema:
             concat:
             - text: 'not published: '
             - m1_flag_meaning
-        - when:
-            column: m1_flag
-            blank: true
-          then: 'not published: the publisher''s cell is empty, with no flag'
         otherwise:
           concat:
           - text: 'not published: the publisher wrote '''
@@ -387,13 +385,15 @@ schema:
             filled: true
           then: published
         - when:
+            column: m2_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
             column: m2_flag_not_reported
             equals: true
           then:
             concat:
-            - text: not reported (
-            - m2_flag_meaning
-            - text: ', the publisher''s '''
+            - text: not reported (the publisher's '
             - m2_flag
             - text: '''), never a zero'
         - when:
@@ -403,10 +403,6 @@ schema:
             concat:
             - text: 'not published: '
             - m2_flag_meaning
-        - when:
-            column: m2_flag
-            blank: true
-          then: 'not published: the publisher''s cell is empty, with no flag'
         otherwise:
           concat:
           - text: 'not published: the publisher wrote '''
@@ -481,13 +477,15 @@ schema:
             filled: true
           then: published
         - when:
+            column: m3_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
             column: m3_flag_not_reported
             equals: true
           then:
             concat:
-            - text: not reported (
-            - m3_flag_meaning
-            - text: ', the publisher''s '''
+            - text: not reported (the publisher's '
             - m3_flag
             - text: '''), never a zero'
         - when:
@@ -497,10 +495,6 @@ schema:
             concat:
             - text: 'not published: '
             - m3_flag_meaning
-        - when:
-            column: m3_flag
-            blank: true
-          then: 'not published: the publisher''s cell is empty, with no flag'
         otherwise:
           concat:
           - text: 'not published: the publisher wrote '''
@@ -576,13 +570,15 @@ schema:
             filled: true
           then: published
         - when:
+            column: m4_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
             column: m4_flag_not_reported
             equals: true
           then:
             concat:
-            - text: not reported (
-            - m4_flag_meaning
-            - text: ', the publisher''s '''
+            - text: not reported (the publisher's '
             - m4_flag
             - text: '''), never a zero'
         - when:
@@ -592,10 +588,6 @@ schema:
             concat:
             - text: 'not published: '
             - m4_flag_meaning
-        - when:
-            column: m4_flag
-            blank: true
-          then: 'not published: the publisher''s cell is empty, with no flag'
         otherwise:
           concat:
           - text: 'not published: the publisher wrote '''

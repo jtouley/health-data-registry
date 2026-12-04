@@ -21,7 +21,7 @@ models:
     conformed_dimensions:
       place:
         column: place_key
-        keyedBy: label_key
+        keyedBy: key
       condition:
         column: condition
         keyedBy: label
@@ -166,10 +166,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: week
+            filled: true
+          then: week
+        otherwise: week
     constraints:
     - type: not_null
     data_tests:
@@ -288,18 +295,49 @@ models:
     - type: not_null
   - name: week_cases_status
     data_type: varchar
-    description: 'Whether the week''s count was published: ''published''; ''not reported ('' with what the flag
-      means and the flag, ''), never a zero'', for the code the source contract declares as not reported (its noCasesCode:
-      ''-'', no reported cases, by the maintainer''s declaration of 25 Nov 2026); ''not published: '' and what CDC''s
-      flag means; ''not published: the publisher''s cell is empty, with no flag''; or ''not published: the publisher
-      wrote'' a code its contract does not list. It qualifies the row and removes nothing.'
+    description: 'Whether the week''s count was published: ''published''; ''not reported (the publisher''s '' and
+      the flag, ''), never a zero'' (what the flag means is in week_cases_flag_meaning), for the code the source
+      contract declares as not reported (its noCasesCode: ''-'', no reported cases, by the maintainer''s declaration
+      of 25 Nov 2026); ''not published: '' and what CDC''s flag means; ''not published: the publisher''s cell is
+      empty, with no flag''; or ''not published: the publisher wrote'' a code its contract does not list. It qualifies
+      the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: week_cases_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: m1
+            filled: true
+          then: published
+        - when:
+            column: m1_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
+            column: m1_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (the publisher's '
+            - m1_flag
+            - text: '''), never a zero'
+        - when:
+            column: m1_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - m1_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - m1_flag
+          - text: ''', a code its contract does not list'
     constraints:
     - type: not_null
   - name: max_week_cases_prior_52_weeks
@@ -361,10 +399,40 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: max_week_cases_prior_52_weeks_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: m2
+            filled: true
+          then: published
+        - when:
+            column: m2_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
+            column: m2_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (the publisher's '
+            - m2_flag
+            - text: '''), never a zero'
+        - when:
+            column: m2_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - m2_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - m2_flag
+          - text: ''', a code its contract does not list'
     constraints:
     - type: not_null
   - name: ytd_cases
@@ -426,10 +494,40 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: ytd_cases_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: m3
+            filled: true
+          then: published
+        - when:
+            column: m3_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
+            column: m3_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (the publisher's '
+            - m3_flag
+            - text: '''), never a zero'
+        - when:
+            column: m3_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - m3_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - m3_flag
+          - text: ''', a code its contract does not list'
     constraints:
     - type: not_null
   - name: prior_year_ytd_cases
@@ -492,10 +590,40 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: prior_year_ytd_cases_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: m4
+            filled: true
+          then: published
+        - when:
+            column: m4_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
+            column: m4_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (the publisher's '
+            - m4_flag
+            - text: '''), never a zero'
+        - when:
+            column: m4_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - m4_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - m4_flag
+          - text: ''', a code its contract does not list'
     constraints:
     - type: not_null
   - name: publisher_row_order

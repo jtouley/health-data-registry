@@ -228,6 +228,17 @@ def _haystack(ds: Dataset) -> set[str]:
     return _tokens(" ".join(parts))
 
 
+# A catalog geography level in plain words, for an answer a clinician reads (hard rule 12); the catalog keeps the
+# short token, which list_sources' geography_level filter takes. nation, state, county and country are words already.
+_GEOGRAPHY_WORDS = {
+    "surveillance_sites": "pooled surveillance sites (such as CDC's Emerging Infections Program)",
+}
+
+
+def _geography_words(levels: list[str]) -> str:
+    return ", ".join(_GEOGRAPHY_WORDS.get(lvl, lvl.replace("_", " ")) for lvl in levels)
+
+
 def _years(ds: Dataset) -> str:
     return f"{ds.entry.years.start}-{ds.entry.years.end or 'present'}"
 
@@ -1055,7 +1066,9 @@ def suggest_datasets(
             unknown.append(f"covers {cov.place_words} only; say which place you mean")
         missing = sorted(lvl for lvl in levels if lvl not in e.geography)
         if missing:
-            why_not.append(f"goes down to {', '.join(e.geography)} only, not {', '.join(missing)}")
+            why_not.append(
+                f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
+            )
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
         gated = _only_when_asked_with(ds)
