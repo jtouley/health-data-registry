@@ -70,8 +70,12 @@ def _rows(out: Any) -> list[dict[str, str]]:
 def test_a_plain_question_about_ed_visits_routes_here() -> None:
     reg = load_registry(ROOT)
     rows = _rows(tools.suggest_datasets(reg, "RSV emergency department visits in Michigan"))
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone.
+    # It is offered first, with that one open question.
     assert rows[0]["source_id"] == DS
-    assert rows[0]["can_answer"] == "yes"
+    assert rows[0]["can_answer"] == "unknown", rows[0]
+    assert rows[0]["why"].startswith("this source doesn't declare which places it covers yet"), rows[0]
+    assert ";" not in rows[0]["why"], rows[0]
 
 
 def test_state_and_national_rows_are_read_as_published_never_from_counties(
