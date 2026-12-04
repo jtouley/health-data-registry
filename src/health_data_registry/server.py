@@ -126,7 +126,8 @@ def build_server(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
         """What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched,
-        its licence and whether its contract has been reviewed. geography_level: nation, state, county, country."""
+        its licence and whether its contract has been reviewed. geography_level: nation, state, county, country,
+        surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place)."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(
@@ -222,13 +223,17 @@ def build_server(
         condition: str,
         year: int,
         locations: list[str] | None = None,
+        year_end: int | None = None,
+        source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """How common is it here? Crude rate per 100,000 (cases / Census population) with an exact Poisson 95%
-        interval, computed here and never age-standardised. Suppressed counts stay empty, never zero; the source's
-        own unreliable-rate rule is applied when its contract records one."""
+        """How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an
+        exact Poisson 95% interval, computed here and never age-standardised. Suppressed counts stay empty, never
+        zero; the source's own unreliable-rate rule is applied when its contract records one; the measure column
+        says whether a row counts cases or deaths. year_end: the last year, one row per year from year.
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "get_rate",
             lambda: analysis.get_rate(
@@ -237,6 +242,8 @@ def build_server(
                 condition=condition,
                 locations=locations or [],
                 year=year,
+                year_end=year_end,
+                source_id=source_id,
                 page=page,
                 pin=pin,
                 fmt=fmt,
@@ -251,17 +258,20 @@ def build_server(
         year: int,
         other_location: str | None = None,
         other_year: int | None = None,
+        source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Is it higher here than there, or now than then? Rate ratio and rate difference with 95% intervals,
-        between two places in one year (other_location) or one place in two years (other_year)."""
+        between two places in one year (other_location) or one place in two years (other_year).
+
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "compare_rates",
             lambda: analysis.compare_rates(
                 reg, eng, condition=condition, location=location, year=year, other_location=other_location,
-                other_year=other_year, page=page, pin=pin, fmt=fmt,
+                other_year=other_year, source_id=source_id, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip
@@ -274,19 +284,23 @@ def build_server(
         year_end: int | None = None,
         include_provisional: bool = False,
         fit_on: Literal["rates", "counts"] = "rates",
+        source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Is it rising? Annual percent change with a 95% interval from a Poisson regression on year. Split where
-        the case definition changed; provisional years are left out unless include_provisional is true; needs at
-        least 3 usable years. fit_on "rates" (default) needs Census population for every year and refuses
-        otherwise; "counts" is a trend in case counts that ignores population change."""
+        the case definition changed; a year still in progress is never fitted (its count so far is its own row);
+        needs at least 3 usable years. fit_on "rates" (default) needs Census population for every year and refuses
+        otherwise; "counts" is a trend in the counts that ignores population change.
+
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "get_trend",
             lambda: analysis.get_trend(
                 reg, eng, condition=condition, location=location, year_start=year_start, year_end=year_end,
-                include_provisional=include_provisional, fit_on=fit_on, page=page, pin=pin, fmt=fmt,
+                include_provisional=include_provisional, fit_on=fit_on, source_id=source_id, page=page, pin=pin,
+                fmt=fmt,
             ),
             fmt,
         )  # fmt: skip
@@ -296,17 +310,28 @@ def build_server(
         condition: str,
         location: str,
         year: int,
+        source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Does age explain the difference? Rate directly standardised to the 2000 US standard population, with
         the gamma (Fay-Feuer) interval NCHS uses. Runs only when case counts and populations exist for the same
-        age groups; never comparable with GBD's age-standardised rates."""
+        age groups; never comparable with GBD's age-standardised rates.
+
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "age_adjust",
             lambda: analysis.age_adjust(
-                reg, eng, condition=condition, location=location, year=year, page=page, pin=pin, fmt=fmt
+                reg,
+                eng,
+                condition=condition,
+                location=location,
+                year=year,
+                source_id=source_id,
+                page=page,
+                pin=pin,
+                fmt=fmt,
             ),
             fmt,
         )
@@ -317,14 +342,18 @@ def build_server(
         location: str,
         year: int,
         week: int,
+        source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Is this week unusual? The last 4 weeks' cases against the same, preceding and following 4 weeks of the
-        past 5 years, in the style of CDC's historical limits for notifiable diseases. A signal is not an outbreak.
-        A week with no number (CDC's '-', read as not reported) is never counted as zero, so it refuses any window
-        that includes one, which is common for rare conditions."""
+        past 5 years (fewer when the data holds fewer, and the answer says how many), in the style of CDC's
+        historical limits for notifiable diseases. A signal is not an outbreak. A week with no number (the
+        publisher's flag says why) is never counted as zero, so it refuses any window that includes one, which is
+        common for rare conditions.
+
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "check_signal",
             lambda: analysis.check_signal(
@@ -334,6 +363,7 @@ def build_server(
                 location=location,
                 year=year,
                 week=week,
+                source_id=source_id,
                 page=page,
                 pin=pin,
                 fmt=fmt,
