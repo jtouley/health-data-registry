@@ -87,8 +87,8 @@ def test_get_and_send_go_through_the_refusing_opener(gh: ModuleType, monkeypatch
     assert any(isinstance(h, gh._NoRedirect) for h in gh._OPENER.handlers)
 
 
-@pytest.mark.parametrize("name", ["ci_budget", "merge_queue", "mutation_nightly"])
+@pytest.mark.parametrize("name", ["ci_budget", "ci_time", "merge_queue", "mutation_nightly"])
 def test_the_ci_scripts_use_the_shared_client(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
     text = (ROOT / "scripts" / f"{name}.py").read_text(encoding="utf-8")
-    assert "import _github_api" in text
+    assert "import _github_api" in text or 'import_module("_github_api")' in text
     assert "urlopen" not in text and '"Authorization"' not in text
