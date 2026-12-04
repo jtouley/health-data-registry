@@ -171,7 +171,7 @@ def parse_pin(token: str) -> Pin:
 
 def data_changed(pins: Pins) -> QueryRefused:
     what = "; ".join(
-        f"{i} version {s}" + (f" (hub release {r})" if r else "") for i, (s, r) in sorted(pins.items())
+        f"{i} copy {s}" + (f" (hub release {r})" if r else "") for i, (s, r) in sorted(pins.items())
     )
     return QueryRefused(
         "page_data_changed",
