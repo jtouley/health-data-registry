@@ -22,10 +22,13 @@ from health_data_registry.tools import (
     Out,
     Result,
     _match_places,
+    link_notes,
+    linked_labels,
     message,
     provenance_note,
     refusal,
     series_for,
+    sources,
     spelling_notes,
     unknown_condition,
 )
@@ -216,6 +219,28 @@ def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
     return sorted(out)
 
 
+def _case_definition_note(ds: Dataset, changes: Sequence[tuple[int, str]]) -> str:
+    """What a trend's fit assumes about the case definition: split at each recorded change; one fit that may
+    cross changes the contract says it can't date yet (caseDefinitionYearsUnrecorded); or, with neither, one
+    definition throughout."""
+    if changes:
+        return (
+            f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is split "
+            "there and the parts are never joined."
+        )
+    unrecorded = str(contract_property(ds, "caseDefinitionYearsUnrecorded") or "").strip()
+    if unrecorded:
+        return (
+            f"{ds.id}: {unrecorded.rstrip('.')}. The contract doesn't yet record the years a definition changed, "
+            "so this is one trend fitted across them and it may mix definitions. Use get_series to read each "
+            "year with its case definition, and list_caveats for the open question."
+        )
+    return (
+        f"{ds.id}: the contract records no change in case definition, so this trend assumes the definition "
+        "stayed the same over these years."
+    )
+
+
 def is_count(value: float | None) -> bool:
     """A whole, non-negative number of cases; anything else is never truncated into one."""
     return value is not None and value >= 0 and float(value).is_integer()
@@ -342,6 +367,23 @@ def _no_population(fmt: Fmt) -> Out:
         fmt,
         refused="no_denominator",
     )
+
+
+def _other_labels(registry: Registry, matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
+    """When a label has no counts for what was asked: the labels its contract links it to in other years
+    (labelCrosswalk), with what the publisher says about each link, and the next step."""
+    out = []
+    for ds in sources(ds for ds, _ in matches):
+        asked = [s.condition for d, s in matches if d.id == ds.id]
+        others = linked_labels(registry, ds, asked)
+        if others:
+            out.append(
+                f"{ds.id} publishes this condition under other labels in other years: "
+                + "; ".join(f"'{x}'" for x in others)
+                + ". Next step: ask again with one of them; each is its own series."
+            )
+            out += link_notes(registry, ds, [*asked, *others])
+    return out
 
 
 def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt) -> Out:
@@ -530,6 +572,7 @@ def get_rate(
         out_notes.append(f"No rows for: {', '.join(dict.fromkeys(unmatched))}.")
     if not rows:
         out_notes.append(f"No case counts for '{condition}' in {year} for the places asked.")
+        out_notes += _other_labels(registry, matches)
     return _computed(
         cols,
         table,
@@ -775,13 +818,7 @@ def get_trend(
                     "rates (cases per Census population)" if on_rates else "case counts (population change ignored)",
                     eff if eff is not None else "", "; ".join(left_out), _sig(fit.dispersion, 3), ds.id,
                 ])  # fmt: skip
-            notes.append(
-                f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is split "
-                "there and the parts are never joined."
-                if changes
-                else f"{ds.id}: the contract records no change in case definition, so this trend assumes the "
-                "definition stayed the same over these years."
-            )
+            notes.append(_case_definition_note(ds, changes))
         notes += _source_notes(engine, used)
     except (QueryRefused, stats.StatsError) as e:
         if isinstance(e, stats.StatsError):

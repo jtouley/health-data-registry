@@ -148,6 +148,8 @@ series:
     measure: percent
     location_dimension: place
     time_dimension: week_ending
+    # CDC's combined figure answers a question that asks for it, never a plain RSV, influenza or COVID-19 one.
+    asked_with: ["combined"]
     subgroups: {metric: combined_percent_of_ed_visits_hsa, dimensions: [county], smaller_places: county}
 not_in_rows:
   buildnumber: "CDC's weekly build of the whole table, the same on every row of a load; each load is kept and get_provenance names it."

@@ -21,6 +21,7 @@ from health_data_registry import deadline
 from health_data_registry.registry import (
     Column,
     Dataset,
+    HalfWidth,
     Metric,
     Registry,
     Uncertainty,
@@ -277,9 +278,13 @@ def compile_metric(
     bounds: list[tuple[str, str]] = []
     if isinstance(metric.uncertainty, Uncertainty):
         bounds = [
-            ("lower", sem.measure(metric.uncertainty.lower).column),
-            ("upper", sem.measure(metric.uncertainty.upper).column),
+            ("lower", _q(sem.measure(metric.uncertainty.lower).column)),
+            ("upper", _q(sem.measure(metric.uncertainty.upper).column)),
         ]
+    elif isinstance(metric.uncertainty, HalfWidth):
+        # The figure minus and plus the publisher's half width: what the publisher's half width means.
+        hw = _q(sem.measure(metric.uncertainty.half_width).column)
+        bounds = [("lower", f"{m_col} - {hw}"), ("upper", f"{m_col} + {hw}")]
     table = _q(ds.id)
     flag = ds.contract.flag_column(measure.column)
     out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag else [])]
@@ -344,13 +349,17 @@ def compile_metric(
         )
     else:
         # Rates, percents and estimates are read as published, never added up. One row per group or refuse.
-        sel = [*select_dims, f"{m_col} AS {_q(metric.name)}", *(f"{_q(c)} AS {_q(b)}" for b, c in bounds)]
+        sel = [*select_dims, f"{m_col} AS {_q(metric.name)}", *(f"{c} AS {_q(b)}" for b, c in bounds)]
         if flag:
             sel.append(f"{_q(flag.name)} AS flag")
         # An empty published cell is a gap, never a silent blank (hard rule 2): not_published says so per row,
         # beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
+        if details and ds.contract.total_rows and ds.contract.total_rows_meaning:
+            # Each row the contract's totalRows marks says what it is (totalRowsMeaning), on the row itself.
+            sel.append(f"coalesce(({ds.contract.total_rows}), false) AS total_row")
+            out_cols = [*out_cols, "total_row"]
         if details:
             extra = _detail_select(ds, metric, lambda c: f"CAST({_q(c)} AS VARCHAR)")
             sel += [e for e, _ in extra]
@@ -362,7 +371,10 @@ def compile_metric(
             f"{measure.name} as published ({measure.kind}); not summed. A row whose published cell is empty says "
             "so in not_published (suppressed or not published), never a blank read as a value."
         ) + (
-            " Lower and upper are the publisher's own uncertainty bounds."
+            f" Lower and upper are {measure.name} minus and plus the publisher's own half width of its interval "
+            f"({sem.measure(metric.uncertainty.half_width).column})."
+            if isinstance(metric.uncertainty, HalfWidth)
+            else " Lower and upper are the publisher's own uncertainty bounds."
             if bounds
             else f" No uncertainty bounds: {metric.uncertainty_reason}"
             if metric.uncertainty == "none"
@@ -1102,6 +1114,8 @@ class Engine:
             "release_ref": m.release_ref if m else None,
             "run_date": m.run_date if m else None,
             "release_files": dict(m.release_files) if m else {},
+            "build_id": m.build_id if m else None,
+            "build_manifest_sha256": m.build_manifest_sha256 if m else None,
             "quality": dict(m.quality) if m and m.quality else {"tool": None, "results": []},
             "add_to_claude": add_to_claude(
                 ds,

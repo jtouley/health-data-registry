@@ -42,7 +42,7 @@ health-data-registry = "health_data_registry.cli:main"
 
 [dependency-groups]
 dev = [
-    "actionlint-py==1.7.9.24",
+    "actionlint-py==1.7.12.25",
     "hypothesis>=6.100",
     "mutmut>=3.3",
     "mypy>=1.13",
@@ -85,6 +85,7 @@ packages = ["src/health_data_registry"]
 "catalog" = "health_data_registry/_registry/catalog"
 "contracts" = "health_data_registry/_registry/contracts"
 "semantic" = "health_data_registry/_registry/semantic"
+"config/condition_matching.yaml" = "health_data_registry/_registry/config/condition_matching.yaml"
 "control_plane" = "health_data_registry/_registry/control_plane"
 
 [tool.health-data-registry]

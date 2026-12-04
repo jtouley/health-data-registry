@@ -187,7 +187,7 @@ def test_search_datasets(registry: Registry) -> None:
 
 def test_suggest_datasets_says_why_not(registry: Registry) -> None:
     yes = tools.suggest_datasets(registry, "Is syphilis rising in Michigan since 2022?", fmt="json")
-    assert yes["rows"][0][:2] == ["toy_cases", "yes"]
+    assert yes["rows"][0][:2] == ["toy_cases", "unknown"]  # no places declared yet (#111): never a fit
     no = tools.suggest_datasets(registry, "Syphilis by county in Michigan in 2010", fmt="json")
     why = no["rows"][0][2]
     assert "county" in why and "2022-2024" in why
@@ -214,17 +214,18 @@ def test_get_series_csv(lake: Path, registry: Registry) -> None:
     )
     lines = out.splitlines()
     assert lines[0].startswith(
-        "location,year,value,lower,upper,observation_type,period_status,flag,measure,condition,case_status"
+        "location,year,value,lower,upper,observation_type,period_status,flag,breakdown,details,measure,condition,"
+        "case_status"
     )
     assert lines[1].startswith(
-        "Michigan,2022,300,,,as_published,the publisher marks no provisional or final status for this row,,cases,"
+        "Michigan,2022,300,,,as_published,the publisher marks no provisional or final status for this row,,,,cases,"
         "Legionellosis,confirmed and probable"
     )
     assert lines[3].startswith(
-        "Michigan,2024,,,,as_published,no total: 1 value suppressed or missing in the source,,cases"
+        "Michigan,2024,,,,as_published,no total: 1 value suppressed or missing in the source,,,,cases"
     )  # the publisher's 'N' stays empty, not 0
     assert lines[4].startswith(
-        "Ohio,2023,400,,,as_published,the publisher marks no provisional or final status for this row,,cases"
+        "Ohio,2023,400,,,as_published,the publisher marks no provisional or final status for this row,,,,cases"
     )
     assert "# toy_cases has no rows for: Atlantis." in out
     assert "never a zero" in out
@@ -234,7 +235,7 @@ def test_get_series_mixed_measures_warns(lake: Path, registry: Registry) -> None
     eng = Engine(registry=registry, lake=lake)
     out = tools.get_series(registry, eng, condition="legionellosis", locations=["Michigan"], year_start=2023,
                            year_end=2023, fmt="json")  # fmt: skip
-    assert {r[8] for r in out["rows"]} == {"cases", "rate"}
+    assert {r[out["columns"].index("measure")] for r in out["rows"]} == {"cases", "rate"}
     assert out["notes"][0].startswith("Rows mix measures")
 
 
@@ -244,7 +245,10 @@ def test_get_series_refusals(lake: Path, registry: Registry) -> None:
         "No loaded source reports 'mumps'.\nNext step: Open describe_dataset for a source search_datasets lists, "
         "pick one of its condition labels, and ask again with that label."
     )
-    assert "both-sexes" in tools.get_series(registry, eng, condition="syphilis", sex="female")
+    # A group the source doesn't publish is said in plain words, with where to look (ADR 0018: no blanket refusal).
+    assert "is not published for female" in tools.get_series(
+        registry, eng, condition="syphilis", sex="female"
+    )
 
 
 def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
@@ -263,7 +267,7 @@ def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
     assert syph["rows"][0][-1].startswith("get_multi_location_trend(cause_name='Syphilis'")
     assert any("never calls GBD" in n for n in out["notes"])
     # The same dataset notes get_series carries: method, caveats, draft contract.
-    assert any(n.startswith("toy_cases: Sum of cases") for n in out["notes"])
+    assert any(n.startswith("toy_cases: ") and "Sum of cases" in n for n in out["notes"])
     assert "toy_cases: Counts for the latest year are provisional." in out["notes"]
     assert any("still a draft" in n for n in out["notes"])
 

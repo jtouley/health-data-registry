@@ -3,6 +3,7 @@ dataset: cdc_nhanes_id_prevalence
 # ever added. Series are named for the antibody, so a seroprevalence percent never reads as a case count.
 # 0.2.0: every published subgroup (sex, age group, race and Hispanic origin, sex and age group) is reachable from
 # get_series (subgroups), and each row carries its standard error and NCHS's footnote ids (ADR 0018).
+# Also: condition_synonyms (HSV-1, HSV-2), moved here from the catalog's aliases.
 version: 0.2.0
 dimensions:
   - {name: cycle, column: time_period, type: time, non_additive: false, description: "Two-year NHANES survey cycle, such as 2017-2018."}
@@ -77,3 +78,19 @@ not_in_rows:
   classification: "The kind of breakdown, which the population_group shown on each row already names."
   nesting_label: "The sex a sex-and-age subgroup is nested in, already part of that subgroup's label (Female: 20-29 years)."
   estimate_type: "Every metric reads the crude percent rows only; a second kind of estimate is caught by the contract rule estimates_are_crude_percents."
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "HSV-1"
+    labels: ["Herpes simplex virus type 1"]
+    kind: abbreviation
+    source: "https://data.cdc.gov/d/iqm3-hbev"
+    quote: "FN_NHANESINFECTIOUS11: Herpes simplex virus type 1 (HSV-1) is defined as antibody to herpes simplex virus type 1 from tested sera"
+    note: "HSV-1 is NCHS's abbreviation; these figures are antibody seroprevalence (ever infected), not cases."
+  - synonym: "HSV-2"
+    labels: ["Herpes simplex virus type 2"]
+    kind: abbreviation
+    source: "https://data.cdc.gov/d/iqm3-hbev"
+    quote: "FN_NHANESINFECTIOUS12: Herpes simplex virus type 2 (HSV-2) is defined as antibody to herpes simplex virus type 2 from tested sera"
+    note: "HSV-2 is NCHS's abbreviation; these figures are antibody seroprevalence (ever infected), not cases."

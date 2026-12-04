@@ -218,6 +218,10 @@ def fake_git(files: str) -> FakeGit:
     return FakeGit(files)
 
 
+def no_dbt_no_kit(files: list[str]) -> tuple[bool, bool]:
+    return False, False
+
+
 def test_a_pre_pr_push_runs_the_fast_checks_on_the_changed_modules(gate: ModuleType) -> None:
     ran: list[list[str]] = []
     git = fake_git("scripts/pre_push_gate.py\nREADME.md\n")
@@ -225,18 +229,44 @@ def test_a_pre_pr_push_runs_the_fast_checks_on_the_changed_modules(gate: ModuleT
         ["--branch", "pre-pr/x", "--sha", SHA, "--from-sha", OLD],
         run=lambda c: ran.append(list(c)) or 0,
         run_git=git,
+        impact=no_dbt_no_kit,
     )
     assert code == 0
     assert git.calls == [["diff", "--name-only", OLD, SHA, "--"]]
     assert [c[2] for c in ran] == ["ruff", "ruff", "mypy", "pytest"]
-    assert ran[-1][-1] == "tests/test_pre_push_gate.py"
+    assert ran[3][-1] == "tests/test_pre_push_gate.py"
+
+
+def test_dbt_and_the_kit_run_when_ci_would_run_them(gate: ModuleType) -> None:
+    steps = gate.push_steps(["contracts/x.odcs.yaml"], [], lambda files: (True, True))
+    assert [name for name, _ in steps] == ["ruff", "ruff format", "mypy", "dbt build", "Projects kit"]
+    assert steps[3][1] == ["make", "--no-print-directory", "transform"]
+    assert steps[4][1] == ["make", "--no-print-directory", "kit"]
+    assert {name for name, _ in steps} <= set(gate.PUSH_CHECKS)
+
+
+def test_without_changed_tests_there_is_no_test_run(gate: ModuleType) -> None:
+    steps = gate.push_steps(["docs/x.md"], [], no_dbt_no_kit)
+    assert [name for name, _ in steps] == ["ruff", "ruff format", "mypy"]
+
+
+def test_ci_impact_decides_dbt_and_the_kit(gate: ModuleType) -> None:
+    path = list(sys.path)
+    assert gate.ci_impact(["control_plane/decisions/x.json"]) == (True, True)
+    assert gate.ci_impact(["docs/x.md"]) == (False, True)
+    assert gate.ci_impact(["scripts/anything.py"]) == (True, True)
+    # scripts/ never goes on sys.path, where a script could shadow a library module for later tests
+    assert sys.path == path
 
 
 def test_a_new_pre_pr_branch_compares_with_origin_main(gate: ModuleType) -> None:
     git = fake_git("")
     assert (
         gate.main(
-            ["--branch", "pre-pr/x", "--sha", SHA, "--from-sha", "0" * 40], run=lambda c: 0, run_git=git
+            ["--branch", "pre-pr/x", "--sha", SHA, "--from-sha", "0" * 40],
+            run=lambda c: 0,
+            run_git=git,
+            impact=no_dbt_no_kit,
         )
         == 0
     )
@@ -250,7 +280,10 @@ def test_a_failing_fast_check_refuses_the_push(gate: ModuleType, capsys: pytest.
         ran.append(list(cmd))
         return 3 if cmd[2] == "mypy" else 0
 
-    assert gate.main(["--branch", "pre-pr/x", "--sha", SHA], run=run, run_git=fake_git("")) == 3
+    assert (
+        gate.main(["--branch", "pre-pr/x", "--sha", SHA], run=run, run_git=fake_git(""), impact=no_dbt_no_kit)
+        == 3
+    )
     assert len(ran) == 3
     assert "Push refused: `uv run mypy` failed" in capsys.readouterr().err
 

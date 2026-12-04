@@ -58,7 +58,6 @@ conditions:
     - "Perinatal Hepatitis C"
     - "Hepatitis B"
     - "Hepatitis C"
-  aliases: []
 contract: contracts/cdc_heptracker.odcs.yaml
 semantic_model: semantic/cdc_heptracker.yaml
 status: draft

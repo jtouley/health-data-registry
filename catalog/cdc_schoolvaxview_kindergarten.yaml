@@ -29,9 +29,10 @@ caveats:
   - "NA means the estimate is not applicable and NReq that the vaccine is not required by the state for school entry (CDC's column description); both are shown as no value, never as zero. The publisher's own text is kept beside the number."
   - "The footnote symbols (†, ‡, §, ¶, ** and others) are kept exactly as published. CDC uses the same symbols with different meanings for coverage rows and for exemption rows; their meanings are in CDC's footnote key and are not interpreted here."
   - "On exemption rows, CDC's footnote '<' means fewer than 0.1% of kindergartners had the exemption; the percent printed beside it (usually 0.1) is then an upper limit, not an estimate. get_series shows the number without the footnote, so check the footnote with query_sql (column foot_notes) before quoting a very small exemption percent."
-  - "There are two national rows: 'United States' and 'U.S. Median'. The median is a median, as CDC labels it, not a national estimate; whether it is taken over states only or over every reporting area is not yet confirmed."
-  - "New York City, the rest of New York State and the City of Houston report separately in some years ('NY-City of New York', 'NY-Rest of state', 'TX-City of Houston') and are listed beside New York and Texas. How they overlap with the state rows is not yet confirmed, so a city's row is never added to or set against its state's."
+  - "There are two national rows: 'United States' and 'U.S. Median'. The median is a median, as CDC labels it, not a national estimate. For the 2023-24 school year, CDC's MMWR says the national estimate covers all kindergartners and the median is the midpoint of state-level estimates, both from 49 states and DC with cities inside their states; for other school years what each row covers is not yet confirmed."
+  - "New York City, the rest of New York State and the City of Houston report separately in some years ('NY-City of New York', 'NY-Rest of state', 'TX-City of Houston') and are listed beside New York and Texas. For the 2023-24 school year, CDC's MMWR says Houston's and New York City's data were also included in their state's; for other school years the overlap is not yet confirmed. A city's row is never added to or set against its state's."
   - "Exemption percentages count kindergartners with an exemption among those enrolled. Where a state reported exemptions only per vaccine, CDC's footnote says the percent shown is a lower bound."
+  - "In the 2023-24 school year, nine states counted a kindergartner as up to date with MMR, DTaP or polio only if they had every vaccine the state requires (Alabama, Delaware, Florida, Georgia, Iowa, Mississippi, New Hampshire, New Jersey, and most private schools in Kentucky; CDC's MMWR). Their percent for one vaccine is not the same measure as another state's. Other school years are not yet confirmed."
   - "Each row is one vaccine, dose or exemption type: percentages are never added across them, across states or across school years."
 gbd:
   # GBD cause mappings are proposals in the contract (gbdCauseProposals), pending a maintainer's review; none
@@ -51,7 +52,6 @@ conditions:
     - "MMR (PAC)"
     - "Polio"
     - "Varicella"
-  aliases: []
 contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
 semantic_model: semantic/cdc_schoolvaxview_kindergarten.yaml
 status: draft

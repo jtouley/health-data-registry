@@ -31,7 +31,7 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 |---|---|
 | `make install` | `uv sync` |
 | `make check` | `lint`, `typecheck`, `test` and `mutate`: the quick local loop, not all of CI |
-| `make precheck` | The pre-PR gate's local half: the CI checks plus a docs-drift check, stopping at the first failure ([below](#the-pre-pr-gate)) |
+| `make precheck` | Optional: the full CI run locally, plus a generated-files drift check, stopping at the first failure ([below](#the-pre-pr-gate)) |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE` (default `origin/main`), as the PR check will run it, without the required-check rule ([below](#the-trusted-gate)) |
 | `make lint` / `make fmt` | Ruff lint and format check / fix |
 | `make typecheck` | mypy, strict |
@@ -117,19 +117,28 @@ claude mcp add health-data-registry -- uv run --directory "$PWD" health-data-reg
 
 ## The pre-PR gate
 
-A pull request's CI should pass the first time. So a commit is checked twice before it reaches a PR branch:
+A pull request's CI should pass the first time. So a commit is checked twice before it reaches a PR branch: fast
+checks locally, then the full CI run once, on pre-pr CI. The full CI run is not required locally: it repeats what
+pre-pr CI runs, and on a 4-core machine it is slow (the maintainer's decision, 2 Dec 2026).
 
 0. **Merge `origin/main` into the branch** (`git fetch origin main && git merge origin/main`). A PR's CI tests
    the branch merged with current main (`refs/pull/<n>/merge`), while a pre-pr run tests the branch tip alone, so
    the two agree only when the branch already contains main. If main moves after a green pre-pr run, merge it
    again and repeat the steps below.
-1. **`make precheck`** runs the CI checks locally plus a drift check, and stops at the first failure: the
-   contract-version check (`make contract-versions`), all pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests with the coverage floor, the
-   smoke journey, `make transform` (dbt on the fixtures; see the note on dbt packages below), the Projects kit
-   build, and the generated-files drift check (`make docs` and `make contracts`, then nothing may change). Mutation
-   tests are not in it, as they are not in CI: they run nightly ([CI](#ci)); `make mutate` runs them locally. Each
-   step prints a PASS or FAIL line, and a summary follows. It checks the working tree, so commit first: CI checks
-   the commit you push. It runs on macOS's bash 3.2 as well.
+1. **The fast checks.** The hooks (`make hooks`, once per checkout) run ruff and mypy at commit, and ruff, mypy
+   and the tests of the changed modules at a push to `pre-pr/**`. The hooks don't yet check generated files or
+   contract versions ([#336](https://github.com/jtouley/health-data-registry/pull/336) adds them at commit), so
+   before each pre-pr push also run `make docs` and `make contracts` (then `git status` must show nothing changed)
+   and `make contract-versions`. Together they take a few minutes. A merge commit runs no pre-commit hooks, so
+   after merging main run these by hand too. Mutation tests are not in them, as they are not in CI: they run
+   nightly ([CI](#ci)); `make mutate` runs them locally.
+
+   **`make precheck`** is optional: the full CI run locally, stopping at the first failure:
+   the contract-version check, all pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests
+   with the coverage floor, the smoke journey, `make transform` (dbt on the fixtures; see the note on dbt packages
+   below), the Projects kit build, and the generated-files drift check (`make docs` and `make contracts`, then
+   nothing may change). Each step prints a PASS or FAIL line, and a summary follows. It checks the working tree, so
+   commit first: CI checks the commit you push. It runs on macOS's bash 3.2 as well.
 
    `make transform` installs the dbt packages (`dbt deps`) only when `transform/dbt_packages/` is not already the
    locked install, then checks every installed file against the reviewed sha256s in
@@ -138,8 +147,8 @@ A pull request's CI should pass the first time. So a commit is checked twice bef
    installed.
 2. **Push to `pre-pr/<branch>`** (`git push origin HEAD:pre-pr/<branch>`). CI and CodeQL run on every push to
    `pre-pr/**`, against `origin/main`, with only what the change can affect while main has a merge queue (see
-   [CI](#ci) below). A newer push to the same pre-pr branch cancels the older run and its queued jobs.
-   `make precheck` does not run CodeQL; CI runs it here, and again on the PR.
+   [CI](#ci) below). This is where the full CI run happens, once. A newer push to the same pre-pr branch cancels the
+   older run and its queued jobs. CodeQL runs here, and again on the PR.
 3. **When every check is green**, open the PR from that exact commit, or fast-forward the PR branch to it
    (`git push origin <green sha>:<pr-branch>`).
 
@@ -159,8 +168,8 @@ counts, nor does one for another SHA or another tree, and any API or git error m
 CodeQL still runs on the PR. So push the green pre-pr commit unchanged, on a branch that already contains main:
 any new commit on the PR branch, or a main that moved on, has no matching verdict and runs everything.
 
-Red on the pre-pr branch? Fix it there, run `make precheck` again, and push again. Fix-round commits and merges
-of main take the same path.
+Red on the pre-pr branch? Fix it, commit (the hooks run again), run the fast checks above, and push to pre-pr
+again; nothing red reaches a PR branch. Fix-round commits and merges of main take the same path.
 
 **Making step 3 hard to skip.** Two things are meant to enforce it; the server rule is the one that will count, and
 it isn't on yet (tracked in [#138](https://github.com/jtouley/health-data-registry/issues/138)):
@@ -176,11 +185,53 @@ it isn't on yet (tracked in [#138](https://github.com/jtouley/health-data-regist
 - **Locally, today (fast feedback):** the `pre-push` hook (`make hooks` installs it; `scripts/pre_push_gate.py`)
   refuses a push to a PR branch (any branch but `pre-pr/**`, `wip/**`, `dependabot/**` and `main`) unless that
   exact commit has a completed, green run of `ci.yml` from a push to `pre-pr/**` (asked with `gh api`; any error
-  refuses the push), and runs ruff, mypy and the changed modules' tests before a push to `pre-pr/**`. It has gaps
+  refuses the push), and runs the push checks below before a push to `pre-pr/**`. It has gaps
   pre-commit puts there: pre-commit runs pre-push hooks only for the first pushed ref that brings new commits, so
   the hook doesn't run when you create a PR branch at a commit already on `pre-pr/`, and in a push of several refs
   only the first is checked. It reads only `ci.yml`'s run: CodeQL and the other workflows on the pre-pr commit are
   yours to check before you push.
+
+### What blocks at commit and what at push
+
+The maintainer's decision of 2 Dec 2026: "Pre-commit should block the other failures." Every check in CI's Checks
+job has a local twin, at commit when it takes seconds, at push when it takes longer, and
+`tests/test_ci_hooks.py` fails when a Checks step has neither (or a stated reason it checks nothing). Each commit
+hook runs at commit only and writes nothing. Most run only when the files they read are staged; `ci-budgets` and
+`contract-versions` run on every commit, because CI judges the whole branch, and return at once when the branch
+changes nothing they read.
+
+At commit (`.pre-commit-config.yaml`):
+
+| Hook | Runs when these change | CI step it mirrors |
+|---|---|---|
+| whitespace, end of file, YAML, TOML, merge markers, large files, private keys, data files | any file | Hooks |
+| `ruff-check`, `ruff-format`, `mypy` | Python | Hooks |
+| `actionlint`, `shellcheck-present` | `.github/workflows/` | Hooks |
+| `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
+| `ci-budgets` (`scripts/ci_budget.py ratchet`) | every commit; checks only when the branch changes `ci/budgets.yml` or `scripts/ci_budget.py` | Budgets only tighten |
+| `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
+| `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Generated files are current (`make contracts`, `make docs`); validate has no CI step of its own (the tests reach it) |
+
+`contract-versions` and `ci-budgets` compare with the merge base of `origin/main` as last fetched; they never fetch,
+so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
+`make docs` and stage what it wrote. It reads the working tree, so it refuses while an untracked file sits where one
+of its checks reads: stage it if the commit needs it, or move it aside. Its three checks each load the whole registry, so they run at once: a commit
+that touches Python source waits for the slowest (about 3 seconds), not the sum.
+
+At push to `pre-pr/**` (`scripts/pre_push_gate.py`, scoped to the files the push changes):
+
+| Step | Runs when | CI step it mirrors |
+|---|---|---|
+| ruff, ruff format, mypy | always | Hooks |
+| the changed modules' tests | a test or module with a test changed | Tests |
+| dbt build on the fixtures (`make transform`) | `scripts/ci_impact.py` says CI would build dbt | Hooks, kit and dbt |
+| Projects kit (`make kit`) | `scripts/ci_impact.py` says CI would build the kit | Hooks, kit and dbt |
+
+The dbt build takes about half a minute and the kit a few seconds, too long for every commit. Mutation tests
+block no commit or push: they run nightly only ([Nightly mutation tests](#nightly-mutation-tests)).
+
+Not checked locally: CodeQL and the Python 3.13 leg of the tests (CI only), the whole test suite with its coverage
+floor (`make precheck` runs it), and the CI time budget, which measures CI's own runners.
 
 The actionlint and shellcheck hooks need `uv sync` first: both tools come from the locked dev environment
 (`actionlint-py` and `shellcheck-py`, pinned in `uv.lock`), and the `shellcheck-present` hook fails if shellcheck
@@ -277,7 +328,7 @@ on main's lock blocks every pull request. Only the maintainer can lift it:
    checks (or set the ruleset's enforcement to "Evaluate" for a broader outage). With the CLI, fetch the ruleset
    (`gh api repos/jtouley/health-data-registry/rulesets/<id> > main-ruleset.json`), edit it, and write it back
    (`gh api -X PUT repos/jtouley/health-data-registry/rulesets/<id> --input main-ruleset.json`).
-3. Land the fix through the normal cycle (precheck, pre-pr, one review round, one fix round).
+3. Land the fix through the normal cycle (the fast checks, pre-pr, one review round, one fix round).
 4. Put the check back the same way, confirm the next pull request gets a `Trusted gate` result, and close the
    issue. [#130](https://github.com/jtouley/health-data-registry/issues/130) tracks committing the ruleset JSON
    with its forward and rollback states.
@@ -370,21 +421,38 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
   every test file that imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path
   the map does not know runs everything.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
-  every other job was skipped. A cancelled run fails it.
+  every other job was skipped. A cancelled run fails it. Time never decides it: no job or step of a CI run
+  measures time.
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
 actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
 
 **Job limits.** Checks: 3 minutes on a narrowed run, 10 on a full one. Tests: 3 and 15. Changes: 5. CI result: 3.
+These catch a hung job; they are not time targets.
 
-**Budgets.** `ci/budgets.yml` holds a running-time budget for every job and for the run's critical path (Changes
-plus the longest job after it; queue time is printed, never counted). The pre-PR target is 3 minutes from push to
-every check done; the `pr` profile's job budgets add up to that on the critical path (`tests/test_ci_probes.py`
-checks the sum). "CI result"'s CI budget step reads this run's job times from the Actions API, with the `pr`
-profile on a narrowed run and `full` on a full one. On a pull request or a pre-pr push it fails the run when a
-job or the run went over, listing them. On the merge queue, main and nightly it only warns: runner speed is no
-reason to block a merge. If the job times cannot be read, it warns and passes. Budgets only tighten: the Checks job
+**CI time: a nightly regression run, never a limit that fails a CI run.** The maintainer's decision (2 Dec 2026):
+"Why run this in CI at all then? Make it a nightly regression run only." `.github/workflows/ci-time.yml` runs
+`scripts/ci_time.py` nightly (05:13 UTC, after CI's own nightly full run) and by hand, on main only, with
+`contents: read` and `issues: write` and nothing more:
+
+- It judges main's newest green CI run (push, nightly or by hand; each runs everything) against the 20 green runs
+  before it, read from the Actions API.
+- A job is flagged as a regression when its work time (its steps without the runner's own steps, the checkout,
+  the setup and the locked install, so queue time and a slow download don't count) is over both 1.25 times the
+  history's p90 and the history's median plus 60 seconds, with at least 5 runs of history. The history moves with
+  main, so it catches a step change, not a slow drift.
+- A job, or the run's critical path (Changes plus the longest job after it, queue time left out), is also flagged
+  when it ran over its budget in `ci/budgets.yml` (profile `full`).
+- The step summary always has the whole table. A flag opens the one open issue titled "CI time regression" with
+  the label `type: ci`, or comments on it, once per judged run. Fix the slowdown and close the issue.
+- A flag never fails the nightly run; a real error does (the API unreadable, no green run on main, a bad budgets
+  file), so a broken check is red rather than silent. `tests/test_ci_time.py` checks the flagging on synthetic
+  timings, and that no CI job measures time.
+
+**Budgets.** `ci/budgets.yml` holds a running-time budget for every job and for the run's critical path, as the
+nightly's input. The pre-PR target is 3 minutes from push to every check done; the `pr` profile's job budgets add
+up to that on the critical path (`tests/test_ci_probes.py` checks the sum). Budgets only tighten: the Checks job
 fails a change that gives any job a larger effective budget (a larger number, a budget taken away, a new key or a
 reordered pattern), unless the change touches `ci/budgets.yml` alone (a pull request of its own, for the
 maintainer to approve).
@@ -490,7 +558,18 @@ location crosswalk), so it never answers a question on its own.
    comes only from the publisher's codebook, an exact structural fact, or a maintainer's reviewed declaration;
    anything else is an open question in the contract ([ADR 0007](../adr/0007-odcs-contracts-and-semantic-models.md)).
 3. `semantic/<id>.yaml`: dimensions, measures and metrics, each with its aggregation rule. Frequency counts are
-   summed with total rows excluded; rates and estimates are never summed.
+   summed with total rows excluded; rates and estimates are never summed. Declare the other names physicians use
+   for the publisher's condition labels under `condition_synonyms`: an older or common name, an abbreviation, the
+   organism, or a wider label that holds the condition asked for (`kind: part_of`, such as Legionnaires' disease
+   within legionellosis). Each synonym needs the `source` page from the publisher's own codebook or case
+   definition, the `quote` on that page, and a plain-words `note` that is shown with every answer read through
+   the synonym. A name the publisher doesn't tie to the label stays out. Where the publisher changed a label
+   between years, declare `labelCrosswalk` on the contract's condition column, with the publisher's evidence.
+   Use `same_series` only where the publisher's text says the later label continues the earlier one. Otherwise
+   use `related_not_same`, and the tools show both labels apart and never join them. dbt turns all of these into
+   the conformed `dim_condition` and `dim_condition_link` marts (generated by `make contracts`), and the tools look
+   conditions up there. How words are matched (general words, misspelling tolerance) is control-plane config, in
+   `config/condition_matching.yaml`; the registry validates it at load.
 4. Blind questions: 8–10 clinician questions by an author who has not seen the connector or written the contract,
    each answer computed twice, sealed with a hash under `eval/sealed/`.
 

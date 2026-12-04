@@ -197,7 +197,12 @@ def test_tools_pin_one_label_per_series(nndss_lake: tuple[Registry, Engine]) -> 
     ):
         out: Any = tools.get_series(reg, eng, condition=label, locations=["Kansas"],
                                     source_id="cdc_nndss_weekly", fmt="json")  # fmt: skip
-        got += [(r[9], r[2]) for r in out["rows"] if r[5] == "year_end_ytd"]
+        col = {c: i for i, c in enumerate(out["columns"])}
+        got += [
+            (r[col["condition"]], r[col["value"]])
+            for r in out["rows"]
+            if r[col["observation_type"]] == "year_end_ytd"
+        ]
     assert got == [
         ("Coccidioidomycosis, Confirmed", 30),
         ("Coccidioidomycosis, Probable", 20),
@@ -484,9 +489,12 @@ def test_real_percents_estimates_and_rates_say_where_their_uncertainty_is() -> N
 def test_changed_models_carry_a_new_version() -> None:
     """Provenance reports the semantic model's version (ADR 0003): answers from before and after this change differ."""
     reg = load_registry(ROOT)
-    for ds_id in ("cdc_haicviz_cdi", "cdc_respnet"):
-        assert reg.get(ds_id).semantic.version == "0.2.0", ds_id
-    assert reg.get("cdc_nndss_weekly").semantic.version == "0.3.0"  # weeks non-additive, '-' never 0 (#173)
+    assert (
+        reg.get("cdc_respnet").semantic.version == "0.3.0"
+    )  # every group, cumulative and age-adjusted rate reachable (ADR 0018)
+    # every stratum reachable as a subgroup (ADR 0018) and condition synonyms (CDI, C. diff), both in 0.3.0
+    assert reg.get("cdc_haicviz_cdi").semantic.version == "0.3.0"
+    assert reg.get("cdc_nndss_weekly").semantic.version == "0.5.0"  # condition synonyms, after #173's 0.3.0
     for ds_id in ("detroit_dhd_epi_annual", "detroit_dhd_resp_ed_weekly"):
         assert reg.get(ds_id).semantic.version == "0.1.1", ds_id
 

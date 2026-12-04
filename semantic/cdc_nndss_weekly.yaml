@@ -2,7 +2,9 @@ dataset: cdc_nndss_weekly
 # 0.2.0: weekly counts are added up for one condition label at a time, never across labels.
 # 0.3.0 (issue #173): weekly counts are never added up across weeks (mmwr_week is non-additive), and an empty
 # count flagged '-' is never counted as 0, so a group or year that has one has no total.
-version: 0.3.0
+# 0.5.0: condition_synonyms, other names for CDC's labels from its own case-definition pages (MCP test, 2 Dec
+# 2026). (0.4.0 is taken by PR #288.)
+version: 0.5.0
 # reporting_area is additive only because the contract's totalRows drops the summary areas from every sum that
 # excludes totals (its structural check: 51 state/DC rows + New York City = US RESIDENTS); validate refuses a summed
 # metric that keeps the total rows and adds areas. Weeks and years are separate periods; running totals are read at
@@ -314,3 +316,146 @@ not_in_rows:
   location1: "The single jurisdiction's name, which the reporting area on each row already gives as published."
   location2: "The summary area's name (TOTAL, US RESIDENTS, a census division), which the reporting area on each row already gives as published."
   sort_order: "CDC's row-order key (year, week, area position); it says nothing about the figure."
+
+# Other names physicians use for CDC's labels, each from CDC's own NNDSS condition page or case definition (the
+# case-definition site the catalog's condition source cites), with the words on that page. Read by every tool that
+# takes a condition (registry.ConditionSynonym); `kind` codes are the condition_synonyms model contract's codeList.
+condition_synonyms:
+  - synonym: "rubeola"
+    labels: ["Measles, Imported", "Measles, Indigenous"]
+    kind: other_name
+    source: "https://ndc.services.cdc.gov/conditions/measles/"
+    quote: "Measles / Rubeola"
+    note: "Rubeola is another name for measles (not rubella); CDC publishes measles as imported and indigenous cases, two labels shown apart and never added."
+  - synonym: "German measles"
+    labels: ["Rubella"]
+    kind: other_name
+    source: "https://ndc.services.cdc.gov/conditions/rubella/"
+    quote: "Rubella / German Measles"
+    note: "German measles is another name for rubella (not measles)."
+  - synonym: "Legionnaires' disease"
+    labels: ["Legionellosis"]
+    kind: part_of
+    source: "https://ndc.services.cdc.gov/case-definitions/legionellosis-2020/"
+    quote: "Legionellosis is associated with three clinically and epidemiologically distinct illnesses: Legionnaires’ disease, Pontiac fever, or extrapulmonary legionellosis."
+    note: "CDC's Legionellosis counts Legionnaires' disease together with Pontiac fever and extrapulmonary legionellosis; NNDSS does not publish Legionnaires' disease on its own, so these counts include more than was asked."
+  - synonym: "Legionella"
+    labels: ["Legionellosis"]
+    kind: organism
+    source: "https://ndc.services.cdc.gov/case-definitions/legionellosis-2020/"
+    quote: "Detection of any Legionella species from lower respiratory secretions"
+    note: "Legionella is the bacterium; CDC counts its infections as Legionellosis."
+  - synonym: "Shigella"
+    labels: ["Shigellosis"]
+    kind: organism
+    source: "https://ndc.services.cdc.gov/conditions/shigellosis/"
+    quote: "Shigellosis (Shigella spp.)"
+    note: "Shigella is the bacterium; CDC counts its infections as Shigellosis."
+  - synonym: "influenza-associated pediatric deaths"
+    labels: ["Influenza-associated pediatric mortality"]
+    kind: other_name
+    source: "https://ndc.services.cdc.gov/case-definitions/influenza-associated-pediatric-mortality-2004/"
+    quote: "Influenza-associated deaths in all persons aged <18 years should be reported"
+    note: "CDC counts deaths of children under 18 from laboratory-confirmed influenza under this label."
+  - synonym: "whooping cough"
+    labels: ["Pertussis"]
+    kind: other_name
+    source: "https://ndc.services.cdc.gov/conditions/pertussis/"
+    quote: "Pertussis / Whooping Cough (Bordetella pertussis)"
+    note: "Whooping cough is another name for pertussis."
+  - synonym: "Bordetella pertussis"
+    labels: ["Pertussis"]
+    kind: organism
+    source: "https://ndc.services.cdc.gov/conditions/pertussis/"
+    quote: "Pertussis / Whooping Cough (Bordetella pertussis)"
+    note: "Bordetella pertussis is the bacterium; CDC counts its infections as Pertussis."
+  - synonym: "chickenpox"
+    labels: ["Varicella disease", "Varicella morbidity"]
+    kind: other_name
+    source: "https://ndc.services.cdc.gov/conditions/varicella/"
+    quote: "Varicella / Chickenpox"
+    note: "Chickenpox is another name for varicella; CDC publishes two varicella labels, shown apart and never added."
+  - synonym: "valley fever"
+    labels: ["Coccidioidomycosis", "Coccidioidomycosis, Confirmed", "Coccidioidomycosis, Probable", "Coccidioidomycosis, total", "Coccidioidomycosis, Total"]
+    kind: other_name
+    source: "https://ndc.services.cdc.gov/conditions/coccidioidomycosis/"
+    quote: "Coccidioidomycosis / Valley Fever (Coccidioides spp.)"
+    note: "Valley fever is another name for coccidioidomycosis; CDC publishes it under several labels (by case status, and spelled differently in different years), each shown apart and never added."
+  - synonym: "Coccidioides"
+    labels: ["Coccidioidomycosis", "Coccidioidomycosis, Confirmed", "Coccidioidomycosis, Probable", "Coccidioidomycosis, total", "Coccidioidomycosis, Total"]
+    kind: organism
+    source: "https://ndc.services.cdc.gov/conditions/coccidioidomycosis/"
+    quote: "Coccidioidomycosis / Valley Fever (Coccidioides spp.)"
+    note: "Coccidioides is the fungus; CDC counts its infections as coccidioidomycosis, under several labels shown apart and never added."
+  - synonym: "monkeypox"
+    labels: ["Mpox"]
+    kind: other_name
+    source: "https://ndc.services.cdc.gov/conditions/monkeypox-virus-infection/"
+    quote: "Monkeypox Virus Infection"
+    note: "Monkeypox is the older name of mpox; CDC's case-definition page still carries it, and the NNDSS tables now say Mpox."
+  - synonym: "typhoid fever"
+    labels: ["Salmonella Typhi infection"]
+    kind: other_name
+    source: "https://ndc.services.cdc.gov/case-definitions/salmonella-typhi-infection-2019/"
+    quote: "In the United States, approximately 300 cases of typhoid fever are reported each year"
+    note: "Typhoid fever is the illness CDC counts as Salmonella Typhi infection."
+  - synonym: "paratyphoid fever"
+    labels: ["Salmonella Paratyphi infection", "SalmonellaParatyphi infection"]
+    kind: other_name
+    source: "https://ndc.services.cdc.gov/conditions/salmonella-paratyphi-infection-salmonella-enterica-serotypes-paratyphi-a-b-tartrate-negative-and-c-s-paratyphi/"
+    quote: "approximately 80 cases of paratyphoid fever caused by S. Paratyphi A are reported each year"
+    note: "Paratyphoid fever is the illness CDC counts as Salmonella Paratyphi infection, which it spells two ways in different years (shown apart)."
+  - synonym: "TB"
+    labels: ["Tuberculosis"]
+    kind: abbreviation
+    source: "https://ndc.services.cdc.gov/conditions/tuberculosis/"
+    quote: "Tuberculosis (TB) (Mycobacterium tuberculosis)"
+    note: "TB is CDC's abbreviation for tuberculosis."
+  - synonym: "Mycobacterium tuberculosis"
+    labels: ["Tuberculosis"]
+    kind: organism
+    source: "https://ndc.services.cdc.gov/conditions/tuberculosis/"
+    quote: "Tuberculosis (TB) (Mycobacterium tuberculosis)"
+    note: "Mycobacterium tuberculosis is the bacterium; CDC counts its disease as Tuberculosis."
+  - synonym: "Neisseria gonorrhoeae"
+    labels: ["Gonorrhea"]
+    kind: organism
+    source: "https://ndc.services.cdc.gov/conditions/gonorrhea/"
+    quote: "Gonorrhea (Neisseria gonorrhoeae)"
+    note: "Neisseria gonorrhoeae is the bacterium; CDC counts its infections as Gonorrhea."
+  - synonym: "Treponema pallidum"
+    labels: ["Syphilis, Primary and secondary", "Syphilis, Congenital"]
+    kind: organism
+    source: "https://ndc.services.cdc.gov/conditions/syphilis/"
+    quote: "Syphilis (Treponema pallidum)"
+    note: "Treponema pallidum is the bacterium; NNDSS publishes primary and secondary syphilis and congenital syphilis as two labels, shown apart and never added."
+  - synonym: "IPD"
+    labels: ["Invasive pneumococcal disease, age <5 years, Confirmed", "Invasive pneumococcal disease, age <5 years, Probable", "Invasive pneumococcal disease, all ages, Confirmed", "Invasive pneumococcal disease, all ages, Probable"]
+    kind: abbreviation
+    source: "https://ndc.services.cdc.gov/conditions/invasive-pneumococcal-disease/"
+    quote: "Invasive Pneumococcal Disease (IPD) (Streptococcus pneumoniae)"
+    note: "IPD is CDC's abbreviation for invasive pneumococcal disease, published by age group and case status: the under-5 labels are part of all ages, so they are shown apart and never added."
+  - synonym: "Streptococcus pneumoniae"
+    labels: ["Invasive pneumococcal disease, age <5 years, Confirmed", "Invasive pneumococcal disease, age <5 years, Probable", "Invasive pneumococcal disease, all ages, Confirmed", "Invasive pneumococcal disease, all ages, Probable"]
+    kind: organism
+    source: "https://ndc.services.cdc.gov/conditions/invasive-pneumococcal-disease/"
+    quote: "Invasive Pneumococcal Disease (IPD) (Streptococcus pneumoniae)"
+    note: "Streptococcus pneumoniae is the bacterium; NNDSS counts only its invasive disease, by age group and case status, shown apart and never added."
+  - synonym: "Neisseria meningitidis"
+    labels: ["Meningococcal disease, All serogroups", "Meningococcal disease, Other serogroups", "Meningococcal disease, Serogroup B", "Meningococcal disease, Serogroups ACWY", "Meningococcal disease, Unknown serogroup"]
+    kind: organism
+    source: "https://ndc.services.cdc.gov/conditions/meningococcal-disease/"
+    quote: "Meningococcal Disease (Neisseria meningitidis)"
+    note: "Neisseria meningitidis is the bacterium; CDC publishes meningococcal disease for all serogroups and by serogroup: the serogroup labels are parts of all serogroups, so they are shown apart and never added."
+  - synonym: "HUS"
+    labels: ["Hemolytic uremic syndrome post-diarrheal"]
+    kind: abbreviation
+    source: "https://ndc.services.cdc.gov/conditions/hemolytic-uremic-syndrome-post-diarrheal/"
+    quote: "Hemolytic Uremic Syndrome, Post-diarrheal (HUS)"
+    note: "HUS is CDC's abbreviation; NNDSS counts post-diarrheal HUS only."
+  - synonym: "STSS"
+    labels: ["Streptococcal toxic shock syndrome"]
+    kind: abbreviation
+    source: "https://ndc.services.cdc.gov/conditions/streptococcal-toxic-shock-syndrome/"
+    quote: "Streptococcal Toxic Shock Syndrome (STSS) (Streptococcus pyogenes)"
+    note: "STSS is CDC's abbreviation for streptococcal toxic shock syndrome."

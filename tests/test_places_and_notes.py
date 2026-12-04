@@ -76,7 +76,7 @@ def test_places_asked_of_a_pooled_source_return_nothing_with_a_plain_note(
         "state, so nothing is shown for Michigan." in " ".join(out["notes"])
     )
     series = _json(tools.get_series(reg, eng, condition="syphilis", locations=["Michigan"], fmt="json"))
-    assert all(r[9] == "Syphilis" for r in series["rows"])
+    assert all(r[series["columns"].index("condition")] == "Syphilis" for r in series["rows"])
 
 
 def test_a_pooled_source_never_gets_a_gbd_location(setup: tuple[Registry, Engine]) -> None:
@@ -155,7 +155,7 @@ def test_a_result_over_the_cap_is_refused_not_cut(
     assert out["rows"] == []
     assert (
         "toy_cases: Legionellosis has more than 1 rows for this question (every place, every period), so nothing "
-        "is shown rather than a table cut off part way. Ask again for fewer places or a shorter span of years."
+        "is shown rather than a table cut off part way. Ask again for fewer places, a shorter span of years or one group."
     ) in out["notes"]
     raw = eng.query_metric("toy_cases", "case_count", group_by=["state", "condition"])
     assert raw["truncated"] is True and raw["caveats"][0] == "Only the first 1 rows are shown."

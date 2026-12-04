@@ -13,7 +13,7 @@ import yaml
 from health_data_registry import transform_gen as tg
 from health_data_registry.quality import condition_sql, measure_sql, rules_for, run_rules
 from health_data_registry.registry import load_registry
-from tests.conftest import CATALOG, CONTRACT, write_registry
+from tests.conftest import CATALOG, CONTRACT, SEMANTIC, write_registry
 
 REPO = Path(__file__).resolve().parents[1]
 FLAGS = REPO / "transform" / "models" / "flag"
@@ -112,7 +112,14 @@ def test_intermediate_handles_no_total_rows_star_places_and_name_clashes(tmp_pat
     with pytest.raises(
         ValueError, match="toy_cases: the contract already has a column named cases_flag_meaning"
     ):
-        tg.derived_columns(toy(tmp_path / "c", clash).contract)
+        clashing = load_registry(
+            write_registry(
+                tmp_path / "c" / "reg",
+                contract=clash,
+                semantic=SEMANTIC + "not_in_rows:\n  cases_flag_meaning: A test column.\n",
+            )
+        ).get("toy_cases")
+        tg.derived_columns(clashing.contract)
 
 
 def test_every_contract_rule_becomes_a_named_dbt_test_with_its_dimension_and_severity(tmp_path: Path) -> None:

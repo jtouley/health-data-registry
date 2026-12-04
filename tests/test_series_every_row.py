@@ -219,10 +219,12 @@ def deaths(tmp_path: Path) -> tuple[Registry, Engine]:
 def test_nchs_rows_carry_the_provisional_mark(deaths: tuple[Registry, Engine]) -> None:
     """resp Q15: every 2025-26 row said "the publisher marks no provisional or final status"."""
     reg, eng = deaths
-    rows = _rows(tools.get_series(reg, eng, condition="COVID-19 deaths", fmt="json"))
-    assert {r["breakdown"] for r in rows} == {"group kind: Age Group; group: 65+ years",
-                                              "group kind: Age Group; group: 18-64 years"}  # fmt: skip
-    assert all(r["period_status"] == "the publisher marks this row (provisional)" for r in rows)
+    every = _rows(tools.get_series(reg, eng, condition="COVID-19 deaths", fmt="json"))
+    assert {r["breakdown"] for r in every} == {"group kind: Age Group; group: 65+ years",
+                                               "group kind: Age Group; group: 18-64 years"}  # fmt: skip
+    # The percents, the deaths and the deaths from all causes all carry NCHS's provisional mark.
+    assert all(r["period_status"] == "the publisher marks this row (provisional)" for r in every)
+    rows = [r for r in every if r["measure"] == "percent"]
     assert all("deaths involving the cause: 800" in r["details"] for r in rows)
 
 
@@ -230,7 +232,7 @@ def test_nchs_sex_rows_are_reachable(deaths: tuple[Registry, Engine]) -> None:
     """resp Q5: "None of the loaded sources split this by sex yet", though NCHS publishes Female and Male."""
     reg, eng = deaths
     out = tools.get_series(reg, eng, condition="COVID-19 deaths", sex="Female", fmt="json")
-    rows = _rows(out)
+    rows = [r for r in _rows(out) if r["measure"] == "percent"]
     assert [(r["value"], r["breakdown"]) for r in rows] == [(1.5, "group kind: Sex; group: Female")]
     male = _rows(tools.get_series(reg, eng, condition="COVID-19 deaths", sex="Male", fmt="json"))
     assert male[0]["period_status"].startswith("not marked provisional")
@@ -391,3 +393,57 @@ def test_one_week_is_reachable_without_query_sql(nndss: tuple[Registry, Engine])
     assert weekly == {"mmwr week: 45": None, "mmwr week: 46": 3, "mmwr week: 47": 5}
     flagged = next(r for r in rows if r["breakdown"] == "mmwr week: 45")
     assert flagged["flag"] == "-"  # CDC's code kept beside the empty count, never a 0
+
+
+# ------------------------------------------------------------------ declarations the every-row rules read
+
+
+def test_a_text_mark_needs_one_group_on_a_text_column() -> None:
+    from health_data_registry.registry import RegistryError, parse_contract
+
+    doc = REG.get("who_gho_hiv_incidence").contract.raw
+    for bad in ("^\\s*[<>]", "(<)(>)", "(["):
+        broken = _with_mark(doc, bad)
+        with pytest.raises(RegistryError, match="textMark is a regular expression with exactly one group"):
+            parse_contract(broken, expected_id="who_gho_hiv_incidence")
+    assert parse_contract(_with_mark(doc, "^\\s*([<>])"), expected_id="who_gho_hiv_incidence")
+
+
+def _with_mark(doc: Any, pattern: str) -> Any:
+    import copy
+
+    out = copy.deepcopy(doc)
+    (col,) = [c for c in out["schema"][0]["properties"] if c["name"] == "value_mark"]
+    for p in col["customProperties"]:
+        if p["property"] == "textMark":
+            p["value"] = pattern
+    return out
+
+
+def test_a_half_width_must_be_a_half_width_measure_on_the_same_scale() -> None:
+    ds = REG.get("cdc_covid_adult_coverage")
+    sem = ds.semantic.model_dump()
+    sem["measures"] = [
+        {**m, "kind": "estimate"} if m["name"] == "coverage_half_width" else m for m in sem["measures"]
+    ]
+    with pytest.raises(ValueError, match="is a estimate, not a half_width"):
+        type(ds.semantic).model_validate(sem)
+    sem = ds.semantic.model_dump()
+    sem["measures"] = [
+        {**m, "unit": "per 1000"} if m["name"] == "coverage_half_width" else m for m in sem["measures"]
+    ]
+    with pytest.raises(ValueError, match="is in 'per 1000'"):
+        type(ds.semantic).model_validate(sem)
+
+
+def test_a_summed_count_has_groups_only_where_each_group_is_its_own_cases() -> None:
+    ds = REG.get("cdc_lyme_county")
+    sem = ds.semantic.model_dump()
+    sem["dimensions"] = [{**d, "non_additive": True, "non_additive_reason": "x"} if d["name"] == "sex" else d
+                         for d in sem["dimensions"]]  # fmt: skip
+    with pytest.raises(ValueError, match="when every group dimension is additive"):
+        type(ds.semantic).model_validate(sem)
+    sem = ds.semantic.model_dump()
+    sem["series"][0]["subgroups"]["defaults"] = {"sex": "Female"}
+    with pytest.raises(ValueError, match="when every group dimension is additive"):
+        type(ds.semantic).model_validate(sem)

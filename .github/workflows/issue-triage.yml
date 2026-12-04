@@ -1,0 +1,108 @@
+# Issue triage (CONTRIBUTING.md, "Issues"): a new issue gets `needs-triage` unless it already carries a type, an
+# area and a priority label (agents file theirs that way). An issue opened from a form in .github/ISSUE_TEMPLATE/
+# also gets the `type: ...` and `area: ...` labels its required dropdowns chose. GitHub starts no workflow for an
+# issue another workflow opens with GITHUB_TOKEN, so those issues never reach this one.
+#
+# Anyone can open an issue, so the issue's text is untrusted. Nothing from the issue goes through env or a
+# `${{ }}` expression and none of it reaches a shell: the script reads the event file GitHub writes. Only the
+# form's own dropdowns count: the first headings of the body, in the form's order. A Bug or Wrong number issue
+# (it carries the form's `type: bug`) may get one of the areas those forms offer; a body laid out like the Task
+# or finding form may get one of its types and areas. That form is public, so a blank issue laid out the same way
+# gets no more than the form would give it. `type: security` is never taken from text (the maintainer sets it),
+# and neither is any priority, phase or status label. No checkout, no third-party action, no secret: the job's
+# token has issues: write and nothing else, and the workflow-level token has no permissions.
+name: Issue triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  label:
+    name: Label a new issue for triage
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - name: Add needs-triage and the form's type and area
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+          event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
+          issue = event["issue"]
+          number = int(issue["number"])
+          repo = os.environ["REPO"]
+
+          def gh(*args: str, payload: str | None = None) -> str:
+              # gh's own error message goes to the log: stderr is not captured.
+              try:
+                  return subprocess.run(["gh", "api", *args], input=payload, check=True, stdout=subprocess.PIPE,
+                                        text=True).stdout
+              except subprocess.CalledProcessError as error:
+                  print(f"::error::gh api {args[-1]} failed (exit {error.returncode}); see gh's message above.")
+                  sys.exit(1)
+
+          pages = json.loads(gh("--paginate", "--slurp", f"repos/{repo}/labels?per_page=100"))
+          existing = {label["name"] for page in pages for label in page}
+          if "needs-triage" not in existing:
+              print("::error::The needs-triage label is missing from the repository; untriaged issues would go unmarked.")
+              sys.exit(1)
+
+          # The labels as they are now, not as they were in the opened event: an agent may label right after creating.
+          have = {label["name"] for label in json.loads(gh(f"repos/{repo}/issues/{number}"))["labels"]}
+
+          # The areas the Bug and Wrong number forms offer, and the types and areas the Task or finding form offers.
+          CLINICIAN_AREAS = {"area: tools", "area: analysis", "area: routing", "area: places", "area: hosted",
+                             "area: contracts", "area: refresh", "area: ci"}
+          TASK_TYPES = {"type: bug", "type: data", "type: docs", "type: ci", "type: enhancement", "type: question"}
+          TASK_AREAS = CLINICIAN_AREAS | {"area: dbt", "area: eval", "area: control-plane"}
+
+          # A form writes each answer under its field's label as "### <label>", then a blank line, in the form's order,
+          # and nothing before the first heading. Only those leading blocks are read; later text can't override them.
+          body = issue.get("body") or ""
+          blocks = re.split(r"^### ", body, flags=re.M)
+          fields = []
+          if not blocks[0].strip():
+              for block in blocks[1:3]:
+                  heading, _, rest = block.partition("\n")
+                  answer = rest.strip().split("\n", 1)[0].strip().split(" (", 1)[0].strip()
+                  fields.append((heading.strip().lower(), answer))
+
+          chosen: dict[str, tuple[str, set[str]]] = {}
+          headings = [heading for heading, _ in fields]
+          if headings[:1] == ["area"] and "type: bug" in have:
+              chosen["area: "] = (fields[0][1], CLINICIAN_AREAS)
+          elif headings[:2] == ["type", "area"]:
+              chosen["type: "] = (fields[0][1], TASK_TYPES)
+              chosen["area: "] = (fields[1][1], TASK_AREAS)
+
+          add = []
+          for family, (answer, offered) in chosen.items():
+              if any(name.startswith(family) for name in have):
+                  continue
+              if answer not in offered:
+                  print(f"Issue #{number}: '{answer}' is not a label this form sets; left for the maintainer.")
+              elif answer not in existing:
+                  print(f"::warning::Issue #{number}: the form offers '{answer}' but no such label exists; rename the "
+                        "form option or the label so they match.")
+              else:
+                  add.append(answer)
+
+          labelled = have | set(add)
+          if not all(any(name.startswith(f) for name in labelled) for f in ("type: ", "area: ", "priority: ")):
+              add.append("needs-triage")
+          if add:
+              gh("-X", "POST", f"repos/{repo}/issues/{number}/labels", "--input", "-", payload=json.dumps({"labels": add}))
+          print(f"Issue #{number}: added {', '.join(add) or 'nothing'}")
+          PY

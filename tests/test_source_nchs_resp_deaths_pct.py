@@ -147,12 +147,13 @@ def test_a_plain_disease_question_never_gets_a_percent_of_deaths() -> None:
         ("combined respiratory virus deaths", "Combined"),
     ],
 )
-def test_a_deaths_question_gets_one_series_per_age_group_of_its_own_cause(question: str, cause: str) -> None:
-    """However the deaths are asked about, only the cause named answers: an RSV question never also gets the
-    Combined series, whose label holds "RSV" too."""
+def test_a_deaths_question_gets_its_own_cause_only(question: str, cause: str) -> None:
+    """However the deaths are asked about, only the cause named answers, as three series (its percent of all deaths,
+    its deaths, and the deaths from all causes behind the percent): an RSV question never also gets the Combined
+    series, whose label holds "RSV" too."""
     reg = _registry()
     found = [s for d, s in series_for(reg, question) if d.id == DS]
-    assert len(found) == 3, question
+    assert sorted(s.measure for s in found) == ["deaths", "deaths", "percent"], question
     assert {s.filters["cause"] for s in found} == {cause}
 
 
@@ -167,7 +168,10 @@ def test_suggest_datasets_keeps_to_the_same_gate_as_get_series() -> None:
     plain = _mine("COVID-19")
     assert plain["can_answer"] == "no"
     assert "asks about" in plain["why"]
-    assert _mine("COVID-19 deaths")["can_answer"] == "yes"
+    # A deaths question passes the gate; no source declares its places yet (#111), so the place alone is unknown.
+    deaths = _mine("COVID-19 deaths")
+    assert deaths["can_answer"] == "unknown", deaths
+    assert deaths["why"] == "this source doesn't declare which places it covers yet", deaths
 
 
 def test_a_state_question_is_told_the_table_is_national() -> None:
@@ -183,15 +187,48 @@ def test_get_series_reads_each_published_percent_and_never_adds(
     out = tools.get_series(reg, eng, condition="COVID-19 deaths", source_id=DS, fmt="json")
     assert isinstance(out, dict), out
     at = {c: i for i, c in enumerate(out["columns"])}
-    got = sorted((r[at["condition"]], str(r[at["year"]]), r[at["value"]]) for r in out["rows"])
-    old = [g for g in got if "65 and older" in g[0]]
-    assert [(y, v) for _, y, v in old] == [("2025-12-27", 2.0), ("2026-01-03", 2.0)]
-    young = [r for r in out["rows"] if "0 to 17" in r[at["condition"]] and str(r[at["year"]]) == "2026-01-03"]
+    pct = [r for r in out["rows"] if r[at["measure"]] == "percent"]
+    old = sorted((str(r[at["year"]]), r[at["value"]]) for r in pct if "65+ years" in r[at["breakdown"]])
+    assert old == [("2025-12-27", 2.0), ("2026-01-03", 2.0)]
+    young = [r for r in pct if "0-17 years" in r[at["breakdown"]] and str(r[at["year"]]) == "2026-01-03"]
     assert [r[at["value"]] for r in young] == [None]
     # The suppressed cell keeps NCHS's own note beside it, and says it is empty: never a zero.
     assert young[0][at["flag"]] and "suppressed" in young[0][at["flag"]]
     assert "suppressed or not published" in young[0][at["period_status"]]
-    assert {r[at["measure"]] for r in out["rows"]} == {"percent"}
+    # Each percent carries the deaths behind it, as published.
+    first = next(r for r in pct if str(r[at["year"]]) == "2025-12-27" and "65+ years" in r[at["breakdown"]])
+    assert "deaths involving the cause: 800" in first[at["details"]]
+    assert "deaths from all causes: 40000" in first[at["details"]]
+    # NCHS's provisional mark is each row's period status.
+    late = next(r for r in pct if "65+ years" in r[at["breakdown"]] and str(r[at["year"]]) == "2026-01-03")
+    assert "(provisional)" in late[at["period_status"]]
+    # The deaths and the deaths from all causes are their own series, read as published, never added.
+    counts = sorted(
+        (r[at["condition"]].split(" (")[0], str(r[at["year"]]), r[at["value"]])
+        for r in out["rows"]
+        if r[at["measure"]] == "deaths" and "65+ years" in r[at["breakdown"]]
+    )
+    assert counts == [
+        ("COVID-19 deaths, count", "2025-12-27", 800),
+        ("COVID-19 deaths, count", "2026-01-03", 820),
+        ("Deaths from all causes behind the COVID-19 percent", "2025-12-27", 40000),
+        ("Deaths from all causes behind the COVID-19 percent", "2026-01-03", 41000),
+    ]
+
+
+def test_sex_and_race_groups_are_read_by_name(real: tuple[Registry, Engine, Path, Any]) -> None:
+    reg, eng, _, _ = real
+    out = tools.get_series(reg, eng, condition="RSV deaths", sex="female", source_id=DS, fmt="json")
+    assert isinstance(out, dict), out
+    at = {c: i for i, c in enumerate(out["columns"])}
+    pct = [(r[at["value"]], r[at["breakdown"]]) for r in out["rows"] if r[at["measure"]] == "percent"]
+    assert pct == [(1.0, "group kind: Sex; group: Female")]
+    out = tools.get_series(reg, eng, condition="combined respiratory virus deaths", subgroups=["Race/Ethnicity"],
+                           source_id=DS, fmt="json")  # fmt: skip
+    assert isinstance(out, dict), out
+    at = {c: i for i, c in enumerate(out["columns"])}
+    rows = [r for r in out["rows"] if r[at["measure"]] == "deaths" and "AI/AN, NH" in r[at["breakdown"]]]
+    assert sorted(r[at["value"]] for r in rows) == [0, 0]  # a published 0 is a real 0, deaths and all causes
 
 
 def test_a_place_is_declined_because_the_figure_is_national(real: tuple[Registry, Engine, Path, Any]) -> None:

@@ -1,0 +1,58 @@
+dataset: who_gho_hiv_incidence
+# 0.2.0: one series reads every sex (both sexes by default; female or male when asked, matched by the contract's
+# codeMeanings), each row naming its sex (ADR 0018); WHO's '<' marks on the estimate and its bounds are shown
+# (contract 0.2.0), and every region or global row says it is a WHO aggregate, not a country or a GBD region.
+version: 0.2.0
+dimensions:
+  - {name: place, column: spatial_dim, type: categorical, non_additive: true, non_additive_reason: "WHO regions and the globe are aggregates of the countries beside them, and rates are never added", description: "Country (ISO3), WHO region or GLOBAL."}
+  - {name: place_type, column: spatial_dim_type, type: categorical, non_additive: true, non_additive_reason: "a region or the globe contains the countries, and rates are never added", description: "COUNTRY, REGION or GLOBAL."}
+  - {name: year, column: time_dim, type: time, non_additive: false, description: "Calendar year."}
+  - name: sex
+    column: dim1
+    type: categorical
+    non_additive: true
+    non_additive_reason: "Both sexes is WHO's own estimate for everyone, not the sum of the female and male estimates, and rates are never added"
+    description: "SEX_BTSX both sexes, SEX_FMLE female, SEX_MLE male."
+measures:
+  - {name: hiv_incidence, column: numeric_value, kind: estimate, unit: "per 1000 uninfected population per year", description: "WHO estimated new HIV infections."}
+  - {name: hiv_incidence_low, column: low, kind: lower_bound, unit: "per 1000 uninfected population per year", description: "Lower uncertainty bound."}
+  - {name: hiv_incidence_high, column: high, kind: upper_bound, unit: "per 1000 uninfected population per year", description: "Upper uncertainty bound."}
+# Every metric here sets exclude_total_rows: false. The contract's totalRows marks the WHO region and GLOBAL rows,
+# and the default (true) would leave them out without a word; here they are WHO's own published estimates, read one
+# at a time and never added (aggregation: none), so a new metric needs the same line.
+metrics:
+  - name: hiv_incidence_rate
+    description: "WHO's estimated new HIV infections per 1000 uninfected people per year, for one sex or both sexes as WHO publishes each, with its uncertainty range; female and male are never added to make both sexes."
+    measure: hiv_incidence
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high}
+  # For query_metric readers who ask for female and male only, and the test that they are never added.
+  - name: hiv_incidence_rate_by_sex
+    description: "WHO's estimated new HIV infections per 1000 uninfected people per year for one sex (female or male), with its uncertainty range; never added to make both sexes."
+    measure: hiv_incidence
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["dim1 IN ('SEX_FMLE', 'SEX_MLE')"]
+    uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high}
+series:
+  - condition: "SDGHIV"
+    label: "New HIV infections per 1000 uninfected people (WHO estimate)"
+    metric: hiv_incidence_rate
+    measure: estimate
+    location_dimension: place
+    time_dimension: year
+    subgroups:
+      dimensions: [sex]
+      defaults: {sex: "SEX_BTSX"}
+row_details:
+  - {column: value_text, label: "WHO's display (estimate [low - high])"}
+  - {column: low_mark, label: "lower bound mark", meaning: "low_mark.flagCodes"}
+  - {column: high_mark, label: "upper bound mark", meaning: "high_mark.flagCodes"}
+  - {column: comments, label: "WHO's note"}
+not_in_rows:
+  id: "WHO's row identifier in the GHO database, for provenance only; it says nothing about the figure."
+  indicator_code: "Always SDGHIV, the one indicator this source reads (a contract rule checks it)."
+  parent_location_code: "The WHO region code of a country, which says where the country sits, not anything about its figure."
+  parent_location: "The WHO region name of a country, which says where the country sits, not anything about its figure."
+  date: "When WHO last loaded the row into its database, not anything about the figure (the provenance line gives when it was fetched)."

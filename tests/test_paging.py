@@ -193,7 +193,8 @@ def test_provenance_is_on_every_page(
     pages = walk(registry, eng, "csv")
     assert len(pages) > 2
     line = (
-        f"# Provenance for toy_cases: https://data.cdc.gov/d/toy0-toy0; retrieved_at {m.retrieved_at[:19]}; raw file "
+        "# Provenance for toy_cases: data from https://data.cdc.gov/resource/toy0-toy0.json; publisher's page "
+        f"https://data.cdc.gov/d/toy0-toy0; retrieved_at {m.retrieved_at[:19]}; raw file "
         f"sha256 {m.raw_sha256[0]}; snapshot {m.snapshot_id}; contract version 0.1.0 (contract_status: "
         f"{m.catalog_status}); licence public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html); "
         "cite as: CDC. Toy table. https://data.cdc.gov/d/toy0-toy0"
@@ -213,7 +214,7 @@ def test_every_paged_tool_carries_provenance(registry: Registry, eng: Engine) ->
         tools.query_sql(eng, "SELECT reporting_area, year FROM toy_cases"),
     ]
     for out in calls:
-        assert "# Provenance for toy_cases: https://data.cdc.gov/d/toy0-toy0;" in out
+        assert "# Provenance for toy_cases: data from https://data.cdc.gov/resource/toy0-toy0.json;" in out
 
 
 # ------------------------------------------------------------------------------------------ plain refusals
@@ -584,7 +585,8 @@ def test_provenance_lines_name_every_part(registry: Registry, eng: Engine) -> No
     (line,) = paging.provenance_lines([(ds, many)])
     assert line == tools.provenance_note(ds, many)
     assert line == (
-        f"Provenance for toy_cases: https://data.cdc.gov/d/toy0-toy0; retrieved_at {m.retrieved_at[:19]}; raw file "
+        "Provenance for toy_cases: data from https://a/1 and 2 more (get_provenance lists every one); publisher's "
+        f"page https://data.cdc.gov/d/toy0-toy0; retrieved_at {m.retrieved_at[:19]}; raw file "
         f"sha256 s1, s2 and 1 more (get_provenance lists every file); snapshot {m.snapshot_id}; contract version "
         f"0.1.0 (contract_status: {m.catalog_status}); hub release release-2026-11-24 (r1); licence "
         "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html); cite as: CDC. Toy table. "

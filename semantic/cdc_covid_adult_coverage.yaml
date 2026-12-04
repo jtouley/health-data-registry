@@ -1,0 +1,63 @@
+dataset: cdc_covid_adult_coverage
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added. A vaccination coverage
+# percent names COVID-19 but is not a measure of the disease, so every series answers only a question that asks
+# about vaccination (asked_with).
+# 0.2.0: every published group (age, sex, race and ethnicity and the others) is reachable from one series, each row
+# naming its group (ADR 0018); CDC's 95% CI half width gives the lower and upper bounds (the estimate minus and plus
+# it, as the contract's column description says), and the half width, the unweighted sample size and the season
+# are shown on every row.
+version: 0.2.0
+dimensions:
+  - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "The vaccine: COVID."}
+  - {name: place, column: geographic_name, type: categorical, non_additive: true, non_additive_reason: "the nation, HHS regions, states and parts of states overlap", description: "National, an HHS region, a state, or a part of a state."}
+  - {name: group_kind, column: demographic_level, type: categorical, non_additive: true, non_additive_reason: "Overall sits beside the groups, and each kind of group covers all adults again", description: "The kind of group: Overall, an age breakdown, race and ethnicity, sex and others."}
+  - {name: group, column: demographic_name, type: categorical, non_additive: true, non_additive_reason: "percents for different groups can't be added", description: "The group, such as '18+ years', '65+ years' or 'Female'."}
+  - {name: measure_kind, column: indicator_label, type: categorical, non_additive: true, non_additive_reason: "coverage and the vaccination and intent levels are different measures", description: "Up-to-date (coverage) or 4-level vaccination and intent."}
+  - {name: category, column: indicator_category_label, type: categorical, non_additive: true, non_additive_reason: "categories of one measure are shares of the same adults and are never added here", description: "Yes for coverage, or a vaccination and intent level."}
+  - {name: week_ending, column: week_ending, type: time, non_additive: true, non_additive_reason: "each week's estimate is cumulative through that week, so weeks overlap", description: "The date the survey week ends."}
+measures:
+  - {name: coverage_percent, column: estimate, kind: percent, unit: "% of adults", description: "Weighted percent of adults, cumulative through the week."}
+  - {name: coverage_half_width, column: ci_half_width_95pct, kind: half_width, unit: "percentage points", description: "Half the width of CDC's 95% confidence interval for the estimate."}
+metrics:
+  - name: weekly_vaccination_coverage
+    description: "Weekly cumulative percent of adults in one place and group who received this season's COVID-19 vaccine (Up-to-date, Yes), read as published and never added up, with CDC's 95% confidence interval."
+    measure: coverage_percent
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator_label = 'Up-to-date'"]
+    uncertainty: {half_width: coverage_half_width}
+  - name: weekly_vaccination_and_intent
+    description: "Weekly percent of adults in one place and group in one level of vaccination and intent (vaccinated, definitely will, probably will or unsure, definitely or probably will not), read as published and never added up, with CDC's 95% confidence interval."
+    measure: coverage_percent
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["indicator_label = '4-level vaccination and intent'"]
+    uncertainty: {half_width: coverage_half_width}
+  - name: weekly_vaccination_estimates
+    description: "Weekly percent of adults in one place and group for any published measure (Up-to-date coverage, or a level of the 4-level vaccination and intent measure), read as published and never added up, with CDC's 95% confidence interval."
+    measure: coverage_percent
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: {half_width: coverage_half_width}
+series:
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccination coverage, adults (up to date this season, NIS-FRVM survey, weekly cumulative; starts again from zero each autumn when a new season begins)"
+    metric: weekly_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "COVID"}
+    location_dimension: place
+    time_dimension: week_ending
+    asked_with: ["vaccination", "vaccinated", "vaccine", "coverage", "up to date", "immunization", "uptake"]
+    subgroups:
+      # The measure is a group too: Up-to-date coverage by default, the vaccination and intent levels when asked.
+      dimensions: [measure_kind, category, group_kind, group]
+      defaults: {measure_kind: "Up-to-date", group_kind: "Overall", group: "18+ years"}
+      metric: weekly_vaccination_estimates
+row_details:
+  - {column: ci_half_width_95pct, label: "95% CI half width (percentage points; lower and upper are the estimate minus and plus it)"}
+  - {column: unweighted_sample_size, label: "survey respondents behind the estimate (unweighted)"}
+  - {column: covid_season, label: "vaccination season (coverage counts from that season's vaccine)"}
+  - {column: current_season_week_ending, label: "the same point in the current season's calendar"}
+not_in_rows:
+  geographic_level: "The kind of place (National, Region, State, Substate), which the place's own name on each row already says."
+  month_week: "CDC's month-and-week name for the week, which week_ending on each row already gives as a date."

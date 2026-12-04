@@ -70,8 +70,12 @@ def _rows(out: Any) -> list[dict[str, str]]:
 def test_a_plain_question_about_ed_visits_routes_here() -> None:
     reg = load_registry(ROOT)
     rows = _rows(tools.suggest_datasets(reg, "RSV emergency department visits in Michigan"))
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone.
+    # It is offered first, with that one open question.
     assert rows[0]["source_id"] == DS
-    assert rows[0]["can_answer"] == "yes"
+    assert rows[0]["can_answer"] == "unknown", rows[0]
+    assert rows[0]["why"].startswith("this source doesn't declare which places it covers yet"), rows[0]
+    assert ";" not in rows[0]["why"], rows[0]
 
 
 def test_state_and_national_rows_are_read_as_published_never_from_counties(
@@ -96,6 +100,18 @@ def test_each_virus_reads_its_own_column(real: tuple[Registry, Engine, Path]) ->
         assert isinstance(out, dict), out
         at = {c: i for i, c in enumerate(out["columns"])}
         assert [r[at["value"]] for r in out["rows"]] == [want], condition
+
+
+def test_the_combined_figure_answers_only_when_asked_for(real: tuple[Registry, Engine, Path]) -> None:
+    """CDC's combined percent is its own published figure: a combined question gets it, a plain virus one never."""
+    reg, eng, _ = real
+    for condition in ("COVID-19, influenza and RSV combined", "RSV combined"):
+        out = tools.get_series(
+            reg, eng, condition=condition, locations=["Michigan"], source_id=DS, fmt="json"
+        )
+        assert isinstance(out, dict), out
+        at = {c: i for i, c in enumerate(out["columns"])}
+        assert [r[at["value"]] for r in out["rows"]] == [6.0], condition
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

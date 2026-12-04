@@ -30,9 +30,13 @@ conditions:
   dimension: condition
   source: "toy codebook (synthetic)"
   labels: [{labels}]
-  aliases:
-    - {{alias: "rabbit fever", label: Tularemia, source: "toy codebook p.2 (synthetic)", review: publisher_codebook}}
 """.format(labels=", ".join(f'"{x}"' for x in LABELS))
+# Another name for a label, declared in the semantic model with the (synthetic) codebook page and its words.
+SYNONYMS = """\
+condition_synonyms:
+  - {synonym: "rabbit fever", labels: [Tularemia], kind: other_name, source: "https://codebook.test/p2",
+     quote: "toy codebook p.2 (synthetic)", note: "Another name for tularemia (synthetic)."}
+"""
 GENERIC = """\
 generic_series:
   - metric: case_count
@@ -56,7 +60,7 @@ def vocab_catalog(vocab: str = VOCAB) -> str:
 
 def build(tmp: Path, records: list[dict[str, Any]], *, vocab: str = VOCAB) -> tuple[Registry, Engine]:
     reg = load_registry(
-        write_registry(tmp / "reg", catalog=vocab_catalog(vocab), semantic=SEMANTIC + GENERIC)
+        write_registry(tmp / "reg", catalog=vocab_catalog(vocab), semantic=SEMANTIC + GENERIC + SYNONYMS)
     )
     lake = tmp / "lake"
     lake.mkdir(exist_ok=True)
@@ -85,10 +89,12 @@ def test_catalog_vocabulary_loads_and_binds(vocab: tuple[Registry, Engine]) -> N
     reg, _ = vocab
     ds = reg.get("toy_cases")
     assert ds.condition_labels == LABELS
-    assert ds.labels_for("Tularemia") == ["Tularemia"]
-    assert ds.labels_for("q  FEVER acute") == ["Q fever, Acute"]
-    assert ds.labels_for("Rabbit fever") == ["Tularemia"]  # an alias from the (synthetic) codebook
-    assert ds.labels_for("rabbit") == []
+    assert reg.conditions.exact(ds.id, "Tularemia")[0] == ["Tularemia"]
+    assert reg.conditions.exact(ds.id, "q  FEVER acute")[0] == ["Q fever, Acute"]
+    assert reg.conditions.exact(ds.id, "Rabbit fever")[0] == [
+        "Tularemia"
+    ]  # a synonym from the (synthetic) codebook
+    assert reg.conditions.exact(ds.id, "rabbit")[0] == []
     [s] = ds.condition_series("Tularemia")
     assert (s.condition, s.label, s.metric, s.filters) == ("Tularemia", "Tularemia", "case_count",
                                                             {"condition": "Tularemia"})  # fmt: skip
@@ -104,10 +110,6 @@ def test_catalog_vocabulary_loads_and_binds(vocab: tuple[Registry, Engine]) -> N
         ('conditions: {dimension: condition, source: s, labels: [A, " "]}\n', SEMANTIC, "empty label"),
         ("conditions: {dimension: condition, labels: [A]}\n", SEMANTIC, "where the labels come from"),
         ("conditions: {dimension: condition, source: s}\n", SEMANTIC, "no labels"),
-        ("conditions: {dimension: condition, source: s, labels: [A], aliases: [{alias: b, label: C, source: x, "
-         "review: pending_maintainer_review}]}\n", SEMANTIC, "not in conditions.labels"),
-        ("conditions: {dimension: condition, source: s, labels: [A], aliases: [{alias: b, label: A, source: ' ', "
-         "review: pending_maintainer_review}]}\n", SEMANTIC, "needs a source"),
         ("conditions: {dimension: year, source: s, labels: [A]}\n", SEMANTIC, "not a categorical dimension"),
         ("conditions: {dimension: nope, source: s, labels: [A]}\n", SEMANTIC, "not a categorical dimension"),
         ("conditions: {source: s, labels: [A]}\n", SEMANTIC + GENERIC, "needs conditions.dimension"),
@@ -132,14 +134,15 @@ def test_real_catalogs_list_every_named_series_condition() -> None:
             continue
         assert ds.entry.conditions.source.strip()
         # A series that answers only when asked with its words (asked_with: vaccination coverage, a percent of
-        # deaths) is reached by its own condition and label, never by the bare disease label, so it names itself.
+        # deaths, clinical outcomes) is reached by its own condition and label, never by the bare disease label, so
+        # its condition or label names one of its words.
         plain = [s for s in ds.semantic.series if not s.asked_with]
         missing = {s.condition for s in plain} - set(ds.condition_labels)
         assert not missing, (ds.id, missing)
         assert ds.semantic.generic_series or not plain, ds.id
         for s in ds.semantic.series:
             if s.asked_with:
-                words = set(norm_label(s.condition).split())
+                words = set(norm_label(s.condition).split()) | set(norm_label(s.label).split())
                 assert any(set(norm_label(w).split()) <= words for w in s.asked_with), (ds.id, s.condition)
 
 
@@ -210,12 +213,12 @@ def test_generic_series_keeps_the_rules(vocab: tuple[Registry, Engine]) -> None:
     assert bru["rows"][0][2] is None and "suppressed or missing" in bru["rows"][0][6]  # never a zero
     # A word shared by two labels returns both, labelled, never added.
     q = _json(tools.get_series(reg, eng, condition="q fever", fmt="json"))
-    assert sorted((r[0], r[2], r[9]) for r in q["rows"]) == [("Ohio", 1, "Q fever, Chronic"),
+    assert sorted((r[0], r[2], r[11]) for r in q["rows"]) == [("Ohio", 1, "Q fever, Chronic"),
                                                              ("Ohio", 2, "Q fever, Acute")]  # fmt: skip
     assert q["notes"][0].startswith("Rows cover 2 different condition labels")
     # A named series still wins over the generic one (it carries its case definition).
     leg = _json(tools.get_series(reg, eng, condition="Legionellosis", measure="cases", fmt="json"))
-    assert leg["rows"][0][11] == "CSTE 2005 (09-ID-04)"
+    assert leg["rows"][0][leg["columns"].index("case_definition")] == "CSTE 2005 (09-ID-04)"
     assert tools.series_for(reg, "q", source_id="toy_cases") == []  # under 3 characters: exact labels only
 
 
@@ -367,7 +370,7 @@ def test_describe_returns_dimension_values_rules_and_provenance(vocab: tuple[Reg
     assert dv["year"]["values"] == [2022, 2023, 2024]
     assert d["presentation_rules"] == tools.PRESENTATION_RULES
     assert d["condition_labels_from"] == "toy codebook (synthetic)"
-    assert d["condition_aliases"][0]["alias"] == "rabbit fever"
+    assert d["condition_synonyms"][0]["synonym"] == "rabbit fever"
     assert d["retrieved_at"] == "2026-11-24T12:00:00" and d["contract_status"] == "draft"
     assert d["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and d["version"].startswith("snapshot ")
     assert len(d["raw_sha256"]) == 64 and d["citation"].startswith("CDC. Toy table.")
@@ -428,7 +431,7 @@ def test_discovery_carries_provenance(vocab: tuple[Registry, Engine]) -> None:
     assert row["retrieved_at"] == "2026-11-24T12:00:00" and row["contract_status"] == "draft"
     sug = _json(tools.suggest_datasets(reg, "Q fever in Ohio 2022", engine=eng, fmt="json"))
     srow = dict(zip(sug["columns"], sug["rows"][0], strict=True))
-    assert srow["can_answer"] == "yes" and srow["what_it_supports"].startswith(
+    assert srow["can_answer"] == "unknown" and srow["what_it_supports"].startswith(
         "Q fever, Acute; Q fever, Chronic"
     )
     assert srow["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and sug["presentation_rules"]
@@ -533,9 +536,9 @@ def test_every_spelling_of_a_label_comes_back_apart(spelled: tuple[Registry, Eng
     """The publisher's two spellings of one condition: both come back, each under its own label, never added and
     never one dropped, with a note naming both."""
     reg, eng = spelled
-    assert reg.get("toy_cases").labels_for(asked) == ["Hepatitis B, acute", "Hepatitis, B, acute"]
+    assert reg.conditions.exact("toy_cases", asked)[0] == ["Hepatitis B, acute", "Hepatitis, B, acute"]
     out = _json(tools.get_series(reg, eng, condition=asked, fmt="json"))
-    assert sorted((r[1], r[2], r[9]) for r in out["rows"]) == [
+    assert sorted((r[1], r[2], r[11]) for r in out["rows"]) == [
         (2022, 4, "Hepatitis B, acute"), (2023, 6, "Hepatitis, B, acute"),
     ]  # fmt: skip
     assert out["notes"][0].startswith("The publisher spells this condition 2 ways ('Hepatitis B, acute'; ")
@@ -545,7 +548,7 @@ def test_every_spelling_of_a_label_comes_back_apart(spelled: tuple[Registry, Eng
 def test_a_total_label_is_never_added_to_its_parts(spelled: tuple[Registry, Engine]) -> None:
     reg, eng = spelled
     out = _json(tools.get_series(reg, eng, condition="Q fever", fmt="json"))
-    got = {r[9]: r[2] for r in out["rows"]}
+    got = {r[11]: r[2] for r in out["rows"]}
     assert got == {"Q fever, Acute": 2, "Q fever, Chronic": 1, "Q fever, Total": 3}  # each as published
     assert 6 not in got.values()  # never parts plus total
     assert out["notes"][0].startswith("Rows cover 3 different condition labels")
@@ -561,19 +564,19 @@ def test_general_words_never_pick_a_label() -> None:
     """A word like "population", "acute" or "virus" names no condition on its own; the specific word does."""
     reg = load_registry(ROOT)
     who, nndss = reg.get("who_gho_tb_incidence"), reg.get("cdc_nndss_weekly")
-    assert tools.catalogued_labels(who, "population") == []
+    assert tools.catalogued_labels(reg, who, "population") == []
     for word in ("acute", "confirmed", "virus", "infection", "total", "acute virus infection"):
-        assert tools.catalogued_labels(nndss, word) == [], word
-    assert tools.catalogued_labels(nndss, "Q fever") == [
+        assert tools.catalogued_labels(reg, nndss, word) == [], word
+    assert tools.catalogued_labels(reg, nndss, "Q fever") == [
         "Q fever, Acute",
         "Q fever, Chronic",
         "Q fever, Total",
     ]
-    assert tools.catalogued_labels(nndss, "Paratyphi infection") == [
+    assert tools.catalogued_labels(reg, nndss, "Paratyphi infection") == [
         "Salmonella Paratyphi infection", "Salmonellosis (excluding Salmonella Typhi infection and Salmonella "
         "Paratyphi infection)",
     ]  # fmt: skip
-    assert tools.catalogued_labels(nndss, "SalmonellaParatyphi infection") == [
+    assert tools.catalogued_labels(reg, nndss, "SalmonellaParatyphi infection") == [
         "Salmonella Paratyphi infection", "SalmonellaParatyphi infection",
     ]  # fmt: skip
     assert tools.series_for(reg, "population", "cases") == []
@@ -674,3 +677,20 @@ def test_real_rates_refuse_animal_counts(tmp_path: Path) -> None:
         "No rate per 100,000 people is given for 'Rabies, Animal': 'Rabies, Animal' counts rabid animals, not people."
     )
     assert rate["next_step"] == next_step_for("not_a_human_count")
+
+
+def test_header_counts_only_the_rows_returned(tmp_path: Path) -> None:
+    """#112 item 1: three Q fever labels match, but only one has a row in 2023, so the header names no mix."""
+    vocab = VOCAB.replace(
+        "labels: [{}]".format(", ".join(f'"{x}"' for x in LABELS)),
+        "labels: [{}]".format(
+            ", ".join(f'"{x}"' for x in ["Legionellosis", "Syphilis", "Tularemia", *SPELLED])
+        ),
+    )
+    later = {"states": "OHIO", "year": "2023", "label": "Q fever, Acute", "m1": "5", "m2": ""}
+    reg, eng = build(tmp_path, [*RECORDS, *SPELLED_ROWS, later], vocab=vocab)
+    out = _json(tools.get_series(reg, eng, condition="Q fever", year_start=2023, fmt="json"))
+    assert [(r[1], r[2], r[11]) for r in out["rows"]] == [(2023, 5, "Q fever, Acute")]
+    assert not any(n.startswith(("Rows cover", "Rows mix")) for n in out["notes"])
+    both = _json(tools.get_series(reg, eng, condition="Q fever", fmt="json"))
+    assert both["notes"][0].startswith("Rows cover 3 different condition labels")  # every label has rows

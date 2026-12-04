@@ -73,9 +73,11 @@ def _rows(out: Any) -> list[dict[str, str]]:
 
 def test_a_plain_hsv2_seroprevalence_question_routes_here() -> None:
     rows = _rows(tools.suggest_datasets(load_registry(ROOT), "HSV-2 seroprevalence in adults"))
-    row = next(r for r in rows if r["source_id"] == DS)
-    assert row["can_answer"] == "yes", row
-    assert rows.index(row) < 3
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone:
+    # it is offered first, with that one open question.
+    assert rows[0]["source_id"] == DS and rows[0]["can_answer"] == "unknown", rows[0]
+    assert rows[0]["why"].startswith("this source doesn't declare which places it covers yet"), rows[0]
+    assert ";" not in rows[0]["why"], rows[0]
 
 
 def test_a_state_question_is_told_there_are_no_state_values() -> None:
@@ -116,3 +118,28 @@ def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engi
     for sent, row in zip(RECORDS, kept, strict=True):
         assert {k: row[k] for k in sent} == sent
     assert kept[-1].get("estimate") in (None, "")
+
+
+def test_sex_reads_nchs_sex_group_with_its_interval_and_standard_error(
+    tmp_path: Path,
+) -> None:
+    """sex='female' reads NCHS's own Sex group (population_group 'Sex'), never the Female rows nested in age."""
+    records = [*RECORDS, _row(HSV2, "Sex", "Female", "2017-2018", ("18.0", "15.5", "20.8"), None)]
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    build_snapshot(
+        lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/v7tk-n6v3.json", records)], [f]
+    )
+    eng = Engine(registry=reg, lake=lake)
+    out = tools.get_series(reg, eng, condition="HSV-2", sex="female", source_id=DS, fmt="json")
+    assert isinstance(out, dict), out
+    at = {c: i for i, c in enumerate(out["columns"])}
+    got = [
+        (r[at["year"]], r[at["value"]], r[at["lower"]], r[at["upper"]], r[at["breakdown"]])
+        for r in out["rows"]
+    ]
+    assert got == [("2017-2018", 18.0, 15.5, 20.8, "population group: Sex; subgroup: Female")]
+    assert "standard error (percentage points): 1.0" in out["rows"][0][at["details"]]

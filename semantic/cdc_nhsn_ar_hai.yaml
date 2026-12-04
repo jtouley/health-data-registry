@@ -1,5 +1,6 @@
 dataset: cdc_nhsn_ar_hai
 # 0.2.0: every published stratum (infection type, age, sex, hospital, unit, procedure) is reachable from get_series (subgroups); each row carries the isolates tested and resistant (ADR 0018).
+# Also: condition_synonyms (MRSA, VRE, CRE) from NHSN's phenotype definitions (MCP test, 2 Dec 2026).
 version: 0.2.0
 # Years are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
@@ -156,3 +157,25 @@ row_details:
   - {column: isolates_tested, label: "isolates tested"}
   - {column: resistant_isolates, label: "isolates resistant"}
   - {column: display_tested, label: "NHSN display indicator"}
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "MRSA"
+    labels: ["Methicillin-resistant Staphylococcus aureus"]
+    kind: abbreviation
+    source: "https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf"
+    quote: "Methicillin-resistant (MRSA)"
+    note: "MRSA is NHSN's abbreviation for this phenotype; its daptomycin-, fluoroquinolone-, linezolid- and vancomycin-resistant MRSA labels are subsets, asked for by name."
+  - synonym: "VRE"
+    labels: ["Vancomycin-resistant Enterococcus faecalis", "Vancomycin-resistant Enterococcus faecium"]
+    kind: abbreviation
+    source: "https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf"
+    quote: "Vancomycin-resistant (VRE)"
+    note: "NHSN marks vancomycin resistance as VRE for Enterococcus faecalis and for Enterococcus faecium, two phenotypes shown apart and never added."
+  - synonym: "CRE"
+    labels: ["Carbapenem-resistant Enterobacterales", "Carbapenem-resistant E.coli", "Carbapenem-resistant Klebsiella", "Carbapenem-resistant Enterobacter"]
+    kind: abbreviation
+    source: "https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf"
+    quote: "Carbapenem-resistant (CRE)"
+    note: "NHSN marks carbapenem resistance as CRE for Enterobacterales and for E. coli, Klebsiella and Enterobacter, which are part of Enterobacterales: each is shown apart and never added."

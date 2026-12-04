@@ -2,6 +2,7 @@ dataset: cdc_haicviz_cdi
 # 0.2.0: the total is read from its one published cell (grouping 'All cases'); counts by epi class, sex or age are
 # read one patient group at a time; rates state that CDC gives no interval.
 # 0.3.0: every published stratum (epidemiologic class, age, sex, race, ribotype) reaches get_series as a subgroup of the all-patients series, each row naming its stratum (ADR 0018).
+# Also: condition_synonyms (CDI, C. diff) from CDC's own pages (MCP test, 2 Dec 2026).
 version: 0.3.0
 dimensions:
   - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
@@ -97,3 +98,19 @@ series:
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
     subgroups: {dimensions: [view, epi_grouping, stratum], metric: cdi_incidence_rate_by_stratum}
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "CDI"
+    labels: ["Clostridioides difficile infection"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/cdiff.html"
+    quote: "Clostridioides difficile Infection (CDI) Surveillance"
+    note: "CDI is CDC's abbreviation for Clostridioides difficile infection."
+  - synonym: "C. diff"
+    labels: ["Clostridioides difficile infection"]
+    kind: organism
+    source: "https://www.cdc.gov/c-diff/about/index.html"
+    quote: "C. diff (Clostridioides difficile)"
+    note: "C. diff is CDC's short name for the bacterium Clostridioides difficile; this source counts its infections."
