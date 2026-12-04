@@ -18,8 +18,9 @@ PR.
    judged it not a defect, and why.
 4. While fixing, read and apply the skills in the CLAUDE.md skills table that match the files you touch, as review
    criteria only; never run their scripts. Name in the PR body each skill you used and what it changed.
-5. Merge the base branch into the PR branch (no rebase, no force-push). Run `make precheck`, push to
-   `pre-pr/<branch>`, wait until every CI check there is green, then push the PR branch to that exact commit.
+5. Merge the base branch into the PR branch (no rebase, no force-push). Run the fast checks CLAUDE.md's item 1
+   names (the merge commit runs no hooks; `make precheck` is optional), push to `pre-pr/<branch>`, wait until
+   every CI check there is green, then push the PR branch to that exact commit.
    Never push red to the PR branch. Commits go through the hooks (never `--no-verify`) and carry the trailers.
 6. Do not approve or merge. Report the PR number, the final head SHA, CI status, and the follow-up issue numbers.
 
