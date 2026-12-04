@@ -103,6 +103,17 @@ All notable changes to this project are documented here. The format follows
   again) apart from "the hub has no published release yet" (retrying won't help).
 - `tools/` is linted and type-checked with the rest of the code, and a test fails if the committed README images
   differ from what the generator draws.
+- Seven contracts take answers from the publishers' own documents, each cited with its URL, read date and sha256
+  in `evidence` (#319): NHSN AR's codebook answers over https and its confidence bounds are kept as sent; NSSP's
+  test count is the percent's denominator; SchoolVaxView's national rows, city rows and empty dose are explained
+  for 2023-24, with the nine states that count only kindergartners with every required vaccine; Detroit's ED
+  visits are classed by discharge diagnosis from MSSS; WHO TB's bounds are a 95% interval. The near-zero review
+  queue's thresholds are recorded as a declaration pending maintainer review, and a test checks they match the
+  dbt variables.
+- **Reads stop until the maintainer decides:** `cdc_nhsn_ar_hai`, `cdc_nssp_lab_positivity` and
+  `cdc_schoolvaxview_kindergarten` move to contract 0.1.1. Their local snapshots and hub releases were built with
+  0.1.0, so they are not read until the maintainer records a `decide compatibility --class metadata` decision for
+  each, or a release is rebuilt. No release tag is cut between this change and those decisions.
 
 ### Added
 
