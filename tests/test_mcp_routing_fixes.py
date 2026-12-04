@@ -295,9 +295,11 @@ def test_suggest_fits_only_sources_that_declare_the_condition(
 
 def test_a_country_outside_the_us_rules_out_us_sources(reg: Registry) -> None:
     rows, _ = _table(tools.suggest_datasets(reg, "tuberculosis in Brazil"))
-    why = {r["source_id"]: r["why"] for r in rows}
-    assert "not Brazil" in why["cdc_nndss_weekly"]
-    assert "not state" not in why["nchs_resp_deaths_pct"]
+    why = {r["source_id"]: (r["can_answer"], r["why"]) for r in rows}
+    # A place this server can't look up is never a fit, and a source's places come only from its declaration
+    # (#185): until NNDSS declares them, Brazil is "unknown" for it, never "yes".
+    assert why["cdc_nndss_weekly"][0] != "yes" and "Brazil" in why["cdc_nndss_weekly"][1]
+    assert "not state" not in why["nchs_resp_deaths_pct"][1]
 
 
 def test_the_united_states_is_not_read_as_a_state_question(reg: Registry) -> None:

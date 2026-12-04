@@ -18,7 +18,7 @@ from typing import Any, Literal, NamedTuple
 
 import duckdb
 
-from health_data_registry import geo
+from health_data_registry import coverage, geo
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
@@ -109,6 +109,12 @@ _STOP = frozenset(
     ]
 )
 
+_GEO_WORDS = {
+    "county": "county", "counties": "county", "city": "city", "zip": "zip", "state": "state", "states": "state",
+    "national": "nation", "nationally": "nation", "country": "country", "countries": "country",
+    "global": "country", "worldwide": "country", "region": "region", "regions": "region", "regional": "region",
+}  # fmt: skip
+
 NO_PATIENT_DATA = "Never put patient information in the chat."
 
 
@@ -141,18 +147,19 @@ class Result:
 
 
 PRESENTATION_RULES = [
+    "Do no arithmetic of your own: never add rows, round or widen a range, work out a bound, a lag, a fraction or a "
+    "share, or give a code or number from memory. Every number in a reply is one a tool returned.",
+    "A total, change, ratio or difference is given only when a tool returned it (get_rate, compare_rates, get_trend "
+    "and the others); when the doctor asks for one, call the tool that works it out, and quote it as returned, "
+    "labelled as worked out here, with the notes that came with it.",
     "Never add up rates, percents or estimates, and never add year-to-date (running) totals across weeks: a "
     "year-to-date figure is read at one week.",
     "Different condition labels (clinical and screening, confirmed and probable, or any two labels) are different "
     "things: show them apart and never add them.",
-    "Give a change, ratio, difference or share that a tool worked out (compare_rates, get_trend and the others), "
-    "quoted as returned and labelled as worked out here; never do arithmetic of your own on the numbers.",
-    "Never give a number from memory or from another source. A figure a tool worked out (a sum, rate, ratio or "
-    "trend it returned) may be given, labelled as worked out here, with the notes that came with it; a figure no "
-    "tool returned is not given.",
-    "Name the source of every number in plain words (its 'Name the source' line) and give the caveats that came "
-    "with it. Give the citation (APA, with URL and retrieved date) only when asked where the data came from or how "
-    "to cite it. Never quote the audit record (hashes, snapshot ids, contract versions), even when asked.",
+    "Name the source of every number in plain words: the publisher and the data set, as the 'Name the source' line "
+    "gives them, with the caveats that came with it. Give the finished citation (publisher, data set, URL and "
+    "retrieved date) only when asked where the data came from or how to cite it. Never quote the audit record "
+    "(hashes, snapshot ids, versions), even when asked: it stays in the tool results.",
 ]
 
 # Optional parts of a decline, in the order a clinician reads them. In CSV each is one `key: values` line, named as
@@ -431,12 +438,14 @@ def table_only_sources(registry: Registry, condition: str) -> list[str]:
 
 def gated_hints(registry: Registry, condition: str, source_id: str | None = None) -> list[str]:
     """One line per series left out because the question didn't use its words, with the question to ask instead."""
-    return list(
-        dict.fromkeys(
-            f"{s.label} ({ds.id}, a {s.measure}): ask for '{condition} {s.asked_with[0]}' to see it"
-            for ds, s in gated_out(registry, condition, source_id)
-        )
-    )
+    said = set(norm_label(condition).split())
+    out = []
+    for ds, s in gated_out(registry, condition, source_id):
+        # The words to use: the condition asked plus the series' word, or, when the words asked are already its
+        # word ("vaccination"), the series' own condition with it ("COVID-19 vaccination").
+        base = s.condition if set(norm_label(s.asked_with[0]).split()) <= said else condition
+        out.append(f"{s.label} ({ds.id}, a {s.measure}): ask for '{base} {s.asked_with[0]}' to see it")
+    return list(dict.fromkeys(out))
 
 
 # Words that join a disease to a word like "deaths" without changing what is asked ("deaths from RSV").
@@ -490,10 +499,13 @@ def spelling_notes(labels: Sequence[str]) -> list[str]:
     ]
 
 
-def _all_labels(registry: Registry) -> dict[str, str]:
-    """Every condition label served here (catalog vocabulary and named series), normalised -> as published."""
+def _all_labels(registry: Registry, source_id: str | None = None) -> dict[str, str]:
+    """Every condition label served here (catalog vocabulary and named series), normalised -> as published; with
+    source_id, only that source's."""
     out: dict[str, str] = {}
     for ds in registry:
+        if source_id and ds.id != source_id:
+            continue
         for x in [*ds.condition_labels, *(s.label for s in ds.semantic.series)]:
             out.setdefault(norm_label(x), x)
     return out
@@ -504,6 +516,7 @@ def unknown_condition(
     condition: str,
     fmt: Fmt,
     what: str = "",
+    source_id: str | None = None,
     *,
     places: Sequence[str] = (),
     year: int | None = None,
@@ -513,14 +526,17 @@ def unknown_condition(
     under these words as other figures, spelling suggestions (did_you_mean, never the words just asked),
     labels sharing a word (nearest_served), series that answer only a question using their words, and, when the
     words name a GBD cause or ask for a modelled measure, the IHME GBD connector call (outside_registry). GBD is
-    never fetched."""
+    never fetched. With source_id, only that source is searched and suggested: the source asked for is
+    honoured, never swapped for another."""
     modelled = read_question(registry, condition).modelled
     if modelled:
         return gbd_handoff(registry, condition, places, year, modelled, fmt)
     want = norm_label(condition)
     if what:
         served = [
-            (ds, s) for kind in ("plain", "weekly") for ds, s in series_for(registry, condition, kind=kind)
+            (ds, s)
+            for kind in ("plain", "weekly")
+            for ds, s in series_for(registry, condition, source_id=source_id, kind=kind)
         ]
         if served:
             figures = sorted({s.measure for _, s in served})
@@ -534,22 +550,44 @@ def unknown_condition(
                 ],
                 outside_registry=_gbd_causes_named(registry, condition, places, year),
             )
-    labels = _all_labels(registry)
+    labels = _all_labels(registry, source_id)
     close = difflib.get_close_matches(want, [k for k in labels if k != want], n=3, cutoff=0.75)
     did_you_mean = [labels[k] for k in close]
     # Only a label sharing a specific word (the pathogen or disease, never "virus" or "infection") is offered.
     words = {w for w in _specific_words(want) if len(w) >= 4}
     nearest = [v for k, v in sorted(labels.items()) if words & set(k.split()) and v not in did_you_mean][:8]
+    who = f"{source_id} doesn't report" if source_id else "No loaded source reports"
+    near = [*gated_hints(registry, condition), *table_only_sources(registry, condition), *nearest]
+    # A decline for one source checks the whole catalog first: other sources that report the words are named.
+    elsewhere = (
+        list(dict.fromkeys(f"{s.label} ({ds.id})" for ds, s in series_for(registry, condition)))[:8]
+        if source_id
+        else []
+    )
+    if source_id:
+        step: str | None = (
+            "Ask again without source_id to get the sources listed in served_elsewhere."
+            if elsewhere
+            else f"Use describe_dataset on {source_id} to see the conditions it reports, then ask again with one "
+            "of them, or ask without source_id."
+        )
+    elif near and not did_you_mean:
+        step = (
+            "Use a name from nearest_served below (each says how to word it), or open describe_dataset for a "
+            "source search_datasets lists and use one of its condition labels."
+        )
+    else:
+        step = None
     return message(
-        f"No loaded source reports '{condition}'" + (f" as {what}" if what else "") + ".",
+        f"{who} '{condition}'"
+        + (f" as {what}" if what else "")
+        + (", but other sources here do (served_elsewhere)." if elsewhere else "."),
         fmt,
         refused="unknown_condition",
+        next_step=step,
         did_you_mean=did_you_mean,
-        nearest_served=[
-            *gated_hints(registry, condition),
-            *table_only_sources(registry, condition),
-            *nearest,
-        ],
+        nearest_served=near,
+        served_elsewhere=elsewhere,
         outside_registry=_gbd_causes_named(registry, condition, places, year)
         or (gbd_burden_calls(registry, condition, places, year, "incidence") if gbd_fallback else []),
     )
@@ -577,6 +615,8 @@ def gbd_burden_calls(
             )
         )
     causes = _gbd_cause_names(registry, topic)
+    if not causes and (why := no_gbd_cause(registry, topic)):
+        return why  # a catalog entry records that GBD has no cause for it: no call is made up
     if not causes:
         # No catalog crosswalk names a GBD cause for these words: the call passes the words as asked, and says so,
         # so no GBD cause name is ever made up here.
@@ -585,6 +625,21 @@ def gbd_burden_calls(
             f"connector matches to its own cause names: " + _burden_call(topic.strip(), places, year, measure)
         ]
     return [_burden_call(c, places, year, measure) for c in causes]
+
+
+def no_gbd_cause(registry: Registry, topic: str) -> list[str]:
+    """Why GBD has no cause for these words, as the catalog entries of the sources reporting them record it
+    (gbd.no_cause), one line each; [] when no entry records one."""
+    want = coverage.question_words(topic) - coverage.GENERIC_WORDS - STOP_WORDS
+    out = []
+    for ds in registry:
+        cov = coverage.declared_coverage(ds)
+        if ds.entry.gbd.no_cause and want and coverage.condition_hits(want, cov.condition_words):
+            out.append(
+                f"No IHME GBD call for '{topic.strip()}': {ds.entry.gbd.no_cause} (recorded in {ds.id}'s catalog "
+                "entry). The observed rows here are the figures there are."
+            )
+    return list(dict.fromkeys(out))[:1]
 
 
 def _top_causes_call(places: Sequence[str], year: int | None, measure: str) -> str:
@@ -999,6 +1054,187 @@ def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, 
     return out
 
 
+_VOCAB = coverage.vocabulary()
+# Measures only GBD models: no source here holds them, so a question about one is handed to the IHME GBD connector.
+_GBD_MEASURE = coverage.phrase_pattern(_VOCAB.gbd_measures)
+# A question about the literature (papers, abstracts, prior work), not about counts: it goes to the conference
+# abstract tables here and to the fellow's own literature connectors, never to a surveillance source.
+_LITERATURE = coverage.phrase_pattern(_VOCAB.literature_phrases)
+# How often abstracts became papers: get_publication_outlook answers that here, from its reviewed base rates.
+_OUTLOOK = re.compile(
+    coverage.phrase_pattern(_VOCAB.outlook_verbs).pattern
+    + r"[^.?]{0,200}"  # bounded: never scans a long text twice
+    + coverage.phrase_pattern(_VOCAB.outlook_outcomes).pattern,
+    re.IGNORECASE,
+)
+# Words that ask about population itself, which a population denominator answers whatever the condition.
+_POPULATION = coverage.phrase_pattern(_VOCAB.population_words)
+# The longest question suggest_datasets reads: no clinician's question is longer, and it bounds every pattern below.
+MAX_QUESTION_CHARS = 2000
+# The connectors a literature question is handed to: the fellow's own, named here and never called by this server.
+LITERATURE_CONNECTORS = tuple(cid for cid, _ in _VOCAB.literature_connectors)
+_CONNECTOR_NAMES = [name for _, name in _VOCAB.literature_connectors]
+# The one way every answer names that hand-off.
+SEARCH_PUBMED = f"search your {_CONNECTOR_NAMES[0]} connector" + (
+    f" (or {' or '.join(_CONNECTOR_NAMES[1:])}, if you have it)" if len(_CONNECTOR_NAMES) > 1 else ""
+)
+
+
+def abstract_search(sources: Sequence[Dataset]) -> str:
+    """The one sentence every answer gives for searching conference abstract tables here."""
+    ids = _listed([ds.id for ds in sources], "or")
+    pages = _listed([ds.entry.source.landing_url for ds in sources], "or")
+    return f"To search these abstracts now, use query_sql on {ids} (titles, DOIs and links), or browse them at {pages}."
+
+
+def _unplaced(registry: Registry, text: str) -> list[str]:
+    """Capitalised words, written where a place goes ("in Lagos", "from Brazil", "in Lagos and Brazil"), that may
+    name a place this registry can't resolve: any that is not a known place, condition, publisher or question
+    word. A sentence's first word, a word anywhere else ("Did", "Black") and an acronym (TB, HIV) are never one.
+    One linear pass over the words, so a long text never makes it slow."""
+    known = set().union(*(_haystack(ds) for ds in registry)) | _STOP | STOP_WORDS | coverage.GENERIC_WORDS
+    known |= set(_GEO_WORDS) | _VOCAB.question_words
+    out: list[str] = []
+    lead = False  # the last word that wasn't a capitalised word, "and", "or" or "the" says a place may follow
+    for w in re.findall(r"[A-Za-z][A-Za-z'-]*", text):
+        low = w.lower()
+        if low in _VOCAB.place_lead:
+            lead = True
+        elif low in ("and", "or", "the"):
+            continue
+        elif lead and w[0].isupper():
+            if (
+                any(c.islower() for c in w)
+                and low.strip("'") not in known
+                and not (coverage.words(w) & known)
+            ):
+                out.append(w)
+        else:
+            lead = False
+    return list(dict.fromkeys(out))
+
+
+def _listed(items: Sequence[str], last: str = "and") -> str:
+    """Items in plain words: "A", "A and B", "A, B and C"."""
+    xs = list(items)
+    return xs[0] if len(xs) == 1 else f"{', '.join(xs[:-1])} {last} {xs[-1]}" if xs else ""
+
+
+def _level(key: str) -> str:
+    return "nation" if key == geo.NATION_KEY else "city" if "/" in key else "state"
+
+
+def _meeting_of(ds: Dataset) -> str | None:
+    """The meeting whose abstracts a source lists (the publication outlook's name for it), else None."""
+    from health_data_registry.publication import find_conference  # publication imports this module
+
+    key = ds.entry.source.conference
+    if ds.entry.source.portal != "doi" or not key:
+        return None
+    found = find_conference(key)
+    return found.name if found else ds.entry.source.conference_name or key
+
+
+def _meetings_named(registry: Registry, question: str) -> tuple[list[str], list[str]]:
+    """The meetings a question names, by the publication outlook's names and aliases or an abstract source's own
+    conference name, in the order they appear; and the words that named them."""
+    from health_data_registry.publication import load_base_rates  # publication imports this module
+
+    terms: dict[str, str] = {}
+    for c in load_base_rates().conferences:
+        for t in (c.name, c.full_name, *c.aliases):
+            if t.lower() not in _VOCAB.not_a_meeting:
+                terms[t.lower()] = c.name
+    for ds in registry:
+        if (m := _meeting_of(ds)) and ds.entry.source.conference_name:
+            terms[ds.entry.source.conference_name.lower()] = m
+    found: dict[int, str] = {}  # where each name starts in the question -> the words as written
+    for t in sorted(terms, key=len, reverse=True):  # the longest name first, so "SHEA Spring" beats "SHEA"
+        for hit in re.finditer(rf"(?<![\w/&]){re.escape(t)}(?![\w/&])", question, re.IGNORECASE):
+            if not any(s <= hit.start() < s + len(w) for s, w in found.items()):
+                found[hit.start()] = hit.group(0)
+    said = [found[i] for i in sorted(found)]
+    return list(dict.fromkeys(terms[w.lower()] for w in said)), said
+
+
+def _literature_search(question: str, meeting_words: Sequence[str]) -> str:
+    """The question's own topic words, in its order, for the hand-off: what kind of answer is wanted, which meeting
+    and the question's filler words are left out."""
+    drop = (
+        _STOP
+        | _VOCAB.question_words
+        | _VOCAB.literature_words
+        | {w.lower() for m in meeting_words for w in m.split()}
+    )
+    found = re.findall(
+        r"[A-Za-z]\.(?=\s)|[A-Za-z0-9](?:[\w\-]|\.(?=\w))*", question
+    )  # "C. auris" kept as written
+    kept = [w for w in found if w.lower() not in drop]
+    return " ".join(w for w in kept if not re.fullmatch(r"(19|20)\d\d", w))
+
+
+def _literature_row(
+    ds: Dataset, meetings: Sequence[str], y0: int | None, y1: int | None
+) -> tuple[str, str, str]:
+    """A source's verdict on a literature question: (can_answer, why, what_it_supports). Only a conference abstract
+    table can hold the answer; a surveillance source holds numbers, never papers or abstracts."""
+    e = ds.entry
+    meeting = _meeting_of(ds)
+    if meeting is None:
+        return "no", "holds numbers (counts, rates or populations), not papers or abstracts", ""
+    name = e.source.conference_name or meeting
+    supports = f"{name} abstracts, {_years(ds)}: the title, DOI and link of each"
+    if meetings and meeting not in meetings:
+        return "no", f"holds {name} abstracts only, not {_listed(meetings, 'or')}", supports
+    if y0 is not None and not coverage.declared_coverage(ds).holds_years(y0, y1):
+        return "no", f"holds {name} abstracts for {_years(ds)} only", supports
+    return "yes", "fits", supports
+
+
+def _suggest_literature(
+    registry: Registry, question: str, meetings: list[str], meeting_words: list[str], years: list[int],
+    engine: Engine | None, fmt: Fmt,
+) -> Out:  # fmt: skip
+    """suggest_datasets for a question about papers, abstracts or prior work: the conference abstract tables here,
+    then the hand-off to the fellow's PubMed and OpenAlex connectors for published papers."""
+    y0, y1 = (min(years), max(years)) if years else (None, None)
+    rows: list[list[Any]] = []
+    for ds in registry:
+        can, why, supports = _literature_row(ds, meetings, y0, y1)
+        rows.append([ds.entry.id, can, why, supports, *provenance_fields(ds, engine).values()])
+    rank = {"yes": 0, "unknown": 1, "no": 2}
+    rows.sort(key=lambda r: (rank[r[1]], r[0]))
+    search = _literature_search(question, meeting_words)
+    held = {m for ds in registry if (m := _meeting_of(ds))}
+    notes = [
+        f"Read as: a literature question (papers, abstracts or prior work) about '{search or 'no topic named'}', "
+        f"meetings {_listed(meetings) or 'any'}, years {_year_span(years)}.",
+        f"For published papers, {SEARCH_PUBMED}"
+        + (f" for '{search}'" if search else "")
+        + ". This server lists conference abstracts (title, DOI and link), not papers.",
+    ]
+    if fitting := [registry.get(r[0]) for r in rows if r[1] == "yes"]:
+        notes.append(abstract_search(fitting))
+    if outside := [m for m in meetings if m not in held]:
+        notes.append(
+            f"No abstract table here holds {_listed(outside)}: for its abstracts and papers, {SEARCH_PUBMED}."
+        )
+    if _OUTLOOK.search(question):
+        notes.insert(
+            1,
+            "For how often a meeting's presented abstracts became full papers, use get_publication_outlook"
+            + (f" with conference '{meetings[0]}'" if meetings else "")
+            + ": it answers from reviewed published base rates.",
+        )
+    notes.append(NO_PATIENT_DATA)
+    return Result(
+        ["source_id", "can_answer", "why", "what_it_supports", *PROVENANCE_COLUMNS],
+        rows,
+        notes,
+        extra={"presentation_rules": PRESENTATION_RULES, "hand_off_to": list(LITERATURE_CONNECTORS)},
+    ).render(fmt)
+
+
 @dataclass
 class Question:
     """A plain question read against the declarations: places, years, the measure asked, a modelled (GBD-only)
@@ -1180,94 +1416,275 @@ def declared_measures(ds: Dataset) -> set[str]:
     return {s.measure for s in ds.semantic.series} | {g.measure for g in ds.semantic.generic_series}
 
 
+def _all_series(ds: Dataset) -> list[Series]:
+    return [
+        *ds.semantic.series,
+        *(g.bind("(any catalogued condition)", None) for g in ds.semantic.generic_series),
+    ]
+
+
+def _gate_used(registry: Registry, s: Series, asked: set[str]) -> bool:
+    """Whether a question's words use one of a series' asked_with words, or a word of the same measure
+    (_question_words.yaml: "died" asks for deaths as "deaths" does). suggest_datasets reads the whole question, so
+    "vaccination coverage" uses the gate even with no other word; get_series' stricter asks_for reads a condition."""
+    if not s.asked_with:
+        return True
+    gate = {w.lower() for w in s.asked_with}
+    for words in registry.words.measures.values():
+        if gate & {w.lower() for w in words}:
+            gate |= {w.lower() for w in words}
+    return any(set(coverage.words(w)) <= asked for w in gate)
+
+
+def _holds_deaths(registry: Registry, ds: Dataset) -> bool:
+    """Whether a source declares a deaths series: measure deaths, or a series asked for with a death word."""
+    death_words = {w.lower() for w in registry.words.measures.get("deaths", [])}
+    return any(
+        s.measure == "deaths" or death_words & {w.lower() for w in s.asked_with} for s in _all_series(ds)
+    )
+
+
+def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
+    """The nearest place a source's declared coverage holds for places it can't be said to report (a city's
+    state), as a clause: "; the nearest place it reports is Michigan"; empty when there is none."""
+    near = []
+    for key in keys:
+        parent = geo.parent_key(key)
+        while parent is not None and cov.holds(parent) is not True:
+            parent = geo.parent_key(parent)
+        p = next((x for x in geo.PLACES if parent is not None and geo.key_of(x) == parent), None)
+        if p is not None:
+            near.append(p.name)
+    near = list(dict.fromkeys(near))
+    return f"; the nearest place it reports is {_listed(near, 'or')}" if near else ""
+
+
+def _only_when_asked_with(ds: Dataset) -> list[str]:
+    """The asked_with words of a dataset whose every series, named or generic, is gated, else []."""
+    series = _all_series(ds)
+    if not series or any(not s.asked_with for s in series):
+        return []
+    return list(dict.fromkeys(w for s in series for w in s.asked_with))
+
+
 def suggest_datasets(
     registry: Registry, question: str, *, engine: Engine | None = None, fmt: Fmt = "csv"
 ) -> Out:
-    """Which sources can answer a question, read only from what each declares: the conditions it names (catalog
-    labels and aliases, series, GBD crosswalk), its country and geography levels, its years and its measures."""
-    q = read_question(registry, question)
-    y0, y1 = (min(q.years), max(q.years)) if q.years else (None, None)
+    """Which sources' declared coverage (coverage.declared_coverage) holds the question's place, condition and
+    years. A place that can't be read, or a source whose coverage isn't declared, is "unknown", never a fit; a
+    fit needs a condition word the source declares, never a generic word alone ("cases", "years", "lost").
+
+    A question about papers, abstracts or prior work, or one that names a meeting, is routed to the conference
+    abstract tables and handed to the PubMed and OpenAlex connectors instead (_suggest_literature)."""
+    if len(question) > MAX_QUESTION_CHARS:
+        return message(
+            f"That question is longer than {MAX_QUESTION_CHARS} characters, so it wasn't read.",
+            fmt,
+            refused="question_too_long",
+            next_step="Ask a shorter question: one condition, place and time span at a time.",
+        )
+    meetings, meeting_words = _meetings_named(registry, question)
+    if meetings or _LITERATURE.search(question):
+        years_asked = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
+        return _suggest_literature(registry, question, meetings, meeting_words, years_asked, engine, fmt)
+    named, rest = geo.places_named(question)
+    place_names = [n for n, _ in named]
+    unplaced = _unplaced(registry, rest)
+    low = rest.lower()
+    levels = {lvl for w, lvl in _GEO_WORDS.items() if re.search(rf"\b{w}\b", low)} | {
+        _level(k) for _, k in named
+    }
+    if re.search(r"\bwho regions?\b", low):  # a WHO region is its own level, not a US (HHS) region
+        levels.discard("region")
+        levels.add("who_region")
+    years = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
+    y0, y1 = (min(years), max(years)) if years else (None, None)
+    not_topic = set(_GEO_WORDS) | {w.lower() for w in unplaced}
+    topic_words = {w for w in _tokens(low) if w not in not_topic and not re.fullmatch(r"[\d-]+", w)}
+    specific = coverage.question_words(low) - not_topic - STOP_WORDS - coverage.GENERIC_WORDS - _STOP
+    specific = {w for w in specific if not re.fullmatch(r"[\d-]+", w) and w not in _VOCAB.question_words}
+    gbd_measure = _GBD_MEASURE.search(question)
+    asks_population = _POPULATION.search(low) is not None
+    # A question for deaths ("died", "mortality"): words for a measure, never a condition's (_question_words.yaml).
+    death_words = registry.words.measures.get("deaths", [])
+    asks_deaths = bool(death_words) and coverage.phrase_pattern(death_words).search(low) is not None
+    asks_cases = (
+        coverage.phrase_pattern(registry.words.measures.get("cases", ["cases"])).search(low) is not None
+    )
+    specific -= {w.lower() for w in death_words} | {w.lower() for w in registry.words.question_words}
+    if gbd_measure:
+        specific -= coverage.words(gbd_measure.group(0))
+    asked = coverage.words(low)
     rows: list[list[Any]] = []
     for ds in registry:
         e = ds.entry
-        said = set(norm_label(question).split())
-        named_all = names_conditions(ds, q, registry)
-        named = [t for t in named_all if _term_answers(ds, t, said)]
-        why_not = []
-        if q.modelled:
-            why_not.append(f"reports observed figures, not {q.modelled.upper()} (modelled by GBD)")
-        if named_all and not named:
-            gate = list(
-                dict.fromkeys(w for t in named_all for x in _term_series(ds, t) for w in x.asked_with)
-            )
+        cov = coverage.declared_coverage(ds)
+        hits = sorted(coverage.condition_hits(specific, cov.condition_words))
+        why_not: list[str] = []
+        unknown: list[str] = []
+        if gbd_measure:
             why_not.append(
-                f"answers only a question that asks about {' or '.join(repr(w) for w in gate[:3])}"
+                f"{gbd_measure.group(0).lower()} is a modelled GBD estimate, which no source here holds"
             )
-        elif q.condition_words and not named:
-            why_not.append("doesn't report this condition")
-        if q.elsewhere and e.country:
-            why_not.append(f"covers {e.country} places only, not {', '.join(q.elsewhere)}")
-        missing = sorted(lvl for lvl in q.levels if lvl not in e.geography)
-        if missing and not (q.elsewhere and e.country):
+        elif asks_population and "denominator" in e.research_areas:
+            pass  # a population denominator answers a question about population, whatever the condition
+        elif not specific:
+            unknown.append("the question names no specific condition (a disease or pathogen)")
+        elif "denominator" in e.research_areas:
+            why_not.append("counts people, not cases: use it as the denominator of a rate (get_rate)")
+        elif e.shape == "registry":
+            why_not.append("lists conference abstracts, not counts or rates")
+        elif not cov.condition_words:
+            unknown.append("this source doesn't declare which conditions it covers")
+        elif not hits:
+            why_not.append("doesn't cover this condition")
+        if unplaced:
+            unknown.append(_not_places(unplaced))
+        held = {name: cov.holds(key) for name, key in named}
+        if outside := [n for n, h in held.items() if h is False]:
+            why_not.append(f"covers {cov.place_words} only, not {_listed(outside, 'or')}")
+        elif cov.place_keys is not None and (cities := [n for n, h in held.items() if h is None]):
+            if "city" in e.geography:  # otherwise its levels already say no, below
+                unknown.append(
+                    f"covers {cov.place_words}, but doesn't declare which cities it reports apart from their "
+                    f"states, so not whether it reports {_listed(cities, 'or')}"
+                    + _nearest_held(cov, [k for n, k in named if held.get(n) is None])
+                )
+        elif cov.place_keys is None and named:
+            unknown.append(
+                "this source doesn't declare which places it covers yet, so it isn't known whether it covers "
+                + _listed(list(dict.fromkeys(n for n, _ in named)))
+            )
+        elif any(h is None for h in held.values()) or (not named and cov.place_keys is None):
+            unknown.append("this source doesn't declare which places it covers yet")
+        elif not named and not cov.nationwide:
+            unknown.append(f"covers {cov.place_words} only; say which place you mean")
+        missing = sorted(lvl for lvl in levels if lvl not in e.geography)
+        if missing:
             why_not.append(f"goes down to {', '.join(e.geography)} only, not {', '.join(missing)}")
-        if q.years and not _years_overlap(ds, y0, y1):
+        if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
+        if asks_deaths and not asks_cases and hits and not gbd_measure and not _holds_deaths(registry, ds):
+            why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
+        gated = _only_when_asked_with(ds)
+        if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
+            # Every series here answers only a question that uses its words, as get_series does (series_for).
+            why_not.append(f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}")
         kinds = {b.by for b in ds.semantic.breakdowns}
         for kind, ws in registry.words.subgroup_question_words.items():
-            if kind not in kinds and q.words & {_stem(w) for w in ws}:
+            if kind not in kinds and coverage.phrase_pattern(ws).search(low):
                 why_not.append(f"doesn't publish its figures by {kind.replace('_', ' ')}")
-        if not q.condition_words and q.measures and not q.measures & declared_measures(ds):
-            why_not.append(f"doesn't publish {' or '.join(sorted(q.measures))} figures")
         if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
             why_not.append(reason)
-        measures = declared_measures(ds)
-        # Condition names exactly as get_series takes them, and the measures apart, so neither is pasted as one.
-        supports = "; ".join(dict.fromkeys([*named, *(s.condition for s in ds.semantic.series[:4])]))
-        rank = (len(named) > 0, len(q.measures & measures), sum(len(_term_words(t)) for t in named))
-        rows.append([e.id, "yes" if not why_not else "no", "; ".join(why_not) or "fits", supports, rank,
-                     ", ".join(sorted(measures)), *provenance_fields(ds, engine).values()])  # fmt: skip
-    rows.sort(key=lambda r: (r[1] != "yes", tuple(-x for x in r[4]), r[0]))
-    places = [*q.states, *q.nation, *q.elsewhere]
+        listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
+        labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
+        supports = "; ".join(dict.fromkeys(labels + listed))
+        can = "no" if why_not else "unknown" if unknown else "yes"
+        # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
+        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports, (len(unknown), -len(hits)),
+                     *provenance_fields(ds, engine).values()])  # fmt: skip
+    rank = {"yes": 0, "unknown": 1, "no": 2}
+    rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))  # then fewest unknowns, most condition words matched
     notes = [
-        f"Read as: condition words {_said_words(question, q)}, places {places or 'none'}, years {q.years or 'any'}"
-        + (f", measure {', '.join(sorted(q.measures))}" if q.measures else "")
-        + ".",
+        f"Read as: condition words {_listed(sorted(specific)) or 'none'}, places {_listed(place_names) or 'none'}, "
+        f"years {_year_span(years)}.",
         "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
         NO_PATIENT_DATA,
     ]
-    extra: dict[str, list[str]] = {"presentation_rules": PRESENTATION_RULES}
-    if q.modelled:
-        topic = " ".join(sorted(q.condition_words)) or question
-        extra["outside_registry"] = (
-            [_top_causes_call(places, y1, q.modelled)]
-            if q.ranks_causes
-            else gbd_burden_calls(registry, topic, places, y1, q.modelled)
-        )
+    # One next step, chosen by what kept the sources from fitting.
+    if any(r[1] == "yes" for r in rows) or gbd_measure or asks_deaths:
+        pass
+    elif unplaced:
         notes.append(
-            f"Next step: {q.modelled.upper()} are modelled estimates from the Global Burden of Disease study, which "
-            "this server never fetches: run the outside_registry call with the IHME GBD connector."
+            f"Next step: {_not_places(unplaced)} (it looks up US places only), so no source is marked as fitting "
+            f"there. Name a US state, the United States, {_listed([c.name for c in geo.CITIES], 'or')}, or ask again "
+            "without the place."
         )
-    elif not any(r[1] == "yes" for r in rows):
+    elif not specific and not asks_population:
+        notes.append("Next step: name the condition (a disease or pathogen) and ask again.")
+    elif any(r[1] == "unknown" for r in rows):
+        notes.append(
+            "Next step: no source is marked as fitting because none declares all of what was asked yet. Use "
+            "describe_dataset on a source marked unknown to see its places, conditions and years, then use "
+            "get_series."
+        )
+    else:
         notes.append("Next step: " + next_step_for("unknown_condition"))
-        words = " ".join(_said_words(question, q))
-        extra["outside_registry"] = [
+    extra: dict[str, Any] = {"presentation_rules": PRESENTATION_RULES}
+    if not any(r[1] == "yes" for r in rows) and not gbd_measure and not asks_deaths:
+        # Nothing here fits: the GBD cause the condition words name, as a structured hand-off (outside_registry).
+        words = " ".join(sorted(specific))
+        gbd = [
             f"For modelled burden of {c}" + (f" ({p})" if p else "") + f", ask the IHME GBD connector: {call}"
             for c, p in _gbd_crosswalk_named(registry, words)
-            for call in [gbd_call(c, p, _gbd_places(places), None, y1)]
-        ] or _gbd_causes_named(registry, words, places, y1)
-        if words and not extra["outside_registry"]:
-            extra["outside_registry"] = [f"No GBD cause is mapped here for '{words}'."]
+            for call in [gbd_call(c, p, _gbd_places(place_names), None, y1)]
+        ] or _gbd_causes_named(registry, words, place_names, y1)
+        if gbd:
+            extra["outside_registry"] = gbd
+    if gbd_measure or asks_deaths:
+        # Modelled burden (DALYs, YLLs) or deaths: the IHME GBD connector's call is the first next step, then one
+        # line on what this registry holds for the same condition (observed figures only).
+        q = read_question(registry, question)
+        topic = " ".join(_said_words(question, q)) or " ".join(sorted(specific))
+        measure = q.modelled or ("deaths" if asks_deaths else "dalys")
+        gbd_places = [*place_names, *q.elsewhere]  # GBD also models places outside the US
+        extra["outside_registry"] = (
+            [_top_causes_call(gbd_places, y1, measure)]
+            if q.ranks_causes
+            else gbd_burden_calls(registry, topic, gbd_places, y1, measure)
+        )
+        held_here = [r[0] for r in rows if r[1] != "no" or r[4][1] < 0]  # fits, or reports the condition
+        what = f"{measure[:-1].upper()}s" if measure != "deaths" else "Modelled deaths"
+        notes.insert(
+            0,
+            f"Next step: {what} come from the Global Burden of Disease study, which this server never fetches: "
+            + (
+                "run the outside_registry call with the IHME GBD connector."
+                if not no_gbd_cause(registry, topic)
+                else "GBD has no cause for this condition, as outside_registry says, so there is no IHME call to run."
+            ),
+        )
+        notes.insert(
+            1,
+            "This registry holds observed figures only"
+            + (
+                f"; for this condition: {_listed(held_here)} (each row's why says what it holds; use get_series)."
+                if held_here
+                else ", and none of them reports this condition."
+            ),  # fmt: skip
+        )
     if engine is not None and any("isn't served by this server" in r[2] for r in rows):
         notes.append(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "
             "server on your own computer can load them (see the setup guide)."
         )
     return Result(
-        ["source_id", "can_answer", "why", "what_it_supports", "measures", *PROVENANCE_COLUMNS],
+        ["source_id", "can_answer", "why", "what_it_supports", *PROVENANCE_COLUMNS],
         [r[:4] + r[5:] for r in rows],
         notes,
         extra=extra,
     ).render(fmt)
+
+
+def _year_span(years: Sequence[int]) -> str:
+    """The years a question asks about, as the span it is read as: "any", "2024" or "2019 to 2021"."""
+    return (
+        "any"
+        if not years
+        else str(min(years))
+        if min(years) == max(years)
+        else f"{min(years)} to {max(years)}"
+    )
+
+
+def _quoted(words: Sequence[str]) -> str:
+    return _listed([f"'{w}'" for w in words])
+
+
+def _not_places(words: Sequence[str]) -> str:
+    """'Lagos' isn't a place / 'Lagos' and 'Brazil' aren't places, ... this server can look up."""
+    one = len(words) == 1
+    return f"{_quoted(words)} {'isn' if one else 'aren'}'t {'a place' if one else 'places'} this server can look up"
 
 
 # ------------------------------------------------------------------------------------------ series
@@ -1491,6 +1908,9 @@ def _dataset_notes(ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow]) -
     """The lines every answer from a dataset carries: method, provenance, caveats, review state, flags."""
     notes = [f"{ds.id}: {method}"] if method else []
     notes += provenance_notes(ds, m)
+    # The copy's own notes: a failed or warning data check, a code the contract doesn't list, the access policy.
+    # A live read's first note (WHO's terms and attribution) is already in the method.
+    notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
     notes += [
         f"{ds.id}: {c}" for c in ds.entry.caveats
     ]  # every declared caveat, beside the rows it qualifies
@@ -1534,7 +1954,7 @@ def _failure_note(ds: Dataset, e: Exception) -> str:
     step = getattr(e, "next_step", None) or (next_step_for(e.code) if isinstance(e, QueryRefused) else None)
     text = plain(e)
     tail = f" Next step: {step}" if step and step != DEFAULT_NEXT_STEP and step not in text else ""
-    return f"{ds.id} ({ds.entry.title}) also reports this, but couldn't be read: {text}{tail}"
+    return f"{ds.id}: {ds.entry.title} also reports this, but couldn't be read: {text}{tail}"
 
 
 def _subgroup_keys(registry: Registry, kind: str, text: str) -> set[str]:
@@ -1603,9 +2023,11 @@ def with_breakdowns(
 
 def condition_group(ds: Dataset, s: Series) -> tuple[str, ...]:
     """What condition a series is about, from its declared GBD crosswalk (cause and pathogen), else its own
-    condition name: C. auris clinical and screening are one condition; hepatitis A and B are two."""
+    condition name before any comma, where publishers put a subtype or case status ("Q fever, Acute"): C. auris
+    clinical and screening are one condition, Q fever acute and chronic one (their rows are shown, each labelled),
+    hepatitis A and B two."""
     xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
-    return (xw.cause, xw.pathogen or "") if xw else (spelling_key(s.condition),)
+    return (xw.cause, xw.pathogen or "") if xw else (spelling_key(s.condition.split(",")[0]),)
 
 
 def _which_condition(
@@ -1650,9 +2072,13 @@ def get_series(
     modelled = read_question(registry, condition).modelled
     if modelled:
         return gbd_handoff(registry, condition, locations, year_end, modelled, fmt)
+    if source_id and (no_series := source_without_series(registry, source_id, fmt)) is not None:
+        return no_series
     matches = series_for(registry, condition, measure, source_id)
     if not matches:
-        return unknown_condition(registry, condition, fmt, measure or "", places=locations, year=year_end)
+        return unknown_condition(
+            registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
+        )
     if ask := _which_condition(condition, matches, fmt, gated_hints(registry, condition, source_id)):
         return ask
     asked = {
@@ -1680,10 +2106,17 @@ def get_series(
     ran: list[tuple[Dataset, Series, list[str]]] = []
     answered: list[tuple[Dataset, Series]] = []
     placeless: list[tuple[Dataset, Series]] = []
-    failed = False
+    failed: set[str] = set()
+    refused = False  # any series refused, its own source's other series included
+    not_read: dict[str, str] = {}
     for ds, s in matches:
+        if ds.id in failed or ds.id in not_read:
+            continue  # one refusal per source: its other series are never tried again in the same answer
         if s.location_dimension is None and locations:
             placeless.append((ds, s))  # one figure for the publisher's whole area: never shown as a place's
+            continue
+        if (why := not_read_live(ds, locations)) is not None:
+            not_read[ds.id] = why
             continue
         try:
             got, unmatched, method = series_rows(engine, ds, s, locations, year_start, year_end)
@@ -1692,7 +2125,9 @@ def get_series(
             raise  # out of time: no partial answer, whose pages could not be matched up later
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(_failure_note(ds, e))
-            failed = True
+            refused = True
+            if not _series_only(e):
+                failed.add(ds.id)
             continue
         ran.append((ds, s, unmatched))
         if got:
@@ -1707,19 +2142,39 @@ def get_series(
             notes.append(f"{ds.id}: '{place}' here is {note}.")
         if got:
             notes += _dataset_notes(ds, m, method, got)
-    if placeless and not rows and not ran and not failed:
+    notes += not_read.values()
+    if placeless and not rows and not ran and not refused and not not_read:
         return message(
             f"'{condition}' is served here only as one figure for the publisher's whole area, not by place, so "
-            f"nothing is shown for {', '.join(locations)}.",
+            f"nothing is shown for {_listed(list(locations), 'or')}.",
             fmt,
             refused="no_place_breakdown",
+            next_step="Ask again without places to see the whole-area figure.",
             nearest_served=[
                 f"{s.label}: {s.place_coverage or 'the publisher areas combined'} ({ds.id})"
                 for ds, s in placeless
             ][:8],  # fmt: skip
         )
-    if not rows and ran and not failed:
-        return matched_nothing(engine, ran, condition, locations, year_start, year_end, fmt)
+    if not rows and ran and not refused:
+        return matched_nothing(
+            engine, ran, condition, locations, year_start, year_end, fmt, list(not_read.values())
+        )
+    if not rows and not ran and not refused:
+        return place_not_covered(condition, locations, not_read, fmt)
+    if not rows and not ran:
+        # Every source that reports it failed: still a decline, with its fields, and each source's own reason.
+        return Result(
+            columns,
+            [],
+            notes,
+            extra={
+                "refused": ["source_unreadable"],
+                "next_step": [
+                    "None of the sources that report it could be read here, so no numbers are shown; each "
+                    "source's note above says why and what to do."
+                ],
+            },
+        )
     if placeless:
         notes.append(
             "Also served, as one figure for a whole area rather than by place, so not in this table (ask again "
@@ -1732,11 +2187,12 @@ def get_series(
         notes += table_only_sources(registry, condition)
     if hints := gated_hints(registry, condition, source_id):
         notes.append("Also served, and shown only when asked for by name: " + "; ".join(hints[:6]) + ".")
-    if len({s.measure for _, s in answered}) > 1:
+    # Counted over the rows returned, never over series that matched but gave none (#112).
+    if len({r[columns.index("measure")] for r in rows}) > 1:
         notes.insert(
             0, "Rows mix measures (see the measure column); never compare or add them across measures."
         )
-    labels = sorted({s.label for _, s in answered})
+    labels = sorted({r[columns.index("condition")] for r in rows})
     if len({spelling_key(x) for x in labels}) > 1:
         notes.insert(
             0,
@@ -1766,6 +2222,69 @@ def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
     return {raw: name for raw, name in every.items() if col.canonical_label(str(raw)) in own} or every
 
 
+def _series_only(e: Exception) -> bool:
+    """Is a refusal about one series alone (a nationwide figure asked for by place), so the same source's other
+    series (its by-state table) are still read? Any other failure is the source's, and its other series are skipped.
+    """
+    return isinstance(e, QueryRefused) and e.code == "no_place_breakdown"
+
+
+def source_without_series(registry: Registry, source_id: str, fmt: Fmt) -> Out | None:
+    """A source_id get_series can't honour, refused in plain words; None when the source has series to read."""
+    if source_id not in registry.datasets:
+        return message(
+            f"There's no source called '{source_id}', so nothing is shown.",
+            fmt,
+            refused="unknown_dataset",
+            next_step="Use list_sources to see each source's id, then ask again with one of them.",
+        )
+    ds = registry.get(source_id)
+    if ds.semantic.series:
+        return None
+    e = ds.entry
+    if e.shape == "registry":
+        return message(
+            f"{e.title} ({source_id}) is a list of conference abstracts, not counts or rates, so get_series has "
+            "no numbers to show from it.",
+            fmt,
+            refused="source_has_no_series",
+            next_step=f"{abstract_search([ds])} For published papers, {SEARCH_PUBMED}.",
+        )
+    return message(
+        f"{e.title} ({source_id}) has no series that get_series can read yet, so nothing is shown.",
+        fmt,
+        refused="source_has_no_series",
+        next_step="Use describe_dataset to see what this source holds.",
+    )
+
+
+def not_read_live(ds: Dataset, locations: Sequence[str]) -> str | None:
+    """Why a live source is not read for these places, or None to read it. A live read can take minutes, so it is
+    skipped only when the source's declared coverage (coverage.declared_coverage) rules out every place asked for
+    that this server can name. A source that declares no places, a place it may cover (a city inside a declared
+    state) and a place this server can't name (a country) are all read: unknown is never taken for "not covered".
+
+    Only get_series and get_aligned_with_gbd call this; the analysis tools read a source whatever the places."""
+    if ds.entry.tier != "live" or not locations:
+        return None
+    cov = coverage.declared_coverage(ds)
+    held = [cov.holds(k) for loc in locations if (k := geo.key_for(loc)) is not None]
+    if not held or any(h is not False for h in held):
+        return None
+    return f"{ds.id} was not read for {_listed(list(locations), 'or')}: it covers {cov.place_words} only."
+
+
+def place_not_covered(condition: str, locations: Sequence[str], not_read: Mapping[str, str], fmt: Fmt) -> Out:
+    """Every source of the condition was left unread because each declares coverage that leaves out the places."""
+    return message(
+        f"The sources that report '{condition}' don't cover {_listed(list(locations), 'or')}, so no numbers are "
+        "shown. " + " ".join(not_read.values()),
+        fmt,
+        refused="place_not_covered",
+        next_step="Ask again for a place one of these sources covers, as named above.",
+    )
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -1774,10 +2293,11 @@ def matched_nothing(
     year_start: int | None,
     year_end: int | None,
     fmt: Fmt,
+    not_read: Sequence[str] = (),
 ) -> Out:
     """A condition that is served, filtered by places or years that match no row: decline with the values that
-    exist (available), the state that contains a county or city asked for (nearest_served), and the publisher's
-    own page when the years asked fall outside this copy (served_elsewhere)."""
+    exist (available), the state that contains a county or city asked for (nearest_served), the publisher's own
+    page when the years asked fall outside this copy (served_elsewhere), and each source left unread (not_read)."""
     available: dict[str, str] = {}
     nearest: list[str] = []
     elsewhere: list[str] = []
@@ -1803,7 +2323,9 @@ def matched_nothing(
             )
     asked = ", ".join([*(f"'{x}'" for x in locations), *(str(y) for y in (year_start, year_end) if y)])
     return message(
-        f"'{condition}' is served here, but no row matches {asked or 'what was asked'}.",
+        " ".join(
+            [f"'{condition}' is served here, but no row matches {asked or 'what was asked'}.", *not_read]
+        ),
         fmt,
         refused="filter_matched_nothing",
         nearest_served=list(dict.fromkeys(nearest)),
@@ -1855,28 +2377,33 @@ def get_aligned_with_gbd(
         # The GBD side can still be read: the call names the words asked, which the connector matches itself.
         return unknown_condition(registry, condition, fmt, places=locations, year=year_end, gbd_fallback=True)
     columns = ["gbd_location_name", "fips", "location_as_published", "year", "condition", "observed_value",
-               "lower", "upper", "observation_type", "period_status", "flag", "measure", "case_status", "source_id", "retrieved_at",
-               "gbd_cause", "gbd_pathogen", "suggested_gbd_call"]  # fmt: skip
+               "lower", "upper", "observation_type", "period_status", "flag", "measure", "case_status", "source_id",
+               "retrieved_at", "gbd_cause", "gbd_pathogen", "suggested_gbd_call"]  # fmt: skip
     rows: list[list[Any]] = []
     notes = [
         "This server never calls GBD and never judges GBD against local data: run the suggested call with the "
         "IHME GBD connector and compare them yourself.",
-        "GBD values are modelled, with 95% uncertainty intervals; observed counts have none. GBD's interval is not "
+        "GBD values are modelled, with 95% uncertainty intervals; observed counts have none, and a publisher's own "
+        "modelled estimate shows its published bounds in lower and upper. GBD's interval is not "
         "a test of observed surveillance data: before reading anything into a difference, establish how the two "
         "differ in case definition, ascertainment, geography and uncertainty model.",
         f"GBD 2023 ends in {GBD_LAST_YEAR}; later observed years have no GBD match.",
         "Don't compare age-standardised GBD rates with crude or US 2000-standardised local rates.",
     ]
+    skipped: set[str] = set()
     for ds, s in matches:
         xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
-        if xw is None:
-            notes.append(f"{ds.id}: '{s.label}' has no GBD cause mapping in its catalog entry yet.")
-            continue
+        if ds.id in skipped:
+            continue  # one refusal per source: its other series are never tried again in the same answer
         if s.location_dimension is None and locations:
             notes.append(
                 f"Also served, as one figure for a whole area rather than by place (ask again without places to see "
                 f"it): {s.label} ({ds.id})."
             )
+            continue
+        if (why := not_read_live(ds, locations)) is not None:
+            notes.append(why)
+            skipped.add(ds.id)
             continue
         try:
             got, unmatched, method = series_rows(engine, ds, s, locations, year_start, year_end)
@@ -1885,6 +2412,8 @@ def get_aligned_with_gbd(
             raise  # out of time: no partial answer, whose pages could not be matched up later
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(_failure_note(ds, e))
+            if not _series_only(e):
+                skipped.add(ds.id)
             continue
         # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
         # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.
@@ -1892,20 +2421,34 @@ def get_aligned_with_gbd(
         keyed = {
             r.place
             for r in got
-            if r.partial is None and s.location_dimension and geo.place(r.place) and not blocked
+            if xw is not None
+            and r.partial is None
+            and s.location_dimension
+            and geo.place(r.place)
+            and not blocked
         }
         gbd_measure = registry.words.gbd_measures.get(s.measure, "incidence")
         call = (
-            gbd_call(xw.cause, xw.pathogen, sorted(keyed), year_start, year_end, gbd_measure) if keyed else ""
+            gbd_call(xw.cause, xw.pathogen, sorted(keyed), year_start, year_end, gbd_measure)
+            if keyed and xw is not None
+            else ""
         )
         for r in got:
             p = geo.place(r.place) if r.place in keyed else None
             rows.append(
-                [p.name if p else "", p.fips if p else "", r.place, r.year, s.label, r.value, r.lower, r.upper, r.observation_type,
-                 r.status, r.flag, s.measure, s.case_status or "", ds.id, m.retrieved_at[:19], xw.cause,
-                 xw.pathogen or "", call if p else ""]
+                [p.name if p else "", p.fips if p else "", r.place, r.year, s.label, r.value, r.lower, r.upper,
+                 r.observation_type,
+                 r.status, r.flag, s.measure, s.case_status or "", ds.id, m.retrieved_at[:19],
+                 xw.cause if xw else "", (xw.pathogen or "") if xw else "", call if p else ""]
             )  # fmt: skip
-        if got and blocked:
+        if xw is None:
+            # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
+            why = ds.entry.gbd.no_cause or "its catalog entry maps it to no GBD cause yet"
+            notes.append(
+                f"{ds.id}: '{s.label}' has no GBD cause here ({why}), so its rows are shown without a GBD location "
+                "or call."
+            )
+        elif got and blocked:
             notes.append(
                 f"{ds.id}: no row is keyed to a GBD location, because it isn't settled whether places here are by "
                 "facility location or patient residence (GBD is by residence). Comparison is blocked until a "
@@ -1921,7 +2464,7 @@ def get_aligned_with_gbd(
         if s.location_dimension and not blocked:
             for place in sorted({r.place for r in got if r.partial is None and r.place not in keyed}):
                 notes.append(f"{ds.id}: '{place}' has no GBD location name here, so it is not keyed.")
-        if xw.pathogen:
+        if xw is not None and xw.pathogen:
             notes.append(
                 f"{s.label}: GBD models {xw.pathogen} as a share of {xw.cause}; pathogen shares don't add up to "
                 "the cause total."
@@ -2009,6 +2552,13 @@ def get_provenance(
             f"Hub release {prov['release_id']} (run {prov['run_date']}, contract version "
             f"{prov['release_contract_version']}). Release file fingerprints (sha256): "
             + "; ".join(f"{k} {v}" for k, v in sorted(prov["release_files"].items()))
+        )
+    if prov["build_id"]:
+        notes.append(
+            f"Built by {prov['build_id']}, as the release states. Its build.json (sha256 "
+            f"{prov['build_manifest_sha256']}, published with the release) lists every snapshot, contract, code "
+            "version and dbt and DuckDB version the build read, and the quality checks it passed; this server "
+            "checks that the release names it consistently, not the file itself."
         )
     if year is not None:
         notes.insert(0, f"Every row for {year} in this source comes from the fetches listed.")
@@ -2131,6 +2681,23 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         out = engine.query_sql(sql)
     except (SqlRefused, QueryRefused) as e:
         code = getattr(e, "code", "refused")
+        private = [
+            ds
+            for ds in engine.registry
+            if ds.entry.tier == "private" and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
+        ]
+        if private and code in ("private_store_unavailable", "private_store_refused"):
+            # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
+            names = _listed([ds.id for ds in private])
+            return message(
+                f"That query can't run: {e} No other tool reads {names} yet. A tool for searching conference "
+                "abstracts is planned.",
+                fmt,
+                refused=code,
+                next_step="For now, browse the abstracts at "
+                + _listed([ds.entry.source.landing_url for ds in private], "or")
+                + f". For published papers, {SEARCH_PUBMED}.",
+            )
         # A refusal with a next step of its own (too_large, too_slow, lake_unverified, a sum rule's, ...) keeps
         # it; the others point to the tools that answer most questions without SQL.
         if code in _SUM_RULE_CODES:

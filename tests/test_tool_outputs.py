@@ -186,16 +186,17 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         tools.suggest_datasets(registry, "Legionellosis in Michigan counties 2019 to 2021?", fmt="json")
     )
     assert out == {
-        "columns": ["source_id", "can_answer", "why", "what_it_supports", "measures", *tools.PROVENANCE_COLUMNS],
+        "columns": ["source_id", "can_answer", "why", "what_it_supports", *tools.PROVENANCE_COLUMNS],
         "rows": [["toy_cases", "no", "goes down to nation, state only, not county; covers 2022-2024 only",
-                  "legionellosis; syphilis", "cases, rate", "CDC, Toy notifiable condition cases by state and year",
+                  "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)",
+                  "CDC, Toy notifiable condition cases by state and year",
                   "https://data.cdc.gov/d/toy0-toy0", "not fetched yet",
                   "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and "
                   "year* [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/toy0-toy0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
                   "not fetched yet", "contract 0.1.0"]],
         "notes": [
-            "Read as: condition words ['legionellosis'], places ['Michigan'], years [2019, 2021].",
+            "Read as: condition words legionellosis, places Michigan, years 2019 to 2021.",
             "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
             "Never put patient information in the chat.",
             "Next step: Open describe_dataset for a source search_datasets lists, pick one of its condition labels, "
@@ -209,9 +210,13 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         ],
     }  # fmt: skip
     ok = _json(tools.suggest_datasets(registry, "syphilis in Ohio 2023", fmt="json"))
-    assert ok["rows"][0][:3] == ["toy_cases", "yes", "fits"]
+    assert ok["rows"][0][:3] == [
+        "toy_cases",
+        "unknown",  # its catalog's level never declares places (#111)
+        "this source doesn't declare which places it covers yet, so it isn't known whether it covers Ohio",
+    ]
     off = _json(tools.suggest_datasets(registry, "measles", fmt="json"))
-    assert off["rows"][0][1:3] == ["no", "doesn't report this condition"]
+    assert off["rows"][0][1:3] == ["no", "doesn't cover this condition"]
 
 
 def test_describe_dataset_text(registry: Registry, lake: Path) -> None:

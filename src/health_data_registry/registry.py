@@ -467,6 +467,10 @@ class GbdCause(_Strict):
 class Gbd(_Strict):
     location_column: str | None = None
     causes: list[GbdCause] = Field(default_factory=list)
+    # Why a condition here has no GBD cause, in plain words with where that was checked (e.g. "GBD 2023 has no Lyme
+    # disease cause: the IHME GBD connector's lookup_term found none on 25 Nov 2026"). get_aligned_with_gbd says it
+    # beside the observed rows; None when no one has checked yet.
+    no_cause: str | None = None
 
 
 Shape = Literal[
@@ -575,6 +579,11 @@ class ApaCitation(_Strict):
     url: str | None = None
 
 
+# Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
+# `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
+Hosting = Literal["public", "private"]
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -603,7 +612,7 @@ class CatalogEntry(_Strict):
     status: Literal["draft", "reviewed"]
     # Whether the open data release may carry this source's data files. Private unless a maintainer's reviewed
     # catalog change says public; only `hosting: public` is planned by the weekly refresh or published.
-    hosting: Literal["public", "private"] = "private"
+    hosting: Hosting = "private"
     # Where the rows live when the licence forbids redistribution: unset, they are read live from the publisher
     # per question (live.py); true, they are kept only in the source's own private store (private.py), never in
     # the public lake or a release. Needs `hosting: private` and a licence that forbids redistribution.

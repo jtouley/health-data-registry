@@ -155,7 +155,7 @@ def test_a_result_over_the_cap_is_refused_not_cut(
     out = _json(tools.get_series(reg, eng, condition="legionellosis", measure="cases", fmt="json"))
     assert out["rows"] == []
     assert (
-        "toy_cases (Toy notifiable condition cases by state and year) also reports this, but couldn't be read: "
+        "toy_cases: Toy notifiable condition cases by state and year also reports this, but couldn't be read: "
         "Legionellosis has more than 1 rows for this question (every place, every period), so nothing "
         "is shown rather than a table cut off part way. Ask again for fewer places or a shorter span of years."
     ) in out["notes"]
