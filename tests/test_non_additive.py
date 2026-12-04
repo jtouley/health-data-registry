@@ -438,8 +438,9 @@ def test_engine_query_sql_uses_the_models_flags(nndss_lake: tuple[Registry, Engi
     assert out["rows"][0] == ["Coccidioidomycosis, Confirmed", 7]
     # Declared columns, and every categorical column a model leaves undeclared (fail closed).
     assert non_additive_columns(reg.get("cdc_nndss_weekly")) == frozenset({"label"})
-    # RESP-NET's week is the period its cumulative rate runs along (within_period), so sum_rules handles it.
-    assert non_additive_columns(reg.get("cdc_respnet")) >= {"surveillance_network"}
+    # RESP-NET's week is the period its cumulative rate runs along (within_period), but sum_rules guards only
+    # running counts, so the week stays non-additive and a sum of weekly rates across weeks is refused.
+    assert non_additive_columns(reg.get("cdc_respnet")) >= {"surveillance_network", "date"}
     assert "season" not in non_additive_columns(reg.get("cdc_respnet"))
     assert non_additive_columns(reg.get("who_gho_tb_incidence")) == frozenset(
         {"spatial_dim", "spatial_dim_type"}

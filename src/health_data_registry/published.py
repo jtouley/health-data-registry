@@ -23,7 +23,7 @@ from datetime import date, datetime
 from typing import Any
 
 from health_data_registry import geo, stats
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import RUNNING_RATE_AS_PUBLISHED, RUNNING_TOTAL_SO_FAR, Engine, QueryRefused
 from health_data_registry.registry import Dataset, Registry, Series, Uncertainty
 from health_data_registry.tools import (
     Fmt,
@@ -87,6 +87,8 @@ def period(value: Any, grain: str | None) -> Period:
     if grain in ("season", "school_year", "survey_cycle") and (m := _SPAN.match(text)):
         start, end = int(m.group(1)), m.group(2)
         stop = int(end) if len(end) == 4 else start // 100 * 100 + int(end)
+        if len(end) == 2 and stop < start:  # a span across a century: 1999-00 ends in 2000
+            stop += 100
         if stop >= start:
             return Period(text, None, (start + stop) / 2.0)
     return Period(text, None, None)
@@ -99,7 +101,7 @@ def incomplete_period(status: str) -> str:
     or a comparison and shown on its own row with this reason, never treated as a whole period.
     """
     low = status.lower()
-    if low.startswith(("incomplete", "no number", "provisional: running total so far")):
+    if low.startswith(("incomplete", "no number", RUNNING_TOTAL_SO_FAR, RUNNING_RATE_AS_PUBLISHED)):
         return status
     return ""
 
@@ -218,11 +220,14 @@ def read(
     def get(r: Sequence[Any], name: str) -> Any:
         return r[at[name]] if name in at else None
 
+    # A running figure is read per label key (query._compile_cumulative: publishers re-case labels between years),
+    # so its place comes back re-cased; it is named as asked.
+    by_key = {str(k).casefold(): v for k, v in places.items()}
     points: list[Point] = []
     for r in out["rows"]:
         if s.location_dimension:
             raw = r[at[s.location_dimension]]
-            place = places.get(raw) or str(raw)
+            place = places.get(raw) or by_key.get(str(raw).casefold()) or str(raw)
         else:
             place = s.place_coverage or area or "as published"
         v, lo, hi = get(r, value_col), get(r, "lower"), get(r, "upper")
@@ -288,12 +293,27 @@ def _what(ds: Dataset, s: Series) -> str:
     return ds.semantic.metric(s.metric).description.rstrip(".")
 
 
+def _nothing(condition: str, where: str, when: str) -> str:
+    """The lead note of an answer with no published figure: what was asked, and where to look next."""
+    return (
+        f"No published figures for '{condition}' in {where} {when}. describe_dataset lists the places and years "
+        "each source covers, and get_series shows what it has."
+    )
+
+
+def _places_text(locations: Sequence[str]) -> str:
+    return ", ".join(locations) or "the places asked"
+
+
 def _published_label(ds: Dataset) -> str:
     return f"published by {ds.entry.agency or ds.entry.publisher}, not computed here"
 
 
 class _Run:
-    """Per-series work: a series that can't be read becomes a note, and the others still answer."""
+    """Per-series work: a series whose source can't be read just now (analysis.SOURCE_UNAVAILABLE) becomes a
+    note, and the others still answer. Any other refusal is the answer's own and any other error is never hidden,
+    as in analysis.Unread; the hosted deadline (deadline.DeadlineExceeded, not a QueryRefused) always ends the
+    call with its own refusal, never a partial answer."""
 
     def __init__(self) -> None:
         self.notes: list[str] = []
@@ -303,10 +323,16 @@ class _Run:
         self, engine: Engine, ds: Dataset, s: Series, locations: Sequence[str], start: int | None,
         end: int | None, **kw: Any,
     ) -> list[Point]:  # fmt: skip
+        from health_data_registry.analysis import SOURCE_UNAVAILABLE  # analysis imports this module
+
         try:
             got, missing = read(engine, ds, s, locations, start, end, **kw)
-        except Exception as e:  # one source's failure never ends the others' answers
-            self.notes.append(f"'{s.label}' ({ds.id}) couldn't be read: {plain(e)}")
+        except QueryRefused as e:  # one source that can't be read just now never ends the others' answers
+            if e.code not in SOURCE_UNAVAILABLE:
+                raise
+            self.notes.append(
+                f"'{s.label}' ({ds.id}) was left out of this answer because it couldn't be read just now: {plain(e)}"
+            )
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
         if got:
@@ -403,8 +429,12 @@ def get_rate(
     fmt: Fmt,
     prior: Sequence[str] = (),
     source_id: str | None = None,
+    year_end: int | None = None,
 ) -> Result | Out:
-    """The publisher's own figures for the year: every row, as published, with its interval where it has one."""
+    """The publisher's own figures from year through year_end (or the one year): every row, as published, with its
+    interval where it has one."""
+    last = year if year_end is None else max(year, year_end)
+    span = str(year) if last == year else f"{year}-{last}"
     pub = matches(registry, condition, source_id)
     run = _Run()
     cols = ["location", "period", "condition", "value", "unit", "lower_95", "upper_95", "interval", "period_status",
@@ -412,7 +442,7 @@ def get_rate(
     rows: list[list[Any]] = []
     notes: list[str] = []
     for ds, s in pub:
-        for p in run.read(engine, ds, s, locations, year, year):
+        for p in run.read(engine, ds, s, locations, year, last):
             rows.append([p.place, _when_text(p), s.label, p.value, unit(ds, s), p.lower, p.upper,
                          interval_note(ds, s), p.status, _flags(p, ds), ds.id])  # fmt: skip
         notes.append(
@@ -421,7 +451,7 @@ def get_rate(
             "population is applied here."
         )
     if not rows:
-        notes.insert(0, f"No published figures for '{condition}' in {year} for the places asked.")
+        notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
     return _answer(
         cols,
         rows,
@@ -480,12 +510,14 @@ def _compare_one(
     if len(_pick(a_pts, None)) < len(a_pts) or len(_pick(b_pts, None)) < len(b_pts):
         notes.append(
             f"'{s.label}': no comparison, because one side has more than one published figure for the same "
-            "period (the group asked names more than one published row). Ask get_series or describe_dataset for "
-            "the group labels."
+            "period (the group you asked for matches more than one of the publisher's groups). Ask get_series or "
+            "describe_dataset for the group labels."
         )
         return rows, notes
     both = [k for k in a_by if k in b_by and a_by[k].value is not None and b_by[k].value is not None]
     u = unit(ds, s, metric)
+    # A difference of two percents is in percentage points, never a percent (get_trend says the same).
+    diff_unit = "percentage points" if scale_kind(ds, s) == "percent" else u
 
     def name(p: Point, side: _Side) -> str:
         return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
@@ -517,8 +549,8 @@ def _compare_one(
     a_ci = (float(a.lower or 0), float(a.upper or 0))
     b_ci = (float(b.lower or 0), float(b.upper or 0))
     ratio_row: list[Any] = [f"ratio ({name_a} / {name_b})", s.label, what, None, None, None, "", "", ds.id]
-    diff_row: list[Any] = [f"difference ({name_a} - {name_b})", s.label, what, _sig(av - bv), None, None, u, "",
-                           ds.id]  # fmt: skip
+    diff_row: list[Any] = [f"difference ({name_a} - {name_b})", s.label, what, _sig(av - bv), None, None,
+                           diff_unit, "", ds.id]  # fmt: skip
     why_none = f"no interval: {interval_note(ds, s, metric)}, and no counts are published to work one out"
     try:
         if has_ci:
@@ -591,6 +623,7 @@ def compare_rates(
             "To compare two groups, give group_by (a dimension describe_dataset lists), group and other_group.",
             fmt,
             refused="nothing_to_compare",
+            next_step="Ask again with group_by, group and other_group; describe_dataset lists each source's groups.",
         )
     if not by_group and _place_key(loc_b) == _place_key(location) and year_b == year:
         return message(
@@ -598,6 +631,7 @@ def compare_rates(
             "group (group_by with group and other_group).",
             fmt,
             refused="nothing_to_compare",
+            next_step="Ask again with other_location, other_year, or group_by with group and other_group.",
         )
     run = _Run()
     cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
@@ -640,6 +674,10 @@ def compare_rates(
             )
             rows += got
             notes += said
+    if not rows:
+        where = " and ".join(dict.fromkeys((location, loc_b)))
+        when = " and ".join(dict.fromkeys(str(y) for y in (year, year_b)))
+        notes.insert(0, _nothing(condition, where, f"in {when}"))
     notes += [
         "Method: the ratio, the difference and the percent change (100 x (ratio - 1)) of two published figures. "
         "Where both are published with 95% "
@@ -684,7 +722,10 @@ def get_trend(
     span = weeks if weeks is not None else TREND_WEEKS
     if span < 3:
         return message(
-            "A trend needs at least 3 weeks: ask with weeks=3 or more.", fmt, refused="too_few_points"
+            "A trend needs at least 3 weeks.",
+            fmt,
+            refused="too_few_points",
+            next_step="Ask again with weeks=3 or more.",
         )
     run = _Run()
     cols = ["location", "condition", "period", "points_used", "change", "lower_95", "upper_95", "change_is",
@@ -717,8 +758,8 @@ def get_trend(
                     left.append(f"{p.when.label}: {p.value:g}, which has no logarithm")
                 elif not weekly and p.when.year is None:
                     left.append(
-                        f"{p.when.label}: can't be placed in time (the semantic model declares no grain for this "
-                        "period, or the value doesn't read as its declared grain)"
+                        f"{p.when.label}: this period's date can't be read, so it is left out of the fit; "
+                        "get_series shows it as published"
                     )
                 else:
                     use.append(p)
@@ -753,9 +794,10 @@ def get_trend(
         notes.append(
             f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({u}): {_what(ds, s)}. "
             + (
-                "Method: the percent change per period from a least-squares line through the natural logarithm of "
-                "the published figures, APC = 100 (e^b - 1), with a t-distribution 95% interval (NCI SEER*Stat's "
-                "annual percent change of rates)."
+                "Method: the percent change per period (per week for a weekly series, per year for a yearly one) "
+                "from a least-squares line through the natural logarithm of the published figures, percent change "
+                "per period = 100 (e^b - 1), with a t-distribution 95% interval (the method NCI SEER*Stat uses for "
+                "the annual percent change of rates)."
                 if log_scale
                 else "Method: the change in percentage points per period from a least-squares line through the "
                 "published percents, with a t-distribution 95% interval (the linear model of NCI's Joinpoint "
@@ -787,7 +829,7 @@ def get_trend(
         "and it can't separate a real change from changes in testing, reporting or coverage."
     )
     if not rows:
-        notes.insert(0, f"No published figures for '{condition}' in {location} for the years asked.")
+        notes.insert(0, _nothing(condition, location, "for the years asked"))
     return _answer(
         cols,
         rows,
@@ -816,11 +858,15 @@ def age_adjust(
     cols = ["location", "period", "condition", "group", "figure", "value", "unit", "interval", "flags",
             "source_id"]  # fmt: skip
     rows: list[list[Any]] = []
+    found = matches(registry, condition, source_id)
     notes: list[str] = [
-        "No age-adjusted rate is computed here for these series: that needs case counts and populations by the "
+        "The publisher's own age-adjusted rate is shown beside its crude rate; no age-adjusted rate is computed "
+        "here, because that needs case counts and populations by the standard population's age groups."
+        if any(s.publisher_age_adjusted is not None for _, s in found)
+        else "No age-adjusted rate is computed here for these series: that needs case counts and populations by the "
         "standard population's age groups, and these sources publish their own rates or percents instead."
     ]
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in found:
         adj = s.publisher_age_adjusted
         u = unit(ds, s)
         if adj is None:
@@ -828,8 +874,8 @@ def age_adjust(
                 rows.append([p.place, _when_text(p), s.label, "", f"{scale_kind(ds, s)}, as published", p.value, u,
                              interval_note(ds, s), _flags(p, ds), ds.id])  # fmt: skip
             notes.append(
-                f"'{s.label}' ({ds.id}): the semantic model declares no age-adjusted figure from the publisher, so "
-                "only its own figure is shown, which is not age-adjusted."
+                f"'{s.label}' ({ds.id}): this publisher gives no age-adjusted figure for this series, so only its "
+                "own figure is shown, which is not age-adjusted."
             )
             continue
         adjusted = run.read(engine, ds, s, [location], year, year, metric=adj.metric, by=adj.by)
@@ -857,7 +903,7 @@ def age_adjust(
             )
         )
     if not rows:
-        notes.insert(0, f"No published figures for '{condition}' in {location} in {year}.")
+        notes.insert(0, _nothing(condition, location, f"in {year}"))
     return _answer(
         cols,
         rows,
@@ -967,7 +1013,9 @@ def check_signal(
         "cause one, and recent weeks are provisional. Check with the health department before acting on it.",
     ]
     if not rows:
-        notes.insert(0, f"No weekly published figures for '{condition}' in {location} for these years.")
+        notes.insert(
+            0, _nothing(condition, location, f"for the weeks of {year} and the {HISTORY_YEARS} years before")
+        )
     return _answer(
         cols,
         rows,

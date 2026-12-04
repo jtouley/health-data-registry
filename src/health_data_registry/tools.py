@@ -1152,10 +1152,14 @@ def _place_key(col: Column) -> Callable[[str], str]:
     return key
 
 
-def can_answer(ds: Dataset, s: Series, locations: Sequence[str]) -> bool:
+def may_hold_places(ds: Dataset, s: Series, locations: Sequence[str]) -> bool:
     """Whether series s could hold any of the places asked, from declarations only (nothing is read): False only
     when the series' place column has a contract enum (every place it takes) and none of them is a place asked.
-    With no places asked, or no enum, it can. Pure, so a caller can filter sources before fetching any."""
+    With no places asked, or no enum, it can. Pure, so a caller can filter sources before fetching any.
+
+    Nothing checks the enum against the data yet (no dbt accepted_values test is generated from it), so
+    _match_places trusts it only for a source read live, where a needless fetch costs minutes; a stored copy is
+    always read, so a place the publisher added since the contract was written is never hidden."""
     if not locations or s.location_dimension is None:
         return True
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
@@ -1177,9 +1181,9 @@ def _match_places(
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
     key = _place_key(col)
     wanted = {loc: key(loc) for loc in locations}
-    if not can_answer(ds, s, locations):
-        # The contract lists every place the column takes and none is asked for: the source is not read at all
-        # (a source read live from the publisher is never fetched for a place it doesn't cover).
+    if ds.entry.tier == "live" and not may_hold_places(ds, s, locations):
+        # A source read live from the publisher whose contract lists every place the column takes, none of them
+        # asked for, is never fetched for it.
         return {}, list(locations)
     raw_values = engine.distinct_values(ds.id, col.name)
     out: dict[Any, str] = {}

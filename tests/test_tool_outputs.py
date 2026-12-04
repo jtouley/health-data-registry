@@ -61,34 +61,35 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
     reg, eng = pop
     out = _json(tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan", "Ohio"], year=2023,
                                fmt="json"))  # fmt: skip
-    assert out["columns"] == ["location", "year", "condition", "cases", "population", "rate_per_100k", "lower_95",
-                              "upper_95", "period_status", "flags", "case_source", "population_source",
+    assert out["columns"] == ["location", "year", "condition", "measure", "cases", "population", "rate_per_100k",
+                              "lower_95", "upper_95", "period_status", "flags", "case_source", "population_source",
                               "observation_type", "computed"]  # fmt: skip
-    label = ("computed here: crude rate per 100,000 with an exact Poisson (Garwood) 95% interval; cases and "
+    label = ("computed here: crude rate per 100,000 with an exact Poisson (Garwood) 95% interval; count and "
              "population as published")  # fmt: skip
     assert out["rows"] == [
-        ["Michigan", 2023, "Legionellosis", 310, 10000000, 3.1, 2.764, 3.465, "", "", "toy_cases", "toy_cases",
-         "as_published", label],
+        ["Michigan", 2023, "Legionellosis", "cases", 310, 10000000, 3.1, 2.764, 3.465, "", "", "toy_cases",
+         "toy_cases", "as_published", label],
         # A zero population is no denominator: no rate, and it says why.
-        ["Ohio", 2023, "Legionellosis", 400, 0, None, None, None, "",
+        ["Ohio", 2023, "Legionellosis", "cases", 400, 0, None, None, None, "",
          "the Census population for Ohio in 2023 is 0, so no rate", "toy_cases", "toy_cases", "as_published",
          label],
     ]  # fmt: skip
     assert out["notes"][0] == (
-        "Method: crude rate = cases / Census July 1 population x 100,000, with the exact Poisson (Garwood) 95% "
-        "interval for the count divided by the population."
+        "Method: crude rate = count / Census July 1 population x 100,000, with the exact Poisson (Garwood) 95% "
+        "interval for the count divided by the population. The count is in the cases column; the measure column "
+        "says whether it counts cases or deaths."
     )
     assert "not age-standardised" in out["notes"][1]
     empty = _json(
         tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2024, fmt="json")
     )
-    assert [r[:6] + r[9:12] for r in empty["rows"]] == [
-        ["Michigan", 2024, "Legionellosis", None, 10000000, None,
+    assert [r[:7] + r[10:13] for r in empty["rows"]] == [
+        ["Michigan", 2024, "Legionellosis", "cases", None, 10000000, None,
          "1 value in this count suppressed or missing in the source, so no total and no rate (it is not zero)",
          "toy_cases", "toy_cases"]
     ]  # fmt: skip
     csv = tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2023)
-    assert isinstance(csv, str) and csv.startswith("location,year,condition,cases,population,")
+    assert isinstance(csv, str) and csv.startswith("location,year,condition,measure,cases,population,")
     assert tools.get_rate(reg, eng, condition="mumps", year=2023, fmt="json") == {
         "message": "No loaded source reports 'mumps' as counts of cases or deaths.",
         "refused": "unknown_condition",

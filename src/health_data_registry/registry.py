@@ -1035,9 +1035,16 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     )
 
 
+# The top-level customProperties an open question may be marked as about: the ones an answer reads and quotes the
+# question beside (analysis.py, caseDefinitions). A name outside this list, such as a typo, would quietly quote
+# nothing, so it fails to load instead.
+OPEN_QUESTION_ABOUT = frozenset({"caseDefinitions"})
+
+
 def _open_questions(items: Any, where: str) -> list[tuple[str, str]]:
     """(question, about) for each openQuestions item: a plain string, or {question, about} where `about` names the
-    top-level customProperty the question leaves unconfirmed (the declaration an answer must not take as whole)."""
+    top-level customProperty the question leaves unconfirmed (the declaration an answer must not take as whole),
+    one of OPEN_QUESTION_ABOUT."""
     if not isinstance(items, list):
         raise RegistryError(f"{where}: openQuestions is a list")
     out: list[tuple[str, str]] = []
@@ -1046,6 +1053,11 @@ def _open_questions(items: Any, where: str) -> list[tuple[str, str]]:
             if set(q) != {"question", "about"} or not all(isinstance(q[k], str) and q[k].strip() for k in q):
                 raise RegistryError(
                     f"{where}: an openQuestions item is a string, or {{question, about}} with both as text"
+                )
+            if q["about"] not in OPEN_QUESTION_ABOUT:
+                raise RegistryError(
+                    f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, "
+                    f"not {q['about']!r}"
                 )
             out.append((q["question"], q["about"]))
         else:
@@ -1110,7 +1122,8 @@ class Dimension(_Strict):
     non_additive_reason: str | None = None
     # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
     # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
-    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
+    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). Only the semantic model declares it so far;
+    # the dbt marts don't carry it yet.
     grain: Literal["week", "year", "season", "school_year", "survey_cycle"] | None = None
 
     @model_validator(mode="after")
@@ -1141,8 +1154,9 @@ class Uncertainty(_Strict):
 
 # Measure kinds a publisher may give an uncertainty range for: a metric reading one names its bound measures, or
 # says `uncertainty: none` with a reason, so a published range is never dropped silently (hard rule 2). Rates are
-# included: age-adjusted and estimated rates often come with an interval.
-UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate"})
+# included: age-adjusted and estimated rates often come with an interval, and so are running rates (a season's
+# cumulative rate).
+UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate", "running_rate"})
 
 
 class Restatement(_Strict):
@@ -1331,6 +1345,13 @@ class SemanticModel(_Strict):
                     )
                 if metric.order_by is None or metric.order_by not in {d.name for d in self.dimensions}:
                     raise ValueError(f"metric {metric.name}: cumulative_latest needs order_by, a dimension")
+                if isinstance(metric.uncertainty, Uncertainty):
+                    # query._compile_cumulative reads only the running value at its last week, so bounds would be
+                    # dropped without a word (hard rule 2): refused until that path carries them.
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest can't carry uncertainty bounds yet; say "
+                        "uncertainty: none with an uncertainty_reason"
+                    )
                 if metric.restated_by:
                     r = measures.get(metric.restated_by.measure)
                     if r is None:

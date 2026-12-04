@@ -38,7 +38,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
   - name: age_adjusted_weekly_hospitalization_rate
-    description: "Age-adjusted weekly hospitalization rate per 100,000 (standard population not yet confirmed; do not compare with GBD age-standardized rates)."
+    description: "Age-adjusted weekly hospitalization rate per 100,000 (standard population not yet confirmed; do not compare with GBD age-standardised rates)."
     measure: hospitalization_rate
     aggregation: none
     exclude_total_rows: false
@@ -55,7 +55,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
   - name: age_adjusted_season_hospitalization_rate
-    description: "Age-adjusted rate of laboratory-confirmed hospitalizations per 100,000 for a season, published by race and ethnicity group: the age-adjusted cumulative rate at the season's last published week (standard population not yet confirmed; do not compare with GBD age-standardized rates)."
+    description: "Age-adjusted rate of laboratory-confirmed hospitalizations per 100,000 for a season, published by race and ethnicity group: the age-adjusted cumulative rate at the season's last published week (standard population not yet confirmed; do not compare with GBD age-standardised rates)."
     measure: season_cumulative_rate
     aggregation: cumulative_latest
     order_by: week_ending

@@ -88,8 +88,8 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
-- The analysis tools work on the figures a publisher computes itself, not only on case counts (MCP test reports
-  resp problem 1, hai problems 1 and 5, hepvax items 13 and 22, live problem 6). `check_signal` applies CDC's
+- The analysis tools work on the figures a publisher computes itself, not only on case counts
+  ([#404](https://github.com/jtouley/health-data-registry/pull/404)). `check_signal` applies CDC's
   historical limits to the 4-week mean of a weekly rate or percent (RESP-NET, NREVSS, NSSP, NCHS), by MMWR week.
   `get_trend` fits a least-squares line: through the logarithm of a rate or estimate (percent change, as SEER*Stat
   does) or through a percent (percentage points, Joinpoint's linear model), weighted by the published intervals

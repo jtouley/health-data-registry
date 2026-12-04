@@ -358,8 +358,17 @@ def compile_metric(
 def non_additive_columns(ds: Dataset) -> frozenset[str]:
     """Columns a sum in query_sql must filter to one value or group by: the semantic model's non_additive
     dimensions, and every categorical dimension a model leaves undeclared (fail closed). The period a running
-    total is kept along (within_period) is left to sum_rules, whose refusal says why weeks never add up."""
-    within = within_period(ds.semantic)
+    total is kept along (within_period) is left to sum_rules, whose refusal says why weeks never add up, but only
+    where that running total is a count: sum_rules guards counts only, so a source whose running figure is a rate
+    (RESP-NET's cumulative rate) keeps the period non-additive, and a sum of its weekly rates is refused."""
+    sem = ds.semantic
+    within = within_period(sem)
+    if within and any(
+        sem.measure(m.measure).kind != "running_count"
+        for m in sem.metrics
+        if m.aggregation == "cumulative_latest"
+    ):
+        within = None
     return frozenset(
         d.column
         for d in ds.semantic.dimensions
@@ -411,6 +420,13 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
     return f"CASE {code_sql} {whens} ELSE '''' || {code_sql} || '''' END"
 
 
+# The status of a running figure read at its last week with no sign that its period has ended (no restatement):
+# a running count, or a cumulative rate. Every analysis treats either as a period still in progress
+# (published.incomplete_period, analysis._in_progress).
+RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
+RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
+
+
 def _compile_cumulative(
     ds: Dataset,
     metric: Metric,
@@ -429,6 +445,9 @@ def _compile_cumulative(
     differ widely. Each value says the week it comes from; neither is called final.
     """
     sem = ds.semantic
+    # A running rate (RESP-NET's cumulative rate) is described as a rate, never as a count of cases.
+    is_rate = sem.measure(metric.measure).kind == "running_rate"
+    total = "cumulative rate" if is_rate else "running total"
     time_dims = [d.name for d in sem.dimensions if d.type == "time" and d.name != metric.order_by]
     tname = period_col or (time_dims[0] if time_dims else None)
     if tname is None or tname not in group_by:
@@ -455,7 +474,7 @@ def _compile_cumulative(
     if loose:
         raise QueryRefused(
             "needs_grouping",
-            f"{metric.name} is a running total kept separately for each {', '.join(loose)}, so it can't be read "
+            f"{metric.name} is a {total} kept separately for each {', '.join(loose)}, so it can't be read "
             f"for several at once: group by {', '.join(loose)} or filter each to one value.",
         )
     order_by = str(metric.order_by)
@@ -463,6 +482,7 @@ def _compile_cumulative(
     ob = _q(col[order_by])
     unit = "week" if "week" in order_by else order_by.replace("_", " ")
     span = sem.dimension(tname).grain or ("year" if "year" in tname else "period")
+    final_words = f"; the publisher gives no sign the {span} is final" if is_rate else ""
     others = [g for g in group_by if g != tname]
     # Publishers re-case and rename labels between years (NNDSS: MICHIGAN in 2024, Michigan from 2025), so a
     # period and its restatement are matched on the label key, with the contract's renamed labels mapped back.
@@ -503,10 +523,11 @@ def _compile_cumulative(
         f"CASE WHEN c.v IS NULL THEN 'no number published through {unit} ' || c.last_at"
         f" || CASE WHEN c.last_flag <> '' THEN ' (flag: ' || {_flag_text(m_flag, 'c.last_flag')} || ')' ELSE '' END"
         f"{not_zero}"
-        f" WHEN c.v_at < c.last_at THEN 'incomplete: running total last published at {unit} ' || c.v_at"
+        f" WHEN c.v_at < c.last_at THEN 'incomplete: {total} last published at {unit} ' || c.v_at"
         f" || ' of ' || c.last_at || {gap} || ', so this is not the {span} total'"
         f" WHEN {{ended}} THEN 'provisional: as published at {span} end (through {unit} ' || c.v_at || ')'"
-        f" ELSE 'provisional: running total so far (through {unit} ' || c.v_at || ')' END"
+        f" ELSE '{RUNNING_RATE_AS_PUBLISHED if is_rate else RUNNING_TOTAL_SO_FAR} (through {unit} ' || c.v_at || ')"
+        f"{final_words}' END"
     )
     flag_out = "CASE WHEN c.v_at IS DISTINCT FROM c.last_at THEN nullif(c.last_flag, '') END"
     ctes = f"WITH base AS (SELECT * FROM {_q(ds.id)}{where_sql}), cur AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
@@ -546,7 +567,7 @@ def _compile_cumulative(
         sql += " WHERE " + " AND ".join(outer_where)
     sql += " ORDER BY ALL"
     method = (
-        f"Running total ({sem.measure(metric.measure).name}) read at the last {unit} of each {span} that has a "
+        f"{total.capitalize()} ({sem.measure(metric.measure).name}) read at the last {unit} of each {span} that has a "
         f"number, labelled with that {unit}"
         + (
             f"; next {span}'s table's figure for the same {span} "
@@ -557,7 +578,11 @@ def _compile_cumulative(
             else ""
         )
         + ("; publisher total rows excluded" if metric.exclude_total_rows and ds.contract.total_rows else "")
-        + ". Weekly counts are never added up, because late reports land in the running total, not the week."
+        + (
+            f". Weekly rates are never added up into a {span} rate: the publisher's own cumulative rate is read."
+            if is_rate
+            else ". Weekly counts are never added up, because late reports land in the running total, not the week."
+        )
     )
     return CompiledMetric(sql=sql, params=[*params, *period_params], columns=columns, method=method)
 

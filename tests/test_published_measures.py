@@ -250,6 +250,78 @@ def test_compare_rates_on_percents_with_published_intervals(real: tuple[Registry
     assert float(rows["difference"]["estimate"]) == pytest.approx(-3.0)
     assert float(rows["difference"]["lower_95"]) == pytest.approx(d.lower, rel=1e-3)
     assert "Altman and Bland" in _text(out)
+    # A difference of two percents is in percentage points; the relative change beside it is a percent.
+    assert rows["difference"]["unit"] == "percentage points"
+    assert rows["percent change"]["unit"] == "%"
+
+
+def test_a_two_digit_span_end_crosses_the_century() -> None:
+    assert published.period("1999-00", "school_year").year == 1999.5
+    assert published.period("2099-00", "season").year == 2099.5
+    assert published.period("2023-24", "season").year == 2023.5
+
+
+def test_the_hosted_deadline_is_never_turned_into_a_partial_answer(
+    real: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry.deadline import DeadlineExceeded
+
+    reg, eng = real
+
+    def too_slow(*a: Any, **k: Any) -> Any:
+        raise DeadlineExceeded(30.0)
+
+    monkeypatch.setattr(published, "read", too_slow)
+    with pytest.raises(DeadlineExceeded):
+        published.get_trend(reg, eng, condition="FluSurv-NET", location="Overall", year_start=2025, year_end=2026,
+                            weeks=None, include_provisional=False, fmt="csv")  # fmt: skip
+
+
+def test_a_refusal_that_is_not_about_reading_the_source_is_the_answers_own(
+    real: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry.query import QueryRefused
+
+    reg, eng = real
+
+    def refused(*a: Any, **k: Any) -> Any:
+        raise QueryRefused("too_many_rows", "too many rows")
+
+    monkeypatch.setattr(published, "read", refused)
+    with pytest.raises(QueryRefused):
+        published.get_rate(reg, eng, condition="FluSurv-NET", year=2025, locations=["Overall"], fmt="csv")
+
+    def unreachable(*a: Any, **k: Any) -> Any:
+        raise QueryRefused("no_snapshot", "not loaded")
+
+    monkeypatch.setattr(published, "read", unreachable)
+    out = published.get_rate(reg, eng, condition="FluSurv-NET", year=2025, locations=["Overall"], fmt="csv")
+    assert "left out of this answer because it couldn't be read just now" in _text(out)
+
+
+def test_an_empty_answer_and_a_refusal_name_the_next_step(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = analysis.get_rate(reg, eng, condition="FluSurv-NET", year=2010, locations=["Overall"])
+    assert "No published figures for 'FluSurv-NET' in Overall in 2010. describe_dataset lists" in _text(out)
+    empty = published.compare_rates(reg, eng, condition="FluSurv-NET", location="Overall", year=2010,
+                                    other_location=None, other_year=2011, week=None, fmt="csv")  # fmt: skip
+    assert "No published figures for 'FluSurv-NET' in Overall in 2010 and 2011" in _text(empty)
+    weeks = published.get_trend(reg, eng, condition="FluSurv-NET", location="Overall", year_start=2025,
+                                year_end=2026, weeks=2, include_provisional=False, fmt="json")  # fmt: skip
+    assert isinstance(weeks, dict) and weeks["next_step"] == "Ask again with weeks=3 or more."
+    groups = published.compare_rates(reg, eng, condition="FluSurv-NET", location="Overall", year=2025,
+                                     other_location=None, other_year=None, week=None, fmt="json",
+                                     group_by="sex")  # fmt: skip
+    assert isinstance(groups, dict) and "group_by, group and other_group" in groups["next_step"]
+
+
+def test_a_weekly_trend_is_never_called_annual(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = analysis.get_trend(
+        reg, eng, condition="FluSurv-NET", location="Overall", year_start=2026, year_end=2026
+    )
+    text = _text(out)
+    assert "APC" not in text and "percent change per period (per week for a weekly series" in text
 
 
 def test_get_rate_returns_the_published_rate_rows(real: tuple[Registry, Engine]) -> None:
