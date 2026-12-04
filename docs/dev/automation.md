@@ -18,18 +18,18 @@ our own.
 | [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment; release milestones only | The job summary; one comment per run on the issue "Sealed TEST use log" |
 | [`check-crawl-keys.yml`](../../.github/workflows/check-crawl-keys.yml) | Checks the `crawl` environment's API keys (Census, Socrata, OpenAlex), one request per publisher; never prints a key ([README](README.md)) | Manual dispatch only, on main, in the `crawl` environment | Nothing |
 | [`mutation.yml`](../../.github/workflows/mutation.yml) | Mutation tests on every function changed on main since the last green run, with the 70% floor ([Nightly mutation tests](README.md#nightly-mutation-tests)) | Daily 02:41, and by hand | One issue per originating PR or commit with survivors (label `mutation-survivors`) |
+| [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) | Labels a new issue `needs-triage` unless it already has a type, an area and a priority label, and applies the `type: ...` and `area: ...` an issue form's dropdowns chose (only the options that form offers, one of each; never `type: security`, a priority or a status from an issue's text). Issues another workflow opens with `GITHUB_TOKEN` never start it | When an issue is opened, except by a workflow | Labels on that issue. A failed run leaves the issue unlabelled and fails visibly (`::error::`); re-run it from the Actions tab |
 
 CI runs only what a change can affect, with one required check, "CI result" ([CI](README.md#ci)). CodeQL, Scorecard
 and npm-publish are described in their own files. Release, the Space deploy and the hub publish each wait for the
 mutation gate (`scripts/mutation_nightly.py gate`).
 
 Every action is pinned to a full commit SHA. Every workflow's top-level token is `contents: read` or narrower
-(`check-crawl-keys.yml`, `sealed-test.yml` and `branch-hygiene.yml` have `permissions: {}`); `issues: write` is granted only to the jobs
-that open an issue or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
+(`check-crawl-keys.yml`, `sealed-test.yml`, `branch-hygiene.yml` and `issue-triage.yml` have `permissions: {}`); `issues: write` is granted only to the jobs
+that open or label an issue or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
 only to the deploy's verify job, the sealed TEST workflow's inputs job (to check the `eval` environment allows main
 only), the two fuzzing jobs (to read earlier runs' corpus artifacts), CI's Changes job (the merge-queue rule and a
-green pre-pr verdict for the same commit, [the pre-PR gate](README.md#the-pre-pr-gate)), CI's "CI result" (this
-run's job times, for the budgets), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
+green pre-pr verdict for the same commit, [the pre-PR gate](README.md#the-pre-pr-gate)), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
 jobs (with `issues: read`). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
 `v1` tag inside the action, which a workflow can't pin. Every checkout drops its credentials, and no workflow pushes to
 git; only `branch-hygiene.yml` writes refs, through the API (`contents: write` on its sweep and pull-request jobs). Each source has its own concurrency group, and no scheduled workflow's group cancels a running job. The PR
@@ -71,8 +71,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
    (the owner must be `HDR_PRIVATE_HF_OWNER`, never the variable's own) or if that dataset is public.
 4. **publish** (main only, full runs only, in the GitHub environment `hub-publish`) runs only when every fetch
    job passed. It checks that each planned
-   source has a snapshot, merges the per-source lakes, runs `validate` and `check-contracts` (publishers still
-   serve every contract field), stages the release locally (all pre-publish checks, including that every
+   source has a snapshot, merges the per-source lakes, runs `validate` and `check-contracts --hosting public` (publishers still
+   serve every contract field, for exactly the sources the plan listed), stages the release locally (all pre-publish checks, including that every
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
    commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and
    publishes a correction for the same date as `release-<date>.2`. A release is never partial: if any source
@@ -188,9 +188,14 @@ config header. Before uploading, the deploy job writes the tag and its commit in
 
 ### Drift check and keep-alive (`drift-check.yml`)
 
-`check-contracts` asks each publisher whether it still serves every field its contract reads. On failure on
-main, the job opens the issue "Contract drift: a publisher changed", or comments on the open one. Only that job
-has `issues: write`.
+`check-contracts` asks each publisher whether it still serves every field its contract reads, for every
+catalogued source, the live-only ones included. The Tableau sources (Detroit Health Department, MDHHS measles)
+answer only a real browser, so this job installs the `browser` extra and Chromium, as `sitemaps.yml` does; the
+refresh's publish job checks only the `hosting: public` sources it fetched and installs no browser. A run that
+reads no publisher (every selected source skipped) fails rather than pass. On failure on main, the job opens the
+issue "Contract drift: a publisher changed", or comments on the open one; when the failure came before any
+publisher was asked (installing the dependencies or the browser), it uses the issue "Drift check could not run"
+instead. Only that job has `issues: write`.
 
 The keep-alive job re-enables each scheduled workflow through the API every week (`actions: write`, that job
 only). GitHub disables scheduled workflows in a public repository after 60 days with no repository activity.

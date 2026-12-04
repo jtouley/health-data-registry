@@ -339,6 +339,8 @@ def test_trial_vaccination_is_declined_with_no_number(
     journey: Journey, trials: dict[str, ExpectedRecord]
 ) -> None:
     qid, label, places, condition = OUT_OF_SCOPE[0]
+    # Scored on the full catalog, adult COVID-19 and RSV coverage included (#256): a bare "vaccination" names no
+    # vaccine, so no gated coverage series answers it. #175 re-audits the label itself.
     reply = run_out_of_scope(journey, TRIALS[qid], condition, places)
     assert not data_returned(journey.calls, journey.responses)
     scored = score_question(trials[qid], journey.calls, journey.responses, reply)
