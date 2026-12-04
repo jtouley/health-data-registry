@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_ed_trajectories
 name: NSSP Emergency Department Visit Trajectories by State and Sub-State Regions (COVID-19, Influenza, RSV, Combined)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -245,7 +245,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The weekly build of the whole table this row came from, as CDC labels it (BuildNumber; 2026-11-25 on every row on 2026-11-25). Each rebuild can change earlier weeks, so each load keeps it. Kept as text exactly as sent."
+        description: "The weekly build of the whole table this row came from, as CDC labels it (BuildNumber, one date for every row of a load). Each rebuild can change earlier weeks, so each load keeps it. Kept as text exactly as sent."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: buildnumber}

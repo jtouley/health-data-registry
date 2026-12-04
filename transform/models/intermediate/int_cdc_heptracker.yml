@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_heptracker.odcs.yaml
     contract_id: cdc_heptracker
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -55,6 +55,38 @@ models:
           contract: contracts/cdc_heptracker.odcs.yaml
           checks: Every row carries either a published count or CDC's code in its place, never neither (the Count
             column was filled in every row on 2026-11-25); a row with neither would be a gap with no reason.
+  - odcs_check:
+      name: cdc_heptracker_hhs_rows_are_hepatitis_b_and_c_deaths
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE grouping = 'HHS' AND NOT (case_or_death = 'Death' AND condition
+          IN ('Hepatitis B', 'Hepatitis C'))
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: hhs_rows_are_hepatitis_b_and_c_deaths
+          contract: contracts/cdc_heptracker.odcs.yaml
+          checks: 'Observed, not from a codebook: on 2026-12-04 the HHS region grouping held only Hepatitis B and
+            Hepatitis C deaths (260 rows). A region row for cases, or another condition, would be a new layout to
+            review before any answer reads it as the same breakdown.'
+  - odcs_check:
+      name: cdc_heptracker_risk_rows_are_acute_cases
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE grouping NOT IN ('Area', 'AgeGroups', 'Sex', 'SexAgeGroups',
+          'RaceEth', 'HHS') AND NOT (case_or_death = 'Case' AND condition IN ('Hepatitis A', 'Acute Hepatitis B',
+          'Acute Hepatitis C'))
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: risk_rows_are_acute_cases
+          contract: contracts/cdc_heptracker.odcs.yaml
+          checks: 'Observed, not from a codebook: on 2026-12-04 every risk or exposure grouping (every grouping
+            other than Area, AgeGroups, Sex, SexAgeGroups, RaceEth and HHS) held only cases of Hepatitis A, Acute
+            Hepatitis B and Acute Hepatitis C. A risk row for deaths or for chronic or perinatal infection would
+            be a new layout to review.'
   - odcs_check:
       name: cdc_heptracker_conditions_known
       arguments:
@@ -275,7 +307,10 @@ models:
   - name: grouping
     data_type: varchar
     description: 'The grouping category (Character): Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups,
-      RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact.'
+      RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Structural,
+      from the table''s layout: each grouping is its own breakdown of the same condition, year and case or death,
+      so the groupings re-count the same cases and are never added to each other or to the Total row. Whether one
+      grouping''s groups add up to the Total is an open question.'
     meta:
       logical_type: string
       physical_type: VARCHAR

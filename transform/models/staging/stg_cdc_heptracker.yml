@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_heptracker.odcs.yaml
     contract_id: cdc_heptracker
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - condition
@@ -55,7 +55,10 @@ models:
   - name: grouping
     data_type: varchar
     description: 'The grouping category (Character): Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups,
-      RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact.'
+      RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Structural,
+      from the table''s layout: each grouping is its own breakdown of the same condition, year and case or death,
+      so the groupings re-count the same cases and are never added to each other or to the Total row. Whether one
+      grouping''s groups add up to the Total is an open question.'
     meta:
       logical_type: string
       physical_type: VARCHAR

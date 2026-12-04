@@ -12,7 +12,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_covid_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -281,7 +281,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_heptracker.odcs.yaml
       load: snapshot
       load_key: []
@@ -300,7 +300,10 @@ sources:
       data_type: varchar
       description: 'Publisher field character, as text; read into grouping (The grouping category (Character): Area
         (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth, HHS region, or a risk exposure such
-        as Injection Drug Use, MSM or Household Contact.)'
+        as Injection Drug Use, MSM or Household Contact. Structural, from the table''s layout: each grouping is
+        its own breakdown of the same condition, year and case or death, so the groupings re-count the same cases
+        and are never added to each other or to the Total row. Whether one grouping''s groups add up to the Total
+        is an open question.)'
     - name: count
       data_type: varchar
       description: Publisher field count, as text; read into reported_count (Number of cases or deaths as CDC published
@@ -897,7 +900,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
       load: snapshot
       load_key: []
@@ -931,8 +934,8 @@ sources:
     - name: buildnumber
       data_type: varchar
       description: Publisher field buildnumber, as text; read into buildnumber (The weekly build of the whole table
-        this row came from, as CDC labels it (BuildNumber; 2026-11-25 on every row on 2026-11-25). Each rebuild
-        can change earlier weeks, so each load keeps it. Kept as text exactly as sent.)
+        this row came from, as CDC labels it (BuildNumber, one date for every row of a load). Each rebuild can change
+        earlier weeks, so each load keeps it. Kept as text exactly as sent.)
     - name: county
       data_type: varchar
       description: Publisher field county, as text; read into county (The county the row is reported for, by name
@@ -1058,7 +1061,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
       load: snapshot
       load_key: []

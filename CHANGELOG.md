@@ -37,6 +37,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- COVID-19 adult vaccination coverage (contract 0.2.0) declares CDC's interval as the estimate minus and plus its
+  published half width (`uncertainty: plus_minus_half_width`), so the marts can give lower and upper bounds. RSV
+  adult coverage declares none: its half width and estimate are on different scales, an open question.
+- HepTracker (contract 0.2.0, a rules change) says that its groupings re-count the same cases and are never added
+  to each other or to the Total, and warns if region rows ever hold anything but hepatitis B and C deaths, or risk
+  rows anything but acute hepatitis A, B and C cases (the layout on 4 Dec 2026). Its caveats now say CDC publishes no
+  interval and that reported cases are not all infections.
+- NSSP laboratory and emergency department sources: caveats say which states have no laboratory percent at all, that
+  a week with 0 tests has no percent and is not suppressed, and that county coverage differs by state; the dated
+  build-number text is gone from the ED contract (0.1.1); the lab contract (0.1.2) records as an open question that
+  CDC states no completeness rule for the latest week.
 - `query_sql` refuses a bare name that is the name of a function that reads files, settings or the catalogue
   (`read_csv`, `glob`, `getenv`, `query`, `unnest`, any `duckdb_*` or `pragma_*`, and the other names on a reviewed,
   fixed list) when the query uses it as a column alias, table alias, window or WITH name, and says to choose another

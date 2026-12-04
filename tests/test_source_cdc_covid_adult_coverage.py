@@ -203,3 +203,16 @@ def test_each_rule_fires_on_the_case_it_is_written_for(tmp_path: Path, rule: str
 def test_an_estimate_over_100_blocks_the_copy(tmp_path: Path) -> None:
     with pytest.raises(QualityBlocked, match="estimate_within_0_to_100"):
         _build(tmp_path, [*RECORDS, rec("Iowa", "State", "2025-11-01", est="100.5")])
+
+
+def test_the_contract_declares_cdcs_interval_as_the_estimate_plus_minus_its_half_width() -> None:
+    """The marts build lower and upper bounds from this declaration only; RSV, whose half width and estimate are on
+    different scales (an open question), declares none."""
+    reg = load_registry(ROOT)
+    raw = {p["property"]: p for p in reg.get(DS).contract.raw["customProperties"]}
+    u = raw["uncertainty"]["value"]
+    assert u == {"kind": "plus_minus_half_width", "estimate": "estimate", "halfWidth": "ci_half_width_95pct"}
+    cols = reg.get(DS).contract.column_names
+    assert {u["estimate"], u["halfWidth"]} <= cols
+    rsv = {p["property"] for p in reg.get("cdc_rsv_adult_coverage").contract.raw["customProperties"]}
+    assert "uncertainty" not in rsv
