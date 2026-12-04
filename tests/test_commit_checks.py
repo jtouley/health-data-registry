@@ -35,6 +35,8 @@ def recorder(
     """subprocess.run for the merge-base checks: the branch changes `changed` (tracked) and `untracked`."""
 
     def run(cmd: list[str], **kwargs: Any) -> Any:
+        if cmd[:2] == ["git", "rev-parse"]:  # no merge in progress
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
         if cmd[:2] == ["git", "merge-base"]:
             calls.append({"cmd": cmd, **kwargs})
             return SimpleNamespace(returncode=0, stdout="c" * 40 + "\n", stderr="")
@@ -71,6 +73,8 @@ def test_no_merge_base_refuses_locally_and_defers_to_ci_s_own_step(
     cc: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def no_base(cmd: list[str], **kwargs: Any) -> Any:
+        if cmd[:2] == ["git", "rev-parse"]:  # no merge in progress
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
         assert cmd[:2] == ["git", "merge-base"], "nothing runs without a merge base"
         return SimpleNamespace(returncode=1, stdout="", stderr="fatal: Not a valid object name origin/main")
 
@@ -119,6 +123,61 @@ def test_the_merge_base_checks_judge_the_whole_branch_not_the_staged_files(
     monkeypatch.setattr(cc.subprocess, "run", recorder(calls, code=1, changed=changed, untracked=untracked))
     assert cc.main([check]) == (1 if runs else 0)
     assert len(calls) == (2 if runs else 1)
+
+
+@pytest.fixture
+def forked(cc: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """A repo, set as the script's root, where main changed a contract after the branch forked:
+    fork (main) <- branch; fork <- main_tip. Git runs through the script's own helper, isolated from the
+    caller's git config and from a hook's GIT_ variables."""
+    for k in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(k)
+    for k in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{k}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{k}_EMAIL", "t@example.com")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.setattr(cc, "ROOT", repo)
+
+    def git(*args: str) -> str:
+        return "\n".join(cc._git_lines(*args))
+
+    git("init", "-q", "-b", "main")
+    (repo / "contracts").mkdir()
+    (repo / "contracts" / "a.odcs.yaml").write_text("version: 0.1.0\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "fork")
+    fork = git("rev-parse", "HEAD")
+    git("checkout", "-q", "-b", "branch")
+    (repo / "catalog").mkdir()
+    (repo / "catalog" / "b.yaml").write_text("id: b\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "branch work")
+    git("checkout", "-q", "main")
+    (repo / "contracts" / "a.odcs.yaml").write_text("version: 0.2.0\n")  # main's own contract change
+    git("commit", "-q", "-am", "main's contract change")
+    main_tip = git("rev-parse", "HEAD")
+    git("checkout", "-q", "branch")
+    return {"fork": fork, "main_tip": main_tip}
+
+
+def test_merging_main_into_a_branch_compares_with_main_s_tip(cc: ModuleType, forked: dict[str, str]) -> None:
+    # While `git merge main` is being committed, HEAD is still the branch's old tip: comparing with the fork point
+    # would count main's own contract change as the branch's, and the merge commit could never pass the hook.
+    cc._git_lines("merge", "-q", "--no-commit", "--no-ff", "main")
+    assert cc.merge_head() == forked["main_tip"]
+    base = cc.merge_base("main")
+    assert base == forked["main_tip"]
+    assert cc.branch_changes(base) == ["catalog/b.yaml"]
+
+
+def test_an_ordinary_commit_still_compares_with_the_fork_point(
+    cc: ModuleType, forked: dict[str, str]
+) -> None:
+    assert cc.merge_head() is None
+    assert cc.merge_base("main") == forked["fork"]
 
 
 class FakeProc:

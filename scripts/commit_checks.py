@@ -7,7 +7,8 @@
 contract-versions and ci-budgets run on every commit, because the CI steps they mirror judge the whole branch
 against its merge base: a commit of unrelated files after a lone ci/budgets.yml change, or after a decision export,
 can break them. Each first asks which paths the branch changes (the working tree and untracked files against the
-merge base of origin/main and HEAD) and returns at once when none is a path it reads (BRANCH_PATHS); otherwise it
+merge base of origin/main and HEAD, or, while a merge is being committed, of origin/main and the merge
+of HEAD and MERGE_HEAD) and returns at once when none is a path it reads (BRANCH_PATHS); otherwise it
 runs its check against that merge base, as `make contract-versions` does. At commit time pre-commit has set the
 unstaged changes to tracked files aside, so tracked files are what is being committed. They read origin/main as it
 was last fetched and never fetch: run `git fetch origin main` when main has moved.
@@ -66,9 +67,26 @@ def _git_lines(*args: str) -> list[str]:
     return [ln for ln in proc.stdout.splitlines() if ln]
 
 
-def merge_base(base: str = BASE) -> str | None:
+def merge_head() -> str | None:
+    """The commit being merged in, while a merge is in progress (MERGE_HEAD); None otherwise."""
     proc = subprocess.run(
-        ["git", "merge-base", base, "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False
+        ["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
+
+
+def merge_base(base: str = BASE) -> str | None:
+    """The merge base of `base` and what is being committed. While a merge is in progress, HEAD is still the branch's
+    old tip, so that is the merge base of `base` with the would-be merge of HEAD and MERGE_HEAD (git merge-base with
+    three commits): merging main into a branch gives main's tip, and main's own changes are not counted as the
+    branch's."""
+    heads = ["HEAD", *([m] if (m := merge_head()) else [])]
+    proc = subprocess.run(
+        ["git", "merge-base", base, *heads], cwd=ROOT, capture_output=True, text=True, check=False
     )
     return proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
 

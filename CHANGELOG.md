@@ -37,6 +37,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
+  branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
+  fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main
+  and the merge being made (HEAD and MERGE_HEAD).
 - `get_series` and `get_aligned_with_gbd` now carry each source's own data-check results: a failed or warning
   check, or a code the contract doesn't list, comes with the rows as a plain-words caveat. Before, only
   `query_sql` answers showed them.
