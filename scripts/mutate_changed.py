@@ -101,10 +101,13 @@ SEP = "ǁ"
 # registry.py's at 40 ran 7 minutes of mutants after 5 of setup, and some shards of fetch.py, staging.py and
 # store.py hit the stop. SHARD_TARGET went from 150 to 200 when that branch met main with #147: `--list --all` came
 # to 264 shards at 150, past MAX_SHARDS (main alone had 227), and is 217 at 200. At the slowest ordinary rate 200
-# mutants take under 4 minutes, and crawl.py's slowest shard scales to about 14 minutes, well inside 60. Add a
-# module here when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears
-# MAX_SHARDS.
-SHARD_TARGET = 200
+# mutants take under 4 minutes, and crawl.py's slowest shard scales to about 14 minutes, well inside 60. It went
+# from 200 to 250 when #297 (format_choice.py) met main with #185: `--list --all` came to 261 shards at 200 (main
+# alone had 250), and is 222 at 250. At the slowest ordinary rate 250 mutants take under 5 minutes, and crawl.py's
+# slowest shard scales to about 18 minutes, still well inside 60. Every mutant still runs; only the shards are
+# fewer. Add a module here when its shards run long against that stop, and raise SHARD_TARGET when
+# `--list --all` nears MAX_SHARDS.
+SHARD_TARGET = 250
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 40}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
