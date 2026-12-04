@@ -88,6 +88,13 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
+- `compare_rates` on two published figures with intervals adds whether the two 95% intervals overlap, labelled
+  "not a significance test" (overlapping intervals can still hide a significant difference; the difference's own
+  interval says that). `age_adjust` on a condition with counts by age group but no population by age group says
+  so and gives each age group's count as published, never added up, and the crude rate for all ages beside them.
+  Lyme disease gains an age-group series in each of its three tables (semantic models 0.2.0). A count with no
+  Census estimate for its year says which years the loaded estimates cover (from 2020 for the current Census
+  table), and every computed rate row names its denominator (cases / Census July 1 population).
 - The analysis tools work on the figures a publisher computes itself, not only on case counts (MCP test reports
   resp problem 1, hai problems 1 and 5, hepvax items 13 and 22, live problem 6). `check_signal` applies CDC's
   historical limits to the 4-week mean of a weekly rate or percent (RESP-NET, NREVSS, NSSP, NCHS), by MMWR week.
