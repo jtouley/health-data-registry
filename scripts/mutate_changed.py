@@ -111,8 +111,11 @@ SEP = "ǁ"
 # SHARD_HEADROOM's check fails 16 shards before the hard limit, in whichever PR first goes past it. That is often a
 # feature PR, and while main has a merge queue it may fail only in the queue's full run, because ci_impact.py
 # selects tests/test_mutate_changed.py only when the change reaches it (#372 is an earlier warning). That PR then
-# waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit.
-SHARD_TARGET = 250
+# waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit. It went from 250
+# to 270 for the coverage model (#290), whose branch merged with main came to 247 shards at 250, past the headroom
+# check's 240; at 270 that branch is 232 and main is 213. 270 mutants take about 5 minutes at the slowest ordinary
+# rate, and crawl.py's slowest shard scales to about 20 minutes, still well inside 60.
+SHARD_TARGET = 270
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 40}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
