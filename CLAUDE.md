@@ -129,8 +129,8 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
-                  eval, pin-build, gate, publication-outlook, and the analysis tools (get-rate, compare-rates, get-trend,
-                  age-adjust, check-signal)
+                  eval, pin-build, export-marts, gate, publication-outlook, and the analysis tools (get-rate,
+                  compare-rates, get-trend, age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
                   every failure as a plain-words refusal
   tools.py        the data tools: sources, datasets, series, GBD alignment, provenance, caveats, prior work,

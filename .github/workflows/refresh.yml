@@ -264,6 +264,23 @@ jobs:
             transform/target/manifest.json
           if-no-files-found: warn
           retention-days: 30
+      # The marts the server answers from (ADR 0020), as Parquet with their listing (sha256, rows): only public-tier
+      # sources' (hard rule 10), never a restricted, live-only or private source's, and never the DuckDB file. The
+      # gate in the publish job checks each file against the listing and keeps them only for a build that passes.
+      # A build whose marts can't be written publishes none, and the server reads snapshots, labelled.
+      - name: Export the marts for the release gate
+        run: |
+          if [ -f "${RUNNER_TEMP}/transform.duckdb" ]; then
+            uv run --no-sync health-data-registry export-marts --database "${RUNNER_TEMP}/transform.duckdb" \
+              --out "${RUNNER_TEMP}/marts" || echo "::warning::No marts were exported; the release carries none."
+          fi
+      - name: Keep the marts for the release gate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: transform-marts
+          path: ${{ runner.temp }}/marts/
+          if-no-files-found: warn
+          retention-days: 30
 
   # The release gate (hard rule 13): the latest nightly mutation run covering this commit is green, and no
   # mutation-survivors issue is open (scripts/mutation_nightly.py gate). Any doubt blocks the release.
@@ -321,6 +338,14 @@ jobs:
         with:
           name: transform-run
           path: transform/target/
+      # Data only (Parquet files and their listing); the gate checks every name, licence tier and sha256 before it
+      # keeps them with a passed build. Missing marts are not a hold: the release then carries none.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: transform-marts
+          # Outside the checkout: the gate counts any untracked file in it as uncommitted code and holds.
+          path: ${{ runner.temp }}/marts-staged/
       # One run date for staging and publishing, so a run that crosses midnight UTC can't stage one date and tag
       # another.
       - name: Fix the run date
@@ -383,11 +408,12 @@ jobs:
       # the build id is a hash of the transform job's pin (snapshots and raw hashes, contracts, $GITHUB_SHA,
       # uv.lock, engines, dbt vars), which must match this job's own checkout, lake and installed engines, so a
       # rerun on the same inputs gives the same id; the run record must name that id and be a plain `dbt build`.
-      # On a pass the gate writes $HDR_LAKE/builds/<build id>/build.json and points builds/LATEST at it;
+      # On a pass the gate keeps the transform job's checked marts in $HDR_LAKE/builds/<build id>/marts/, writes
+      # $HDR_LAKE/builds/<build id>/build.json and points builds/LATEST at it;
       # export-public puts that file in the release. A hold writes no build manifest. --run-date ties the pass to
       # this run's release tag.
       - name: Release gate
-        run: uv run --no-sync health-data-registry gate --target transform/target --ops "$HDR_LAKE/ops" --run-date "$RUN_DATE"
+        run: uv run --no-sync health-data-registry gate --target transform/target --ops "$HDR_LAKE/ops" --run-date "$RUN_DATE" --marts-from "$RUNNER_TEMP/marts-staged"
       # export-public tags the hub commit release-<run date> (release-<run date>.N for a correction); a tag is
       # never moved or deleted. It runs its own pre-publish checks and uploads nothing if one fails. It writes the
       # tag it created to release-tag only once the upload succeeded.

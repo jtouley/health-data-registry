@@ -582,7 +582,8 @@ def run(
 ) -> tuple[bool, str]:
     """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
 
-    With `marts_from` (the registry and the dbt build's DuckDB file), a build that passes first writes its marts,
+    With `marts_from` (the registry and the dbt build's DuckDB file, or a folder another job exported its marts to
+    with `export-marts`), a build that passes first writes its marts,
     the tables the server answers from (marts.export, ADR 0020), into builds/<build_id>/marts/; a mart that can't be
     written holds the build. Without the database file no marts are written (the server then reads the snapshots,
     labelled as such).
@@ -609,8 +610,12 @@ def run(
         try:
             # Where the build's database isn't here (a job that has only dbt's run record), no marts are written
             # and the server reads each source as before, saying so; a mart that can't be written holds.
-            if database.is_file():
-                marts.export(registry, database, bm.build_dir(lake, build.build_id), sha256=bm.sha256_file)
+            folder = bm.build_dir(lake, build.build_id)
+            if database.is_dir():  # marts another job exported (export-marts): checked, then adopted
+                if not marts.read_listing(folder):
+                    marts.adopt(registry, database, folder, sha256=bm.sha256_file)
+            elif database.is_file():
+                marts.export(registry, database, folder, sha256=bm.sha256_file)
         except (marts.MartError, OSError, duckdb.Error) as e:
             build = replace(
                 build, input_problems=[*build.input_problems, f"its marts could not be written ({e})"]

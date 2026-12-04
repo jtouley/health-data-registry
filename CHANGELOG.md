@@ -251,6 +251,10 @@ All notable changes to this project are documented here. The format follows
 - RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
   clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
   Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
+- The nightly refresh publishes the checked tables: its transform job exports the public-tier sources' marts
+  (`health-data-registry export-marts`), and its release gate checks each file's name, licence and fingerprint
+  (`gate --marts-from`) and keeps them only for a build that passes, so the hub release carries them and hosted
+  answers read them.
 - Answers come from the checked tables (ADR 0020, first step). When the release gate passes a build, it writes
   each source's marts beside its build manifest, and a hub release carries the marts of the sources it hosts.
   The server then reads a source from its mart instead of its snapshot, under the same column names, so every

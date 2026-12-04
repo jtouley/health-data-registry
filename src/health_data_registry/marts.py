@@ -165,6 +165,45 @@ def export(registry: Registry, database: Path, build_dir: Path, *, sha256: Any) 
     return listing
 
 
+def adopt(registry: Registry, staged: Path, build_dir: Path, *, sha256: Any) -> dict[str, dict[str, Any]]:
+    """Copy marts another job exported (`export-marts`, a folder with marts.json) into a passed build's folder.
+
+    The folder comes from another job, so nothing in it is taken on trust beyond its bytes: each entry must name a
+    generated mart of a catalogued, public-tier source (may_write, checked here again: a restricted, live-only or
+    private source's mart is never adopted) at marts/<model>.parquet, and each file must have the sha256 the
+    listing gives. Anything else is a MartError, and nothing is listed in the build."""
+    listing = read_listing(staged)
+    known = {m.name: m for ms in marts_of(registry).values() for m in ms}
+    out = build_dir / MARTS_DIR
+    adopted: dict[str, dict[str, Any]] = {}
+    for name, entry in sorted(listing.items()):
+        mart = known.get(name)
+        if mart is None or entry.get("source") != mart.source or mart.source not in registry.datasets:
+            raise MartError(f"{name} in {staged} is not a mart of the source it names")
+        if not may_write(registry.get(mart.source)):
+            raise MartError(f"{name} is a mart of {mart.source}, whose licence keeps it from being written")
+        if entry.get("file") != f"{MARTS_DIR}/{name}.parquet":
+            raise MartError(f"{name} in {staged} names a file outside marts/")
+        source = staged / MARTS_DIR / f"{name}.parquet"
+        if not source.is_file() or source.is_symlink() or sha256(source) != entry.get("sha256"):
+            raise MartError(f"{name}'s file in {staged} is not the one its listing names")
+        out.mkdir(parents=True, exist_ok=True)
+        target = out / f"{name}.parquet"
+        tmp = target.with_suffix(".parquet.tmp")
+        tmp.write_bytes(source.read_bytes())
+        if sha256(tmp) != entry.get("sha256"):
+            tmp.unlink(missing_ok=True)
+            raise MartError(f"{name} changed while it was copied")
+        tmp.replace(target)
+        adopted[name] = {**entry, "primary": mart.primary, "contract_version": mart.contract.version}
+    path = build_dir / MARTS_FILE
+    tmp_listing = path.with_suffix(".json.tmp")
+    build_dir.mkdir(parents=True, exist_ok=True)
+    tmp_listing.write_text(json.dumps(adopted, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    tmp_listing.replace(path)
+    return adopted
+
+
 def read_listing(build_dir: Path) -> dict[str, dict[str, Any]]:
     """builds/<build_id>/marts.json, or {} for a build that wrote no marts."""
     path = build_dir / MARTS_FILE

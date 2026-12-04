@@ -309,3 +309,122 @@ def test_a_hub_release_carries_a_hosted_sources_marts_and_the_server_reads_them(
     ).fetchone() == (listed["rows"],)
     # Only the mart was downloaded, never the snapshot beside it.
     assert sorted(x.name for x in (tmp_path / "c").rglob("*.parquet")) == ["fct_toy_cases.parquet"]
+
+
+def _staged(registry: Registry, lake: Path, tmp_path: Path) -> Path:
+    staged = tmp_path / "staged"
+    marts.export(registry, _build_db(lake, tmp_path / "staged.duckdb"), staged, sha256=bm.sha256_file)
+    return staged
+
+
+def test_marts_another_job_exported_are_checked_then_kept_with_a_passed_build(
+    mart_registry: Registry, lake: Path, tmp_path: Path
+) -> None:
+    staged = _staged(mart_registry, lake, tmp_path)
+    build = tmp_path / "build"
+    adopted = marts.adopt(mart_registry, staged, build, sha256=bm.sha256_file)
+    assert adopted["fct_toy_cases"]["sha256"] == bm.sha256_file(build / "marts" / "fct_toy_cases.parquet")
+    assert marts.read_listing(build) == adopted
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ("bytes", "is not the one its listing names"),
+        ("unknown", "is not a mart of the source it names"),
+        ("outside", "names a file outside marts/"),
+        ("source", "is not a mart of the source it names"),
+    ],
+)
+def test_staged_marts_are_never_taken_on_trust(
+    mart_registry: Registry, lake: Path, tmp_path: Path, change: str, message: str
+) -> None:
+    staged = _staged(mart_registry, lake, tmp_path)
+    listing = json.loads((staged / marts.MARTS_FILE).read_text())
+    if change == "bytes":
+        (staged / "marts" / "fct_toy_cases.parquet").write_bytes(b"forged")
+    elif change == "unknown":
+        listing["fct_other"] = listing.pop("fct_toy_cases")
+    elif change == "outside":
+        listing["fct_toy_cases"]["file"] = "../../etc/passwd"
+    else:
+        listing["fct_toy_cases"]["source"] = "another_source"
+    (staged / marts.MARTS_FILE).write_text(json.dumps(listing))
+    build = tmp_path / "build"
+    with pytest.raises(marts.MartError, match=message):
+        marts.adopt(mart_registry, staged, build, sha256=bm.sha256_file)
+    assert marts.read_listing(build) == {}
+
+
+def test_a_live_only_sources_staged_mart_is_never_adopted(lake: Path, tmp_path: Path) -> None:
+    public = _with_mart(write_registry(tmp_path / "public"))
+    staged = _staged(public, lake, tmp_path)
+    live = _with_mart(
+        write_registry(
+            tmp_path / "live",
+            catalog=CATALOG.replace("redistribution: true", "redistribution: false").replace(
+                "hosting: public", "hosting: private"
+            ),
+        )
+    )
+    with pytest.raises(marts.MartError, match="licence keeps it from being written"):
+        marts.adopt(live, staged, tmp_path / "build", sha256=bm.sha256_file)
+
+
+def test_the_gate_keeps_staged_marts_only_on_a_pass(
+    mart_registry: Registry, lake: Path, tmp_path: Path
+) -> None:
+    from health_data_registry import release_gate as rg
+
+    from .conftest import pin_toy_build
+    from .test_release_gate import GOOD, TOY, target
+
+    staged = _staged(mart_registry, lake, tmp_path)
+    pinned = pin_toy_build(mart_registry, lake)
+    ops = tmp_path / "ops"
+    ops.mkdir()
+    failing = [("model.p.stg_a", "error", None), *GOOD[1:]]
+    passed, _ = rg.run(
+        target(tmp_path, failing, invocation="held", pinned=pinned),
+        ops,
+        expected=TOY,
+        inputs=pinned,
+        lake=lake,
+        marts_from=(mart_registry, staged),
+    )
+    assert not passed and not (bm.build_dir(lake, bm.build_id_of(pinned)) / marts.MARTS_FILE).exists()
+    passed, message = rg.run(
+        target(tmp_path, GOOD, pinned=pinned),
+        ops,
+        expected=TOY,
+        inputs=pinned,
+        lake=lake,
+        marts_from=(mart_registry, staged),
+    )
+    assert passed, message
+    assert "fct_toy_cases" in marts.read_listing(bm.build_dir(lake, bm.build_id_of(pinned)))
+
+
+def test_export_marts_writes_a_folder_for_the_gate(
+    mart_registry: Registry,
+    lake: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from health_data_registry import cli
+
+    monkeypatch.setattr(cli, "load_registry", lambda: mart_registry)
+    db = _build_db(lake, tmp_path / "b.duckdb")
+    out = tmp_path / "out"
+    assert cli.main(["export-marts", "--database", str(db), "--out", str(out)]) == 0
+    assert "Wrote 1 mart(s)" in capsys.readouterr().out
+    assert marts.read_listing(out)["fct_toy_cases"]["source"] == "toy_cases"
+    # A folder that already holds files is refused: an export never mixes with an earlier one.
+    assert cli.main(["export-marts", "--database", str(db), "--out", str(out)]) == 1
+    assert "is not empty" in capsys.readouterr().err
+    # A database without the marts writes none, in plain words.
+    empty = tmp_path / "empty.duckdb"
+    duckdb.connect(str(empty)).close()
+    assert cli.main(["export-marts", "--database", str(empty), "--out", str(tmp_path / "out2")]) == 1
+    assert capsys.readouterr().err.startswith("No marts were written")

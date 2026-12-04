@@ -223,9 +223,10 @@ maintainer's rules set:
 - **Release size:** a hub release grows by the hosted marts' Parquet files: about the hosted snapshots' size
   again, since each mart holds every row of its source plus its status and key columns. The release manifest lists
   each file's rows and sha256. Snapshots stay in the release until step 7 retires the snapshot path.
-- **Not yet:** the refresh workflow's publish job has dbt's run record but not the build's DuckDB file, so its
-  gate writes no marts and hosted answers keep reading snapshots, labelled. Passing the build's database (or its
-  marts) to that job is a workflow change in its own pull request, with its security and CI review.
+- **The nightly refresh:** the transform job writes the public-tier marts with `export-marts` (Parquet and their
+  listing, never the DuckDB file, never a restricted, live-only or private source's) and passes them to the
+  publish job as a data-only artifact. Its gate (`--marts-from`) checks each file's name, licence tier and sha256
+  and keeps them only for a build that passes, so the release carries them.
 
 ### What it closes or supersedes
 

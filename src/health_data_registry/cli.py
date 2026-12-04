@@ -212,9 +212,9 @@ def gate(a: Any) -> int:
     else:
         # The dbt build's own DuckDB file (transform/profiles.yml: HDR_TRANSFORM_DB, relative to transform/), whose
         # marts a passing build writes for the server to answer from.
-        database = Path(os.environ.get("HDR_TRANSFORM_DB") or "target/transform.duckdb")
+        database = a.marts_from or Path(os.environ.get("HDR_TRANSFORM_DB") or "target/transform.duckdb")
         if not database.is_absolute():
-            database = registry.root / "transform" / database
+            database = (Path.cwd() if a.marts_from else registry.root / "transform") / database
         ok, message = run(
             a.target,
             ops,
@@ -227,6 +227,27 @@ def gate(a: Any) -> int:
         )
     print(message, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
+
+
+def export_marts(a: Any) -> int:
+    """Write the public-tier sources' marts from a dbt build's DuckDB file into a folder (marts/ and marts.json),
+    for the gate in another job to check and keep on a pass. Restricted, live-only and private sources' marts are
+    never written (hard rule 10)."""
+    import duckdb
+
+    from health_data_registry import build_manifest as bm
+    from health_data_registry import marts
+
+    try:
+        registry = load_registry()
+        if a.out.exists() and any(a.out.iterdir()):
+            raise marts.MartError(f"{a.out} is not empty")
+        listing = marts.export(registry, a.database, a.out, sha256=bm.sha256_file)
+    except (RegistryError, marts.MartError, OSError, ValueError, duckdb.Error) as e:
+        print(f"No marts were written: {e}.", file=sys.stderr)
+        return 1
+    print(f"Wrote {len(listing)} mart(s) to {a.out}.")
+    return 0
 
 
 def export_public(
@@ -783,6 +804,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="the pin `pin-build` wrote before dbt ran (default: <target>/build-pin.json)",
     )
+    g.add_argument(
+        "--marts-from",
+        type=Path,
+        default=None,
+        help="a folder `export-marts` wrote in the build's own job: on a pass its marts are checked and kept with "
+        "the build (default: the build's DuckDB file, $HDR_TRANSFORM_DB)",
+    )
+    em = sub.add_parser(
+        "export-marts",
+        help="after dbt build: write the public-tier sources' marts as Parquet with their listing, for the gate",
+    )
+    em.add_argument("--database", type=Path, required=True, help="the dbt build's DuckDB file")
+    em.add_argument(
+        "--out", type=Path, required=True, help="an empty folder to write marts/ and marts.json into"
+    )
     pb = sub.add_parser(
         "pin-build",
         help="before dbt runs: pin each source's LATEST load, the contracts, the code and the engines for one build",
@@ -857,6 +893,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return gate(a)
     if a.cmd == "pin-build":
         return pin_build(a)
+    if a.cmd == "export-marts":
+        return export_marts(a)
 
     if a.cmd == "sitemaps":  # reads only the seed list, not the registry
         return sitemaps.snapshot(a, error=snap.error)
