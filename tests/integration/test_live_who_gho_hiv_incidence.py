@@ -34,8 +34,10 @@ def test_contract_structure(live: Any) -> None:
 
 
 def test_sex_codes_and_grain(live: Any) -> None:
+    """A deliberate tripwire, stricter than the contract: there a new sex code is a warning on the answer
+    (sex_is_one_the_series_read, warn), here it fails the network check so a maintainer sees WHO's change."""
     _cat, _con, _sem, rows, _ = live
-    assert {r.get("Dim1") for r in rows} <= {"SEX_BTSX", "SEX_FMLE", "SEX_MLE", "SEX_NOA"}
+    assert {r.get("Dim1") for r in rows} <= {"SEX_BTSX", "SEX_FMLE", "SEX_MLE"}
     keys = [(r.get("SpatialDim"), r.get("TimeDim"), r.get("Dim1")) for r in rows]
     assert len(set(keys)) == len(keys)
     assert {r.get("IndicatorCode") for r in rows} == {"SDGHIV"}

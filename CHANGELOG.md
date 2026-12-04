@@ -30,6 +30,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `get_series` and `get_aligned_with_gbd` now carry each source's own data-check results: a failed or warning
+  check, or a code the contract doesn't list, comes with the rows as a plain-words caveat. Before, only
+  `query_sql` answers showed them.
+- `get_aligned_with_gbd` now returns the publisher's own uncertainty bounds in `lower` and `upper` beside
+  `observed_value`; before, a modelled estimate's bounds (WHO) were dropped.
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

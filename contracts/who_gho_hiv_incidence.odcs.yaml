@@ -7,7 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "WHO estimates of new HIV infections per 1000 uninfected population per year, with uncertainty bounds, by country, WHO region and globally, for both sexes, females and males (GHO indicator SDGHIV)."
-  usage: "Read one estimate and its bounds for a place, year and sex; compare places or years only with the bounds shown; never add rates, and never add the female and male rows to make both sexes. Fetched from WHO at run time; never mirrored."
+  usage: "Read one estimate and its bounds for a place, year and sex; compare places or years only with the bounds shown; never add rates, and never add the female and male rows to make both sexes. Fetched from WHO at run time; never mirrored. On this live read no data check refuses the source: a failed check, at error or warn severity, comes with the answer as a plain-words caveat (error worded as a failure, warn as a warning) and the rows are shown as WHO published them. Only a declared field WHO stops sending refuses the source."
   limitations: "Modelled estimates, revised in full each year; per 1000 uninfected people, not per 100,000 population; WHO's Terms and Conditions for datasets: public health purposes only, no commercial promotion, only minimal changes without WHO's written authorization."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://ghoapi.azureedge.net/api/SDGHIV", description: "GHO OData endpoint for the indicator (fetched 2026-11-25; 15,654 rows, one page)"}
@@ -31,8 +31,8 @@ schema:
       - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/SDGHIV"}
     customProperties:
       - property: totalRows
-        value: "spatial_dim_type IN ('REGION', 'WORLDBANKINCOMEGROUP', 'GLOBAL') OR dim1 = 'SEX_BTSX'"
-        description: "Aggregates: WHO regions and the globe (SpatialDimType values on 2026-11-25: COUNTRY 14,898 rows, REGION 648, GLOBAL 108), and the Both sexes rows (SEX_BTSX in WHO's SEX dimension), which cover the female and male rows beside them. Rates are never added, so this marks them only."
+        value: "spatial_dim_type IN ('REGION', 'GLOBAL')"
+        description: "Aggregate places: WHO regions and the globe (SpatialDimType values on 2026-11-25 and again on 2026-12-04: COUNTRY 14,898 rows, REGION 648, GLOBAL 108). Rates are never added, so this marks them only. Both sexes (SEX_BTSX) is not a total row: it is WHO's own estimate for everyone, not built from the female and male rows, and the sex dimension is non-additive in the semantic model."
       - {property: tableShape, value: estimate_table}
       - property: idDimensions
         value:
@@ -73,8 +73,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Kind of place: COUNTRY, REGION (WHO region), WORLDBANKINCOMEGROUP or GLOBAL."
-        enum: [{value: COUNTRY}, {value: REGION}, {value: WORLDBANKINCOMEGROUP}, {value: GLOBAL}]
+        description: "Kind of place: COUNTRY, REGION (WHO region) or GLOBAL, the only kinds this indicator had on 2026-11-25 and 2026-12-04."
+        enum: [{value: COUNTRY}, {value: REGION}, {value: GLOBAL}]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: SpatialDimType}
@@ -121,14 +121,21 @@ schema:
           - {property: role, value: dimension}
           - {property: sourceField, value: Dim1}
         quality:
-          - id: sex_is_a_who_sex_code
+          - id: every_row_has_a_sex
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Sex is part of the grain (place, year and sex; all 15,654 rows had one on 2026-12-04), and each series reads one sex, so a row with no sex would be left out of every series without a word. The check names it instead."
+            query: "SELECT COUNT(*) FROM {object} WHERE dim1 IS NULL"
+            mustBe: 0
+          - id: sex_is_one_the_series_read
             dimension: conformity
             severity: warn
             type: library
             metric: invalidValues
-            arguments: {validValues: ["SEX_BTSX", "SEX_FMLE", "SEX_MLE", "SEX_NOA"]}
+            arguments: {validValues: ["SEX_BTSX", "SEX_FMLE", "SEX_MLE"]}
             mustBe: 0
-            description: "WHO's SEX dimension lists these four codes (DIMENSION/SEX/DimensionValues). Another code is a warning to review, never a reason to refuse the source."
+            description: "The three codes of WHO's SEX dimension (DIMENSION/SEX/DimensionValues) this indicator uses and the series read. WHO's fourth code, SEX_NOA (not applicable), or any other code would be left out of every series, so it is a warning to review, never a reason to refuse the source."
       - name: value_text
         physicalType: VARCHAR
         logicalType: string
@@ -151,8 +158,8 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "WHO's unit is cases per 1000 population, so an estimate is never negative."
-            query: "SELECT COUNT(*) FROM {object} WHERE numeric_value < 0"
+            description: "WHO's unit is cases per 1000 population, so an estimate and its low and high bounds are never negative."
+            query: "SELECT COUNT(*) FROM {object} WHERE numeric_value < 0 OR low < 0 OR high < 0"
             mustBe: 0
           - id: some_estimates_present
             dimension: completeness
@@ -165,8 +172,8 @@ schema:
             dimension: consistency
             severity: warn
             type: sql
-            description: "WHO publishes the low and high bounds as the estimate's uncertainty range (its display string reads estimate [low - high]), so the estimate lies between them where all three are given."
-            query: "SELECT COUNT(*) FROM {object} WHERE low > numeric_value OR high < numeric_value"
+            description: "WHO publishes the low and high bounds as the estimate's uncertainty range (its display string reads estimate [low - high]), so the low bound is never above the high bound, and the estimate lies between them where all three are given."
+            query: "SELECT COUNT(*) FROM {object} WHERE low > high OR low > numeric_value OR high < numeric_value"
             mustBe: 0
       - name: low
         physicalType: DOUBLE

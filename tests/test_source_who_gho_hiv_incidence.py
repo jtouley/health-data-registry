@@ -115,7 +115,8 @@ def test_a_place_with_no_who_row_gets_nothing_rather_than_a_guess(
 ) -> None:
     reg, eng, _ = live
     out = tools.get_series(reg, eng, condition="HIV", locations=["USA"], source_id=DS, fmt="json")
-    assert isinstance(out, dict) and out.get("rows") in ([], None)
+    assert isinstance(out, dict) and out.get("refused") == "filter_matched_nothing", out
+    assert not out.get("rows")
 
 
 def test_a_us_state_question_is_told_no() -> None:
@@ -151,3 +152,73 @@ def test_an_estimate_outside_its_bounds_warns_and_is_shown_as_published() -> Non
     status = {r["test"]: r["status"] for r in got.quality.results}
     assert status["bounds_hold_the_estimate"] == "warn"
     assert status["rate_not_negative"] == "pass"
+
+
+def test_the_both_sexes_series_keeps_whos_region_and_global_rows(live: tuple[Registry, Engine, Path]) -> None:
+    """totalRows marks the region and GLOBAL rows; the metric reads them as published (exclude_total_rows: false)."""
+    reg, eng, _ = live
+    out = tools.get_series(reg, eng, condition="HIV", locations=["GLOBAL"], source_id=DS, fmt="json")
+    assert [(r["location"], r["year"], r["value"], r["lower"], r["upper"]) for r in _table(out)] == [
+        ("GLOBAL", 2024, 0.2, 0.15, 0.27)
+    ]
+
+
+def test_gbd_alignment_keeps_whos_bounds(live: tuple[Registry, Engine, Path]) -> None:
+    reg, eng, _ = live
+    out = tools.get_aligned_with_gbd(reg, eng, condition="HIV", locations=["ZAF"], fmt="json")
+    rows = [r for r in _table(out) if r["source_id"] == DS]
+    assert [(r["year"], r["observed_value"], r["lower"], r["upper"]) for r in rows] == [
+        (2023, 4.0, 3.5, 4.6),
+        (2024, 3.8, 3.2, 4.4),
+    ]
+
+
+def _statuses(rows: list[dict[str, Any]]) -> dict[str, str]:
+    reg = load_registry(ROOT)
+    got = load_live(
+        duckdb.connect(),
+        reg.get(DS),
+        [{k: (None if v is None else str(v)) for k, v in r.items()} for r in rows],
+    )
+    assert not got.quality.rule_errors, got.quality.rule_errors
+    return {str(r["test"]): str(r["status"]) for r in got.quality.results}
+
+
+def _with(i: int, **changes: Any) -> dict[str, Any]:
+    return {**_row(i, "ZAF", "COUNTRY", 2025, "SEX_BTSX", 3.6, 3.0, 4.2), **changes}
+
+
+@pytest.mark.parametrize(
+    ("bad", "rule", "status"),
+    [
+        (
+            _row(9, "ZAF", "COUNTRY", 2024, "SEX_BTSX", 3.8, 3.2, 4.4),
+            "one_row_per_place_year_and_sex",
+            "fail",
+        ),
+        (_with(9, IndicatorCode="SDGHIV_X"), "indicator_is_sdghiv", "fail"),
+        (_with(9, NumericValue=-1.0), "rate_not_negative", "fail"),
+        (_with(9, Low=-0.1), "rate_not_negative", "fail"),
+        (_with(9, High=-0.1, NumericValue=None, Low=None), "rate_not_negative", "fail"),
+        (_with(9, Dim1=None), "every_row_has_a_sex", "fail"),
+        (_with(9, Dim1="SEX_NOA"), "sex_is_one_the_series_read", "warn"),
+        (_with(9, Low=4.5, High=4.0, NumericValue=None), "bounds_hold_the_estimate", "warn"),
+        (_with(9, NumericValue=0.5, Low=0.15, High=0.27), "bounds_hold_the_estimate", "warn"),
+    ],
+)
+def test_each_rule_fails_on_the_row_it_names(bad: dict[str, Any], rule: str, status: str) -> None:
+    got = _statuses([*ROWS, bad])
+    assert got[rule] == status, got
+    assert _statuses(ROWS)[rule] == "pass"
+
+
+def test_a_failed_check_reaches_the_series_answer(tmp_path: Path) -> None:
+    """A live read serves the rows whatever a check says; the check's caveat must come with them."""
+    reg = load_registry(ROOT)
+    bad = [*ROWS[:3], _row(4, "ZAF", "COUNTRY", 2024, "SEX_BTSX", -1.0, 3.2, 4.4), ROWS[4]]
+    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=True, getter=_get(bad))
+    out = tools.get_series(reg, eng, condition="HIV", locations=["ZAF"], source_id=DS, fmt="json")
+    assert (2024, -1.0) in [(r["year"], r["value"]) for r in _table(out)]  # shown as WHO published it
+    assert isinstance(out, dict)
+    notes = " ".join(out["notes"])
+    assert "A data check on this source failed" in notes and "never negative" in notes
