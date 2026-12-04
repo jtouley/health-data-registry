@@ -251,6 +251,14 @@ All notable changes to this project are documented here. The format follows
 - RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
   clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
   Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
+- Answers come from the checked tables (ADR 0020, first step). When the release gate passes a build, it writes
+  each source's marts beside its build manifest, and a hub release carries the marts of the sources it hosts.
+  The server then reads a source from its mart instead of its snapshot, under the same column names, so every
+  tool and `query_sql` table answers as before. `get_provenance` names the table, its version and its build. A
+  table from a build that didn't pass, or a file that isn't the one its build wrote, is refused in plain words,
+  never replaced by the snapshot quietly. Where no passed build carries the tables, the answer says it was read
+  from the stored copy. Restricted and live-only sources' tables are never written to disk. ADR 0020 (proposed)
+  is added, with this step as built.
 - The hand-written marts of COVID-19 and RSV adult vaccination coverage, the three Lyme disease county tables,
   NHANES infectious disease prevalence, NCHS respiratory deaths, NSSP laboratory positivity and HepTracker are now
   generated from their model contracts (0.2.0) and keyed to the conformed place, condition and time dimensions,

@@ -599,6 +599,8 @@ class Engine:
     declared_joins: frozenset[frozenset[str]] = frozenset()
     _con: duckdb.DuckDBPyConnection | None = None
     _hub_files: dict[str, tuple[Path, Manifest]] = field(default_factory=dict)
+    # Hub releases' gate-passed marts (dataset id -> file, manifest, model contract), read in place of the snapshot.
+    _hub_marts: dict[str, tuple[Path, Manifest, Any]] = field(default_factory=dict)
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _lake_refused: dict[str, QueryRefused] = field(
@@ -711,6 +713,26 @@ class Engine:
                     continue
                 sources.append(Source("attach", ds.id, path=str(path / "data.duckdb")))
                 manifest = self._snapshot_layer(ds, manifest)
+            elif ds.id in self._hub_marts and not self._hub_intact(self._hub_marts[ds.id][0]):
+                del self._hub_marts[
+                    ds.id
+                ]  # removed or changed in the cache: downloaded and checked again on next use
+                continue
+            elif ds.id in self._hub_marts:
+                file, manifest, contract = self._hub_marts[ds.id]
+                from health_data_registry import marts as marts_mod
+
+                lit = str(file).replace("'", "''")
+                select = marts_mod.view_sql(contract, f"read_parquet('{lit}')")
+                con.execute(f"CREATE VIEW {_q(ds.id)} AS {select}")  # noqa: S608 - contract identifiers, verified cache path
+                parquet.append(str(file))
+                sources.append(Source("mart", ds.id, path=str(file), select=select))
+                self.layers[ds.id] = {
+                    "layer": "mart",
+                    "model": contract.id,
+                    "version": contract.version,
+                    "build_id": manifest.build_id,
+                }
             elif ds.id in self._hub_files and not self._hub_intact(self._hub_files[ds.id][0]):
                 del self._hub_files[
                     ds.id
@@ -965,8 +987,15 @@ class Engine:
         if ds.entry.licence.redistribution:
             if self.hub is None:
                 return False
+            from health_data_registry import marts
+
+            mart = marts.primary_mart(self.registry, ds.id) if marts.may_write(ds) else None
             try:
-                self._hub_files[ds.id] = self.hub.snapshot(ds)
+                got = self.hub.mart(ds, mart.name) if mart is not None and hasattr(self.hub, "mart") else None
+                if got is not None and mart is not None:
+                    self._hub_marts[ds.id] = (got[0], got[1], mart.contract)
+                else:
+                    self._hub_files[ds.id] = self.hub.snapshot(ds)
             except HubError as e:
                 raise QueryRefused(e.code, str(e)) from e
             return True

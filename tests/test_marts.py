@@ -275,3 +275,37 @@ def test_a_passing_gate_writes_the_marts_and_a_missing_database_writes_none(
 
 def build_id_of_pin(pinned: dict[str, object]) -> str:
     return bm.build_id_of(pinned)
+
+
+def test_a_hub_release_carries_a_hosted_sources_marts_and_the_server_reads_them(tmp_path: Path) -> None:
+    from health_data_registry.hub import Hub
+    from health_data_registry.publish import export_public
+
+    from .test_publish import RUN, make_lake, write_hub_registry
+
+    reg = _with_mart(write_hub_registry(tmp_path / "reg"))
+    lake = make_lake(tmp_path / "maint-lake", reg, tmp_path)
+    folder = _passed_with_marts(reg, lake, tmp_path)
+    out = tmp_path / "hub-release"
+    export_public(reg, lake, str(out), run_date=RUN, build=folder.name)
+    rel = json.loads((out / "manifest.json").read_text())
+    listed = rel["files"]["toy_cases/marts/fct_toy_cases.parquet"]
+    assert listed["sha256"] == json.loads((folder / marts.MARTS_FILE).read_text())["fct_toy_cases"]["sha256"]
+    eng = Engine(
+        registry=reg,
+        lake=tmp_path / "no-lake",
+        hub=Hub(url=str(out), cache=tmp_path / "c"),
+        cache=tmp_path / "c",
+    )
+    m = eng.manifest("toy_cases")
+    assert m.origin == "hub" and eng.layers["toy_cases"] == {
+        "layer": "mart",
+        "model": "fct_toy_cases",
+        "version": "0.1.0",
+        "build_id": folder.name,
+    }
+    assert eng.connect().execute(
+        "SELECT count(*) FROM toy_cases WHERE value_status IS NOT NULL"
+    ).fetchone() == (listed["rows"],)
+    # Only the mart was downloaded, never the snapshot beside it.
+    assert sorted(x.name for x in (tmp_path / "c").rglob("*.parquet")) == ["fct_toy_cases.parquet"]

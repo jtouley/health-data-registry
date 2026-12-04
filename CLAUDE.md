@@ -28,7 +28,7 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 | `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [docs/dev/hosting.md](docs/dev/hosting.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
 | `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`; CI fails if the committed files differ |
-| `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it |
+| `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it, then each mart's parity with its snapshot (`scripts/mart_parity.py`) |
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
 | `make eval` | Verify the sealed sets; never run or read the held-out pool while developing |
@@ -144,8 +144,12 @@ src/health_data_registry/
                   template's Claude Code skills (template/.claude/skills/)
   distribution.py the plugin (plugin/), its marketplace, the Claude Projects kit, and the generated tool lists
   registry.py     loads and cross-checks catalog/, contracts/ (ODCS v3.2.0) and semantic/; strict on purpose
-  query.py        the read path: attaches snapshots read-only, compiles semantic-model metrics to SQL,
-                  runs guarded SQL, wraps every answer with its source, version, SQL and method
+  query.py        the read path: attaches each source's gate-passed mart (marts.py), else its snapshot, read-only and
+                  labelled; compiles semantic-model metrics to SQL, runs guarded SQL, wraps every answer with its
+                  source, version, SQL and method
+  marts.py        ADR 0020's first step: each source's primary mart, which marts may be files (public tier only,
+                  hard rule 10), their export by a passing gate to builds/<build_id>/marts/ (marts.json), the view
+                  that reads one under the source's own column names, and the mart/snapshot parity check
   sql_guard.py    governed read-only SQL: one SELECT, allowlisted functions, declared joins only
   fetch.py        HTTPS-only fetcher to catalogued, publicly routable publisher hosts
   store.py        the lake ($HDR_LAKE as a full path, else a per-user data folder): raw/<sha256>,

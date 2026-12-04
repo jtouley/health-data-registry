@@ -45,6 +45,7 @@ from typing import Any
 
 from health_data_registry import deadline
 from health_data_registry.build_manifest import BUILD_ID, SHA256
+from health_data_registry.marts import MARTS_DIR
 from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import StagingReport
@@ -524,13 +525,8 @@ class Hub:
                 ) from e
         return self._release
 
-    def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
-        """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
-
-        Fails closed: a release built with another contract version than the installed one is refused unless a
-        maintainer's compatibility decision in force lets the installed contract text read the release's exact
-        contract text (contract_compatible), and a file whose sha256 differs from the manifest is never read.
-        """
+    def _source(self, ds: Dataset) -> tuple[dict[str, Any], dict[str, Any], str]:
+        """The release's entry for a hosted source, its contract checked (fail closed): (release, entry, version)."""
         ref = self.revision()
         rel = self.release()
         sm = (rel.get("sources") or {}).get(ds.id)
@@ -547,8 +543,11 @@ class Hub:
                 ds.contract.version,
             )  # fmt: skip
             raise HubError("contract_mismatch", mismatch_message(ds, release_cv))
-        path = data_path(ds.id)
-        meta = (rel.get("files") or {}).get(path)
+        return rel, sm, release_cv
+
+    def _verified_file(self, path: str, title: str) -> Path:
+        """Download (or reuse) one file the release lists, check its sha256, and hold it read-only."""
+        meta = (self.release().get("files") or {}).get(path)
         if not meta:
             raise HubError("hub_bad_manifest", f"The hub release's manifest does not list {path}.")
         local = self.fetch(path)
@@ -556,7 +555,7 @@ class Hub:
             local.unlink(missing_ok=True)
             raise HubError(
                 "hub_hash_mismatch",
-                f"The downloaded copy of {ds.entry.title} does not match the release's fingerprint (sha256), so "
+                f"The downloaded copy of {title} does not match the release's fingerprint (sha256), so "
                 "it was not used. It may have been damaged in transit; ask again to download it afresh, and "
                 "report it if it keeps happening.",
             )
@@ -565,16 +564,21 @@ class Hub:
             local.chmod(0o444)
         self._hold(local.resolve())  # the server's views read this file from now on
         self._verified[local.resolve()] = str(meta["sha256"])
+        return local
+
+    def manifest(self, ds: Dataset) -> Manifest:
+        """The release's description of one hosted source as a Manifest (no download beyond manifest.json)."""
+        rel, sm, release_cv = self._source(ds)
         allowed = set(Manifest.__dataclass_fields__)
         snap = {k: v for k, v in dict(sm["snapshot"]).items() if k in allowed}
         files = {f"{ds.id}/{k}": str(v["sha256"]) for k, v in (sm.get("files") or {}).items()}
         build_id, build_sha = release_build(rel, sm)
-        m = Manifest(
+        return Manifest(
             **{
                 **snap,
                 "origin": "hub",
                 "release_id": str(rel.get("release_id", "")),
-                "release_ref": ref,
+                "release_ref": self.revision(),
                 "run_date": str(rel.get("run_date", "")),
                 "release_contract_version": release_cv,
                 "release_files": files,
@@ -584,4 +588,22 @@ class Hub:
                 "build_manifest_sha256": build_sha,
             }
         )
-        return local, m
+
+    def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
+        """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
+
+        Fails closed: a release built with another contract version than the installed one is refused unless a
+        maintainer's compatibility decision in force lets the installed contract text read the release's exact
+        contract text (contract_compatible), and a file whose sha256 differs from the manifest is never read.
+        """
+        m = self.manifest(ds)
+        return self._verified_file(data_path(ds.id), ds.entry.title), m
+
+    def mart(self, ds: Dataset, model: str) -> tuple[Path, Manifest] | None:
+        """One hosted source's gate-passed mart from the release (ADR 0020), checked as a snapshot is; None when the
+        release carries no mart for it (it is then read from its snapshot, and the answer says so)."""
+        m = self.manifest(ds)
+        path = f"{ds.id}/{MARTS_DIR}/{model}.parquet"
+        if path not in (self.release().get("files") or {}):
+            return None
+        return self._verified_file(path, ds.entry.title), m

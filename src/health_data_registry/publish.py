@@ -50,6 +50,7 @@ from typing import Any
 import duckdb
 import yaml
 
+from health_data_registry import marts
 from health_data_registry.build_manifest import (
     MANIFEST_FILE as BUILD_FILE,
 )
@@ -810,6 +811,22 @@ def stage(
                     f"{ds.id}: data.parquet changed while it was being exported; run export-public again"
                 )
             sm["files"][f"data/{ds.id}.parquet"] = {"sha256": sha, "rows": rows}
+            # The build's marts of this source (ADR 0020): the tables the server answers from, copied byte for
+            # byte and checked against the listing the gate wrote. Only a hosted, public-tier source's marts are
+            # ever files (hard rule 10); a build that wrote none publishes none.
+            if build is not None and marts.may_write(ds):
+                for name, entry in sorted(marts.read_listing(build.parent).items()):
+                    if entry.get("source") != ds.id:
+                        continue
+                    rel_path = f"{marts.MARTS_DIR}/{name}.parquet"
+                    dest = folder / rel_path
+                    dest.parent.mkdir(exist_ok=True)
+                    shutil.copyfile(build.parent / str(entry["file"]), dest)
+                    if sha256_file(dest) != entry.get("sha256"):
+                        raise PublishCheckFailed(
+                            f"{ds.id}: the mart {name} is not the file its build wrote; run the gate again"
+                        )
+                    sm["files"][rel_path] = {"sha256": entry["sha256"], "rows": entry.get("rows")}
             lic = _licence_text(registry, ds.entry.licence.id)
             if lic is not None:
                 shutil.copyfile(lic, folder / LICENCE_FILE)

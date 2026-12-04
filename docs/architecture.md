@@ -1,5 +1,12 @@
 # Architecture
 
+> **Proposed: see [ADR 0020](adr/0020-contracted-layers-ontology-router.md).** It answers with the closest data
+> held instead of refusing, and moves answers onto the models of one gate-passed dbt build, with every layer named
+> and checked, one quality engine, one ontology with conformed dimensions, and a router. Its first step has
+> shipped: a source whose fact a gate-passed build carries is read from that fact (`marts.py`), under the source's
+> own column names; otherwise from its snapshot, and the answer says so. The rest of this page describes the
+> snapshot path, which still serves live sources and any source without a passed build.
+
 The client only ever sees the tools and the helper prompts. Everything that decides what a number means lives in
 reviewed contracts and metrics. Data comes from snapshots built outside the chat. Sources whose terms forbid
 mirroring are fetched from the publisher onto the user's own machine and never published.
