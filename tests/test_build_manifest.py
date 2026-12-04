@@ -57,8 +57,10 @@ def _build(pinned: dict[str, Any], **kw: Any) -> rg.Build:
         "invocation_id": "inv-1",
         "models_built": 2,
         "tests_passed": 1,
-        "passed_tests": ["toy_cases_has_rows"],
-        "warnings": [{"test": "toy_cases_fill_rate_m1", "failures": 3, "type": "test"}],
+        "passed": [{"test": "toy_cases_has_rows", "node": "test.toy.toy_cases_has_rows.1"}],
+        "warnings": [
+            {"test": "toy_cases_fill_rate_m1", "node": "test.toy.toy_cases_fill_rate_m1.2", "failures": 3}
+        ],
         "threads": 4,
     }
     return rg.Build(**{**fields, **kw})
@@ -84,7 +86,10 @@ def test_the_pin_names_every_input_and_its_id_covers_each(toy: tuple[Registry, P
     assert contract["version"] == "0.1.0" and contract["path"] == "contracts/toy_cases.odcs.yaml"
     assert pinned["semantic"]["toy_cases"]["path"] == "semantic/toy_cases.yaml"
     assert pinned["transform"] == {"transform/dbt_project.yml": bm.sha256_file(reg.root / bm.DBT_PROJECT)}
-    assert pinned["vars"] == {"near_zero_ytd_max": 1} and pinned["control_plane"] == {}
+    assert pinned["vars"] == {"near_zero_ytd_max": 1}
+    assert pinned["control_plane"] == {
+        "owner_decisions": None
+    }  # no owner-decision export beside this registry
     first = bm.build_id_of(pinned)
     assert bm.BUILD_ID.fullmatch(first) and pin_toy_build(reg, lake) == pinned  # the same inputs, the same id
 
@@ -150,7 +155,6 @@ def test_a_rebuild_gives_a_byte_identical_manifest(toy: tuple[Registry, Path], t
         generated_at="2026-12-01T00:00:00Z",
         invocation_id="inv-2",
         threads=1,
-        passed_tests=["toy_cases_has_rows"],
     )
     assert bm.render(bm.manifest_of(pinned, other_run)) == one
     assert b"inv-1" not in one and b"2026-11-25T12:00:00Z" not in one and b"threads" not in one
@@ -163,8 +167,12 @@ def test_a_rebuild_gives_a_byte_identical_manifest(toy: tuple[Registry, Path], t
     assert path.stat().st_mtime_ns == stamp and not list(path.parent.glob(".*.tmp"))
     doc = bm.read_manifest(path)
     assert doc["verdict"]["status"] == "pass" and doc["verdict"]["tests"] == {
-        "toy_cases_fill_rate_m1": {"failures": 3, "outcome": "warn"},
-        "toy_cases_has_rows": {"failures": 0, "outcome": "pass"},
+        "test.toy.toy_cases_fill_rate_m1.2": {
+            "name": "toy_cases_fill_rate_m1",
+            "failures": 3,
+            "outcome": "warn",
+        },
+        "test.toy.toy_cases_has_rows.1": {"name": "toy_cases_has_rows", "failures": 0, "outcome": "pass"},
     }
 
 
@@ -173,8 +181,9 @@ def test_a_build_manifest_is_never_rewritten_and_tampering_is_seen(toy: tuple[Re
     pinned = pin_toy_build(reg, lake)
     path = bm.write_manifest(lake, bm.manifest_of(pinned, _build(pinned)))
     held = _build(pinned, data_failures=[{"test": "toy_cases_codes", "failures": 2}])
-    with pytest.raises(bm.BuildManifestConflict, match="the same inputs gave a different result"):
+    with pytest.raises(bm.BuildManifestConflict, match="the same inputs gave a different result") as caught:
         bm.write_manifest(lake, bm.manifest_of(pinned, held))
+    assert "fetch the sources again (a new snapshot is a new build)" in str(caught.value)  # how to recover
     assert bm.read_manifest(path)["verdict"]["status"] == "pass"
     forged = bm.manifest_of(pinned, held)
     with pytest.raises(bm.BuildManifestError, match="is not the hash of its pinned inputs"):
@@ -194,22 +203,36 @@ def test_the_verdict_names_each_check_once_by_its_strongest_outcome(toy: tuple[R
     pinned = pin_toy_build(reg, lake)
     build = _build(
         pinned,
-        passed_tests=["b_rule"],
-        warnings=[{"test": "a_rule", "failures": 1}],
-        data_failures=[{"test": "a_rule", "failures": None}],  # an error rule downgraded to warn
-        not_evaluated=[{"test": "c_rule"}],
-        rule_errors=[{"test": "d_rule"}],
+        passed=[{"test": "b_rule", "node": "test.p.b_rule.1"}],
+        warnings=[{"test": "a_rule", "node": "test.p.a_rule.2", "failures": 1}],
+        # an error rule downgraded to warn (the expected-set check has the name only)
+        data_failures=[{"test": "a_rule", "node": "test.p.a_rule.2", "failures": None}],
+        not_evaluated=[{"test": "c_rule", "reason": "no_result"}],
+        rule_errors=[{"test": "d_rule", "node": "test.p.d_rule.4"}],
         model_errors=[{"model": "stg_x", "error": "/srv/runner/somewhere: boom"}],
         skipped=[{"node": "int_x"}],
         input_problems=["the pin differs"],
     )
     verdict = bm.verdict_of(build)
     assert verdict["status"] == "hold" and verdict["reason"].startswith("the pin differs")
-    assert list(verdict["tests"]) == ["a_rule", "b_rule", "c_rule", "d_rule"]
-    assert verdict["tests"]["a_rule"] == {"outcome": "fail", "failures": None}
+    assert list(verdict["tests"]) == ["c_rule", "test.p.a_rule.2", "test.p.b_rule.1", "test.p.d_rule.4"]
+    assert verdict["tests"]["test.p.a_rule.2"] == {"name": "a_rule", "outcome": "fail", "failures": None}
     assert verdict["tests"]["c_rule"]["outcome"] == "not evaluated"
     assert verdict["model_errors"] == ["stg_x"] and verdict["skipped"] == ["int_x"]
     assert "/srv/runner/somewhere" not in json.dumps(verdict)  # dbt's messages can name paths; never recorded
+    # Two unit tests of the same name on different models (valid dbt) are two entries, never merged.
+    twins = _build(
+        pinned,
+        passed=[
+            {"test": "flags", "node": "unit_test.p.int_a.flags"},
+            {"test": "flags", "node": "unit_test.p.int_b.flags"},
+        ],
+        warnings=[],
+    )
+    assert bm.verdict_of(twins)["tests"] == {
+        "unit_test.p.int_a.flags": {"name": "flags", "outcome": "pass", "failures": 0},
+        "unit_test.p.int_b.flags": {"name": "flags", "outcome": "pass", "failures": 0},
+    }
 
 
 def test_the_code_state_is_the_commit_lock_and_any_uncommitted_change(tmp_path: Path) -> None:
@@ -250,7 +273,10 @@ def test_the_code_state_is_the_commit_lock_and_any_uncommitted_change(tmp_path: 
 def test_differences_name_what_the_build_read_otherwise(toy: tuple[Registry, Path], tmp_path: Path) -> None:
     reg, lake = toy
     pinned = pin_toy_build(reg, lake)
-    assert bm.differences(pinned, {**pinned, "engines": {"python": "3.13"}}) == []
+    assert bm.differences(pinned, pin_toy_build(reg, lake)) == []
+    # Engines are compared too (the gate makes its own pin with its installed dbt and DuckDB).
+    other = {**pinned, "engines": {**TEST_ENGINES, "dbt-core": "1.12.8"}}
+    assert bm.differences(pinned, other) == ["engines.dbt-core"]
     _snapshot(reg, lake, tmp_path, days=1)
     assert bm.differences(pinned, pin_toy_build(reg, lake)) == ["inputs.toy_cases"]
     code = {**pinned, "code": {**TEST_CODE, "uncommitted_sha256": "a" * 64}}
@@ -267,6 +293,14 @@ def test_a_pin_is_read_back_or_refused(toy: tuple[Registry, Path], tmp_path: Pat
         ("{}", "not a build pin"),
         (json.dumps({**pinned, "manifest_version": 99}), "version 99"),
         (json.dumps({**pinned, "inputs": {"toy_cases": {"snapshot_id": "../../x"}}}), "not a snapshot id"),
+        (json.dumps({**pinned, "code": None}), "its code is not a commit"),
+        (json.dumps({**pinned, "code": {**TEST_CODE, "commit": "main"}}), "its code is not a commit"),
+        (json.dumps({**pinned, "code": {**TEST_CODE, "extra": 1}}), "its code is not a commit"),
+        (json.dumps({**pinned, "engines": None}), "its engines are not"),
+        (json.dumps({**pinned, "engines": {**TEST_ENGINES, "rust": "1.0"}}), "its engines are not"),
+        (json.dumps({**pinned, "engines": {**TEST_ENGINES, "duckdb": "x" * 500}}), "its engines are not"),
+        (json.dumps({**pinned, "engines": {**TEST_ENGINES, "duckdb": {"nested": 1}}}), "its engines are not"),
+        (json.dumps({**pinned, "transform": []}), "its transform is not a record"),
     ):
         path.write_text(bad)
         with pytest.raises(bm.BuildManifestError, match=match):
@@ -281,29 +315,68 @@ def test_dbt_reads_only_the_pinned_load_and_refuses_changed_bytes(
     inputs = pinned["inputs"]
     sid = inputs["toy_cases"]["snapshot_id"]
     newer = _snapshot(reg, lake, tmp_path, days=1).snapshot_id  # LATEST moves after the pin
-    sql, warning = dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs)
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    sql, warning = dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs, copies=copies)
     import duckdb
 
+    records = lake / f"raw_records/toy_cases/{sid}.ndjson"
+    # dbt reads a private copy, hashed as it was written, never the lake's file again: a change to the lake's file
+    # after the check is not read.
+    copy = copies / f"toy_cases.{sid}.ndjson"
+    assert str(copy) in sql and str(records) not in sql
+    assert bm.sha256_file(copy) == inputs["toy_cases"]["records"]["sha256"]
+    original = records.read_text()
+    records.write_text(original + '{"label": "late"}\n')
     rows = duckdb.connect().execute(sql).fetchall()
     assert warning is None and {r[-2] for r in rows} == {sid} != {newer} and len(rows) == len(RECORDS)
-    with pytest.raises(dbt_raw.PinnedLoadRefused, match="not in the build's pin"):
-        dbt_raw.pinned_sql(lake, "other", FIELDS, inputs)
-    empty = {"toy_cases": {**inputs["toy_cases"], "records": None}}
-    sql, warning = dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, empty)
-    assert sql == dbt_raw.empty_sql(FIELDS) and warning and "has no full load kept for dbt" in warning
-    records = lake / f"raw_records/toy_cases/{sid}.ndjson"
-    records.write_text(records.read_text() + "{}\n")
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="no longer holds the bytes the build pinned"):
-        dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs)
+        dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs, copies=copies)
+    assert not copy.exists()  # a refused copy is not left behind
+    records.write_text(original)
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="not in the build's pin"):
+        dbt_raw.pinned_sql(lake, "other", FIELDS, inputs, copies=copies)
+    empty = {"toy_cases": {**inputs["toy_cases"], "records": None}}
+    sql, warning = dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, empty, copies=copies)
+    assert sql == dbt_raw.empty_sql(FIELDS) and warning and "has no full load kept for dbt" in warning
+    records.unlink()
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="is missing or no longer holds"):
+        dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs, copies=copies)
+
+
+def test_the_plugin_runs_only_with_the_pins_build_id(
+    toy: tuple[Registry, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The build id dbt writes into its run record (DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID) is checked against the pin the
+    plugin reads, so the run record's id is evidence of what dbt read."""
+    reg, lake = toy
+    pinned = pin_toy_build(reg, lake)
+    build_id = bm.build_id_of(pinned)
     plugin = dbt_raw.Plugin.__new__(dbt_raw.Plugin)
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="run `health-data-registry pin-build` before dbt"):
-        plugin.initialize({"lake": str(lake), "pin": str(tmp_path / "missing.json")})
+        plugin.initialize({"lake": str(lake), "pin": str(tmp_path / "missing.json"), "build_id": build_id})
     path = tmp_path / bm.PIN_FILE
     bm.write_pin(path, pinned)
-    plugin.initialize({"lake": str(lake), "pin": str(path)})
-    assert plugin.inputs == inputs
+    plugin.initialize({"lake": str(lake), "pin": str(path), "build_id": build_id})
+    assert plugin.inputs == pinned["inputs"] and plugin.control_plane == pinned["control_plane"]
+    assert plugin.copies is not None and plugin.copies.is_dir() and plugin.copies.stat().st_mode & 0o077 == 0
+    for wrong in ("", "build-" + "0" * 64):
+        with pytest.raises(dbt_raw.PinnedLoadRefused, match=f"but the pin {path} is build {build_id}"):
+            plugin.initialize({"lake": str(lake), "pin": str(path), "build_id": wrong})
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="but has no pin"):
+        plugin.initialize({"lake": str(lake), "pin": "", "build_id": build_id})
+    capsys.readouterr()
     plugin.initialize({"lake": str(lake), "pin": ""})
-    assert plugin.inputs is None  # no pin: LATEST, as before
+    assert plugin.inputs is None  # no pin: LATEST, as before, with a warning
+    assert "the release gate holds a run like this" in capsys.readouterr().err
+
+
+def test_the_owner_decision_export_must_be_the_pinned_one() -> None:
+    root = Path(__file__).resolve().parents[1]
+    sha = bm.control_plane_files(root)["owner_decisions"]
+    assert dbt_raw.control_plane_sql(root, "owner_decisions", {"owner_decisions": sha})
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="not the one the build pinned"):
+        dbt_raw.control_plane_sql(root, "owner_decisions", {"owner_decisions": "f" * 64})
 
 
 def _hub_registry(tmp_path: Path) -> tuple[Registry, Path]:
@@ -346,7 +419,7 @@ def test_the_release_carries_the_build_that_read_its_snapshots(tmp_path: Path) -
     m = engine.manifest("toy_cases")
     assert (m.origin, m.build_id, m.build_manifest_sha256) == ("hub", ref["build_id"], ref["sha256"])
     assert engine.provenance("toy_cases")["build_id"] == ref["build_id"]
-    assert f"Built by {ref['build_id']}." in json.dumps(result)
+    assert f"Built by {ref['build_id']}, as the release states." in json.dumps(result)
 
 
 def test_a_release_never_names_a_build_that_did_not_read_it(tmp_path: Path) -> None:
@@ -368,7 +441,35 @@ def test_a_release_never_names_a_build_that_did_not_read_it(tmp_path: Path) -> N
         export_public(reg, lake, str(tmp_path / "o2"), run_date="2026-11-25", build=held)
     with pytest.raises(PublishCheckFailed, match="the build manifest can't be used"):
         export_public(reg, lake, str(tmp_path / "o3"), run_date="2026-11-25", build="build-" + "a" * 64)
-    # A hub upload with no build that passed in the lake is refused before anything is staged.
-    (lake / "builds" / "LATEST").unlink()
+    # A hub upload with no build that passed in the lake is refused before anything is staged; a hold removes the
+    # pointer, so an earlier pass can't be published after it.
+    bm.clear_latest(lake)
+    bm.clear_latest(lake)  # nothing to remove: no error
     with pytest.raises(PublishCheckFailed, match="no build has passed the release gate in this lake"):
         export_public(reg, lake, "hf://datasets/org/hub", run_date="2026-11-25", api=object())
+
+
+def test_the_hub_states_a_build_only_when_the_release_names_it_consistently() -> None:
+    from health_data_registry.hub import HubError, release_build
+
+    ref = {"build_id": "build-" + "a" * 64, "manifest": "build.json", "sha256": "b" * 64}
+    rel = {"build": ref, "files": {"build.json": {"sha256": "b" * 64}}}
+    assert release_build(rel, {"build": ref}) == (ref["build_id"], ref["sha256"])
+    assert release_build({"build": None}, {"build": None}) == (None, None)  # a release before build manifests
+    assert release_build({}, {}) == (None, None)
+    for rel_bad, sm_bad in (
+        (rel, {"build": "build-x"}),  # not an object
+        (rel, {"build": {**ref, "build_id": "../escape"}}),
+        (rel, {"build": {**ref, "sha256": "nope"}}),
+        (
+            {**rel, "build": {**ref, "build_id": "build-" + "c" * 64}},
+            {"build": ref},
+        ),  # the release says otherwise
+        (
+            {**rel, "files": {"build.json": {"sha256": "d" * 64}}},
+            {"build": ref},
+        ),  # build.json listed otherwise
+        ({"build": ref, "files": {}}, {"build": ref}),  # build.json not listed
+    ):
+        with pytest.raises(HubError, match="names its build inconsistently"):
+            release_build(rel_bad, sm_bad)

@@ -4,6 +4,7 @@ release as served only after its upload is confirmed with the exact tag export-p
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ import pytest
 
 from health_data_registry import cli
 from health_data_registry import release_gate as rg
+from health_data_registry.build_manifest import build_id_of
 
 T0 = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
 T1 = datetime(2026, 11, 25, 13, 0, tzinfo=UTC)
@@ -24,10 +26,13 @@ def target(
     invocation: str = "inv-1",
     declared: tuple[str, ...] = (),
     manifest_invocation: str | None = None,
+    pinned: dict[str, Any] | None = None,
+    args: dict[str, Any] | None = None,
 ) -> Path:
     """A dbt target directory: (unique_id, status, severity or None) per result, as dbt writes them. `declared`
     adds manifest nodes the run has no result for; the manifest is from `manifest_invocation` (default: the same
-    run)."""
+    run). The run names the build id of `pinned` (metadata.env, as dbt writes DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID) and
+    was a plain `dbt build` unless `args` says otherwise."""
     t = tmp_path / f"target-{invocation}-{manifest_invocation}"
     t.mkdir()
     run = {
@@ -35,7 +40,9 @@ def target(
             "dbt_version": "1.12.7",
             "generated_at": "2026-11-25T11:59:00Z",
             "invocation_id": invocation,
+            "env": {"HDR_BUILD_ID": build_id_of(pinned)} if pinned is not None else {},
         },
+        "args": {"which": "build", "select": [], "exclude": [], "empty": False, "vars": {}, **(args or {})},
         "results": [
             {
                 "unique_id": uid,
@@ -57,7 +64,7 @@ def target(
     for uid in declared:
         nodes[uid] = {"name": uid.split(".")[2], "resource_type": uid.split(".")[0]}
     (t / "run_results.json").write_text(json.dumps(run))
-    meta = {"invocation_id": manifest_invocation or invocation}
+    meta = {"invocation_id": manifest_invocation or invocation, "project_name": "p"}
     (t / "manifest.json").write_text(json.dumps({"metadata": meta, "nodes": nodes, "unit_tests": unit}))
 
     return t
@@ -88,9 +95,24 @@ def test_an_empty_run_with_an_empty_manifest_is_not_servable(tmp_path: Path) -> 
 def test_every_test_the_contracts_expect_must_run(tmp_path: Path) -> None:
     assert rg.read_build(target(tmp_path, GOOD), expected=TOY).servable
     missing = rg.read_build(target(tmp_path, GOOD[:2] + GOOD[3:], invocation="no-fill"), expected=TOY)
-    assert not missing.servable and missing.rule_errors == [
-        {"test": "fill_a", "type": "test", "error": "expected by the contracts, did not run"}
-    ]
+    # A test with no result was never evaluated (#222): it holds the release, apart from a rule error.
+    assert (
+        not missing.servable
+        and missing.rule_errors == []
+        and missing.not_evaluated
+        == [
+            {
+                "test": "fill_a",
+                "type": "test",
+                "error": "expected by the contracts, no result",
+                "reason": "no_result",
+            }
+        ]
+    )
+    # The label comes from the structured reason, never the error text, so rewording the text moves nothing.
+    reworded = replace(missing, not_evaluated=[{**missing.not_evaluated[0], "error": "x"}])
+    assert reworded.reason() == missing.reason()
+    assert missing.reason() == ("1 check(s) the contracts expect have no result (fill_a)")
     no_model = rg.read_build(target(tmp_path, GOOD[1:], invocation="no-model"), expected=TOY)
     assert no_model.model_errors == [
         {"model": "stg_a", "type": "model", "error": "expected by the contracts, not built"}
@@ -106,8 +128,12 @@ def test_every_test_the_contracts_expect_must_run(tmp_path: Path) -> None:
 def test_results_are_matched_by_name_never_by_position(tmp_path: Path) -> None:
     """dbt may list results in any order; the verdict and the build are the same whatever the order."""
     inputs = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
-    forward = rg.read_build(target(tmp_path, GOOD, invocation="fw"), expected=TOY, inputs=inputs)
-    backward = rg.read_build(target(tmp_path, GOOD[::-1], invocation="bw"), expected=TOY, inputs=inputs)
+    forward = rg.read_build(
+        target(tmp_path, GOOD, invocation="fw", pinned=inputs), expected=TOY, inputs=inputs
+    )
+    backward = rg.read_build(
+        target(tmp_path, GOOD[::-1], invocation="bw", pinned=inputs), expected=TOY, inputs=inputs
+    )
     assert forward.servable and backward.servable and forward.build_id == backward.build_id
     held = [GOOD[0], ("test.p.codes_a.1", "fail", "error"), *GOOD[2:]]
     a = rg.read_build(target(tmp_path, held, invocation="h1"), expected=TOY)
@@ -180,11 +206,12 @@ def test_confirm_promotes_only_the_judged_run_and_its_release(tmp_path: Path) ->
         "inputs": {"a": {"snapshot_id": "s1"}},
         "engines": {"dbt-core": "1.12.7"},
     }
-    build = rg.read_build(target(tmp_path, GOOD), inputs=inputs)
+    build = rg.read_build(target(tmp_path, GOOD, pinned=inputs), inputs=inputs)
+    assert build.servable
     rg.decide(ops, build, now=T0, run_date="2026-11-25")
     with pytest.raises(ValueError, match="is not a release of run date 2026-11-25"):
         rg.confirm(ops, build, "release-2026-11-24")
-    rerun = rg.read_build(target(tmp_path, GOOD, invocation="inv-9"), inputs=inputs)
+    rerun = rg.read_build(target(tmp_path, GOOD, invocation="inv-9", pinned=inputs), inputs=inputs)
     assert rerun.build_id == build.build_id  # same inputs, same id; but a different dbt run
     with pytest.raises(ValueError, match="only the run that was judged can be served"):
         rg.confirm(ops, rerun, "release-2026-11-25")
@@ -194,21 +221,100 @@ def test_confirm_promotes_only_the_judged_run_and_its_release(tmp_path: Path) ->
 def test_a_run_that_is_not_the_pinned_build_is_held(tmp_path: Path) -> None:
     """The run record must come from the dbt the build pinned, with no dbt vars the pin doesn't record."""
     pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
-    assert rg.read_build(target(tmp_path, GOOD), expected=TOY, inputs=pinned).servable
-    other = rg.read_build(
-        target(tmp_path, GOOD, invocation="o"), inputs={**pinned, "engines": {"dbt-core": "1.11.0"}}
-    )
+    assert rg.read_build(target(tmp_path, GOOD, pinned=pinned), expected=TOY, inputs=pinned).servable
+    older = {**pinned, "engines": {"dbt-core": "1.11.0"}}
+    other = rg.read_build(target(tmp_path, GOOD, invocation="o", pinned=older), inputs=older)
     assert other.reason() == "dbt 1.12.7 made the run record, but the build pinned dbt-core 1.11.0"
-    t = target(tmp_path, GOOD, invocation="vars")
-    run = json.loads((t / "run_results.json").read_text())
-    run["args"] = {"vars": {"near_zero_ytd_max": 5}, "threads": 8}
-    (t / "run_results.json").write_text(json.dumps(run))
-    given = rg.read_build(t, inputs=pinned)
+    given = rg.read_build(
+        target(
+            tmp_path,
+            GOOD,
+            invocation="vars",
+            pinned=pinned,
+            args={"vars": {"near_zero_ytd_max": 5}, "threads": 8},
+        ),
+        inputs=pinned,
+    )
     assert not given.servable and "dbt vars on its command line" in given.reason() and given.threads == 8
     told = rg.read_build(
-        target(tmp_path, GOOD, invocation="told"), inputs=pinned, problems=["the pin differs"]
+        target(tmp_path, GOOD, invocation="told", pinned=pinned), inputs=pinned, problems=["the pin differs"]
     )
     assert told.reason() == "the pin differs" and not told.servable
+
+
+def test_a_run_that_did_not_read_the_pin_is_held(tmp_path: Path) -> None:
+    """dbt writes the pin's build id into its run record (metadata.env); a run record with none, or another, may
+    have read LATEST instead of the pin, and is held."""
+    pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
+    unpinned = rg.read_build(target(tmp_path, GOOD, invocation="none"), expected=TOY, inputs=pinned)
+    assert not unpinned.servable
+    assert unpinned.reason().startswith("dbt's run record names build (none), not the pinned build-")
+    elsewhere = {**pinned, "code": {"commit": "c2"}}
+    other = rg.read_build(target(tmp_path, GOOD, invocation="other", pinned=elsewhere), inputs=pinned)
+    assert f"names build {build_id_of(elsewhere)}, not the pinned {build_id_of(pinned)}" in other.reason()
+
+
+@pytest.mark.parametrize(
+    ("args", "flag"),
+    [
+        ({"empty": True}, "--empty"),
+        ({"sample": "3 days"}, "--sample"),
+        ({"select": ["stg_a"]}, "--select"),
+        ({"exclude": ["resource_type:unit_test"]}, "--exclude"),
+        ({"selector": "nightly"}, "--selector"),
+        ({"resource_types": ["model"]}, "--resource-types"),
+        ({"exclude_resource_types": ["unit_test"]}, "--exclude-resource-types"),
+        ({"defer": True, "state": "prod-target"}, "--defer, --state"),
+        ({"favor_state": True}, "--favor-state"),
+        ({"defer_state": "x"}, "--defer-state"),
+    ],
+)
+def test_a_run_narrowed_on_its_command_line_is_held(tmp_path: Path, args: dict[str, Any], flag: str) -> None:
+    """--empty, --sample, a selection or deferral would let a run pass without building and testing every
+    pinned row, so the verdict in the build manifest would vouch for checks that never saw the data."""
+    pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
+    build = rg.read_build(target(tmp_path, GOOD, pinned=pinned, args=args), expected=TOY, inputs=pinned)
+    assert not build.servable
+    assert f"the run was narrowed on its command line ({flag})" in build.reason()
+
+
+def test_a_run_that_is_not_dbt_build_is_held(tmp_path: Path) -> None:
+    pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
+    t = target(tmp_path, GOOD, pinned=pinned, args={"which": "test"})
+    assert "the run was `dbt test`, not `dbt build`" in rg.read_build(t, inputs=pinned).reason()
+    bare = target(tmp_path, GOOD, invocation="bare", pinned=pinned)
+    run = json.loads((bare / "run_results.json").read_text())
+    del run["args"]
+    (bare / "run_results.json").write_text(json.dumps(run))
+    assert "the run was `dbt (unknown)`, not `dbt build`" in rg.read_build(bare, inputs=pinned).reason()
+
+
+def test_a_test_the_project_declares_must_have_a_result(tmp_path: Path) -> None:
+    """Every test and unit test in dbt's manifest must be in the run record, not only the expected ones, so a run
+    that left the unit tests out never records them as passed by omission."""
+    t = target(tmp_path, GOOD, declared=("unit_test.p.other_queue.u", "test.p.extra.3"))
+    build = rg.read_build(t, expected=TOY)
+    assert not build.servable
+    assert sorted(n["node"] for n in build.not_evaluated) == ["test.p.extra.3", "unit_test.p.other_queue.u"]
+    assert build.reason() == "2 check(s) the dbt project declares have no result (other_queue, extra)"
+
+
+def test_expected_nodes_are_matched_by_type_package_and_name(tmp_path: Path) -> None:
+    """A model and a test that share a name, or a node of another package, never stand in for the expected one
+    (outside review on #206)."""
+    # The expected test fill_a has no result; a model named fill_a does, and a test of another package too.
+    results = [GOOD[0], GOOD[1], ("model.p.fill_a", "success", None), ("test.pkg.fill_a.9", "warn", "warn")]
+    build = rg.read_build(target(tmp_path, results), expected=TOY)
+    assert [n["test"] for n in build.not_evaluated if n.get("reason") == "no_result"] == ["fill_a"]
+    assert not build.servable
+    # The expected model stg_a has no result; a test named stg_a does.
+    shadow = [("test.p.stg_a.1", "pass", "ERROR"), *GOOD[1:]]
+    build = rg.read_build(target(tmp_path, shadow, invocation="shadow"), expected=TOY)
+    assert {
+        "model": "stg_a",
+        "type": "model",
+        "error": "expected by the contracts, not built",
+    } in build.model_errors
 
 
 def test_the_expected_set_comes_from_the_real_contracts() -> None:
@@ -231,7 +337,15 @@ def test_a_clean_build_passes_and_is_served_only_once_confirmed(tmp_path: Path) 
     assert build.servable and build.reason() == ""
     assert (build.models_built, build.tests_passed) == (1, 2)
     assert build.warnings == [
-        {"test": "fill_a", "type": "test", "severity": "warn", "dimension": "conformity", "failures": 3}
+        {
+            "test": "fill_a",
+            "node": "test.p.fill_a.2",
+            "type": "test",
+            "severity": "warn",
+            "dimension": "conformity",
+            "rule": None,
+            "failures": 3,
+        }
     ]
     assert build.build_id.startswith("build-") and len(build.build_id) == 18
     row = rg.decide(ops, build, now=T0, run_date="2026-11-25")
@@ -313,7 +427,7 @@ def test_reasons_join_and_a_hold_before_any_serve_keeps_nothing(tmp_path: Path) 
         == "1 model(s) failed to build; 1 check(s) could not run; 1 error-severity check(s) failed (y)"
     )
     assert build.model_errors == [{"model": "m", "type": "model", "error": "boom"}]
-    assert build.rule_errors == [{"test": "x", "type": "test", "error": "boom"}]
+    assert build.rule_errors == [{"test": "x", "node": "test.p.x.1", "type": "test", "error": "boom"}]
     assert rg.decide(ops, build, now=T0)["kept"] is None
     assert rg.serving(ops) is None and rg.read_log(tmp_path / "nowhere", rg.BUILDS) == []
 
@@ -398,35 +512,63 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
     assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 1
     assert "The release is held: the build's pin" in capsys.readouterr().err
     assert rg.read_log(ops, rg.SERVING_LOG)[-1]["action"] == "hold"
-    assert cli.main(["pin-build", "--out", str(good / bm.PIN_FILE)]) == 0
+    assert cli.main(["pin-build", "--id-only", "--out", str(good / bm.PIN_FILE)]) == 0
     build_id = bm.build_id_of(bm.read_pin(good / bm.PIN_FILE))
-    assert f"Pinned {build_id}" in capsys.readouterr().out
+    printed = capsys.readouterr()
+    assert printed.out == f"{build_id}\n" and f"Pinned {build_id}" in printed.err
+    manifest_path = lake / "builds" / build_id / "build.json"
+    # dbt ran without the pin's build id: it may have read LATEST, so it is held, and no build manifest is written.
+    assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 1
+    assert "names build (none), not the pinned" in capsys.readouterr().err
+    assert not manifest_path.exists() and bm.latest_build(lake) is None
+
+    def ran_with_pin(t: Path) -> None:
+        run = json.loads((t / "run_results.json").read_text())
+        run["metadata"]["env"] = {bm.BUILD_ID_ENV: build_id}
+        (t / "run_results.json").write_text(json.dumps(run))
+
+    # The same inputs, run again with the pin: the earlier hold wrote nothing, so this run passes.
+    ran_with_pin(good)
     assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 0
     out = capsys.readouterr().out
     assert f"Build {build_id} passed the gate, with 1 warning(s); it is served once" in out
-    manifest = bm.read_manifest(lake / "builds" / build_id / "build.json")
+    manifest = bm.read_manifest(manifest_path)
     assert manifest["verdict"]["status"] == "pass" and bm.latest_build(lake) is not None
-    assert rg.read_log(ops, rg.BUILDS)[-1]["build_manifest_sha256"] == bm.sha256_file(
-        lake / "builds" / build_id / "build.json"
-    )
+    kept = manifest_path.read_bytes()
+    assert rg.read_log(ops, rg.BUILDS)[-1]["build_manifest_sha256"] == bm.sha256_file(manifest_path)
     assert (
         cli.main(["gate", "--target", str(good), "--ops", str(ops), "--confirm", "release-2026-11-25"]) == 0
     )
     assert f"release-2026-11-25 is served (build {build_id}; before it: none)." in capsys.readouterr().out
     held = target(tmp_path, [*GOOD, ("test.p.z.1", "fail", "error")], invocation="inv-3")
     (held / bm.PIN_FILE).write_bytes((good / bm.PIN_FILE).read_bytes())
-    # The same inputs, a different verdict: the build manifest already on disk is never rewritten.
+    ran_with_pin(held)
+    # The same inputs, a hold: no build manifest is written for it, the kept one is untouched, and builds/LATEST
+    # is removed, so export-public can't publish the earlier pass.
     assert cli.main(["gate", "--target", str(held), "--ops", str(ops)]) == 1
     err = capsys.readouterr().err
-    assert "error-severity check(s) failed (z)" in err and "differs from this run's" in err
+    assert "error-severity check(s) failed (z)" in err and "differs from this run's" not in err
     assert "Still serving release-2026-11-25." in err
+    assert manifest_path.read_bytes() == kept and bm.latest_build(lake) is None
     assert (
         cli.main(["gate", "--target", str(held), "--ops", str(ops), "--confirm", "release-2026-11-26"]) == 1
     )
     assert "release-2026-11-26 was not recorded as served: build" in capsys.readouterr().err
     assert rg.serving(ops)["release_ref"] == "release-2026-11-25"  # type: ignore[index]
+    # A pass again (the failure was transient): the same bytes, a no-op write, and builds/LATEST is back.
+    assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 0
+    capsys.readouterr()
+    assert manifest_path.read_bytes() == kept and bm.latest_build(lake) is not None
+    # The publish job's own dbt differs from the one the pin names: held.
+    monkeypatch.setattr(bm, "engines", lambda: {**TEST_ENGINES, "dbt-core": "1.12.8"})
+    assert cli.main(["gate", "--target", str(good), "--ops", str(ops)]) == 1
+    assert "(engines.dbt-core)" in capsys.readouterr().err and bm.latest_build(lake) is None
+    monkeypatch.setattr(bm, "engines", lambda: dict(TEST_ENGINES))
+    assert cli.main(["gate", "--target", str(good), "--ops", str(ops), "--run-date", "2026-11-25"]) == 0
+    capsys.readouterr()
     # A lake whose LATEST moved after the pin: the build read other inputs, so it is held.
     (lake / "datasets" / "toy_cases").mkdir(parents=True)
     (lake / "datasets" / "toy_cases" / "LATEST").write_text("20261124T120000Z-000000000000\n")
     assert cli.main(["gate", "--target", str(good), "--ops", str(ops)]) == 1
     assert "The release is held: toy_cases: the lake's LATEST pointer" in capsys.readouterr().err
+    assert bm.latest_build(lake) is None

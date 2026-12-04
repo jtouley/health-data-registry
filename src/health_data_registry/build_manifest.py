@@ -5,9 +5,14 @@ A build is one `dbt build` of the transform project. It has two steps, so dbt ne
     pin       `pin-build` (before dbt runs): resolves each stored source's LATEST pointer once and writes the
               build's pinned part to transform/target/build-pin.json. The dbt_raw plugin reads only the loads the
               pin names (HDR_BUILD_PIN) and refuses a records file whose sha256 no longer matches.
-    record    `gate` (after dbt runs): re-derives the pin from its own checkout and lake and holds the release
-              unless it matches, judges dbt's run record, and writes builds/<build_id>/build.json with the pinned
-              part and the quality gate's verdict. On a pass it points builds/LATEST at the build.
+    run       dbt, with HDR_BUILD_PIN naming the pin and DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID its build id. The plugin
+              refuses to run when that id is not the pin's, and dbt writes it into its run record (metadata.env),
+              so the gate can tell a pinned run from one that read LATEST.
+    record    `gate` (after dbt runs): re-derives the pin from its own checkout, lake and installed engines and
+              holds the release unless it matches, judges dbt's run record, and on a pass writes
+              builds/<build_id>/build.json with the pinned part and the quality gate's verdict and points
+              builds/LATEST at it. A hold writes no build manifest (only the gate's run log, ops/builds.jsonl,
+              records it) and removes builds/LATEST, so a release can't be published from an earlier pass.
 
 The pinned part, which alone decides the build id ("build-" + the sha256 of its canonical JSON, keys sorted):
 
@@ -15,23 +20,31 @@ The pinned part, which alone decides the build id ("build-" + the sha256 of its 
     inputs            per stored source: the snapshot id LATEST named, its raw sha256s (in the snapshot manifest's
                       order), whether it is a partial sample, and the records file dbt read with its sha256 (null
                       when dbt read nothing: no load, a partial sample, or no kept records)
-    control_plane     each control-plane export read, with its sha256 (none yet: stage c adds the first)
+    control_plane     each control-plane export dbt reads, with the sha256 its manifest names (null when there is
+                      none); the plugin refuses an export whose sha256 is not the pinned one
     contracts         id, version, path and sha256 of each source contract and each model contract
     semantic          version, path and sha256 of each stored source's semantic model
-    transform         path -> sha256 of every file of the dbt project (generated staging included)
+    transform         path -> sha256 of every file of the dbt project (generated staging included). dbt's
+                      installed packages (dbt_packages/) are not hashed here: `make transform` and the weekly job
+                      check them against transform/package-digests.yml (scripts/dbt_packages.py) before dbt runs,
+                      and that file, with packages.yml and package-lock.yml, is hashed here
     code              the git commit, the sha256 of uv.lock, and for uncommitted changes the sha256 of the diff of
                       tracked files plus the untracked, not-ignored files (null for a clean checkout)
-    engines           Python, dbt-core, dbt-duckdb and DuckDB versions, as installed where dbt ran
+    engines           Python, dbt-core, dbt-duckdb and DuckDB versions, as installed where dbt ran; the gate
+                      compares dbt-core, dbt-duckdb and DuckDB with its own (the publish job installs the same
+                      uv.lock), so only the Python patch version is taken from the pin unchecked
     vars              the dbt vars in transform/dbt_project.yml (the gate holds a run given --vars on the command
                       line, since they would not be pinned)
 
 The same inputs give the same id and the same bytes, whenever and wherever the build runs: there is no clock, host
 or thread count in the file. Those, with dbt's run id, go to the gate's run log (ops/builds.jsonl). The verdict
-lists each node by name, never by position, and carries no free-text error (dbt's messages can name paths).
+lists each test by dbt's unique id, never by position, and carries no free-text error (dbt's messages can name
+paths).
 
 A build directory is written once: build.json is made read-only and linked into place, so it is never rewritten.
-A second run of the same build that reaches a different verdict is refused, not recorded: the same inputs must give
-the same result.
+Only a pass is written, so a hold from a run that failed for a passing reason (dbt stopped early, a flaky test)
+never blocks a later run of the same inputs. A second pass of the same build that reaches a different verdict is
+refused, not recorded: the same inputs must give the same result.
 """
 
 from __future__ import annotations
@@ -69,7 +82,14 @@ PINNED_KEYS = (
 )
 BUILD_ID = re.compile(r"build-[0-9a-f]{64}")
 SNAPSHOT_ID = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{12}")
+SHA256 = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+!_-]{0,63}")
 ENGINES = ("dbt-core", "dbt-duckdb", "duckdb")
+ENGINE_KEYS = ("python", *ENGINES)
+# dbt writes every DBT_ENV_CUSTOM_ENV_<name> variable into its run record's metadata.env as <name>: the build id
+# set there is the run's own evidence of the pin it read (dbt_raw checks it against the pin it reads).
+BUILD_ID_ENV = "HDR_BUILD_ID"
 
 
 class BuildManifestError(ValueError):
@@ -109,6 +129,15 @@ def render(doc: Mapping[str, Any]) -> bytes:
 def records_path(dataset_id: str, snapshot_id: str) -> str:
     """Where a load's records live, relative to the lake (store.keep_raw_records)."""
     return f"raw_records/{dataset_id}/{snapshot_id}.ndjson"
+
+
+def control_plane_files(root: Path) -> dict[str, Any]:
+    """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file); null
+    when there is none."""
+    from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
+
+    found = read_export(export_dir(root))
+    return {EXPORT_ID: str(found[1]["sha256"]) if found else None}
 
 
 def resolve_inputs(registry: Any, lake: Path) -> dict[str, Any]:
@@ -247,7 +276,7 @@ def pin(
     engine_versions: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The build's pinned part. `code` is code_state's record of the checkout; `engine_versions` replaces what this
-    machine reports (the gate takes the engines from the pin made where dbt ran)."""
+    machine reports (tests; the gate passes its own, with the pin's Python version)."""
     import yaml
 
     root = registry.root
@@ -255,7 +284,7 @@ def pin(
         return {
             "manifest_version": MANIFEST_VERSION,
             "inputs": resolve_inputs(registry, lake),
-            "control_plane": {},
+            "control_plane": control_plane_files(root),
             "contracts": contract_files(registry),
             "semantic": semantic_files(registry),
             "transform": transform_files(root),
@@ -269,7 +298,13 @@ def pin(
         raise BuildManifestError(f"the build's inputs could not be read ({e})") from e
 
 
+def _is(value: Any, pattern: re.Pattern[str], *, null: bool = False) -> bool:
+    return (null and value is None) or (isinstance(value, str) and bool(pattern.fullmatch(value)))
+
+
 def _check_pinned(doc: Any, where: str) -> dict[str, Any]:
+    """The pin's layout, down to the parts the gate reads and the release states: every section is an object, the
+    code is a commit and two sha256s, and the engines are exactly four short version strings (or null)."""
     if not isinstance(doc, dict) or set(doc) != set(PINNED_KEYS):
         raise BuildManifestError(f"{where} is not a build pin this version can read")
     if doc["manifest_version"] != MANIFEST_VERSION:
@@ -279,6 +314,29 @@ def _check_pinned(doc: Any, where: str) -> dict[str, Any]:
         )
     if not isinstance(doc["inputs"], dict):
         raise BuildManifestError(f"{where} has no inputs")
+    for key in ("control_plane", "contracts", "semantic", "transform", "vars"):
+        if not isinstance(doc[key], dict):
+            raise BuildManifestError(f"{where}: its {key} is not a record of what the build read")
+    code = doc["code"]
+    if not (
+        isinstance(code, dict)
+        and set(code) == {"commit", "uv_lock_sha256", "uncommitted_sha256"}
+        and _is(code["commit"], COMMIT)
+        and _is(code["uv_lock_sha256"], SHA256)
+        and _is(code["uncommitted_sha256"], SHA256, null=True)
+    ):
+        raise BuildManifestError(
+            f"{where}: its code is not a commit with the sha256s of uv.lock and any change"
+        )
+    found = doc["engines"]
+    if not (
+        isinstance(found, dict)
+        and set(found) == set(ENGINE_KEYS)
+        and all(_is(v, VERSION, null=True) for v in found.values())
+    ):
+        raise BuildManifestError(
+            f"{where}: its engines are not the {', '.join(ENGINE_KEYS)} versions a pin records"
+        )
     for ds_id, entry in doc["inputs"].items():
         sid = entry.get("snapshot_id") if isinstance(entry, dict) else "?"
         if sid is not None and not (isinstance(sid, str) and SNAPSHOT_ID.fullmatch(sid)):
@@ -306,11 +364,10 @@ def read_pin(path: Path) -> dict[str, Any]:
 
 
 def differences(recorded: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:
-    """Where a pin made elsewhere differs from the one made here, engines aside (they are where dbt ran)."""
+    """Where a pin made elsewhere differs from the one made here, every section compared, engines included (the
+    caller makes `current` with the recorded Python version, the one engine it can't install the same)."""
     out = []
     for key in PINNED_KEYS:
-        if key == "engines":
-            continue
         a, b = recorded.get(key), current.get(key)
         if a == b:
             continue
@@ -327,26 +384,29 @@ _PRECEDENCE = ("fail", "rule error", "not evaluated", "warn", "pass")
 
 
 def verdict_of(build: Any) -> dict[str, Any]:
-    """The quality gate's verdict on a release_gate.Build: every test by name, each model that failed or was
-    skipped, and why the build is held. Counts and names only, no free text from dbt, so it repeats exactly."""
+    """The quality gate's verdict on a release_gate.Build: every test by dbt's unique id (two tests may share a
+    name), each model that failed or was skipped, and why the build is held. Counts and names only, no free text
+    from dbt, so it repeats exactly. An expected test with no result has no unique id and is keyed by its name."""
     results: dict[str, dict[str, Any]] = {}
 
-    def put(name: str, outcome: str, failures: Any = None) -> None:
-        old = results.get(name)
+    def put(item: Mapping[str, Any], outcome: str, failures: Any = None) -> None:
+        name = str(item["test"])
+        key = str(item.get("node") or name)
+        old = results.get(key)
         if old is None or _PRECEDENCE.index(outcome) < _PRECEDENCE.index(old["outcome"]):
             count = failures if isinstance(failures, int) and not isinstance(failures, bool) else None
-            results[name] = {"outcome": outcome, "failures": count}
+            results[key] = {"name": name, "outcome": outcome, "failures": count}
 
-    for name in build.passed_tests:
-        put(name, "pass", 0)
+    for p in build.passed:
+        put(p, "pass", 0)
     for w in build.warnings:
-        put(str(w["test"]), "warn", w.get("failures"))
+        put(w, "warn", w.get("failures"))
     for f in build.data_failures:
-        put(str(f["test"]), "fail", f.get("failures"))
+        put(f, "fail", f.get("failures"))
     for r in build.rule_errors:
-        put(str(r["test"]), "rule error")
+        put(r, "rule error")
     for n in build.not_evaluated:
-        put(str(n["test"]), "not evaluated")
+        put(n, "not evaluated")
     return {
         "status": "pass" if build.servable else "hold",
         "reason": build.reason() or None,
@@ -398,8 +458,9 @@ def write_manifest(lake: Path, manifest: Mapping[str, Any]) -> Path:
             return target
         raise BuildManifestConflict(
             f"build {build_id} already has a build manifest at {target} that differs from this run's, so the same "
-            "inputs gave a different result. Nothing was written and the release is held; compare the two runs in "
-            "the gate's run log (ops/builds.jsonl)."
+            "inputs gave a different result. Nothing was written and the release is held. Compare the two runs in "
+            "the gate's run log (ops/builds.jsonl); to publish these inputs, find why they differ, then fetch the "
+            "sources again (a new snapshot is a new build). The kept manifest is never deleted or rewritten."
         )
 
     if target.exists():
@@ -429,6 +490,11 @@ def point_latest(lake: Path, build_id: str) -> None:
     tmp = folder / f".{LATEST}.{os.getpid()}.tmp"
     tmp.write_text(build_id + "\n", encoding="utf-8")
     os.replace(tmp, folder / LATEST)
+
+
+def clear_latest(lake: Path) -> None:
+    """A hold removes builds/LATEST, so nothing is published from a build that passed before it."""
+    (lake / BUILDS / LATEST).unlink(missing_ok=True)
 
 
 def read_manifest(path: Path) -> dict[str, Any]:

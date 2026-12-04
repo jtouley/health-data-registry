@@ -133,7 +133,13 @@ def test_export_to_directory_manifest_hashes_and_rows(
     assert m["release_id"].startswith(f"{RUN}-") and m["run_date"] == RUN and m["tag"] == f"release-{RUN}"
     assert m["data_product"] == {"id": "toy-hub", "version": "0.1.0"}
     src = m["sources"]["toy_cases"]
-    assert src["contract"] == {"id": "toy_cases", "version": "0.1.0", "status": "draft"}
+    contract_sha = hub_registry.get("toy_cases").contract_sha256
+    assert src["contract"] == {
+        "id": "toy_cases",
+        "version": "0.1.0",
+        "status": "draft",
+        "sha256": contract_sha,
+    }
     assert src["licence"]["id"] == "public-domain-us-federal" and src["licence"]["redistribution"] is True
     assert src["data_product"] == {"id": "toy-hub", "port": "toy_cases", "version": "0.1.0"}
     data = out / "toy_cases" / "data" / "toy_cases.parquet"

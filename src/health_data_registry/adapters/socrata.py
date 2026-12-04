@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from health_data_registry.adapters import Fetcher, Page
+from health_data_registry.adapters import Fetcher, LayoutError, Page
 from health_data_registry.registry import CatalogEntry
 
 PAGE_SIZE = 50_000
@@ -20,25 +20,35 @@ PAGE_SIZE = 50_000
 def page_url(api_url: str, *, limit: int, offset: int, fields: list[str] | None = None) -> str:
     parts = urlsplit(api_url)
     query = [(k, v) for k, v in parse_qsl(parts.query) if k not in ("$limit", "$offset", "$order", "$select")]
+    if any("`" in f for f in fields or ()):
+        # The names are quoted with backticks below, so one inside a name would end the quote (SoQL injection).
+        raise ValueError("a Socrata field name can't contain a backtick")
     if fields:
-        # Only the columns the contract reads: the rest are never used, so they aren't fetched.
-        query.append(("$select", ",".join(sorted(fields))))
+        # Only the columns the contract reads: the rest are never used, so they aren't fetched. Each name is quoted
+        # with backticks, so a publisher field named after a SoQL keyword (NHANES's `group`) is read as a field.
+        query.append(("$select", ",".join(f"`{f}`" for f in sorted(fields))))
     query += [("$order", ":id"), ("$limit", str(limit)), ("$offset", str(offset))]
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
 
 
 def pages(
-    entry: CatalogEntry, fetcher: Fetcher, *, max_rows: int | None = None, fields: list[str] | None = None
+    entry: CatalogEntry,
+    fetcher: Fetcher,
+    *,
+    max_rows: int | None = None,
+    fields: list[str] | None = None,
+    page_size: int | None = None,
 ) -> Iterator[Page]:
     offset = 0
     while True:
-        limit = PAGE_SIZE if max_rows is None else min(PAGE_SIZE, max_rows - offset)
+        size = PAGE_SIZE if page_size is None else page_size
+        limit = size if max_rows is None else min(size, max_rows - offset)
         if limit <= 0:
             return
         raw = fetcher(page_url(entry.source.api_url, limit=limit, offset=offset, fields=fields))
         records = json.loads(raw.content)
         if not isinstance(records, list):
-            raise ValueError(f"{entry.id}: expected a JSON array from {raw.url}")
+            raise LayoutError(f"{entry.id}: expected a JSON array from {raw.url}")
         yield Page(fetch=raw, records=[_flat(r) for r in records])
         if len(records) < limit:
             return
@@ -52,8 +62,12 @@ def _flat(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def metadata_path(entry: CatalogEntry) -> str:
+    return f"/api/views/{entry.source.dataset}.json"
+
+
 def metadata_url(entry: CatalogEntry) -> str:
-    return f"https://{entry.source.host}/api/views/{entry.source.dataset}.json"
+    return f"https://{entry.source.host}{metadata_path(entry)}"
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

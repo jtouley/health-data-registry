@@ -2,12 +2,28 @@
 
 Each staging model reads `source('raw', <id>)`. When dbt builds, this plugin resolves that source to one file, kept
 at raw_records/<id>/<snapshot id>.ndjson. With a build pin (HDR_BUILD_PIN, written by `pin-build` before dbt runs;
-build_manifest.py), it reads only the load the pin names, and refuses a records file whose sha256 differs from the
-pinned one: dbt never resolves LATEST, so what a build read is exactly what its build manifest says. Without a pin
-(a quick local run), it reads the load the dataset's LATEST pointer names (datasets/<id>/LATEST, the pointer the
-MCP server reads too). Every field comes as published text. Every row also carries its snapshot
+build_manifest.py), it reads only the load the pin names. It copies that file once into a private folder of its
+own, hashing the bytes as it copies them, refuses a copy whose sha256 differs from the pinned one, and points dbt
+at the copy: dbt never resolves LATEST, and the bytes dbt reads are the bytes that were hashed, so what a build read
+is exactly what its build manifest says. The run's build id (DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID, which dbt writes
+into its run record) must be the pin's, or the plugin refuses to run; the release gate holds a run record that
+names no build id or another one. Without a pin (a quick local run), it reads the load the dataset's LATEST pointer
+names (datasets/<id>/LATEST, the pointer the MCP server reads too), with a warning that such a run can't be
+released. Every field comes as published text. Every row also carries its snapshot
 id and the sha256 of the raw bytes it was parsed from (hard rule 8), so marts and metrics built on staging can
 name their source. Older loads are never read.
+
+The control_plane sources are the owner-decision exports (decisions.py, ADR 0017): `source('control_plane',
+'owner_decisions')` reads the export every other reader reads (decisions.export_dir beside the registry, or under
+HDR_CONTROL_PLANE), with the same checks the server runs, and with a pin only when its sha256 is the pinned one (decisions.validate_export: the sha256 its manifest names,
+the numbering, the count and every rule, with contracts/_change_classes.yaml). An export that fails stops the build,
+since a decision dbt can't vouch for is never read. dbt then reads the rows it checked, not the file again: the
+parsed events go into the SQL as literals, so the file can't change between the check and the read. Every row
+carries the manifest's sha256 as _export_sha256.
+
+Unlike a publisher's raw source (hard rule 15: text as sent, typed in staging), this source arrives typed: it is
+the project's own record, checked field by field in Python before dbt sees it, so it skips staging. Its types are
+the physicalType its ODCS contract (contracts/control_plane/owner_decisions.odcs.yaml) declares for each field.
 
 When the lake has no load dbt can read, the source is empty and a plain warning says why and what to run, so
 `dbt build` still builds every other model. That happens when the source was never refreshed, when LATEST names a
@@ -16,21 +32,27 @@ partial sample (only full loads are kept for dbt), or when the load predates kep
 
 from __future__ import annotations
 
+import atexit
+import hashlib
+import shutil
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import duckdb
+import yaml
 from dbt.adapters.duckdb.plugins import BasePlugin
 from dbt.adapters.duckdb.utils import SourceConfig
 
 from health_data_registry.build_manifest import (
+    BUILD_ID_ENV,
     SNAPSHOT_ID,
     BuildManifestError,
+    build_id_of,
     read_pin,
     records_path,
-    sha256_file,
 )
 from health_data_registry.store import latest_snapshot
 
@@ -100,11 +122,22 @@ class PinnedLoadRefused(RuntimeError):
     """The pinned load is missing or no longer has the bytes the build pinned; dbt fails the source."""
 
 
+def copy_hashed(src: Path, dst: Path) -> str:
+    """Copy `src` to `dst`, hashing the bytes as they are written; the sha256 of exactly what `dst` holds."""
+    h = hashlib.sha256()
+    with src.open("rb") as fin, dst.open("wb") as fout:
+        for block in iter(lambda: fin.read(1 << 20), b""):
+            h.update(block)
+            fout.write(block)
+    return h.hexdigest()
+
+
 def pinned_sql(
-    lake: Path, dataset_id: str, fields: Sequence[str], inputs: dict[str, Any]
+    lake: Path, dataset_id: str, fields: Sequence[str], inputs: dict[str, Any], *, copies: Path
 ) -> tuple[str, str | None]:
-    """The SQL that reads the load the build pin names, after checking its sha256; a plain warning when the pin
-    names none. Raises PinnedLoadRefused when the source isn't pinned or its file is gone or changed."""
+    """The SQL that reads the load the build pin names, from a private copy in `copies` whose sha256 was checked
+    as it was written (so nothing can change between the check and dbt's read); a plain warning when the pin names
+    none. Raises PinnedLoadRefused when the source isn't pinned or its file is gone or changed."""
     model = f"stg_{dataset_id}"
     entry = inputs.get(dataset_id)
     if not isinstance(entry, dict):
@@ -122,13 +155,90 @@ def pinned_sql(
     if not (isinstance(sid, str) and SNAPSHOT_ID.fullmatch(sid)):
         raise PinnedLoadRefused(f"{dataset_id}: the build's pin names {sid!r}, which is not a snapshot id")
     rel = records_path(dataset_id, sid)
-    path = lake / rel
-    if not path.is_file() or sha256_file(path) != records.get("sha256"):
+    copy = copies / f"{dataset_id}.{sid}.ndjson"
+    try:
+        got = copy_hashed(lake / rel, copy)
+    except OSError:
+        got = None
+    if got != records.get("sha256"):
+        copy.unlink(missing_ok=True)
         raise PinnedLoadRefused(
             f"{rel} is missing or no longer holds the bytes the build pinned (snapshot {sid}), so nothing was "
             "read and the build fails. Restore the file from the private raw archive, or pin the build again."
         )
-    return read_sql(path, sid, entry.get("raw_sha256") or [], fields), None
+    return read_sql(copy, sid, entry.get("raw_sha256") or [], fields), None
+
+
+EXPORT_SHA256_COLUMN = "_export_sha256"
+_TYPES = frozenset({"BIGINT", "VARCHAR"})
+
+
+def export_types(root: Path) -> dict[str, str]:
+    """Each export field's physicalType, from the export's own ODCS contract (one place declares the types)."""
+    from health_data_registry import decisions
+    from health_data_registry.registry import parse_contract
+
+    doc = yaml.safe_load((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8"))
+    contract = parse_contract(doc, expected_id=decisions.EXPORT_ID)
+    types = {c.name: c.physical_type for c in contract.columns}
+    if list(types) != list(decisions.FIELDS) or not set(types.values()) <= _TYPES:
+        raise ValueError(
+            f"{decisions.EXPORT_CONTRACT} must declare exactly the export's fields ({', '.join(decisions.FIELDS)}) "
+            f"as {' or '.join(sorted(_TYPES))}"
+        )
+    return types
+
+
+def _value(v: object, t: str) -> str:
+    if v is None:
+        return f"CAST(NULL AS {t})"
+    if t == "BIGINT":
+        return f"CAST({int(str(v))} AS BIGINT)"
+    return f"CAST({_lit(str(v))} AS VARCHAR)"
+
+
+def control_plane_sql(root: Path, table: str, pinned: dict[str, Any] | None = None) -> str:
+    """The SQL for one control-plane export: the events the server's own checks passed, as literals (no file is
+    read by DuckDB); no rows when the export is empty or absent. Raises DecisionError when the export fails, and
+    with a pin's `pinned` exports PinnedLoadRefused when its sha256 is not the pinned one."""
+    from dataclasses import asdict
+
+    from health_data_registry import decisions
+    from health_data_registry.contract_changes import load_config
+
+    if table != decisions.EXPORT_ID:
+        raise ValueError(f"control_plane.{table} is not a control-plane export this plugin knows")
+    where = decisions.export_dir(root)
+    found = decisions.read_export(where)
+    if found is None and decisions.control_plane_env() is not None:
+        decisions.load_export(root)  # raises: HDR_CONTROL_PLANE names a folder with no export
+    types = export_types(root)
+    classes = {c.name: c.compatible for c in load_config(root).classes}
+    log = decisions.validate_export(found[0], found[1], classes) if found else decisions.DecisionLog()
+    sha = str(found[1]["sha256"]) if found else ""
+    if pinned is not None and pinned.get(table) != (sha or None):
+        raise PinnedLoadRefused(
+            f"the owner-decision export is not the one the build pinned (sha256 {pinned.get(table)}), so "
+            f"control_plane.{table} was not read; pin the build again"
+        )
+    names = [*types, EXPORT_SHA256_COLUMN]
+    if not log.events:
+        if found is None:
+            print(
+                f"WARNING: no owner-decision export at {where}; control_plane.{table} is empty",
+                file=sys.stderr,
+            )
+        cols = ", ".join(
+            f"{_value(None, t)} AS {_q(f)}" for f, t in [*types.items(), (EXPORT_SHA256_COLUMN, "VARCHAR")]
+        )
+        return f"SELECT {cols} WHERE false"
+    # Built from quoted identifiers and literals only: the field names come from the contract (checked against
+    # decisions.FIELDS), every value is a typed literal.
+    rows = ", ".join(
+        "(" + ", ".join([*(_value(asdict(e)[f], t) for f, t in types.items()), _value(sha, "VARCHAR")]) + ")"
+        for e in log.events
+    )
+    return " ".join(("SELECT * FROM", f"(VALUES {rows})", f"AS t({', '.join(_q(n) for n in names)})"))
 
 
 class Plugin(BasePlugin):
@@ -136,26 +246,64 @@ class Plugin(BasePlugin):
 
     def initialize(self, plugin_config: dict[str, Any]) -> None:
         self.lake = Path(str(plugin_config.get("lake") or "../lake"))
+        # The registry root, as the server and the release gate find it (HDR_REGISTRY, else the checkout): the
+        # export is resolved from it the one way decisions.export_dir does, so all three read the same export.
+        from health_data_registry.registry import default_root
+
+        self.root = default_root().resolve()
         self._con: duckdb.DuckDBPyConnection | None = None
         pin = str(plugin_config.get("pin") or "")
+        build_id = str(plugin_config.get("build_id") or "")
         self.inputs: dict[str, Any] | None = None
-        if pin:
-            try:
-                self.inputs = read_pin(Path(pin))["inputs"]
-            except BuildManifestError as e:
-                raise PinnedLoadRefused(f"{e}; run `health-data-registry pin-build` before dbt") from e
+        self.control_plane: dict[str, Any] | None = None
+        self.copies: Path | None = None
+        if not pin:
+            if build_id:
+                raise PinnedLoadRefused(
+                    f"the run names build {build_id} (DBT_ENV_CUSTOM_ENV_{BUILD_ID_ENV}) but has no pin "
+                    "(HDR_BUILD_PIN), so it would read LATEST under that build's name"
+                )
+            print(
+                "WARNING: no build pin (HDR_BUILD_PIN): each source is read from the load its LATEST pointer "
+                "names, and the release gate holds a run like this. Run `health-data-registry pin-build` first "
+                "for a build that can be released.",
+                file=sys.stderr,
+            )
+            return
+        try:
+            pinned = read_pin(Path(pin))
+        except BuildManifestError as e:
+            raise PinnedLoadRefused(f"{e}; run `health-data-registry pin-build` before dbt") from e
+        if build_id != build_id_of(pinned):
+            raise PinnedLoadRefused(
+                f"the run names build {build_id or '(none)'} (DBT_ENV_CUSTOM_ENV_{BUILD_ID_ENV}), but the pin "
+                f"{pin} is build {build_id_of(pinned)}; set it to the id `health-data-registry pin-build "
+                "--id-only` printed"
+            )
+        self.inputs = pinned["inputs"]
+        self.control_plane = pinned["control_plane"]
+        # A private folder (mode 0700) for the copies dbt reads; removed when the dbt process ends.
+        self.copies = Path(tempfile.mkdtemp(prefix="hdr-pinned-"))
+        atexit.register(shutil.rmtree, self.copies, True)
 
     def configure_connection(self, conn: duckdb.DuckDBPyConnection) -> None:
         self._con = conn  # the relation load() returns must read the database dbt writes to
         # Made once here: dbt loads sources on parallel threads, and two of them creating it at once conflict.
         conn.execute("CREATE SCHEMA IF NOT EXISTS raw")
+        conn.execute("CREATE SCHEMA IF NOT EXISTS control_plane")
 
     def load(self, source_config: SourceConfig) -> duckdb.DuckDBPyRelation:
         if self._con is None:
             raise RuntimeError("the raw-records plugin has no DuckDB connection yet")
+        if source_config.schema == "control_plane":
+            return self._con.cursor().sql(
+                control_plane_sql(self.root, source_config.identifier, self.control_plane)
+            )
         fields = [str(f) for f in source_config.meta.get("source_fields") or []]
-        if self.inputs is not None:
-            sql, warning = pinned_sql(self.lake, source_config.identifier, fields, self.inputs)
+        if self.inputs is not None and self.copies is not None:
+            sql, warning = pinned_sql(
+                self.lake, source_config.identifier, fields, self.inputs, copies=self.copies
+            )
         else:
             sql, warning = load_sql(self.lake, source_config.identifier, fields)
         if warning:
