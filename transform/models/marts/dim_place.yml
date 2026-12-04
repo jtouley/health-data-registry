@@ -3,7 +3,7 @@ version: 2
 models:
 - name: dim_place
   description: 'One row per place key: the nation, each state, each county the Census file lists, each city reported
-    apart from its state, each country and each WHO region.'
+    apart from its state, each country, each WHO region, WHO''s global figure and each HHS region.'
   config:
     materialized: table
     contract:
@@ -50,8 +50,8 @@ models:
     - type: not_null
   - name: place_level
     data_type: varchar
-    description: 'What kind of place it is: nation, state (a state, DC or a territory), county, city, country or
-      who_region.'
+    description: 'What kind of place it is: nation, state (a state, DC or a territory), county, city, country, who_region,
+      global (WHO''s figure for the world) or hhs_region (one of HHS''s ten regions).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -63,9 +63,11 @@ models:
     - type: not_null
   - name: parent_key
     data_type: varchar
-    description: The key of the place this one is part of (a county's state, a state's or DC's nation, a city's
-      county or state); empty for the nation, a country, a WHO region and a territory. A territory is its own place,
-      never part of USA here, so nothing is summed into USA or taken out of it; territory_of relates it to USA.
+    description: 'The key of the place this one is part of (a county''s state, a state''s or DC''s nation, a city''s
+      county or state, a country''s WHO region); empty for the nation, a WHO region, the globe, an HHS region and
+      a territory. An HHS region is a group of states, never their parent: its members are in the contract''s hhsRegions.
+      A territory is its own place, never part of USA here, so nothing is summed into USA or taken out of it; territory_of
+      relates it to USA.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -13,12 +13,17 @@ join (
         union select 'US RESIDENTS', 'USA'
         union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
         union select 'US VIRGIN ISLANDS', 'US-78'
+        union select 'CNMI', 'US-69'
+        union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
         union select 'NATION', 'USA'
         union select 'NATIONAL', 'USA'
         union select 'NEW YORK STATE', 'US-36'
         union select 'US', 'USA'
         union select 'UNITED STATES', 'USA'
+        union select 'UNITED STATES OF AMERICA', 'USA'
         union select 'USA', 'USA'
+        union select 'USVI', 'US-78'
+        union select 'VIRGIN ISLANDS', 'US-78'
     ) as k on regexp_replace(upper(trim(CAST(src."states" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
 where src."states" IS NOT NULL and src."year" IS NOT NULL
 group by all

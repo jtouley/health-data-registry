@@ -8,17 +8,19 @@ domain: infectious_disease
 description:
   purpose: "Every place a source's coverage or rows can name, under one conformed key: the United States (USA: the nation as each publisher reports it; what a source's national row includes is in its own contract, coverage.nationalScope), each state and DC (US-<state FIPS>), Puerto Rico and the other territories (US-<FIPS>, each its own place), each county (US-<state FIPS><county FIPS>), the cities a catalogued source reports apart from their states (<bigger place's key>/<name>), every other country (its ISO 3166-1 alpha-3 code) and the six WHO regions (WHO-<GHO region code>)."
   usage: "Join a coverage declaration or a source's place to this table on place_key. The fixed places (nation, states, cities, countries, WHO regions) are listed once, in the places property below: the server's geo module reads that same list, and the registry refuses a contract whose coverage names a key that isn't here. Counties come from the Census county population file (census_county_pop), so they exist only where that file lists them. Built by the generated dbt model transform/models/marts/dim_place.sql."
-  limitations: "The territories other than Puerto Rico have keys but can't yet be named in a question, and no country has a parent (WHO region membership is not declared; see openQuestions). A county key exists only for a county the latest Census load lists."
+  limitations: "A county key exists only for a county the latest Census load lists. WHO regions and HHS regions are groups of places, each with its members declared below; they are never the sum of their members' figures."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau, ANSI/FIPS codes for states and counties (the state FIPS codes below)"}
     - {type: businessDefinition, url: "https://www.iso.org/iso-3166-country-codes.html", description: "ISO 3166-1 country codes; alpha-3 is the code WHO's Global Health Observatory uses for countries (SpatialDim)"}
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/DIMENSION/REGION/DimensionValues", description: "WHO GHO region codes (AFR, AMR, SEAR, EUR, EMR, WPR)"}
+    - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues", description: "WHO GHO countries and the WHO region each belongs to (ParentCode), read 4 Dec 2026: the members of each WHO region below"}
+    - {type: businessDefinition, url: "https://www.hhs.gov/about/agencies/iea/regional-offices/index.html", description: "HHS regional offices: the ten HHS regions and the states and territories each serves"}
 schema:
   - name: dim_place
     physicalName: dim_place
     physicalType: table
     logicalType: object
-    description: "One row per place key: the nation, each state, each county the Census file lists, each city reported apart from its state, each country and each WHO region."
+    description: "One row per place key: the nation, each state, each county the Census file lists, each city reported apart from its state, each country, each WHO region, WHO's global figure and each HHS region."
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
@@ -48,13 +50,13 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What kind of place it is: nation, state (a state, DC or a territory), county, city, country or who_region."
+        description: "What kind of place it is: nation, state (a state, DC or a territory), county, city, country, who_region, global (WHO's figure for the world) or hhs_region (one of HHS's ten regions)."
         customProperties: [{property: role, value: attribute}]
       - name: parent_key
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "The key of the place this one is part of (a county's state, a state's or DC's nation, a city's county or state); empty for the nation, a country, a WHO region and a territory. A territory is its own place, never part of USA here, so nothing is summed into USA or taken out of it; territory_of relates it to USA."
+        description: "The key of the place this one is part of (a county's state, a state's or DC's nation, a city's county or state, a country's WHO region); empty for the nation, a WHO region, the globe, an HHS region and a territory. An HHS region is a group of states, never their parent: its members are in the contract's hhsRegions. A territory is its own place, never part of USA here, so nothing is summed into USA or taken out of it; territory_of relates it to USA."
         customProperties: [{property: role, value: attribute}, {property: mayBeEmpty, value: true}]
       - name: territory_of
         physicalType: VARCHAR
@@ -142,6 +144,9 @@ customProperties:
         - ["Guam", "GU", "66"]
         - ["Northern Mariana Islands", "MP", "69"]
         - ["United States Virgin Islands", "VI", "78"]
+      # The ISO 3166-1 alpha-3 code each US territory also has (the countries list below names them), so a WHO
+      # source's row for one (GUM) and a US source's (US-66) are the same place, never two meanings of one name.
+      territoryIso3: {US-72: PRI, US-66: GUM, US-60: ASM, US-69: MNP, US-78: VIR}
       # Only the cities a catalogued source reports apart from its state. Detroit's key names its county (Wayne,
       # 26163); New York City's says only that it is part of New York State, which is all a coverage check needs.
       cities:
@@ -164,13 +169,64 @@ customProperties:
         - {alias: "washington, dc", key: US-11, readIn: [questions]}
         - {alias: washington d.c., key: US-11, readIn: [questions]}
         - {alias: "washington, d.c.", key: US-11, readIn: [questions]}
-      whoRegions:
-        - {key: WHO-AFR, name: African Region}
-        - {key: WHO-AMR, name: Region of the Americas}
-        - {key: WHO-SEAR, name: South-East Asia Region}
-        - {key: WHO-EUR, name: European Region}
-        - {key: WHO-EMR, name: Eastern Mediterranean Region}
-        - {key: WHO-WPR, name: Western Pacific Region}
+      # Other names from the place-matching work (4 Dec): former and short country names, territories' other names.
+        - {alias: "united states of america", key: USA, readIn: [labels, questions]}
+        - {alias: "virgin islands", key: US-78, readIn: [labels, questions]}
+        - {alias: "us virgin islands", key: US-78, readIn: [labels, questions]}
+        - {alias: "u.s. virgin islands", key: US-78, readIn: [labels, questions]}
+        - {alias: "usvi", key: US-78, readIn: [labels, questions]}
+        - {alias: "commonwealth of the northern mariana islands", key: US-69, readIn: [labels, questions]}
+        - {alias: "cnmi", key: US-69, readIn: [labels, questions]}
+        - {alias: "russia", key: RUS, readIn: [labels, questions]}
+        - {alias: "vietnam", key: VNM, readIn: [labels, questions]}
+        - {alias: "viet nam", key: VNM, readIn: [labels, questions]}
+        - {alias: "south korea", key: KOR, readIn: [labels, questions]}
+        - {alias: "north korea", key: PRK, readIn: [labels, questions]}
+        - {alias: "laos", key: LAO, readIn: [labels, questions]}
+        - {alias: "syria", key: SYR, readIn: [labels, questions]}
+        - {alias: "uk", key: GBR, readIn: [labels, questions]}
+        - {alias: "united kingdom", key: GBR, readIn: [labels, questions]}
+        - {alias: "britain", key: GBR, readIn: [labels, questions]}
+        - {alias: "great britain", key: GBR, readIn: [labels, questions]}
+        - {alias: "ivory coast", key: CIV, readIn: [labels, questions]}
+        - {alias: "cote d'ivoire", key: CIV, readIn: [labels, questions]}
+        - {alias: "drc", key: COD, readIn: [labels, questions]}
+        - {alias: "dr congo", key: COD, readIn: [labels, questions]}
+        - {alias: "democratic republic of the congo", key: COD, readIn: [labels, questions]}
+        - {alias: "republic of the congo", key: COG, readIn: [labels, questions]}
+        - {alias: "czech republic", key: CZE, readIn: [labels, questions]}
+        - {alias: "czechia", key: CZE, readIn: [labels, questions]}
+        - {alias: "turkey", key: TUR, readIn: [labels, questions]}
+        - {alias: "turkiye", key: TUR, readIn: [labels, questions]}
+        - {alias: "cape verde", key: CPV, readIn: [labels, questions]}
+        - {alias: "swaziland", key: SWZ, readIn: [labels, questions]}
+        - {alias: "eswatini", key: SWZ, readIn: [labels, questions]}
+        - {alias: "burma", key: MMR, readIn: [labels, questions]}
+        - {alias: "east timor", key: TLS, readIn: [labels, questions]}
+        - {alias: "timor-leste", key: TLS, readIn: [labels, questions]}
+        - {alias: "macedonia", key: MKD, readIn: [labels, questions]}
+        - {alias: "north macedonia", key: MKD, readIn: [labels, questions]}
+        - {alias: "brunei", key: BRN, readIn: [labels, questions]}
+        - {alias: "tanzania", key: TZA, readIn: [labels, questions]}
+      whoRegions:  # members: GHO DIMENSION/COUNTRY ParentCode, read 4 Dec 2026
+        - {key: WHO-AFR, name: "African Region", code: AFR, aliases: ["Africa", "WHO African Region", "AFRO"], members: [AGO, BDI, BEN, BFA, BWA, CAF, CIV, CMR, COD, COG, COM, CPV, DZA, ERI, ETH, GAB, GHA, GIN, GMB, GNB, GNQ, KEN, LBR, LSO, MDG, MLI, MOZ, MRT, MUS, MWI, MYT, NAM, NER, NGA, REU, RWA, SEN, SHN, SLE, SSD, STP, SWZ, SYC, TCD, TGO, TZA, UGA, ZAF, ZMB, ZWE]}
+        - {key: WHO-AMR, name: "Region of the Americas", code: AMR, aliases: ["Americas", "Americas region", "Americas Region", "WHO Region of the Americas", "PAHO", "AMRO"], members: [ABW, AIA, ARG, ATG, BES, BHS, BLZ, BMU, BOL, BRA, BRB, CAN, CHL, COL, CRI, CUB, CUW, CYM, DMA, DOM, ECU, FLK, GLP, GRD, GTM, GUF, GUY, HND, HTI, JAM, KNA, LCA, MEX, MSR, MTQ, NIC, PAN, PER, PRI, PRY, SLV, SPM, SUR, SXM, TCA, TTO, URY, USA, VCT, VEN, VGB, VIR]}
+        - {key: WHO-SEAR, name: "South-East Asia Region", code: SEAR, aliases: ["South-East Asia", "South East Asia", "Southeast Asia", "WHO South-East Asia Region", "SEARO"], members: [BGD, BTN, IND, LKA, MDV, MMR, NPL, PRK, THA, TLS]}
+        - {key: WHO-EUR, name: "European Region", code: EUR, aliases: ["Europe", "WHO European Region", "EURO"], members: [ALB, AND, ARM, AUT, AZE, BEL, BGR, BIH, BLR, CHE, CYP, CZE, DEU, DNK, ESP, EST, FIN, FRA, FRO, GBR, GEO, GIB, GRC, GRL, HRV, HUN, IMN, IRL, ISL, ISR, ITA, KAZ, KGZ, LIE, LTU, LUX, LVA, MCO, MDA, MKD, MLT, MNE, NLD, NOR, POL, PRT, ROU, RUS, SMR, SRB, SVK, SVN, SWE, TJK, TKM, TUR, UKR, UZB]}
+        - {key: WHO-EMR, name: "Eastern Mediterranean Region", code: EMR, aliases: ["Eastern Mediterranean", "WHO Eastern Mediterranean Region", "EMRO"], members: [AFG, ARE, BHR, DJI, EGY, IRN, IRQ, JOR, KWT, LBN, LBY, MAR, OMN, PAK, PSE, QAT, SAU, SDN, SDN736, SOM, SYR, TUN, YEM]}
+        - {key: WHO-WPR, name: "Western Pacific Region", code: WPR, aliases: ["Western Pacific", "WHO Western Pacific Region", "WPRO"], members: [ASM, AUS, BRN, CHN, COK, FJI, FSM, GUM, IDN, JPN, KHM, KIR, KOR, LAO, MHL, MNG, MNP, MYS, NCL, NIU, NRU, NZL, PHL, PLW, PNG, PYF, SGP, SLB, TKL, TON, TUV, VNM, VUT, WLF, WSM]}
+      global: {key: WHO-GLOBAL, name: Global, code: GLOBAL, aliases: ["world", "worldwide", "the world", "globally", "whole world"]}
+      hhsRegions:  # https://www.hhs.gov/about/agencies/iea/regional-offices/index.html
+        - {key: HHS-1, name: "HHS Region 1", members: [US-09, US-23, US-25, US-33, US-44, US-50]}
+        - {key: HHS-2, name: "HHS Region 2", members: [US-34, US-36, US-72, US-78]}
+        - {key: HHS-3, name: "HHS Region 3", members: [US-10, US-11, US-24, US-42, US-51, US-54]}
+        - {key: HHS-4, name: "HHS Region 4", members: [US-01, US-12, US-13, US-21, US-28, US-37, US-45, US-47]}
+        - {key: HHS-5, name: "HHS Region 5", members: [US-17, US-18, US-26, US-27, US-39, US-55]}
+        - {key: HHS-6, name: "HHS Region 6", members: [US-05, US-22, US-35, US-40, US-48]}
+        - {key: HHS-7, name: "HHS Region 7", members: [US-19, US-20, US-29, US-31]}
+        - {key: HHS-8, name: "HHS Region 8", members: [US-08, US-30, US-38, US-46, US-49, US-56]}
+        - {key: HHS-9, name: "HHS Region 9", members: [US-04, US-06, US-15, US-32, US-60, US-66, US-69]}
+        - {key: HHS-10, name: "HHS Region 10", members: [US-02, US-16, US-41, US-53]}
       countries:
         - ["ABW", "Aruba"]
         - ["AFG", "Afghanistan"]
@@ -422,5 +478,4 @@ customProperties:
         - ["ZWE", "Zimbabwe"]
   - property: openQuestions
     value:
-      - "The territories other than Puerto Rico (American Samoa, Guam, the Northern Mariana Islands, the U.S. Virgin Islands) have keys here but are not in the server's list of places a question can name (geo.PLACES), whose names are also GBD location names. Their names here are GBD 2023's (checked with the IHME GBD connector's lookup_term, 2 Dec 2026); adding them to that list is the places follow-up."
-      - "Which WHO region each country belongs to (WHO's own list) is not declared, so no country has a parent key yet."
+      - "dim_place's rows for the HHS regions and WHO's global figure, and a country's WHO region as its parent key, are generated by transform_gen.dim_place_sql, which doesn't read hhsRegions, global or members yet (requested of the marts work, 4 Dec 2026); geo.py reads them already."
