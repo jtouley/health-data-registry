@@ -175,6 +175,15 @@ All notable changes to this project are documented here. The format follows
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
   carry their Health Service Area's shared figure and are never added up.
+- New sources, draft (contracts not yet reviewed): CDC's Lyme disease public use aggregated data with geography,
+  as three sources because CDC splits them where the case definition changed: `cdc_lyme_county` (2022 onward,
+  data.cdc.gov x5j9-wybp), `cdc_lyme_county_2008_2021` (qtbi-xd4i) and `cdc_lyme_county_1992_2007` (84rx-ksgd,
+  confirmed cases only), on the existing Socrata adapter. Counts by county of residence, case status, sex and age
+  group add up to a state or the nation; CDC's 'Suppressed' labels are kept, and the eras are never joined into
+  one trend. A trend over one table says it may cross a case-definition change the contract can't date yet,
+  rather than assuming one definition held. Marts `fct_cdc_lyme_county`, `fct_cdc_lyme_county_2008_2021` and
+  `fct_cdc_lyme_county_1992_2007`, one fact per source with every row kept, label each row's era and say in words
+  whether CDC published its count, state and county.
 - New sources, draft: `cdc_covid_adult_coverage` (NIS-FRVM weekly cumulative COVID-19 vaccination coverage and
   intent among adults, by season, place and group; data.cdc.gov ksfb-ug5d) and `cdc_rsv_adult_coverage` (RSV
   vaccination coverage and intent among adults 75 and older and 50 to 74 at high risk, national and by HHS region;
