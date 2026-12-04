@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_id: mdhhs_measles_county
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   columns:
@@ -112,11 +112,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_measles_county_total_cases_flag_filled
-        config:
-          severity: warn
   - name: outbreak_cases_flag
     data_type: varchar
     description: A suppression marker on the county's outbreak-associated cases, exactly as shown; none was shown
@@ -128,11 +123,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_measles_county_outbreak_cases_flag_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

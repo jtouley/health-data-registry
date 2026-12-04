@@ -128,7 +128,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Lower bound of WHO's uncertainty interval for the incidence estimate.
+    description: 'Lower bound of WHO''s 95% uncertainty interval for the incidence estimate: the 2.5th percentile of the outcome
+      distribution (Global tuberculosis report 2026, technical appendix, section 5).'
     customProperties:
     - property: role
       value: measure
@@ -136,7 +137,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Upper bound of WHO's uncertainty interval for the incidence estimate.
+    description: 'Upper bound of WHO''s 95% uncertainty interval for the incidence estimate: the 97.5th percentile of the
+      outcome distribution (Global tuberculosis report 2026, technical appendix, section 5).'
     customProperties:
     - property: role
       value: measure

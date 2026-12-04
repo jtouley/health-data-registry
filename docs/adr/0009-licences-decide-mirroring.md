@@ -37,7 +37,9 @@ and this decision holds:
   source's, all tagged `live_only`. On the lake they are disabled (the dbt var
   `live_only_models` is off), so a refresh's `dbt build` never builds them and the release gate does not expect
   them. `make transform` turns them on and builds and tests them on hand-written synthetic rows in
-  `tests/fixtures/transform/` (hard rule 5).
+  `tests/fixtures/transform/` (hard rule 5). Its build pin (`pin-build --live-only-fixtures`) names those synthetic
+  loads as it names a stored source's, and refuses any load of a live-only source whose manifest is not synthetic;
+  a run given the var on its command line is one the release gate always holds.
 - The same command compiles each model's SQL once, into `src/health_data_registry/live_models.yml`. On each live
   read the server runs it in an in-memory DuckDB over the records it just read: staging (with the lake's staging
   checks), intermediate (where the contract's quality rules run), then the mart, which is the table its answers

@@ -58,7 +58,7 @@ contract-versions: ## Check that every contract changed since BASE carries the v
 
 check: lint typecheck test mutate ## The quick local loop (not all of CI): lint, typecheck, test, mutation tests on changed functions
 
-precheck: ## The pre-PR gate's local half: the CI checks plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
+precheck: ## Optional: the full CI run locally, plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
 	UV="$(UV)" MAKE="$(MAKE)" COV_FLOOR="$(COV_FLOOR)" bash scripts/precheck.sh
 
 refresh: ## Fetch every catalogued source into the local lake
@@ -73,13 +73,16 @@ serve-http: ## Run the hosted read-only server over Streamable HTTP on port 7860
 contracts: ## Regenerate transform/ raw sources, staging models and model schemas from contracts/
 	$(UV) run python -m health_data_registry.transform_gen
 
-transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then dbt build (models and tests, the live-only sources' too) on the synthetic fixtures in tests/fixtures/transform, as CI runs it
+transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then pin the build and dbt build (models and tests, the live-only sources' too) on the synthetic fixtures in tests/fixtures/transform, as CI runs it
 	$(UV) run python -m health_data_registry.transform_gen --check
 	$(UV) run python scripts/dbt_packages.py --installed || { \
 		DBT_SEND_ANONYMOUS_USAGE_STATS=false $(UV) run --directory transform dbt deps --profiles-dir . --project-dir . \
 		&& git diff --exit-code transform/package-lock.yml; }
 	$(UV) run python scripts/dbt_packages.py
-	HDR_LAKE=../tests/fixtures/transform HDR_TRANSFORM_DB=target/ci.duckdb DBT_SEND_ANONYMOUS_USAGE_STATS=false \
+	build_id="$$(HDR_LAKE=$(CURDIR)/tests/fixtures/transform $(UV) run health-data-registry pin-build --id-only \
+		--live-only-fixtures --out transform/target/build-pin.json)" && \
+	HDR_LAKE=../tests/fixtures/transform HDR_BUILD_PIN=target/build-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID="$$build_id" \
+		HDR_TRANSFORM_DB=target/ci.duckdb DBT_SEND_ANONYMOUS_USAGE_STATS=false \
 		$(UV) run --directory transform dbt build --profiles-dir . --project-dir . --vars '{live_only_models: true}'
 	$(UV) run python -m health_data_registry.transform_gen --check-compiled transform/target
 	$(UV) run python scripts/dq_bad_fixtures.py

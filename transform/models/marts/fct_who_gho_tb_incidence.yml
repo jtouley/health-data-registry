@@ -160,7 +160,8 @@ models:
           severity: warn
   - name: low
     data_type: double
-    description: Lower bound of WHO's uncertainty interval for the incidence estimate.
+    description: 'Lower bound of WHO''s 95% uncertainty interval for the incidence estimate: the 2.5th percentile
+      of the outcome distribution (Global tuberculosis report 2026, technical appendix, section 5).'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -175,7 +176,8 @@ models:
           severity: warn
   - name: high
     data_type: double
-    description: Upper bound of WHO's uncertainty interval for the incidence estimate.
+    description: 'Upper bound of WHO''s 95% uncertainty interval for the incidence estimate: the 97.5th percentile
+      of the outcome distribution (Global tuberculosis report 2026, technical appendix, section 5).'
     meta:
       logical_type: number
       physical_type: DOUBLE

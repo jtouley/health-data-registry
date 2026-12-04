@@ -56,7 +56,7 @@ Every row says which kind of number it is, in its `measure` column. There are fo
 | `cases` (a count) | Cases reported to a health department, as the publisher counted them | NNDSS weekly tables | Yes, across places, as long as the publisher's total rows aren't in it |
 | `rate` | Cases per 100,000 population, as the publisher worked it out | RESP-NET hospitalisation rates; HAICViz C. diff rates | No |
 | `percent` | A share, such as percent of isolates resistant | NHSN antimicrobial resistance | No |
-| `estimate` | A modelled value, not a count of reported cases | WHO tuberculosis incidence | No |
+| `estimate` | A modelled value, not a count of reported cases | WHO tuberculosis incidence; WHO new HIV infections | No |
 
 - **Sums.** Today the tool adds only the count column and leaves the publisher's total rows out, so nothing is
   counted twice; it shows rates, percents and estimates exactly as published; and if more than one published
@@ -120,7 +120,7 @@ Other sources:
 - **NHSN antimicrobial resistance** and **HAICViz C. diff** are annual tables with no provisional flag.
 - **RESP-NET** does not say in its metadata how far back recent weeks are revised; this is an open question in
   its contract, and `list_caveats` reports it.
-- **WHO** re-estimates its whole tuberculosis series each year, so earlier years can change between releases.
+- **WHO** re-estimates its whole tuberculosis and HIV series each year, so earlier years can change between releases.
   Cite the fetch date that comes with each row.
 
 ## Empty cells: suppression and missing codes
@@ -136,6 +136,7 @@ comes back as a row, so you can count the gaps or study them.
 | NHSN resistance | Resistant count and percent resistant are shown only when at least 20 isolates were tested; smaller cells are empty. |
 | RESP-NET | Some estimated cumulative rates for the current season are published empty. |
 | WHO tuberculosis | No value published for that country and year. |
+| WHO new HIV infections | No value published for that place, year and sex. WHO publishes no row for the United States in this indicator, so a US question gets no rows. |
 
 NNDSS's `-` is stored and returned as published (empty, with the flag). The maintainer declared on 25 Nov 2026
 that it means not reported, never a zero; the declaration is in the contract.
@@ -148,8 +149,8 @@ that it means not reported, never a zero; the declaration is in the contract.
   publisher gives lower and upper bounds, they come back in the `lower` and `upper` columns, next to the value.
   They are never dropped.
   - **NHSN:** 95% mid-P exact confidence intervals around percent resistant. They describe precision only.
-  - **WHO tuberculosis:** WHO's low and high bounds around its estimate. Whether they are 95% intervals is not
-    stated in WHO's data feed; this is an open question in the contract.
+  - **WHO tuberculosis** and **WHO new HIV infections:** WHO's low and high bounds around its estimate. Whether
+    they are 95% intervals is not stated in WHO's data feed; this is an open question in each contract.
 - **GBD values** (from the IHME GBD connector, not this tool) are modelled and come with 95% uncertainty
   intervals.
 - **The analysis tools** (`get_rate`, `compare_rates`, `get_trend`, `age_adjust`, `check_signal`) return each
