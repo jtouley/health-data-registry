@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_schoolvaxview_kindergarten
 name: Vaccination Coverage and Exemptions among Kindergartners
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -30,6 +30,15 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ijqb-a7ye.json"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: geography
+            places:
+              United States: {key: USA, level: nation}
+              NY-City of New York: {key: US-36/nyc, level: city}
+        description: "A place is a state or DC by its name; 'United States' is CDC's national estimate (for 2023-24, all kindergartners in 49 states and DC; other years are open question 'National row'); 'NY-City of New York' is New York City, reported beside its state. 'U.S. Median' is a median of state estimates, never a place, and the other parts of states ('NY-Rest of state', 'TX-City of Houston') match nothing yet."
       - property: totalRows
         value: none
         description: "Nothing in this table is ever added up: every metric reads one published percent or count (aggregation none), so no row is excluded as a total. The two national rows ('United States', 'U.S. Median') sit beside the states; for the 2023-24 school year CDC's MMWR says the national estimate covers all kindergartners in 49 states and DC, with cities' data inside their state's (see the contract's evidence); other years are open question 'National row'."

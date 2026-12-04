@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_adult_coverage
 name: "COVID-19 Vaccination Coverage, Overall and by Selected Demographics and Jurisdiction, Among Adults 18 Years and Older, by Season"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -28,6 +28,24 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: geographic_name
+            places:
+              National: {key: USA, level: nation}
+              "Region 1": {key: HHS-1, level: hhs_region}
+              "Region 2": {key: HHS-2, level: hhs_region}
+              "Region 3": {key: HHS-3, level: hhs_region}
+              "Region 4": {key: HHS-4, level: hhs_region}
+              "Region 5": {key: HHS-5, level: hhs_region}
+              "Region 6": {key: HHS-6, level: hhs_region}
+              "Region 7": {key: HHS-7, level: hhs_region}
+              "Region 8": {key: HHS-8, level: hhs_region}
+              "Region 9": {key: HHS-9, level: hhs_region}
+              "Region 10": {key: HHS-10, level: hhs_region}
+        description: "A place is a state, DC or Puerto Rico by name; 'National' is CDC's estimate for US adults as a whole; 'Region 1' to 'Region 10' are HHS regions (geographic_level 'Region', described as HHS regions in the dataset description), each the survey's estimate for its region, never the sum of its states. Parts of states ('Illinois-City of Chicago', 'Illinois-Rest of State') match nothing yet."
       - property: totalRows
         value: none
         description: "No total row is read as one: National, the HHS regions, the states and the parts of states sit side by side, and Overall sits beside the groups; every metric reads one published estimate (57,210 rows on 2026-11-25)."

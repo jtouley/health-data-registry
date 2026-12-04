@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_rsv_adult_coverage
 name: "Weekly Cumulative RSV Vaccination Coverage and Intent Among Adults 75 and Older and 50-74 Years with High-Risk Conditions"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -28,6 +28,24 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qeq7-f3ir.json"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: geography_name
+            places:
+              National: {key: USA, level: nation}
+              "Region 1": {key: HHS-1, level: hhs_region}
+              "Region 2": {key: HHS-2, level: hhs_region}
+              "Region 3": {key: HHS-3, level: hhs_region}
+              "Region 4": {key: HHS-4, level: hhs_region}
+              "Region 5": {key: HHS-5, level: hhs_region}
+              "Region 6": {key: HHS-6, level: hhs_region}
+              "Region 7": {key: HHS-7, level: hhs_region}
+              "Region 8": {key: HHS-8, level: hhs_region}
+              "Region 9": {key: HHS-9, level: hhs_region}
+              "Region 10": {key: HHS-10, level: hhs_region}
+        description: "'National' is CDC's estimate for US adults as a whole; 'Region 1' to 'Region 10' are HHS regions (the dataset description), each the survey's estimate for its region, never the sum of its states. The table has no state rows."
       - property: totalRows
         value: none
         description: "No total row is read as one: National sits beside the ten HHS regions and Overall beside the groups; every metric reads one published estimate (7,400 rows on 2026-11-25)."

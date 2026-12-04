@@ -73,11 +73,9 @@ def _rows(out: Any) -> list[dict[str, str]]:
 
 def test_a_plain_hsv2_seroprevalence_question_routes_here() -> None:
     rows = _rows(tools.suggest_datasets(load_registry(ROOT), "HSV-2 seroprevalence in adults"))
-    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone:
-    # it is offered first, with that one open question.
-    assert rows[0]["source_id"] == DS and rows[0]["can_answer"] == "unknown", rows[0]
-    assert rows[0]["why"].startswith("this source doesn't declare which places it covers yet"), rows[0]
-    assert ";" not in rows[0]["why"], rows[0]
+    # NHANES declares its one place, the United States: a question naming no place fits it, offered first.
+    assert rows[0]["source_id"] == DS and rows[0]["can_answer"] == "yes", rows[0]
+    assert rows[0]["why"] == "fits", rows[0]
 
 
 def test_a_state_question_is_told_there_are_no_state_values() -> None:

@@ -12,7 +12,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_covid_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -281,7 +281,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_heptracker.odcs.yaml
       load: snapshot
       load_key: []
@@ -347,7 +347,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_lyme_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -406,7 +406,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_lyme_county_1992_2007.odcs.yaml
       load: snapshot
       load_key: []
@@ -465,7 +465,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_lyme_county_2008_2021.odcs.yaml
       load: snapshot
       load_key: []
@@ -523,7 +523,7 @@ sources:
       them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nhanes_id_prevalence.odcs.yaml
       load: snapshot
       load_key: []
@@ -856,7 +856,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nrevss_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -1215,7 +1215,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -1320,7 +1320,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
       load: snapshot
       load_key: []
@@ -1502,7 +1502,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/nchs_resp_deaths_pct.odcs.yaml
       load: snapshot
       load_key: []

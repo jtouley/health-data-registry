@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_epi_annual
 name: Detroit and Michigan annual cases and rates (Detroit Health Department Epidemiology Dashboard)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -26,6 +26,15 @@ schema:
     description: "One row per condition worksheet, place and year."
     dataGranularityDescription: "condition (worksheet) x place (Detroit, Michigan) x calendar year"
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: location_label
+            places:
+              Detroit Case Rate: {key: US-26163/detroit, level: city}
+              Michigan Case Rate: {key: US-26, level: state}
+        description: "The dashboard's legend labels its two places: 'Detroit Case Rate' is the City of Detroit's figure and 'Michigan Case Rate' Michigan's (the label mapping the open questions propose; a draft until the maintainer reviews it). No other label is a place."
       - property: totalRows
         value: none
         description: "The yearly worksheets have no total row: one row per place and year (12 or 14 rows per worksheet on 2026-11-24)."
@@ -170,6 +179,6 @@ customProperties:
       - "Is a case counted by the person's residence in Detroit, or by the reporting provider? (geographyBasis is unresolved until then.)"
       - "Years: the STI and hepatitis charts end in 2024 and TB in 2025 on 2026-11-24; the dashboard's STI timestamp reads Feb 10, 2026. Is 2024 final?"
       - "Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution are acceptable."
-      - "Place labels: the legend labels 'Detroit Case Rate' and 'Michigan Case Rate' are not place names, so they do not resolve to geo.py places yet; a reviewed label mapping (Detroit Case Rate -> Detroit, Michigan Case Rate -> Michigan) would let get_series key them. Michigan's figures could then align with GBD Michigan; Detroit has no GBD location."
+      - "Place labels: conformedDimensions now maps the legend labels 'Detroit Case Rate' to Detroit and 'Michigan Case Rate' to Michigan; is that mapping right? It awaits the maintainer's review. Michigan's figures could then align with GBD Michigan; Detroit has no GBD location."
       - "GBD causes: hepatitis C is not mapped (GBD splits acute hepatitis C from cirrhosis and liver cancer due to hepatitis C; which one the dashboard's count matches is not stated)."
       - "Gonorrhea, hepatitis B and HIV yearly charts are on the dashboard but were not read on 2026-11-24 (see evidence); add them after a successful verification read. HIV figures may include Ryan White programme data; if so they must be labelled as programme data."

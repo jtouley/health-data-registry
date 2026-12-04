@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_lyme_county_1992_2007
 name: "Lyme disease public use aggregated data with geography, 1992-2007"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -29,6 +29,12 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/84rx-ksgd.json"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: state
+        description: "A row's state is its two-letter postal code (MI is US-26), matched through dim_place's postal codes; 'Suppressed' and 'Unknown' match nothing. The United States figure is the sum over every row, the semantic model's national series, never a row of its own."
       - property: totalRows
         value: none
         description: "No row sums other rows: every distinct year, state, fips, case_status, sex and age_cat_yrs on the full table (13,180 rows, 2026-11-25) names one group of residents, and the frequency column description says each count reflects one geographic, sex, age and case status combination. Suppressed values replace a label; they never make a total row."

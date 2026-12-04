@@ -279,23 +279,24 @@ def test_generic_words_alone_never_fit(reg: Registry) -> None:
     )
 
 
-def _declaring(registry: Registry, ds_id: str, place: dict[str, Any]) -> Registry:
+def _declaring(registry: Registry, ds_id: str, place: dict[str, Any] | None) -> Registry:
     """The registry with one source's contract declaring its conformed places (as stage c's contracts will)."""
     from dataclasses import replace
 
     return replace(registry, datasets={**registry.datasets, ds_id: _conforming(registry.get(ds_id), place)})
 
 
-def _conforming(ds: Dataset, place: dict[str, Any]) -> Dataset:
-    """The source with its contract also declaring conformedDimensions.place, parsed by the registry (#247): the
-    same checks a contract file gets when the registry loads, never a patched `raw`."""
+def _conforming(ds: Dataset, place: dict[str, Any] | None) -> Dataset:
+    """The source with its contract declaring conformedDimensions.place instead of what it declares (None: no
+    place declared at all), parsed by the registry (#247): the same checks a contract file gets when the registry
+    loads, never a patched `raw`."""
     from dataclasses import replace
 
     schema = dict(ds.contract.raw["schema"][0])
-    schema["customProperties"] = [
-        *schema.get("customProperties", []),
-        {"property": "conformedDimensions", "value": {"place": place}},
-    ]
+    kept = [cp for cp in schema.get("customProperties", []) if cp.get("property") != "conformedDimensions"]
+    schema["customProperties"] = kept + (
+        [{"property": "conformedDimensions", "value": {"place": place}}] if place is not None else []
+    )
     return replace(ds, contract=parse_contract({**ds.contract.raw, "schema": [schema]}, expected_id=ds.id))
 
 
@@ -307,8 +308,9 @@ def test_a_question_fits_only_a_source_that_declares_its_place(reg: Registry) ->
         "no",
         "covers Detroit and Michigan only, not Ohio",
     )
-    # The same question against the contract as it is on main: unknown, never a fit.
-    assert verdicts(reg, "Tuberculosis in Detroit 2023")["detroit_dhd_epi_annual"] == (
+    # The same question against a contract that declares no places: unknown, never a fit.
+    bare = _declaring(reg, "detroit_dhd_epi_annual", None)
+    assert verdicts(bare, "Tuberculosis in Detroit 2023")["detroit_dhd_epi_annual"] == (
         "unknown",
         "this source doesn't declare which places it covers yet, so it isn't known whether it covers Detroit",
     )
@@ -316,7 +318,9 @@ def test_a_question_fits_only_a_source_that_declares_its_place(reg: Registry) ->
 
 # Sources whose contracts declare their places from an exact structural fact (#223): NNDSS's reporting areas, the
 # Census file's states and counties, and the MDHHS dashboard's 83 Michigan counties.
-DECLARES_PLACES = frozenset({"cdc_nndss_weekly", "census_county_pop", "mdhhs_measles_county"})
+DECLARES_PLACES = frozenset({"cdc_nndss_weekly", "census_county_pop", "mdhhs_measles_county",
+                             "who_gho_tb_incidence", "detroit_dhd_epi_annual", "detroit_dhd_covid_archive_daily",
+                             "detroit_dhd_resp_ed_weekly"})  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -431,7 +435,7 @@ CONFORMED = {
 def test_declared_coverage_reads_the_contracts_conformed_places(reg: Registry) -> None:
 
     ds = reg.get("detroit_dhd_epi_annual")
-    undeclared = coverage.declared_coverage(ds)  # main's contract declares no places yet
+    undeclared = coverage.declared_coverage(_conforming(ds, None))  # a contract that declares no places
     assert undeclared.place_keys is None and undeclared.place_words == "no places declared yet"
     assert undeclared.holds("US-26") is None and not undeclared.nationwide
     cov = coverage.declared_coverage(_conforming(ds, CONFORMED["value"]["place"]))
@@ -465,7 +469,13 @@ def test_declared_coverage_from_the_catalog(reg: Registry) -> None:
     assert cdi.holds_years(2022, None) and not cdi.holds_years(2023, None)
     assert coverage.words("a TB e-x") == {"tb", "e-x"}  # single letters dropped
     who = coverage.declared_coverage(reg.get("who_gho_tb_incidence"))
-    assert who.place_keys is None and who.holds("NGA") is None  # level: international names no country
+    # WHO's global figure covers every country, through the WHO region dim_place lists it in.
+    assert (
+        who.nationwide
+        and who.holds("NGA")
+        and who.holds("USA")
+        and who.place_words == "the world (every country)"
+    )
     assert coverage.declared_coverage(reg.get("idweek_abstracts")).place_keys is None
     assert coverage.declared_coverage(reg.get("census_county_pop")).condition_words == frozenset()
     assert coverage.declared_coverage(reg.get("idweek_abstracts")).condition_words == frozenset()
@@ -549,10 +559,13 @@ def test_a_live_source_with_no_declared_places_is_read(
     reg: Registry, tmp_path: Path, places: list[str]
 ) -> None:
     """Undeclared coverage is unknown, never "not covered": the source is read (#185 review)."""
-    assert tools.not_read_live(reg.get("detroit_dhd_epi_annual"), places) is None
+    bare = _declaring(_declaring(reg, "detroit_dhd_epi_annual", None), "who_gho_tb_incidence", None)
+    assert tools.not_read_live(bare.get("detroit_dhd_epi_annual"), places) is None
+    assert tools.not_read_live(bare.get("who_gho_tb_incidence"), ["United States"]) is None
+    # As declared, WHO's global figure holds the United States, so it is read for it too.
     assert tools.not_read_live(reg.get("who_gho_tb_incidence"), ["United States"]) is None
-    eng, get = live_engine(reg, tmp_path)
-    tools.get_series(reg, eng, condition="Tuberculosis", locations=places, source_id="detroit_dhd_epi_annual",
+    eng, get = live_engine(bare, tmp_path)
+    tools.get_series(bare, eng, condition="Tuberculosis", locations=places, source_id="detroit_dhd_epi_annual",
                      fmt="json")  # fmt: skip
     assert len(get.calls) == 1
 

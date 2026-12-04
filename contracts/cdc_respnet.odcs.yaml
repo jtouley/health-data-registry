@@ -28,6 +28,14 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/kvib-3txy.json"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: state
+            places:
+              Overall: {parent: USA, level: catchment, note: "all RESP-NET surveillance sites combined: the network's catchment counties in its participating states, not every county or state"}
+        description: "A site is named by its state (column description), but covers that state's catchment counties only (partialPlaces). Overall is CDC's network-wide figure, a catchment within the United States, never the United States itself; a question about the United States gets it with that said."
       - property: totalRows
         value: "state IN ('Overall', 'COVID-NET', 'FluSurv-NET', 'RSV-NET')"
         description: "Rows for all sites of a network combined. Values observed in the live data 2026-11-24. Age 'Overall'/'All', race 'All' and sex 'All' are also margins but every site-level row carries them, so they are not listed here; rates are never summed in any case."

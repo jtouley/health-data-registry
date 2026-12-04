@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_resp_deaths_pct
 name: Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -28,6 +28,12 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/53g5-jf7x.json"}
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: USA, level: nation}
+        description: "One figure for US residents as a whole: the table has no state or regional breakdown."
       - property: totalRows
         value: none
         description: "No all-ages or all-people row: every row is one demographic group (22,176 rows on 2026-11-25: 462 weeks x 4 causes x 12 groups). The Combined cause row sits beside the single-virus rows; nothing is ever added, so no row is excluded as a total."
