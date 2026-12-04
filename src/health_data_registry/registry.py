@@ -694,17 +694,10 @@ class Column:
     # Staging then keeps any text that isn't a plain number in the flag and reads it as empty in the number,
     # instead of stopping the load. Declared, never inferred from two columns sharing a field.
     inline_codes: bool = False
-    # customProperties.textMark: a regular expression with one group; the column keeps only that part of the
-    # publisher's field (the '<' WHO writes before a value below its display threshold, in '<0.1 [<0.01 - <0.1]'),
-    # empty where it doesn't match. The structure of the publisher's text, declared, never inferred (hard rule 1).
-    text_mark: str | None = None
     # customProperties.codeList: the closed set of values a column of the project's own records takes, each with
     # what it means (code, meaning), e.g. a control-plane export's decision kinds. Not for publisher data, whose
     # codes come from its codebook (flagCodes). dbt checks the values against it (accepted_values).
     code_list: tuple[tuple[str, str], ...] = ()
-    # customProperties.codeMeanings: what each code a publisher writes in a dimension column means, quoted from its
-    # codebook (WHO's SEX_FMLE: female), so a group asked in words can be matched to a code by its meaning.
-    code_meanings: tuple[tuple[str, str], ...] = ()
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -854,9 +847,6 @@ class Contract:
     unreliable: UnreliableSpec = field(default_factory=lambda: UnreliableSpec("none", "Not stated."))
     # What a place means here (e.g. "patient residence"); "unresolved: ..." blocks GBD comparisons by place.
     geography_basis: str | None = None
-    # schema customProperties.totalRowsMeaning: what a row totalRows marks is, in plain words, to be said on every
-    # such row an answer returns (WHO's region and global rows: aggregates, not countries, and not GBD regions).
-    total_rows_meaning: str | None = None
     # The population a published rate divides by, in plain words.
     rate_denominator: str | None = None
     # The contract's quality rules (quality.Rule), run on every snapshot and live read and as named dbt tests.
@@ -899,7 +889,7 @@ def _custom(props: Any) -> dict[str, Any]:
     return out
 
 
-_PAIR_PROPS = ("flagCodes", "partialPlaces", "renamedLabels", "notIncidence", "codeList", "codeMeanings")
+_PAIR_PROPS = ("flagCodes", "partialPlaces", "renamedLabels", "notIncidence", "codeList")
 
 
 def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
@@ -991,12 +981,6 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: inlineCodes is true or false, and true only on a VARCHAR flag column "
                 "(flagFor)"
             )
-        mark = cp.get("textMark")
-        if mark is not None and (ptype != "VARCHAR" or not isinstance(mark, str) or not _one_group(mark)):
-            raise RegistryError(
-                f"{expected_id}.{name}: textMark is a regular expression with exactly one group, on a VARCHAR "
-                "column: the part of the publisher's text the column keeps"
-            )
         pairs = {k: _pairs(cp.get(k), f"{expected_id}.{name}.{k}") for k in _PAIR_PROPS}
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
@@ -1021,12 +1005,10 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 renamed_labels=pairs["renamedLabels"],
                 not_incidence=pairs["notIncidence"],
                 code_list=pairs["codeList"],
-                code_meanings=pairs["codeMeanings"],
                 no_cases_code=None if zero is None else str(zero),
                 may_be_empty=may_be_empty,
                 thousands_separator=sep,
                 inline_codes=inline,
-                text_mark=mark,
             )
         )
     if not cols:
@@ -1049,7 +1031,6 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
         geography_basis=_text(top_custom.get("geographyBasis")),
-        total_rows_meaning=_text(obj_custom.get("totalRowsMeaning")),
         rate_denominator=_text(top_custom.get("rateDenominator")),
         quality=_quality(doc, expected_id),
         checks=_checks(doc, expected_id),
@@ -1781,14 +1762,6 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 raise RegistryError(
                     f"{entry.id}: notIncidence names {unknown[0]!r}, which is not in the catalog's conditions.labels"
                 )
-
-
-def _one_group(pattern: str) -> bool:
-    """A regular expression that compiles and has exactly one capture group."""
-    try:
-        return re.compile(pattern).groups == 1
-    except re.error:
-        return False
 
 
 def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:

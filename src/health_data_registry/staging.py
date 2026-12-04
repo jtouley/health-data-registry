@@ -30,9 +30,6 @@ What staging applies, and the contract property each comes from:
                           plain decimal number, and the flag keeps the trimmed text wherever the number came out
                           empty, so a new code is kept and reported like any unlisted flag code instead of stopping
                           the load (hard rules 1 and 4)
-    text marks            customProperties.textMark on a VARCHAR column: a regular expression with one group, and
-                          the column keeps only that part of its publisher field (WHO's '<' before a value below
-                          its display threshold), empty where it doesn't match; the raw field stays as sent
     digit grouping        customProperties.thousandsSeparator: "1,234" reads as 1234, and only a value written as
                           whole groups of three digits loses its separators
 
@@ -189,9 +186,6 @@ def ungrouped_sql(text: str, sep: str | None) -> str:
 def _typed(contract: Contract, c: Column) -> str:
     """SQL for one column's typed value, read from its publisher field."""
     src = _q(c.source_field)
-    if c.text_mark is not None:
-        # Only the declared part of the publisher's text (a '<' before a value below its display threshold).
-        return f"nullif(regexp_extract({src}, {_lit(c.text_mark)}, 1), '')"
     if c.missing_codes:
         codes = ", ".join(_lit(m) for m in c.missing_codes)
         src = f"CASE WHEN trim({src}) IN ({codes}) THEN NULL ELSE {src} END"

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hiv_incidence
 name: New HIV infections (per 1000 uninfected population)
-version: 0.2.0
+version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,9 +33,6 @@ schema:
       - property: totalRows
         value: "spatial_dim_type IN ('REGION', 'GLOBAL')"
         description: "Aggregate places: WHO regions and the globe (SpatialDimType values on 2026-11-25 and again on 2026-12-04: COUNTRY 14,898 rows, REGION 648, GLOBAL 108). Rates are never added, so this marks them only. Both sexes (SEX_BTSX) is not a total row: it is WHO's own estimate for everyone, not built from the female and male rows, and the sex dimension is non-additive in the semantic model."
-      - property: totalRowsMeaning
-        value: "WHO aggregate, not a country and not a sum of the country rows beside it (WHO's own estimate for the region or the world); WHO regions are not GBD regions"
-        description: "Said on every region or global row an answer returns. Structural: SpatialDimType REGION or GLOBAL (see totalRows); the open question on the GBD crosswalk says region codes have no GBD equivalent."
       - {property: tableShape, value: estimate_table}
       - property: idDimensions
         value:
@@ -123,9 +120,6 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: Dim1}
-          - property: codeMeanings
-            value: {SEX_BTSX: "both sexes", SEX_FMLE: "female", SEX_MLE: "male"}
-            description: "WHO's SEX dimension codes, as this column's description and the GHO dimension list give them (https://ghoapi.azureedge.net/api/DIMENSION/SEX/DimensionValues): a group asked in words (female) is matched to its code."
         quality:
           - id: every_row_has_a_sex
             dimension: completeness
@@ -199,45 +193,6 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: High}
           - {property: unit, value: "/1000/a"}
-      - name: value_mark
-        physicalType: VARCHAR
-        logicalType: string
-        required: false
-        description: "The mark WHO writes before the estimate in its display string (Value): '<' when the estimate is below the number shown, which is then also what numeric_value holds (on 2026-12-04, '<0.1 [<0.01 - <0.1]' had NumericValue 0.1, Low 0.01, High 0.1). Empty when WHO shows the estimate itself. Read in staging from Value; the raw field is kept as sent."
-        customProperties:
-          - {property: role, value: attribute}
-          - {property: sourceField, value: Value}
-          - {property: textMark, value: '^\s*([<>])'}
-          - {property: flagFor, value: numeric_value}
-          - property: flagCodes
-            value: {"<": "below the number shown: WHO gives no estimate here, only that it is less than this cut-off, so the value is the cut-off, not the estimate"}
-            description: "The display string's own structure (Value against NumericValue, 2026-12-04): a structural fact of WHO's text, not a guess."
-      - name: low_mark
-        physicalType: VARCHAR
-        logicalType: string
-        required: false
-        description: "The mark WHO writes before the lower bound inside the brackets of its display string (Value): '<' when the bound is below the number shown, which is then what low holds. Read in staging from Value; the raw field is kept as sent."
-        customProperties:
-          - {property: role, value: attribute}
-          - {property: sourceField, value: Value}
-          - {property: textMark, value: '\[\s*([<>])'}
-          - {property: flagFor, value: low}
-          - property: flagCodes
-            value: {"<": "below the number shown: the lower bound is less than this cut-off, so low holds the cut-off, not the bound"}
-            description: "The display string's own structure (Value against Low, 2026-12-04)."
-      - name: high_mark
-        physicalType: VARCHAR
-        logicalType: string
-        required: false
-        description: "The mark WHO writes before the upper bound inside the brackets of its display string (Value): '<' when the bound is below the number shown, which is then what high holds. Read in staging from Value; the raw field is kept as sent."
-        customProperties:
-          - {property: role, value: attribute}
-          - {property: sourceField, value: Value}
-          - {property: textMark, value: '-\s*([<>])[^\]]*\]'}
-          - {property: flagFor, value: high}
-          - property: flagCodes
-            value: {"<": "below the number shown: the upper bound is less than this cut-off, so high holds the cut-off, not the bound"}
-            description: "The display string's own structure (Value against High, 2026-12-04)."
       - name: comments
         physicalType: VARCHAR
         logicalType: string
@@ -278,5 +233,4 @@ customProperties:
       - "The United States of America has no row in this indicator (2026-11-25). Is that a WHO publication choice or a gap? Not stated; answers for the United States are declined, never filled."
       - "STI and hepatitis indicators (also from WHO's Global HIV, Hepatitis and STIs Programmes) are separate GHO indicator codes; each would be its own catalog entry on this adapter, one indicator per entry."
       - "WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url must move. Current status not checked."
-      - "Display threshold: WHO writes '<0.1' or '<0.01' where an estimate or bound is below that number, and puts the number in NumericValue, Low or High. Which threshold applies to which row, and whether a model estimate below it exists, is not stated in the API or the indicator metadata read (2026-12-04); value_mark, low_mark and high_mark keep the mark, and nothing here replaces the cut-off with a guess."
       - "GBD location crosswalk: spatial_dim holds ISO3 codes for countries; WHO region codes have no GBD equivalent and must not be mapped."
