@@ -89,6 +89,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- CI time is a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026).
+  The "CI budget" step of "CI result" is gone, so no job or step of a CI run measures time. The nightly
+  `.github/workflows/ci-time.yml` (`scripts/ci_time.py`) judges main's newest green CI run against the 20 before
+  it and `ci/budgets.yml`, and files a regression in one open "CI time regression" issue labelled `type: ci`.
+
 - The README is rewritten for clinicians: five setup steps that each say what you'll see (the Start here
   helper is the check step), a C. auris in Michigan example checked against CDC with every year provisional and
   CDC's later count beside each, a short GBD and PubMed section, and light and dark images from
@@ -98,6 +103,17 @@ All notable changes to this project are documented here. The format follows
   again) apart from "the hub has no published release yet" (retrying won't help).
 - `tools/` is linted and type-checked with the rest of the code, and a test fails if the committed README images
   differ from what the generator draws.
+- Seven contracts take answers from the publishers' own documents, each cited with its URL, read date and sha256
+  in `evidence` (#319): NHSN AR's codebook answers over https and its confidence bounds are kept as sent; NSSP's
+  test count is the percent's denominator; SchoolVaxView's national rows, city rows and empty dose are explained
+  for 2023-24, with the nine states that count only kindergartners with every required vaccine; Detroit's ED
+  visits are classed by discharge diagnosis from MSSS; WHO TB's bounds are a 95% interval. The near-zero review
+  queue's thresholds are recorded as a declaration pending maintainer review, and a test checks they match the
+  dbt variables.
+- **Reads stop until the maintainer decides:** `cdc_nhsn_ar_hai`, `cdc_nssp_lab_positivity` and
+  `cdc_schoolvaxview_kindergarten` move to contract 0.1.1. Their local snapshots and hub releases were built with
+  0.1.0, so they are not read until the maintainer records a `decide compatibility --class metadata` decision for
+  each, or a release is rebuilt. No release tag is cut between this change and those decisions.
 
 ### Added
 
@@ -119,6 +135,16 @@ All notable changes to this project are documented here. The format follows
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
   carry their Health Service Area's shared figure and are never added up.
+- New sources, draft: `cdc_covid_adult_coverage` (NIS-FRVM weekly cumulative COVID-19 vaccination coverage and
+  intent among adults, by season, place and group; data.cdc.gov ksfb-ug5d) and `cdc_rsv_adult_coverage` (RSV
+  vaccination coverage and intent among adults 75 and older and 50 to 74 at high risk, national and by HHS region;
+  qeq7-f3ir). Estimates are read as published and never added; the RSV estimate is published as a proportion
+  from 0 to 1 and is never rescaled (an open question), so its series' measure is `estimate`, not `percent`, and
+  a warning flags any value above 1. A suppressed estimate is no value, never zero, and keeps
+  CDC's flag. Both answer only vaccination questions: a plain "COVID-19" or "RSV" question doesn't get them.
+- Marts `fct_cdc_covid_adult_coverage` and `fct_cdc_rsv_adult_coverage`: every row kept, CDC's suppression flag as
+  published, and a `value_status` that says whether the estimate is there and names CDC's flag beside it, without
+  giving the flag a meaning until a maintainer confirms it.
 - New source, draft: `nchs_resp_deaths_pct`, NCHS's provisional weekly percent of all deaths among US residents
   involving COVID-19, influenza, RSV or the three combined, by age group, sex and race and Hispanic origin
   (data.cdc.gov 53g5-jf7x). Read as published and never added; a suppressed count (1 to 9) is no value, never zero,
