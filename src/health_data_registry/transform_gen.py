@@ -530,12 +530,18 @@ def _fact(value: Any, path: str, owner: str) -> Any:
     return value
 
 
-def _value_sql(value: Any, ds: Dataset) -> str:
+def _resolve(value: Any, ds: Dataset) -> Any:
+    """A derivedBy value with any sourceContract or catalog fact read from where it is declared."""
     if isinstance(value, Mapping) and set(value) == {"sourceContract"}:
-        value = _fact(_custom_props(ds.contract.raw), str(value["sourceContract"]), ds.contract.id)
-    elif isinstance(value, Mapping) and set(value) == {"catalog"}:
-        value = _fact(ds.entry.model_dump(), str(value["catalog"]), f"catalog/{ds.id}")
-    elif isinstance(value, Mapping) and set(value) == {"concat"}:
+        return _fact(_custom_props(ds.contract.raw), str(value["sourceContract"]), ds.contract.id)
+    if isinstance(value, Mapping) and set(value) == {"catalog"}:
+        return _fact(ds.entry.model_dump(), str(value["catalog"]), f"catalog/{ds.id}")
+    return value
+
+
+def _value_sql(value: Any, ds: Dataset) -> str:
+    value = _resolve(value, ds)
+    if isinstance(value, Mapping) and set(value) == {"concat"}:
         return _derived_sql(value, ds)
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -559,6 +565,8 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
     if test == "blank" and value is True:
         return f"nullif(trim(cast({col} as varchar)), '') is null"
     if test == "equals":
+        # Text is compared trimmed whether the contract writes it or reads it from a declared fact.
+        value = _resolve(value, ds)
         target = f"trim(cast({col} as varchar))" if isinstance(value, str) else col
         return f"{target} = {_value_sql(value, ds)}"
     if test == "below":
@@ -580,10 +588,13 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset) -> str:
     if set(spec) == {"concat"}:
         return " || ".join(_part_sql(c) for c in spec["concat"])
     if set(spec) == {"cases", "otherwise"}:
-        branches = "".join(
-            f" when {_condition_sql(c['when'], ds)} then {_value_sql(c['then'], ds)}" for c in spec["cases"]
-        )
-        return f"case{branches} else {_value_sql(spec['otherwise'], ds)} end"
+        otherwise = _value_sql(spec["otherwise"], ds)
+        whens = [(_condition_sql(c["when"], ds), _value_sql(c["then"], ds)) for c in spec["cases"]]
+        if all(then == otherwise for _, then in whens):
+            # Every branch gives the same value: it is that value, on every row, whatever the column holds.
+            return otherwise
+        branches = "".join(f" when {when} then {then}" for when, then in whens)
+        return f"case{branches} else {otherwise} end"
     raise ValueError(f"a derivedBy declares value, concat, or cases and otherwise: {dict(spec)!r}")
 
 
