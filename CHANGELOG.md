@@ -251,6 +251,17 @@ All notable changes to this project are documented here. The format follows
 - Marts `fct_cdc_nssp_lab_positivity` and `fct_nchs_resp_deaths_pct`, one fact per source with every
   row kept, the publisher's own notes as published, and a `value_status` that says why a value is empty
   ("suppressed" only where a count is empty too; else "not published").
+- Marts generated from their model contracts (`make contracts`): `fct_cdc_haicviz_cdi`, `fct_cdc_nhsn_ar_hai`,
+  `fct_cdc_schoolvaxview_kindergarten` and the Census population dimension `dim_census_county_pop`. Each keeps
+  every row of its intermediate model, renames or derives each column as its contract declares, and declares how
+  it will key to the conformed place, condition and time dimensions (`conformedDimensions`, ADR 0020); coverage
+  and grain are columns on every row. Their grains are candidate keys, watched by warning-level tests, until a
+  maintainer confirms them. A Census row of a summary level outside the file layout gets no FIPS code and no place
+  key, so it never joins as a county or a state. NHSN's `value_status` shows CDC's suppression flag first and no
+  longer says "no count" where CDC published one. `suggest_datasets` names pooled surveillance sites in plain
+  words. A test checks that every catalogued source has staging, intermediate and a keyed mart, or a reasoned
+  `dbt_models` declaration in its catalog entry. C. difficile (CDI) gets its breakdown series (onset, sex, age,
+  race), CDC's own names for it, and a coverage of the pooled EIP sites, never the United States figure.
 - New source, draft (contract not yet reviewed): `cdc_nssp_lab_positivity`, CDC's weekly NSSP commercial
   laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV by state (data.cdc.gov
   jqxy-cyu2), on the existing Socrata adapter. Read as published and never added; a count or percent CDC
