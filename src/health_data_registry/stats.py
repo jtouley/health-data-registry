@@ -42,6 +42,9 @@ worked example. The methods and their sources:
 - Ratio and difference of two published estimates from their published 95% intervals: Altman DG, Bland JM.
   Interaction revisited: the difference between two estimates. BMJ 2003;326:219 (each standard error recovered
   from its interval, on the log scale for a ratio, then combined as for independent estimates).
+- Whether two published 95% intervals overlap is shown as read and never used as a test: Schenker N, Gentleman
+  JF. On judging the significance of differences by examining the overlap between confidence intervals. Am Stat
+  2001;55:182-186 (overlapping intervals do not mean the difference is not significant).
 - MMWR weeks: CDC's MMWR week (Sunday to Saturday; week 1 is the first week with at least four days in the
   calendar year), from CDC's "MMWR Weeks" fact sheet (https://ndc.services.cdc.gov/wp-content/uploads/MMWR_Week_overview.pdf).
 
