@@ -1,23 +1,18 @@
-"""The go-live run tooling (eval/golive_run.py, eval/golive_ci.py, eval/mcp_harness.py): the set's seal and single
-use, the evaluation's schema, the counts the readiness record is built from, and prompt caching on every API call.
-Synthetic data only, and no API is called: the tests pass a stand-in for messages.create."""
+"""The go-live run tooling (eval/golive_run.py, eval/mcp_harness.py): the set's seal and single use, the
+evaluation's schema and the counts the readiness record is built from. Synthetic data only; no API is called."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
-import duckdb
 import pytest
 
-from eval import golive_ci as ci
 from eval import golive_run as g
 from health_data_registry import golive
-from health_data_registry.registry import Registry, load_registry
-from health_data_registry.store import latest_snapshot
+from health_data_registry.registry import Registry
 
 REPO = Path(__file__).resolve().parents[1]
 PINNED = {
@@ -187,125 +182,6 @@ def test_a_set_too_small_or_all_declines_cannot_be_sealed(registry: Registry) ->
 
 
 # ---------------------------------------------------------------------------------------------- the CI steps
-
-
-class FakeApi:
-    """Stands in for messages.create: records every request and replies with `reply`."""
-
-    def __init__(self, reply: str) -> None:
-        self.requests: list[dict[str, Any]] = []
-        self.reply = reply
-
-    def __call__(self, **request: Any) -> Any:
-        self.requests.append(request)
-        usage = SimpleNamespace(
-            input_tokens=11, output_tokens=5, cache_read_input_tokens=900, cache_creation_input_tokens=0
-        )
-        return SimpleNamespace(content=[SimpleNamespace(text=self.reply)], usage=usage)
-
-
-def cached_blocks(request: dict[str, Any]) -> list[str]:
-    blocks = [*request["system"], *(b for m in request["messages"] for b in m["content"])]
-    return [b["text"] for b in blocks if b.get("cache_control") == {"type": "ephemeral"}]
-
-
-def ci_registry(registry: Registry) -> Registry:
-    (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
-    (registry.root / golive.CONFIG_PATH).write_text((REPO / golive.CONFIG_PATH).read_text())
-    return load_registry(registry.root)
-
-
-def test_every_api_call_is_cached_and_the_writers_prefix_is_the_same_for_all_three_sets(
-    tmp_path: Path, registry: Registry, lake: Path
-) -> None:
-    reg = ci_registry(registry)
-    cfg = golive.load_config(reg.root)
-    assert cfg.ci is not None and len(cfg.ci.focuses) >= cfg.question_sets.required_passing_sets
-    api = FakeApi(json.dumps({"questions": key(reg, query="SELECT count(*) AS n FROM toy_cases")}))
-    pack = '{"pack": "the same for every set"}'
-    usage = tmp_path / "usage.jsonl"
-    sets = [
-        ci.write_set(
-            reg,
-            "toy_cases",
-            lake,
-            pack,
-            focus,
-            model="writer",
-            create=api,
-            usage_log=usage,
-            set_index=i,
-            written_at=f"2026-12-0{i + 3}T00:00:00+00:00",
-        )  # fmt: skip
-        for i, focus in enumerate(cfg.ci.focuses)
-    ]
-    assert len(api.requests) == len(cfg.ci.focuses)
-    assert len({json.dumps(cached_blocks(r)) for r in api.requests}) == 1  # byte-identical stable prefix
-    for r in api.requests:
-        assert r["cache_control"] == {"type": "ephemeral"}
-        assert cached_blocks(r) == [(g.PROMPTS / "writer.md").read_text(), "Context pack:\n\n" + pack]
-        assert r["messages"][0]["content"][-1]["text"].startswith("This set's focus: ")
-    # Every query ran on the lake, and its result is kept with the key.
-    assert all(q["query_result"] == [{"n": "6"}] for q in g.parse_set(sets[0]).questions)
-
-    judge = FakeApi(json.dumps({"questions": [], "fix_items": []}))
-    (tmp_path / "t.jsonl").write_text("{}\n")
-    (tmp_path / "a.jsonl").write_text("{}\n")
-    for i, data in enumerate(sets):
-        doc = ci.judge_set(data, tmp_path / "t.jsonl", tmp_path / "a.jsonl", model="judge", create=judge,
-                           usage_log=usage, set_index=i, max_tokens=1000)  # fmt: skip
-        assert doc["set_sha256"] == hashlib.sha256(data).hexdigest() and doc["schema_version"] == 3
-    for r in judge.requests:
-        assert r["cache_control"] == {"type": "ephemeral"}
-        stable, key_block = cached_blocks(r)
-        assert stable.startswith((g.PROMPTS / "evaluator.md").read_text()) and key_block.startswith(
-            "The key:"
-        )
-        assert not any(
-            "cache_control" in b for b in r["messages"][0]["content"][1:]
-        )  # the run's files come after
-    rows = [json.loads(x) for x in usage.read_text().splitlines()]
-    assert len(rows) == 6 and all(r["cache_read_input_tokens"] == 900 for r in rows)
-
-
-def test_a_key_query_runs_read_only_and_only_as_one_select(lake: Path) -> None:
-    found = latest_snapshot(lake, "toy_cases")
-    assert found is not None
-    db = found[0] / "data.duckdb"
-    assert ci.run_query(db, "SELECT count(*) AS n FROM toy_cases", 5) == [{"n": "6"}]
-    for bad in ("DELETE FROM toy_cases", "SELECT 1; SELECT 2", "COPY toy_cases TO 'x.csv'"):
-        with pytest.raises(ci.CiError):
-            ci.run_query(db, bad, 5)
-    with pytest.raises(duckdb.Error):
-        ci.run_query(db, "SELECT * FROM read_csv('/etc/passwd')", 5)
-
-
-def test_the_plan_runs_only_unready_public_datasets_with_complete_models(
-    registry: Registry, golive_enforced: None
-) -> None:
-    reg = ci_registry(registry)
-    run, skipped = ci.plan(reg, [])
-    assert run == [] and "no mart model" in skipped["toy_cases"]
-    cfg = golive.load_config(reg.root)
-    for path in cfg.model_paths("toy_cases").values():
-        (reg.root / path).parent.mkdir(parents=True, exist_ok=True)
-        (reg.root / path).write_text("select 1\n")
-    assert ci.plan(reg, [])[0] == ["toy_cases"]
-    assert ci.plan(reg, ["nope"])[1] == {"nope": "not a catalogued dataset"}
-
-
-def test_the_summary_and_issues_never_need_a_question(tmp_path: Path, registry: Registry) -> None:
-    rec = record(tmp_path, registry, {f"q{i:02d}": ("correct", True) for i in range(15)})
-    fixes = [
-        {"question_ids": ["q01", "q02", "q03"], "where": "catalog", "file": "c.yaml", "item": "Add  an alias",
-         "dataset_id": "toy_cases"},
-        {"question_ids": ["q04"], "where": "catalog", "file": "c.yaml", "item": "add an alias",
-         "dataset_id": "toy_cases"},
-    ]  # fmt: skip
-    text = ci.summarize([rec], fixes, golive.load_config(REPO))
-    assert "| toy_cases |" in text and "pass" in text and "question 1" not in text
-    out = ci.issues(fixes)
-    assert len(out) == 1 and "priority:high" in out[0]["labels"] and "golive-fix:" in out[0]["body"]
 
 
 def test_the_harness_reads_a_calls_file_and_numbers_its_log(tmp_path: Path) -> None:

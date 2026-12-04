@@ -4,7 +4,7 @@
 MCP agent run with 3 separate newly created question sets must run and pass 80% and give answers." And, the same
 day: "If it's not in CI for new datasets then it's never going to get done, this is why we have eval, why would I
 review these". So the passing runs are the review: a contract is reviewed when its exact text passes this gate,
-and `decide review` is available but not required. The runs happen in CI (.github/workflows/golive-eval.yml).
+and `decide review` is available but not required.
 
 Live means in a published hub release and served by the hosted server. The local stdio server still shows a
 dataset that is not live, marked "not yet live" with what it is missing. Readiness is per dataset and per exact
@@ -137,19 +137,6 @@ class Scoring(BaseModel):
     number_tolerance: float = Field(ge=0, lt=1)
 
 
-class Ci(BaseModel):
-    """The CI pipeline's caps (.github/workflows/golive-eval.yml): cost and concurrency are config, not code."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    max_datasets_per_run: int = Field(ge=1)
-    max_parallel: int = Field(ge=1)
-    writer_max_tokens: int = Field(ge=1000)
-    judge_max_tokens: int = Field(ge=1000)
-    query_timeout_s: float = Field(gt=0, le=120)
-    focuses: list[str] = Field(min_length=1)
-
-
 class Config(BaseModel):
     """control_plane/golive.yaml: strict, so a mistyped key never leaves a threshold at a default."""
 
@@ -160,7 +147,6 @@ class Config(BaseModel):
     models: dict[str, str] = Field(min_length=1)
     scoring: Scoring
     grandfathered: GrandfatheredSet | None = None
-    ci: Ci | None = None
 
     @field_validator("models")
     @classmethod

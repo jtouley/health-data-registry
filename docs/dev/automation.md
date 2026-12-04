@@ -213,23 +213,6 @@ only). GitHub disables scheduled workflows in a public repository after 60 days 
 A workflow the maintainer disabled by hand is left alone. If the drift-check workflow itself has been disabled,
 re-enable it once in the Actions tab.
 
-### Go-live eval (`golive-eval.yml`)
-
-Hard rule 17's question-set runs, unattended (eval/README.md, "Go-live runs"). On a push to main that changes a
-catalog entry or contract, nightly at 03:29 UTC, and by hand (`datasets`, blank for every unready dataset), it plans
-the unready `hosting: public` datasets with complete dbt models, then per dataset, in the environment `eval`
-(main only): a fresh lake copy, its context pack, three writer calls, three sealed sets stored encrypted in
-`<owner>/health-data-registry-ops-eval`, the answerer (`eval/drive.py`), the judge, and the readiness records. A
-last job appends them to the ops log, opens a bot pull request that changes `control_plane/readiness_runs/` and
-nothing else and merges itself once green, writes the job summary, and files the fix items as issues. On a
-`release/*` pull request it only reports the plan. Caps are in `control_plane/golive.yaml` (`ci`).
-
-The environment `eval` needs, besides what the sealed TEST run uses: `EVAL_HF_TOKEN` with write access to the ops
-eval dataset, `EVAL_BOT_TOKEN` (a GitHub App or fine-grained token with contents and pull-requests write, so the
-bot's pull request runs CI and can merge itself; auto-merge must be allowed on the repository), and the variable
-`EVAL_AGE_RECIPIENT` (the maintainer's age public key). `EVAL_WRITER_MODEL` and `EVAL_JUDGE_MODEL` are optional
-(defaults claude-sonnet-5-5 and claude-opus-5-5). Each job fails closed when one it needs is missing.
-
 ### Fuzzing (`cflite_pr.yml`, `cflite_batch.yml`)
 
 ClusterFuzzLite builds `.clusterfuzzlite/Dockerfile` (OSS-Fuzz's Python builder, pinned by digest) and runs

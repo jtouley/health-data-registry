@@ -69,15 +69,3 @@ grandfathered:
       contract_sha256: e41616f2b9127f31e5e7e248209f804148cc7a381f11bb6b2bcd3cde7e55bf38
       snapshot_id: 20261125T011636Z-67e5fa121c9e
       data_sha256: 1c16a4b0cc7728795a0348083c5cda12de7bd70897868a191eff4cb82e6b2b6a
-# The CI pipeline (.github/workflows/golive-eval.yml): its cost and concurrency caps, and one focus per question
-# set (the writer is called once per focus, so a dataset's sets differ). At least required_passing_sets focuses.
-ci:
-  max_datasets_per_run: 4
-  max_parallel: 2
-  writer_max_tokens: 16000
-  judge_max_tokens: 16000
-  query_timeout_s: 30
-  focuses:
-    - "Levels and trends: the main measures over time, for the places a physician would ask about first."
-    - "Places and coverage: every place level the data has, places it covers differently or not at all, and the nearest place served."
-    - "Flags and limits: suppressed, flagged and provisional values, breakdowns the data has and lacks, and questions to decline or hand to the IHME GBD connector."
