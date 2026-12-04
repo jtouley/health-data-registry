@@ -32,6 +32,7 @@ caveats:
   - "Which emergency departments report to NSSP, and what share of each state's visits they cover, is not in this table (see the contract's open questions)."
   - "State and national answers come from CDC's own state and United States rows, never from adding counties. County rows (each carrying its Health Service Area's figures) are in the table but are read only by asking for them directly."
   - "The activity levels (Very Low to Very High) are CDC's own categories; the cut-points behind them are not in this table and are never worked out here."
+  - "County coverage differs by state: some states' county rows carry no percent in a week (Ohio, Florida, Pennsylvania, Arkansas, South Dakota and Rhode Island for the week ending 14 November 2026, read 4 December 2026) while others have one for nearly every county, so county answers cover different shares of each state."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): an emergency department visit percent is not a GBD
   # measure, so these key a row to a cause and place only. A maintainer confirms them on review.

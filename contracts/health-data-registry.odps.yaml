@@ -111,7 +111,7 @@ outputPorts:
   - name: cdc_heptracker
     description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_heptracker
     customProperties:
       - {property: hosted, value: true}
@@ -160,7 +160,7 @@ outputPorts:
   - name: cdc_nssp_ed_trajectories
     description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_nssp_ed_trajectories
     customProperties:
       - {property: hosted, value: true}
@@ -174,7 +174,7 @@ outputPorts:
   - name: cdc_nssp_lab_positivity
     description: NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state.
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: cdc_nssp_lab_positivity
     customProperties:
       - {property: hosted, value: true}
@@ -223,7 +223,7 @@ outputPorts:
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_hiv_incidence
     customProperties:
       - {property: hosted, value: false}

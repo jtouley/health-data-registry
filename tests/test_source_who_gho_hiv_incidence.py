@@ -29,14 +29,22 @@ URL = "https://ghoapi.azureedge.net/api/SDGHIV"
 
 
 def _row(
-    i: int, place: str, kind: str, year: int, sex: str, v: float, lo: float, hi: float
+    i: int,
+    place: str,
+    kind: str,
+    year: int,
+    sex: str,
+    v: float,
+    lo: float,
+    hi: float,
+    shown: str | None = None,
 ) -> dict[str, Any]:
     parent = None if kind != "COUNTRY" else "AFR"
     return {
         "Id": i, "IndicatorCode": "SDGHIV", "SpatialDimType": kind, "SpatialDim": place, "TimeDimType": "YEAR",
         "ParentLocationCode": parent, "ParentLocation": None if parent is None else "Africa", "Dim1Type": "SEX",
         "TimeDim": year, "Dim1": sex, "Dim2Type": None, "Dim2": None, "Dim3Type": None, "Dim3": None,
-        "DataSourceDimType": None, "DataSourceDim": None, "Value": f"{v} [{lo} - {hi}]", "NumericValue": v,
+        "DataSourceDimType": None, "DataSourceDim": None, "Value": shown or f"{v} [{lo} - {hi}]", "NumericValue": v,
         "Low": lo, "High": hi, "Comments": None, "Date": "2026-07-31T13:20:25.203+02:00",
     }  # fmt: skip
 
@@ -235,3 +243,50 @@ def test_a_row_without_a_sex_is_kept_and_its_check_fails() -> None:
     )
     assert got.staging.row_count == len(rows)
     assert {str(r["test"]): str(r["status"]) for r in got.quality.results}["every_row_has_a_sex"] == "fail"
+
+
+# WHO's own display string for an estimate below its threshold (read from the GHO API on 2026-12-04): the numbers
+# hold the cut-offs, and the '<' says each is below it.
+CENSORED = _row(6, "BTN", "COUNTRY", 2024, "SEX_BTSX", 0.1, 0.01, 0.1, shown="<0.1 [<0.01 - <0.1]")
+
+
+def test_staging_reads_whos_marks_and_keeps_the_raw_text() -> None:
+    """'<0.1 [<0.01 - <0.1]': staging keeps '<' for the value and each bound in their own flag columns; the
+    display text and the numbers stay as WHO sent them, and a value WHO shows itself has no mark."""
+    reg = load_registry(ROOT)
+    con = duckdb.connect()
+    rows = [ROWS[0], CENSORED]
+    load_live(con, reg.get(DS), [{k: (None if v is None else str(v)) for k, v in r.items()} for r in rows])
+    got = con.execute(
+        f'SELECT value_text, value_mark, low_mark, high_mark, numeric_value, low, high FROM "{DS}" ORDER BY id'
+    ).fetchall()
+    assert got == [
+        ("4.0 [3.5 - 4.6]", None, None, None, 4.0, 3.5, 4.6),
+        ("<0.1 [<0.01 - <0.1]", "<", "<", "<", 0.1, 0.01, 0.1),
+    ]
+
+
+def test_the_contract_declares_what_the_marks_codes_and_aggregates_mean() -> None:
+    contract = load_registry(ROOT).get(DS).contract
+    assert dict(contract.column("dim1").code_meanings) == {
+        "SEX_BTSX": "both sexes", "SEX_FMLE": "female", "SEX_MLE": "male",
+    }  # fmt: skip
+    for col, number in (("value_mark", "numeric_value"), ("low_mark", "low"), ("high_mark", "high")):
+        c = contract.column(col)
+        assert c.flag_for == number and c.text_mark and "<" in dict(c.flag_codes)
+    assert contract.total_rows_meaning and "WHO regions are not GBD regions" in contract.total_rows_meaning
+
+
+@pytest.mark.parametrize("pattern", ["^\\s*[<>]", "(<)(>)", "(["])
+def test_a_text_mark_needs_exactly_one_group(pattern: str) -> None:
+    import copy
+
+    from health_data_registry.registry import RegistryError, parse_contract
+
+    doc = copy.deepcopy(load_registry(ROOT).get(DS).contract.raw)
+    (col,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "value_mark"]
+    for p in col["customProperties"]:
+        if p["property"] == "textMark":
+            p["value"] = pattern
+    with pytest.raises(RegistryError, match="textMark is a regular expression with exactly one group"):
+        parse_contract(doc, expected_id=DS)
