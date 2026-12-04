@@ -1362,3 +1362,30 @@ def test_the_stats_check_passes_only_when_the_tests_pass_under_mutmut(
     assert mc.stats_check(["tests/integration/test_x.py", "tests/test_metamorphic.py"]) == 0  # mutmut skips
     monkeypatch.setattr(mc, "stats_check_targets", lambda tests, root: [])
     assert mc.stats_check(["tests/test_a.py"]) == 0
+
+
+def test_the_stats_check_puts_back_a_mutants_folder_it_found(
+    mc: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A developer's own `make mutate` results in mutants/ survive a pre-pr push's stats check.
+    monkeypatch.setattr(mc, "ROOT", tmp_path)
+    monkeypatch.setattr(mc, "stats_check_targets", lambda tests, root: ["src/health_data_registry/a.py"])
+    monkeypatch.setattr(mc, "mutmut_scope", lambda paths, tests: contextlib.nullcontext())
+    (tmp_path / "mutants").mkdir()
+    (tmp_path / "mutants" / "survivors.txt").write_text("mine", encoding="utf-8")
+
+    def run(cmd: list[str], **kwargs: Any) -> Any:
+        assert not (tmp_path / "mutants").exists(), "the check runs on a fresh mutants/"
+        (tmp_path / "mutants").mkdir()
+        (tmp_path / "mutants" / "stats.json").write_text("{}", encoding="utf-8")
+        return SimpleNamespace(returncode=1, stdout=mc.NOTHING_MATCHES, stderr="")
+
+    monkeypatch.setattr(mc.subprocess, "run", run)
+    assert mc.stats_check(["tests/test_a.py"]) == 0
+    assert sorted(p.name for p in (tmp_path / "mutants").iterdir()) == ["survivors.txt"]
+    assert not (tmp_path / mc.STATS_CHECK_KEPT).exists()
+    # one left by an interrupted check is never overwritten: the check stops and says what to do
+    (tmp_path / mc.STATS_CHECK_KEPT).mkdir(parents=True)
+    assert mc.stats_check(["tests/test_a.py"]) == 1
+    assert "interrupted" in capsys.readouterr().out
+    assert (tmp_path / "mutants" / "survivors.txt").read_text(encoding="utf-8") == "mine"

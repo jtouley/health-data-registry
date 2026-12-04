@@ -953,6 +953,8 @@ def collect_stats(out: Path) -> int:
     return 0
 
 
+# Where the stats check sets an existing mutants/ aside while it runs (ignored by git, as .mutmut-cache/ is).
+STATS_CHECK_KEPT = ".mutmut-cache/mutants-kept-by-stats-check"
 # What mutmut prints when its stats pass ran the selected tests clean but none of them calls a mutated function.
 NO_TEST_COVERS = "could not find any test case for any mutant"
 
@@ -1004,7 +1006,7 @@ def stats_check(tests: list[str]) -> int:
     mutated: the tests run in mutants/, mutmut's partial copy of the repository, against its rewrite of the files
     they read. A test that passes in the checkout but fails there fails the nightly run for every module (the
     1 Dec 2026 run: a test read adapters/errors.py and found mutmut's trampoline import); this finds it before
-    the push. No mutant is run and nothing is kept. Tests that read no mutated file are not run: nothing about
+    the push. No mutant is run and nothing it makes is kept; a mutants/ already there is put back as it was. Tests that read no mutated file are not run: nothing about
     them differs under mutmut but the copy, and the nightly run's own pass covers that."""
     tests = sorted({t for t in tests if not t.startswith(MUTMUT_SKIPPED_TESTS)})
     if not tests:
@@ -1015,14 +1017,26 @@ def stats_check(tests: list[str]) -> int:
         print("mutmut stats check: no changed test reads a file mutmut mutates.")
         return 0
     print(f"mutmut stats check: {len(tests)} test files, {len(targets)} files mutated")
-    shutil.rmtree(ROOT / "mutants", ignore_errors=True)
+    mutants, kept = ROOT / "mutants", ROOT / STATS_CHECK_KEPT
+    if kept.exists():
+        print(
+            f"mutmut stats check: {STATS_CHECK_KEPT} is left from an interrupted check and holds an earlier"
+            " mutants/. Move it back to mutants/, or delete it, then push again."
+        )
+        return 1
+    # A mutants/ from your own `make mutate` (its survivors) is set aside and put back, never deleted.
+    if mutants.exists():
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        mutants.rename(kept)
     try:
         with mutmut_scope(targets, tests):
             run = subprocess.run(
                 ["mutmut", "run", NO_MUTANT], cwd=ROOT, check=False, capture_output=True, text=True
             )
     finally:
-        shutil.rmtree(ROOT / "mutants", ignore_errors=True)
+        shutil.rmtree(mutants, ignore_errors=True)
+        if kept.exists():
+            kept.rename(mutants)
     out = (run.stdout or "") + (run.stderr or "")
     if NOTHING_MATCHES in out or NO_TEST_COVERS in out:
         print("mutmut stats check: the tests pass under mutmut.")
@@ -1234,12 +1248,6 @@ def main(argv: list[str] | None = None) -> int:
         nargs="+",
         metavar="TEST",
         help="the pre-push gate: mutmut's stats pass on these test files only (stats_check); nothing is kept",
-    )
-    ap.add_argument(
-        "--changed",
-        nargs="*",
-        default=[],
-        help="with --stats-check: the files the push changes (also mutated)",
     )
     ap.add_argument("--report", type=Path, help="with --module: write the shard's counts here as JSON")
     ap.add_argument(

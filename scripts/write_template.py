@@ -5,7 +5,8 @@
 and the tool lists in README.md, docs/tools.md and CLAUDE.md.
 Skill folders that no longer match a workflow are removed.
 `--check` writes nothing and fails, listing each file, if any of those files differs from what `make docs` would
-write (the pre-commit hook `docs-current`, the same check as CI's "Generated files are current" step).
+write (the pre-commit hook `generated-current`, through `scripts/commit_checks.py generated`; the same check as CI's
+"Generated files are current" step).
 
 `make kit` (--kit DIR) builds the Claude Projects kit into DIR (default dist/projects-kit, ignored by git): the
 Project instructions, the knowledge files and one upload zip per skill. DIR is emptied first.

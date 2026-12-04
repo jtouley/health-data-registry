@@ -252,9 +252,12 @@ def test_without_changed_tests_there_is_no_test_run_and_no_stats_check(gate: Mod
 
 
 def test_ci_impact_decides_dbt_and_the_kit(gate: ModuleType) -> None:
+    path = list(sys.path)
     assert gate.ci_impact(["control_plane/decisions/x.json"]) == (True, True)
     assert gate.ci_impact(["docs/x.md"]) == (False, True)
     assert gate.ci_impact(["scripts/anything.py"]) == (True, True)
+    # scripts/ never goes on sys.path, where a script could shadow a library module for later tests
+    assert sys.path == path
 
 
 def test_a_new_pre_pr_branch_compares_with_origin_main(gate: ModuleType) -> None:

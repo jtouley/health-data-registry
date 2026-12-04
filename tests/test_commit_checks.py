@@ -21,16 +21,30 @@ def cc(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     mod = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, "commit_checks", mod)
     spec.loader.exec_module(mod)
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    for name in ("GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITHUB_WORKFLOW"):
+        monkeypatch.delenv(name, raising=False)
     return mod
 
 
-def recorder(calls: list[dict[str, Any]], code: int = 0, stdout: str = "", stderr: str = "") -> Any:
+def recorder(
+    calls: list[dict[str, Any]],
+    code: int = 0,
+    changed: tuple[str, ...] = ("contracts/x.odcs.yaml", "ci/budgets.yml"),
+    untracked: tuple[str, ...] = (),
+) -> Any:
+    """subprocess.run for the merge-base checks: the branch changes `changed` (tracked) and `untracked`."""
+
     def run(cmd: list[str], **kwargs: Any) -> Any:
-        calls.append({"cmd": cmd, **kwargs})
         if cmd[:2] == ["git", "merge-base"]:
+            calls.append({"cmd": cmd, **kwargs})
             return SimpleNamespace(returncode=0, stdout="c" * 40 + "\n", stderr="")
-        return SimpleNamespace(returncode=code, stdout=stdout, stderr=stderr)
+        if cmd[:2] == ["git", "diff"]:
+            assert cmd[2:] == ["--name-only", "c" * 40]
+            return SimpleNamespace(returncode=0, stdout="".join(f"{f}\n" for f in changed), stderr="")
+        if cmd[:2] == ["git", "ls-files"]:
+            return SimpleNamespace(returncode=0, stdout="".join(f"{f}\n" for f in untracked), stderr="")
+        calls.append({"cmd": cmd, **kwargs})
+        return SimpleNamespace(returncode=code, stdout="", stderr="")
 
     return run
 
@@ -63,9 +77,48 @@ def test_no_merge_base_refuses_locally_and_defers_to_ci_s_own_step(
     monkeypatch.setattr(cc.subprocess, "run", no_base)
     assert cc.main(["contract-versions"]) == 1
     assert "git fetch origin main" in capsys.readouterr().err
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")  # a shell exporting it (act, a devcontainer) is not CI
+    assert cc.main(["ci-budgets"]) == 1
+    capsys.readouterr()
+    monkeypatch.setenv("GITHUB_RUN_ID", "1")
+    monkeypatch.setenv("GITHUB_WORKFLOW", "CI")
     assert cc.main(["ci-budgets"]) == 0
     assert "the job's own step checks this run" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("check", "changed", "untracked", "runs"),
+    [
+        ("contract-versions", ("src/health_data_registry/tools.py",), (), False),
+        (
+            "contract-versions",
+            ("src/health_data_registry/tools.py", "control_plane/owner_decisions/x"),
+            (),
+            True,
+        ),
+        ("contract-versions", (), ("catalog/new.yaml",), True),
+        ("contract-versions", ("contracts/_change_classes.yaml",), (), True),
+        ("ci-budgets", ("src/health_data_registry/tools.py",), (), False),
+        ("ci-budgets", ("ci/budgets.yml", "src/health_data_registry/tools.py"), (), True),
+        ("ci-budgets", ("scripts/ci_budget.py",), (), True),
+        ("ci-budgets", (".github/workflows/ci.yml",), (), False),
+    ],
+)
+def test_the_merge_base_checks_judge_the_whole_branch_not_the_staged_files(
+    cc: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    check: str,
+    changed: tuple[str, ...],
+    untracked: tuple[str, ...],
+    runs: bool,
+) -> None:
+    # The hook runs on every commit (always_run): a commit of tools.py after a lone ci/budgets.yml change still
+    # runs the ratchet, which then sees the budget change is no longer alone. A branch that changes nothing the
+    # check reads costs only the git calls.
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(cc.subprocess, "run", recorder(calls, code=1, changed=changed, untracked=untracked))
+    assert cc.main([check]) == (1 if runs else 0)
+    assert len(calls) == (2 if runs else 1)
 
 
 class FakeProc:
@@ -86,6 +139,7 @@ def test_generated_runs_only_the_checks_the_files_affect(
         return FakeProc(cmd, "", 0)
 
     monkeypatch.setattr(cc.subprocess, "Popen", popen)
+    monkeypatch.setattr(cc, "untracked", lambda: ["notes.txt", "tests/scratch.py"])
     assert cc.main(["generated", "README.md"]) == 0
     assert [s["cmd"][1:] for s in started] == [["scripts/write_template.py", "--check"]]
     started.clear()
@@ -115,6 +169,7 @@ def test_generated_reads_an_empty_lake_and_prints_only_problems(
         return FakeProc(cmd, "ok   x: never shown\n", 0)
 
     monkeypatch.setattr(cc.subprocess, "Popen", popen)
+    monkeypatch.setattr(cc, "untracked", lambda: [])
     monkeypatch.setenv("HDR_LAKE", "/somewhere/real")
     assert cc.main(["generated", "semantic/x.yaml"]) == 1
     lake = Path(started[0]["env"]["HDR_LAKE"])
@@ -125,3 +180,20 @@ def test_generated_reads_an_empty_lake_and_prints_only_problems(
     assert "ok   a" not in err and "skip d" not in err and "never shown" not in err
     assert "make contracts would change nothing" not in err
     assert os.environ["HDR_LAKE"] == "/somewhere/real"
+
+
+def test_generated_refuses_untracked_files_its_checks_would_read(
+    cc: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # pre-commit sets unstaged changes aside but leaves untracked files: a SKILL.md `make docs` just wrote, left
+    # unstaged, would make write_template.py --check pass while the commit lacks it and CI fails.
+    started: list[list[str]] = []
+    monkeypatch.setattr(cc.subprocess, "Popen", lambda cmd, **_: started.append(cmd) or FakeProc(cmd, "", 0))
+    monkeypatch.setattr(cc, "untracked", lambda: ["plugin/skills/new/SKILL.md", "notes.txt"])
+    assert cc.main(["generated", "src/health_data_registry/helpers.py"]) == 1
+    err = capsys.readouterr().err
+    assert "plugin/skills/new/SKILL.md" in err and "notes.txt" not in err
+    assert started == []
+    # an untracked file only a check that does not run would read is no reason to refuse
+    monkeypatch.setattr(cc, "untracked", lambda: ["transform/models/marts/new.sql"])
+    assert cc.main(["generated", "README.md"]) == 0

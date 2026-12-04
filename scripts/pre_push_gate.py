@@ -14,9 +14,10 @@ a push of several refs only the first such ref is checked.
 - A push to pre-pr/** first runs the checks too slow for a commit, scoped to what the push changes (PUSH_CHECKS):
   ruff (lint and format), mypy, the offline tests of the modules the push changes (no coverage floor), the dbt
   build on the fixtures (`make transform`) and the Claude Projects kit (`make kit`) when scripts/ci_impact.py says
-  CI's Checks job would run them, and mutmut's stats pass on the changed tests that read a mutated file's text
-  (`scripts/mutate_changed.py --stats-check`), which the nightly mutation run needs to pass for every module. The checks that take seconds
-  run at commit instead (.pre-commit-config.yaml).
+  CI's Checks job would run them, and mutmut's stats pass on the tests it runs (the changed tests and the tests
+  of changed modules) when they read a mutated file's text (`scripts/mutate_changed.py --stats-check`), which the
+  nightly mutation run needs to pass for every module. The checks that take seconds run at commit instead
+  (.pre-commit-config.yaml).
 - A push to wip/**, dependabot/** or main, a tag, or a branch deletion passes. Run without the hook's variables
   and without --branch and --sha, it refuses.
 
@@ -29,6 +30,8 @@ Usage outside pre-commit: python scripts/pre_push_gate.py --branch ci/x --sha <s
 from __future__ import annotations
 
 import argparse
+import functools
+import importlib.util
 import json
 import os
 import re
@@ -37,6 +40,7 @@ import sys
 import urllib.parse
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -149,12 +153,28 @@ PUSH_CHECKS = ("ruff", "ruff format", "mypy", "tests", "dbt build", "Projects ki
 Impact = Callable[[list[str]], tuple[bool, bool]]
 
 
+@functools.cache
+def _ci_impact_module() -> ModuleType:
+    """scripts/ci_impact.py, loaded once from its file. It puts scripts/ on sys.path to import its sibling
+    mutate_changed; that entry is taken out again, so no script can shadow a library module for the rest of the
+    process."""
+    spec = importlib.util.spec_from_file_location("_pre_push_ci_impact", ROOT / "scripts" / "ci_impact.py")
+    if spec is None or spec.loader is None:
+        raise ImportError("scripts/ci_impact.py cannot be loaded")
+    ci = importlib.util.module_from_spec(spec)
+    path = list(sys.path)
+    sys.modules[spec.name] = ci  # its dataclasses look their module up here
+    try:
+        spec.loader.exec_module(ci)
+    finally:
+        sys.modules.pop(spec.name, None)
+        sys.path[:] = path
+    return ci
+
+
 def ci_impact(files: list[str]) -> tuple[bool, bool]:
     """(dbt, kit): whether CI's Checks job would build dbt and the kit for these files (scripts/ci_impact.py)."""
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import ci_impact as ci  # a sibling script, standard library only
-
-    result = ci.impact(files, ROOT)
+    result = _ci_impact_module().impact(files, ROOT)
     return result.full or result.dbt, result.full or result.kit
 
 

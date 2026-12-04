@@ -40,7 +40,8 @@ NOT_A_CHECK: dict[str, str] = {
 
 
 def _step_key(step: dict[str, Any]) -> str:
-    return str(step.get("name") or step["uses"].split("@")[0])
+    # An unnamed run: step gets a key no list here names, so the test below names it instead of raising KeyError.
+    return str(step.get("name") or step.get("uses", "<unnamed run step>").split("@")[0])
 
 
 @pytest.fixture(scope="module")
@@ -92,17 +93,13 @@ def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]], g
                 assert name.removeprefix("push:") in gate.PUSH_CHECKS, f"{step}: no pre-push step {name}"
             else:
                 assert name in hooks, f"{step}: no hook {name} in .pre-commit-config.yaml"
-                assert hooks[name].get("stages", ["pre-commit"]) == ["pre-commit"], f"{name} runs at commit"
+                # Stated, not left to the default: with no stages a hook runs at every installed stage, push too.
+                assert hooks[name].get("stages") == ["pre-commit"], f"{name}: give it stages: [pre-commit]"
 
 
 @pytest.mark.parametrize(
     ("hook", "path", "runs"),
     [
-        ("contract-versions", "contracts/cdc_nndss_weekly.odcs.yaml", True),
-        ("contract-versions", "contracts/_change_classes.yaml", True),
-        ("contract-versions", "control_plane/owner_decisions/manifest.json", True),
-        ("contract-versions", "catalog/cdc_nndss_weekly.yaml", True),
-        ("contract-versions", "src/health_data_registry/tools.py", False),
         ("generated-current", "contracts/models/mmwr_calendar.odcs.yaml", True),
         ("generated-current", "transform/models/staging/stg_x.sql", True),
         ("generated-current", "src/health_data_registry/transform_gen.py", True),
@@ -114,9 +111,6 @@ def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]], g
         ("generated-current", "tests/test_x.py", False),
         ("uv-lock", "uv.lock", True),
         ("uv-lock", "pyproject.toml", True),
-        ("ci-budgets", "ci/budgets.yml", True),
-        ("ci-budgets", "scripts/ci_budget.py", True),
-        ("ci-budgets", ".github/workflows/ci.yml", False),
     ],
 )
 def test_each_hook_runs_when_its_inputs_change(
@@ -154,3 +148,11 @@ def test_the_commit_hooks_write_nothing_and_read_the_tree(hooks: dict[str, dict[
     assert hooks["generated-current"]["entry"].endswith("commit_checks.py generated")
     for name in ("contract-versions", "uv-lock", "ci-budgets"):
         assert hooks[name]["pass_filenames"] is False
+
+
+def test_the_merge_base_hooks_run_on_every_commit(hooks: dict[str, dict[str, Any]]) -> None:
+    # CI judges the whole branch: a commit of other files can break "Budgets only tighten" (a budget change no
+    # longer alone) or "Contract versions bumped" (a decision export no longer alone), so a files: filter on the
+    # staged files would miss it. commit_checks.py BRANCH_PATHS decides, from the branch's own diff.
+    for name in ("contract-versions", "ci-budgets"):
+        assert hooks[name].get("always_run") is True and "files" not in hooks[name], name

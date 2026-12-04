@@ -1,4 +1,4 @@
-"""scripts/write_template.py --check: the docs-current commit hook, which says what `make docs` would change."""
+"""scripts/write_template.py --check, run by the generated-current hook: what `make docs` would change."""
 
 from __future__ import annotations
 

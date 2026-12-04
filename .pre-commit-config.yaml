@@ -70,15 +70,18 @@ repos:
         language: fail
         files: (^|/)(lake|mutants|sitemaps)/|\.(parquet|duckdb|xml\.gz)$
 
-      # CI's Checks job, step by step, at commit (tests/test_ci_hooks.py keeps the two lists in step). Each runs
-      # only when the files it reads change, so a commit of Python source alone pays for one that reads the
-      # package (generated-current, a few seconds). The slow ones (the dbt build, the kit, mutmut's
-      # stats pass) run at push, in the pre-push gate above, scoped to what the push changes.
+      # CI's Checks job, step by step, at commit only (stages: without it a hook also runs at every push, since
+      # default_install_hook_types installs both; tests/test_ci_hooks.py keeps the two lists in step).
+      # uv-lock and generated-current run only when the staged files they read change. ci-budgets and
+      # contract-versions judge the whole branch, as CI does, so they run on every commit and return at once when
+      # the branch changes nothing they read. The slow ones (the dbt build, the kit, mutmut's stats pass) run at
+      # push, in the pre-push gate above, scoped to what the push changes.
       # "Install dependencies (locked)": uv sync --locked fails when uv.lock is out of step with pyproject.toml.
       - id: uv-lock
         name: uv.lock matches pyproject.toml (uv lock --check)
         entry: uv lock --check
         language: system
+        stages: [pre-commit]
         files: ^(pyproject\.toml|uv\.lock)$
         pass_filenames: false
       # "Budgets only tighten": a CI budget may only tighten, unless the change touches ci/budgets.yml alone.
@@ -86,7 +89,8 @@ repos:
         name: CI budgets only tighten (scripts/ci_budget.py ratchet)
         entry: uv run --frozen python scripts/commit_checks.py ci-budgets
         language: system
-        files: ^(ci/budgets\.yml|scripts/ci_budget\.py)$
+        stages: [pre-commit]
+        always_run: true
         pass_filenames: false
       # "Contract versions bumped": every changed contract carries the bump its change class needs, a hub-served
       # contract's change has the owner decision hosted reads need, and the decision export only grows.
@@ -94,7 +98,8 @@ repos:
         name: contract versions bumped (contract_check against the merge base with origin/main)
         entry: uv run --frozen python scripts/commit_checks.py contract-versions
         language: system
-        files: ^(contracts/|catalog/|control_plane/)
+        stages: [pre-commit]
+        always_run: true
         pass_filenames: false
       # "Generated files are current" (make contracts and make docs would change nothing), and validate (CI
       # reaches it through the tests), side by side in one process tree: each loads the whole registry, so a
@@ -104,5 +109,6 @@ repos:
         name: make contracts and make docs would change nothing; validate passes
         entry: uv run --frozen python scripts/commit_checks.py generated
         language: system
+        stages: [pre-commit]
         files: ^(contracts/|catalog/|semantic/|control_plane/|transform/models/|src/health_data_registry/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions)\.md$|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)
         require_serial: true
