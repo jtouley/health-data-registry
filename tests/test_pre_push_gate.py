@@ -233,9 +233,8 @@ def test_a_pre_pr_push_runs_the_fast_checks_on_the_changed_modules(gate: ModuleT
     )
     assert code == 0
     assert git.calls == [["diff", "--name-only", OLD, SHA, "--"]]
-    assert [c[2] for c in ran] == ["ruff", "ruff", "mypy", "pytest", "python"]
+    assert [c[2] for c in ran] == ["ruff", "ruff", "mypy", "pytest"]
     assert ran[3][-1] == "tests/test_pre_push_gate.py"
-    assert ran[4][3:] == ["scripts/mutate_changed.py", "--stats-check", "tests/test_pre_push_gate.py"]
 
 
 def test_dbt_and_the_kit_run_when_ci_would_run_them(gate: ModuleType) -> None:
@@ -246,7 +245,7 @@ def test_dbt_and_the_kit_run_when_ci_would_run_them(gate: ModuleType) -> None:
     assert {name for name, _ in steps} <= set(gate.PUSH_CHECKS)
 
 
-def test_without_changed_tests_there_is_no_test_run_and_no_stats_check(gate: ModuleType) -> None:
+def test_without_changed_tests_there_is_no_test_run(gate: ModuleType) -> None:
     steps = gate.push_steps(["docs/x.md"], [], no_dbt_no_kit)
     assert [name for name, _ in steps] == ["ruff", "ruff format", "mypy"]
 

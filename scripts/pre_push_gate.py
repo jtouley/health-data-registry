@@ -14,10 +14,8 @@ a push of several refs only the first such ref is checked.
 - A push to pre-pr/** first runs the checks too slow for a commit, scoped to what the push changes (PUSH_CHECKS):
   ruff (lint and format), mypy, the offline tests of the modules the push changes (no coverage floor), the dbt
   build on the fixtures (`make transform`) and the Claude Projects kit (`make kit`) when scripts/ci_impact.py says
-  CI's Checks job would run them, and mutmut's stats pass on the tests it runs (the changed tests and the tests
-  of changed modules) when they read a mutated file's text (`scripts/mutate_changed.py --stats-check`), which the
-  nightly mutation run needs to pass for every module. The checks that take seconds run at commit instead
-  (.pre-commit-config.yaml).
+  CI's Checks job would run them. Mutation tests block no push: they run nightly only (the maintainer's rule of
+  2 Dec 2026). The checks that take seconds run at commit instead (.pre-commit-config.yaml).
 - A push to wip/**, dependabot/** or main, a tag, or a branch deletion passes. Run without the hook's variables
   and without --branch and --sha, it refuses.
 
@@ -149,7 +147,7 @@ def affected_tests(files: list[str], root: Path = ROOT) -> list[str]:
 
 # Every check a pre-pr push can run, by name. tests/test_ci_hooks.py maps each step of CI's Checks job to one of
 # these or to a pre-commit hook, so a new CI check needs a local one (or a stated reason it has none).
-PUSH_CHECKS = ("ruff", "ruff format", "mypy", "tests", "dbt build", "Projects kit", "mutmut stats")
+PUSH_CHECKS = ("ruff", "ruff format", "mypy", "tests", "dbt build", "Projects kit")
 Impact = Callable[[list[str]], tuple[bool, bool]]
 
 
@@ -197,9 +195,6 @@ def push_steps(files: list[str], tests: list[str], impact: Impact) -> list[tuple
         steps.append(("dbt build", ["make", "--no-print-directory", "transform"]))
     if kit:
         steps.append(("Projects kit", ["make", "--no-print-directory", "kit"]))
-    if tests:
-        cmd = ["uv", "run", "python", "scripts/mutate_changed.py", "--stats-check", *tests]
-        steps.append(("mutmut stats", cmd))
     return steps
 
 

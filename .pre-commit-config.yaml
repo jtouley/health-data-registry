@@ -74,7 +74,7 @@ repos:
       # default_install_hook_types installs both; tests/test_ci_hooks.py keeps the two lists in step).
       # uv-lock and generated-current run only when the staged files they read change. ci-budgets and
       # contract-versions judge the whole branch, as CI does, so they run on every commit and return at once when
-      # the branch changes nothing they read. The slow ones (the dbt build, the kit, mutmut's stats pass) run at
+      # the branch changes nothing they read. The slow ones (the dbt build and the kit) run at
       # push, in the pre-push gate above, scoped to what the push changes.
       # "Install dependencies (locked)": uv sync --locked fails when uv.lock is out of step with pyproject.toml.
       - id: uv-lock

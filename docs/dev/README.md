@@ -226,13 +226,9 @@ At push to `pre-pr/**` (`scripts/pre_push_gate.py`, scoped to the files the push
 | the changed modules' tests | a test or module with a test changed | Tests |
 | dbt build on the fixtures (`make transform`) | `scripts/ci_impact.py` says CI would build dbt | Hooks, kit and dbt |
 | Projects kit (`make kit`) | `scripts/ci_impact.py` says CI would build the kit | Hooks, kit and dbt |
-| mutmut stats (`mutate_changed.py --stats-check`) | the changed tests and the tests of changed modules name a file mutmut mutates | the nightly mutation run's stats pass |
 
-The dbt build takes about half a minute and the kit a few seconds, too long for every commit. The mutmut stats
-check runs those tests the way the nightly mutation run does, in `mutants/` with mutmut's rewrite of every file
-they name by file name: a test that reads a module's own text passes in the checkout and fails there, and then the
-nightly run fails for every module. A `mutants/` from your own `make mutate` is set aside while it runs and put back
-afterwards.
+The dbt build takes about half a minute and the kit a few seconds, too long for every commit. Mutation tests
+block no commit or push: they run nightly only ([Nightly mutation tests](#nightly-mutation-tests)).
 
 Not checked locally: CodeQL and the Python 3.13 leg of the tests (CI only), the whole test suite with its coverage
 floor (`make precheck` runs it), and the CI time budget, which measures CI's own runners.

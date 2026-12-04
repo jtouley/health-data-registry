@@ -39,8 +39,7 @@ The hooks block what CI's Checks job would fail on, each only when what it reads
   untracked file where they read); and
   `health-data-registry validate`.
 - **At push to `pre-pr/**`:** ruff, mypy and the changed modules' tests; the dbt build on the fixtures and the
-  Projects kit when CI would build them; and mutmut's stats pass on the changed tests and the tests of changed
-  modules, which the nightly mutation run needs.
+  Projects kit when CI would build them. Mutation tests block no commit or push; they run nightly.
 
 [The pre-PR gate](docs/dev/README.md#what-blocks-at-commit-and-what-at-push) lists each hook, what triggers it and
 what stays CI-only.
