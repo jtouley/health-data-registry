@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -52,9 +52,13 @@ fuzz-requirements: ## Regenerate fuzz/requirements.txt from uv.lock (hash-pinned
 ratchet: ## The Trusted gate's ratchet on HEAD against BASE (default origin/main); required checks are checked in CI only
 	$(UV) run python -m health_data_registry.ratchet --base $(BASE) --head HEAD
 
+contract-versions: ## Check that every contract changed since BASE carries the version bump its change class needs (contracts/_change_classes.yaml), every new owner decision matches git history, and the owner-decision export only grows
+	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main) and run again" >&2; exit 1; }; \
+	$(UV) run python -m health_data_registry.contract_check --base "$$base"
+
 check: lint typecheck test mutate ## The quick local loop (not all of CI): lint, typecheck, test, mutation tests on changed functions
 
-precheck: ## The pre-PR gate's local half: the CI checks plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
+precheck: ## Optional: the full CI run locally, plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
 	UV="$(UV)" MAKE="$(MAKE)" COV_FLOOR="$(COV_FLOOR)" bash scripts/precheck.sh
 
 refresh: ## Fetch every catalogued source into the local lake
