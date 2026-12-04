@@ -106,13 +106,16 @@ SEP = "ǁ"
 # and is 240 at 220; 220 mutants take about 4 minutes at the slowest ordinary rate. It went from 220 to 250 with
 # SHARD_HEADROOM (4 Dec 2026): main came to 240 shards at 220, then 249 with #297's format_choice.py, and is 229
 # at 250. At the slowest ordinary rate 250 mutants take under 5 minutes, and crawl.py's slowest shard scales
-# to about 18 minutes, still well inside 60. Every mutant still runs; only the shards are fewer. Add a module here
+# to about 18 minutes, still well inside 60. It went from 250 to 280 when the go-live gate (#398) met main: that
+# branch came to 243 shards at 250, past the headroom, and is 224 at 280 (main alone 212). 280 mutants take about
+# 5.5 minutes at the slowest ordinary rate, and crawl.py's slowest shard scales to about 20 minutes, still well
+# inside 60. Every mutant still runs; only the shards are fewer. Add a module here
 # when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears MAX_SHARDS.
 # SHARD_HEADROOM's check fails 16 shards before the hard limit, in whichever PR first goes past it. That is often a
 # feature PR, and while main has a merge queue it may fail only in the queue's full run, because ci_impact.py
 # selects tests/test_mutate_changed.py only when the change reaches it (#372 is an earlier warning). That PR then
 # waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit.
-SHARD_TARGET = 250
+SHARD_TARGET = 280
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 40}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
