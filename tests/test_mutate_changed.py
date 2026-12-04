@@ -117,6 +117,17 @@ def test_list_all_prints_every_module_as_json(mc: ModuleType, capsys: pytest.Cap
     assert mc.split_gaps(mods) == []
 
 
+@reads_real_sources
+def test_list_all_leaves_headroom_under_the_matrix_limit(
+    mc: ModuleType, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Raise SHARD_TARGET in a PR of its own before a feature PR meets MAX_SHARDS; every mutant still runs."""
+    assert mc.main(["--list", "--all"]) == 0
+    mods = json.loads(capsys.readouterr().out)
+    assert len(mods) <= mc.MAX_SHARDS - mc.SHARD_HEADROOM
+    assert mc.split_gaps(mods) == []
+
+
 def test_module_mode_needs_a_report_path(mc: ModuleType) -> None:
     with pytest.raises(SystemExit):
         mc.main(["--module", "health_data_registry.tools"])
