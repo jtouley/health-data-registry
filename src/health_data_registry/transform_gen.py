@@ -302,6 +302,7 @@ def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = No
     """The dbt columns of a model: every type, description, constraint and code list from its contract. ``made``
     names the staging step that makes a source field the publisher never sent (wide_to_long's key)."""
     columns = []
+    derived = {str(p.get("name")): _custom_props(p).get(DERIVED_BY) for p in _mart_properties(contract)}
     for c in silver_schema(contract):
         column = contract.column(c.name)
         description = c.description
@@ -328,6 +329,10 @@ def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = No
                 **({"not_incidence": dict(column.not_incidence)} if column.not_incidence else {}),
             },
         }
+        if derived.get(c.name) is not None:
+            # A derived column reads no single upstream field: its lineage is the derivation, never its own name.
+            col["meta"]["source_field"] = None
+            col["meta"]["derived_by"] = derived[c.name]
         if made and c.source_field in made:
             col["meta"]["made_by"] = made[c.source_field]
         tests: list[dict[str, Any]] = []
@@ -473,15 +478,24 @@ def model_layer(contract: Contract) -> str:
 # contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
 # catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
 #
-# The mart also declares how it is keyed to the conformed dimensions (ADR 0020): `conformedDimensions` names, for
-# each of place, condition and time, the mart column that holds it ({column: c, ...}, with how it is keyed or its
-# grain), or {none: <reason>} where the source has none. Generated into the model's meta, and required of every
-# stored dataset's mart by tests/test_model_completeness.py.
+# The mart also declares how it will key to the conformed dimensions (ADR 0020): `conformedDimensions` names, for
+# each of place, condition and time, the mart column that holds it, or {none: <reason>} where the source has none.
+# Place and condition say how the column keys ({column: c, keyedBy: key|name|label}, place optionally with
+# `level`, the mart column giving the place's kind); time gives its grain ({column: c, grain: <text>}). Generated
+# into the model's meta, and required of every stored dataset's mart by tests/test_model_completeness.py. It is a
+# declaration: no relationships test checks a key resolves until the conformed dims exist.
 MART_SOURCE = "source"
 DERIVED_BY = "derivedBy"
 CANDIDATE_KEY = "candidateKey"
 CONFORMED = "conformedDimensions"
 CONFORMED_DIMENSIONS = ("place", "condition", "time")
+KEYED_BY = ("key", "name", "label")
+# The fields each dimension's binding declares (beside `column`), required first, then optional.
+CONFORMED_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "place": (("keyedBy",), ("level",)),
+    "condition": (("keyedBy",), ()),
+    "time": (("grain",), ()),
+}
 
 
 def _custom_props(item: Mapping[str, Any]) -> dict[str, Any]:
@@ -511,13 +525,32 @@ def conformed_dimensions(contract: Contract) -> dict[str, dict[str, Any]] | None
         if "none" in binding:
             if set(binding) != {"none"} or not str(binding["none"]).strip():
                 raise ValueError(f"{contract.id}: conformedDimensions.{dim} none gives its reason, alone")
-        elif str(binding.get("column")) not in columns:
-            raise ValueError(f"{contract.id}: conformedDimensions.{dim} names a column the mart doesn't have")
+        else:
+            _check_binding(contract.id, dim, binding, columns)
         out[dim] = dict(binding)
     extra = sorted(set(declared) - set(CONFORMED_DIMENSIONS))
     if extra:
         raise ValueError(f"{contract.id}: conformedDimensions has no dimension {extra[0]!r}")
     return out
+
+
+def _check_binding(model: str, dim: str, binding: Mapping[str, Any], columns: set[str]) -> None:
+    required, optional = CONFORMED_FIELDS[dim]
+    where = f"{model}: conformedDimensions.{dim}"
+    if str(binding.get("column")) not in columns:
+        raise ValueError(f"{where} names a column the mart doesn't have")
+    missing = [f for f in required if f not in binding]
+    unknown = sorted(set(binding) - {"column", *required, *optional})
+    if missing or unknown:
+        raise ValueError(
+            f"{where} declares column and {', '.join(required)} (optional: {', '.join(optional) or 'none'})"
+        )
+    if "keyedBy" in binding and binding["keyedBy"] not in KEYED_BY:
+        raise ValueError(f"{where} keyedBy is one of {', '.join(KEYED_BY)}")
+    if "level" in binding and str(binding["level"]) not in columns:
+        raise ValueError(f"{where} level names a column the mart doesn't have")
+    if "grain" in binding and not (isinstance(binding["grain"], str) and binding["grain"].strip()):
+        raise ValueError(f"{where} grain is named in words")
 
 
 def _fact(value: Any, path: str, owner: str) -> Any:
@@ -574,10 +607,16 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
     raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below)")
 
 
-def _part_sql(part: Any) -> str:
+def _part_sql(part: Any, ds: Dataset) -> str:
     if isinstance(part, Mapping) and set(part) == {"text"}:
         return _lit(str(part["text"]))
     if isinstance(part, str):
+        # `||` gives null when any part is null, which would fail the mart's not-null constraint at build time:
+        # refused here instead, so a concat reads only columns the source contract requires on every row.
+        if part not in ds.contract.column_names or not ds.contract.column(part).required:
+            raise ValueError(
+                f"a concat part reads a column the source contract {ds.contract.id} declares required: {part!r}"
+            )
         return _q(part)
     raise ValueError(f"a concat part is a column name or {{text: ...}}: {part!r}")
 
@@ -586,7 +625,7 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset) -> str:
     if set(spec) == {"value"}:
         return _value_sql(spec["value"], ds)
     if set(spec) == {"concat"}:
-        return " || ".join(_part_sql(c) for c in spec["concat"])
+        return " || ".join(_part_sql(c, ds) for c in spec["concat"])
     if set(spec) == {"cases", "otherwise"}:
         otherwise = _value_sql(spec["otherwise"], ds)
         whens = [(_condition_sql(c["when"], ds), _value_sql(c["then"], ds)) for c in spec["cases"]]

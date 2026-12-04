@@ -668,7 +668,10 @@ schema:
       - {property: candidateKey, value: [place, year]}
       - {property: totalRows, value: none}
       - property: conformedDimensions
-        value: {place: {column: place, keyedBy: name}, condition: {none: "Toy reason."}, time: {column: year}}
+        value:
+          place: {column: place, keyedBy: name, level: place}
+          condition: {none: "Toy reason."}
+          time: {column: year, grain: year}
     properties:
       - {name: place, physicalType: VARCHAR, logicalType: string, required: true, description: "Place.",
          customProperties: [{property: role, value: dimension}, {property: sourceField, value: reporting_area}]}
@@ -772,10 +775,15 @@ def test_a_mart_with_a_source_is_generated_whole_from_its_contract(tmp_path: Pat
     is_x = next(c for c in model["columns"] if c["name"] == "is_x")
     assert "accepted_values" not in str(is_x.get("data_tests"))
     assert model["meta"]["conformed_dimensions"] == {
-        "place": {"column": "place", "keyedBy": "name"},
+        "place": {"column": "place", "keyedBy": "name", "level": "place"},
         "condition": {"none": "Toy reason."},
-        "time": {"column": "year"},
+        "time": {"column": "year", "grain": "year"},
     }
+    # A derived column's lineage is its derivation, never a source field named after itself (#401's review).
+    place_key = next(c for c in model["columns"] if c["name"] == "place_key")
+    assert place_key["meta"]["source_field"] is None and "concat" in str(place_key["meta"]["derived_by"])
+    place = next(c for c in model["columns"] if c["name"] == "place")
+    assert place["meta"]["source_field"] == "reporting_area" and "derived_by" not in place["meta"]
     # A hand-written model (no source) gets its schema only.
     assert tg.MODELS_DIR / "reference" / "mmwr_calendar.sql" not in tg.generate(load_registry(REPO))
 
@@ -828,12 +836,34 @@ def test_cases_whose_branches_all_give_one_value_compile_to_that_value(tmp_path:
         ("{text: OLD-}", "{words: OLD-}", "a concat part is a column name"),
         ('{none: "Toy reason."}', "{none: ' '}", "gives its reason, alone"),
         ('{none: "Toy reason."}', '{none: "Toy.", column: place}', "gives its reason, alone"),
-        ("time: {column: year}", "time: {column: nope}", "names a column the mart doesn't have"),
-        (", time: {column: year}}", "}", "declares time as"),
+        ("time: {column: year, grain: year}", "time: {column: nope, grain: year}", "names a column the mart"),
+        ("\n          time: {column: year, grain: year}\n", "\n", "declares time as"),
         (
-            ", time: {column: year}}",
-            ", time: {column: year}, season: {column: year}}",
+            "time: {column: year, grain: year}\n",
+            "time: {column: year, grain: year}\n          season: {column: year}\n",
             "has no dimension 'season'",
+        ),
+        # How a dimension keys is checked, not only that its column exists (#401's review).
+        ("keyedBy: name, level", "keyedBy: whatever, level", "keyedBy is one of key, name, label"),
+        (
+            "{column: place, keyedBy: name, level: place}",
+            "{column: place, level: place}",
+            "declares column and",
+        ),
+        ("level: place}", "level: place_kind}", "level names a column the mart doesn't have"),
+        ("level: place}", "levle: place}", "declares column and keyedBy"),
+        ("time: {column: year, grain: year}", "time: {column: year}", "declares column and grain"),
+        ("time: {column: year, grain: year}", "time: {column: year, grain: ' '}", "grain is named in words"),
+        # A concat reads only columns the source requires: `||` would give null, failing not-null at build time.
+        (
+            "{concat: [reporting_area, condition]}",
+            "{concat: [reporting_area, cases]}",
+            "declares required: 'cases'",
+        ),
+        (
+            "{concat: [reporting_area, condition]}",
+            "{concat: [reporting_area, nope]}",
+            "declares required: 'nope'",
         ),
     ],
 )
