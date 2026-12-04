@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_lyme_county
 name: "Lyme disease public use aggregated data with geography, 2022 onward"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -91,6 +91,9 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: fips}
+          - property: countyReference
+            value: {dataset: census_county_pop}
+            description: "A five-digit code is joined, exactly, to the Census county row with the same state and county codes (census_county_pop declares its county rows), which names the county ('Wayne County, Michigan') and gives its July 1 population for a county rate. 'Suppressed', 'Unknown' and any code the Census list has no row for join to nothing: no name and no rate, never a guessed one. Connecticut's 2022 counties are not in the Census file, which has its planning regions."
         quality:
           - id: fips_is_five_digits_or_a_marker
             dimension: conformity

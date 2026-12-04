@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_county_pop
 name: County and state resident population estimates, July 1, 2020-2025 (Vintage 2025)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: denominator
 description:
@@ -176,6 +176,9 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading (only rows new or changed since the last load) waits for a reviewed row key and the publisher's update field."
+  - property: countyReference
+    value: {rows: "sumlev = '050'", code: [state_fips, county_fips], name: [county_name, state_name]}
+    description: "The county list another source's county FIPS codes join to (cdc_lyme_county's fips column declares the join from its side). A county row is SUMLEV 050 (file layout); its five-digit code is the two-digit state code (STATE) followed by the three-digit county code (COUNTY), the code CDC's county tables write; it is named by CTYNAME and STNAME ('Wayne County, Michigan'). The join is on the exact code only: a code with no county row here, a CDC marker such as 'Suppressed' or Connecticut's former counties (this file has its planning regions for every year), has no name and no population."
   - {property: unreliableRule, value: {kind: none, description: "None stated: the file layout for CO-EST2025-ALLDATA gives no suppression or reliability rule; every value is a point estimate."}}
   - property: openQuestions
     value:
@@ -183,5 +186,4 @@ customProperties:
       - "Freshness grace: how long past the annual cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. Maintainer to decide."
       - "Licence: the file and its layout state no licence; public-domain-us-federal is assumed from its being a Census Bureau work (17 U.S.C. 105). Maintainer to confirm."
       - "The ESTIMATESBASE2020 (April 1, 2020) column is not read; should a rate for 2020 use the July 1 estimate (as now) or the April 1 base?"
-      - "Counties: geo.py resolves states and the nation only, so no county series is mapped yet; county rows are readable through query_sql. Add a county series once county names can be matched by FIPS."
       - "Should the pivot drop the July 1, 2020 estimate, since Vintage 2025 also publishes the April 1, 2020 base? Kept for now: it is the publisher's own July 1 figure."

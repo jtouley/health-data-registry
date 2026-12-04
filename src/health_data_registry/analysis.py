@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from health_data_registry import geo, stats
+from health_data_registry import counties, geo, stats
 from health_data_registry.paging import paged
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Dataset, Registry, Series
@@ -99,6 +99,8 @@ def read_series(
     """
     places: dict[Any, str] = {}
     unmatched: list[str] = []
+    if s.places_asked_only and not locations:
+        return [], []  # a county table is read only for the places asked
     filters: dict[str, Any] = dict(s.filters)
     group_by: list[str] = [s.time_dimension]
     if s.location_dimension:
@@ -363,6 +365,16 @@ def populations(
             years.add(o.year)
             if o.value is not None:  # an empty figure never hides a real one from another series
                 found.setdefault((o.place, o.year), (o.value, ds))
+    # A county asked by name: its population from the county list a population source declares (countyReference),
+    # by the same name the county's case rows are shown with.
+    ref = counties.population_reference(engine.registry) if places else None
+    if ref is not None:
+        for c in counties.resolve(engine, ref, places).values():
+            for y, v in c.population.items():
+                if (year_start is None or y >= year_start) and (year_end is None or y <= year_end):
+                    years.add(y)
+                    if v is not None:
+                        found.setdefault((c.name, y), (v, ref.dataset))
     return found, years
 
 

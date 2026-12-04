@@ -3,7 +3,10 @@ dataset: cdc_lyme_county
 # case status, sex and age group. Nothing here is a rate: rates are computed by get_rate with the Census denominator.
 # 0.2.0: covers_place names the one place the all-reported-cases series is for (United States), so a question
 # about the United States gets CDC's national count, and get_rate divides it by the national Census population.
-version: 0.2.0
+# 0.3.0: a by-county series (county_fips), read only when places are asked: a county asked by name ("Wayne County,
+# Michigan") matches its five-digit code through the Census county list the contract's fips column joins to, and
+# get_rate divides it by that county's Census population.
+version: 0.3.0
 dimensions:
   - {name: year, column: year, type: time, non_additive: false, description: "Reporting year."}
   - {name: state, column: state, type: categorical, non_additive: false, description: "State of residence (postal code), or Suppressed or Unknown."}
@@ -49,6 +52,15 @@ series:
     measure: cases
     place_coverage: "United States: every reported case, including those whose state or county CDC suppressed or did not know"
     covers_place: "United States"
+    time_dimension: year
+    case_status: "confirmed and probable, added"
+    case_definition: "CSTE Lyme disease surveillance case definition in force from 2022 (high-incidence states report on laboratory evidence alone); not comparable with 2021 or earlier"
+  - condition: "Lyme disease"
+    label: "Lyme disease cases by county of residence, confirmed and probable (2022 onward case definition)"
+    metric: lyme_cases_all
+    measure: cases
+    location_dimension: county_fips
+    places_asked_only: true
     time_dimension: year
     case_status: "confirmed and probable, added"
     case_definition: "CSTE Lyme disease surveillance case definition in force from 2022 (high-incidence states report on laboratory evidence alone); not comparable with 2021 or earlier"

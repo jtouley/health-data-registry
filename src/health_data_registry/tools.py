@@ -18,7 +18,7 @@ from typing import Any, Literal, NamedTuple
 
 import duckdb
 
-from health_data_registry import coverage, geo
+from health_data_registry import counties, coverage, geo
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
@@ -1276,6 +1276,14 @@ def _match_places(
     assert s.location_dimension is not None  # noqa: S101 - callers check; a series without places has none
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
     raw_values = engine.distinct_values(ds.id, col.name)
+    ref = counties.reference(engine.registry, ds, col.name)
+    if ref is not None:
+        # County codes: matched only through the county list the column declares it joins to, by exact code.
+        found = counties.resolve(engine, ref, locations)
+        by_code = {c.fips: c.name for c in found.values()}
+        return {raw: by_code[str(raw)] for raw in raw_values if str(raw) in by_code}, [
+            a for a in locations if a not in found or found[a].fips not in {str(r) for r in raw_values}
+        ]
     wanted = {loc: place_key(ds, s.location_dimension, loc) for loc in locations}
     out: dict[Any, str] = {}
     got: set[str] = set()
@@ -1332,6 +1340,8 @@ def series_rows(
 ) -> tuple[list[SeriesRow], list[str], str]:
     places: dict[Any, str] = {}
     unmatched: list[str] = []
+    if s.places_asked_only and not locations:
+        return [], [], ""  # a county table is read only for the places asked
     if s.location_dimension is None and locations:
         # One figure for the publisher's whole area: shown only for the place the semantic model declares it is for
         # (covers_place); any other place asked is left for the sources that have it.

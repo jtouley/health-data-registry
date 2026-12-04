@@ -54,6 +54,12 @@ All notable changes to this project are documented here. The format follows
   "Georgia (US state)", "GA"). Sources whose regions are HHS regions (adult COVID-19 and RSV vaccination coverage,
   semantic `regions: hhs`) name each region's states, and a state with no row of its own points to its region. A
   misspelt place close to exactly one place ("Michgan") is read as that place, and the answer says so.
+- Lyme disease by county: "Wayne County, Michigan" (or "Wayne County, MI", or its code 26163) reaches CDC's county
+  count for 2022 onward, named as the Census Bureau names the county, and get_rate divides it by that county's
+  Census July 1 population. The join is on the exact five-digit code and is declared in both contracts
+  (`countyReference`: cdc_lyme_county 0.2.0, census_county_pop 0.2.0); a code with no Census county row
+  ('Suppressed', Connecticut's 2022 counties) gets no name and no rate. The county table is read only when places
+  are asked (semantic `places_asked_only`).
 - "United States" now reaches CDC's national Lyme disease count (semantic `covers_place`), and get_rate divides it
   by the national Census population. A state asked of a source with only a national figure (NCHS, NREVSS, NHANES)
   is declined with that national figure offered as the nearest place served.

@@ -118,7 +118,7 @@ outputPorts:
   - name: cdc_lyme_county
     description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2022 onward (2022 case definition).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_lyme_county
     customProperties:
       - {property: hosted, value: true}
@@ -216,7 +216,7 @@ outputPorts:
   - name: census_county_pop
     description: Census Bureau county and state resident population estimates, the denominator for rates.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: census_county_pop
     customProperties:
       - {property: hosted, value: true}

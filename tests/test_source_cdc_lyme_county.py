@@ -299,3 +299,42 @@ def test_the_united_states_rate_uses_the_national_count_and_census_population(tm
         analysis.get_rate(reg, eng, condition="Lyme disease", year=2023, locations=["Michigan"], fmt="json")
     )
     assert {(r["cases"], r["population"]) for r in state} == {(6, 10_000_000), (3, 10_000_000)}
+
+
+def _county(state: str, sfips: str, county: str, cfips: str, pop: int) -> dict[str, str]:
+    return {"SUMLEV": "050", "REGION": "2", "DIVISION": "3", "STATE": sfips, "COUNTY": cfips, "STNAME": state,
+            "CTYNAME": county, "YEAR": "2023", "POPESTIMATE": str(pop)}  # fmt: skip
+
+
+def test_a_county_rate_joins_the_county_code_to_the_census_county(tmp_path: Path) -> None:
+    """A county asked by name ('Wayne County, Michigan', 'Wayne County, MI', '26163') matches CDC's five-digit
+    code through the Census county list both contracts declare, and get_rate divides by that county's population.
+    A code the Census list has no row for (26005 here) gets no name and no rate."""
+    reg, eng, lake = _lake(tmp_path, RECORDS)
+    census = [_census("Michigan", "26", 10_000_000), _county("Michigan", "26", "Wayne County", "163", 1_750_000),
+              _county("Michigan", "26", "Alcona County", "001", 10_000)]  # fmt: skip
+    f = tmp_path / "census.ndjson"
+    write_ndjson(f, census)
+    url = "https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/co-est2025-alldata.csv"
+    build_snapshot(lake, reg.get("census_county_pop"), [raw_fetch(url, census)], [f])
+    eng = Engine(registry=reg, lake=lake)
+    for asked in ("Wayne County, Michigan", "Wayne County, MI", "Wayne, Michigan", "26163"):
+        rows = _table(
+            analysis.get_rate(reg, eng, condition="Lyme disease", year=2023, locations=[asked], fmt="json")
+        )
+        county = [r for r in rows if r["location"] == "Wayne County, Michigan"]
+        assert [(r["cases"], r["population"]) for r in county] == [(5, 1_750_000)], (asked, rows)
+        assert county[0]["rate_per_100k"] is not None
+    series = _table(tools.get_series(reg, eng, condition="Lyme disease", locations=["Wayne County, Michigan"],
+                                     source_id=NOW, fmt="json"))  # fmt: skip
+    assert {(r["location"], r["location_as_published"], r["value"]) for r in series} == {
+        ("Wayne County, Michigan", "26163", 5)
+    }
+    # Asked without places, the county table is not read: only the state and national series answer.
+    every = _table(tools.get_series(reg, eng, condition="Lyme disease", source_id=NOW, fmt="json"))
+    assert not any("by county" in r["condition"] for r in every)
+    # A county the Census list has no row for is never named or given a rate.
+    gone = analysis.get_rate(
+        reg, eng, condition="Lyme disease", year=2023, locations=["Alcona County, MI"], fmt="json"
+    )
+    assert not any(r[0] == "Alcona County, Michigan" and r[5] is not None for r in gone.get("rows", []))

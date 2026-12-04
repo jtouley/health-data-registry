@@ -202,6 +202,8 @@ src/health_data_registry/
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name; a
                   country by name or ISO3; WHO and HHS regions and their members; misspellings read only when
                   close to one place), read from contracts/reference/places.odcs.yaml
+  counties.py     counties by the county list a FIPS column declares it joins to (countyReference, declared in
+                  both contracts): names and July 1 populations by exact five-digit code, never a guessed one
   evaluation.py   sealed blind sets: seal check, scorer, release gate
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,

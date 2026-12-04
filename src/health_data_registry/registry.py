@@ -1196,6 +1196,9 @@ class Series(_Strict):
     # for a city's. A question naming that place, however written ("US", "City of Detroit"), gets it; a question
     # naming any other place does not. Empty when the figure is for no single place (sites pooled across states).
     covers_place: str | None = None
+    # True for a series read only when places are asked (a county table: thousands of rows that a question
+    # without places never wants, and more than one answer can hold). Asked with no places, it gives no rows.
+    places_asked_only: bool = False
     time_dimension: str
     case_status: str | None = None
     case_definition: str | None = None
@@ -1846,6 +1849,7 @@ def load_registry(root: Path | None = None) -> Registry:
         ds = load_dataset(root, path)
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
+    _check_county_references(datasets)
     log, problems = _owner_decisions(root)
     decided = {k: _decided(ds, log, damaged=bool(problems)) for k, ds in datasets.items()}
     problems += [why for _, why in decided.values() if why]
@@ -1915,6 +1919,45 @@ def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, 
         ),
         problem,
     )
+
+
+def _check_county_references(datasets: Mapping[str, Dataset]) -> None:
+    """A column that declares it joins to a county list (customProperty countyReference: {dataset}) names a
+    catalogued source whose own contract declares its county rows (countyReference: rows, code, name), with
+    columns it has: the join is declared on both sides or not at all."""
+    for ds in datasets.values():
+        for table in ds.contract.raw.get("schema") or []:
+            for prop in table.get("properties") or []:
+                for cp in prop.get("customProperties") or []:
+                    if not isinstance(cp, Mapping) or cp.get("property") != "countyReference":
+                        continue
+                    target = (cp.get("value") or {}).get("dataset")
+                    if target not in datasets:
+                        raise RegistryError(
+                            f"{ds.id}.{prop.get('name')}: countyReference names {target!r}, not a catalogued source"
+                        )
+                    ref = datasets[str(target)]
+                    own = next(
+                        (c.get("value") for c in ref.contract.raw.get("customProperties") or []
+                         if isinstance(c, Mapping) and c.get("property") == "countyReference"),
+                        None,
+                    )  # fmt: skip
+                    decl = own if isinstance(own, Mapping) else {}
+                    cols = [*(decl.get("code") or []), *(decl.get("name") or [])]
+                    if (
+                        not own
+                        or len(cols) != 4
+                        or not set(cols) <= ref.contract.column_names
+                        or not own.get("rows")
+                    ):
+                        raise RegistryError(
+                            f"{ds.id}.{prop.get('name')} joins to {target}, but {target}'s contract doesn't declare its "
+                            "county rows (countyReference: rows, code: [state code, county code], name: [county name, "
+                            "state name])"
+                        )
+                    check_predicate(
+                        str(own["rows"]), ref.contract.column_names, where=f"{target} countyReference"
+                    )
 
 
 def _check_hosts_agree(datasets: Iterable[Dataset]) -> None:
