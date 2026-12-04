@@ -44,7 +44,6 @@ conditions:
   source: "WHO's own name for its one measure here, estimated tuberculosis incidence, exactly as published in the Global Health Observatory (checked 24 Nov 2026)."
   labels:
     - "Incidence of tuberculosis (per 100 000 population per year)"
-  aliases: []
 contract: contracts/who_gho_tb_incidence.odcs.yaml
 semantic_model: semantic/who_gho_tb_incidence.yaml
 status: draft

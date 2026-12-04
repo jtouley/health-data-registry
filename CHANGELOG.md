@@ -37,6 +37,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Every tool that takes a condition reads the names physicians use, declared per source with the publisher's own
+  page and words (`condition_synonyms` in the semantic models): rubeola is measles (never rubella), German measles
+  is rubella, whooping cough is pertussis, valley fever is coccidioidomycosis, Legionnaires' disease reads as
+  Legionellosis with a note that CDC's label also counts Pontiac fever, and MRSA, VRE, CRE, CRAB, CDI, C. diff,
+  HSV-1 and HSV-2 reach their sources' labels. A misspelt word is never read: the labels its near spellings name
+  come back as `did_you_mean`, every one when there are several. Labels CDC used in different years for related
+  conditions (CP-CRE and CPO; acute hepatitis B before and after its 2024 case definition; coccidioidomycosis
+  before and after 2023) are shown apart with CDC's evidence, never joined (NNDSS contract 0.2.0, a schema change:
+  hosted NNDSS answers wait for a release built with it). The words used for matching are config
+  (`config/condition_matching.yaml`), and the names, synonyms and label links are dbt models (`dim_condition`,
+  `dim_condition_link`) with their own contracts.
 - `query_sql` refuses a bare name that is the name of a function that reads files, settings or the catalogue
   (`read_csv`, `glob`, `getenv`, `query`, `unnest`, any `duckdb_*` or `pragma_*`, and the other names on a reviewed,
   fixed list) when the query uses it as a column alias, table alias, window or WITH name, and says to choose another

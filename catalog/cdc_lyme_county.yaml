@@ -49,7 +49,6 @@ conditions:
   source: "CDC's name for the one condition this table counts, from the dataset's title on data.cdc.gov (checked 25 Nov 2026)."
   labels:
     - "Lyme disease"
-  aliases: []
 contract: contracts/cdc_lyme_county.odcs.yaml
 semantic_model: semantic/cdc_lyme_county.yaml
 status: draft

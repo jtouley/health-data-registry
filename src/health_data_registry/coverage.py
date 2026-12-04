@@ -10,7 +10,7 @@ Where it reads today, in order:
   catalog's ``level`` or ``country``: those say who publishes a source, not where its rows are (a federal network
   can cover a few counties in some states, and an international abstract list covers no country). A source with no
   conformed places covers "unknown" until its coverage is declared (#223).
-- conditions: the catalog's condition labels and aliases, its GBD crosswalk, and the semantic model's series.
+- conditions: the catalog's condition labels, the semantic model's condition synonyms, its GBD crosswalk, and the semantic model's series.
 - years: the catalog's ``years``.
 
 The seam: once the transform's ``dim_dataset_coverage`` mart carries each source's place, condition and time keys,
@@ -226,7 +226,7 @@ def declared_coverage(ds: Dataset) -> Coverage:
     e = ds.entry
     keys = set(_conformed_places(ds))
     place_words = " and ".join(sorted(_place_name(k) for k in keys)) if keys else "no places declared yet"
-    parts = [*e.conditions.labels, *(a.alias for a in e.conditions.aliases)]
+    parts = [*e.conditions.labels, *(x.synonym for x in ds.semantic.condition_synonyms)]
     parts += [f"{c.cause} {c.pathogen or ''}" for c in e.gbd.causes]
     parts += [s.label for s in ds.semantic.series]
     if "infectious_disease" not in e.research_areas:

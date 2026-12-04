@@ -1,0 +1,40 @@
+# Control-plane config: how a physician's words are matched to the names in dim_condition (each source's condition
+# labels and the synonyms its semantic model declares). Validated by the registry at load (registry.ConditionMatching,
+# so a bad edit fails `validate` and CI) and used by every tool that takes a condition; nothing about matching is
+# kept in code. The project's own matching
+# rules, not facts about any publisher's data: they decide which labels a question reaches and which spellings are
+# offered back, never a number. Without this file the reading is the strictest one (no general words, no tolerance).
+#
+# 0.1.0 (2 Dec 2026): the general words and connectors moved here from tools.py unchanged; misspelling tolerance
+# added (MCP test of 2 Dec 2026: "chlamidya", "meningococal" and "rubeola" were not recognised or were offered a
+# different disease).
+version: 0.1.0
+
+# Words too general to name a condition on their own: a label is matched by its specific words (the pathogen or
+# disease), never by these alone. "population" would otherwise pull in an indicator name, "acute" dozens of labels.
+general_words: [a, acute, all, and, case, cases, chronic, clinical, confirmed, disease, diseases, fever, for, in,
+  infection, infections, invasive, of, other, per, population, probable, screening, syndrome, the, total,
+  unspecified, virus, viral, year]
+
+# Words that join a disease to a word like "deaths" without changing what is asked ("deaths from RSV" for
+# "RSV deaths").
+connector_words: [from, of, for, due, to, involving, with, by, in, and]
+
+# The shortest text (letters, digits and the spaces between words) read as naming labels by the words it contains:
+# "tb" or "a" alone never picks labels that merely hold the word.
+min_phrase_length: 3
+
+# A label is offered as "nearest served" when it shares a specific word at least this long with what was asked,
+# most shared words first, at most nearest_max_labels of them.
+nearest_min_word_length: 4
+nearest_max_labels: 8
+
+# A word that names no label or synonym is read as a possible misspelling of every known word within max_edits
+# edits (a letter added, dropped or changed, or two side by side swapped), if it is at least min_length letters
+# long; the largest tier that fits applies. Every label those spellings would name is offered back as did_you_mean,
+# all of them when they are several diseases ('rubeolla' offers measles, through the synonym rubeola, and rubella),
+# and none is ever read without the clinician asking again. Short words are never corrected: one edit turns many
+# four-letter words into another disease.
+misspelling:
+  - {min_length: 5, max_edits: 1}
+  - {min_length: 8, max_edits: 2}

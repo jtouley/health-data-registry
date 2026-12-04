@@ -22,10 +22,13 @@ from health_data_registry.tools import (
     Out,
     Result,
     _match_places,
+    link_notes,
+    linked_labels,
     message,
     provenance_note,
     refusal,
     series_for,
+    sources,
     spelling_notes,
     unknown_condition,
 )
@@ -366,6 +369,23 @@ def _no_population(fmt: Fmt) -> Out:
     )
 
 
+def _other_labels(registry: Registry, matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
+    """When a label has no counts for what was asked: the labels its contract links it to in other years
+    (labelCrosswalk), with what the publisher says about each link, and the next step."""
+    out = []
+    for ds in sources(ds for ds, _ in matches):
+        asked = [s.condition for d, s in matches if d.id == ds.id]
+        others = linked_labels(registry, ds, asked)
+        if others:
+            out.append(
+                f"{ds.id} publishes this condition under other labels in other years: "
+                + "; ".join(f"'{x}'" for x in others)
+                + ". Next step: ask again with one of them; each is its own series."
+            )
+            out += link_notes(registry, ds, [*asked, *others])
+    return out
+
+
 def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt) -> Out:
     return unknown_condition(registry, condition, fmt, what)
 
@@ -552,6 +572,7 @@ def get_rate(
         out_notes.append(f"No rows for: {', '.join(dict.fromkeys(unmatched))}.")
     if not rows:
         out_notes.append(f"No case counts for '{condition}' in {year} for the places asked.")
+        out_notes += _other_labels(registry, matches)
     return _computed(
         cols,
         table,

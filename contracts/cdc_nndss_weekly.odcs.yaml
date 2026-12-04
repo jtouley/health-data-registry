@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.1.2
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -118,6 +118,33 @@ schema:
           - property: notIncidence
             value: {"Candida auris, screening": "people found to carry C. auris on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical cases take a rate"}
             description: "Labels whose counts are not population incidence, so get_rate, compare_rates and get_trend on rates give no rate per 100,000 people for them; the counts themselves are returned as published. The maintainer's reviewed declaration of 25 Nov 2026 (PR #186). Supporting evidence, from the case-definition site the dataset notes cite (https://ndc.services.cdc.gov/): CDC's Candida auris 2023 case definition (CSTE position statement 22-ID-05, https://ndc.services.cdc.gov/case-definitions/candida-auris-2023/, read 2026-11-25) defines a screening case as a 'Person with confirmatory laboratory evidence from a swab collected for the purpose of screening for C. auris colonization regardless of site swabbed', apart from a clinical case (a specimen 'obtained during the normal course of care for diagnostic or treatment purposes'). The value depends on the exact label 'Candida auris, screening' (see cauris_labels_present)."
+          - property: labelCrosswalk
+            value:
+              - earlier: "Carbapenemase-producing carbapenem-resistant Enterobacteriaceae"
+                later: ["Carbapenemase-Producing Organisms (CPO), Total"]
+                relation: related_not_same
+                evidence: "https://ndc.services.cdc.gov/conditions/carbapenemase-producing-organisms-cpo/"
+                quote: "Carbapenemase-Producing Organisms (CPO) 2023 Current ... Related Condition(s) Carbapenemase Producing Carbapenem-Resistant Enterobacteriaceae (CP-CRE)"
+                note: "CDC made carbapenemase-producing organisms (CPO) nationally notifiable from 2023 (CSTE 22-ID-04); CPO include many organism-carbapenemase combinations, not only Enterobacteriaceae, so CPO counts are not CP-CRE counts and the two labels' years are not one series."
+              - earlier: "Hepatitis B, acute"
+                later: ["Hepatitis B, acute, Confirmed", "Hepatitis B, acute, Probable"]
+                relation: related_not_same
+                evidence: "https://ndc.services.cdc.gov/conditions/hepatitis-b-acute-v2/"
+                quote: "2024 Current Hepatitis B, acute ... Case Definition(s) Hepatitis B, acute and chronic | 2024 Case Definition Related Condition(s) ... Hepatitis B, acute (historical version)"
+                note: "From 2024 CDC counts acute hepatitis B under a new case definition (2024) and publishes confirmed and probable cases apart; the earlier label used the earlier definition, so its years are not the same series."
+              - earlier: "Hepatitis, B, acute"
+                later: ["Hepatitis B, acute, Confirmed", "Hepatitis B, acute, Probable"]
+                relation: related_not_same
+                evidence: "https://ndc.services.cdc.gov/conditions/hepatitis-b-acute-v2/"
+                quote: "2024 Current Hepatitis B, acute ... Case Definition(s) Hepatitis B, acute and chronic | 2024 Case Definition Related Condition(s) ... Hepatitis B, acute (historical version)"
+                note: "From 2024 CDC counts acute hepatitis B under a new case definition (2024) and publishes confirmed and probable cases apart; the earlier label used the earlier definition, so its years are not the same series."
+              - earlier: "Coccidioidomycosis"
+                later: ["Coccidioidomycosis, Confirmed", "Coccidioidomycosis, Probable", "Coccidioidomycosis, total", "Coccidioidomycosis, Total"]
+                relation: related_not_same
+                evidence: "https://ndc.services.cdc.gov/conditions/coccidioidomycosis/"
+                quote: "Coccidioidomycosis / Valley Fever ( Coccidioides spp.) | 2023 Case Definition"
+                note: "CDC adopted a new coccidioidomycosis case definition in 2023, with confirmed and probable cases that low- and high-incidence jurisdictions classify differently; the labels with a case status follow it, so their years and the earlier label's are not one series."
+            description: "How condition labels CDC used in different years relate, each with CDC's own page and words: same_series only where CDC's text says a later label continues an earlier one (none yet), otherwise related_not_same, so get_series shows both apart and the analysis tools never join or add them. Built for the MCP test of 2 Dec 2026 (problem 4 of the NNDSS report). The pairs CDC spells two ways ('Coccidioidomycosis, total' / 'Coccidioidomycosis, Total' and the others in openQuestions) are not declared here: whether each is one series is the maintainer's open question."
         quality:
           - id: cauris_labels_present
             dimension: coverage
