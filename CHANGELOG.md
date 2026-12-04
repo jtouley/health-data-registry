@@ -44,6 +44,12 @@ All notable changes to this project are documented here. The format follows
   looks for decided contract texts in the history being merged in (`contract_check --also-history`). A
   `git merge --squash` leaves no MERGE_HEAD and is still judged against the old fork point: merge main with
   `git merge`.
+- `query_sql` refuses a bare name that is the name of a function that reads files, settings or the catalogue
+  (`read_csv`, `glob`, `getenv`, `query`, `unnest`, any `duckdb_*` or `pragma_*`, and the other names on a reviewed,
+  fixed list) when the query uses it as a column alias, table alias, window or WITH name, and says to choose another
+  name or put it in double quotes. Before, `FROM deaths read_csv('x')` passed as a harmless alias; it read no file,
+  but the SQL that ran looked like a file read, and the guard's token-soup property test failed whenever it
+  generated that case. Everyday names such as `range`, `summary`, `version`, `ct_scan` and `care_setting` still work.
 - `get_series` and `get_aligned_with_gbd` now carry each source's own data-check results: a failed or warning
   check, or a code the contract doesn't list, comes with the rows as a plain-words caveat. Before, only
   `query_sql` answers showed them.
@@ -176,6 +182,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `choose_output_format` (CLI `choose-output-format`) and the "Which format should I aim for?" helper: for one
+  project, which output fits now (conference abstract or poster, research letter or brief report, full original
+  manuscript, or viewpoint or perspective), from structured answers only. It gives each format's probability of
+  ranking first: the share of 10,000 reasonable weightings under which it comes first (fixed-seed draws of
+  Dirichlet weights around the rubric's and Beta posteriors of sourced rates). It also gives a confidence, review
+  advice, the weight change that would flip the choice, and one sourced Score per criterion. Unknown rates are left out
+  for every format and named, never imputed. The rubric (`format_rubric.yaml`) is a draft awaiting maintainer
+  review, and `validate` refuses any weight, rule or limit without a source. The publication outlook's rule
+  now says its base rate may inform how formats are compared for one project, and is still never used to rank
+  ideas, fellows or projects.
 - New source, draft (contract not yet reviewed): `who_gho_hiv_incidence`, WHO's estimated new HIV infections per
   1000 uninfected population with its uncertainty bounds, by country, WHO region and the globe and by sex (GHO
   indicator SDGHIV), on the existing WHO GHO adapter. Read live per question, never stored or published, with
