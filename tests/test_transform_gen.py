@@ -647,3 +647,227 @@ def test_a_full_load_missing_a_declared_field_is_refused_and_a_partial_one_is_no
     assert latest_snapshot(lake, "toy_cases") is None and not (lake / "raw_records").exists()
     m = build_snapshot(lake, ds, [fetch], [page], partial=True)
     assert m.partial and m.row_count == len(RECORDS)
+
+
+TOY_MART = """\
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_toy
+name: Fact - toy
+version: 0.1.0
+status: draft
+schema:
+  - name: fct_toy
+    physicalName: fct_toy
+    physicalType: table
+    logicalType: object
+    description: "One row per toy row."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: source, value: toy_cases}
+      - {property: candidateKey, value: [place, year]}
+      - {property: totalRows, value: none}
+      - property: conformedDimensions
+        value:
+          place: {column: place, keyedBy: name, level: place}
+          condition: {none: "Toy reason."}
+          time: {column: year, grain: year}
+    properties:
+      - {name: place, physicalType: VARCHAR, logicalType: string, required: true, description: "Place.",
+         customProperties: [{property: role, value: dimension}, {property: sourceField, value: reporting_area}]}
+      - {name: year, physicalType: BIGINT, logicalType: integer, required: true, description: "Year.",
+         customProperties: [{property: role, value: dimension}]}
+      - {name: place_year, physicalType: VARCHAR, logicalType: string, required: true, description: "Both.",
+         customProperties: [{property: role, value: attribute},
+                            {property: derivedBy, value: {concat: [reporting_area, condition]}}]}
+      - name: status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Why."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              cases:
+                - {when: {column: cases, filled: true}, then: "the publisher's figure"}
+                - {when: {column: condition, blank: true}, then: no condition}
+                - {when: {column: condition, equals: X}, then: code X}
+                - {when: {column: rate_per_100k, below: {sourceContract: unreliableRule.threshold}}, then: small}
+              otherwise: other
+      - name: is_x
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "X."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}
+      - name: title
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The catalog's title."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {catalog: title}}}
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "A key."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            value:
+              cases: [{when: {column: year, below: 2000}, then: {concat: [{text: OLD-}, reporting_area]}}]
+              otherwise: {concat: [{text: K-}, reporting_area, {text: "-"}, condition]}
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None of its own (toy)."}}
+"""
+
+
+def _toy_mart(tmp_path: Path, text: str = TOY_MART, threshold: str = "20") -> Path:
+    root = write_registry(
+        tmp_path / "reg",
+        contract=CONTRACT.replace('{kind: none, description: "None stated (toy)."}',
+                                  f'{{kind: publisher_suppressed, threshold: {threshold}, description: "Toy."}}'),
+    )  # fmt: skip
+    (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
+    (root / tg.MODEL_CONTRACTS / "fct_toy.odcs.yaml").write_text(text, encoding="utf-8")
+    return root
+
+
+def test_a_mart_with_a_source_is_generated_whole_from_its_contract(tmp_path: Path) -> None:
+    files = tg.generate(load_registry(_toy_mart(tmp_path)))
+    sql = files[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert sql.startswith("-- " + tg.HEADER.format(src="contracts/models/fct_toy.odcs.yaml"))
+    assert '"reporting_area" as "place"' in sql and '"year" as "year"' in sql
+    assert '"reporting_area" || "condition" as "place_year"' in sql
+    assert (
+        "case when \"cases\" is not null then 'the publisher''s figure'"
+        " when nullif(trim(cast(\"condition\" as varchar)), '') is null then 'no condition'"
+        " when trim(cast(\"condition\" as varchar)) = 'X' then 'code X'"
+        " when \"rate_per_100k\" < 20 then 'small' else 'other' end as \"status\""
+    ) in sql
+    assert 'case when "cases" is null then true else false end as "is_x"' in sql
+    assert "'Toy notifiable condition cases by state and year' as \"title\"" in sql
+    assert (
+        'case when "year" < 2000 then \'OLD-\' || "reporting_area"'
+        ' else \'K-\' || "reporting_area" || \'-\' || "condition" end as "place_key"'
+    ) in sql
+    assert sql.rstrip().endswith("from {{ ref('int_toy_cases') }}")
+    model = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_toy.yml"])["models"][0]
+    tests = model["data_tests"]
+    assert tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"] == {
+        "compare_model": "ref('int_toy_cases')"
+    }
+    assert tests[1]["one_row_per_key"] == {
+        "name": "fct_toy_candidate_key_holds",
+        "arguments": {"columns": ["place", "year"]},
+        "config": {"severity": "warn"},
+    }
+    status = next(c for c in model["columns"] if c["name"] == "status")
+    assert status["data_tests"][-1]["accepted_values"]["arguments"] == {
+        "values": ["'the publisher''s figure'", "'no condition'", "'code X'", "'small'", "'other'"],
+        "quote": False,
+    }
+    is_x = next(c for c in model["columns"] if c["name"] == "is_x")
+    assert "accepted_values" not in str(is_x.get("data_tests"))
+    assert model["meta"]["conformed_dimensions"] == {
+        "place": {"column": "place", "keyedBy": "name", "level": "place"},
+        "condition": {"none": "Toy reason."},
+        "time": {"column": "year", "grain": "year"},
+    }
+    # A derived column's lineage is its derivation, never a source field named after itself (#401's review).
+    place_key = next(c for c in model["columns"] if c["name"] == "place_key")
+    assert place_key["meta"]["source_field"] is None and "concat" in str(place_key["meta"]["derived_by"])
+    place = next(c for c in model["columns"] if c["name"] == "place")
+    assert place["meta"]["source_field"] == "reporting_area" and "derived_by" not in place["meta"]
+    # A hand-written model (no source) gets its schema only.
+    assert tg.MODELS_DIR / "reference" / "mmwr_calendar.sql" not in tg.generate(load_registry(REPO))
+
+
+def test_a_threshold_from_the_source_contract_follows_it(tmp_path: Path) -> None:
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, threshold="7.5")))[
+        tg.MODELS_DIR / "marts" / "fct_toy.sql"
+    ]
+    assert '"rate_per_100k" < 7.5 then' in sql
+
+
+def test_equals_trims_the_column_when_the_fact_it_reads_is_text(tmp_path: Path) -> None:
+    # The same trimmed comparison whether the contract writes the text or reads it from a declared fact
+    # (#346's review): a published 'X ' matches either way.
+    text = TOY_MART.replace("{column: condition, equals: X}", "{column: condition, equals: {catalog: title}}")
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert (
+        "when trim(cast(\"condition\" as varchar)) = 'Toy notifiable condition cases by state and year'"
+        in sql
+    )
+
+
+def test_cases_whose_branches_all_give_one_value_compile_to_that_value(tmp_path: Path) -> None:
+    # A constant written as cases reads the column for nothing (#346's review): it compiles to the value alone.
+    text = TOY_MART.replace(
+        "{cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}",
+        "{cases: [{when: {column: cases, filled: false}, then: true}], otherwise: true}",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert '  true as "is_x"' in sql and 'case when "cases" is null' not in sql
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("unreliableRule.threshold", "unreliableRule.cutoff", "declares no single unreliableRule.cutoff"),
+        ("{column: condition, equals: X}", "{column: condition}", "names its column and one test"),
+        ("{column: condition, equals: X}", "{column: condition, equals: X, below: 3}", "one test"),
+        ("{column: condition, equals: X}", "{column: condition, like: X}", "unknown derivedBy test"),
+        ("{column: condition, blank: true}", "{column: condition, blank: false}", "unknown derivedBy test"),
+        ("{column: cases, filled: true}", "{column: cases, filled: yes please}", "unknown derivedBy test"),
+        ("then: code X", "then: [code, X]", "must be text, a number"),
+        (
+            "{concat: [reporting_area, condition]}",
+            "{join: [reporting_area, condition]}",
+            "declares value, concat",
+        ),
+        ("{catalog: title}", "{catalog: gbd}", "declares no single gbd"),
+        ("{catalog: title}", "{catalog: years}", "declares no single years"),
+        ("{text: OLD-}", "{words: OLD-}", "a concat part is a column name"),
+        ('{none: "Toy reason."}', "{none: ' '}", "gives its reason, alone"),
+        ('{none: "Toy reason."}', '{none: "Toy.", column: place}', "gives its reason, alone"),
+        ("time: {column: year, grain: year}", "time: {column: nope, grain: year}", "names a column the mart"),
+        ("\n          time: {column: year, grain: year}\n", "\n", "declares time as"),
+        (
+            "time: {column: year, grain: year}\n",
+            "time: {column: year, grain: year}\n          season: {column: year}\n",
+            "has no dimension 'season'",
+        ),
+        # How a dimension keys is checked, not only that its column exists (#401's review).
+        ("keyedBy: name, level", "keyedBy: whatever, level", "keyedBy is one of key, name, label"),
+        (
+            "{column: place, keyedBy: name, level: place}",
+            "{column: place, level: place}",
+            "declares column and",
+        ),
+        ("level: place}", "level: place_kind}", "level names a column the mart doesn't have"),
+        ("level: place}", "levle: place}", "declares column and keyedBy"),
+        ("time: {column: year, grain: year}", "time: {column: year}", "declares column and grain"),
+        ("time: {column: year, grain: year}", "time: {column: year, grain: ' '}", "grain is named in words"),
+        # A concat reads only columns the source requires: `||` would give null, failing not-null at build time.
+        (
+            "{concat: [reporting_area, condition]}",
+            "{concat: [reporting_area, cases]}",
+            "declares required: 'cases'",
+        ),
+        (
+            "{concat: [reporting_area, condition]}",
+            "{concat: [reporting_area, nope]}",
+            "declares required: 'nope'",
+        ),
+    ],
+)
+def test_a_bad_derivation_is_refused_by_name(tmp_path: Path, old: str, new: str, message: str) -> None:
+    assert old in TOY_MART
+    with pytest.raises(ValueError, match=message):
+        tg.generate(load_registry(_toy_mart(tmp_path, TOY_MART.replace(old, new))))
