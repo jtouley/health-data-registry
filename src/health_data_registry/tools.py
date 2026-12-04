@@ -743,7 +743,6 @@ def list_sources(
             [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
              _freshness(engine, ds), e.status, ds.contract.version,
              engine.provenance(ds.id)["data_from"] if engine else "",
-             profile_text(row_profile(ds, engine)) or "no copy loaded",
              *provenance_fields(ds, engine).values()]
         )  # fmt: skip
     notes = (
@@ -765,7 +764,6 @@ def list_sources(
         "review",
         "contract_version",
         "data_from",
-        "rows_in_copy",
         *PROVENANCE_COLUMNS,
     ]
     return Result(cols, rows, notes).render(fmt)
@@ -854,7 +852,6 @@ def describe_dataset(
         for m in s.metrics
         if m.aggregation == "cumulative_latest"
     ]
-    profile = row_profile(ds, engine)
     info: dict[str, Any] = {
         "source_id": e.id,
         "title": e.title,
@@ -884,7 +881,6 @@ def describe_dataset(
             for col in c.columns
         ],  # fmt: skip
         "total_rows": c.total_rows or "none: every row is one group",
-        "rows_in_copy": profile,
         "counts_and_rates": counts,
         "running_totals": running,
         "unreliable_values": c.unreliable_rule,
@@ -901,7 +897,7 @@ def describe_dataset(
         "condition_labels": ds.condition_labels,
         "condition_labels_from": e.conditions.source,
         "condition_aliases": [a.model_dump() for a in e.conditions.aliases],
-        "dimension_values": dimension_values(ds, engine, profile),
+        "dimension_values": dimension_values(ds, engine),
         "presentation_rules": PRESENTATION_RULES,
     }
     if fmt == "json":
@@ -955,11 +951,7 @@ def describe_dataset(
     lines += ["", "Values you can filter on (dimension_values):"]
     columns_of = {d.name: d.column for d in s.dimensions}
     for name, dv in info["dimension_values"].items():
-        shown = (
-            f"{dv['first']} to {dv['last']} ({dv['count']:,} values)"
-            if "first" in dv
-            else ", ".join(str(v) for v in dv["values"]) or "none listed"
-        )
+        shown = ", ".join(str(v) for v in dv["values"]) or "none listed"
         # The column query_sql reads is named beside the filter's name whenever the two differ.
         sql_col = columns_of.get(name, name)
         shown_name = name if sql_col == name else f"{name} (column {sql_col} in query_sql)"
@@ -972,11 +964,6 @@ def describe_dataset(
         lines += [f"  Every {col.name} place is {v}." for k, v in col.partial_places if k == "*"]
         lines += [f"  '{k}' continues '{v}' (renamed by the publisher)." for k, v in col.renamed_labels]
     lines += ["", f"Total rows: {info['total_rows']}", "Counts and rates: " + "; ".join(counts)]
-    lines.append(
-        f"In the copy on this computer: {profile_text(profile)}"
-        if profile
-        else "In the copy on this computer: none yet (rows are counted once a copy is loaded)"
-    )
     lines += [f"Running totals: {r}." for r in running]
     lines.append(f"Values marked unreliable or suppressed: {info['unreliable_values']}")
     lines += [f"Places are by: {c.geography_basis}"] if c.geography_basis else []
@@ -1037,30 +1024,7 @@ def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
     return [], NO_VALUES
 
 
-def row_profile(ds: Dataset, engine: Engine | None) -> dict[str, Any] | None:
-    """What the copy on this computer holds, counted (Engine.row_profile), or None when there is none."""
-    return engine.row_profile(ds.id) if engine is not None else None
-
-
-def profile_text(profile: dict[str, Any] | None) -> str:
-    """A row profile in plain words: "4,120 rows; Week flag: '-' 120, (none) 4,000; year: 2019 to 2024 (6
-    values)". Empty when no copy is on this computer."""
-    if not profile:
-        return ""
-    parts = [f"{profile['total_rows']:,} rows"]
-    for col, counts in profile["rows_by_flag"].items():
-        parts.append(
-            f"{col}: "
-            + ", ".join(f"'{v}' {n:,}" if v != "(none)" else f"(none) {n:,}" for v, n in counts.items())
-        )
-    for dim, p in profile["periods"].items():
-        parts.append(f"{dim}: {p['first']} to {p['last']} ({p['count']:,} values)")
-    return "; ".join(parts)
-
-
-def dimension_values(
-    ds: Dataset, engine: Engine | None, profile: dict[str, Any] | None = None
-) -> dict[str, dict[str, Any]]:
+def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, Any]]:
     """The values each filterable dimension takes: the catalog's labels for the condition dimension, else the
     values in a copy already on this computer, else what the contract documents. Read from the data, never
     invented, and never downloaded: describing a source fetches nothing (Engine.loaded_values)."""
@@ -1069,11 +1033,6 @@ def dimension_values(
         values: list[Any]
         if d.name == ds.entry.conditions.dimension:
             values, src = ds.condition_labels, "the catalog's condition labels (the publisher's own)"
-        elif profile and (p := profile["periods"].get(d.name)):
-            # A date or year runs from first to last: never a list cut part way.
-            out[d.name] = {"column": d.column, "first": p["first"], "last": p["last"], "count": p["count"],
-                           "from": "the loaded copy of the data"}  # fmt: skip
-            continue
         elif engine is not None and (raw := engine.loaded_values(ds.id, d.column)) is not None:
             values = [v if isinstance(v, int | float | str) else str(v) for v in raw]
             src = "the loaded copy of the data"
@@ -2601,8 +2560,6 @@ def get_provenance(
             "version and dbt and DuckDB version the build read, and the quality checks it passed; this server "
             "checks that the release names it consistently, not the file itself."
         )
-    if profile := profile_text(row_profile(ds, engine)):
-        notes.insert(1, f"The copy these fetches made holds: {profile}.")
     if year is not None:
         notes.insert(0, f"Every row for {year} in this source comes from the fetches listed.")
     cols = [

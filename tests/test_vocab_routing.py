@@ -367,11 +367,7 @@ def test_describe_returns_dimension_values_rules_and_provenance(vocab: tuple[Reg
                                "never_added_up_because": "each is a different condition"}  # fmt: skip
     assert dv["state"] == {"column": "reporting_area", "values": ["MICHIGAN", "OHIO", "US RESIDENTS"],
                            "from": "the loaded copy of the data"}  # fmt: skip
-    assert (dv["year"]["first"], dv["year"]["last"], dv["year"]["count"]) == (
-        2022,
-        2024,
-        3,
-    )  # never a cut list
+    assert dv["year"]["values"] == [2022, 2023, 2024]
     assert d["presentation_rules"] == tools.PRESENTATION_RULES
     assert d["condition_labels_from"] == "toy codebook (synthetic)"
     assert d["condition_aliases"][0]["alias"] == "rabbit fever"
