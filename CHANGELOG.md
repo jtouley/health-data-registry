@@ -244,10 +244,13 @@ All notable changes to this project are documented here. The format follows
   (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
   year-to-date at the last week with a number, with CDC's flag from that same week, whether the whole table has
   reached the year's last week (`year_complete`, `value_kind`), and next year's restated count beside it, never in
-  its place (read against next year's own last week after a 53-week year). Two published spellings of one area in
-  one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns. CDC's '-' reads
-  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`). NNDSS semantic model
-  0.3.1: its year and week declare their grains.
+  its place, with its own flag, not-reported mark and last week. A restatement read at an earlier week than the
+  year's own tables reach is "partial", a 52-week year after a 53-week one included; one whose label next year's
+  tables don't have, as written, is "no_matching_row", apart from "not_published". Two published spellings of one
+  area in one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns; the period
+  model's kinds are tested against the values it writes. CDC's '-' reads "not reported", never a zero, from the
+  contract's `noCasesCode` (`<flag>_not_reported`, only on a column that declares one, and never beside a
+  published number). NNDSS semantic model 0.3.1: its year and week declare their grains.
 - RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
   clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
   Overall for FluSurv-NET and All for COVID-NET and RSV-NET.

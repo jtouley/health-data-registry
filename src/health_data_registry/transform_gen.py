@@ -709,11 +709,21 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
     if used and not calendar:
         raise ValueError(f"{contract.id} reads {CALENDAR}.{used[0]} but declares no {CALENDAR}")
     if calendar:
+        if not isinstance(calendar, Mapping) or not str(calendar.get("model") or "").strip():
+            raise ValueError(
+                f"{contract.id}: a {CALENDAR} names its reference model ({{model: ..., joinOn: ...}})"
+            )
+        join_on = calendar.get("joinOn")
         on = " and ".join(
-            f"cal.{_q(str(k))} = src.{_q(str(v))}" for k, v in dict(calendar.get("joinOn") or {}).items()
+            f"cal.{_q(str(k))} = src.{_q(str(v))}"
+            for k, v in (dict(join_on) if isinstance(join_on, Mapping) else {}).items()
         )
         if not on:
             raise ValueError(f"{contract.id}: a {CALENDAR} names the columns it joins on")
+        # A left join: a row the calendar has no match for (a publisher's week_end that isn't a Saturday, a year
+        # outside the calendar's range) is kept with empty calendar columns. Those columns are declared not
+        # required, so their tests are fill-rate warnings, never not-null errors: the row stays (ADR 0018) and its
+        # empty MMWR year says the date didn't match. The row-count test still fails a join that adds rows.
         picked = "".join(f", cal.{_q(c)} as {_q(f'{CALENDAR}.{c}')}" for c in dict.fromkeys(used))
         joined = f"{_ref(model)} as src left join {_ref(str(calendar['model']))} as cal on {on}"
         frm = "(" + _select("src.*" + picked, joined) + ") as base"
@@ -860,19 +870,19 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
             )
             # Whether the row's code is the one the contract declares as "not reported, never a zero" (its
             # noCasesCode), so a mart reads the declaration as a column instead of writing the code into its SQL.
-            # False on every row where the contract declares no such code for this column.
+            # Only where the contract declares one: a constant false would contradict a flag whose own meaning
+            # says "not reported", so a column without the declaration has no such mark (its meaning says it).
             zero = c.no_cases_code
-            out.append(
-                (
-                    f"{c.name}_not_reported",
-                    "boolean",
-                    f"coalesce(trim({_q(c.name)}) = {_lit(zero)}, false)" if zero is not None else "false",
-                    f"True where the publisher's {c.name} code is the one the contract declares as not reported "
-                    f"({_lit(zero)}, its noCasesCode): the value has no number and is never a zero."
-                    if zero is not None
-                    else f"Always false: the contract declares no {c.name} code as not reported.",
+            if zero is not None:
+                out.append(
+                    (
+                        f"{c.name}_not_reported",
+                        "boolean",
+                        f"coalesce(trim({_q(c.name)}) = {_lit(zero)}, false)",
+                        f"True where the publisher's {c.name} code is the one the contract declares as not "
+                        f"reported ({_lit(zero)}, its noCasesCode): the value has no number and is never a zero.",
+                    )
                 )
-            )
     taken = contract.column_names
     clash = [name for name, *_ in out if name in taken]
     if clash:
@@ -1034,6 +1044,10 @@ def intermediate_yml(ds: Dataset) -> str:
 # period's dates and its number of weeks, so the period is complete when the whole table reaches its last week.
 # Nothing is added up across groups or weeks; nothing about any source is written in this code.
 CALENDAR_BY_GRAIN = {("year", "week"): "mmwr_calendar"}
+# The kinds the period model writes, each tested with accepted_values so a change to the SQL that misspells or adds
+# one fails the build. value_kind's first is '<grain>_end' ('period_end' where the period declares no grain).
+VALUE_KINDS = ("running_total", "incomplete", "not_published")
+RESTATED_KINDS = ("published", "partial", "not_published", "no_matching_row", "no_next_table")
 
 
 def _period_specs(ds: Dataset) -> list[tuple[str, str, str, str | None]]:
@@ -1206,13 +1220,16 @@ def _period_columns(
                     )
                 )
             if f"{f.name}_not_reported" in derived:
-                sql += f", {at_value(_q(f.name + '_not_reported'))} as {_q(prefix + '_not_reported')}"
+                # Only where no number was published: a number beside CDC's pre-2025 '-' is a number.
+                nr = _q(f.name + "_not_reported")
+                sql += f", case when count({c}) > 0 then false else arg_max({nr}, _ord) end as {_q(prefix + '_not_reported')}"
                 out.append(
                     (
                         f"{prefix}_not_reported",
                         "boolean",
-                        "True where that flag is the code the contract declares "
-                        "as not reported (noCasesCode): no number, never a zero.",
+                        f"True where no {order_by} has a number and the flag at the group's last {order_by} is the "
+                        "code the contract declares as not reported (noCasesCode): no number, never a zero. False "
+                        "wherever a number was published, whatever flag sits beside it.",
                     )
                 )
         return sql, out
@@ -1327,15 +1344,13 @@ def _period_columns(
         joins += " left join nxt on " + " and ".join(f"nxt.{_q(n)} = cur.{_q(n)}" for n in [*gnames, "p"])
         sel += [f"nxt.{_q(c[0])}" for c in r_cols]
         rl = _q(f"{restating}_{order_by}")
-        # The next period may have fewer order_by values than this one (a 52-week year after a 53-week one): its
-        # figure is partial only against the last value it can reach, by the calendar where there is one.
-        reach = "tbl.table_last"
-        if calendar:
-            joins += " left join cal as ncal on ncal.p = cur.p + 1"
-            reach = "least(tbl.table_last, coalesce(ncal.calendar_last, tbl.table_last))"
+        # Partial whenever the figure is read at an earlier order_by value than this period's table reaches. That
+        # includes a 52-week year after a 53-week one: whether the next year's prior-year column covers week 53 is
+        # not in the codebook (hard rule 1), so its figure is never labelled as reaching it.
         sel.append(
-            f"case when nx.p is null then 'no_next_table' when nxt.{_q(restating)} is null then 'not_published'"
-            f" when nxt.{rl} < {reach} then 'partial' else 'published' end as {_q(restating + '_kind')}"
+            f"case when nx.p is null then 'no_next_table' when nxt.p is null then 'no_matching_row'"
+            f" when nxt.{_q(restating)} is null then 'not_published'"
+            f" when nxt.{rl} < tbl.table_last then 'partial' else 'published' end as {_q(restating + '_kind')}"
         )
         cols += [
             (
@@ -1350,10 +1365,13 @@ def _period_columns(
                 f"{restating}_kind",
                 "varchar",
                 f"What the next {period}'s figure for this {period} is: "
-                "'published', 'partial' (it reaches an earlier "
-                f"{order_by} than this {period}'s table, or than the next {period}'s own last {order_by} where "
-                "that is earlier), 'not_published', or 'no_next_table'. It is an "
-                "unverified restatement, never the period's own total and never in its place.",
+                f"'published'; 'partial' (it is read at an earlier {order_by} than this {period}'s table reaches, "
+                f"including where the next {period} has fewer {order_by}s, since the codebook doesn't say its "
+                f"figure covers the last one); 'not_published' (the next {period}'s table has a row for this group "
+                f"with no number); 'no_matching_row' (the next {period}'s table has no row for this group's keys "
+                "as written, which is also how a label the publisher respelled between years reads); or "
+                "'no_next_table'. It is an unverified restatement, never the period's own total and never in its "
+                "place.",
             )
         )
     sel += ["cur.snapshot_id", "cur.raw_sha256"]
@@ -1379,6 +1397,25 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             f"{spec[1]}s.\n" + sql
         )
         keys = [c[0] for c in cols if c[0].endswith("_key")] + [spec[0]]
+        grain = ds.semantic.dimension(spec[0]).grain if ds.semantic else None
+        tested: dict[str, tuple[str, list[Any], bool, str]] = {
+            # Two rows of one group at one order_by value (two labels sharing one key) warn: counted in base,
+            # before the group is read, so the test can fail (a key test on the grouped output never could).
+            f"rows_per_{spec[1]}": (f"{name}_one_row_per_group_and_{spec[1]}", [1], False, "warn"),
+            "value_kind": (
+                f"{name}_value_kind_declared",
+                [f"{grain or 'period'}_end", *VALUE_KINDS],
+                True,
+                "error",
+            ),
+        }
+        if spec[3]:
+            tested[f"{spec[3]}_kind"] = (
+                f"{name}_{spec[3]}_kind_declared",
+                list(RESTATED_KINDS),
+                True,
+                "error",
+            )
         entry = {
             "name": name,
             "description": f"One row per group and {spec[0]} of int_{ds.id}: the running total {spec[2]} read "
@@ -1387,23 +1424,7 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
             "columns": [
                 {"name": n, "data_type": t, "description": d}
-                # Two rows of one group at one order_by value (two labels sharing one key) warn: counted in base,
-                # before the group is read, so the test can fail (a key test on the grouped output never could).
-                | (
-                    {
-                        "data_tests": [
-                            {
-                                "accepted_values": {
-                                    "name": f"{name}_one_row_per_group_and_{spec[1]}",
-                                    "arguments": {"values": [1], "quote": False},
-                                    "config": {"severity": "warn"},
-                                }
-                            }
-                        ]
-                    }
-                    if n == f"rows_per_{spec[1]}"
-                    else {}
-                )
+                | ({"data_tests": [_accepted(*tested[n])]} if n in tested else {})
                 for n, t, d in cols
             ],
         }
@@ -1411,6 +1432,13 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             HEADER.format(src=f"{ds.entry.contract} and {semantic}"), {"version": 2, "models": [entry]}
         )
     return out
+
+
+def _accepted(name: str, values: list[Any], quote: bool, severity: str) -> dict[str, Any]:
+    test: dict[str, Any] = {"name": name, "arguments": {"values": values, "quote": quote}}
+    if severity != "error":
+        test["config"] = {"severity": severity}
+    return {"accepted_values": test}
 
 
 def generate(registry: Registry) -> dict[Path, str]:

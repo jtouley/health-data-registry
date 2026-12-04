@@ -282,15 +282,27 @@ models:
       missing_codes: []
   - name: week_cases_not_reported
     data_type: boolean
-    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode):
-      the count has no number and is never a zero. False where the contract declares no such code for this count.'
+    description: 'True where the count has no number and its flag is the code the source contract declares as not
+      reported (its noCasesCode, ''-''): never a zero. False wherever a number was published, whatever flag sits
+      beside it (CDC''s pre-2025 ''-'' can sit beside a number), and wherever the flag is another code.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
-      source_field: m1_flag_not_reported
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: m1
+            filled: true
+          then: false
+        - when:
+            column: m1_flag_not_reported
+            equals: true
+          then: true
+        otherwise: false
     constraints:
     - type: not_null
   - name: week_cases_status
@@ -378,19 +390,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: max_week_cases_prior_52_weeks_not_reported
-    data_type: boolean
-    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode):
-      the count has no number and is never a zero. False where the contract declares no such code for this count.'
-    meta:
-      logical_type: boolean
-      physical_type: BOOLEAN
-      source_field: m2_flag_not_reported
-      unit: null
-      codes: []
-      missing_codes: []
-    constraints:
-    - type: not_null
   - name: max_week_cases_prior_52_weeks_status
     data_type: varchar
     description: 'Whether the 52-week maximum was published, in the same words as week_cases_status. The source
@@ -410,24 +409,16 @@ models:
             filled: true
           then: published
         - when:
-            column: m2_flag
-            blank: true
-          then: 'not published: the publisher''s cell is empty, with no flag'
-        - when:
-            column: m2_flag_not_reported
-            equals: true
-          then:
-            concat:
-            - text: not reported (the publisher's '
-            - m2_flag
-            - text: '''), never a zero'
-        - when:
             column: m2_flag_meaning
             filled: true
           then:
             concat:
             - text: 'not published: '
             - m2_flag_meaning
+        - when:
+            column: m2_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
         otherwise:
           concat:
           - text: 'not published: the publisher wrote '''
@@ -476,15 +467,27 @@ models:
       missing_codes: []
   - name: ytd_cases_not_reported
     data_type: boolean
-    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode):
-      the count has no number and is never a zero. False where the contract declares no such code for this count.'
+    description: 'True where the count has no number and its flag is the code the source contract declares as not
+      reported (its noCasesCode, ''-''): never a zero. False wherever a number was published, whatever flag sits
+      beside it (CDC''s pre-2025 ''-'' can sit beside a number), and wherever the flag is another code.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
-      source_field: m3_flag_not_reported
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: m3
+            filled: true
+          then: false
+        - when:
+            column: m3_flag_not_reported
+            equals: true
+          then: true
+        otherwise: false
     constraints:
     - type: not_null
   - name: ytd_cases_status
@@ -571,15 +574,27 @@ models:
       missing_codes: []
   - name: prior_year_ytd_cases_not_reported
     data_type: boolean
-    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode):
-      the count has no number and is never a zero. False where the contract declares no such code for this count.'
+    description: 'True where the count has no number and its flag is the code the source contract declares as not
+      reported (its noCasesCode, ''-''): never a zero. False wherever a number was published, whatever flag sits
+      beside it (CDC''s pre-2025 ''-'' can sit beside a number), and wherever the flag is another code.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
-      source_field: m4_flag_not_reported
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: m4
+            filled: true
+          then: false
+        - when:
+            column: m4_flag_not_reported
+            equals: true
+          then: true
+        otherwise: false
     constraints:
     - type: not_null
   - name: prior_year_ytd_cases_status

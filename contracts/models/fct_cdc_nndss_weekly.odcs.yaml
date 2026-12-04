@@ -266,13 +266,24 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode): the count
-      has no number and is never a zero. False where the contract declares no such code for this count.'
+    description: 'True where the count has no number and its flag is the code the source contract declares as not reported
+      (its noCasesCode, ''-''): never a zero. False wherever a number was published, whatever flag sits beside it (CDC''s
+      pre-2025 ''-'' can sit beside a number), and wherever the flag is another code.'
     customProperties:
     - property: role
       value: attribute
-    - property: sourceField
-      value: m1_flag_not_reported
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: m1
+            filled: true
+          then: false
+        - when:
+            column: m1_flag_not_reported
+            equals: true
+          then: true
+        otherwise: false
   - name: week_cases_status
     physicalType: VARCHAR
     logicalType: string
@@ -357,17 +368,6 @@ schema:
       description: Empty wherever the flag is, so it may be empty in a whole load.
     - property: sourceField
       value: m2_flag_meaning
-  - name: max_week_cases_prior_52_weeks_not_reported
-    physicalType: BOOLEAN
-    logicalType: boolean
-    required: true
-    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode): the count
-      has no number and is never a zero. False where the contract declares no such code for this count.'
-    customProperties:
-    - property: role
-      value: attribute
-    - property: sourceField
-      value: m2_flag_not_reported
   - name: max_week_cases_prior_52_weeks_status
     physicalType: VARCHAR
     logicalType: string
@@ -385,24 +385,16 @@ schema:
             filled: true
           then: published
         - when:
-            column: m2_flag
-            blank: true
-          then: 'not published: the publisher''s cell is empty, with no flag'
-        - when:
-            column: m2_flag_not_reported
-            equals: true
-          then:
-            concat:
-            - text: not reported (the publisher's '
-            - m2_flag
-            - text: '''), never a zero'
-        - when:
             column: m2_flag_meaning
             filled: true
           then:
             concat:
             - text: 'not published: '
             - m2_flag_meaning
+        - when:
+            column: m2_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
         otherwise:
           concat:
           - text: 'not published: the publisher wrote '''
@@ -453,13 +445,24 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode): the count
-      has no number and is never a zero. False where the contract declares no such code for this count.'
+    description: 'True where the count has no number and its flag is the code the source contract declares as not reported
+      (its noCasesCode, ''-''): never a zero. False wherever a number was published, whatever flag sits beside it (CDC''s
+      pre-2025 ''-'' can sit beside a number), and wherever the flag is another code.'
     customProperties:
     - property: role
       value: attribute
-    - property: sourceField
-      value: m3_flag_not_reported
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: m3
+            filled: true
+          then: false
+        - when:
+            column: m3_flag_not_reported
+            equals: true
+          then: true
+        otherwise: false
   - name: ytd_cases_status
     physicalType: VARCHAR
     logicalType: string
@@ -546,13 +549,24 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: 'True where the flag is the code the source contract declares as not reported (its noCasesCode): the count
-      has no number and is never a zero. False where the contract declares no such code for this count.'
+    description: 'True where the count has no number and its flag is the code the source contract declares as not reported
+      (its noCasesCode, ''-''): never a zero. False wherever a number was published, whatever flag sits beside it (CDC''s
+      pre-2025 ''-'' can sit beside a number), and wherever the flag is another code.'
     customProperties:
     - property: role
       value: attribute
-    - property: sourceField
-      value: m4_flag_not_reported
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: m4
+            filled: true
+          then: false
+        - when:
+            column: m4_flag_not_reported
+            equals: true
+          then: true
+        otherwise: false
   - name: prior_year_ytd_cases_status
     physicalType: VARCHAR
     logicalType: string

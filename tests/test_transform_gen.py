@@ -52,6 +52,16 @@ def test_committed_transform_files_are_exactly_what_the_contracts_generate() -> 
     assert tg.main(["--check", "--root", str(REPO)]) == 0
 
 
+# Hand-written files that may name a marker, each with the one exact text that may: RESP-NET publishes a column
+# named data_type, which its unit test's CSV header reads (and never declares).
+ALLOWED_HEADERS = {
+    Path("transform/models/unit_tests/fct_cdc_respnet.yml"): (
+        "surveillance_network,season,date_type,date,age_category,race,sex,state,data_type,estimate_type,rate_type,"
+        "estimate,is_total_row,state_key,state_partial_note,_snapshot_id,_raw_sha256"
+    ),
+}
+
+
 def test_no_column_type_or_code_is_declared_outside_the_contract() -> None:
     """Every staging column's type and code list is the contract's; nothing else in transform/ declares one."""
     reg = load_registry(REPO)
@@ -71,12 +81,15 @@ def test_no_column_type_or_code_is_declared_outside_the_contract() -> None:
         if path.is_file() and path not in generated:
             assert not tg.is_generated(path), f"{path}: a generated file no contract makes any more"
             assert path.parent != REPO / tg.STAGING_DIR, f"{path}: staging is generated only"
+            # The one exception is a publisher's column that happens to be named data_type (RESP-NET's), read in a
+            # unit test's CSV header: that exact header is removed before the check, and nothing else is.
+            text = path.read_text().lower()
+            allowed = ALLOWED_HEADERS.get(path.relative_to(REPO))
+            if allowed:
+                assert text.count(allowed) == 1, f"{path}: the allowed header changed; update ALLOWED_HEADERS"
+                text = text.replace(allowed, "")
             for marker in ("data_type", "accepted_values", "missing_codes", "constraints"):
-                # A declaration is a YAML key or a config() argument; a publisher's column that happens to be
-                # named data_type (RESP-NET's) is only read, never declared.
-                assert not re.search(rf"\b{marker}\s*[:=]", path.read_text().lower()), (
-                    f"{path} declares {marker!r}; only the contract may"
-                )
+                assert marker not in text, f"{path} declares {marker!r}; only the contract may"
 
 
 DATA_SUFFIXES = {
@@ -905,8 +918,18 @@ def test_a_running_total_metric_gets_a_period_model_from_the_semantic_model() ->
     rows_per = next(c for c in model["columns"] if c["name"] == "rows_per_mmwr_week")
     assert rows_per["data_tests"][0]["accepted_values"]["arguments"] == {"values": [1], "quote": False}
     assert "data_tests" not in model
-    # A 52-week year after a 53-week one: the restatement is read against the next year's own last week.
-    assert "least(tbl.table_last, coalesce(ncal.calendar_last, tbl.table_last))" in sql
+    # A restatement read at an earlier week than this year's table reaches is partial, a 52-week year after a
+    # 53-week one included (the codebook doesn't say its prior-year column covers week 53); a group next year's
+    # table has no row for is named apart from one with a row and no number.
+    assert "when nxt.\"cases_prior_year_to_date_mmwr_week\" < tbl.table_last then 'partial'" in sql
+    assert "ncal" not in sql and "when nxt.p is null then 'no_matching_row'" in sql
+    kinds = {c["name"]: c.get("data_tests") for c in model["columns"]}
+    assert kinds["value_kind"][0]["accepted_values"]["arguments"]["values"] == [
+        "year_end", "running_total", "incomplete", "not_published"
+    ]  # fmt: skip
+    assert kinds["cases_prior_year_to_date_kind"][0]["accepted_values"]["arguments"]["values"] == list(
+        tg.RESTATED_KINDS
+    )
     assert tg.period_lineage(ds)["int_cdc_nndss_weekly_by_mmwr_year"]["condition_key"] == "label"
 
 
@@ -959,15 +982,55 @@ metrics:
     unflagged = FLAGGED.replace(
         "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n", ""
     )
-    for contract, has_codes in ((FLAGGED, True), (unflagged, False)):
-        reg = load_registry(write_registry(tmp_path / str(has_codes), contract=contract, semantic=semantic))
+    no_cases = FLAGGED.replace(
+        "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n",
+        "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n"
+        "          - {property: noCasesCode, value: '-', description: The codebook's no reported cases.}\n",
+    )
+    for contract, has_codes, has_zero in (
+        (no_cases, True, True),
+        (FLAGGED, True, False),
+        (unflagged, False, False),
+    ):
+        reg = load_registry(
+            write_registry(tmp_path / f"{has_codes}{has_zero}", contract=contract, semantic=semantic)
+        )
         files = tg.period_models(reg.get("toy_cases"))
         sql = files[tg.INTERMEDIATE_DIR / "int_toy_cases_by_year.sql"]
         cols = [c["name"] for c in yaml.safe_load(files[tg.INTERMEDIATE_DIR / "int_toy_cases_by_year.yml"])
                 ["models"][0]["columns"]]  # fmt: skip
         assert '"ytd_flag"' in sql and "ytd_flag" in cols
         assert ('"cases_flag_meaning"' in sql) is has_codes and ("ytd_flag_meaning" in cols) is has_codes
-        assert ('"cases_flag_not_reported"' in sql) is has_codes and ("ytd_not_reported" in cols) is has_codes
+        # The not-reported mark exists only where the contract declares a noCasesCode, and is false wherever a
+        # number was published.
+        assert ('"cases_flag_not_reported"' in sql) is has_zero and ("ytd_not_reported" in cols) is has_zero
+        if has_zero:
+            assert (
+                'case when count("cases") > 0 then false else arg_max("cases_flag_not_reported", _ord) end'
+                in sql
+            )
+
+
+def test_a_cases_branch_may_concat_a_column_its_conditions_show_is_filled(tmp_path: Path) -> None:
+    """A concat may read a column the source doesn't require only where the branch's own condition (filled, equals)
+    or an earlier failed one (filled: false, blank: true) shows it is filled; anywhere else `||` could give null."""
+    own = TOY_MART.replace(
+        '{when: {column: cases, filled: true}, then: "the publisher\'s figure"}',
+        "{when: {column: cases, filled: true}, then: {concat: [{text: 'n='}, cases]}}",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "a", own)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert 'when "cases" is not null then \'n=\' || "cases"' in sql
+    earlier = TOY_MART.replace(
+        "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}",
+        "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: none}],"
+        " otherwise: {concat: [{text: 'n='}, cases]}}}",
+    ).replace("      - name: is_x\n        physicalType: BOOLEAN\n        logicalType: boolean",
+              "      - name: is_x\n        physicalType: VARCHAR\n        logicalType: string")  # fmt: skip
+    assert earlier != TOY_MART
+    tg.generate(load_registry(_toy_mart(tmp_path / "b", earlier)))
+    elsewhere = TOY_MART.replace("otherwise: other", "otherwise: {concat: [{text: 'n='}, cases]}")
+    with pytest.raises(ValueError, match="has shown is filled: 'cases'"):
+        tg.generate(load_registry(_toy_mart(tmp_path / "c", elsewhere)))
 
 
 def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(tmp_path: Path) -> None:
@@ -992,6 +1055,20 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
         tg.MODELS_DIR / "marts" / "fct_toy.sql"
     ]
     assert '"calendar.week_end" as "year"' in sql
+    # A calendar names its reference model and the columns it joins on, or is refused by name (not a KeyError).
+    for bad, message in (
+        ("{model: mmwr_calendar, joinOn: {mmwr_year: year}}", "names its reference model"),
+        ("{joinOn: {mmwr_year: year}}", "names its reference model"),
+        ("{model: mmwr_calendar}", "names the columns it joins on"),
+    ):
+        with pytest.raises(ValueError, match=f"fct_toy: a calendar {message}"):
+            broken = joined.replace(
+                "{model: mmwr_calendar, joinOn: {mmwr_year: year}}",
+                bad
+                if bad != "{model: mmwr_calendar, joinOn: {mmwr_year: year}}"
+                else "{model: ' ', joinOn: {}}",
+            )
+            tg.generate(load_registry(_toy_mart(tmp_path / f"d{len(bad)}", broken)))
     assert (
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
         ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
