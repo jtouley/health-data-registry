@@ -116,7 +116,13 @@ SEP = "ǁ"
 # selects tests/test_mutate_changed.py only when the change reaches it (#372 is an earlier warning). That PR then
 # waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit.
 SHARD_TARGET = 280
-SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 40}
+# registry.py went from 40 to 50 when the coverage-model branch (#290) met main: its parse_contract came to 416
+# estimated mutants, and a function splits into at most ten last-digit parts, so a target under a tenth of the
+# heaviest function (41.6) gives every part its own shard. `--list --all` came to 273 shards at 40 (registry 87),
+# past the headroom, and is 225 at 50 (registry 26; main alone 218 at 40, 211 at 50). 42 is the smallest that fits,
+# but five more mutants in parse_contract would cross the cliff again; 50 leaves it room to grow to 500. At
+# registry.py's 13 a minute, 50 mutants take about 4 minutes, well inside the 60-minute stop.
+SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 50}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
 # `--list --all` must stay this many shards under MAX_SHARDS (tests/test_mutate_changed.py); see SHARD_TARGET.
