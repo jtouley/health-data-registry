@@ -16,7 +16,7 @@ from health_data_registry.registry import Registry
 
 REPO = Path(__file__).resolve().parents[1]
 PINNED = {
-    ("prompts", g.PROMPTS_VERSION): "44aab9d18d2019fd8dd94e6c74f02d86121d152577df27fe7cc22aae6243b9d6",
+    ("prompts", g.PROMPTS_VERSION): "1d43b32e4016a842bf77fccaefb10b97131580531c2ecbbf2d33e6d749efb260",
     ("rubric", g.RUBRIC_VERSION): "c29fb60f7bba22c897bc8abededd2c85452aa6203ff2d9df1580c164d5cbf325",
 }
 
@@ -207,5 +207,8 @@ def test_the_context_pack_is_built_from_the_declarations_and_the_lake(registry: 
     assert prof["rows"] == pack["lake"]["row_count"] > 0
     assert any(c.get("values") for c in prof["columns"].values()) and prof["sample_rows"]
     assert "error" in pack["dbt_models"]  # this synthetic registry has no go-live config
+    # Every catalogued source, so the writer never expects a decline for what another source serves.
+    assert [c["id"] for c in pack["catalog_list"]] == [d.id for d in registry]
+    assert pack["catalog_list"][0]["title"] == ds.entry.title
     assert "error" in context_pack.build(registry, ds, lake.parent / "empty-lake")["lake"]
     json.loads(context_pack.render(pack))
