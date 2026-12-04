@@ -800,6 +800,27 @@ def test_equals_trims_the_column_when_the_fact_it_reads_is_text(tmp_path: Path) 
     )
 
 
+def test_all_and_matches_conditions(tmp_path: Path) -> None:
+    # Two tests on one row (an empty count with a flag) and a code shape, as the status columns of the generated
+    # facts need them; a lone or empty all is refused.
+    text = TOY_MART.replace(
+        "{when: {column: condition, blank: true}, then: no condition}",
+        "{when: {all: [{column: cases, filled: false}, {column: condition, matches: '[A-Z]{2}'}]}, then: no condition}",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "ok", text)))[
+        tg.MODELS_DIR / "marts" / "fct_toy.sql"
+    ]
+    assert (
+        "when (\"cases\" is null and regexp_full_match(cast(\"condition\" as varchar), '[A-Z]{2}')) then 'no condition'"
+    ) in sql
+    lone = TOY_MART.replace(
+        "{when: {column: condition, blank: true}, then: no condition}",
+        "{when: {all: [{column: cases, filled: false}]}, then: no condition}",
+    )
+    with pytest.raises(ValueError, match="lists two or more conditions"):
+        tg.generate(load_registry(_toy_mart(tmp_path / "lone", lone)))
+
+
 def test_cases_whose_branches_all_give_one_value_compile_to_that_value(tmp_path: Path) -> None:
     # A constant written as cases reads the column for nothing (#346's review): it compiles to the value alone.
     text = TOY_MART.replace(

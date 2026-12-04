@@ -251,6 +251,14 @@ All notable changes to this project are documented here. The format follows
 - RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
   clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
   Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
+- The hand-written marts of COVID-19 and RSV adult vaccination coverage, the three Lyme disease county tables,
+  NHANES infectious disease prevalence, NCHS respiratory deaths, NSSP laboratory positivity and HepTracker are now
+  generated from their model contracts (0.2.0) and keyed to the conformed place, condition and time dimensions,
+  with the same rows, values and status wording as before. The coverage facts now carry the vaccine; the national
+  facts (NHANES, NCHS) carry the nation's place key; HepTracker says which place each row covers (a state or DC,
+  the United States for CDC's Total row, or none stated for other groupings); each Lyme fact names its one
+  condition. Their catalog entries no longer declare pending dbt models. Status columns can test two things on one
+  row (`all`) and a code's shape (`matches`).
 - Marts generated from their model contracts (`make contracts`): `fct_cdc_haicviz_cdi`, `fct_cdc_nhsn_ar_hai`,
   `fct_cdc_schoolvaxview_kindergarten` and the Census population dimension `dim_census_county_pop`. Each keeps
   every row of its intermediate model, renames or derives each column as its contract declares, and is keyed to

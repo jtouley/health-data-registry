@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_covid_adult_coverage.odcs.yaml
     contract_id: fct_cdc_covid_adult_coverage
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - place
@@ -22,19 +22,47 @@ models:
     - measure_kind
     - category
     - week_end
+    conformed_dimensions:
+      place:
+        column: place
+        keyedBy: name
+        level: place_kind
+      condition:
+        column: vaccine
+        keyedBy: label
+      time:
+        column: week_end
+        grain: week
   data_tests:
   - one_row_per_key:
       name: fct_cdc_covid_adult_coverage_one_row_per_place_group_kind_demographic_group_measure_kind_category_week_end
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_covid_adult_coverage_rows_match_int_cdc_covid_adult_coverage
+      arguments:
+        compare_model: ref('int_cdc_covid_adult_coverage')
   columns:
+  - name: vaccine
+    data_type: varchar
+    description: 'The vaccine the estimate is about, as CDC labels it (column ''Vaccine''): the condition this fact
+      is keyed to.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: vaccine
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: place
     data_type: varchar
     description: The place, as CDC names it ('National', 'Region 5', 'Michigan', 'Illinois-City of Chicago').
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place
+      source_field: geographic_name
       unit: null
       codes: []
       missing_codes: []
@@ -46,7 +74,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_kind
+      source_field: geographic_level
       unit: null
       codes: []
       missing_codes: []
@@ -60,7 +88,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: group_kind
+      source_field: demographic_level
       unit: null
       codes: []
       missing_codes: []
@@ -72,7 +100,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: demographic_group
+      source_field: demographic_name
       unit: null
       codes: []
       missing_codes: []
@@ -84,7 +112,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: measure_kind
+      source_field: indicator_label
       unit: null
       codes: []
       missing_codes: []
@@ -96,7 +124,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: category
+      source_field: indicator_category_label
       unit: null
       codes: []
       missing_codes: []
@@ -109,7 +137,7 @@ models:
     meta:
       logical_type: date
       physical_type: DATE
-      source_field: week_end
+      source_field: week_ending
       unit: null
       codes: []
       missing_codes: []
@@ -122,7 +150,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: season
+      source_field: covid_season
       unit: null
       codes: []
       missing_codes: []
@@ -135,7 +163,7 @@ models:
     meta:
       logical_type: date
       physical_type: DATE
-      source_field: season_week_end
+      source_field: current_season_week_ending
       unit: null
       codes: []
       missing_codes: []

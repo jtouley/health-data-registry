@@ -4,7 +4,7 @@
 #    an empty count stays empty, never 0; CDC's 'Suppressed' and 'Unknown' labels, in every column, and a FIPS value
 #    outside the codebook's five digits ('42  .', seen in the 1992-2007 table) are kept exactly as sent. Raw inputs
 #    are SQL, which lists every raw column, as format: sql requires.
-# 2. The facts (marts, macros/lyme_county_fact.sql): every row is kept with its value as published; each row gets
+# 2. The facts (marts, generated from contracts/models/fct_cdc_lyme_county*.odcs.yaml): every row is kept with its value as published; each row gets
 #    its era label and the status wording the fact contracts describe, including a label CDC's codebook doesn't
 #    list (it reads as a label to review, never as a state or a county); and is_total_row is carried through, so
 #    a total row a later contract declares stays marked in the fact.

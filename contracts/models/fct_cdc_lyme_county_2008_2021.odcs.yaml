@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_lyme_county_2008_2021
 name: "Fact - Lyme disease cases by county of residence, 2008-2021"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -23,13 +23,39 @@ schema:
         value: none
         description: "The source contract declares no total rows, and is_total_row is carried from the intermediate model so a later declaration shows here; transform/tests checks that no row is one."
       - {property: tableShape, value: frequency_table}
+      - property: conformedDimensions
+        description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none.'
+        value:
+          place:
+            column: fips
+            keyedBy: fips
+          condition:
+            column: condition
+            keyedBy: label
+          time:
+            column: year
+            grain: year
+      - property: source
+        value: cdc_lyme_county_2008_2021
     properties:
       - name: case_definition_era
         physicalType: VARCHAR
         logicalType: string
         required: true
         description: "The table CDC published the row in, 2008-2021. Lyme disease data are split into separate tables for 1992 to 2007, 2008 to 2021 and 2022 onward, where the case definitions changed (dataset description); this table is 2008 to 2021. Which definition applies to each year within a table is an open question. Add counts within one era only."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: derivedBy, value: {value: 2008-2021}}]
+      - name: condition
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The one condition the table counts, as the catalog names it from CDC's dataset title: Lyme disease."
+        customProperties:
+          - property: role
+            value: dimension
+          - property: derivedBy
+            value:
+              value:
+                catalog: conditions.labels
       - name: year
         physicalType: BIGINT
         logicalType: integer
@@ -89,19 +115,19 @@ schema:
         logicalType: string
         required: true
         description: "Whether CDC published a count for the row: 'published', or 'not published: the publisher's cell is empty'."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: derivedBy, value: {cases: [{when: {column: frequency, filled: false}, then: "not published: the publisher's cell is empty"}], otherwise: published}}]
       - name: state_status
         physicalType: VARCHAR
         logicalType: string
         required: true
         description: "What the state column holds, in words: 'two-letter state postal code'; 'suppressed by CDC (fewer than 5 records share the group)'; 'not reported (Unknown)'; or 'not a two-letter state postal code or a CDC marker: a label to review'. Only a postal code places the cases in a state; the others count in the nation only."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: derivedBy, value: {cases: [{when: {column: state, equals: Suppressed}, then: suppressed by CDC (fewer than 5 records share the group)}, {when: {column: state, equals: Unknown}, then: not reported (Unknown)}, {when: {column: state, matches: '[A-Z]{2}'}, then: two-letter state postal code}], otherwise: 'not a two-letter state postal code or a CDC marker: a label to review'}}]
       - name: county_status
         physicalType: VARCHAR
         logicalType: string
         required: true
         description: "What the fips column holds, in words: 'five-digit county FIPS code'; 'suppressed by CDC (fewer than 5 records share the group)'; 'not reported (Unknown)'; or 'not a five-digit county FIPS code or a CDC marker: a label to review'. A row with a county code but an unknown or suppressed state counts in that county when rows are added by fips, yet in no state's figure, so county and state sums can disagree for those rows (an open question in the source contract)."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: derivedBy, value: {cases: [{when: {column: fips, equals: Suppressed}, then: suppressed by CDC (fewer than 5 records share the group)}, {when: {column: fips, equals: Unknown}, then: not reported (Unknown)}, {when: {column: fips, matches: '[0-9]{5}'}, then: five-digit county FIPS code}], otherwise: 'not a five-digit county FIPS code or a CDC marker: a label to review'}}]
       - name: is_total_row
         physicalType: BOOLEAN
         logicalType: boolean

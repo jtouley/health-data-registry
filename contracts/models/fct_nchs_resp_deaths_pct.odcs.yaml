@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_nchs_resp_deaths_pct
 name: Fact - NCHS percent of deaths involving COVID-19, influenza and RSV
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -21,7 +21,33 @@ schema:
       - {property: layer, value: marts}
       - {property: totalRows, value: none}
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none.'
+        value:
+          place:
+            column: place_key
+            keyedBy: key
+          condition:
+            column: cause
+            keyedBy: label
+          time:
+            column: week_end
+            grain: week
+      - property: source
+        value: nchs_resp_deaths_pct
     properties:
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The conformed place key (dim_place's grammar, ADR 0020): USA on every row, because these are national figures (the catalog's geography)."
+        customProperties:
+          - property: role
+            value: dimension
+          - property: derivedBy
+            description: "dim_place's key grammar (geo.NATION_KEY): the catalog declares this source's geography as the nation only."
+            value:
+              value: USA
       - name: week_end
         physicalType: DATE
         logicalType: date
@@ -29,13 +55,13 @@ schema:
         primaryKey: true
         primaryKeyPosition: 1
         description: "The Saturday that ends the week of reporting."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: weekending_date}]
       - name: week_start
         physicalType: DATE
         logicalType: date
         required: true
         description: "The Sunday that starts the week of reporting (NCHS's first date of the data period)."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: start_date}]
       - name: cause
         physicalType: VARCHAR
         logicalType: string
@@ -43,7 +69,7 @@ schema:
         primaryKey: true
         primaryKeyPosition: 2
         description: "The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: pathogen}]
       - name: group_kind
         physicalType: VARCHAR
         logicalType: string
@@ -51,7 +77,7 @@ schema:
         primaryKey: true
         primaryKeyPosition: 3
         description: "The kind of demographic group: Age Group, Race/Ethnicity or Sex."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: demographic_type}]
       - name: demographic_group
         physicalType: VARCHAR
         logicalType: string
@@ -59,25 +85,25 @@ schema:
         primaryKey: true
         primaryKeyPosition: 4
         description: "The demographic group, as NCHS labels it: an age group ('0-17 years', '18-64 years', '65+ years'), a race and Hispanic origin group ('Hispanic', 'White, NH', 'Not Available'), or a sex ('Female', 'Male')."
-        customProperties: [{property: role, value: dimension}]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: demographic_values}]
       - name: deaths_involving
         physicalType: BIGINT
         logicalType: integer
         required: false
         description: "Deaths involving the cause, as published; empty where NCHS suppressed a count from 1 to 9."
-        customProperties: [{property: role, value: measure}]
+        customProperties: [{property: role, value: measure}, {property: sourceField, value: deaths}]
       - name: all_cause_deaths
         physicalType: BIGINT
         logicalType: integer
         required: true
         description: "Deaths from all causes in the week and group, as published."
-        customProperties: [{property: role, value: measure}]
+        customProperties: [{property: role, value: measure}, {property: sourceField, value: total_deaths}]
       - name: percent_of_deaths
         physicalType: DOUBLE
         logicalType: number
         required: false
         description: "Percent of all deaths in the week and group that involved the cause, as published; empty where NCHS suppressed it or no death was recorded (an empty value is never shown as 0)."
-        customProperties: [{property: role, value: measure}]
+        customProperties: [{property: role, value: measure}, {property: sourceField, value: percent_deaths}]
       - name: provisional
         physicalType: VARCHAR
         logicalType: string
@@ -94,6 +120,8 @@ schema:
           - property: mayBeEmpty
             value: true
             description: "A load with no suppressed cell has no note in any row, which is the data, not a broken field."
+          - property: sourceField
+            value: suppressed
       - name: data_as_of
         physicalType: DATE
         logicalType: date
@@ -105,7 +133,7 @@ schema:
         logicalType: string
         required: true
         description: "Why percent_of_deaths is or isn't there: 'published', 'suppressed by NCHS (a count from 1 to 9)' where the note is present, 'no death recorded in the group' (all-cause deaths published as 0), or 'not published'. It qualifies the row and removes nothing."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: derivedBy, value: {cases: [{when: {column: percent_deaths, filled: true}, then: published}, {when: {column: suppressed, filled: true}, then: suppressed by NCHS (a count from 1 to 9)}, {when: {column: total_deaths, equals: 0}, then: no death recorded in the group}], otherwise: not published}}]
       - name: _snapshot_id
         physicalType: VARCHAR
         logicalType: string

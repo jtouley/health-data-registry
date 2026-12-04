@@ -468,7 +468,8 @@ def model_layer(contract: Contract) -> str:
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
-# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value). A value is a
+# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value), matches (c is
+# text matching the whole regular expression), or {all: [<condition>, ...]} (every one holds). A value is a
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
 # contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
 # catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
@@ -563,6 +564,11 @@ def _value_sql(value: Any, ds: Dataset) -> str:
 
 
 def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
+    if set(cond) == {"all"}:
+        parts = cond["all"]
+        if not isinstance(parts, list) or len(parts) < 2:
+            raise ValueError(f"a derivedBy all lists two or more conditions: {dict(cond)!r}")
+        return "(" + " and ".join(_condition_sql(c, ds) for c in parts) + ")"
     tests = sorted(set(cond) - {"column"})
     if "column" not in cond or len(tests) != 1:
         raise ValueError(f"a derivedBy condition names its column and one test: {dict(cond)!r}")
@@ -578,7 +584,9 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
         return f"{target} = {_value_sql(value, ds)}"
     if test == "below":
         return f"{col} < {_value_sql(value, ds)}"
-    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below)")
+    if test == "matches" and isinstance(value, str):
+        return f"regexp_full_match(cast({col} as varchar), {_lit(value)})"
+    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below, matches, all)")
 
 
 def _part_sql(part: Any) -> str:
