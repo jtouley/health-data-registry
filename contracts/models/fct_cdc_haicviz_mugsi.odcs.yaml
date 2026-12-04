@@ -7,6 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "One row per published cell of cdc_haicviz_mugsi (carbapenem-resistant Enterobacterales (CRE) and Acinetobacter baumannii (CRAB) rates), with every row kept and qualified: the figure as CDC published it, whether the cell was published, and whether it is one of CDC's 'All cases' total rows."
+  # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
   usage: "Read one cell, or follow one topic, view and stratum over the years. Never add rates, and never add a total row to the groups beside it. Built by transform/models/marts/fct_cdc_haicviz_mugsi.sql from int_cdc_haicviz_mugsi; the source contract (contracts/cdc_haicviz_mugsi.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet: they still read the source's own column names (yearname, viewby, series), and moving them onto the facts is tracked in issue 131."
   limitations: "The same limits as the source contract: EIP sites combined, no state values, and the unit, denominator and case definition are open questions there."
 schema:

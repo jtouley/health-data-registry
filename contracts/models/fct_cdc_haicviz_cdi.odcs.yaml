@@ -7,6 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "One row per published cell of cdc_haicviz_cdi (Clostridioides difficile infection cases, rates and strain types from CDC's Emerging Infections Program), with every row kept and qualified: the figure as CDC published it, whether the cell was published, and whether it is CDC's overall Total row."
+  # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
   usage: "Read one cell, or follow one topic, view, epidemiologic class and stratum over the years. Never add rates; never add a Total row to the strata beside it, and never add strata across views (each view counts the same cases again). Built by transform/models/marts/fct_cdc_haicviz_cdi.sql from int_cdc_haicviz_cdi; the source contract (contracts/cdc_haicviz_cdi.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
   limitations: "The same limits as the source contract: EIP catchment areas combined, no state values, data through 2022; the strain-type unit, the rate denominators and the healthcare- and community-associated definitions are open questions there."
   authoritativeDefinitions:

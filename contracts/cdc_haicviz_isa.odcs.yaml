@@ -138,6 +138,7 @@ schema:
             dimension: completeness
             severity: warn
             type: sql
+            # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
             description: "Fill rate for the syndrome and strain-type share rows that values_not_negative also reads: at least one share carries a value (231 did on 2026-11-25). A warning only, because no metric reads the shares yet."
             query: "SELECT COUNT(*) FROM {object} WHERE topic NOT IN ('Case rates', 'Death rates') AND value IS NOT NULL"
             mustBeGreaterThan: 0
