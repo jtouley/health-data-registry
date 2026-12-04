@@ -42,7 +42,7 @@ The same list, as the server itself describes each tool to Claude:
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
-| `get_rate` | How common is it here? Crude rate per 100,000 (cases / Census population) with an exact Poisson 95% interval, computed here and never age-standardised. |
+| `get_rate` | How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an exact Poisson 95% interval, computed here and never age-standardised. |
 | `compare_rates` | Is it higher here than there, or now than then? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location) or one place in two years (other_year). |
 | `get_trend` | Is it rising? Annual percent change with a 95% interval from a Poisson regression on year. |
 | `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses. |
@@ -237,8 +237,8 @@ suggests."
 
 ### `get_rate`
 
-**A crude rate per 100,000** from case counts and Census population, labelled as computed here and never
-age-standardised.
+**A crude rate per 100,000** from counts of cases or deaths and Census population, labelled as computed here and
+never age-standardised.
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -248,18 +248,22 @@ age-standardised.
 | `locations` | no | As for `get_series` |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `cases`, `population`, `rate_per_100k`, `lower_95` and `upper_95`
-(the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, an unreliable-rate flag
+**Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases or deaths), `cases` (the
+count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, an unreliable-rate flag
 from the source's own rule, or "provisional"), `case_source`, `population_source`, `observation_type` and
 `computed`, and a note that the rate is crude and must not be compared with age-standardised GBD or CDC rates.
 For a source that publishes running totals (NNDSS), each year can have two rows: the year's own running total at
 year end (`year_end_ytd`) and the publisher's figure for the same year in next year's table
-(`subsequent_year_restatement`), each with its own rate. They are never merged, and the gap between them is
-reporting lag, which differs by year.
+(`subsequent_year_restatement`), each with its own rate. They are never merged. Much of the gap between them is
+likely late reports, and it differs by year, so compare years using the same kind of figure. A row that counts
+deaths has a note saying its rate is a crude death rate, not a case rate.
 
 When one of the sources for a condition can't be read just now (a publisher that can't be reached, an open data
-release built for an older contract), the answer comes from the others and a note names the one left out. A source
-whose contract lists every place it covers is not read for a place outside that list.
+release built for an older contract), the answer comes from the others and a note names the one left out. Any other
+problem, such as a question that asks for too many rows, is the answer's own refusal, with its own next step. A
+source read live from the publisher whose contract lists every place it covers is not fetched for a place outside
+that list. A figure a source publishes for its whole area is used for the nation only when nothing says it covers
+less (for example the Emerging Infections Program sites), never divided by the nation's population otherwise.
 
 The population is the Census Bureau's 1 July estimate (Vintage 2025) for states and the nation, 2020–2025. A count
 that is suppressed, has no number (CDC's `-`, read as not reported), covers only part of a place (for example New
@@ -380,7 +384,8 @@ with a 95% interval.
 `upper_95`, `cases`, `population`, `period_status`, `flags`, `computed`). With fewer than 5 cases in a group, the
 ratio uses an exact conditional interval and the difference has none. A note says if the case definition changed
 between the two years. When either side gets no rate (for the reasons under [`get_rate`](#get_rate)), it refuses
-and says which side and why.
+and says which side and why; when both sides have a rate but of different kinds (a year-end running total on one
+side, next year's restatement on the other), it says so and compares neither.
 
 **Try:** "Is legionellosis more common in Michigan than in Ohio in 2023?"
 
@@ -395,7 +400,7 @@ for overdispersion.
 | `location` | yes | One place |
 | `year_start`, `year_end` | no | The years to fit; all years by default |
 | `include_provisional` | no | Kept for older calls; it adds nothing. A year still in progress is never fitted, and its count so far is shown as a row of its own |
-| `fit_on` | no | `"rates"` (default): cases against the Census population, and it refuses a year with no population; `"counts"`: case counts only, ignoring population change. One is never used in place of the other |
+| `fit_on` | no | `"rates"` (default): counts against the Census population, and it refuses a year with no population; `"counts"`: the counts only, ignoring population change. One is never used in place of the other |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
 **Returns:** `location`, `condition`, `years`, `points_used`, `annual_percent_change`, `lower_95`, `upper_95`,
@@ -404,7 +409,8 @@ for overdispersion.
 are never joined. When the contract says a change of case definition is not yet confirmed, the answer quotes that
 open question. A year still in progress is never fitted; its count so far is a row of its own, with no percent
 change. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
-usable years are needed.
+usable years are needed. With few years the interval can widen sharply when the dispersion only just passes 1
+(Student's t replaces the normal there), so read the `dispersion` column beside it.
 
 **Try:** "Is reported legionellosis rising in Michigan since 2016?"
 
@@ -432,7 +438,7 @@ today it says so.
 
 **Is this week unusual?** CDC's historical-limits check for notifiable diseases: the last 4 weeks' cases against
 the same, preceding and following 4 weeks in each of the past 5 years. When the data holds fewer past years, it
-uses those and says how many.
+uses those and says how many; a year missing between them is a gap, and it refuses rather than skip it.
 
 | Parameter | Required | What it does |
 |---|---|---|

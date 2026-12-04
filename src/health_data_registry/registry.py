@@ -1035,9 +1035,16 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     )
 
 
+# The top-level customProperties an open question may be marked as about: the ones an answer reads and quotes the
+# question beside (analysis.py, caseDefinitions). A name outside this list, such as a typo, would quietly quote
+# nothing, so it fails to load instead.
+OPEN_QUESTION_ABOUT = frozenset({"caseDefinitions"})
+
+
 def _open_questions(items: Any, where: str) -> list[tuple[str, str]]:
     """(question, about) for each openQuestions item: a plain string, or {question, about} where `about` names the
-    top-level customProperty the question leaves unconfirmed (the declaration an answer must not take as whole)."""
+    top-level customProperty the question leaves unconfirmed (the declaration an answer must not take as whole),
+    one of OPEN_QUESTION_ABOUT."""
     if not isinstance(items, list):
         raise RegistryError(f"{where}: openQuestions is a list")
     out: list[tuple[str, str]] = []
@@ -1046,6 +1053,11 @@ def _open_questions(items: Any, where: str) -> list[tuple[str, str]]:
             if set(q) != {"question", "about"} or not all(isinstance(q[k], str) and q[k].strip() for k in q):
                 raise RegistryError(
                     f"{where}: an openQuestions item is a string, or {{question, about}} with both as text"
+                )
+            if q["about"] not in OPEN_QUESTION_ABOUT:
+                raise RegistryError(
+                    f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, "
+                    f"not {q['about']!r}"
                 )
             out.append((q["question"], q["about"]))
         else:
