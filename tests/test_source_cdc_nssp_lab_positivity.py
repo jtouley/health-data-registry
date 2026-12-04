@@ -86,7 +86,10 @@ def _mine(question: str) -> dict[str, str]:
 
 def test_a_state_question_about_rsv_test_positivity_routes_here() -> None:
     row = _mine("RSV test positivity in Michigan")
-    assert row["can_answer"] == "yes"
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone.
+    assert row["can_answer"] == "unknown", row
+    assert row["why"].startswith("this source doesn't declare which places it covers yet"), row
+    assert ";" not in row["why"], row
 
 
 def test_a_national_question_is_told_the_table_is_by_state_only() -> None:
