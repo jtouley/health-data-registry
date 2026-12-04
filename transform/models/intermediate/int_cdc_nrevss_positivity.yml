@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nrevss_positivity.odcs.yaml
     contract_id: cdc_nrevss_positivity
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -129,7 +129,7 @@ models:
           checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
             staging row (an exact structural fact). It guards the generated intermediate model, which today is a
             view with no join, filter or aggregation, so it checks our code, not the publisher''s data; it becomes
-            a reconciliation of the data once a mart can change the grain (#131).'
+            a reconciliation of the data once a mart can change the grain.'
   columns:
   - name: week_end
     data_type: date
