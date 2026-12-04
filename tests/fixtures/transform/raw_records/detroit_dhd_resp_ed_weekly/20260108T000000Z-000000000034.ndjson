@@ -1,0 +1,6 @@
+{"view": "Respiratory ED", "worksheet": "ED Visits by Week", "Diagnosis1": "COVID-19", "WeekEnding Date": "2026-01-03", "SUM(Percent)": "1.5", "SUM(Percent) flag": null}
+{"view": "Respiratory ED", "worksheet": "ED Visits by Week", "Diagnosis1": "COVID-19", "WeekEnding Date": "2026-01-10", "SUM(Percent)": null, "SUM(Percent) flag": "*"}
+{"view": "Respiratory ED", "worksheet": "ED Visits by Week", "Diagnosis1": "Influenza", "WeekEnding Date": "2026-01-03", "SUM(Percent)": "1.5", "SUM(Percent) flag": null}
+{"view": "Respiratory ED", "worksheet": "ED Visits by Week", "Diagnosis1": "Influenza", "WeekEnding Date": "2026-01-10", "SUM(Percent)": null, "SUM(Percent) flag": "*"}
+{"view": "Respiratory ED", "worksheet": "ED Visits by Week", "Diagnosis1": "RSV", "WeekEnding Date": "2026-01-03", "SUM(Percent)": "1.5", "SUM(Percent) flag": null}
+{"view": "Respiratory ED", "worksheet": "ED Visits by Week", "Diagnosis1": "RSV", "WeekEnding Date": "2026-01-10", "SUM(Percent)": null, "SUM(Percent) flag": "*"}

@@ -147,6 +147,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The sources read live and never stored (WHO GHO tuberculosis and HIV, the three Detroit dashboards, the MDHHS
+  measles map) now have the same staging, intermediate and mart models as a stored source, run in memory on each
+  live read (the maintainer's decision of 2 Dec 2026). Answers come from the mart: every row the publisher sent,
+  with whether each measure was published and, where it was not, the publisher's code and what it means, which
+  rows are aggregates (WHO regions and the globe), and the read's snapshot id and the sha256 of each response on
+  every row. Nothing is written to disk. `make transform` builds and tests these models on synthetic rows only.
 - CI time is a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026).
   The "CI budget" step of "CI result" is gone, so no job or step of a CI run measures time. The nightly
   `.github/workflows/ci-time.yml` (`scripts/ci_time.py`) judges main's newest green CI run against the 20 before

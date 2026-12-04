@@ -633,7 +633,7 @@ class Engine:
         if self._con is not None:
             return self._con
         from health_data_registry.isolation import Source
-        from health_data_registry.live import load_live
+        from health_data_registry.live import live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         con = duckdb.connect(":memory:")
@@ -671,7 +671,7 @@ class Engine:
                 if table is None:
                     continue  # restricted sources are never read from disk, even a maintainer's lake
                 try:
-                    report = load_live(con, ds, table.records)
+                    report = load_live(con, ds, table.records, provenance=live_provenance(table.manifest))
                 except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
                     del self._live[ds.id]
                     self._live_failed.add(ds.id)
@@ -694,7 +694,15 @@ class Engine:
                     silver=report.staging.as_dict(),
                     quality=report.quality.as_dict(),
                 )
-                sources.append(Source("live", ds.id, ds=ds, records=table.records))
+                sources.append(
+                    Source(
+                        "live",
+                        ds.id,
+                        ds=ds,
+                        records=table.records,
+                        provenance=live_provenance(table.manifest),
+                    )
+                )
             elif (found := self._lake_snapshot(ds)) is not None:
                 path, manifest = found
                 if not self._attach_lake(con, ds, path, manifest):

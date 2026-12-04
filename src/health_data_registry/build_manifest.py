@@ -19,7 +19,10 @@ The pinned part, which alone decides the build id ("build-" + the sha256 of its 
     manifest_version  the layout of this file (MANIFEST_VERSION)
     inputs            per stored source: the snapshot id LATEST named, its raw sha256s (in the snapshot manifest's
                       order), whether it is a partial sample, and the records file dbt read with its sha256 (null
-                      when dbt read nothing: no load, a partial sample, or no kept records)
+                      when dbt read nothing: no load, a partial sample, or no kept records). With
+                      `pin-build --live-only-fixtures` (`make transform`, on CI's synthetic fixture lake only), the
+                      live-only sources' synthetic loads too, so their models can be built and tested; such a build
+                      is run with dbt vars on its command line, which the gate always holds
     control_plane     each control-plane export dbt reads, with the sha256 its manifest names (null when there is
                       none); the plugin refuses an export whose sha256 is not the pinned one
     contracts         id, version, path and sha256 of each source contract and each model contract
@@ -140,13 +143,23 @@ def control_plane_files(root: Path) -> dict[str, Any]:
     return {EXPORT_ID: str(found[1]["sha256"]) if found else None}
 
 
-def resolve_inputs(registry: Any, lake: Path) -> dict[str, Any]:
-    """Each stored source's LATEST load, resolved once: what dbt will read, and the hash of every byte of it."""
-    from health_data_registry.store import latest_snapshot
-    from health_data_registry.transform_gen import stored
+# The licence a synthetic fixture load's manifest names (tests/fixtures/transform). A live-only source's load is
+# pinned only when it is one: its publisher's data is never stored (ADR 0009), so any other load of it is refused.
+SYNTHETIC_LICENCE = "synthetic"
 
+
+def resolve_inputs(registry: Any, lake: Path, *, live_only_fixtures: bool = False) -> dict[str, Any]:
+    """Each stored source's LATEST load, resolved once: what dbt will read, and the hash of every byte of it.
+
+    With `live_only_fixtures`, each live-only source's synthetic fixture load too (CI's fixture lake), and a load of
+    one that is not synthetic is refused: a lake never holds a restricted source's data."""
+    from health_data_registry.store import latest_snapshot
+    from health_data_registry.transform_gen import live_only, stored
+
+    live = live_only(registry) if live_only_fixtures else []
+    live_ids = {d.id for d in live}
     out: dict[str, Any] = {}
-    for ds in stored(registry):
+    for ds in [*stored(registry), *live]:
         try:
             found = latest_snapshot(lake, ds.id)
         except (OSError, ValueError) as e:
@@ -158,6 +171,12 @@ def resolve_inputs(registry: Any, lake: Path) -> dict[str, Any]:
             out[ds.id] = {"snapshot_id": None, "raw_sha256": [], "partial": False, "records": None}
             continue
         m = found[1]
+        if ds.id in live_ids and m.licence != SYNTHETIC_LICENCE:
+            raise BuildManifestError(
+                f"{ds.id} is read live and never stored (ADR 0009), but the lake holds a load of it "
+                f"({m.snapshot_id}) that is not a synthetic fixture; delete that load, and pin only CI's fixture "
+                "lake with --live-only-fixtures"
+            )
         rel = records_path(ds.id, m.snapshot_id)
         records = None
         if not m.partial and (lake / rel).is_file():
@@ -274,16 +293,18 @@ def pin(
     *,
     code: Mapping[str, Any],
     engine_versions: Mapping[str, Any] | None = None,
+    live_only_fixtures: bool = False,
 ) -> dict[str, Any]:
     """The build's pinned part. `code` is code_state's record of the checkout; `engine_versions` replaces what this
-    machine reports (tests; the gate passes its own, with the pin's Python version)."""
+    machine reports (tests; the gate passes its own, with the pin's Python version); `live_only_fixtures` as for
+    resolve_inputs."""
     import yaml
 
     root = registry.root
     try:
         return {
             "manifest_version": MANIFEST_VERSION,
-            "inputs": resolve_inputs(registry, lake),
+            "inputs": resolve_inputs(registry, lake, live_only_fixtures=live_only_fixtures),
             "control_plane": control_plane_files(root),
             "contracts": contract_files(registry),
             "semantic": semantic_files(registry),
