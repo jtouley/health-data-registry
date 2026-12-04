@@ -1,5 +1,6 @@
 """Command line: serve [--http], refresh, fetch, export-public, check-contracts, validate, eval,
-publication-outlook, sitemaps snapshot, harvest-doi, decide, and the analysis tools."""
+publication-outlook, choose-output-format, sitemaps snapshot, harvest-doi, pin-build, gate, decide, and the analysis
+tools."""
 
 from __future__ import annotations
 
@@ -8,9 +9,9 @@ import os
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
-from health_data_registry.registry import Registry, RegistryError, load_registry
+from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -109,7 +110,15 @@ def validate(registry: Registry, lake: Path) -> int:
         f"ok   go-live gate: {live} passed, {kept} kept live until they pass, {len(registry.datasets) - live - kept} not yet live"
     )
     engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
+    from health_data_registry.format_choice import RubricError, load_rubric
+
     failed = 0
+    try:
+        rubric = load_rubric()
+        print(f"ok   format rubric {rubric.version} ({rubric.status}), sha256 {rubric.sha256[:12]}")
+    except RubricError as e:
+        failed += 1
+        print(f"FAIL format rubric: {e}", file=sys.stderr)
     for ds_id, extra in unlisted_condition_labels(registry, engine).items():
         if extra is None:
             print(f"skip {ds_id}: no local snapshot, so its condition labels weren't checked")
@@ -128,32 +137,95 @@ def validate(registry: Registry, lake: Path) -> int:
     return 1 if failed else 0
 
 
-def gate(a: Any) -> int:
-    """The release gate: the expected models and tests come from the contracts, and the build id from its inputs
-    (the lake's LATEST snapshots, the contracts and the commit). Anything unreadable holds the release."""
+def _code_state(registry: Registry, commit: str | None) -> dict[str, Any]:
+    """The checkout's commit, uv.lock and uncommitted changes, read with the Trusted gate's git helper."""
+    from health_data_registry.build_manifest import code_state
+    from health_data_registry.ratchet import _git
+
+    return code_state(registry.root, git=_git, commit=commit)
+
+
+def pin_build(a: Any) -> int:
+    """Before dbt runs: resolve each stored source's LATEST once and write the build's pinned part, which the
+    dbt_raw plugin then reads instead of LATEST (HDR_BUILD_PIN). Prints the build id: with --id-only, the id alone
+    on standard output (for DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID) and the summary on standard error."""
     import os
 
+    from health_data_registry import build_manifest as bm
+
+    try:
+        registry = load_registry()
+        pinned = bm.pin(
+            registry, lake_root(), code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA"))
+        )
+        build_id = bm.write_pin(a.out, pinned)
+    except (RegistryError, bm.BuildManifestError) as e:
+        print(f"The build was not pinned: {e}.", file=sys.stderr)
+        return 1
+    info = sys.stderr if a.id_only else sys.stdout
+    print(f"Pinned {build_id} in {a.out}:", file=info)
+    for line in bm.summary(pinned):
+        print(line, file=info)
+    if pinned["code"]["uncommitted_sha256"]:
+        print("Note: the checkout has uncommitted changes, so this build can't be published.", file=info)
+    if a.id_only:
+        print(build_id)
+    return 0
+
+
+def gate(a: Any) -> int:
+    """The release gate: the expected models and tests come from the contracts; the build id from the pin made
+    before dbt ran, which must match the pin made here from this checkout and lake. Anything unreadable holds the
+    release."""
+    import os
+
+    from health_data_registry import build_manifest as bm
     from health_data_registry.release_gate import (
         GateInputMissing,
-        build_inputs,
         expected_from,
+        hold,
         run,
         run_confirm,
     )
 
     ops = a.ops or lake_root() / "ops"
+    lake = lake_root()
     try:
         registry = load_registry()
         expected = expected_from(registry)
-        commit = a.commit or os.environ.get("GITHUB_SHA")
-        if not commit:  # without the code's commit, builds of different code would share one build id
-            raise ValueError("no commit was given (--commit, or GITHUB_SHA in CI)")
-        inputs = build_inputs(registry, lake_root(), commit)
     except (RegistryError, GateInputMissing, ValueError) as e:
-        print(f"The release is held: the contracts or the lake could not be read ({e}).", file=sys.stderr)
+        if not a.confirm:
+            bm.clear_latest(lake)
+        print(f"The release is held: the contracts could not be read ({e}).", file=sys.stderr)
         return 1
+    try:
+        pinned = bm.read_pin(a.pin or a.target / bm.PIN_FILE)
+        # This job's own engines (it installs the same uv.lock), so the pin's are checked, not taken on trust; only
+        # the Python patch version is the pin's.
+        here = bm.pin(
+            registry,
+            lake,
+            code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA")),
+            engine_versions={**bm.engines(), "python": pinned["engines"]["python"]},
+        )
+    except bm.BuildManifestError as e:
+        reason = f"The release is held: {e}."
+        if not a.confirm:
+            bm.clear_latest(lake)
+        hold(ops, reason)
+        print(reason, file=sys.stderr)
+        return 1
+    problems = [
+        f"the build read other inputs than this checkout and lake hold ({', '.join(diff)})"
+        for diff in [bm.differences(pinned, here)]
+        if diff
+    ]
+    if pinned["code"]["uncommitted_sha256"]:
+        problems.append("the build ran on uncommitted code, and only a build of a commit can be published")
     if a.confirm:
-        ok, message = run_confirm(a.target, ops, a.confirm, expected=expected, inputs=inputs)
+        ok, message = run_confirm(
+            a.target, ops, a.confirm, expected=expected, inputs=pinned, problems=problems, lake=lake
+        )
     else:
         from health_data_registry.release_gate import golive_summary
 
@@ -161,8 +233,10 @@ def gate(a: Any) -> int:
             a.target,
             ops,
             expected=expected,
-            inputs=inputs,
+            inputs=pinned,
             run_date=a.run_date,
+            problems=problems,
+            lake=lake,
             golive=golive_summary(registry),
         )
     print(message, file=sys.stdout if ok else sys.stderr)
@@ -170,12 +244,18 @@ def gate(a: Any) -> int:
 
 
 def export_public(
-    registry: Registry, to: str, *, lake: Path, run_date: str | None, tag_file: Path | None = None
+    registry: Registry,
+    to: str,
+    *,
+    lake: Path,
+    run_date: str | None,
+    tag_file: Path | None = None,
+    build: str | None = None,
 ) -> int:
     from health_data_registry.publish import PublishCheckFailed, export_public
 
     try:
-        result = export_public(registry, lake, to, run_date=run_date)
+        result = export_public(registry, lake, to, run_date=run_date, build=build)
     except PublishCheckFailed as e:
         print(f"export stopped: {e}", file=sys.stderr)
         return 1
@@ -186,16 +266,28 @@ def export_public(
     return 0
 
 
-def check_contracts(registry: Registry) -> int:
-    """Does each publisher still serve every field its contract reads? (The nightly drift check.)"""
+def check_contracts(registry: Registry, hosting: str | None = None) -> int:
+    """Does each publisher still serve every field its contract reads? (The weekly drift check.)
+
+    With `hosting`, only the sources whose catalog entry declares that hosting: the weekly refresh's publish job
+    checks `public`, exactly the sources its plan job fetched, and not the live-only ones it never reads (which
+    need the browser extra). A run that reads no publisher at all (nothing selected, or every source selected
+    skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
 
+    which = f"with hosting: {hosting}" if hosting else "in the catalog"
+    datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
+    if not datasets:
+        print(f"FAIL no source {which}, so there is nothing to check", file=sys.stderr)
+        return 1
     get = _fetcher(registry)
     bad = 0
-    for ds in registry:
+    read = 0
+    for ds in datasets:
         if capabilities(ds.entry).checks_layout_on_read:
             print(f"skip {ds.id}: its adapter type checks the publisher's layout on every read")
             continue
+        read += 1
         try:
             served = publisher_fields(ds.entry, get)
         except Exception as e:
@@ -208,6 +300,9 @@ def check_contracts(registry: Registry) -> int:
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
         else:
             print(f"ok   {ds.id}: all {len(ds.contract.columns)} contract fields served")
+    if not read:
+        print(f"FAIL every source {which} was skipped, so no publisher was checked", file=sys.stderr)
+        return 1
     return 1 if bad else 0
 
 
@@ -361,6 +456,28 @@ def publication_outlook(a: argparse.Namespace) -> int:
         return 1 if "refused" in out else 0
     print(out.rstrip("\n"))
     return 0 if out.startswith("conference,") else 1  # a plain-words refusal is not a table
+
+
+def choose_output_format(a: argparse.Namespace) -> int:
+    import json
+
+    from health_data_registry.format_choice import choose_output_format as choose
+
+    out = choose(
+        contribution=a.contribution,
+        data_maturity=a.data_maturity,
+        worked_examples=a.worked_examples,
+        needs_methods_section={"yes": True, "no": False}.get(a.needs_methods_section),
+        weeks_to_deadline=a.weeks_to_deadline,
+        conference=a.conference,
+        priorities=a.priorities,
+        fmt="json" if a.json else "csv",
+    )
+    if isinstance(out, dict):
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return 1 if "refused" in out else 0
+    print(out.rstrip("\n"))
+    return 0 if out.startswith("row,") else 1  # a plain-words refusal is not a table
 
 
 def contract_path(root: Path, contract_id: str) -> Path:
@@ -628,12 +745,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     ex.add_argument("--to", required=True, help="hf://datasets/<org>/<name>, or a local directory")
     ex.add_argument("--run-date", default=None, help="YYYY-MM-DD; defaults to today (UTC)")
     ex.add_argument(
+        "--build",
+        default=None,
+        help="the build id whose build manifest goes in the release (default for the hub: builds/LATEST, the last "
+        "build that passed the gate)",
+    )
+    ex.add_argument(
         "--tag-file",
         type=Path,
         default=None,
         help="write the release tag to this file once the release is uploaded and tagged (or already published)",
     )
-    sub.add_parser("check-contracts", help="check each publisher still serves the fields its contract reads")
+    cc = sub.add_parser(
+        "check-contracts", help="check each publisher still serves the fields its contract reads"
+    )
+    cc.add_argument(
+        "--hosting",
+        choices=get_args(Hosting),
+        default=None,
+        help="only the sources whose catalog entry declares this hosting (the refresh checks public)",
+    )
     sub.add_parser("validate", help="load and cross-check every catalog entry, contract and semantic model")
     ev = sub.add_parser(
         "eval", help="verify the sealed blind sets; with --run, score a client run against them"
@@ -659,6 +790,31 @@ def main(argv: Sequence[str] | None = None) -> int:
     po.add_argument("--condition", default=None)
     po.add_argument("--geography", default=None)
     po.add_argument("--json", action="store_true", help="JSON instead of CSV")
+    co = sub.add_parser(
+        "choose-output-format",
+        help="which output fits a project now (abstract, letter, manuscript, viewpoint), with probabilities",
+    )
+    co.add_argument("--contribution", required=True, help="empirical, methods_standard, argument or case")
+    co.add_argument(
+        "--data-maturity", required=True, help="idea, preliminary_counts, frozen_dataset or adjudicated"
+    )
+    co.add_argument("--worked-examples", type=int, required=True, help="how many worked examples, 0 or more")
+    co.add_argument("--needs-methods-section", required=True, choices=["yes", "no"])
+    co.add_argument(
+        "--weeks-to-deadline",
+        type=int,
+        default=None,
+        help="weeks before the named conference's deadline; ignored without --conference",
+    )
+    co.add_argument("--conference", default=None, help='the target conference, e.g. "IDWeek"')
+    co.add_argument(
+        "--priority",
+        dest="priorities",
+        action="append",
+        default=None,
+        help="speed, citable_record, reach or effort; repeat, most important first (reach can't be scored yet)",
+    )
+    co.add_argument("--json", action="store_true", help="JSON instead of CSV")
     from health_data_registry import sitemaps
 
     sm = sub.add_parser("sitemaps", help="publisher sitemaps the crawlers start from")
@@ -686,7 +842,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     g.add_argument(
         "--commit",
         default=None,
-        help="the code commit the build ran from (default: $GITHUB_SHA); part of the build's content hash",
+        help="the code commit the build ran from (default: $GITHUB_SHA); must be the checkout's HEAD",
+    )
+    g.add_argument(
+        "--pin",
+        type=Path,
+        default=None,
+        help="the pin `pin-build` wrote before dbt ran (default: <target>/build-pin.json)",
+    )
+    pb = sub.add_parser(
+        "pin-build",
+        help="before dbt runs: pin each source's LATEST load, the contracts, the code and the engines for one build",
+    )
+    pb.add_argument(
+        "--out", type=Path, default=Path("transform/target") / "build-pin.json", help="where to write the pin"
+    )
+    pb.add_argument(
+        "--commit", default=None, help="the commit the build must run from (default: $GITHUB_SHA when set)"
+    )
+    pb.add_argument(
+        "--id-only",
+        action="store_true",
+        help="print only the build id on standard output (for DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID), the rest on stderr",
     )
     dc = sub.add_parser(
         "decide",
@@ -769,8 +946,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = p.parse_args(argv)
     if a.cmd == "publication-outlook":  # reads only the packaged base rates, not the registry
         return publication_outlook(a)
+    if a.cmd == "choose-output-format":  # reads only the packaged rubric and base rates
+        return choose_output_format(a)
     if a.cmd == "gate":
         return gate(a)
+    if a.cmd == "pin-build":
+        return pin_build(a)
 
     if a.cmd == "sitemaps":  # reads only the seed list, not the registry
         return sitemaps.snapshot(a, error=snap.error)
@@ -824,14 +1005,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd in ANALYSIS_COMMANDS + ROW_COMMANDS:
         return run_analysis(registry, a)
     if a.cmd == "check-contracts":
-        return check_contracts(registry)
+        return check_contracts(registry, a.hosting)
     if a.cmd == "harvest-doi":
         return harvest_doi(
             registry, a.conference, year=a.year, max_records=a.max_records, enrich=not a.no_enrich,
             lake=lake_root(),
         )  # fmt: skip
     if a.cmd == "export-public":
-        return export_public(registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file)
+        return export_public(
+            registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, build=a.build
+        )
     if a.cmd == "fetch":
         return refresh(registry, [a.source], max_rows=a.max_rows, lake=lake_root())
     ids = sorted(registry.datasets) if a.all else list(a.datasets)

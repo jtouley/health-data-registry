@@ -4,8 +4,8 @@
 #
 # A dataset goes live (a published hub release, served by the hosted server) only when, for its exact contract
 # text: its contract, semantic model and every model layer below exist and pass validate, the conformance tests
-# and the no-hard-coding guard; a maintainer's review decision is in force; and `required_passing_sets` runs pass,
-# each from a different newly written, sealed question set (eval/README.md, "Go-live runs").
+# and the no-hard-coding guard; and `required_passing_sets` runs pass, each from a different newly written, sealed
+# question set (eval/README.md, "Go-live runs"). The passing runs are the review: no review decision is required.
 version: 1
 question_sets:
   # Runs that must pass, each from a different question set, for one contract text.

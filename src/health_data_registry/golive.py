@@ -55,6 +55,8 @@ if TYPE_CHECKING:
 
 CONFIG_PATH = Path("control_plane/golive.yaml")
 EXPORT_ID = "readiness_runs"
+# The go-live config's key in a build pin's control_plane section (build_manifest.control_plane_files).
+CONFIG_KEY = "golive_config"
 EXPORT_DIR = Path("control_plane") / EXPORT_ID
 EXPORT_CONTRACT = Path("contracts/control_plane/readiness_runs.odcs.yaml")
 EVENTS_FILE = decisions.EVENTS_FILE

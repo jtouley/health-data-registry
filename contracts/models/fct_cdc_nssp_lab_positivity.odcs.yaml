@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nssp_lab_positivity
 name: Fact - NSSP commercial laboratory test positivity
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -98,4 +98,10 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None of its own: the source contract's suppression rule applies, and value_status says on each row why a value is empty."}}
   - property: openQuestions
     value:
-      - "value_status reads an empty percent beside an empty count as suppressed (CDC suppresses the counts and the percent together); a maintainer confirms that reading when the source contract is reviewed."
+      - "Rows with 0 tests and no percent: value_status labels them '0 tests published (nothing to divide by)', never suppressed, because CDC's dataset description says 'Zeros are not suppressed.' The About page's suppression sentence does not cover them. Whether such a 0 is a real zero or no report is the source contract's open question 'Zero tests'."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-01"
+        url: "https://data.cdc.gov/api/views/jqxy-cyu2/files/398cb1f1-1e81-4495-87a9-361f4fbe557b?download=true&filename=About.pdf"
+        raw_sha256: 06b5ed2901e891215d02ed16bb5f2c87ac004d906e6857d3b6c699e8d9f98a05
+        settles: "value_status reads an empty percent beside an empty count as suppressed. CDC's About page: 'Suppression: To reduce instability in estimates due to small numbers, counts and percent positivity are suppressed when the denominator (i.e., tests performed) or the number of positive tests is fewer than 10 tests.' Settles the model's earlier open question on that reading; rows with 0 tests stay open (above)."
