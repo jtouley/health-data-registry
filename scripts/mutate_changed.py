@@ -88,7 +88,7 @@ NO_COVER = re.compile(r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)")
 SEP = "ǁ"
 
 # Shard sizes, in estimated mutants (estimate_mutants comes within about 0.7 to 1.3 times mutmut's count), for
-# about 3 minutes of mutants per shard. Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
+# under 5 minutes of mutants per shard at the slowest ordinary rate (the history below). Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
 # mutants ran at 54 to 145 a minute, except registry.py's at 13 a minute (most tests load the registry, so each of
 # its mutants runs most of the suite). 150 is under 3 minutes at the slowest ordinary rate, and 40 is about that
 # for registry.py. Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
@@ -102,15 +102,22 @@ SEP = "ǁ"
 # store.py hit the stop. SHARD_TARGET went from 150 to 200 when that branch met main with #147: `--list --all` came
 # to 264 shards at 150, past MAX_SHARDS (main alone had 227), and is 217 at 200. At the slowest ordinary rate 200
 # mutants take under 4 minutes, and crawl.py's slowest shard scales to about 14 minutes, well inside 60. It went
-# from 200 to 220 when the build-manifest branch (#206) met main with #185: `--list --all` came to 258 shards at
-# 200 and is 240 at 220; 220 mutants take about 4 minutes at the slowest ordinary rate. It went from 220 to 250 when
-# the every-row and condition-synonym branches met main (fix/series-rows): `--list --all` came to 265 shards at 220
-# and is 244 at 250; 250 mutants take under 5 minutes at the slowest ordinary rate. Add a module here when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears
-# MAX_SHARDS.
+# from 200 to 220 when the build-manifest branch (#206) met main with #185: `--list --all` came to 258 shards at 200
+# and is 240 at 220; 220 mutants take about 4 minutes at the slowest ordinary rate. It went from 220 to 250 with
+# SHARD_HEADROOM (4 Dec 2026): main came to 240 shards at 220, then 249 with #297's format_choice.py, and is 229
+# at 250. At the slowest ordinary rate 250 mutants take under 5 minutes, and crawl.py's slowest shard scales
+# to about 18 minutes, still well inside 60. Every mutant still runs; only the shards are fewer. Add a module here
+# when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears MAX_SHARDS.
+# SHARD_HEADROOM's check fails 16 shards before the hard limit, in whichever PR first goes past it. That is often a
+# feature PR, and while main has a merge queue it may fail only in the queue's full run, because ci_impact.py
+# selects tests/test_mutate_changed.py only when the change reaches it (#372 is an earlier warning). That PR then
+# waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit.
 SHARD_TARGET = 250
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 40}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
+# `--list --all` must stay this many shards under MAX_SHARDS (tests/test_mutate_changed.py); see SHARD_TARGET.
+SHARD_HEADROOM = 16
 DIGITS = "0123456789"
 
 
