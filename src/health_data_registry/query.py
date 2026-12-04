@@ -366,6 +366,18 @@ def non_additive_columns(ds: Dataset) -> frozenset[str]:
     )
 
 
+def additive_across(ds: Dataset) -> dict[str, frozenset[str]]:
+    """For each non_additive column: the count columns the semantic model says may still be added across it
+    (Dimension.additive_measures), so query_sql lets a sum of only those columns leave it unpinned."""
+    sem = ds.semantic
+    columns = {m.name: m.column.casefold() for m in sem.measures}
+    return {
+        d.column.casefold(): frozenset(columns[m] for m in d.additive_measures)
+        for d in sem.dimensions
+        if d.additive_measures
+    }
+
+
 def sum_rules(ds: Dataset) -> SumRules:
     """What a typed-SQL sum over this source must respect (sql_guard.SumRules), from its contract and model:
     the contract's totalRows and the columns that name an area (series' place dimensions and the columns
@@ -386,6 +398,9 @@ def sum_rules(ds: Dataset) -> SumRules:
             m.column.casefold() for m in sem.measures if within and m.kind in ("count", "running_count")
         ),
         within=within.casefold() if within else None,
+        lower_bound={
+            m.column.casefold(): m.suppressed_range for m in sem.measures if m.suppressed_range is not None
+        },
     )
 
 
@@ -1174,6 +1189,7 @@ class Engine:
             max_rows=MAX_ROWS,
             ordered=True,
             non_additive={ds.id: non_additive_columns(ds) for ds in self.registry},
+            additive={ds.id: additive_across(ds) for ds in self.registry},
             sum_rules=self.sum_rules(),
         )
         for t in sorted(q.tables):

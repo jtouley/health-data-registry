@@ -1064,6 +1064,11 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # Count measures (kind count) that may still be added across this non_additive dimension, because each value of
+    # it holds its own, separate events: a week's deaths are deaths in that week only, so weeks add up even though
+    # a percent for one week never adds to the next. A structural fact of the publisher's table, declared here and
+    # read by query_sql only; every other measure, and every other dimension, is still never added across.
+    additive_measures: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
@@ -1073,6 +1078,8 @@ class Dimension(_Strict):
             )
         if self.non_additive_reason is not None and not self.non_additive:
             raise ValueError(f"dimension {self.name}: non_additive_reason only goes with non_additive: true")
+        if self.additive_measures and not self.non_additive:
+            raise ValueError(f"dimension {self.name}: additive_measures only goes with non_additive: true")
         return self
 
 
@@ -1082,6 +1089,19 @@ class Measure(_Strict):
     kind: MeasureKind
     unit: str = ""
     description: str = ""
+    # A count the publisher leaves empty when it falls in this range, [low, high], quoted from its codebook (NCHS:
+    # death counts from 1 to 9). query_sql then sums the column as a lower bound, with the rows it left out counted
+    # beside it (sql_guard.SumRules.lower_bound), instead of refusing the sum.
+    suppressed_range: tuple[int, int] | None = None
+
+    @model_validator(mode="after")
+    def _range_on_a_count(self) -> Measure:
+        rng = self.suppressed_range
+        if rng is not None and (self.kind != "count" or not 0 < rng[0] <= rng[1]):
+            raise ValueError(
+                f"measure {self.name}: suppressed_range is [low, high], whole numbers from 1 up, on a count measure"
+            )
+        return self
 
 
 class Uncertainty(_Strict):
@@ -1273,6 +1293,14 @@ class SemanticModel(_Strict):
                 )
             _check_uncertainty(metric, m, measures)
         dims = {d.name: d for d in self.dimensions}
+        kinds = {m.name: m.kind for m in self.measures}
+        for dim in self.dimensions:
+            for name in dim.additive_measures:
+                if kinds.get(name) != "count":
+                    raise ValueError(
+                        f"dimension {dim.name}: additive_measures names {name}, which is not a count measure; only "
+                        "counts of separate events add up, never a running total, rate, percent or estimate"
+                    )
         # A running total kept within each period (cumulative_latest's order_by) makes that dimension one whose
         # per-period counts never add up to the period (late reports reach only the running total): the model
         # declares it non_additive, and every such metric names the same one (query.within_period reads it).
@@ -1285,6 +1313,11 @@ class SemanticModel(_Strict):
                 f"({', '.join(sorted(within))}); order them all by one"
             )
         for w in within:
+            if dims[w].additive_measures:
+                raise ValueError(
+                    f"dimension {w}: a cumulative_latest metric keeps a running total along it, so late reports "
+                    "reach only the running total and no count adds up across it; it can't list additive_measures"
+                )
             if not dims[w].non_additive:
                 raise ValueError(
                     f"dimension {w}: a cumulative_latest metric keeps a running total along it, so counts never "

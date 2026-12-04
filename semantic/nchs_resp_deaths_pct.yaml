@@ -2,15 +2,19 @@ dataset: nchs_resp_deaths_pct
 # 0.1.0: first draft. Every figure is read from its one published cell, for one cause, week and demographic group;
 # nothing is added. A percent of all deaths names a virus but is not a count of its cases, so every series answers
 # only a question that asks about deaths (asked_with).
-version: 0.1.0
+# 0.2.0: a week's deaths (and its deaths from all causes) are that week's only, so query_sql may add them up
+# across weeks with the cause and group pinned (week_ending's additive_measures); the percent still never adds.
+# deaths_involving declares NCHS's suppression range (the suppressed column's description: death counts from 1 to
+# 9 are suppressed), so such a sum is a lower bound with the suppressed rows counted beside it.
+version: 0.2.0
 dimensions:
   - {name: cause, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "a death can involve more than one virus, and Combined sits beside the three it includes", description: "The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together."}
-  - {name: week_ending, column: weekending_date, type: time, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the week of reporting."}
+  - {name: week_ending, column: weekending_date, type: time, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", additive_measures: [deaths_involving, all_cause_deaths], description: "The Saturday that ends the week of reporting."}
   - {name: group_kind, column: demographic_type, type: categorical, non_additive: true, non_additive_reason: "age groups, race and Hispanic origin groups and sexes each cover all deaths, so adding across kinds counts every death three times", description: "Age Group, Race/Ethnicity or Sex."}
   - {name: group, column: demographic_values, type: categorical, non_additive: true, non_additive_reason: "each group has its own deaths from all causes, so percents for two groups can't be added", description: "The demographic group, such as '65+ years', 'Hispanic' or 'Female'."}
 measures:
   - {name: percent_of_deaths, column: percent_deaths, kind: percent, unit: "% of all deaths", description: "Percent of all deaths in the week and group that involved the cause."}
-  - {name: deaths_involving, column: deaths, kind: count, unit: "deaths", description: "Deaths involving the cause."}
+  - {name: deaths_involving, column: deaths, kind: count, unit: "deaths", suppressed_range: [1, 9], description: "Deaths involving the cause."}
   - {name: all_cause_deaths, column: total_deaths, kind: count, unit: "deaths", description: "Deaths from all causes in the week and group."}
 metrics:
   - name: weekly_percent_of_deaths
