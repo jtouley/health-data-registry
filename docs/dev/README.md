@@ -397,6 +397,17 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   shard, or left no report, or if only some shards of a module were expected. A module with no mutable
   function, or a shard none of whose names matches a mutant, has nothing to mutate and passes, locally and in
   CI.
+- **Conformance tests.** `tests/conformance/` checks that what each contract, semantic model and catalog entry
+  declares can be reached through the MCP tools: every dimension filters `get_series`, every metric and measure
+  kind comes back from it, each analysis tool computes on a count by place and year and otherwise answers with a
+  reason that is true of the source, every flag code and footnote shows on its row with its meaning, provisional
+  rows say so, the national label and every declared place level resolve, and every declared alias reaches its
+  label. The cases and their synthetic rows are generated from the declarations (`synth.py`, `cases.py`), so a new
+  source gets its cases without editing the tests. They run on the real tool functions and, for one source of each
+  adapter type, through the MCP server on stdio. A case that fails on main is listed in
+  `known_failures.KNOWN` with the fix that owns it and runs as a strict expected failure: when the fix makes it
+  pass, the run fails until the entry is removed in the same pull request. After a run on main,
+  `python -m tests.conformance.ledger <junit.xml> [<stdio junit.xml>]` prints the list to review.
 - **New features and fixes add tests.** A bug fix includes a test that fails without it.
 
 ## CI
