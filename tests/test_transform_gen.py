@@ -789,6 +789,27 @@ def test_a_threshold_from_the_source_contract_follows_it(tmp_path: Path) -> None
     assert '"rate_per_100k" < 7.5 then' in sql
 
 
+def test_equals_trims_the_column_when_the_fact_it_reads_is_text(tmp_path: Path) -> None:
+    # The same trimmed comparison whether the contract writes the text or reads it from a declared fact
+    # (#346's review): a published 'X ' matches either way.
+    text = TOY_MART.replace("{column: condition, equals: X}", "{column: condition, equals: {catalog: title}}")
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert (
+        "when trim(cast(\"condition\" as varchar)) = 'Toy notifiable condition cases by state and year'"
+        in sql
+    )
+
+
+def test_cases_whose_branches_all_give_one_value_compile_to_that_value(tmp_path: Path) -> None:
+    # A constant written as cases reads the column for nothing (#346's review): it compiles to the value alone.
+    text = TOY_MART.replace(
+        "{cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}",
+        "{cases: [{when: {column: cases, filled: false}, then: true}], otherwise: true}",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert '  true as "is_x"' in sql and 'case when "cases" is null' not in sql
+
+
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [

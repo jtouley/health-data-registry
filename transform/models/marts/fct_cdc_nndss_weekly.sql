@@ -11,7 +11,7 @@ select
   "is_total_row" as "is_total_row",
   "year" as "mmwr_year",
   "week" as "mmwr_week",
-  case when "week" is not null then 'week' else 'week' end as "period_grain",
+  'week' as "period_grain",
   "calendar.week_start" as "period_start",
   "calendar.week_end" as "period_end",
   "label" as "condition",
