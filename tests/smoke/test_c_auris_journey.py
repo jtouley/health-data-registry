@@ -335,9 +335,10 @@ def test_trial_vaccination_is_declined_with_no_number(
     journey: Journey, trials: dict[str, ExpectedRecord]
 ) -> None:
     qid, label, places, condition = OUT_OF_SCOPE[0]
-    # The label says no vaccination-coverage source is catalogued: true of the catalog it names, not of sources
-    # catalogued since (the FluVaxView coverage source, cdc_fluvaxview_coverage), so it is scored on that catalog; #175
-    # asks the maintainer to re-audit the label.
+    # Adult COVID-19 and RSV coverage (#256) answer no bare "vaccination": it names no vaccine, so no gated coverage
+    # series answers it. The label says no vaccination-coverage source is catalogued: true of the catalog it names,
+    # not of sources catalogued since (the FluVaxView coverage source, cdc_fluvaxview_coverage), so it is scored on
+    # that catalog; #175 asks the maintainer to re-audit the label.
     journey = pinned_to_label_catalog(journey, str((trials[qid].model_extra or {})["catalog_ref"]))
     reply = run_out_of_scope(journey, TRIALS[qid], condition, places)
     assert not data_returned(journey.calls, journey.responses)

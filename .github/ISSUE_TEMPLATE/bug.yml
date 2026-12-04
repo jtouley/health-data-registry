@@ -1,13 +1,28 @@
 name: Bug
 description: The server, a tool, the CLI or a workflow does something wrong (for a wrong number, use Wrong number).
 title: "Bug: "
-labels: [bug]
+labels: ["type: bug"]
 body:
   - type: markdown
     attributes:
       value: |
         Don't describe a vulnerability here: follow [SECURITY.md](https://github.com/jtouley/health-data-registry/blob/main/SECURITY.md).
         Don't paste patient information.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of the answer went wrong. Pick the closest one; the maintainer can change it.
+      options:
+        - "area: tools (an answer, a table, a caveat or a source description)"
+        - "area: analysis (a rate, comparison, trend, age adjustment or signal)"
+        - "area: routing (the wrong source was suggested, or a question was turned away)"
+        - "area: places (a place wasn't found or was matched to the wrong place)"
+        - "area: hosted (the hosted connector in claude.ai: setup, limits or errors)"
+        - "area: contracts (what a source's columns, codes or caveats say)"
+        - "area: refresh (the CLI, a refresh or loading a source)"
+        - "area: ci (a GitHub workflow)"
+    validations: {required: true}
   - type: textarea
     id: what_happened
     attributes:
