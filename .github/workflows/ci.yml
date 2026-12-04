@@ -10,7 +10,8 @@ name: CI
 #   coverage floor.
 # Mutation tests are not part of CI: they run nightly on main (.github/workflows/mutation.yml; hard rule 13).
 # The one required check is "CI result": it passes only when every job the changes job selected passed and every
-# other job was skipped for a reason it knows.
+# other job was skipped for a reason it knows. Time never decides it: no job here measures time. The nightly
+# .github/workflows/ci-time.yml reads main's recent run times and files a regression as an issue.
 on:
   pull_request:
   # pre-pr/** is the pre-PR gate (CLAUDE.md, "How changes land"): a commit goes green there before it reaches a PR.
@@ -113,7 +114,9 @@ jobs:
           echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
       # A pull request compares with its base branch; a push to pre-pr/** compares with main, the branch its PR will
       # target. With a merge queue on main, only what the change can affect runs; without one, everything. Any
-      # other event runs everything. Fail if the base was not fetched (fetch-depth 0 above).
+      # other event runs everything; the merge queue also compares with the main it merges into
+      # (merge_group.base_sha), so checks that read a merge base (budgets, contract versions) run on the merged
+      # tree before it lands. Fail if the base was not fetched (fetch-depth 0 above).
       - name: What the change can affect
         id: impact
         if: steps.reuse.outputs.run_id == ''
@@ -122,6 +125,7 @@ jobs:
           REF: ${{ github.ref }}
           BASE_REF: ${{ github.base_ref || 'main' }}
           QUEUE: ${{ steps.queue.outputs.queue }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           if [ "${EVENT}" = "pull_request" ] || [[ "${REF}" == refs/heads/pre-pr/* ]]; then
             if ! merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -135,6 +139,12 @@ jobs:
               exit 0
             fi
             echo "main has no merge queue, so nothing would run the rest before the merge: everything runs here."
+          elif [ "${EVENT}" = "merge_group" ]; then
+            if ! merge_base="$(git merge-base "${QUEUE_BASE}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "No merge base with the queue's base ${QUEUE_BASE}, so what changed is unknown. Failing."
+              exit 1
+            fi
+            echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
           else
             echo "merge_base=" >> "$GITHUB_OUTPUT"
           fi
@@ -148,7 +158,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.reused_run == ''
     runs-on: ubuntu-latest
-    # The pre-PR budget is 2 minutes (ci/budgets.yml); the limit leaves a minute over it for a slow runner.
+    # A guard for a hung job, not a time limit: the nightly CI time run (ci-time.yml) flags a job that got slower.
     timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 10 || 3 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -166,6 +176,15 @@ jobs:
         env:
           MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
         run: python3 scripts/ci_budget.py ratchet --base "${MERGE_BASE}"
+      # Every contract changed since the merge base carries a version bump its change class allows, every new
+      # owner decision matches the contract texts in git history, and the owner-decision export only grows and
+      # changes alone (contracts/_change_classes.yaml, the stricter of main's and the change's copy;
+      # health_data_registry.contract_check). Any run that is not a pull request, a pre-pr push or the merge
+      # queue (a push to main, nightly, by hand) has no merge base on purpose, and --allow-no-base says so.
+      - name: Contract versions bumped
+        env:
+          MERGE_BASE: ${{ needs.changes.outputs.merge_base }}
+        run: uv run python -m health_data_registry.contract_check --base "${MERGE_BASE}" --allow-no-base
       # docs/helpers.md, the template's skills, the plugin and the tool lists (make docs), and the dbt staging
       # models (make contracts), must be exactly what their generators write; an uncommitted output is drift too.
       - name: Generated files are current
@@ -270,10 +289,6 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    # actions: read only for the CI budget step, which reads this run's job times.
-    permissions:
-      contents: read
-      actions: read
     env:
       REUSED_RUN: ${{ needs.changes.outputs.reused_run }}
     steps:
@@ -302,23 +317,3 @@ jobs:
           else
             [ "${TEST}" = "success" ] || fail "The tests ended with '${TEST}'."
           fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: always() && env.REUSED_RUN == ''
-        with:
-          persist-credentials: false
-      # Every job of this run, and the run's critical path, against its budget (ci/budgets.yml), slow ones listed.
-      # Runs even when a step above failed, so a slow run is reported either way. Not this job (still running). On
-      # a pull request or a pre-pr push it fails the run; on the merge queue, main and nightly it only warns, since
-      # runner speed is no reason to block a merge. An API error warns in either case.
-      - name: CI budget
-        if: always() && env.REUSED_RUN == ''
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          PROFILE: ${{ needs.changes.outputs.full == 'true' && 'full' || 'pr' }}
-          STRICT: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/pre-pr/') }}
-        run: |
-          mode=(--warn-only)
-          if [ "${STRICT}" = "true" ]; then mode=(); fi
-          python3 scripts/ci_budget.py check --repo "${REPO}" --run-id "${RUN_ID}" --profile "${PROFILE}" --skip "CI result" "${mode[@]}"

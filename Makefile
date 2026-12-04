@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -52,9 +52,13 @@ fuzz-requirements: ## Regenerate fuzz/requirements.txt from uv.lock (hash-pinned
 ratchet: ## The Trusted gate's ratchet on HEAD against BASE (default origin/main); required checks are checked in CI only
 	$(UV) run python -m health_data_registry.ratchet --base $(BASE) --head HEAD
 
+contract-versions: ## Check that every contract changed since BASE carries the version bump its change class needs (contracts/_change_classes.yaml), every new owner decision matches git history, and the owner-decision export only grows
+	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main) and run again" >&2; exit 1; }; \
+	$(UV) run python -m health_data_registry.contract_check --base "$$base"
+
 check: lint typecheck test mutate ## The quick local loop (not all of CI): lint, typecheck, test, mutation tests on changed functions
 
-precheck: ## The pre-PR gate's local half: the CI checks plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
+precheck: ## Optional: the full CI run locally, plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
 	UV="$(UV)" MAKE="$(MAKE)" COV_FLOOR="$(COV_FLOOR)" bash scripts/precheck.sh
 
 refresh: ## Fetch every catalogued source into the local lake
@@ -69,10 +73,15 @@ serve-http: ## Run the hosted read-only server over Streamable HTTP on port 7860
 contracts: ## Regenerate transform/ raw sources, staging models and model schemas from contracts/
 	$(UV) run python -m health_data_registry.transform_gen
 
-transform: ## dbt build (models and tests) on the synthetic fixtures in tests/fixtures/transform, as CI runs it
+transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then dbt build (models and tests) on the synthetic fixtures in tests/fixtures/transform, as CI runs it
 	$(UV) run python -m health_data_registry.transform_gen --check
+	$(UV) run python scripts/dbt_packages.py --installed || { \
+		DBT_SEND_ANONYMOUS_USAGE_STATS=false $(UV) run --directory transform dbt deps --profiles-dir . --project-dir . \
+		&& git diff --exit-code transform/package-lock.yml; }
+	$(UV) run python scripts/dbt_packages.py
 	HDR_LAKE=../tests/fixtures/transform HDR_TRANSFORM_DB=target/ci.duckdb DBT_SEND_ANONYMOUS_USAGE_STATS=false \
 		$(UV) run --directory transform dbt build --profiles-dir . --project-dir .
+	$(UV) run python scripts/dq_bad_fixtures.py
 
 check-contracts: ## Check every source against its ODCS contract
 	$(UV) run health-data-registry check-contracts
