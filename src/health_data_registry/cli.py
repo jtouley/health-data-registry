@@ -371,15 +371,17 @@ def _add_analysis_commands(sub: Any) -> None:
         "get-aligned-with-gbd": list(_YEARS),
         "get-provenance": [("--year", {"type": int})],
         "query-sql": [],
-        "get-rate": [("--year", {"type": int, "required": True}), ("--location", {"action": "append"})],
+        "get-rate": [("--year", {"type": int, "required": True}), ("--year-end", {"type": int}),
+                     ("--location", {"action": "append"}), ("--source-id", {})],
         "compare-rates": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
-                          ("--other-location", {}), ("--other-year", {"type": int})],
+                          ("--other-location", {}), ("--other-year", {"type": int}), ("--source-id", {})],
         "get-trend": [("--location", {"required": True}), ("--year-start", {"type": int}),
                       ("--year-end", {"type": int}), ("--include-provisional", {"action": "store_true"}),
-                      ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"})],
-        "age-adjust": [("--location", {"required": True}), ("--year", {"type": int, "required": True})],
+                      ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"}), ("--source-id", {})],
+        "age-adjust": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
+                       ("--source-id", {})],
         "check-signal": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
-                         ("--week", {"type": int, "required": True})],
+                         ("--week", {"type": int, "required": True}), ("--source-id", {})],
     }  # fmt: skip
     first = {"get-provenance": "source_id", "query-sql": "sql"}
     for name, opts in specs.items():
@@ -403,21 +405,25 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
     pg: dict[str, Any] = {"page": a.page, "pin": a.pin, "fmt": fmt}
     calls: dict[str, Callable[[], Any]] = {
         "get-rate": lambda: analysis.get_rate(
-            registry, eng, condition=a.condition, year=a.year, locations=a.location or [], **pg
+            registry, eng, condition=a.condition, year=a.year, year_end=a.year_end, locations=a.location or [],
+            source_id=a.source_id,
+            **pg,
         ),
         "compare-rates": lambda: analysis.compare_rates(
             registry, eng, condition=a.condition, location=a.location, year=a.year,
-            other_location=a.other_location, other_year=a.other_year, **pg,
+            other_location=a.other_location, other_year=a.other_year, source_id=a.source_id, **pg,
         ),
         "get-trend": lambda: analysis.get_trend(
             registry, eng, condition=a.condition, location=a.location, year_start=a.year_start,
-            year_end=a.year_end, include_provisional=a.include_provisional, fit_on=a.fit_on, **pg,
+            year_end=a.year_end, include_provisional=a.include_provisional, fit_on=a.fit_on, source_id=a.source_id,
+            **pg,
         ),
         "age-adjust": lambda: analysis.age_adjust(
-            registry, eng, condition=a.condition, location=a.location, year=a.year, **pg
+            registry, eng, condition=a.condition, location=a.location, year=a.year, source_id=a.source_id, **pg
         ),
         "check-signal": lambda: analysis.check_signal(
-            registry, eng, condition=a.condition, location=a.location, year=a.year, week=a.week, **pg
+            registry, eng, condition=a.condition, location=a.location, year=a.year, week=a.week,
+            source_id=a.source_id, **pg,
         ),
         "get-series": lambda: tools.get_series(
             registry, eng, condition=a.condition, locations=a.location or [], year_start=a.year_start,

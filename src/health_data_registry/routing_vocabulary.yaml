@@ -5,7 +5,7 @@
 # only from its catalog entry and contract. A word here never changes which rows are returned or any number; it only
 # decides how a question is read and where it is routed. coverage.vocabulary() loads and checks this file once and
 # refuses a missing or malformed one. Bump `version` on any change.
-version: 1
+version: 2
 
 # Words that appear in condition labels or questions but never name a condition on their own: a fit needs a word
 # that does. Measures, case statuses, settings, filler words of a question and population groups (who, never what).
@@ -17,7 +17,8 @@ generic_words:
    screening, share, sites, spp, syndrome, the, total, unspecified, upper, virus, viral, visits, weekly, year,
    years, adults, among, children, decline, declining, did, fall, give,
    how, im, increase, increased, increasing, many, me, men, much, number, numbers, rise, risen, rising, rose,
-   show, studying, what, women, asian, black, hispanic, white]
+   show, studying, what, women, asian, black, hispanic, white, female, females, male, males, non, non-white,
+   patients, over, under]
 
 # Clinical abbreviations a question may use for a condition, read as the condition's own words.
 abbreviations:
