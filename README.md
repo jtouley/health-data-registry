@@ -23,7 +23,7 @@ For example:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/coverage-dark.svg">
-  <img src="assets/readme/coverage-light.svg" width="440" alt="What it covers. Covered now, from CDC: notifiable infections by US state, from C. auris to syphilis; antibiotic resistance in hospital infections, by state; COVID-19, flu and RSV hospitalization rates at CDC surveillance sites; and C. difficile infections, national, from CDC surveillance sites. From WHO: tuberculosis by country. Coming next: measles cases by Michigan county, and Detroit Health Department figures. Not covered yet: HIV.">
+  <img src="assets/readme/coverage-light.svg" width="440" alt="What it covers. Covered now, from CDC: notifiable infections by US state, from C. auris to syphilis; antibiotic resistance in hospital infections, by state; COVID-19, flu and RSV hospitalization rates at CDC surveillance sites; and C. difficile infections, national, from CDC surveillance sites. From WHO: tuberculosis and new HIV infections by country. Coming next: measles cases by Michigan county, and Detroit Health Department figures.">
 </picture>
 
 ## Start in Claude
@@ -176,6 +176,7 @@ The server is a read-only MCP server. Claude picks the tools; nobody calls them 
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts, case reports and health department reports on a condition, with the datasets each used. (The index is not built yet; the tool says so rather than guessing.) |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
+| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
 
 <!-- tools:end -->

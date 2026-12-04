@@ -15,7 +15,14 @@ from typing import Any
 
 import duckdb
 
-from health_data_registry.registry import Contract, Registry, default_root, parse_contract, spelling_key
+from health_data_registry.registry import (
+    Contract,
+    Registry,
+    code_root,
+    default_root,
+    parse_contract,
+    spelling_key,
+)
 
 
 @dataclass(frozen=True)
@@ -51,7 +58,7 @@ class Link:
 def model_contract(root: Path, model: str) -> Contract:
     """A dbt model's contract: under the registry's own root when it has one, else the repo checkout or the copy
     the wheel carries (as geo.py reads dim_place's)."""
-    for base in (root, default_root()):
+    for base in (root, default_root(), code_root()):
         path = base / "contracts" / "models" / f"{model}.odcs.yaml"
         if path.is_file():
             import yaml

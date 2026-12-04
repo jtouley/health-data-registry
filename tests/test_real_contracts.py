@@ -193,6 +193,19 @@ def _pre_174(text: str) -> str:
     return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
 
 
+def _at_0_1_2(text: str) -> str:
+    """The #174 contract (0.1.2) rebuilt from the current text: the label crosswalk added later (0.2.0, a schema
+    change of its own that no decision can make compatible) taken out again."""
+    doc = yaml.safe_load(text)
+    assert doc["version"] == "0.2.0"
+    doc["version"] = "0.1.2"
+    (label,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "label"]
+    kept = [p for p in label["customProperties"] if p["property"] != "labelCrosswalk"]
+    assert len(kept) == len(label["customProperties"]) - 1
+    label["customProperties"] = kept
+    return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
+
+
 def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -207,7 +220,7 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
 
     root, _ = _repo(tmp_path, "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"
-    text = contract.read_text(encoding="utf-8")
+    text = _at_0_1_2(contract.read_text(encoding="utf-8"))
     assert "\nversion: 0.1.2\n" in text
     # History as the decide command reads it: the text the hub release was built with, then this one.
     old_text = _pre_174(text)
