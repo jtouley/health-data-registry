@@ -166,7 +166,10 @@ def test_step4_a_flagged_place_stays_empty_with_its_flag_never_zero(journey: Jou
 
 def test_step5_rates_use_the_census_denominator_and_are_never_summed(journey: Journey) -> None:
     out = journey.call("get_rate", condition="C. auris", locations=["Michigan"], year=2024)
-    rows = {r["condition"]: r for r in client.table_rows(out)}
+    # Next year's restatement is worked out on its own row beside the year-end figure, never merged with it.
+    every = client.table_rows(out)
+    assert {r["observation_type"] for r in every} == {"year_end_ytd", "subsequent_year_restatement"}
+    rows = {r["condition"]: r for r in every if r["observation_type"] == "year_end_ytd"}
     assert set(rows) == {CLINICAL, SCREENING}
     # Hard rule 2: the 95% interval comes back with every rate. Pinned to the exact Poisson (Garwood) bounds for
     # 21 cases in 1,000,000, so a change of interval method fails here too.
