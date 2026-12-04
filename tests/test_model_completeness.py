@@ -2,8 +2,8 @@
 
 The maintainer's decisions of 2 Dec 2026: every stored source needs dbt models and a mart, and live-only sources
 (licence redistribution: false, hard rule 10) get the same models, run in memory on each live read. So a new
-source's pull request ships stg_<id>, int_<id> and a mart in transform/models/marts/ that reads int_<id> (one mart
-may read several sources, as fct_cdc_lyme_county does for CDC's three Lyme tables).
+source's pull request ships stg_<id>, int_<id> and a mart in transform/models/marts/ that reads int_<id> with
+ref() (one mart may read several sources).
 
 Each such mart is keyed to the conformed dimensions (ADR 0020): its model contract declares conformedDimensions
 (place, condition and time; transform_gen.conformed_dimensions), with condition on the catalog's condition column

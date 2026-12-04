@@ -576,6 +576,11 @@ class DbtModels(_Strict):
         return self
 
 
+# Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
+# `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
+Hosting = Literal["public", "private"]
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -602,7 +607,7 @@ class CatalogEntry(_Strict):
     status: Literal["draft", "reviewed"]
     # Whether the open data release may carry this source's data files. Private unless a maintainer's reviewed
     # catalog change says public; only `hosting: public` is planned by the weekly refresh or published.
-    hosting: Literal["public", "private"] = "private"
+    hosting: Hosting = "private"
     # Where the rows live when the licence forbids redistribution: unset, they are read live from the publisher
     # per question (live.py); true, they are kept only in the source's own private store (private.py), never in
     # the public lake or a release. Needs `hosting: private` and a licence that forbids redistribution.
