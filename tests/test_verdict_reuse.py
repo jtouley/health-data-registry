@@ -462,9 +462,8 @@ def test_the_workflow_wires_the_lookup_safely() -> None:
     assert reuse["env"]["GITHUB_TOKEN"] == "${{ github.token }}"  # noqa: S105 (an expression, not a secret)
     assert "${{" not in reuse["run"]  # values reach the shell only through env, quoted
     assert changes["outputs"]["reused_run"] == "${{ steps.reuse.outputs.run_id }}"
-    # actions: read only where the API is read: the queue and reuse lookups (changes) and the CI budget step.
-    assert jobs["result"]["permissions"] == {"contents": "read", "actions": "read"}
-    assert all("permissions" not in job for name, job in jobs.items() if name not in ("changes", "result"))
+    # actions: read only where the API is read: the queue and reuse lookups (changes). No job measures time.
+    assert all("permissions" not in job for name, job in jobs.items() if name != "changes")
     # Every other job of the PR's run is skipped on reuse, and "CI result" names the reused run.
     assert set(jobs) == {"changes", "checks", "test", "result"}  # no mutation in CI: it runs nightly
     for name in ("checks", "test"):

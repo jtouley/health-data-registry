@@ -6,6 +6,18 @@ raw_records/<id>/<snapshot id>.ndjson. Every field comes as published text. Ever
 id and the sha256 of the raw bytes it was parsed from (hard rule 8), so marts and metrics built on staging can
 name their source. Older loads are never read.
 
+The control_plane sources are the owner-decision exports (decisions.py, ADR 0017): `source('control_plane',
+'owner_decisions')` reads the export every other reader reads (decisions.export_dir beside the registry, or under
+HDR_CONTROL_PLANE), with the same checks the server runs (decisions.validate_export: the sha256 its manifest names,
+the numbering, the count and every rule, with contracts/_change_classes.yaml). An export that fails stops the build,
+since a decision dbt can't vouch for is never read. dbt then reads the rows it checked, not the file again: the
+parsed events go into the SQL as literals, so the file can't change between the check and the read. Every row
+carries the manifest's sha256 as _export_sha256.
+
+Unlike a publisher's raw source (hard rule 15: text as sent, typed in staging), this source arrives typed: it is
+the project's own record, checked field by field in Python before dbt sees it, so it skips staging. Its types are
+the physicalType its ODCS contract (contracts/control_plane/owner_decisions.odcs.yaml) declares for each field.
+
 When the lake has no load dbt can read, the source is empty and a plain warning says why and what to run, so
 `dbt build` still builds every other model. That happens when the source was never refreshed, when LATEST names a
 partial sample (only full loads are kept for dbt), or when the load predates kept records.
@@ -19,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import yaml
 from dbt.adapters.duckdb.plugins import BasePlugin
 from dbt.adapters.duckdb.utils import SourceConfig
 
@@ -82,21 +95,95 @@ def load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tuple[str, s
     )
 
 
+EXPORT_SHA256_COLUMN = "_export_sha256"
+_TYPES = frozenset({"BIGINT", "VARCHAR"})
+
+
+def export_types(root: Path) -> dict[str, str]:
+    """Each export field's physicalType, from the export's own ODCS contract (one place declares the types)."""
+    from health_data_registry import decisions
+    from health_data_registry.registry import parse_contract
+
+    doc = yaml.safe_load((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8"))
+    contract = parse_contract(doc, expected_id=decisions.EXPORT_ID)
+    types = {c.name: c.physical_type for c in contract.columns}
+    if list(types) != list(decisions.FIELDS) or not set(types.values()) <= _TYPES:
+        raise ValueError(
+            f"{decisions.EXPORT_CONTRACT} must declare exactly the export's fields ({', '.join(decisions.FIELDS)}) "
+            f"as {' or '.join(sorted(_TYPES))}"
+        )
+    return types
+
+
+def _value(v: object, t: str) -> str:
+    if v is None:
+        return f"CAST(NULL AS {t})"
+    if t == "BIGINT":
+        return f"CAST({int(str(v))} AS BIGINT)"
+    return f"CAST({_lit(str(v))} AS VARCHAR)"
+
+
+def control_plane_sql(root: Path, table: str) -> str:
+    """The SQL for one control-plane export: the events the server's own checks passed, as literals (no file is
+    read by DuckDB); no rows when the export is empty or absent. Raises DecisionError when the export fails."""
+    from dataclasses import asdict
+
+    from health_data_registry import decisions
+    from health_data_registry.contract_changes import load_config
+
+    if table != decisions.EXPORT_ID:
+        raise ValueError(f"control_plane.{table} is not a control-plane export this plugin knows")
+    where = decisions.export_dir(root)
+    found = decisions.read_export(where)
+    if found is None and decisions.control_plane_env() is not None:
+        decisions.load_export(root)  # raises: HDR_CONTROL_PLANE names a folder with no export
+    types = export_types(root)
+    classes = {c.name: c.compatible for c in load_config(root).classes}
+    log = decisions.validate_export(found[0], found[1], classes) if found else decisions.DecisionLog()
+    sha = str(found[1]["sha256"]) if found else ""
+    names = [*types, EXPORT_SHA256_COLUMN]
+    if not log.events:
+        if found is None:
+            print(
+                f"WARNING: no owner-decision export at {where}; control_plane.{table} is empty",
+                file=sys.stderr,
+            )
+        cols = ", ".join(
+            f"{_value(None, t)} AS {_q(f)}" for f, t in [*types.items(), (EXPORT_SHA256_COLUMN, "VARCHAR")]
+        )
+        return f"SELECT {cols} WHERE false"
+    # Built from quoted identifiers and literals only: the field names come from the contract (checked against
+    # decisions.FIELDS), every value is a typed literal.
+    rows = ", ".join(
+        "(" + ", ".join([*(_value(asdict(e)[f], t) for f, t in types.items()), _value(sha, "VARCHAR")]) + ")"
+        for e in log.events
+    )
+    return " ".join(("SELECT * FROM", f"(VALUES {rows})", f"AS t({', '.join(_q(n) for n in names)})"))
+
+
 class Plugin(BasePlugin):
     """Resolves `source('raw', <id>)` to the load LATEST names (see the module docstring)."""
 
     def initialize(self, plugin_config: dict[str, Any]) -> None:
         self.lake = Path(str(plugin_config.get("lake") or "../lake"))
+        # The registry root, as the server and the release gate find it (HDR_REGISTRY, else the checkout): the
+        # export is resolved from it the one way decisions.export_dir does, so all three read the same export.
+        from health_data_registry.registry import default_root
+
+        self.root = default_root().resolve()
         self._con: duckdb.DuckDBPyConnection | None = None
 
     def configure_connection(self, conn: duckdb.DuckDBPyConnection) -> None:
         self._con = conn  # the relation load() returns must read the database dbt writes to
         # Made once here: dbt loads sources on parallel threads, and two of them creating it at once conflict.
         conn.execute("CREATE SCHEMA IF NOT EXISTS raw")
+        conn.execute("CREATE SCHEMA IF NOT EXISTS control_plane")
 
     def load(self, source_config: SourceConfig) -> duckdb.DuckDBPyRelation:
         if self._con is None:
             raise RuntimeError("the raw-records plugin has no DuckDB connection yet")
+        if source_config.schema == "control_plane":
+            return self._con.cursor().sql(control_plane_sql(self.root, source_config.identifier))
         fields = [str(f) for f in source_config.meta.get("source_fields") or []]
         sql, warning = load_sql(self.lake, source_config.identifier, fields)
         if warning:
