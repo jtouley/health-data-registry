@@ -16,6 +16,7 @@ from typing import Any
 
 import duckdb
 import sqlglot
+from sqlglot import exp
 
 from health_data_registry import deadline
 from health_data_registry.registry import (
@@ -1222,22 +1223,31 @@ class Engine:
         and last value and how many distinct values it has. Read from the data, never downloaded, like
         loaded_values; a column the copy can't count is left out."""
         ds = self.registry.get(dataset_id)
-        total = self._read_loaded(dataset_id, f"SELECT count(*) FROM {_q(dataset_id)}", timeout_s)  # noqa: S608
+        table = exp.Table(this=exp.to_identifier(dataset_id, quoted=True))
+        total = self._read_loaded(dataset_id, exp.select("count(*)").from_(table).sql("duckdb"), timeout_s)
         if not total:
             return None
         flags: dict[str, dict[str, int]] = {}
         for col in ds.contract.columns:
             if not (col.flag_codes or col.flag_for):
                 continue
-            sql = f"SELECT {_q(col.name)}, count(*) FROM {_q(dataset_id)} GROUP BY 1 ORDER BY 2 DESC, 1"  # noqa: S608
+            column = exp.column(col.name, quoted=True)
+            sql = (
+                exp.select(column, "count(*)")
+                .from_(table)
+                .group_by("1")
+                .order_by("2 DESC", "1")
+                .sql("duckdb")
+            )
             if (rows := self._read_loaded(dataset_id, sql, timeout_s)) is not None:
                 flags[col.name] = {("(none)" if v in (None, "") else str(v)): int(n) for v, n in rows}
         periods: dict[str, dict[str, Any]] = {}
         for d in ds.semantic.dimensions:
             if d.type != "time" or d.column not in ds.contract.column_names:
                 continue
-            c = _q(d.column)
-            sql = f"SELECT min({c}), max({c}), count(DISTINCT {c}) FROM {_q(dataset_id)}"  # noqa: S608
+            c = exp.column(d.column, quoted=True)
+            got = [exp.Min(this=c), exp.Max(this=c), exp.Count(this=exp.Distinct(expressions=[c.copy()]))]
+            sql = exp.select(*got).from_(table).sql("duckdb")
             if rows := self._read_loaded(dataset_id, sql, timeout_s):
                 first, last, n = rows[0]
                 periods[d.name] = {"first": _plain_value(first), "last": _plain_value(last), "count": int(n)}
