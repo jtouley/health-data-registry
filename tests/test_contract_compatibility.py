@@ -862,6 +862,26 @@ def test_the_check_on_an_unchanged_tree_passes(tmp_path: Path) -> None:
     assert contract_check.main(["--base", "no-such-ref", "--root", str(root)]) == 1
 
 
+def test_decided_texts_are_also_looked_for_in_the_history_being_merged_in(tmp_path: Path) -> None:
+    # While a merge is being committed HEAD is the branch's old tip: a text only main's history holds is found
+    # through --also-history (the commit hook passes each MERGE_HEAD), and a ref that names no commit is refused.
+    root, base = _repo(tmp_path)
+    path = _contract(root, HOSTED[0])
+    original = path.read_bytes()
+    _git(root, "checkout", "-q", "-b", "side")
+    path.write_text(_reword(original.decode("utf-8")), encoding="utf-8")
+    side = _commit(root, "a text only the side branch holds")
+    side_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    _git(root, "checkout", "-q", "main")
+    rel = path.relative_to(root).as_posix()
+    assert contract_check.text_by_sha(root, rel, side_sha) is None
+    found = contract_check.text_by_sha(root, rel, side_sha, revs=("HEAD", side))
+    assert found is not None and hashlib.sha256(found).hexdigest() == side_sha
+    args = ["--base", base, "--root", str(root)]
+    assert contract_check.main([*args, f"--also-history={side}"]) == 0
+    assert contract_check.main([*args, "--also-history=no-such-ref"]) == 1
+
+
 def test_the_check_fails_a_change_without_a_bump(tmp_path: Path) -> None:
     root, base = _repo(tmp_path)
     path = _contract(root, HOSTED[0])
