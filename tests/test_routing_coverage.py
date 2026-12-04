@@ -353,12 +353,12 @@ def test_a_federal_catchment_source_is_never_a_fit_for_a_state_it_may_not_cover(
     assert any(
         n.startswith("Next step: no source is marked as fitting because none declares") for n in out["notes"]
     )
-    # The EIP sites pooled into one figure are not the whole country either.
+    # The EIP sites pooled into one figure are not the whole country either: the catalog declares its geography as
+    # surveillance sites, so a national question is told so, and the row is still shown.
     cdi = verdicts(reg, "C. difficile infections in the United States 2020")["cdc_haicviz_cdi"]
-    assert cdi == (
-        "unknown",
-        "this source doesn't declare which places it covers yet, so it isn't known whether it covers United States",
-    )
+    # In plain words, never the catalog's token (hard rule 12).
+    assert cdi[0] == "no" and "pooled surveillance sites" in cdi[1] and "not nation" in cdi[1], cdi
+    assert "surveillance_sites" not in cdi[1], cdi
 
 
 def test_a_nationwide_declaration_is_unknown_for_a_city(reg: Registry) -> None:

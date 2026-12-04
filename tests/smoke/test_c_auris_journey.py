@@ -195,10 +195,8 @@ def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
     out = journey.call("list_caveats", condition="C. auris")
     assert "Candida auris clinical cases and screening (colonization) cases are separate series" in out
     assert "NNDSS counts cases by state of residence" in out  # NNDSS's own caveats, from its catalog entry
-    assert (
-        "tracking page counts cases by specimen collection date" in out
-        and "AR Lab Network counts isolates" in out
-    )
+    assert "C. auris tracking page and the AR Lab Network" in out and "isolates rather than cases" in out
+    assert "how they count is not checked here" in out
     assert "Contract is a draft" in out
 
 

@@ -195,9 +195,10 @@ def test_caveats_name_the_c_auris_source_and_the_unreliable_rule(setup: tuple[Re
     # The C. auris note is NNDSS's own caveat, in its catalog entry: listed for that source, never for every one.
     nndss = _json(tools.list_caveats(load_registry(), source_id="cdc_nndss_weekly", fmt="json"))["rows"]
     text = " ".join(r[2] for r in nndss)
-    assert "counts cases by the week they were reported" in text and "isolates, not cases" in text
-    assert "specimen collection date" in text
-    assert "specimen collection date" not in " ".join(r[2] for r in rows)
+    assert "counts cases by the week they were reported" in text and "isolates rather than cases" in text
+    # Other CDC pages' counting is not checked here, so it is said as something to check, never as a fact.
+    assert "how they count is not checked here" in text
+    assert "C. auris tracking page" not in " ".join(r[2] for r in rows)
     info = _json(tools.describe_dataset(reg, "toy_cases", eng, fmt="json"))
     assert info["unreliable_values"] == "Rates from fewer than 20 cases are flagged."
     plain = load_registry(write_registry(Path(str(reg.root) + "-plain")))
