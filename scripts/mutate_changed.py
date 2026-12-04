@@ -90,8 +90,8 @@ SEP = "ǁ"
 # Shard sizes, in estimated mutants (estimate_mutants comes within about 0.7 to 1.3 times mutmut's count), for
 # about 5 minutes of mutants per shard at the slowest ordinary rate (the history below; 280 is about 5.2). Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
 # mutants ran at 54 to 145 a minute, except registry.py's at 13 a minute (most tests load the registry, so each of
-# its mutants runs most of the suite). 150 is under 3 minutes at the slowest ordinary rate, and 40 is about that
-# for registry.py. Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
+# its mutants runs most of the suite). 150 is under 3 minutes at the slowest ordinary rate, as 40 was for
+# registry.py (50 now). Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
 # 2026, scoped shards): sql_guard took 7.5 minutes in all, of which checkout and install 14 s, generating its
 # mutants 3 s, mutmut's stats run 3.0 minutes and its clean test run 2.9 minutes over the 48 test files that reach
 # it, then 99 mutants in 1.2 minutes; registry.py took 5.1 minutes. Setup is now most of a shard; caching the stats
@@ -119,9 +119,10 @@ SHARD_TARGET = 280
 # registry.py went from 40 to 50 when the coverage-model branch (#290) met main: its parse_contract came to 416
 # estimated mutants, and a function splits into at most ten last-digit parts, so a target under a tenth of the
 # heaviest function (41.6) gives every part its own shard. `--list --all` came to 273 shards at 40 (registry 87),
-# past the headroom, and is 225 at 50 (registry 26; main alone 218 at 40, 211 at 50). 42 is the smallest that fits,
-# but five more mutants in parse_contract would cross the cliff again; 50 leaves it room to grow to 500. At
-# registry.py's 13 a minute, 50 mutants take about 4 minutes, well inside the 60-minute stop.
+# past the headroom, and is 225 at 50 (registry 39; main alone 218 at 40, 211 at 50, registry 33 and 26). 42 is the
+# smallest that fits, but five more mutants in parse_contract would cross the cliff again; 50 leaves it room to grow
+# to 500. A shard of 50 estimated mutants holds about 35 to 65 real ones (the 0.7 to 1.3 error above), so at
+# registry.py's 13 a minute it takes about 3 to 5 minutes plus setup, well inside the 60-minute stop.
 SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 50}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
