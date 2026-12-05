@@ -3,7 +3,8 @@
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 select
   "condition" as "condition",
-  case when (trim(cast("grouping" as varchar)) = 'Area' and trim(cast("stratum" as varchar)) = 'Total') then 'United States' when trim(cast("grouping" as varchar)) = 'Area' then "stratum" else 'not stated: CDC gives no place for this grouping' end as "place",
+  case when (trim(cast("grouping" as varchar)) = 'Area' and trim(cast("stratum" as varchar)) = 'Total') then 'United States' when trim(cast("grouping" as varchar)) = 'Area' then "stratum" when trim(cast("grouping" as varchar)) = 'HHS' then 'HHS Region ' || "stratum" else 'not stated: CDC names no place for this grouping' end as "place",
+  case when (trim(cast("grouping" as varchar)) = 'Area' and trim(cast("stratum" as varchar)) = 'Total') then 'nation' when trim(cast("grouping" as varchar)) = 'Area' then 'state' when trim(cast("grouping" as varchar)) = 'HHS' then 'HHS region' else 'not stated' end as "place_level",
   "year" as "year",
   "grouping" as "grouping",
   "stratum" as "stratum",

@@ -40,14 +40,16 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The conformed place key (dim_place's grammar, ADR 0020): USA on every row, because these are national figures (the catalog's geography)."
+        description: "The conformed place key (dim_place's grammar, ADR 0020): USA where the publisher's jurisdiction of residence is 'United States', as it is on every row the metadata describes (geographic unit: Nation). A row for any other jurisdiction is not keyed: it says 'not keyed' and names the jurisdiction as sent, never the nation's key."
         customProperties:
           - property: role
             value: dimension
           - property: derivedBy
-            description: "dim_place's key grammar (geo.NATION_KEY): the catalog declares this source's geography as the nation only."
+            description: "dim_place's key grammar (geo.NATION_KEY), read from the publisher's own jurisdiction column (state) rather than assumed, so a state row added later is never keyed to the nation (national_rows_only is a warning only)."
             value:
-              value: USA
+              cases:
+                - {when: {column: state, equals: United States}, then: USA}
+              otherwise: {concat: [{text: 'not keyed: jurisdiction '}, state, {text: ' is not the nation'}]}
       - name: week_end
         physicalType: DATE
         logicalType: date

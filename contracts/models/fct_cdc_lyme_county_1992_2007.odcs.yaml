@@ -27,8 +27,8 @@ schema:
         description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none.'
         value:
           place:
-            column: fips
-            keyedBy: fips
+            column: place_key
+            keyedBy: key
           condition:
             column: condition
             keyedBy: label
@@ -80,6 +80,20 @@ schema:
         primaryKeyPosition: 3
         description: "County of residence as published: a five-digit FIPS code, two digits for the state and three for the county, kept as text so the leading zero stays; 'Suppressed' when CDC withheld it, 'Unknown' when it was not reported. A few 1992-1993 rows hold a value that is neither ('41  .', '42  .'), an open question in the source contract. county_status says which."
         customProperties: [{property: role, value: dimension}]
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The conformed place key (dim_place's grammar, ADR 0020): US- and the county's five-digit FIPS code where fips holds one exactly as sent, for example US-26163. Any other row says 'not keyed' and why: a suppressed or unknown county is not keyed, even where state names the state, so a figure built on this key counts those rows in no state (state and state_status still say where they belong)."
+        customProperties:
+          - property: role
+            value: dimension
+          - property: derivedBy
+            description: "geo's key grammar for a county: US-<2-digit state FIPS><3-digit county FIPS>, which is the fips column's own layout (its description). Keying a row by its state's postal code waits for dim_place."
+            value:
+              cases:
+                - {when: {column: fips, matches: '[0-9]{5}'}, then: {concat: [{text: US-}, fips]}}
+              otherwise: 'not keyed: fips holds no five-digit county FIPS code (county_status says why)'
       - name: case_status
         physicalType: VARCHAR
         logicalType: string

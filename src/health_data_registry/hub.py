@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import deadline
+from health_data_registry import deadline, golive
 from health_data_registry.build_manifest import BUILD_ID, SHA256
 from health_data_registry.marts import MARTS_DIR
 from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id
@@ -525,8 +525,9 @@ class Hub:
                 ) from e
         return self._release
 
-    def _source(self, ds: Dataset) -> tuple[dict[str, Any], dict[str, Any], str]:
-        """The release's entry for a hosted source, its contract checked (fail closed): (release, entry, version)."""
+    def _source(self, ds: Dataset) -> tuple[dict[str, Any], dict[str, Any], str, bool]:
+        """The release's entry for a hosted source, its go-live stamp and contract checked (fail closed): (release,
+        entry, contract version, whether a maintainer kept it live as that release holds it)."""
         ref = self.revision()
         rel = self.release()
         sm = (rel.get("sources") or {}).get(ds.id)
@@ -537,13 +538,19 @@ class Hub:
             )
         release_cv = str((sm.get("contract") or {}).get("version", ""))
         release_sha = (sm.get("contract") or {}).get("sha256")
-        if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
+        # The go-live gate (golive.py, hard rule 17). A dataset a maintainer kept live until it passes is read only
+        # as the release it was kept from holds it (same contract version, snapshot and data file), so its contract
+        # version is not compared: it was built with the earlier text on purpose. Anything else must have passed.
+        kept = golive.grandfathered_match(ds, sm, rel.get("files") or {})
+        if not kept and (why := golive.stamp_problem(ds, sm)):
+            raise HubError("not_live", golive.not_live_message(ds.entry.title, why))
+        if not kept and not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
             logger.warning(
                 "hub release %s was built with %s contract %s; the server reads %s", ref, ds.id, release_cv,
                 ds.contract.version,
             )  # fmt: skip
             raise HubError("contract_mismatch", mismatch_message(ds, release_cv))
-        return rel, sm, release_cv
+        return rel, sm, release_cv, bool(kept)
 
     def _verified_file(self, path: str, title: str) -> Path:
         """Download (or reuse) one file the release lists, check its sha256, and hold it read-only."""
@@ -568,7 +575,7 @@ class Hub:
 
     def manifest(self, ds: Dataset) -> Manifest:
         """The release's description of one hosted source as a Manifest (no download beyond manifest.json)."""
-        rel, sm, release_cv = self._source(ds)
+        rel, sm, release_cv, kept = self._source(ds)
         allowed = set(Manifest.__dataclass_fields__)
         snap = {k: v for k, v in dict(sm["snapshot"]).items() if k in allowed}
         files = {f"{ds.id}/{k}": str(v["sha256"]) for k, v in (sm.get("files") or {}).items()}
@@ -582,7 +589,7 @@ class Hub:
                 "run_date": str(rel.get("run_date", "")),
                 "release_contract_version": release_cv,
                 "release_files": files,
-                "notes": hub_notes(snap),
+                "notes": [*hub_notes(snap), *([golive.kept_note(ds)] if kept else [])],
                 "quality": dict(sm.get("quality") or {}),
                 "build_id": build_id,
                 "build_manifest_sha256": build_sha,

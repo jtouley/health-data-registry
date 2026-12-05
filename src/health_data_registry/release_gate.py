@@ -49,6 +49,10 @@ Two steps, so "served" is only ever recorded for a release that was uploaded:
               `serve` with the exact tag export-public created (release-<run date>, or release-<run date>.N for
               a correction) and swaps ops/SERVING to it. Only a build that passed the check can be confirmed.
 
+The go-live gate (golive.py, hard rule 17) is recorded with every verdict: which `hosting: public` datasets passed
+it, which a maintainer kept live until they pass, and what each other one still needs (golive_summary). The
+release export leaves the not-ready ones out; the gate's log keeps why, beside the build.
+
 The three files live under the lake ($HDR_LAKE/ops by default) and never in git (hard rule 5). The weekly refresh
 keeps them between runs in the private ops dataset <owner>/health-data-registry-ops-release-gate
 (docs/dev/automation.md). A file that can't be read holds the release, in plain words.
@@ -473,6 +477,18 @@ def _now(now: datetime | None) -> str:
     return (now or datetime.now(UTC)).astimezone(UTC).isoformat()
 
 
+def golive_summary(registry: Any) -> dict[str, Any]:
+    """The go-live gate as this release judges it (golive.at_release), for every `hosting: public` dataset."""
+    from health_data_registry import golive
+
+    rows = {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}
+    return {
+        "live": sorted(k for k, v in rows.items() if v.status == "live"),
+        "kept_until_passed": sorted(k for k, v in rows.items() if v.status == "grandfathered"),
+        "not_live": {k: list(v.missing) for k, v in sorted(rows.items()) if v.status == "not_live"},
+    }
+
+
 def decide(
     ops: Path,
     build: Build,
@@ -480,6 +496,7 @@ def decide(
     now: datetime | None = None,
     run_date: str | None = None,
     manifest_sha256: str | None = None,
+    golive: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Record the build and its verdict (pass or hold); returns the serving-log row written. SERVING is untouched:
     a passed build is served only once its upload is confirmed (confirm). A pass records the dbt run it judged
@@ -504,6 +521,8 @@ def decide(
                "run_date": run_date}  # fmt: skip
     else:
         row = {"at": at, "action": "hold", "build_id": build.build_id, "kept": kept, "reason": build.reason()}
+    if golive is not None:
+        row["golive"] = dict(golive)
     _append(ops / SERVING_LOG, row)
     return row
 
@@ -579,6 +598,7 @@ def run(
     problems: Sequence[str] = (),
     lake: Path | None = None,
     marts_from: tuple[Any, Path] | None = None,
+    golive: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
     """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
 
@@ -629,7 +649,7 @@ def run(
     if lake is not None and not build.servable:
         bm.clear_latest(lake)
     try:
-        row = decide(ops, build, run_date=run_date, manifest_sha256=sha)
+        row = decide(ops, build, run_date=run_date, manifest_sha256=sha, golive=golive)
     except GateStateUnreadable as e:
         if lake is not None:
             bm.clear_latest(lake)
@@ -641,10 +661,22 @@ def run(
         warn = f", with {len(build.warnings)} warning(s)" if build.warnings else ""
         return (
             True,
-            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.{where}",
+            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.{where}"
+            + _golive_lines(golive),
         )
     kept = row["kept"] or "no release (none was served before)"
     return False, f"Build {build.build_id} is held: {row['reason'].rstrip('.')}. Still serving {kept}.{where}"
+
+
+def _golive_lines(golive: Mapping[str, Any] | None) -> str:
+    if not golive:
+        return ""
+    out = [
+        f"Live (passed the go-live checks): {', '.join(golive['live']) or 'none'}.",
+        f"Kept live until they pass, carried forward unchanged: {', '.join(golive['kept_until_passed']) or 'none'}.",
+    ]
+    out += [f"Not live, left out of the release: {k}: {'; '.join(v)}" for k, v in golive["not_live"].items()]
+    return "\n" + "\n".join(out)
 
 
 def run_confirm(

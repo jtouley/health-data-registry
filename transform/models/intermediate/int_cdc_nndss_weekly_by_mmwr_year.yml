@@ -74,8 +74,9 @@ models:
     description: What that flag means, in the codebook's words (the contract's flagCodes).
   - name: cases_year_to_date_not_reported
     data_type: boolean
-    description: 'True where that flag is the code the contract declares as not reported (noCasesCode): no number,
-      never a zero.'
+    description: 'True where no mmwr_week has a number and the flag at the group''s last mmwr_week is the code the
+      contract declares as not reported (noCasesCode): no number, never a zero. False wherever a number was published,
+      whatever flag sits beside it.'
   - name: rows_per_mmwr_week
     data_type: bigint
     description: 'The most rows the group has at any one mmwr_week in the mmwr_year: 1 when each mmwr_week is one
@@ -104,6 +105,16 @@ models:
       at the table''s last mmwr_week); ''running_total'' (the mmwr_year is not complete, so this is the total so
       far); ''incomplete'' (the group''s last number is from before the table''s last mmwr_week, so it is not the
       mmwr_year''s total); or ''not_published'' (no number).'
+    data_tests:
+    - accepted_values:
+        name: int_cdc_nndss_weekly_by_mmwr_year_value_kind_declared
+        arguments:
+          values:
+          - year_end
+          - running_total
+          - incomplete
+          - not_published
+          quote: true
   - name: cases_prior_year_to_date
     data_type: bigint
     description: The next mmwr_year's running total of this mmwr_year (m4) at the group's last mmwr_week in the
@@ -123,14 +134,28 @@ models:
     description: What that flag means, in the codebook's words (the contract's flagCodes).
   - name: cases_prior_year_to_date_not_reported
     data_type: boolean
-    description: 'True where that flag is the code the contract declares as not reported (noCasesCode): no number,
-      never a zero.'
+    description: 'True where no mmwr_week has a number and the flag at the group''s last mmwr_week is the code the
+      contract declares as not reported (noCasesCode): no number, never a zero. False wherever a number was published,
+      whatever flag sits beside it.'
   - name: cases_prior_year_to_date_kind
     data_type: varchar
-    description: 'What the next mmwr_year''s figure for this mmwr_year is: ''published'', ''partial'' (it reaches
-      an earlier mmwr_week than this mmwr_year''s table, or than the next mmwr_year''s own last mmwr_week where
-      that is earlier), ''not_published'', or ''no_next_table''. It is an unverified restatement, never the period''s
-      own total and never in its place.'
+    description: 'What the next mmwr_year''s figure for this mmwr_year is: ''published''; ''partial'' (it is read
+      at an earlier mmwr_week than this mmwr_year''s table reaches, including where the next mmwr_year has fewer
+      mmwr_weeks, since the codebook doesn''t say its figure covers the last one); ''not_published'' (the next mmwr_year''s
+      table has a row for this group with no number); ''no_matching_row'' (the next mmwr_year''s table has no row
+      for this group''s keys as written, which is also how a label the publisher respelled between years reads);
+      or ''no_next_table''. It is an unverified restatement, never the period''s own total and never in its place.'
+    data_tests:
+    - accepted_values:
+        name: int_cdc_nndss_weekly_by_mmwr_year_cases_prior_year_to_date_kind_declared
+        arguments:
+          values:
+          - published
+          - partial
+          - not_published
+          - no_matching_row
+          - no_next_table
+          quote: true
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

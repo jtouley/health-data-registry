@@ -4,7 +4,9 @@ models:
 - name: fct_cdc_haicviz_cdi
   description: 'One row per published cell of cdc_haicviz_cdi: every row of the latest load, none removed, none
     added, each with its published status and Total-row flag. Grain: year x topic x view x epi_class x stratum,
-    the source contract''s granularity (unique over the full table, 718 rows, checked live 2026-12-02).'
+    the source contract''s granularity: unique over the full table (718 rows, checked live 2026-12-02) but not declared
+    as a key, since the source contract declares none; its candidateKey is watched by a warning-level dbt test until
+    a maintainer confirms it.'
   config:
     materialized: table
     contract:
@@ -16,12 +18,7 @@ models:
     contract_id: fct_cdc_haicviz_cdi
     contract_version: 0.1.0
     contract_status: draft
-    primary_key: &id001
-    - year
-    - topic
-    - view
-    - epi_class
-    - stratum
+    primary_key: []
     conformed_dimensions:
       place:
         none: 'The figures cover the Emerging Infections Program catchment areas combined, with no state values
@@ -33,14 +30,21 @@ models:
         column: year
         grain: year
   data_tests:
-  - one_row_per_key:
-      name: fct_cdc_haicviz_cdi_one_row_per_year_topic_view_epi_class_stratum
-      arguments:
-        columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: fct_cdc_haicviz_cdi_rows_match_int_cdc_haicviz_cdi
       arguments:
         compare_model: ref('int_cdc_haicviz_cdi')
+  - one_row_per_key:
+      name: fct_cdc_haicviz_cdi_candidate_key_holds
+      arguments:
+        columns:
+        - year
+        - topic
+        - view
+        - epi_class
+        - stratum
+      config:
+        severity: warn
   columns:
   - name: year
     data_type: bigint
@@ -135,10 +139,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: value
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -170,10 +181,13 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: condition
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value:
+          catalog: conditions.labels
     constraints:
     - type: not_null
   - name: period_grain
@@ -182,10 +196,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: year
     constraints:
     - type: not_null
   - name: interval_note
@@ -195,24 +211,42 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: interval_note
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: CDC gives no confidence interval for this figure
     constraints:
     - type: not_null
   - name: rate_precision_note
     data_type: varchar
     description: 'How finely CDC rounds the year''s rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in
-      2011-2017, 1 decimal in 2018-2021, whole numbers from 2022. A difference between years smaller than the coarser
-      rounding is not a real change.'
+      2011-2017, 1 decimal in 2018-2021, whole numbers in 2022; a later year says its rounding hasn''t been checked.
+      A difference between years smaller than the coarser rounding is not a real change. It is on every row of the
+      year, counts and strain types included; it describes the year''s rate rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: rate_precision_note
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: yearname
+            below: 2018
+          then: rates this year are published to up to 2 decimals
+        - when:
+            column: yearname
+            below: 2022
+          then: rates this year are published to 1 decimal
+        - when:
+            column: yearname
+            below: 2023
+          then: rates this year are published as whole numbers
+        otherwise: how finely CDC rounds this year's rates has not been checked
     constraints:
     - type: not_null
     data_tests:
@@ -223,18 +257,23 @@ models:
           - '''rates this year are published to up to 2 decimals'''
           - '''rates this year are published to 1 decimal'''
           - '''rates this year are published as whole numbers'''
+          - '''how finely CDC rounds this year''''s rates has not been checked'''
           quote: false
   - name: coverage_note
     data_type: varchar
-    description: 'Where the figures come from, in the source contract''s own words (its geographyBasis), on every
-      row so no answer leaves it out: the EIP catchment areas combined, not a national or state estimate.'
+    description: 'Where the figures come from, on every row so no answer leaves it out: the EIP catchment areas
+      combined, not a national estimate and not by state. Worded as the semantic model''s place_coverage words it
+      (semantic/cdc_haicviz_cdi.yaml); the source contract''s geographyBasis doesn''t yet say ''not a national estimate'',
+      which a change there (with its version bump) will align.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: coverage_note
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: 'the Emerging Infections Program catchment areas combined: not a national estimate and not by state'
     constraints:
     - type: not_null
   - name: snapshot_id

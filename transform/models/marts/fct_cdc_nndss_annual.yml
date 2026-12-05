@@ -20,7 +20,7 @@ models:
     conformed_dimensions:
       place:
         column: place_key
-        keyedBy: label_key
+        keyedBy: key
       condition:
         column: condition_key
         keyedBy: label
@@ -58,8 +58,10 @@ models:
     - type: not_null
   - name: reporting_area
     data_type: varchar
-    description: The reporting area under one name across years, as written at its last week in the year (the 2025
-      'Commonwealth of Northern Mariana Islands' reads as Northern Mariana Islands).
+    description: The reporting area as CDC wrote it at its last week in the year, with only a renamed area shown
+      under its earlier name (the 2025 'Commonwealth of Northern Mariana Islands' reads as Northern Mariana Islands).
+      Its case can change between years ('MICHIGAN' in 2024, 'Michigan' in 2025), so match an area across years
+      on place_key, never on this column.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -244,8 +246,10 @@ models:
       missing_codes: []
   - name: ytd_cases_not_reported
     data_type: boolean
-    description: 'True where that flag is the code the source contract declares as not reported (''-'', the maintainer''s
-      declaration of 25 Nov 2026): no number, never a zero.'
+    description: 'True where no week of the year has a number and the flag at the label''s last week is the code
+      the source contract declares as not reported (''-'', the maintainer''s declaration of 25 Nov 2026): no number,
+      never a zero. False wherever ytd_cases has a number, whatever flag sits beside it (CDC''s pre-2025 ''-'' can
+      sit beside a number).'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
@@ -367,12 +371,37 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: restated_not_reported
+    data_type: boolean
+    description: 'True where no week of next year''s tables has a restated number for this label and the flag at
+      its last week there is the code the source contract declares as not reported (''-''): no number, never a zero.
+      False wherever restated_cases has a number. Empty where next year''s tables have no row for this label.'
+    meta:
+      logical_type: boolean
+      physical_type: BOOLEAN
+      source_field: cases_prior_year_to_date_not_reported
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: restated_last_week
+    data_type: bigint
+    description: The label's last MMWR week in next year's tables, with a restated number or not. Empty where next
+      year's tables have no row for this label.
+    meta:
+      logical_type: integer
+      physical_type: BIGINT
+      source_field: cases_prior_year_to_date_last_mmwr_week
+      unit: null
+      codes: []
+      missing_codes: []
   - name: restated_kind
     data_type: varchar
-    description: 'What restated_cases is: ''published''; ''partial'' (next year''s tables reach an earlier week
-      than this year''s own tables did, or than next year''s own last week where that is earlier: a 52-week year
-      after a 53-week one); ''not_published'' (next year''s tables have no number for this area and label); or ''no_next_table''
-      (CDC has published no table for the next year yet). Never a final count.'
+    description: 'What restated_cases is: ''published''; ''partial'' (it is read at an earlier week than this year''s
+      own tables reach, which includes a 52-week year after a 53-week one: the source contract says the prior-year
+      column runs ''up to the same week'', and CDC''s notes don''t say whether week 53 is folded in); ''not_published''
+      (next year''s tables have a row for this area and label with no number); ''no_matching_row'' (next year''s
+      tables have no row for this area and label as written, which is also how a label CDC respelled between years
+      reads); or ''no_next_table'' (CDC has published no table for the next year yet). Never a final count.'
     meta:
       logical_type: string
       physical_type: VARCHAR

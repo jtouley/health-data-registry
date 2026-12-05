@@ -43,15 +43,28 @@ models:
   columns:
   - name: place_key
     data_type: varchar
-    description: 'The conformed place key (dim_place''s grammar, ADR 0020): USA on every row, because these are
-      national figures (the catalog''s geography).'
+    description: 'The conformed place key (dim_place''s grammar, ADR 0020): USA where the publisher''s jurisdiction
+      of residence is ''United States'', as it is on every row the metadata describes (geographic unit: Nation).
+      A row for any other jurisdiction is not keyed: it says ''not keyed'' and names the jurisdiction as sent, never
+      the nation''s key.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_key
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: state
+            equals: United States
+          then: USA
+        otherwise:
+          concat:
+          - text: 'not keyed: jurisdiction '
+          - state
+          - text: ' is not the nation'
     constraints:
     - type: not_null
   - name: week_end
@@ -205,10 +218,25 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_deaths
+            filled: true
+          then: published
+        - when:
+            column: suppressed
+            filled: true
+          then: suppressed by NCHS (a count from 1 to 9)
+        - when:
+            column: total_deaths
+            equals: 0
+          then: no death recorded in the group
+        otherwise: not published
     constraints:
     - type: not_null
     data_tests:

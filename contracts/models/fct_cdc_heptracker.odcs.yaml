@@ -25,7 +25,7 @@ schema:
           place:
             column: place
             keyedBy: name
-            level: grouping
+            level: place_level
           condition:
             column: condition
             keyedBy: label
@@ -47,12 +47,12 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The place the row covers, by CDC's grouping: on an Area row the state or DC as CDC names it (stratum), and 'United States' for the Area row CDC labels Total (nationwide, in CDC's column description); on any other grouping (age, sex, race and ethnicity, HHS region, risk exposure) CDC gives no place, and the row says so."
+        description: "The place the row covers, by CDC's grouping: on an Area row the state or DC as CDC names it (stratum), and 'United States' for the Area row CDC labels Total (nationwide, in CDC's column description); on an HHS row the region, as 'HHS Region' and CDC's region number (for example 'HHS Region 5'), which is a place though no conformed place key names one yet; on any other grouping (age, sex, race and ethnicity, risk exposure) CDC names no place, and the row says so. Whether those rows are nationwide is an open question."
         customProperties:
           - property: role
             value: dimension
           - property: derivedBy
-            description: "CDC's column descriptions: grouping 'Area (nationwide Total or a state)'; stratum 'for Area, Total (nationwide) or a state or DC'."
+            description: "CDC's column descriptions: grouping 'Area (nationwide Total or a state)'; stratum 'for Area, Total (nationwide) or a state or DC' and 'an HHS region number (1 to 10)' for the HHS grouping."
             value:
               cases:
                 - when:
@@ -68,7 +68,42 @@ schema:
                   then:
                     concat:
                       - stratum
-              otherwise: 'not stated: CDC gives no place for this grouping'
+                - when:
+                    column: grouping
+                    equals: HHS
+                  then:
+                    concat:
+                      - text: 'HHS Region '
+                      - stratum
+              otherwise: 'not stated: CDC names no place for this grouping'
+      - name: place_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What kind of place the place column names: 'nation' for CDC's nationwide Total, 'state' for any other Area row (the states and DC), 'HHS region' for an HHS row, or 'not stated' where CDC names no place."
+        customProperties:
+          - property: role
+            value: dimension
+          - property: derivedBy
+            description: "The same branches as place, from CDC's grouping and stratum descriptions."
+            value:
+              cases:
+                - when:
+                    all:
+                      - column: grouping
+                        equals: Area
+                      - column: stratum
+                        equals: Total
+                  then: nation
+                - when:
+                    column: grouping
+                    equals: Area
+                  then: state
+                - when:
+                    column: grouping
+                    equals: HHS
+                  then: HHS region
+              otherwise: not stated
       - name: year
         physicalType: BIGINT
         logicalType: integer
@@ -160,3 +195,4 @@ customProperties:
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_heptracker.odcs.yaml applies here: this fact only re-keys and qualifies the published cells."
+      - "Are the age, sex, race and ethnicity and risk exposure rows nationwide? The dataset description says the data are 'nationwide and by state, age group, sex, ...', but no column description says these groupings cover the nation, so their place stays 'not stated' until a maintainer confirms it."
