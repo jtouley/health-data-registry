@@ -162,10 +162,29 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_pos
+            filled: true
+          then: published
+        - when:
+            column: test_count
+            equals: 0
+          then: 0 tests published (nothing to divide by)
+        - when:
+            column: test_count
+            filled: false
+          then: suppressed by CDC (fewer than 10 tests or 10 positives)
+        - when:
+            column: positive_count
+            filled: false
+          then: suppressed by CDC (fewer than 10 tests or 10 positives)
+        otherwise: not published
     constraints:
     - type: not_null
     data_tests:

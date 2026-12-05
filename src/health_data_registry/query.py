@@ -24,6 +24,7 @@ from health_data_registry.registry import (
     Metric,
     Registry,
     Uncertainty,
+    filter_pins,
     is_single_value,
     label_key,
     unpinned_non_additive,
@@ -357,8 +358,17 @@ def compile_metric(
 def non_additive_columns(ds: Dataset) -> frozenset[str]:
     """Columns a sum in query_sql must filter to one value or group by: the semantic model's non_additive
     dimensions, and every categorical dimension a model leaves undeclared (fail closed). The period a running
-    total is kept along (within_period) is left to sum_rules, whose refusal says why weeks never add up."""
-    within = within_period(ds.semantic)
+    total is kept along (within_period) is left to sum_rules, whose refusal says why weeks never add up, but only
+    where that running total is a count: sum_rules guards counts only, so a source whose running figure is a rate
+    (RESP-NET's cumulative rate) keeps the period non-additive, and a sum of its weekly rates is refused."""
+    sem = ds.semantic
+    within = within_period(sem)
+    if within and any(
+        sem.measure(m.measure).kind != "running_count"
+        for m in sem.metrics
+        if m.aggregation == "cumulative_latest"
+    ):
+        within = None
     return frozenset(
         d.column
         for d in ds.semantic.dimensions
@@ -410,6 +420,13 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
     return f"CASE {code_sql} {whens} ELSE '''' || {code_sql} || '''' END"
 
 
+# The status of a running figure read at its last week with no sign that its period has ended (no restatement):
+# a running count, or a cumulative rate. Every analysis treats either as a period still in progress
+# (published.incomplete_period, analysis._in_progress).
+RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
+RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
+
+
 def _compile_cumulative(
     ds: Dataset,
     metric: Metric,
@@ -428,6 +445,9 @@ def _compile_cumulative(
     differ widely. Each value says the week it comes from; neither is called final.
     """
     sem = ds.semantic
+    # A running rate (RESP-NET's cumulative rate) is described as a rate, never as a count of cases.
+    is_rate = sem.measure(metric.measure).kind == "running_rate"
+    total = "cumulative rate" if is_rate else "running total"
     time_dims = [d.name for d in sem.dimensions if d.type == "time" and d.name != metric.order_by]
     tname = period_col or (time_dims[0] if time_dims else None)
     if tname is None or tname not in group_by:
@@ -442,22 +462,27 @@ def _compile_cumulative(
         )
     # A running total is read once per group: with a place or condition neither grouped nor pinned, the last
     # week would pick one group's total at random instead of adding them up.
+    pinned = filter_pins(metric.filters, sem.dimensions)  # the metric's own reviewed filters fix these
     loose = [
         d.name
         for d in sem.dimensions
-        if d.type == "categorical" and d.name not in group_by and not is_single_value(filters.get(d.name))
+        if d.type == "categorical"
+        and d.name not in group_by
+        and d.name not in pinned
+        and not is_single_value(filters.get(d.name))
     ]
     if loose:
         raise QueryRefused(
             "needs_grouping",
-            f"{metric.name} is a running total kept separately for each {', '.join(loose)}, so it can't be read "
+            f"{metric.name} is a {total} kept separately for each {', '.join(loose)}, so it can't be read "
             f"for several at once: group by {', '.join(loose)} or filter each to one value.",
         )
     order_by = str(metric.order_by)
     col = {d.name: d.column for d in sem.dimensions}
     ob = _q(col[order_by])
     unit = "week" if "week" in order_by else order_by.replace("_", " ")
-    span = "year" if "year" in tname else "period"
+    span = sem.dimension(tname).grain or ("year" if "year" in tname else "period")
+    final_words = f"; the publisher gives no sign the {span} is final" if is_rate else ""
     others = [g for g in group_by if g != tname]
     # Publishers re-case and rename labels between years (NNDSS: MICHIGAN in 2024, Michigan from 2025), so a
     # period and its restatement are matched on the label key, with the contract's renamed labels mapped back.
@@ -498,10 +523,11 @@ def _compile_cumulative(
         f"CASE WHEN c.v IS NULL THEN 'no number published through {unit} ' || c.last_at"
         f" || CASE WHEN c.last_flag <> '' THEN ' (flag: ' || {_flag_text(m_flag, 'c.last_flag')} || ')' ELSE '' END"
         f"{not_zero}"
-        f" WHEN c.v_at < c.last_at THEN 'incomplete: running total last published at {unit} ' || c.v_at"
+        f" WHEN c.v_at < c.last_at THEN 'incomplete: {total} last published at {unit} ' || c.v_at"
         f" || ' of ' || c.last_at || {gap} || ', so this is not the {span} total'"
         f" WHEN {{ended}} THEN 'provisional: as published at {span} end (through {unit} ' || c.v_at || ')'"
-        f" ELSE 'provisional: running total so far (through {unit} ' || c.v_at || ')' END"
+        f" ELSE '{RUNNING_RATE_AS_PUBLISHED if is_rate else RUNNING_TOTAL_SO_FAR} (through {unit} ' || c.v_at || ')"
+        f"{final_words}' END"
     )
     flag_out = "CASE WHEN c.v_at IS DISTINCT FROM c.last_at THEN nullif(c.last_flag, '') END"
     ctes = f"WITH base AS (SELECT * FROM {_q(ds.id)}{where_sql}), cur AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
@@ -541,7 +567,7 @@ def _compile_cumulative(
         sql += " WHERE " + " AND ".join(outer_where)
     sql += " ORDER BY ALL"
     method = (
-        f"Running total ({sem.measure(metric.measure).name}) read at the last {unit} of each {span} that has a "
+        f"{total.capitalize()} ({sem.measure(metric.measure).name}) read at the last {unit} of each {span} that has a "
         f"number, labelled with that {unit}"
         + (
             f"; next {span}'s table's figure for the same {span} "
@@ -552,7 +578,11 @@ def _compile_cumulative(
             else ""
         )
         + ("; publisher total rows excluded" if metric.exclude_total_rows and ds.contract.total_rows else "")
-        + ". Weekly counts are never added up, because late reports land in the running total, not the week."
+        + (
+            f". Weekly rates are never added up into a {span} rate: the publisher's own cumulative rate is read."
+            if is_rate
+            else ". Weekly counts are never added up, because late reports land in the running total, not the week."
+        )
     )
     return CompiledMetric(sql=sql, params=[*params, *period_params], columns=columns, method=method)
 
@@ -619,12 +649,18 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
+    # The hosted server (hard rule 17): serve only datasets that passed the go-live gate, or that a maintainer kept
+    # live until they pass (golive.py); refuse every other one in plain words. The stdio server and the CLI read
+    # them all, and list_sources marks each one that isn't live. An engine at() builds for a later page inherits it.
+    require_live: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Which layer each source was read from on this connection (ADR 0020): {"layer": "mart", "model", "version",
     # "build_id"} for a gate-passed mart, {"layer": "snapshot", "why"} otherwise. Provenance names it; a reply
     # names the source in plain words only.
     layers: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Distinct place values by (dataset, column, snapshot, release), kept while the connection is (distinct_values).
+    _distinct: dict[tuple[str, str, str, str | None], tuple[Any, ...]] = field(default_factory=dict)
 
     def sum_rules(self) -> dict[str, SumRules]:
         """Each source's SumRules for query_sql, built once from the registry (it never changes in a process)."""
@@ -970,6 +1006,7 @@ class Engine:
             raise QueryRefused(e.code, e.message) from e
 
     def _reconnect(self) -> None:
+        self._distinct.clear()
         if self._con is not None:
             self._con.close()
         self._con = None
@@ -980,6 +1017,11 @@ class Engine:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.hub import HubError
+
+        if self.require_live and not ds.golive.served_hosted:
+            from health_data_registry.golive import not_live_message
+
+            raise QueryRefused("not_live", not_live_message(ds.entry.title, "; ".join(ds.golive.missing)))
 
         if ds.entry.tier == "private":
             self._private[ds.id] = self._read_private(ds)
@@ -1157,7 +1199,8 @@ class Engine:
             if hub is None and any(r for _, r in pins.values()):
                 return None
             alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
-                         getter=self.getter, isolation=self.isolation, lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
+                         getter=self.getter, isolation=self.isolation, require_live=self.require_live,
+                         lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):
                 alt.close(release_hub=alt.hub is not self.hub)
                 return None
@@ -1273,14 +1316,23 @@ class Engine:
         return envelope(ds, manifest, cm.columns, rows, sql=cm.sql, params=cm.params, method=method)
 
     def distinct_values(self, dataset_id: str, column: str) -> list[Any]:
-        """Every value a dimension column takes in the snapshot (for matching place names)."""
+        """Every value a dimension column takes in the snapshot (for matching place names).
+
+        Kept per snapshot for the life of the connection: one question reads the same place column once for each
+        series it matches (a condition can match a dozen), and a large table makes each read slow under load."""
         ds = self.registry.get(dataset_id)
-        self.manifest(dataset_id)
+        m = self.manifest(dataset_id)
         if column not in ds.contract.column_names:
             raise QueryRefused("unknown_column", f"{dataset_id} has no column {column}")
+        key = (dataset_id, column, m.snapshot_id, m.release_ref)
+        if key in self._distinct:
+            return list(self._distinct[key])
         sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
         _, rows = self._run(sql, tables=(dataset_id,))
-        return [r[0] for r in rows if r[0] is not None]
+        values = [r[0] for r in rows if r[0] is not None]
+        if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept
+            self._distinct[key] = tuple(values)
+        return values
 
     def loaded_values(
         self, dataset_id: str, column: str, timeout_s: float = LOADED_VALUES_TIMEOUT_S

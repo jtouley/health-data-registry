@@ -37,7 +37,7 @@ schema:
     value:
       place:
         column: fips
-        keyedBy: fips
+        keyedBy: key
       condition:
         none: 'One column per virus (COVID-19, influenza, RSV and combined): the table has no condition column.'
       time:

@@ -25,8 +25,8 @@ models:
     - age_cat_yrs
     conformed_dimensions:
       place:
-        column: fips
-        keyedBy: fips
+        column: place_key
+        keyedBy: key
       condition:
         column: condition
         keyedBy: label
@@ -52,10 +52,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: case_definition_era
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: 2022 onward
     constraints:
     - type: not_null
   - name: condition
@@ -64,10 +66,13 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: condition
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value:
+          catalog: conditions.labels
     constraints:
     - type: not_null
   - name: year
@@ -109,6 +114,31 @@ models:
       unit: null
       codes: []
       missing_codes: []
+    constraints:
+    - type: not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The conformed place key (dim_place''s grammar, ADR 0020): US- and the county''s five-digit FIPS
+      code where fips holds one exactly as sent, for example US-26163. Any other row says ''not keyed'' and why:
+      a suppressed or unknown county is not keyed, even where state names the state, so a figure built on this key
+      counts those rows in no state (state and state_status still say where they belong).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: fips
+            matches: '[0-9]{5}'
+          then:
+            concat:
+            - text: US-
+            - fips
+        otherwise: 'not keyed: fips holds no five-digit county FIPS code (county_status says why)'
     constraints:
     - type: not_null
   - name: case_status
@@ -171,10 +201,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: frequency
+            filled: false
+          then: 'not published: the publisher''s cell is empty'
+        otherwise: published
     constraints:
     - type: not_null
     data_tests:
@@ -194,10 +231,25 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: state_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: state
+            equals: Suppressed
+          then: suppressed by CDC (fewer than 5 records share the group)
+        - when:
+            column: state
+            equals: Unknown
+          then: not reported (Unknown)
+        - when:
+            column: state
+            matches: '[A-Z]{2}'
+          then: two-letter state postal code
+        otherwise: 'not a two-letter state postal code or a CDC marker: a label to review'
     constraints:
     - type: not_null
     data_tests:
@@ -220,10 +272,25 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: county_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: fips
+            equals: Suppressed
+          then: suppressed by CDC (fewer than 5 records share the group)
+        - when:
+            column: fips
+            equals: Unknown
+          then: not reported (Unknown)
+        - when:
+            column: fips
+            matches: '[0-9]{5}'
+          then: five-digit county FIPS code
+        otherwise: 'not a five-digit county FIPS code or a CDC marker: a label to review'
     constraints:
     - type: not_null
     data_tests:

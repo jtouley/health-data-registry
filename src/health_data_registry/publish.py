@@ -31,6 +31,13 @@ and citation, and that the MCP server reads them live from the publisher for eac
 (share-alike terms would attach to anything derived). check_release refuses data files staged for any source
 that isn't `hosting: public`.
 
+The go-live gate (golive.py, hard rule 17) decides which `hosting: public` sources get data files. A source that
+passed it is published from the lake as above, its manifest stamped with what made it ready (`golive`). A source a
+maintainer kept live until it passes (control_plane/golive.yaml, `grandfathered`) is carried forward byte for byte
+from the release it was kept from: the same data file, card, licence text and source manifest, with its old
+contract version, so every server that read it before reads it still. Any other source is listed, not hosted,
+with what it still needs.
+
 Every export runs the pre-publish checks first and writes nothing to the Hub if one fails.
 """
 
@@ -44,13 +51,13 @@ import shutil
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import duckdb
 import yaml
 
-from health_data_registry import marts
+from health_data_registry import golive, marts
 from health_data_registry.build_manifest import (
     MANIFEST_FILE as BUILD_FILE,
 )
@@ -101,12 +108,18 @@ class Release:
     local: Path
     hosted: list[str] = field(default_factory=list)
     listed: list[str] = field(default_factory=list)
+    # Hosted sources carried forward unchanged from an earlier release (kept live until they pass the gate).
+    carried: list[str] = field(default_factory=list)
+    # `hosting: public` sources the gate left out, with what each still needs.
+    not_live: dict[str, list[str]] = field(default_factory=dict)
     tag: str | None = None
     unchanged: bool = False  # the identical release was already published under `tag`; nothing was uploaded
 
     def summary(self) -> list[str]:
         out = [f"release {self.release_id} (run {self.run_date}) written to {self.dest}"]
-        out += [f"hosted {s}" for s in self.hosted]
+        out += [f"hosted {s}" + (" (carried forward unchanged; not yet passed the gate)" if s in self.carried else "")
+                for s in self.hosted]  # fmt: skip
+        out += [f"not live {s}: {'; '.join(why)}" for s, why in self.not_live.items()]
         out += [f"listed {s} (no data files; read live from the publisher)" for s in self.listed]
         out.append(f"manual check before announcing: {self.local / CHECKLIST}")
         if self.unchanged:
@@ -236,8 +249,10 @@ CLAUDE_FILE_LIMIT_NOTE = (
 )
 
 
-def not_hosted_reason(ds: Dataset) -> str:
+def not_hosted_reason(ds: Dataset, not_live: Iterable[str] = ()) -> str:
     """Why a listed source has no data files in the open release, in plain words."""
+    if why := list(not_live):
+        return "it is not live yet: it hasn't passed the go-live checks (" + "; ".join(why) + ")"
     if not ds.entry.licence.redistribution:
         return f"{ds.entry.publisher}'s terms don't allow us to share a copy"
     return "it stays private until a maintainer's reviewed catalog change makes it public"
@@ -363,7 +378,7 @@ def hosted_card(
     return _front_matter(header) + "\n" + "\n".join(body)
 
 
-def listed_card(ds: Dataset, *, release: str, run_date: str) -> str:
+def listed_card(ds: Dataset, *, release: str, run_date: str, not_live: Iterable[str] = ()) -> str:
     e = ds.entry
     header = {
         "pretty_name": f"{e.title} (listed, not hosted)",
@@ -376,7 +391,7 @@ def listed_card(ds: Dataset, *, release: str, run_date: str) -> str:
         f"# {e.title} (listed, not hosted)",
         "",
         f"{e.publisher}. This dataset is listed in release `{release}` (run {run_date}) but its data are not "
-        f"hosted here: {not_hosted_reason(ds)}.",
+        f"hosted here: {not_hosted_reason(ds, not_live)}.",
         "",
         "## Where the data live",
         "",
@@ -653,8 +668,9 @@ def _source_manifest(
     hosted: bool,
     quality: Iterable[Mapping[str, Any]] | None = None,
     build: Mapping[str, Any] | None = None,
+    ready: golive.GoLive | None = None,
 ) -> dict[str, Any]:
-    return {
+    out = {
         "release_id": release,
         "run_date": run_date,
         "source": ds.id,
@@ -677,6 +693,9 @@ def _source_manifest(
         "build": dict(build) if build else None,
         "files": {},
     }
+    if ready is not None:
+        out[golive.STAMP_KEY] = golive.stamp(ds, ready)
+    return out
 
 
 def _parquet_rows(path: Path) -> int:
@@ -694,16 +713,25 @@ def public_sources(registry: Registry) -> list[Dataset]:
     return [ds for ds in registry if ds.entry.tier != "private"]
 
 
-def lake_snapshots(registry: Registry, lake: Path) -> dict[str, tuple[Path, Manifest]]:
-    """The latest snapshot of every `hosting: public` source; stops the export if one is missing or fails the lake
-    checks (hub.verify_lake_snapshot on data.duckdb and data.parquet), so a file changed after refresh is never
-    published under a new sha256."""
+def golive_plan(registry: Registry) -> dict[str, golive.GoLive]:
+    """Each `hosting: public` source's readiness as this release judges it (golive.at_release): ready ones are
+    published from the lake, grandfathered ones carried forward, the rest listed with what they need."""
+    return {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}
+
+
+def lake_snapshots(
+    registry: Registry, lake: Path, only: Iterable[str] | None = None
+) -> dict[str, tuple[Path, Manifest]]:
+    """The latest snapshot of every `hosting: public` source the release publishes from the lake (`only`, default
+    all); stops the export if one is missing or fails the lake checks (hub.verify_lake_snapshot on data.duckdb and
+    data.parquet), so a file changed after refresh is never published under a new sha256."""
     from health_data_registry.hub import HubError, verify_lake_snapshot  # hub imports this module
 
     snaps: dict[str, tuple[Path, Manifest]] = {}
     problems: list[str] = []
+    wanted = None if only is None else set(only)
     for ds in registry:
-        if not ds.entry.hosted:
+        if not ds.entry.hosted or (wanted is not None and ds.id not in wanted):
             continue
         found = latest_snapshot(lake, ds.id)
         if found is None:
@@ -720,6 +748,64 @@ def lake_snapshots(registry: Registry, lake: Path) -> dict[str, tuple[Path, Mani
     if problems:
         raise PublishCheckFailed("; ".join(problems))
     return snaps
+
+
+HubFactory = Callable[[str], Any]
+
+
+def _default_hub_factory(url: str) -> Any:
+    from health_data_registry.hub import Hub, cache_root
+
+    return Hub(url=url, cache=cache_root())
+
+
+@dataclass(frozen=True)
+class Carried:
+    """A grandfathered source as the release it was kept from holds it, every file checked against that release."""
+
+    source_manifest: dict[str, Any]
+    files: dict[str, Path]  # path inside the source folder -> the downloaded file
+
+
+def carry_forward(ds: Dataset, ready: golive.GoLive, hub_factory: HubFactory) -> Carried:
+    """Read a grandfathered source from the release it was kept from, and check it is exactly what the maintainer
+    kept live (contract version, snapshot, data sha256) and that every file matches that release's manifest."""
+    from health_data_registry.hub import HubError  # hub imports this module
+
+    gf, url = ready.grandfathered, ready.grandfathered_from
+    if gf is None or url is None:
+        raise PublishCheckFailed(f"{ds.id}: it is not kept live from an earlier release")
+    try:
+        hub = hub_factory(url)
+        rel = hub.release()
+    except (HubError, OSError, ValueError) as e:  # any failure to read the earlier release stops the export
+        raise PublishCheckFailed(
+            f"{ds.id}: the release it is kept live from ({url}) can't be read: {e}"
+        ) from e
+    sm = (rel.get("sources") or {}).get(ds.id)
+    if (
+        not isinstance(sm, dict)
+        or not sm.get("hosted")
+        or not golive.grandfathered_match(ds, sm, rel.get("files") or {})
+    ):
+        raise PublishCheckFailed(
+            f"{ds.id}: {url} doesn't hold the contract version, snapshot and data file control_plane/golive.yaml "
+            "keeps live; nothing was published"
+        )
+    files: dict[str, Path] = {}
+    for name, meta in (sm.get("files") or {}).items():
+        if not _carried_name_ok(name):
+            raise PublishCheckFailed(
+                f"{ds.id}: {url} lists a file named {name!r}, which is not a plain path inside the source's folder; "
+                "nothing was published"
+            )
+        local = hub.fetch(f"{ds.id}/{name}")
+        if sha256_file(local) != (rel.get("files") or {}).get(f"{ds.id}/{name}", {}).get(
+            "sha256"
+        ) or sha256_file(local) != meta.get("sha256"):
+            raise PublishCheckFailed(f"{ds.id}: {name} from {url} doesn't match that release's sha256")
+        files[name] = local
+    return Carried(dict(sm), files)
 
 
 def prepare_staging(out: Path) -> None:
@@ -751,6 +837,7 @@ def stage(
     plan: ReleasePlan | None = None,
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
     build: Path | None = None,
+    hub_factory: HubFactory | None = None,
 ) -> dict[str, Any]:
     """Write the release into `out` (cards, licence texts, data files, manifests). Returns the release manifest.
 
@@ -758,8 +845,18 @@ def stage(
     checked build manifest (build_for), copied byte for byte to build.json and named in every manifest.
     """
     ports = load_ports(registry.root)
-    snaps = lake_snapshots(registry, lake)
-    rid = release_id(run_date, [m.snapshot_id for _, m in snaps.values()])
+    golive_by_id = golive_plan(registry)
+    carried = {
+        k: carry_forward(registry.get(k), v, hub_factory or _default_hub_factory)
+        for k, v in golive_by_id.items()
+        if v.status == "grandfathered"
+    }
+    snaps = lake_snapshots(registry, lake, only=[k for k, v in golive_by_id.items() if v.ready])
+    rid = release_id(
+        run_date,
+        [m.snapshot_id for _, m in snaps.values()]
+        + [str(c.source_manifest["snapshot"]["snapshot_id"]) for c in carried.values()],
+    )
     plan = plan or ReleasePlan(tag=release_tag(run_date))
     prepare_staging(out)
     build_ref = None
@@ -789,7 +886,14 @@ def stage(
             release["data_product"] = {"id": port.product_id, "version": port.product_version}
         folder = out / ds.id
         folder.mkdir()
-        hosted = ds.entry.hosted
+        ready = golive_by_id.get(ds.id)
+        if ds.id in carried and ready is not None:
+            sm = _carry(carried[ds.id], ds, ready, folder, release=rid, run_date=run_date)
+            release["sources"][ds.id] = sm
+            for name, meta in sm["files"].items():
+                release["files"][f"{ds.id}/{name}"] = meta
+            continue
+        hosted = ds.entry.hosted and ready is not None and ready.ready
         snap = snaps[ds.id][1] if hosted else None
         sm = _source_manifest(
             ds,
@@ -800,6 +904,7 @@ def stage(
             hosted=hosted,
             quality=(quality or {}).get(ds.id),
             build=build_ref,
+            ready=ready,
         )
         if hosted and snap is not None:
             target = out / data_path(ds.id)
@@ -843,7 +948,7 @@ def stage(
                 size=target.stat().st_size,
             )
         else:
-            card = listed_card(ds, release=rid, run_date=run_date)
+            card = listed_card(ds, release=rid, run_date=run_date, not_live=ready.missing if ready else ())
         (folder / "README.md").write_text(card, encoding="utf-8")
         sm["files"]["README.md"] = {"sha256": sha256_file(folder / "README.md"), "rows": None}
         (folder / "manifest.json").write_text(json.dumps(sm, indent=1) + "\n", encoding="utf-8")
@@ -857,6 +962,43 @@ def stage(
         "# Changelog\n\n" + changelog_entry(release) + ("\n" + previous if previous else ""), encoding="utf-8"
     )
     return release
+
+
+def _carried_name_ok(name: object) -> bool:
+    """A carried file's name, taken from a downloaded manifest, stays inside the source's folder and never stands
+    for the source manifest this release writes itself."""
+    if not isinstance(name, str) or not name or "\\" in name:
+        return False
+    p = PurePosixPath(name)
+    return (
+        p.as_posix() == name
+        and not p.is_absolute()
+        and all(part not in (".", "..") for part in p.parts)
+        and name != "manifest.json"
+    )
+
+
+def _carry(
+    c: Carried, ds: Dataset, ready: golive.GoLive, folder: Path, *, release: str, run_date: str
+) -> dict[str, Any]:
+    """Write a grandfathered source exactly as the earlier release held it: its files byte for byte, its source
+    manifest as it was (old contract version and snapshot, so a server of that time still reads it), with this
+    release's id and run date and the go-live stamp saying it is kept live, not passed."""
+    for name, local in c.files.items():
+        target = folder / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(local, target)
+    sm: dict[str, Any] = json.loads(json.dumps(c.source_manifest))
+    sm["release_id"] = release
+    sm["run_date"] = run_date
+    # The carried snapshot was not read by this release's build, so the source names no build (hub.release_build
+    # reads that as "built before build manifests"); the earlier release's build is kept as a record only.
+    if sm.get("build") is not None:
+        sm["carried_build"] = sm["build"]
+    sm["build"] = None
+    sm[golive.STAMP_KEY] = golive.stamp(ds, ready)
+    (folder / "manifest.json").write_text(json.dumps(sm, indent=1) + "\n", encoding="utf-8")
+    return sm
 
 
 # ------------------------------------------------------------------------------------------------ checks
@@ -920,6 +1062,19 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
         card_text = (folder / "README.md").read_text(encoding="utf-8")
         header = read_front_matter(card_text)
         sm = release["sources"][ds.id]
+        stamp = sm.get(golive.STAMP_KEY) or {}
+        if stamp.get("status") == "grandfathered":
+            # Carried forward from the release it was kept live from: every file must be that release's, unchanged.
+            gf = ds.golive.grandfathered
+            if gf is None or not golive.grandfathered_match(ds, sm, release["files"]):
+                problems.append(
+                    f"{ds.id}: it was carried forward, but isn't what control_plane/golive.yaml keeps live"
+                )
+            for name, meta in sm["files"].items():
+                p = folder / name
+                if not p.is_file() or sha256_file(p) != meta["sha256"]:
+                    problems.append(f"{ds.id}: {name} does not match its sha256 in manifest.json")
+            continue
         # The card carries the publisher's citation.
         if sm["citation"] not in card_text or not e.citation.strip():
             problems.append(f"{ds.id}: the card does not carry the publisher's citation")
@@ -942,6 +1097,10 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
                 problems.append(
                     f"{ds.id}: it is not `hosting: public` in its catalog entry but data files were staged"
                 )
+            continue
+        if not sm["hosted"] or stamp.get("ready") is not True:
+            if data_files or sm["hosted"]:
+                problems.append(f"{ds.id}: it hasn't passed the go-live checks but data files were staged")
             continue
         # Licence confirmed and recorded.
         snap_found = latest_snapshot(lake, ds.id)
@@ -1039,6 +1198,7 @@ def export_public(
     api: Any = None,
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
     build: str | None = None,
+    hub_factory: HubFactory | None = None,
 ) -> Release:
     """Stage, check and (for hf://) upload one release. Raises PublishCheckFailed before any upload.
 
@@ -1064,12 +1224,34 @@ def export_public(
             from huggingface_hub import HfApi
 
             api = HfApi(token=os.environ.get("HF_TOKEN"))
-        rid = release_id(run_date, [m.snapshot_id for _, m in lake_snapshots(registry, lake).values()])
+        plan_ids = golive_plan(registry)
+        rid = release_id(
+            run_date,
+            [
+                m.snapshot_id
+                for _, m in lake_snapshots(
+                    registry, lake, only=[k for k, v in plan_ids.items() if v.ready]
+                ).values()
+            ]
+            + [
+                v.grandfathered.snapshot_id
+                for v in plan_ids.values()
+                if v.status == "grandfathered" and v.grandfathered
+            ],
+        )
         published, changelog = published_releases(api, repo)
         plan = plan_release(run_date, rid, published, changelog)
     out = staging if to_hub else Path(dest)
     release = stage(
-        registry, lake, out, run_date=run_date, repo=repo, plan=plan, quality=quality, build=build_path
+        registry,
+        lake,
+        out,
+        run_date=run_date,
+        repo=repo,
+        plan=plan,
+        quality=quality,
+        build=build_path,
+        hub_factory=hub_factory,
     )
     problems = check_release(registry, lake, out)
     if problems:
@@ -1082,6 +1264,16 @@ def export_public(
         local=out,
         hosted=[s for s, v in release["sources"].items() if v["hosted"]],
         listed=[s for s, v in release["sources"].items() if not v["hosted"]],
+        carried=[
+            s
+            for s, v in release["sources"].items()
+            if (v.get(golive.STAMP_KEY) or {}).get("status") == "grandfathered"
+        ],
+        not_live={
+            s: list((v.get(golive.STAMP_KEY) or {}).get("missing") or [])
+            for s, v in release["sources"].items()
+            if not v["hosted"] and (v.get(golive.STAMP_KEY) or {}).get("status") == "not_live"
+        },
     )
     if plan is not None and plan.already_published:
         result.tag = plan.already_published

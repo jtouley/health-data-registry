@@ -21,7 +21,7 @@ select
   "upper_confidence_interval" as "percent_resistant_upper_95",
   "suppressed" as "suppressed_by_cdc",
   "display_tested" as "display_tested",
-  case when "percent_resistant" is not null then 'published' when "isolates_tested" < 20 then 'not calculated: fewer isolates tested than CDC''s minimum for a percent' when "suppressed" = true then 'suppressed by CDC' else 'not published: CDC gives no count and no reason' end as "value_status",
+  case when "percent_resistant" is not null then 'published' when "suppressed" = true then 'suppressed by CDC' when "isolates_tested" < 20 then 'not calculated: fewer isolates tested than CDC''s minimum for a percent' when "isolates_tested" is not null then 'not published: CDC gives a count of tested isolates but no percent and no reason' when "suppressed" = false then 'not published: CDC gives no count, and its suppression indicator says not suppressed' else 'not published: CDC gives no count and no reason' end as "value_status",
   "is_total_row" as "is_total_row",
   'year' as "period_grain",
   'unresolved: the dataset doesn''t say whether places are by facility location or patient residence (see the source contract''s openQuestions), so set them beside residence-based figures with care' as "coverage_note",

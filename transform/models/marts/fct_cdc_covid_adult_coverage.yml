@@ -245,10 +245,34 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            all:
+            - column: estimate
+              filled: true
+            - column: suppression_flag
+              blank: true
+          then: published; no flag published
+        - when:
+            column: suppression_flag
+            blank: true
+          then: empty; no flag published
+        - when:
+            column: estimate
+            filled: true
+          then:
+            concat:
+            - text: 'published; publisher flag '
+            - suppression_flag
+        otherwise:
+          concat:
+          - text: 'empty; publisher flag '
+          - suppression_flag
     constraints:
     - type: not_null
   - name: _snapshot_id

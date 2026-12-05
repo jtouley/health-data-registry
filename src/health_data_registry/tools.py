@@ -12,7 +12,7 @@ import csv
 import difflib
 import io
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple
 
@@ -29,7 +29,16 @@ from health_data_registry.query import (
     QueryRefused,
     next_step_for,
 )
-from health_data_registry.registry import Dataset, Registry, Series, UnknownDataset, norm_label, spelling_key
+from health_data_registry.registry import (
+    COVARIATE,
+    Column,
+    Dataset,
+    Registry,
+    Series,
+    UnknownDataset,
+    norm_label,
+    spelling_key,
+)
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -226,6 +235,17 @@ def _haystack(ds: Dataset) -> set[str]:
     parts += [f"{m.name.replace('_', ' ')} {m.description}" for m in ds.semantic.metrics]
     parts += [*e.conditions.labels, *(a.alias for a in e.conditions.aliases)]
     return _tokens(" ".join(parts))
+
+
+# A catalog geography level in plain words, for an answer a clinician reads (hard rule 12); the catalog keeps the
+# short token, which list_sources' geography_level filter takes. nation, state, county and country are words already.
+_GEOGRAPHY_WORDS = {
+    "surveillance_sites": "pooled surveillance sites (such as CDC's Emerging Infections Program)",
+}
+
+
+def _geography_words(levels: list[str]) -> str:
+    return ", ".join(_GEOGRAPHY_WORDS.get(lvl, lvl.replace("_", " ")) for lvl in levels)
 
 
 def _years(ds: Dataset) -> str:
@@ -499,12 +519,17 @@ def list_sources(
             continue
         rows.append(
             [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
-             _freshness(engine, ds), e.status, ds.contract.version,
+             _freshness(engine, ds), e.status, ds.golive.summary(), ds.contract.version,
              engine.provenance(ds.id)["data_from"] if engine else "",
              *provenance_fields(ds, engine).values()]
         )  # fmt: skip
     notes = (
-        ["review = draft means no maintainer has checked this source's contract yet."]
+        [
+            "review = draft means no maintainer has checked this source's contract yet.",
+            "live says whether the source has passed the go-live checks (three runs of new physicians' questions, which "
+            "are its review): 'live', 'live, not yet passed the gate' (served as it was until it "
+            "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
+        ]
         if rows
         else [
             "No source matches; try without a condition or geography.",
@@ -520,6 +545,7 @@ def list_sources(
         "updated",
         "last_fetched",
         "review",
+        "live",
         "contract_version",
         "data_from",
         *PROVENANCE_COLUMNS,
@@ -553,6 +579,8 @@ def search_datasets(
         if want and not hits:
             continue
         reason = ("mentions " + ", ".join(hits) + "; " if hits else "") + e.grain
+        if COVARIATE in e.research_areas:  # never a topic of its own (hard rule 11, ADR 0019)
+            reason = f"{COVARIATE_NOTE}; {reason}"
         ranked.append(
             (len(hits), e.id, [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), reason,
                                *provenance_fields(ds, engine).values()])
@@ -568,6 +596,11 @@ def search_datasets(
             outside_registry=_gbd_causes_named(registry, topic),
         )
     notes = ["Next: describe_dataset with a source_id to see what it can and can't answer."]
+    if any(COVARIATE in registry.get(r[0]).entry.research_areas for r in rows):
+        notes.append(
+            "A covariate here answers no question on its own: it is "
+            f"{BESIDE}. Ask suggest_datasets about an infectious disease in those places to find the rate."
+        )
     cols = ["source_id", "title", "agency", "years", "geography", "why_it_fits", *PROVENANCE_COLUMNS]
     return Result(cols, rows, notes).render(fmt)
 
@@ -588,6 +621,7 @@ def describe_dataset(
             else {
                 "count": " (added up)",
                 "running_count": " (a running total: added across places only at one week, never across weeks)",
+                "running_rate": " (a rate that runs within each period: read at the period's last week, never added up)",
             }.get(m.kind, " (never added up)")
         )
         for m in s.measures
@@ -672,7 +706,13 @@ def describe_dataset(
             + (f"; case status: {x.case_status}" if x.case_status else "")
             + (f"; case definition: {x.case_definition}" if x.case_definition else "")
         )
-    if not s.series:
+    if COVARIATE in e.research_areas:  # hard rule 11, ADR 0019
+        lines.append(
+            f"- none: this is a covariate. It describes places, not a disease: it is {BESIDE}, never an answer on "
+            "its own, and its population is never a denominator. query_sql reads one source at a "
+            "time, so get the disease rate and this table separately and set them side by side by place."
+        )
+    elif not s.series:
         lines.append("- none mapped yet (query_sql can still read the table)")
     if ds.condition_labels and s.generic_series:
         lines += [
@@ -773,6 +813,81 @@ def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, 
             # Why counts are never added across these values, so a refused question can be asked again well.
             out[d.name]["never_added_up_because"] = d.non_additive_reason
     return out
+
+
+# How every answer names a covariate's place beside a disease (hard rule 11, ADR 0019), in one phrase.
+BESIDE = "read beside an infectious-disease rate for the same places"
+COVARIATE_NOTE = f"a covariate, {BESIDE}, never an answer on its own"
+COVARIATE_ALONE = (
+    f"a covariate: it describes places, not a disease, so it is {BESIDE} and never answers on its own; ask about "
+    "an infectious disease in the same places"
+)
+
+
+def _span(ds: Dataset) -> str:
+    """A source's years in words: "2022" for one year, else as _years gives them ("2018-2022", "2026-present")."""
+    y = ds.entry.years
+    return str(y.start) if y.end == y.start else _years(ds)
+
+
+def _named(ids: Sequence[str], most: int = 3) -> str:
+    """Up to `most` source ids, saying how many more were left out."""
+    shown = list(ids[:most]) + ([f"{len(ids) - most} more"] if len(ids) > most else [])
+    return _listed(shown)
+
+
+def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> None:
+    """A covariate (hard rule 11, ADR 0019) fits only beside an infectious-disease source that fits too and reports
+    at one of its geography levels: on its own it answers nothing, and its row says so (rows are [source_id,
+    can_answer, why, supports, (unknowns, -condition hits), ...], changed in place). Its own verdict, from its
+    places, levels and years, caps the pairing: its own "no" stays "no" with its own reasons first, and its own
+    "unknown" is never promoted to "yes". A disease source of unknown fit is a partner only when it matched the
+    asked condition; beside one, or beside a source whose years miss the covariate's, the answer is "unknown"."""
+    for r in rows:
+        cov = registry.get(r[0])
+        if COVARIATE not in cov.entry.research_areas:
+            continue
+        own = [] if r[2] == "fits" else [r[2]]
+        candidates = [
+            d
+            for d in rows
+            if d[1] in ("yes", "unknown")
+            and "infectious_disease" in registry.get(d[0]).entry.research_areas
+            and (d[1] == "yes" or d[4][1] < 0)  # an unknown partner matched the asked condition
+        ]
+        candidates.sort(key=lambda d: (d[1] != "yes", d[4], d[0]))
+        partners = [
+            d for d in candidates if set(registry.get(d[0]).entry.geography) & set(cov.entry.geography)
+        ]
+        if r[1] == "no":
+            r[2] = "; ".join([*own, COVARIATE_NOTE if candidates else COVARIATE_ALONE])
+            continue
+        if not partners:
+            r[1] = "no"
+            r[2] = (
+                f"none of the infectious-disease sources that may answer ({_named([d[0] for d in candidates])}) "
+                f"goes down to {_geography_words(cov.entry.geography)}, so there is no rate to set it beside; "
+                f"{COVARIATE_NOTE}"
+                if candidates
+                else COVARIATE_ALONE
+            )
+            continue
+        years = (cov.entry.years.start, cov.entry.years.end)
+        timed = [d for d in partners if _years_overlap(registry.get(d[0]), *years)]
+        fitting = [d[0] for d in timed if d[1] == "yes"]
+        if r[1] == "yes" and fitting:
+            r[2] = f"fits beside {_named(fitting)}: {COVARIATE_NOTE}"
+            continue
+        r[1] = "unknown"
+        first = partners[0]
+        why = [f"{first[0]} is itself marked unknown: {first[2]}"] if first[1] == "unknown" else []
+        why += [x for x in own if x != first[2]]  # its own unknowns, each said once
+        if not timed:
+            why.append(
+                f"it covers {_span(cov)} only and {first[0]} covers {_span(registry.get(first[0]))}; which "
+                "year's rate an edition sits beside is yours to state (an open question in its contract)"
+            )
+        r[2] = "; ".join([f"may fit beside {_named([d[0] for d in partners])}", *why, COVARIATE_NOTE])
 
 
 _VOCAB = coverage.vocabulary()
@@ -1021,6 +1136,8 @@ def suggest_datasets(
             why_not.append(
                 f"{gbd_measure.group(0).lower()} is a modelled GBD estimate, which no source here holds"
             )
+        elif COVARIATE in e.research_areas:
+            pass  # no conditions by design: judged beside the disease sources (_covariates_beside_disease)
         elif asks_population and "denominator" in e.research_areas:
             pass  # a population denominator answers a question about population, whatever the condition
         elif not specific:
@@ -1055,7 +1172,9 @@ def suggest_datasets(
             unknown.append(f"covers {cov.place_words} only; say which place you mean")
         missing = sorted(lvl for lvl in levels if lvl not in e.geography)
         if missing:
-            why_not.append(f"goes down to {', '.join(e.geography)} only, not {', '.join(missing)}")
+            why_not.append(
+                f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
+            )
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
         gated = _only_when_asked_with(ds)
@@ -1069,6 +1188,7 @@ def suggest_datasets(
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
         rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports, (len(unknown), -len(hits)),
                      *provenance_fields(ds, engine).values()])  # fmt: skip
+    _covariates_beside_disease(registry, rows)
     rank = {"yes": 0, "unknown": 1, "no": 2}
     rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))  # then fewest unknowns, most condition words matched
     notes = [
@@ -1136,6 +1256,34 @@ def _not_places(words: Sequence[str]) -> str:
 # ------------------------------------------------------------------------------------------ series
 
 
+def _place_key(col: Column) -> Callable[[str], str]:
+    """How a place label is compared with a place asked for: the place geo.py knows it as, else the label's key
+    with the contract's renamed labels mapped back."""
+
+    def key(text: str) -> str:
+        p = geo.place(text)
+        return p.name if p else norm_label(col.canonical_label(text))
+
+    return key
+
+
+def may_hold_places(ds: Dataset, s: Series, locations: Sequence[str]) -> bool:
+    """Whether series s could hold any of the places asked, from declarations only (nothing is read): False only
+    when the series' place column has a contract enum (every place it takes) and none of them is a place asked.
+    With no places asked, or no enum, it can. Pure, so a caller can filter sources before fetching any.
+
+    Nothing checks the enum against the data yet (no dbt accepted_values test is generated from it), so
+    _match_places trusts it only for a source read live, where a needless fetch costs minutes; a stored copy is
+    always read, so a place the publisher added since the contract was written is never hidden."""
+    if not locations or s.location_dimension is None:
+        return True
+    col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
+    if not col.enum:
+        return True
+    key = _place_key(col)
+    return bool({key(v) for v in col.enum} & {key(loc) for loc in locations})
+
+
 def _match_places(
     engine: Engine, ds: Dataset, s: Series, locations: Sequence[str]
 ) -> tuple[dict[Any, str], list[str]]:
@@ -1146,13 +1294,13 @@ def _match_places(
     """
     assert s.location_dimension is not None  # noqa: S101 - callers check; a series without places has none
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
-    raw_values = engine.distinct_values(ds.id, col.name)
-
-    def key(text: str) -> str:
-        p = geo.place(text)
-        return p.name if p else norm_label(col.canonical_label(text))
-
+    key = _place_key(col)
     wanted = {loc: key(loc) for loc in locations}
+    if ds.entry.tier == "live" and not may_hold_places(ds, s, locations):
+        # A source read live from the publisher whose contract lists every place the column takes, none of them
+        # asked for, is never fetched for it.
+        return {}, list(locations)
+    raw_values = engine.distinct_values(ds.id, col.name)
     out: dict[Any, str] = {}
     for raw in raw_values:
         k = key(str(raw))
@@ -1749,6 +1897,8 @@ def list_caveats(
             )
         if ds.entry.status != "reviewed":
             rows.append([ds.id, "review", "Contract is a draft; no maintainer has reviewed it yet."])
+        if not ds.golive.ready:
+            rows.append([ds.id, "go-live", ds.golive.summary()])
     rows += [["all", "geography", t] for t in GEOGRAPHY_TRAPS]
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
 
