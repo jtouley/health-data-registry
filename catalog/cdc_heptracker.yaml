@@ -28,15 +28,14 @@ source:
   api_url: https://data.cdc.gov/resource/jkcx-ndu8.json
 codebook_url: https://www.cdc.gov/hepatitis/php/data-research/methodology.html
 caveats:
-  - "Cases are those reported to CDC's National Notifiable Diseases Surveillance System (NNDSS); deaths come from death certificates in the National Vital Statistics System (NVSS). A case count and a death count are different measures and are never added."
+  - "Cases are those reported to CDC's National Notifiable Diseases Surveillance System (NNDSS); deaths come from death certificates in the National Vital Statistics System (NVSS). A case count and a death count are different measures and are never added (the Type column description)."
   - "A count or rate CDC did not publish carries CDC's code instead: — not reported, U unavailable, N not reportable, S suppressed, UR unreliable (column description). Every row is shown with its code; a code is never a zero."
   - "CDC's 'Total' area row is nationwide (column description); ask without a place to see it. A state's figure is its own row, never added up."
-  - "Rates are never added, and age, sex, race and ethnicity, region and risk groups each cover the same cases again."
-  - "Risk and exposure groups exist for acute hepatitis A, B and C cases only, and have counts but no rates."
-  - "Perinatal hepatitis B and C have counts only, no rates; perinatal hepatitis C starts in 2018."
+  - "Rates are never added, and age, sex, race and ethnicity, region and risk groups each cover the same cases again (the grouping column's description in the contract: each grouping is its own breakdown)."
+  - "Risk and exposure groups exist for hepatitis A, acute hepatitis B and acute hepatitis C cases only, and have counts but no rates; region (HHS) rows are hepatitis B and C deaths only (data.cdc.gov, checked 2026-12-04; the contract warns if that changes)."
+  - "Perinatal hepatitis B and C have counts only, no rates; perinatal hepatitis C starts in 2018 (the year column description)."
   - "CDC publishes no confidence interval for these counts or rates."
   - "Reported cases are the cases reported to CDC, not all infections: most hepatitis B and C infections are never diagnosed or reported, so the counts are not a measure of how many people are infected."
-  - "Region rows (HHS regions) are hepatitis B and C deaths only; risk and exposure rows are acute hepatitis A, B and C cases only."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): the acute conditions only. Chronic and perinatal
   # infection and viral hepatitis deaths span several GBD causes (see the contract's open questions). GBD

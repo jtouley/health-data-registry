@@ -3,6 +3,7 @@ dataset: cdc_nssp_ed_trajectories
 # State and national answers read CDC's own state and United States rows (trend_source State or United States),
 # never their counties; county rows carry their Health Service Area's figures and have metrics of their own.
 # Only the three single-virus state and national metrics feed a series (get_series). The combined metric and the
+# TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
 # four *_hsa metrics are defined for the analysis path (Engine.query_metric) and for search; no tool serves them
 # yet, and query_sql reaches the same rows. Each is tested in tests/test_source_cdc_nssp_ed_trajectories.py.
 version: 0.1.0

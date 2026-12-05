@@ -29,13 +29,13 @@ source:
   api_url: https://data.cdc.gov/resource/jqxy-cyu2.json
 codebook_url: https://data.cdc.gov/d/jqxy-cyu2
 caveats:
-  - "By state only: there is no national or regional figure here, and states are never added up to make one (the laboratories' coverage differs by state)."
+  - "By state only: there is no national or regional figure here, and states are never added up to make one (dataset description: results are reported at the state level; the laboratories' coverage differs by state)."
   - "Commercial laboratories only (Labcorp, Quest Diagnostics, Aegis Sciences, ARUP Laboratories and Perimeter): not a representative sample of US testing, and CDC says the counts are not a measure of disease burden or of all testing in a state."
-  - "Counts tests (specimens or accessions), not people: one patient can have more than one specimen tested."
+  - "Counts tests (specimens or accessions), not people: one patient can have more than one specimen tested (dataset description)."
   - "CDC suppresses the counts and the percent when fewer than 10 tests, or fewer than 10 positive tests, are reported; zeros are not suppressed. A suppressed value is shown as no value, never as zero."
   - "Weeks are by specimen collection date, and CDC says values for earlier weeks may change as more results arrive."
   - "COVID-19, influenza and RSV come from different laboratories and test panels: CDC says the three are not directly comparable, and they are never added or pooled."
-  - "State is the patient's ZIP code of residence or, where that is missing, the ordering provider's ZIP code."
+  - "State is the patient's ZIP code of residence or, where that is missing, the ordering provider's ZIP code (dataset description)."
   - "Laboratory coverage differs by state: Montana, North Dakota, South Dakota, Nebraska, Rhode Island, Hawaii, Guam and the US Virgin Islands had no published percent in any week (read 4 December 2026: no tests, or counts under CDC's suppression threshold), so a ranking of states covers only the states with a percent."
   - "A week with 0 tests has no percent (nothing to divide by); CDC says zeros are not suppressed, so it is not a suppressed value."
 gbd:
