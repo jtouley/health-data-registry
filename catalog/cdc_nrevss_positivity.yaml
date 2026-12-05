@@ -59,8 +59,3 @@ contract: contracts/cdc_nrevss_positivity.odcs.yaml
 semantic_model: semantic/cdc_nrevss_positivity.yaml
 status: draft
 hosting: public
-# Every source gets staging, intermediate and mart models (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Staging and intermediate models exist; its mart is being built on branch feat/marts-a, pull request not yet open."

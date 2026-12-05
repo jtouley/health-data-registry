@@ -1158,9 +1158,15 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
+    # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
+    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
+    grain: Literal["week", "year", "season", "school_year", "survey_cycle"] | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
+        if self.grain is not None and self.type != "time":
+            raise ValueError(f"dimension {self.name}: grain only goes on a time dimension")
         if self.non_additive and not (self.non_additive_reason or "").strip():
             raise ValueError(
                 f"dimension {self.name}: non_additive: true needs a non_additive_reason saying why"
