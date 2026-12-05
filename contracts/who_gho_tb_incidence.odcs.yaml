@@ -30,7 +30,7 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/MDG_0000000020"}
     customProperties:
-      - property: conformedDimensions
+      - property: placeResolution
         value:
           place:
             match: iso3

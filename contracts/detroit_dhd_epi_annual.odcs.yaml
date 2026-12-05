@@ -26,7 +26,7 @@ schema:
     description: "One row per condition worksheet, place and year."
     dataGranularityDescription: "condition (worksheet) x place (Detroit, Michigan) x calendar year"
     customProperties:
-      - property: conformedDimensions
+      - property: placeResolution
         value:
           place:
             match: state_name

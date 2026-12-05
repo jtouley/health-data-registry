@@ -287,15 +287,15 @@ def _declaring(registry: Registry, ds_id: str, place: dict[str, Any] | None) -> 
 
 
 def _conforming(ds: Dataset, place: dict[str, Any] | None) -> Dataset:
-    """The source with its contract declaring conformedDimensions.place instead of what it declares (None: no
+    """The source with its contract declaring placeResolution.place instead of what it declares (None: no
     place declared at all), parsed by the registry (#247): the same checks a contract file gets when the registry
     loads, never a patched `raw`."""
     from dataclasses import replace
 
     schema = dict(ds.contract.raw["schema"][0])
-    kept = [cp for cp in schema.get("customProperties", []) if cp.get("property") != "conformedDimensions"]
+    kept = [cp for cp in schema.get("customProperties", []) if cp.get("property") != "placeResolution"]
     schema["customProperties"] = kept + (
-        [{"property": "conformedDimensions", "value": {"place": place}}] if place is not None else []
+        [{"property": "placeResolution", "value": {"place": place}}] if place is not None else []
     )
     return replace(ds, contract=parse_contract({**ds.contract.raw, "schema": [schema]}, expected_id=ds.id))
 
@@ -417,7 +417,7 @@ def test_level_never_declares_places(tmp_path: Path, level: str) -> None:
 
 
 CONFORMED = {
-    "property": "conformedDimensions",
+    "property": "placeResolution",
     "value": {
         "place": {
             "match": "state_name",

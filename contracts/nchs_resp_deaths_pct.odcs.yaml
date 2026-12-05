@@ -28,7 +28,7 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/53g5-jf7x.json"}
     customProperties:
-      - property: conformedDimensions
+      - property: placeResolution
         value:
           place:
             match: fixed

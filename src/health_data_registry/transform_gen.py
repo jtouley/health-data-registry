@@ -1124,7 +1124,7 @@ def coverage_declarations_sql(registry: Registry) -> str:
 
 
 def observed_places_sql(registry: Registry) -> str:
-    """The places and years each stored source's rows name, keyed to dim_place by its conformedDimensions."""
+    """The places and years each stored source's rows name, keyed to dim_place by its placeResolution."""
     parts = []
     for ds in stored(registry):
         cd = ds.contract.conformed
@@ -1174,9 +1174,9 @@ def observed_places_sql(registry: Registry) -> str:
         "cast(null as bigint) as year, cast(0 as bigint) as row_count where false"
     )
     return (
-        f"-- {HEADER.format(src='contracts/ (schema customProperties.conformedDimensions)')}\n"
+        f"-- {HEADER.format(src='contracts/ (schema customProperties.placeResolution)')}\n"
         "-- A place label matches dim_place by name (label_key: case, edge spaces and dots ignored) at the levels the\n"
-        "-- source reports, or by its contract's conformedDimensions label; FIPS sources build the key (county 000 is\n"
+        "-- source reports, or by its contract's placeResolution label; FIPS sources build the key (county 000 is\n"
         "-- the Census file's state row). dim_place's label aliases (readIn: labels) are matched too. A label that names\n"
         "-- no place in dim_place is left out.\n"
         f"{body}\n"

@@ -203,9 +203,18 @@ All notable changes to this project are documented here. The format follows
   MDHHS measles dashboard for Michigan and its counties. Each declaration cites the publisher's own file or page.
   The EIP and RESP-NET catchments are declared as catchments with their places unknown, so they are never a fit for
   a whole state, and the conference abstract lists cover no place. A source that declares nothing stays "unknown".
+- A source contract says how its own place labels reach `dim_place` in `placeResolution` (#436); the name
+  `conformedDimensions` now belongs only to model contracts, where it names the mart column that holds each conformed
+  key, and a source contract that still writes it is refused with the new name. HepTracker's 'Total', NREVSS, NCHS
+  and NHANES reach the United States; Lyme's states by postal code; WHO's countries by ISO3, its six region rows
+  and its global row; the adult vaccination coverage tables' 'Region 1' to 'Region 10' as HHS regions;
+  SchoolVaxView's New York City; the Detroit sources' city. `dim_place` lists the WHO regions with their member
+  countries (WHO GHO's own list), WHO's global figure, the ten HHS regions with their states, and the ISO code each
+  territory also has; the territories can be named in a question, and "Georgia" names both a US state and a
+  country.
 - One list of place keys, `dim_place` (the United States, states, territories, counties, the cities reported
   apart from their states, ISO3 countries and WHO regions). The server's place names are read from it, and the
-  registry refuses a contract whose coverage or `conformedDimensions` names a key that isn't there, or is
+  registry refuses a contract whose coverage or `placeResolution` names a key that isn't there, or is
   malformed, when it loads. "The United States" is the nation as each publisher reports it; each source that
   declares it says what its national row includes (NNDSS's US RESIDENTS row leaves the territories to their own
   rows), and `suggest_datasets` names that scope. Puerto Rico and the other territories are their own places,

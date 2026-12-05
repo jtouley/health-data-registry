@@ -6,7 +6,7 @@ source whose coverage isn't declared covers "unknown", and an unknown never coun
 Where it reads today, in order:
 
 - places: the contract's coverage block (#223: which places, whole or some counties, over which years, on which
-  publisher basis) and its schema's ``conformedDimensions`` place keys, both parsed and checked by the registry
+  publisher basis) and its schema's ``placeResolution`` place keys, both parsed and checked by the registry
   against dim_place (contracts/models/dim_place.odcs.yaml, the one list of place keys). Nothing else, and never the
   catalog's ``level`` or ``country``: those say who publishes a source, not where its rows are (a federal network
   can cover a few counties in some states, and an international abstract list covers no country). A source with no
@@ -155,7 +155,7 @@ class Coverage:
     # What this source's own national row includes (coverage.nationalScope); None when not declared.
     national_scope: str | None = None
     # Each place's declared intervals (the coverage block): key -> (valid_from, valid_to, part, counties). A key
-    # with none (a conformedDimensions label) is declared for every year of the source.
+    # with none (a placeResolution label) is declared for every year of the source.
     spans: Mapping[str, tuple[Span, ...]] = field(default_factory=dict)
 
     def _in_force(self, key: str, start: int | None, end: int | None) -> tuple[Span, ...] | None:

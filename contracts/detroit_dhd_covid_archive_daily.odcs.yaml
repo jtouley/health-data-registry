@@ -26,7 +26,7 @@ schema:
     description: "One row per day for the daily case bars (case_status 'Confirmed'), and one per day for the chart's 7-day average line (case_status empty; not read by any metric)."
     dataGranularityDescription: "disease date (day) x chart layer"
     customProperties:
-      - property: conformedDimensions
+      - property: placeResolution
         value:
           place:
             match: fixed

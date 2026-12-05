@@ -33,7 +33,7 @@ schema:
         value: "sumlev = '040'"
         description: "State rows (SUMLEV 040) are totals of their counties (SUMLEV 050). Structural fact checked live 2026-11-24: for all 51 states and every year 2020-2025 the state POPESTIMATE equals the sum of its county rows (0 mismatches of 306), and the 51 state rows sum to the United States row of NST-EST2025-ALLDATA for every year (e.g. 341,784,857 for 2025)."
       - {property: tableShape, value: estimate_table}
-      - property: conformedDimensions
+      - property: placeResolution
         value:
           place: {match: fips, stateColumn: state_fips, countyColumn: county_fips}
           time: {year: year, dateBasis: "July 1 of the year (the estimate's reference date)"}
