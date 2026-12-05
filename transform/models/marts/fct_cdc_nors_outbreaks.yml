@@ -325,10 +325,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: hospitalized_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: hospitalizations
+            filled: true
+          then: published
+        otherwise: not reported
     constraints:
     - type: not_null
     data_tests:
@@ -346,10 +353,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: deaths_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: deaths
+            filled: true
+          then: published
+        otherwise: not reported
     constraints:
     - type: not_null
     data_tests:

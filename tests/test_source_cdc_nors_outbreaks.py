@@ -160,7 +160,11 @@ def _series(eng: Engine, condition: str, places: list[str]) -> list[tuple[str, s
 
 def test_a_norovirus_outbreak_question_routes_here() -> None:
     rows = _rows(tools.suggest_datasets(_registry(), "norovirus outbreaks in Michigan"))
-    assert next(r for r in rows if r["source_id"] == DS)["can_answer"] == "yes"
+    row = next(r for r in rows if r["source_id"] == DS)
+    # It fits on condition and measure; whether it covers Michigan stays unknown until its places are declared
+    # (#223), so it is never a "no".
+    assert row["can_answer"] == "unknown", row
+    assert row["why"].startswith("this source doesn't declare which places it covers yet"), row
 
 
 def test_a_plain_disease_question_never_gets_outbreak_illnesses() -> None:
