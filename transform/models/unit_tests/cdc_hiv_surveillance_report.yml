@@ -1,0 +1,20 @@
+# Hand-written dbt unit tests of the fact generated from its model contract (fct_cdc_hiv_surveillance_report). One
+# file per source. Every printed row is kept; CDC's Subtotal and Total rows read as total rows and keep their
+# figures; the heading row for the territories reads 'heading, no figures' with empty values, never zeros.
+version: 2
+unit_tests:
+- name: fct_cdc_hiv_surveillance_report_keeps_every_row_and_names_its_kind
+  model: fct_cdc_hiv_surveillance_report
+  given:
+  - input: ref('int_cdc_hiv_surveillance_report')
+    rows:
+    - {area: Michigan, diagnoses_13_plus: 700, diagnoses_13_plus_rate: 8.1, diagnoses_children: 1, diagnoses_children_rate: 0.1, diagnoses_total: 701, diagnoses_total_rate: 7.0, prevalence_13_plus: 17000, prevalence_13_plus_rate: 200.0, prevalence_children: 10, prevalence_children_rate: 0.6, prevalence_total: 17010, prevalence_total_rate: 170.0, sheet_row: 27, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: Subtotal, diagnoses_13_plus: 38434, diagnoses_13_plus_rate: 13.3, diagnoses_children: 63, diagnoses_children_rate: 0.1, diagnoses_total: 38497, diagnoses_total_rate: 11.3, prevalence_13_plus: 1142538, prevalence_13_plus_rate: 395.5, prevalence_children: 971, prevalence_children_rate: 1.9, prevalence_total: 1143509, prevalence_total_rate: 336.2, sheet_row: 56, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: U.S. territories and freely associated states, diagnoses_13_plus: null, diagnoses_13_plus_rate: null, diagnoses_children: null, diagnoses_children_rate: null, diagnoses_total: null, diagnoses_total_rate: null, prevalence_13_plus: null, prevalence_13_plus_rate: null, prevalence_children: null, prevalence_children_rate: null, prevalence_total: null, prevalence_total_rate: null, sheet_row: 57, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: Total, diagnoses_13_plus: 38793, diagnoses_13_plus_rate: 13.3, diagnoses_children: 63, diagnoses_children_rate: 0.1, diagnoses_total: 38856, diagnoses_total_rate: 11.3, prevalence_13_plus: 1158701, prevalence_13_plus_rate: 396.7, prevalence_children: 971, prevalence_children_rate: 1.9, prevalence_total: 1159672, prevalence_total_rate: 337.4, sheet_row: 66, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {area: Michigan, row_kind: area, condition: HIV, diagnoses_total: 701, is_total_row: false}
+    - {area: Subtotal, row_kind: subtotal, condition: HIV, diagnoses_total: 38497, is_total_row: true}
+    - {area: U.S. territories and freely associated states, row_kind: "heading, no figures", condition: HIV, diagnoses_total: null, is_total_row: false}
+    - {area: Total, row_kind: total, condition: HIV, diagnoses_total: 38856, is_total_row: true}

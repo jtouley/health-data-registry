@@ -407,3 +407,88 @@ def test_skipped_footer_rows_are_recorded() -> None:
     e = entry("https_file", {"format": "csv", "skip_footer_rows": 1})
     got = list(pages(e, Site({URL: CSV})))
     assert got[0].provenance["skipped_footer_rows"] == "1" and len(got[0].records) == 1
+
+
+# A header printed over three rows, as CDC's HIV surveillance tables print it: a merged group label over a merged
+# age label over 'No.' and 'Rate', and two rows printed alike ('Subtotal') that only their position tells apart.
+HEADED = xlsx_bytes(
+    [
+        [("str", "Table 16. Toy title", 0)],
+        [None, ("str", "Diagnosis, 2024", 0), None, None, None],
+        [None, ("str", "Aged 13+", 0), None, ("str", "Total", 0), None],
+        [("str", "Area", 0), ("str", "No.", 0), ("str", "Rate", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+        [("str", "Alabama", 0), ("n", "688", 0), ("n", "15.8", 0), ("n", "691", 0), ("n", "13.4", 0)],
+        [("str", "Subtotal", 0), ("n", "700", 0), ("n", "15", 0), ("n", "703", 0), ("n", "13", 0)],
+        [("str", "Subtotal", 0), ("n", "9", 0), ("n", "11", 0), ("n", "9", 0), ("n", "10", 0)],
+    ],
+    sheet="Table 16",
+    merged=["A1:E1", "B2:E2", "B3:C3", "D3:E3"],
+)
+HEADED_BLOCK = {"format": "xlsx", "sheet": "Table 16", "header_row": 4, "header_rows_above": 2}
+
+
+def test_a_header_over_several_rows_reads_one_label_per_column() -> None:
+    got = list(pages(entry("https_file", HEADED_BLOCK), Site({URL: HEADED})))
+    first = got[0].records[0]
+    assert first["Area"] == "Alabama"
+    assert first["Diagnosis, 2024 | Aged 13+ | No."] == "688"  # merged cells give their text to every column
+    assert first["Diagnosis, 2024 | Total | Rate"] == "13.4"
+    assert len(got[0].records) == 3
+
+
+def test_the_header_row_alone_repeats_labels_and_is_refused() -> None:
+    with pytest.raises(LayoutError, match="repeats a label"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "header_rows_above": 0}), Site({URL: HEADED})))
+
+
+def test_rows_above_the_first_row_are_refused() -> None:
+    with pytest.raises(LayoutError, match="no 5 rows above its header row"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "header_rows_above": 5}), Site({URL: HEADED})))
+
+
+def test_row_field_keeps_rows_printed_alike_apart() -> None:
+    got = list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "sheet_row"}), Site({URL: HEADED})))
+    subtotals = [r["sheet_row"] for r in got[0].records if r["Area"] == "Subtotal"]
+    assert subtotals == ["6", "7"]  # the sheet's own 1-based rows, metadata beside the values as sent
+
+
+def test_row_field_never_shadows_a_column_of_the_file() -> None:
+    with pytest.raises(LayoutError, match="already a column"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "document_url"}), Site({URL: HEADED})))
+
+
+def test_a_header_separator_with_no_visible_character_is_refused() -> None:
+    with pytest.raises(ValueError, match="visible character"):
+        entry("https_file", {**HEADED_BLOCK, "header_separator": "   "})
+
+
+def test_a_value_printed_above_the_header_is_carried_on_every_record() -> None:
+    block = {
+        **HEADED_BLOCK,
+        "printed_fields": [{"field": "table_no", "row": 1, "pattern": r"Table ([0-9]+)\. Toy title"}],
+    }
+    got = list(pages(entry("https_file", block), Site({URL: HEADED})))
+    assert {r["table_no"] for r in got[0].records} == {"16"}
+
+
+def test_a_printed_value_that_does_not_match_is_refused_never_guessed() -> None:
+    block = {
+        **HEADED_BLOCK,
+        "printed_fields": [{"field": "table_no", "row": 1, "pattern": r"Table ([0-9]+)\. Other"}],
+    }
+    with pytest.raises(LayoutError, match="does not read as its catalogued pattern"):
+        list(pages(entry("https_file", block), Site({URL: HEADED})))
+
+
+def test_a_printed_row_must_sit_above_the_header() -> None:
+    block = {**HEADED_BLOCK, "printed_fields": [{"field": "area_no", "row": 5, "pattern": r"(Alabama)"}]}
+    with pytest.raises(LayoutError, match="not above the header row"):
+        list(pages(entry("https_file", block), Site({URL: HEADED})))
+
+
+def test_a_printed_pattern_has_exactly_one_group() -> None:
+    with pytest.raises(ValueError, match="exactly 1 group"):
+        entry(
+            "https_file",
+            {**HEADED_BLOCK, "printed_fields": [{"field": "t", "row": 1, "pattern": "Table 16"}]},
+        )

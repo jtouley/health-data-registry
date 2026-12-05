@@ -204,3 +204,17 @@ def merged_in_row(merged: Sequence[str], row: int) -> list[str]:
         if rows and min(rows) <= row <= max(rows):
             hits.append(ref)
     return hits
+
+
+def merged_origin(merged: Sequence[str], row: int, col: int) -> tuple[int, int]:
+    """The 0-based cell whose text a merged range shows at (row, col): its top-left cell; (row, col) itself when no
+    merged range covers it."""
+    for ref in merged:
+        ends = [_CELL_REF.match(p) for p in ref.split(":")]
+        if len(ends) != 2 or None in ends:
+            continue
+        (r0, r1) = sorted(int(m.group(2)) - 1 for m in ends if m is not None)
+        (c0, c1) = sorted(_col(m.group(1)) for m in ends if m is not None)
+        if r0 <= row <= r1 and c0 <= col <= c1:
+            return r0, c0
+    return row, col

@@ -156,6 +156,19 @@ def _member_path(v: str) -> str:
     return v
 
 
+class PrintedField(Strict):
+    """A value the file prints once, above its header, carried on every record (HttpsFileConfig.printed_fields)."""
+
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    row: int = Field(ge=1, le=50)  # 1-based, above the header row
+    pattern: str
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v, groups=1)
+
+
 class HttpsFileConfig(Strict):
     """One file over HTTPS: csv or xlsx, alone or as one named member of a zip archive.
 
@@ -169,6 +182,18 @@ class HttpsFileConfig(Strict):
     zip_member: str | None = None  # the one member read from a .zip, by exact path
     sheet: str | None = None  # xlsx only, and required: by name, never by position
     header_row: int = cap(1, ceiling=1_000)  # 1-based
+    # Label rows printed above the header row (a header over several rows: 'Diagnosis, 2024' over 'Persons aged >=13
+    # years' over 'No.'): each column's label is its cells in those rows and the header row, top to bottom, joined by
+    # header_separator, a merged cell's text read in every column it spans. 0 reads the header row alone.
+    header_rows_above: int = Field(default=0, ge=0, le=5)
+    header_separator: str = Field(default=" | ", min_length=1, max_length=10)
+    # Opt-in metadata: each record's 1-based row number in the sheet (or line in the csv) under this field name, for
+    # a file that prints two rows alike (two 'Subtotal' rows), which only their position tells apart.
+    row_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    # Opt-in metadata read from text the file prints above its header (a title row naming the table's year): each
+    # entry's pattern, matched whole against the first non-empty cell of its 1-based row, has one group, whose text
+    # every record carries under the entry's field. No match refuses the file rather than guessing the value.
+    printed_fields: list[PrintedField] = Field(default_factory=list, max_length=5)
     skip_footer_rows: int = Field(default=0, ge=0, le=1_000)
     expected_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     # Caps on what an archive (a zip, or the xlsx container itself) may expand to.
@@ -197,6 +222,8 @@ class HttpsFileConfig(Strict):
             raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
+        if not self.header_separator.strip():
+            raise ValueError("header_separator has a visible character, so joined labels stay readable")
         return self
 
 

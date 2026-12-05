@@ -198,6 +198,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_hiv_surveillance_report`, HIV diagnoses in 2024 and persons
+  living with diagnosed HIV at year-end 2024 for each state, DC and U.S. territory, counts and CDC's rates per
+  100,000, from Table 16 of CDC's NHSS data release workbook, read as config on the `https_file` type. Diagnoses
+  answer an HIV question; prevalence answers only a question about prevalence or people living with HIV. CDC's
+  subtotal and total rows are marked and never added. Mart `fct_cdc_hiv_surveillance_report`, generated from its
+  model contract.
+- `https_file` reads a header printed over several rows (`header_rows_above`, a merged cell's text in every
+  column it spans), can number each row as metadata (`row_field`), and can carry a value printed above the header,
+  such as a title's year (`printed_fields`, a catalogued one-group pattern; no match refuses the file).
 - New source, draft (contract not yet reviewed): `cdc_svi_county`, the CDC/ATSDR Social Vulnerability Index 2022
   for every US county, the first covariate under the widened hard rule 11 (ADR 0019). Read from svi.cdc.gov as
   config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never

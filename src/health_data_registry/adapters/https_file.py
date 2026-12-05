@@ -4,7 +4,10 @@ The raw store keeps the downloaded file itself (the zip, not the extracted membe
 member read and its own sha256. Records are keyed by the header row's labels (``header_row``, or a ``locate``
 extension such as header_row_finder), every value as stored: CSV text as written, and for xlsx the cell's stored
 value with its number format beside it under ``<label> (number format)``, never the display string (xlsx.py).
-Footer rows the config names (``skip_footer_rows``) are left out, and the number left out is recorded with the
+A header printed over several rows reads as one label per column (``header_rows_above``: the cells above the
+header row joined to it, a merged cell's text in every column it spans). Footer rows the config names
+(``skip_footer_rows``) are left out; with ``row_field``, each record also carries its 1-based row number, and with ``printed_fields`` a value the file
+prints above its header (a title's year), read by a catalogued one-group pattern or refused, and the number left out is recorded with the
 file's provenance (``skipped_footer_rows``); nothing else is dropped, renamed or computed. Every column the file has
 is handed on, not only the ones the contract reads (hard rule 15).
 Every row carries its document's provenance (``document_url``, ``document_sha256``, ``document_retrieved_at``).
@@ -24,9 +27,9 @@ from collections.abc import Iterator
 from health_data_registry.adapters import DOCUMENT_FIELDS, Fetcher, LayoutError, Page, Read, with_document
 from health_data_registry.adapters.archive import Caps, read_member
 from health_data_registry.adapters.extensions import resolved
-from health_data_registry.adapters.xlsx import merged_in_row, read_sheet
+from health_data_registry.adapters.xlsx import merged_in_row, merged_origin, read_sheet
 from health_data_registry.registry import CatalogEntry
-from health_data_registry.source_config import HttpsFileConfig
+from health_data_registry.source_config import HttpsFileConfig, match_whole
 
 FORMAT_SUFFIX = " (number format)"
 
@@ -77,6 +80,42 @@ def _header_index(entry: CatalogEntry, cfg: HttpsFileConfig, grid: list[list[str
     return h
 
 
+def _labels(
+    entry: CatalogEntry, cfg: HttpsFileConfig, grid: list[list[str | None]], merged: list[str], h: int
+) -> list[str]:
+    """Each column's label: its header-row cell, or with ``header_rows_above``, its cells in those rows and the header
+    row, top to bottom, each trimmed, the empty ones left out, joined by ``header_separator``. A merged cell above the
+    header row gives its text to every column it spans; the header row itself never has a merged cell (refused
+    above), so each label ends in the column's own cell."""
+    top = h - cfg.header_rows_above
+    if top < 0:
+        raise LayoutError(f"{entry.id}: the file has no {cfg.header_rows_above} rows above its header row")
+    width = max((len(grid[r]) for r in range(top, h + 1)), default=0)
+
+    def cell(r: int, j: int) -> str:
+        r0, c0 = merged_origin(merged, r, j) if r < h else (r, j)
+        row = grid[r0]
+        return (row[c0] or "").strip() if c0 < len(row) else ""
+
+    labels = []
+    for j in range(width):
+        parts = [cell(r, j) for r in range(top, h + 1)]
+        labels.append(cfg.header_separator.join(p for p in parts if p))
+    return labels
+
+
+def _printed(entry: CatalogEntry, grid: list[list[str | None]], h: int, row: int, pattern: str) -> str:
+    """The one group of ``pattern`` matched whole against the first non-empty cell of 1-based ``row``, above the
+    header; refused when the row is not above the header, is empty, or does not match."""
+    if not 1 <= row <= h:
+        raise LayoutError(f"{entry.id}: printed row {row} is not above the header row")
+    text = next(((c or "").strip() for c in grid[row - 1] if (c or "").strip()), "")
+    found = match_whole(pattern, text)
+    if found is None:
+        raise LayoutError(f"{entry.id}: row {row} does not read as its catalogued pattern ({text[:80]!r})")
+    return str(found.group(1))
+
+
 def read_records(
     entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
 ) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
@@ -90,13 +129,18 @@ def read_records(
         raise LayoutError(
             f"{entry.id}: the header row has merged cells ({', '.join(merged_in_row(merged, h))})"
         )
-    header = [(c or "").strip() for c in grid[h]]
+    header = _labels(entry, cfg, grid, merged, h)
     while header and not header[-1]:
         header.pop()  # trailing empty cells after the last label
     if not header or any(not label for label in header):
         raise LayoutError(f"{entry.id}: the header row has an empty label")
     if len(set(header)) != len(header):
         raise LayoutError(f"{entry.id}: the header row repeats a label")
+    added = [f for f in (cfg.row_field, *(p.field for p in cfg.printed_fields)) if f is not None]
+    for name in added:
+        if name in {*header, *DOCUMENT_FIELDS} or added.count(name) > 1:
+            raise LayoutError(f"{entry.id}: the added field {name!r} is already a column of the file")
+    printed = {p.field: _printed(entry, grid, h, p.row, p.pattern) for p in cfg.printed_fields}
     end = len(grid) - cfg.skip_footer_rows
     if cfg.skip_footer_rows:
         provenance = {
@@ -114,6 +158,9 @@ def read_records(
         if any(v not in (None, "") for v in row[len(header) :]):
             raise LayoutError(f"{entry.id}: row {i + 1} has a value past the last labelled column")
         rec = {label: row[j] if j < len(row) else None for j, label in enumerate(header)}
+        if cfg.row_field is not None:
+            rec[cfg.row_field] = str(i + 1)  # metadata the adapter adds: the row's place in the file, 1-based
+        rec.update(printed)
         if cfg.format == "xlsx":
             fmts = formats[i]
             rec.update(
@@ -152,4 +199,5 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     content, _page = _download(entry, cfg, get)
     header, _recs, _prov = read_records(entry, cfg, content)
     formats = {h + FORMAT_SUFFIX for h in header} if cfg.format == "xlsx" else set()
-    return set(header) | formats | set(DOCUMENT_FIELDS)
+    added = {f for f in (cfg.row_field, *(p.field for p in cfg.printed_fields)) if f is not None}
+    return set(header) | formats | set(DOCUMENT_FIELDS) | added
