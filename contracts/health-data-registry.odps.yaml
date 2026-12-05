@@ -87,6 +87,13 @@ inputPorts:
         url: https://mdhhstableau-public.michigan.gov/
         description: MDHHS public dashboards.
 outputPorts:
+  - name: cdc_abcs_pneumococcal
+    description: ABCs invasive Streptococcus pneumoniae disease in the ABCs surveillance areas, 1997 onward (rates, counts, serotypes, syndromes, resistance).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_pneumococcal
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
@@ -174,7 +181,7 @@ outputPorts:
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_respnet
     customProperties:
       - {property: hosted, value: true}
@@ -225,6 +232,13 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: census_county_pop
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_svi_county
+    description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_svi_county
     customProperties:
       - {property: hosted, value: true}
   - name: who_gho_hiv_incidence
