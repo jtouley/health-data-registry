@@ -20,7 +20,15 @@ import functools
 import re
 from typing import Any, Final, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 # The closed set of adapter types (ADR 0016: a new type is a new ADR). adapters.TYPES registers one behaviour for
 # each, and a test checks that the two agree.
@@ -136,6 +144,20 @@ class SocrataConfig(Strict):
     """SODA 2.x: rows per page (this repo's default, 50,000; SODA itself returns 1,000 when no $limit is sent)."""
 
     page_size: int = cap(50_000, ceiling=50_000)
+    # Which columns each page asks for. "contract" names the contract's columns in $select, and a list too long for
+    # one link is refused. "all" sends no $select and fetches every column the publisher serves, for a contract too
+    # wide for one link (NHSN's 322); staging still reads only the contract's columns. Declared here, so a reviewer
+    # sees it and it is part of the source's method digest.
+    select: Literal["contract", "all"] = "contract"
+
+    @model_serializer(mode="wrap")
+    def _default_select_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # The default isn't written out, so the method digest (and so the snapshot identity) of every Socrata source
+        # that doesn't set it stays what it was before the setting existed.
+        data: dict[str, Any] = handler(self)
+        if self.select == "contract":
+            data.pop("select", None)
+        return data
 
 
 class ODataConfig(Strict):
