@@ -91,7 +91,7 @@ SEP = "ǁ"
 # about 5 minutes of mutants per shard at the slowest ordinary rate (the history below; 280 is about 5.2). Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
 # mutants ran at 54 to 145 a minute, except registry.py's at 13 a minute (most tests load the registry, so each of
 # its mutants runs most of the suite). 150 is under 3 minutes at the slowest ordinary rate, as 40 was for
-# registry.py (50 now). Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
+# registry.py (90 now). Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
 # 2026, scoped shards): sql_guard took 7.5 minutes in all, of which checkout and install 14 s, generating its
 # mutants 3 s, mutmut's stats run 3.0 minutes and its clean test run 2.9 minutes over the 48 test files that reach
 # it, then 99 mutants in 1.2 minutes; registry.py took 5.1 minutes. Setup is now most of a shard; caching the stats
@@ -122,8 +122,15 @@ SHARD_TARGET = 280
 # past the headroom, and is 225 at 50 (registry 39; main alone 218 at 40, 211 at 50, registry 33 and 26). 42 is the
 # smallest that fits, but five more mutants in parse_contract would cross the cliff again; 50 leaves it room to grow
 # to 500. A shard of 50 estimated mutants holds about 35 to 65 real ones (the 0.7 to 1.3 error above), so at
-# registry.py's 13 a minute it takes about 3 to 5 minutes plus setup, well inside the 60-minute stop.
-SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 50}
+# registry.py's 13 a minute it takes about 3 to 5 minutes plus setup, well inside the 60-minute stop. It went from
+# 50 to 90 when #290 met main again, after #183 and #398: `--list --all` came to 241 shards at 50 (registry 40),
+# past the headroom, and is 223 at 90 (registry 22; main alone 227 at 50, 215 at 90, registry 27 and 15). 70 fits
+# too (229, 80 gives 226), but each merge with main has cost #290 about 14 shards, so 90 leaves room for one more.
+# Above about 83 two of parse_contract's 41.6-mutant last-digit parts can share a shard, and splitting now stops
+# working once one function passes 900 estimated mutants. Most of a merge's new shards come from other modules,
+# so the next raise is likely SHARD_TARGET's. A shard of 90 estimated mutants holds about 63 to 117 real ones, so
+# at 13 a minute it takes about 5 to 9 minutes plus setup, still well inside the 60-minute stop.
+SHARD_TARGET_BY_MODULE = {"health_data_registry.registry": 90}
 # GitHub runs at most 256 jobs from one matrix.
 MAX_SHARDS = 256
 # `--list --all` must stay this many shards under MAX_SHARDS (tests/test_mutate_changed.py); see SHARD_TARGET.
