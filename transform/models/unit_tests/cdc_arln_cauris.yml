@@ -3,7 +3,8 @@
 # edit the same file. Staging: Socrata's number text becomes a whole count and the share stays the proportion CDC
 # sent (0.0 and 1.0 included, never rescaled to a percent); a field Socrata left out (the rows with no state) stays
 # empty. Fact: every row is kept and renamed, the United States row is marked as the total, and each row's place
-# level reads nation, state or 'no state given'.
+# level reads nation, state or 'no state given'. Intermediate: the generated is_total_row (the contract's totalRows,
+# state_abbreviation = 'US') is true on the United States row only, and false, never empty, on a row with no state.
 version: 2
 unit_tests:
 - name: stg_cdc_arln_cauris_counts_are_whole_and_the_share_stays_a_proportion
@@ -32,3 +33,16 @@ unit_tests:
     - {place: US, place_level: nation, condition: Candida auris, isolates_tested: 7779, share_resistant: 0.95, is_total_row: true}
     - {place: MI, place_level: state, condition: Candida auris, isolates_tested: 160, share_resistant: 0.975, is_total_row: false}
     - {place: null, place_level: no state given, condition: Candida auris, isolates_tested: 24, share_resistant: 0.8333333, is_total_row: false}
+- name: int_cdc_arln_cauris_marks_only_the_us_row_as_the_total
+  model: int_cdc_arln_cauris
+  given:
+  - input: ref('stg_cdc_arln_cauris')
+    rows:
+    - {drug: Fluconazole, year: 2024, state_abbreviation: US, geographyid: 69}
+    - {drug: Fluconazole, year: 2024, state_abbreviation: MI, geographyid: 62}
+    - {drug: Fluconazole, year: 2024, state_abbreviation: null, geographyid: 354}
+  expect:
+    rows:
+    - {geographyid: 69, is_total_row: true}
+    - {geographyid: 62, is_total_row: false}
+    - {geographyid: 354, is_total_row: false}

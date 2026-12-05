@@ -136,3 +136,70 @@ def test_a_share_that_is_not_resistant_over_tested_fails() -> None:
 def test_a_repeated_drug_year_and_place_warns() -> None:
     assert _status([_GOOD], "one_row_per_drug_year_place") == "pass"
     assert _status([_GOOD, _GOOD], "one_row_per_drug_year_place") == "warn"
+
+
+def test_a_us_row_that_is_not_its_states_plus_the_rows_with_no_state_warns() -> None:
+    us = {**_GOOD, "state_abbreviation": "US", "geographyid": 69, "number_of_isolates": 184,
+          "number_of_resistant_isolates": 176, "percent_resistant": 176 / 184}  # fmt: skip
+    none = {**_GOOD, "state_abbreviation": None, "geographyid": 354, "number_of_isolates": 24,
+            "number_of_resistant_isolates": 20, "percent_resistant": 20 / 24}  # fmt: skip
+    rule = "us_row_is_states_plus_no_state"
+    assert _status([us, _GOOD, none], rule) == "pass"  # 184 = 160 + 24
+    assert _status([us, _GOOD], rule) == "warn"  # the row with no state is part of the total
+    assert _status([{**us, "number_of_isolates": 185}, _GOOD, none], rule) == "warn"
+    assert _status([_GOOD, none], rule) == "pass"  # no United States row: nothing to reconcile
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Candida auris antifungal resistance",
+        "Candidozyma auris resistance",
+        "antifungal resistance in C. auris",
+    ],
+)
+def test_the_organism_is_named_by_its_catalog_label_or_any_declared_alias(question: str) -> None:
+    found = tools.series_for(load_registry(ROOT), question, None, DS)
+    assert len({s.filters["drug"] for _, s in found}) == 6
+
+
+@pytest.mark.parametrize(
+    ("question", "drugs"),
+    [
+        ("fluconazole resistance in C. auris", {"Fluconazole"}),
+        ("Candida auris amphotericin B resistance", {"Amphotericin B"}),
+        ("pan-resistant C. auris", {"Pan Resistant"}),
+        (
+            "echinocandin resistance in Candida auris",
+            {"Micafungin Or Anidulafungin", "Micafungin", "Anidulafungin"},
+        ),
+    ],
+)
+def test_a_question_naming_a_drug_or_class_gets_only_that_drug(question: str, drugs: set[str]) -> None:
+    found = tools.series_for(load_registry(ROOT), question, None, DS)
+    assert {s.filters["drug"] for _, s in found} == drugs
+
+
+def test_another_organism_with_a_drug_word_gets_nothing_here() -> None:
+    assert not tools.series_for(load_registry(ROOT), "fluconazole resistance in Candida glabrata", None, DS)
+
+
+def test_every_series_is_declared_not_a_human_case_count() -> None:
+    ds = load_registry(ROOT).get(DS)
+    for s in ds.semantic.series:
+        reason = analysis.no_rate_reason(ds, s)
+        assert reason is not None and reason[0] == "not_a_human_count", s.label
+        assert "isolates" in reason[1]
+
+
+def test_gbd_alignment_finds_the_proposed_key_but_keys_no_place(real: tuple[Registry, Engine]) -> None:
+    """The series share the catalog's gbd.causes condition, but whose state a row is is unresolved, so no row is
+    keyed to a GBD location and no IHME call is suggested."""
+    reg, eng = real
+    out = tools.get_aligned_with_gbd(reg, eng, condition="C. auris antifungal resistance", locations=["Michigan"],
+                                     fmt="json")  # fmt: skip
+    rows = [r for r in _table(out) if r["source_id"] == DS]
+    assert rows and {r["gbd_cause"] for r in rows} == {"Other infectious diseases"}
+    assert all(r["gbd_location_name"] == "" and r["suggested_gbd_call"] == "" for r in rows)
+    assert any(f"{DS}: no row is keyed to a GBD location" in n for n in out["notes"])
+    assert not any("has no GBD cause mapping" in n and DS in n for n in out["notes"])

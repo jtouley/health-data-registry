@@ -369,22 +369,28 @@ def series_for(
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
         return s_kind == kind and (measure is None or s.measure == measure)
 
-    def named(s: Series) -> bool:
+    def named(ds: Dataset, s: Series) -> bool:
         if _names_match(want, {s.condition, s.label}):
             return True
         # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
         # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
-        # "RSV deaths" never names a combined series whose condition merely holds "RSV".
+        # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
+        # the condition's own or an alias the catalog declares for it ("C. auris resistance" for a series whose
+        # condition is the catalog label "Candida auris").
         gate = _gate_words(s)
-        core = set(norm_label(s.condition).split()) - gate - _CONNECTORS
-        return bool(gate) and bool(core) and core == said - gate - _CONNECTORS
+        asked_core = said - gate - _CONNECTORS
+        for name in _condition_names(ds, s.condition):
+            core = set(norm_label(name).split()) - gate - _CONNECTORS
+            if gate and core and core == asked_core:
+                return True
+        return False
 
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if asked(s) and named(s)]
+        matched = [s for s in ds.semantic.series if asked(s) and named(ds, s)]
         if matched:
             found += [(ds, s) for s in matched if fits(s)]
             continue
@@ -396,6 +402,13 @@ def series_for(
 
 # Words that join a disease to a word like "deaths" without changing what is asked ("deaths from RSV").
 _CONNECTORS = frozenset({"from", "of", "for", "due", "to", "involving", "with", "by", "in", "and"})
+
+
+def _condition_names(ds: Dataset, condition: str) -> list[str]:
+    """A series' condition and every alias the catalog declares for it, as written (the catalog label "Candida
+    auris" with its aliases "C. auris" and "Candidozyma auris")."""
+    key = spelling_key(condition)
+    return [condition, *(a.alias for a in ds.entry.conditions.aliases if spelling_key(a.label) == key)]
 
 
 def _gate_words(s: Series) -> set[str]:

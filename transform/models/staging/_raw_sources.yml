@@ -130,7 +130,7 @@ sources:
     - name: number_of_resistant_isolates
       data_type: varchar
       description: 'Publisher field number_of_resistant_isolates, as text; read into number_of_resistant_isolates
-        (How many of the tested isolates had a minimum inhibitory concentration above CDC''s tentative breakpoint
+        (How many of the tested isolates had a minimum inhibitory concentration at or above CDC''s tentative breakpoint
         for the drug (for the combined rows: resistant to either echinocandin, or to all three classes).)'
     - name: percent_resistant
       data_type: varchar

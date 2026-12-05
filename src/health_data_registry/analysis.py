@@ -474,10 +474,12 @@ def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt) -> Out:
 def no_rate_reason(ds: Dataset, s: Series) -> tuple[str, str] | None:
     """(refusal code, why in plain words) when a series' counts take no rate per 100,000 people, else None.
 
-    From declarations only, never from the label's words: the catalog's not_a_human_case_count (animals), and the
-    contract's notIncidence on the condition column (NNDSS: C. auris screening, colonisation found by screening).
+    From declarations only, never from the label's words: the catalog's not_a_human_case_count (animals), keyed by
+    the series' label or by its condition (the catalog label of a single-condition dataset, whose named series carry
+    their own labels), and the contract's notIncidence on the condition column (NNDSS: C. auris screening,
+    colonisation found by screening).
     """
-    if why := ds.not_a_human_case_count(s.label):
+    if why := ds.not_a_human_case_count(s.label) or ds.not_a_human_case_count(s.condition):
         return "not_a_human_count", why
     if why := ds.not_incidence(s.condition) or ds.not_incidence(s.label):
         return "not_incidence", why

@@ -43,6 +43,25 @@ models:
           checks: 'One row per drug, year and geography: observed on 2026-12-05 (no repeated drugid, eventyearid
             and geographyid), not a key the publisher states, so a warning.'
   - odcs_check:
+      name: cdc_arln_cauris_us_row_is_states_plus_no_state
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT drugid, eventyearid FROM {object} GROUP BY drugid, eventyearid
+          HAVING SUM(CASE WHEN state_abbreviation = 'US' THEN 1 ELSE 0 END) > 0 AND SUM(CASE WHEN state_abbreviation
+          = 'US' THEN number_of_isolates ELSE 0 END) <> SUM(CASE WHEN state_abbreviation = 'US' THEN 0 ELSE number_of_isolates
+          END))
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: us_row_is_states_plus_no_state
+          contract: contracts/cdc_arln_cauris.odcs.yaml
+          checks: 'For each drug and year with a United States row, its isolates tested equal the sum of every other
+            row (the states, DC and the rows with no state): checked for every drug and year with SoQL on 2026-12-05
+            and the basis of totalRows. CDC doesn''t state it, so a warning: a mismatch means the United States
+            row may no longer be the total of the rows beside it. Nothing is added up in an answer; this only checks
+            the published figures.'
+  - odcs_check:
       name: cdc_arln_cauris_resistant_not_above_tested
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE number_of_resistant_isolates > number_of_isolates
@@ -197,7 +216,7 @@ models:
       missing_codes: []
   - name: number_of_resistant_isolates
     data_type: bigint
-    description: 'How many of the tested isolates had a minimum inhibitory concentration above CDC''s tentative
+    description: 'How many of the tested isolates had a minimum inhibitory concentration at or above CDC''s tentative
       breakpoint for the drug (for the combined rows: resistant to either echinocandin, or to all three classes).'
     meta:
       logical_type: integer

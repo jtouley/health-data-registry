@@ -7,7 +7,7 @@ country: US
 research_areas: [infectious_disease]
 id_areas: [hais_amr]
 years: {start: 2016, end: null}
-geography: [nation, region, state]
+geography: [nation, state]
 shape: rate_table
 grain: "One row is one antifungal drug (or CDC's combined 'Micafungin Or Anidulafungin' and 'Pan Resistant' categories), one year and one place (the United States, a state or DC, or a row with no state), giving the C. auris isolates the AR Lab Network tested, how many were resistant, and the share resistant."
 refresh: annual
@@ -28,7 +28,7 @@ codebook_url: https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris
 caveats:
   - "Isolates tested, not cases or people. CDC: 'The AR Lab Network is not designed to be a traditional surveillance system. Isolates tested are a convenience sample and include clinical, surveillance, and outbreak specimens. Within each state, isolate submissions and testing are determined by state priorities and reporting regulations.' A state's count is not its number of C. auris cases; for cases, NNDSS (cdc_nndss_weekly) counts clinical and screening cases."
   - "CDC: changes from year to year 'may also be reflective of year-to-year changes in testing priorities, methods, or volume, jurisdictional reporting criteria, and other factors'. Year is the specimen collection year."
-  - "Resistant means a minimum inhibitory concentration above CDC's tentative breakpoints for C. auris (fluconazole 32, anidulafungin 4, micafungin 4, amphotericin B 2 µg/mL). CDC: neither FDA nor CLSI has set breakpoints for C. auris, and these are not based on clinical trial outcomes."
+  - "Resistant means a minimum inhibitory concentration at or above CDC's tentative breakpoints for C. auris (fluconazole 32, anidulafungin 4, micafungin 4, amphotericin B 2 µg/mL or more). CDC: neither FDA nor CLSI has set breakpoints for C. auris, and these are not based on clinical trial outcomes."
   - "Each row is one drug. The same isolate is counted under every drug it was tested against, so rows are never added across drugs; 'Micafungin Or Anidulafungin' (resistant to either echinocandin) and 'Pan Resistant' (resistant to all three antifungal classes) are CDC's own combined rows."
   - "The share resistant is published as a proportion from 0 to 1 (resistant / tested), not a percent, and is read as published."
   - "The United States row is the total of the state rows plus a row with no state (CDC's geography 354, isolates not attributed to a state), checked for every year on 2026-12-05. It sits beside the states and is never added to them."
