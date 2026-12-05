@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_heptracker.odcs.yaml
     contract_id: cdc_heptracker
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -399,19 +399,9 @@ models:
       empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
-  - name: count_flag_not_reported
-    data_type: boolean
-    description: 'Always false: the contract declares no count_flag code as not reported.'
-    meta:
-      derived_from_contract: true
   - name: rate_flag_meaning
     data_type: varchar
     description: What the publisher's rate_flag code means, quoted from its codebook (the contract's flagCodes);
       empty when there is no code or the code is not listed.
-    meta:
-      derived_from_contract: true
-  - name: rate_flag_not_reported
-    data_type: boolean
-    description: 'Always false: the contract declares no rate_flag code as not reported.'
     meta:
       derived_from_contract: true

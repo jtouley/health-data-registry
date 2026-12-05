@@ -23,11 +23,11 @@ schema:
   - property: layer
     value: marts
   - property: conformedDimensions
-    description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none. dim_place (#223) joins on jurisdiction once it lands."
+    description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none. Place is keyed by name: jurisdiction is CDC's postal code (or USA, or Region 1 to 10), which geo.py reads as a place's name; dim_place (#223) joins on it once it lands."
     value:
       place:
         column: jurisdiction
-        keyedBy: postal_code
+        keyedBy: name
       condition:
         none: "One column per virus (COVID-19, influenza and RSV): the table has no condition column."
       time:

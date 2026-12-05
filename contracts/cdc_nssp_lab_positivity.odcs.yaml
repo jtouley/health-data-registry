@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_lab_positivity
 name: NSSP Commercial Laboratory Data for COVID, FLU and RSV
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -130,7 +130,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Number of NAAT tests for the virus classified as positive or negative that week in the state: the denominator of the percent. Unknown, indeterminate and uninterpretable results are excluded (dataset description). Empty where CDC suppressed it."
+        description: "Number of NAAT tests for the virus classified as positive or negative that week in the state: the denominator of the percent. CDC's About page: 'Each row represents the number of laboratory tests performed with results considered either positive or negative' (read 2026-12-01; see the contract's evidence). Unknown, indeterminate and uninterpretable results are excluded (dataset description). Empty where CDC suppressed it."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: test_count}
@@ -207,10 +207,21 @@ customProperties:
   - property: openQuestions
     value:
       - "Licence: the Socrata metadata has no licence field (2026-11-25). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
-      - "Empty column descriptions: every column description in the Socrata metadata is empty, so each column's meaning here comes from the dataset description and the column names. A maintainer confirms them, in particular that test_count is the percent's denominator (tests classified positive or negative), not all tests performed: the suppression sentence calls the denominator 'tests performed'."
-      - "Zero tests: 2,304 rows on 2026-11-25 have test_count 0, positive_count 0 and no percent (nothing to divide by). Is a 0 a real zero (no test from the participating laboratories) or no report? Kept as published."
+      - "Empty column descriptions: every column description in the Socrata metadata is empty, so each column's meaning here comes from the dataset description, the About page attached to the dataset and the column names. test_count is settled as the percent's denominator (tests with a positive or negative result) by the About page (see evidence); a maintainer confirms the other columns on review."
+      - "Zero tests: 2,304 rows on 2026-11-25 have test_count 0, positive_count 0 and no percent (nothing to divide by). Is a 0 a real zero (no test from the participating laboratories) or no report? The dataset description says only 'Zeros are not suppressed.' (re-read 2026-12-01). Kept as published."
       - "Which laboratories report each virus and state, and has that changed over the weeks? The dataset description says not all laboratories contribute every virus and that volumes vary by laboratory, virus, state and time. Not in the table."
       - "Revisions: how far back are weeks revised in a later load? Each load is kept so an answer can name the load it came from. A dataset-wide provisional status waits for #191."
       - "Rounding: is the percent rounded to one decimal place by CDC (every value seen on 2026-11-25 had at most one decimal)? Not stated."
       - "Territories: Guam (GU) and the US Virgin Islands (VI) are published; the place matcher names the 50 states, DC and Puerto Rico only, so questions about GU or VI need query_sql."
       - "Proposed GBD keys (catalog gbd.causes): COVID-19 to the cause COVID-19; influenza and RSV to Lower respiratory infections with pathogens Influenza and Respiratory syncytial virus. A test positivity percent is not a GBD measure, so the keys align by cause only. A maintainer reviews the mapping."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-01"
+        url: "https://data.cdc.gov/api/views/jqxy-cyu2/files/398cb1f1-1e81-4495-87a9-361f4fbe557b?download=true&filename=About.pdf"
+        document: "2026-10-09_NSSP_Commercial_Lab_Data_About_Page_CLEARED.pdf, the About page attached to the dataset on data.cdc.gov"
+        raw_sha256: 06b5ed2901e891215d02ed16bb5f2c87ac004d906e6857d3b6c699e8d9f98a05
+        settles: "test_count is the percent's denominator: 'Each row represents the number of laboratory tests performed with results considered either positive or negative, and the number of those tests with results considered positive for the specified pathogen for the specified state.'"
+      - retrieved_at: "2026-12-01"
+        url: https://data.cdc.gov/api/views/jqxy-cyu2.json
+        raw_sha256: cc416c688c7f566e0879d0f88be383ba25fbfd5b11508cb6dbc010bb42106ed9
+        supports: "Dataset description, re-read: 'Zeros are not suppressed.' and 'As additional results are reported, values for prior reporting periods may change.' Neither settles the zero-tests or revision-window questions, which stay open."

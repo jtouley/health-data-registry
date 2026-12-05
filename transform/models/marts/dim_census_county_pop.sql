@@ -3,7 +3,7 @@
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 select
   "year" as "year",
-  "state_fips" || "county_fips" as "fips_code",
+  case when trim(cast("sumlev" as varchar)) = '040' then "state_fips" when trim(cast("sumlev" as varchar)) = '050' then "state_fips" || "county_fips" else 'not keyed (summary level ' || "sumlev" || ')' end as "fips_code",
   "state_fips" as "state_fips",
   "county_fips" as "county_fips",
   "sumlev" as "summary_level",
@@ -14,7 +14,7 @@ select
   "division" as "census_division",
   "population" as "population",
   "is_total_row" as "is_total_row",
-  case when trim(cast("sumlev" as varchar)) = '040' then 'US-' || "state_fips" else 'US-' || "state_fips" || "county_fips" end as "place_key",
+  case when trim(cast("sumlev" as varchar)) = '040' then 'US-' || "state_fips" when trim(cast("sumlev" as varchar)) = '050' then 'US-' || "state_fips" || "county_fips" else 'not keyed (summary level ' || "sumlev" || ')' end as "place_key",
   'year' as "period_grain",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"

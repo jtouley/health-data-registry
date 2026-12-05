@@ -77,7 +77,10 @@ def test_a_question_about_hospital_admissions_can_be_answered_here() -> None:
     reg = load_registry(ROOT)
     rows = _rows(tools.suggest_datasets(reg, "influenza hospital admissions by state"))
     mine = [r for r in rows if r["source_id"] == DS]
-    assert mine and mine[0]["can_answer"] == "yes"
+    # It fits on condition and measure; whether it covers a place stays unknown until its places are declared
+    # (#223), so it is never a "no".
+    assert mine and mine[0]["can_answer"] == "unknown", mine
+    assert mine[0]["why"].startswith("this source doesn't declare which places it covers yet"), mine
 
 
 def test_state_and_national_rates_are_read_as_published_by_postal_code(

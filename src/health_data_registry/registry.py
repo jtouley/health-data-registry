@@ -576,6 +576,11 @@ class DbtModels(_Strict):
         return self
 
 
+# Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
+# `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
+Hosting = Literal["public", "private"]
+
+
 class CatalogEntry(_Strict):
     id: str
     title: str
@@ -602,7 +607,7 @@ class CatalogEntry(_Strict):
     status: Literal["draft", "reviewed"]
     # Whether the open data release may carry this source's data files. Private unless a maintainer's reviewed
     # catalog change says public; only `hosting: public` is planned by the weekly refresh or published.
-    hosting: Literal["public", "private"] = "private"
+    hosting: Hosting = "private"
     # Where the rows live when the licence forbids redistribution: unset, they are read live from the publisher
     # per question (live.py); true, they are kept only in the source's own private store (private.py), never in
     # the public lake or a release. Needs `hosting: private` and a licence that forbids redistribution.
@@ -693,6 +698,9 @@ class Column:
     # what it means (code, meaning), e.g. a control-plane export's decision kinds. Not for publisher data, whose
     # codes come from its codebook (flagCodes). dbt checks the values against it (accepted_values).
     code_list: tuple[tuple[str, str], ...] = ()
+    # The property's enum: every value the contract says this column takes, as published (e.g. Detroit's two
+    # legend labels). Place matching uses it to skip a source that can't hold the place asked, without reading it.
+    enum: tuple[str, ...] = ()
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -838,6 +846,10 @@ class Contract:
     table_shape: str
     open_questions: tuple[str, ...]
     raw: Mapping[str, Any] = field(repr=False, compare=False)
+    # (top-level customProperty, question) for each open question that says which declaration it leaves
+    # unconfirmed, e.g. ("caseDefinitions", "which CSTE definition applies each year ..."): an answer that reads
+    # across that declaration quotes it, rather than assuming the declaration is complete.
+    open_questions_about: tuple[tuple[str, str], ...] = ()
     # The rule, if any, by which the publisher suppresses or marks unreliable values (from its own codebook).
     unreliable: UnreliableSpec = field(default_factory=lambda: UnreliableSpec("none", "Not stated."))
     # What a place means here (e.g. "patient residence"); "unresolved: ..." blocks GBD comparisons by place.
@@ -983,6 +995,12 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: noCasesCode must be one of this flag column's flagCodes, quoted from the "
                 "publisher's codebook"
             )
+        enum = p.get("enum") or []
+        if not isinstance(enum, list) or not all(
+            (isinstance(v, Mapping) and isinstance(v.get("value"), str | int)) or isinstance(v, str | int)
+            for v in enum
+        ):
+            raise RegistryError(f"{expected_id}.{name}: enum is a list of values, each {{value: ...}}")
         cols.append(
             Column(
                 name=name,
@@ -1004,6 +1022,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 may_be_empty=may_be_empty,
                 thousands_separator=sep,
                 inline_codes=inline,
+                enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
             )
         )
     if not cols:
@@ -1022,7 +1041,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         columns=tuple(cols),
         total_rows=None if total_s.lower() == "none" else total_s,
         table_shape=str(obj_custom.get("tableShape", "")),
-        open_questions=tuple(str(q) for q in oq),
+        open_questions=tuple(q for q, _ in _open_questions(oq, expected_id)),
+        open_questions_about=tuple((a, q) for q, a in _open_questions(oq, expected_id) if a),
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
         geography_basis=_text(top_custom.get("geographyBasis")),
@@ -1036,6 +1056,36 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
             frozenset(c.name for c in cols if c.required),
         ),
     )
+
+
+# The top-level customProperties an open question may be marked as about: the ones an answer reads and quotes the
+# question beside (analysis.py, caseDefinitions). A name outside this list, such as a typo, would quietly quote
+# nothing, so it fails to load instead.
+OPEN_QUESTION_ABOUT = frozenset({"caseDefinitions"})
+
+
+def _open_questions(items: Any, where: str) -> list[tuple[str, str]]:
+    """(question, about) for each openQuestions item: a plain string, or {question, about} where `about` names the
+    top-level customProperty the question leaves unconfirmed (the declaration an answer must not take as whole),
+    one of OPEN_QUESTION_ABOUT."""
+    if not isinstance(items, list):
+        raise RegistryError(f"{where}: openQuestions is a list")
+    out: list[tuple[str, str]] = []
+    for q in items:
+        if isinstance(q, Mapping):
+            if set(q) != {"question", "about"} or not all(isinstance(q[k], str) and q[k].strip() for k in q):
+                raise RegistryError(
+                    f"{where}: an openQuestions item is a string, or {{question, about}} with both as text"
+                )
+            if q["about"] not in OPEN_QUESTION_ABOUT:
+                raise RegistryError(
+                    f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, "
+                    f"not {q['about']!r}"
+                )
+            out.append((q["question"], q["about"]))
+        else:
+            out.append((str(q), ""))
+    return out
 
 
 def _quality(doc: Mapping[str, Any], where: str) -> tuple[Any, ...]:

@@ -25,7 +25,7 @@ models:
     conformed_dimensions:
       place:
         column: jurisdiction
-        keyedBy: postal_code
+        keyedBy: name
       condition:
         none: 'One column per virus (COVID-19, influenza and RSV): the table has no condition column.'
       time:
@@ -90,10 +90,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: week_end
+            filled: true
+          then: week
+        otherwise: week
     constraints:
     - type: not_null
     data_tests:
@@ -165,10 +172,13 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: release_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value:
+          sourceContract: releaseStatus
     constraints:
     - type: not_null
   - name: respseason
@@ -860,10 +870,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: totalconfc19newadm_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: totalconfc19newadm
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -1052,10 +1069,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: totalconfflunewadm_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: totalconfflunewadm
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -1254,10 +1278,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: totalconfrsvnewadm_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: totalconfrsvnewadm
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -3040,10 +3071,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: totalconfc19newadmper100k_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: totalconfc19newadmper100k
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -3215,10 +3253,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: totalconfflunewadmper100k_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: totalconfflunewadmper100k
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -3399,10 +3444,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: totalconfrsvnewadmper100k_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: totalconfrsvnewadmper100k
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
