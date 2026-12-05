@@ -1,0 +1,22 @@
+# Hand-written dbt unit test of the fact fct_cdc_nssp_ed_trajectories
+# (contracts/models/fct_cdc_nssp_ed_trajectories.odcs.yaml): every row is kept, state and national rows stay marked
+# as totals, CDC's FIPS code stays exactly as sent, each observed
+# percent says whether it was published, and CDC's trend and level words pass through exactly as written.
+version: 2
+unit_tests:
+- name: fct_cdc_nssp_ed_trajectories_keeps_every_row_keeps_fips_as_sent_and_says_whether_a_percent_was_published
+  model: fct_cdc_nssp_ed_trajectories
+  given:
+  - input: ref('int_cdc_nssp_ed_trajectories')
+    rows:
+    - {week_end: 2024-01-06, geography: United States, county: All, fips: '0', trend_source: United States, hsa: All, hsa_counties: All, hsa_nci_id: All, percent_visits_combined: 6.0, percent_visits_covid: 2.0, percent_visits_influenza: 3.0, percent_visits_rsv: 1.0, percent_visits_smoothed_combined: 5.9, ed_trends_covid: Increasing, ed_covid_level: Low, buildnumber: '2026-01-08', is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {week_end: 2024-01-06, geography: Michigan, county: All, fips: '26000', trend_source: State, hsa: All, hsa_counties: All, hsa_nci_id: All, percent_visits_combined: null, percent_visits_covid: 0.0, percent_visits_influenza: 3.5, percent_visits_rsv: 1.5, ed_trends_covid: No Change, ed_covid_level: Very Low, buildnumber: '2026-01-08', is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {week_end: 2024-01-06, geography: Alabama, county: Autauga, fips: '1001', trend_source: HSA, hsa: Autauga - Elmore, hsa_counties: 'Autauga, Elmore', hsa_nci_id: '999', percent_visits_combined: null, percent_visits_covid: null, percent_visits_influenza: 4.0, percent_visits_rsv: null, ed_trends_covid: Data Unavailable, ed_covid_level: Limited Data, buildnumber: '2026-01-08', is_total_row: false, _snapshot_id: s2, _raw_sha256: h2 h3}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2024, mmwr_week: 1, week_start: '2023-12-31', week_end: '2024-01-06'}
+  expect:
+    rows:
+    - {state: United States, county: All, fips: '0', area_basis: United States, is_total_row: true, hsa_code: All, percent_visits_covid: 2.0, percent_visits_covid_status: published, percent_visits_combined: 6.0, percent_visits_combined_status: published, percent_visits_smoothed_combined: 5.9, trend_covid: Increasing, level_covid: Low, build_number: '2026-01-08', snapshot_id: s1, percent_visits_influenza_status: published, percent_visits_rsv_status: published, mmwr_year: 2024, mmwr_week: 1, period_start: '2023-12-31', period_grain: week}
+    - {state: Michigan, county: All, fips: '26000', area_basis: State, is_total_row: true, hsa_code: All, percent_visits_covid: 0.0, percent_visits_covid_status: published, percent_visits_combined: null, percent_visits_combined_status: 'not published: the publisher''s cell is empty', percent_visits_smoothed_combined: null, trend_covid: No Change, level_covid: Very Low, build_number: '2026-01-08', snapshot_id: s1, percent_visits_influenza_status: published, percent_visits_rsv_status: published, mmwr_year: 2024, mmwr_week: 1, period_start: '2023-12-31', period_grain: week}
+    - {state: Alabama, county: Autauga, fips: '1001', area_basis: HSA, is_total_row: false, hsa_code: '999', percent_visits_covid: null, percent_visits_covid_status: 'not published: the publisher''s cell is empty', percent_visits_combined: null, percent_visits_combined_status: 'not published: the publisher''s cell is empty', percent_visits_smoothed_combined: null, trend_covid: Data Unavailable, level_covid: Limited Data, build_number: '2026-01-08', snapshot_id: s2, percent_visits_influenza_status: published, percent_visits_rsv_status: 'not published: the publisher''s cell is empty', mmwr_year: 2024, mmwr_week: 1, period_start: '2023-12-31', period_grain: week}
