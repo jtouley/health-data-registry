@@ -193,6 +193,11 @@ All notable changes to this project are documented here. The format follows
   `value_status` that names the symbol CDC published instead of a number (trimmed, or 'nothing' for an empty text).
   Two warnings watch the `dose` field the series match exactly: a row that leaves it out, and a dose on a
   non-tetanus row.
+- New source, draft (contract not yet reviewed): `cdc_abcs_pneumococcal`, CDC's Active Bacterial Core surveillance figures
+  for invasive Streptococcus pneumoniae disease since 1997 (case and death rates, vaccine serotype-group rates,
+  counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
+  figure is for the ABCs surveillance areas, never called a national or state figure, and nothing is added. It has no
+  GBD cause yet: `get_aligned_with_gbd` says so rather than labelling every figure as lower respiratory infection.
 - `choose_output_format` (CLI `choose-output-format`) and the "Which format should I aim for?" helper: for one
   project, which output fits now (conference abstract or poster, research letter or brief report, full original
   manuscript, or viewpoint or perspective), from structured answers only. It gives each format's probability of
@@ -256,6 +261,22 @@ All notable changes to this project are documented here. The format follows
 - Marts `fct_cdc_nssp_lab_positivity` and `fct_nchs_resp_deaths_pct`, one fact per source with every
   row kept, the publisher's own notes as published, and a `value_status` that says why a value is empty
   ("suppressed" only where a count is empty too; else "not published").
+- Marts `fct_cdc_nndss_weekly`, `fct_cdc_nndss_annual`, `fct_cdc_nrevss_positivity`, `fct_cdc_respnet` and
+  `fct_cdc_nssp_ed_trajectories`, generated from their model contracts (0.1.0, draft): every row kept, total rows
+  marked, each flag with its meaning, each week on the MMWR calendar. NNDSS's year is read once, in dbt
+  (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
+  year-to-date at the last week with a number, with CDC's flag from that same week, whether the whole table has
+  reached the year's last week (`year_complete`, `value_kind`), and next year's restated count beside it, never in
+  its place, with its own flag, not-reported mark and last week. A restatement read at an earlier week than the
+  year's own tables reach is "partial", a 52-week year after a 53-week one included; one whose label next year's
+  tables don't have, as written, is "no_matching_row", apart from "not_published". Two published spellings of one
+  area in one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns; the period
+  model's kinds are tested against the values it writes. CDC's '-' reads "not reported", never a zero, from the
+  contract's `noCasesCode` (`<flag>_not_reported`, only on a column that declares one, and never beside a
+  published number). NNDSS semantic model 0.3.1: its year and week declare their grains.
+- RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
+  clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
+  Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
 - Marts generated from their model contracts (`make contracts`): `fct_cdc_haicviz_cdi`, `fct_cdc_nhsn_ar_hai`,
   `fct_cdc_schoolvaxview_kindergarten` and the Census population dimension `dim_census_county_pop`. Each keeps
   every row of its intermediate model, renames or derives each column as its contract declares, and declares how
