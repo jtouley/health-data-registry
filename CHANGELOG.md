@@ -225,6 +225,15 @@ All notable changes to this project are documented here. The format follows
   counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
   figure is for the ABCs surveillance areas, never called a national or state figure, and nothing is added. It has no
   GBD cause yet: `get_aligned_with_gbd` says so rather than labelling every figure as lower respiratory infection.
+- Source `cdc_beam_report`: CDC's BEAM Dashboard report data (data.cdc.gov jbhn-e8xn), monthly Salmonella, STEC,
+  Campylobacter, Shigella and Vibrio isolates by state, source type (human, food, animal, environment), isolation
+  site and serotype or species, with outbreak-associated isolates, new multistate outbreaks and isolates analysed
+  by NARMS. Config on the existing `socrata` adapter, with a draft contract, semantic model, generated staging and
+  intermediate, and a fact (`fct_cdc_beam_report`) generated from its model contract. Isolates from people are
+  added only within one pathogen; food, animal and environment isolates are never added to them. The column CDC
+  labels as a percent of isolates with clinically important antimicrobial resistance is kept as published and
+  never read as a percent (its values look like counts: an open question for CDC). The few rows coded 'US' carry
+  a note that they are not a national total.
 - `choose_output_format` (CLI `choose-output-format`) and the "Which format should I aim for?" helper: for one
   project, which output fits now (conference abstract or poster, research letter or brief report, full original
   manuscript, or viewpoint or perspective), from structured answers only. It gives each format's probability of
