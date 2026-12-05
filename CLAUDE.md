@@ -80,6 +80,9 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
      that changes nothing else.
 
    Every commit carries the required trailers, and the PR body names the skills used and what each changed.
+   One exception: the go-live eval's bot (`.github/workflows/golive-eval.yml`) commits the readiness export alone
+   to a `bot/golive-runs-*` branch without trailers or hooks, and its PR runs the full CI instead of a pre-pr run
+   ([docs/dev/automation.md](docs/dev/automation.md)).
    Every commit, by people, agents and the lead, goes through the pre-commit hooks (`make hooks`); `--no-verify`
    is never used. Unfinished work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP
    branch until it passes the hooks.

@@ -12,8 +12,11 @@ CI with the Claude API, in the GitHub environment `eval`:
                expect an answer and get no rows, are dropped. Then the set is sealed (golive_run.seal).
     judge      the evaluator: one API call per set with the rubric, the key, the transcript and the answers;
                its JSON is checked against evaluation.schema.json.
+    redact     a run's fix items without the judge's words: where, file, how many questions, and a key. The
+               judge wrote each item after reading the whole key, so its text can quote a sealed question; the
+               full items go only to the private ops dataset, and only the redacted ones leave the run job.
     summarize  the job summary (each dataset's scores, answered rates, pass or fail, prompt-cache totals) and
-               the ranked fix items, from the records only.
+               the ranked fix items, from the records and the redacted items only.
 
 The answerer is eval/drive.py through the real stdio server; golive_run.record writes the readiness record.
 
@@ -24,7 +27,9 @@ sets, with only the set's focus after; for the judge, the versioned evaluator pr
 set's key, with the transcript and answers after. Nothing in a cached prefix changes between calls (no time, no
 run id). Each call's input_tokens, cache_read_input_tokens and cache_creation_input_tokens go to usage.jsonl.
 
-Nothing here prints a question, a key or an answer: only counts and its own messages.
+Nothing here prints a question, a key, an answer or a fix item's text: only counts, keys and its own messages.
+Every model, cap and limit comes from the config's ci block (control_plane/golive.yaml, hard rule 16); without
+one, every step refuses.
 """
 
 from __future__ import annotations
@@ -47,8 +52,16 @@ from health_data_registry.store import latest_snapshot
 
 from . import golive_run as gr
 
+# The places a fix item can name (evaluation.schema.json); anything else is redacted to "unknown".
+FIX_WHERE = frozenset(
+    json.loads((gr.HERE / "evaluation.schema.json").read_text(encoding="utf-8"))["properties"]["fix_items"][
+        "items"
+    ]["properties"]["where"]["enum"]
+)
+
 EPHEMERAL = {"type": "ephemeral"}
-QUERY_ROWS = 50
+# A fix item's file, as a repository path an issue may name (anything else is left out).
+_REPO_PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}$")
 Create = Callable[..., Any]  # anthropic's messages.create, or a test's stand-in
 
 
@@ -58,6 +71,13 @@ class CiError(Exception):
 
 def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
+
+
+def ci_config(cfg: golive.Config) -> golive.Ci:
+    """The config's ci block; every CI step refuses without one (fails closed)."""
+    if cfg.ci is None:
+        raise CiError(f"the go-live config ({golive.CONFIG_PATH}) has no ci block, so the pipeline can't run")
+    return cfg.ci
 
 
 # ---------------------------------------------------------------------------------------------- requests
@@ -143,20 +163,30 @@ def json_object(text: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------------------------- the lake
 
 
-def run_query(db: Path, sql: str, timeout_s: float) -> list[dict[str, Any]]:
-    """One read-only SELECT on the snapshot, no file or network access, stopped at `timeout_s`; the first rows."""
+def run_query(db: Path, sql: str, limits: golive.Ci) -> list[dict[str, Any]]:
+    """One read-only SELECT on the snapshot, with no file or network access, within the config's memory and thread
+    limits (locked, so the query can't raise them), stopped at its timeout; its first `query_rows` rows."""
     statements = duckdb.extract_statements(sql)
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
         raise CiError("a key's query must be one SELECT")
-    con = duckdb.connect(str(db), read_only=True, config={"enable_external_access": False})
-    timer = threading.Timer(timeout_s, con.interrupt)
+    con = duckdb.connect(
+        str(db),
+        read_only=True,
+        config={
+            "enable_external_access": False,
+            "memory_limit": f"{limits.query_memory_mb}MB",
+            "threads": limits.query_threads,
+            "lock_configuration": True,
+        },
+    )
+    timer = threading.Timer(limits.query_timeout_s, con.interrupt)
     timer.start()
     try:
         cur = con.execute(sql)
         names = [d[0] for d in cur.description or []]
         return [
             dict(zip(names, (str(v) if v is not None else None for v in r), strict=True))
-            for r in cur.fetchmany(QUERY_ROWS)
+            for r in cur.fetchmany(limits.query_rows)
         ]
     finally:
         timer.cancel()
@@ -178,15 +208,14 @@ def write_set(
 ) -> bytes:
     """One set's plaintext (a header line, then the key), with every query's result from the lake."""
     cfg = golive.load_config(registry.root)
-    if cfg.ci is None:
-        raise CiError("the go-live config has no ci block")
+    limits = ci_config(cfg)
     ds = registry.get(dataset_id)
     found = latest_snapshot(lake, dataset_id)
     if found is None:
         raise CiError(f"no snapshot of {dataset_id} in the lake")
     reply = call(
         create,
-        writer_request(model, cfg.ci.writer_max_tokens, pack_text, focus),
+        writer_request(model, limits.writer_max_tokens, pack_text, focus),
         "writer",
         set_index,
         usage_log,
@@ -199,7 +228,7 @@ def write_set(
         if not isinstance(q, dict) or not set(gr.KEY_FIELDS) <= set(q):
             continue
         try:
-            rows = run_query(found[0] / "data.duckdb", str(q["query"]), cfg.ci.query_timeout_s)
+            rows = run_query(found[0] / "data.duckdb", str(q["query"]), limits)
         except (CiError, duckdb.Error):
             continue
         if q["expected_kind"] == gr.ANSWER_KIND and not rows:
@@ -253,8 +282,7 @@ def judge_set(
 def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str, str]]:
     """The datasets to run now, and why each other unready one is not run."""
     cfg = golive.load_config(registry.root)
-    if cfg.ci is None:
-        raise CiError("the go-live config has no ci block")
+    limits = ci_config(cfg)
     run: list[str] = []
     skipped: dict[str, str] = {}
     for ds in registry:
@@ -268,8 +296,8 @@ def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str,
         if bad := golive.missing_models(ds, registry.root, cfg):
             skipped[ds.id] = "; ".join(bad)
             continue
-        if len(run) >= cfg.ci.max_datasets_per_run:
-            skipped[ds.id] = f"over this run's cap of {cfg.ci.max_datasets_per_run} datasets (next run)"
+        if len(run) >= limits.max_datasets_per_run:
+            skipped[ds.id] = f"over this run's cap of {limits.max_datasets_per_run} datasets (next run)"
             continue
         run.append(ds.id)
     for name in asked:
@@ -278,10 +306,36 @@ def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str,
     return run, skipped
 
 
+def redact(record: Mapping[str, Any], fixes: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """A run's fix items without the judge's words (which can quote a sealed question): where, a file that is a
+    plain repository path (else blank), how many questions each would fix, and its key. The full items stay in the
+    private ops dataset, at ops_path."""
+    out = []
+    for f in fixes:
+        file = str(f.get("file") or "")
+        out.append(
+            {
+                "key": issue_key(f),
+                "where": str(f.get("where")) if str(f.get("where")) in FIX_WHERE else "unknown",
+                "file": file if _REPO_PATH.fullmatch(file) and ".." not in file.split("/") else "",
+                "questions": len(f.get("question_ids") or []),
+                "dataset_id": str(record["dataset_id"]),
+                "set_sha256": str(record["set_sha256"]),
+            }
+        )
+    return out
+
+
+def ops_path(dataset_id: str, set_sha256: str) -> str:
+    """Where a run's full fix items are kept in the private ops dataset."""
+    return f"golive/{dataset_id}/fix_items/{set_sha256}.json"
+
+
 def summarize(
     records: Sequence[Mapping[str, Any]], fixes: Sequence[Mapping[str, Any]], cfg: golive.Config
 ) -> str:
-    """The job summary: scores, answered rates, pass or fail and cache totals per dataset; ranked fix items."""
+    """The job summary: scores, answered rates, pass or fail and cache totals per dataset; ranked fix items, redacted
+    (where, file and key only)."""
     lines = ["## Go-live runs", "", "| dataset | set | score | answered | pass | cache read | cache written | input |",
              "|---|---|---|---|---|---|---|---|"]  # fmt: skip
     totals: dict[str, list[int]] = {}
@@ -308,9 +362,16 @@ def summarize(
             if whole
             else f"| {k} | 0 | 0 | 0 | - |"
         )
-    ranked = sorted(fixes, key=lambda f: -len(f.get("question_ids") or []))
-    lines += ["", "## Fix items, ranked by how many questions each would fix", ""]
-    lines += [f"{i}. [{f['where']}] {f.get('file', '')}: {f['item']} ({len(f['question_ids'])} questions)"
+    ranked = sorted(fixes, key=lambda f: -int(f["questions"]))
+    lines += [
+        "",
+        "## Fix items, ranked by how many questions each would fix",
+        "",
+        "Each item's words are only in the private ops dataset, at the path shown: they can quote a sealed question.",
+        "",
+    ]
+    lines += [f"{i}. `{f['key']}` [{f['where']}] {f['file'] or '(no file)'}: {f['questions']} questions, "
+              f"`{ops_path(f['dataset_id'], f['set_sha256'])}`"
               for i, f in enumerate(ranked, start=1)]  # fmt: skip
     return "\n".join(lines) + "\n"
 
@@ -321,28 +382,30 @@ def issue_key(fix: Mapping[str, Any]) -> str:
     return hashlib.sha256(f"{fix.get('where')}|{fix.get('file', '')}|{words}".encode()).hexdigest()[:16]
 
 
-def issues(fixes: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """One issue per distinct fix item (merged across sets and datasets), labelled by type, area and priority; the
-    body carries a marker the workflow de-duplicates on against open issues."""
+def issues(fixes: Sequence[Mapping[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """One issue per distinct redacted fix item, merged across sets and datasets: the `limit` that would fix the most
+    questions, labelled by type, area and priority. No issue carries the judge's words; each points to where the
+    maintainer reads them. The body ends in a marker the workflow de-duplicates on."""
     merged: dict[str, dict[str, Any]] = {}
     for f in fixes:
-        k = issue_key(f)
-        m = merged.setdefault(k, {"fix": f, "questions": 0, "datasets": set()})
-        m["questions"] += len(f.get("question_ids") or [])
-        if f.get("dataset_id"):
-            m["datasets"].add(str(f["dataset_id"]))
+        m = merged.setdefault(str(f["key"]), {"fix": f, "questions": 0, "paths": set()})
+        m["questions"] += int(f["questions"])
+        m["paths"].add(ops_path(f["dataset_id"], f["set_sha256"]))
     out = []
-    for k, m in sorted(merged.items(), key=lambda kv: -int(kv[1]["questions"])):
+    for k, m in sorted(merged.items(), key=lambda kv: (-int(kv[1]["questions"]), kv[0]))[:limit]:
         f, n = m["fix"], int(m["questions"])
         priority = "priority:high" if n >= 3 else "priority:medium" if n == 2 else "priority:low"
+        place = f" in `{f['file']}`" if f["file"] else ""
         out.append(
             {
                 "key": k,
-                "title": f"Go-live eval: {str(f['item'])[:90]}",
+                "title": f"Go-live eval fix {k}: {f['where']}{place}",
                 "body": (
-                    f"Found by the go-live eval (hard rule 17) in {', '.join(sorted(m['datasets'])) or 'a run'}; it would "
-                    f"fix {n} question(s).\n\nWhere: {f['where']}\nFile: {f.get('file', '')}\n\n{f['item']}\n\n"
-                    f"<!-- golive-fix:{k} -->"
+                    f"Found by the go-live eval (hard rule 17); it would fix {n} question(s).\n\n"
+                    f"Where: {f['where']}\nFile: {f['file'] or '(none named)'}\n\n"
+                    "The item's words can quote a sealed question, so they are only in the private ops dataset: "
+                    + ", ".join(f"`{w}`" for w in sorted(m["paths"]))
+                    + f" (key `{k}`).\n\n<!-- golive-fix:{k} -->"
                 ),
                 "labels": ["type:eval-fix", f"area:{f['where']}", priority],
             }
@@ -359,66 +422,94 @@ def _anthropic_create() -> Create:
     return anthropic.Anthropic(max_retries=4).messages.create
 
 
+def plan_outputs(registry: Registry, asked: Sequence[str]) -> dict[str, Any]:
+    """plan's JSON for the workflow: the datasets, why others wait, and the config's set indexes, parallelism and
+    models, so the workflow holds no model id or cap of its own (hard rule 16)."""
+    run, skipped = plan(registry, asked)
+    cfg = golive.load_config(registry.root)
+    limits = ci_config(cfg)
+    return {
+        "datasets": run,
+        "skipped": skipped,
+        "sets": list(range(cfg.question_sets.required_passing_sets)),
+        "max_parallel": limits.max_parallel,
+        "writer_model": limits.writer_model,
+        "answerer_model": limits.answerer_model,
+        "judge_model": limits.judge_model,
+    }
+
+
+def run_files(runs: Path, pattern: str) -> list[Path]:
+    """The files one run job left (`<runs>/<artifact>/<pattern>`); none when the folder is missing or empty."""
+    return sorted(runs.glob(f"*/{pattern}")) if runs.is_dir() else []
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m eval.golive_ci", description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser("plan")
     pl.add_argument("--datasets", default="", help="comma-separated ids (blank: every unready dataset)")
-    w = sub.add_parser("write")
+    w = sub.add_parser("write", help="the config's writer model writes one set")
     w.add_argument("dataset")
     w.add_argument("--lake", type=Path, required=True)
     w.add_argument("--pack", type=Path, required=True)
     w.add_argument("--set-index", type=int, required=True)
-    w.add_argument("--model", required=True)
     w.add_argument("--written-at", required=True)
     w.add_argument("--out", type=Path, required=True)
     w.add_argument("--usage", type=Path, required=True)
-    j = sub.add_parser("judge")
+    j = sub.add_parser("judge", help="the config's judge model evaluates one run")
     j.add_argument("--set", type=Path, required=True)
     j.add_argument("--transcript", type=Path, required=True)
     j.add_argument("--answers", type=Path, required=True)
     j.add_argument("--set-index", type=int, required=True)
-    j.add_argument("--model", required=True)
     j.add_argument("--out", type=Path, required=True)
     j.add_argument("--usage", type=Path, required=True)
+    r = sub.add_parser("redact", help="a run's fix items without the judge's words")
+    r.add_argument("--record", type=Path, required=True)
+    r.add_argument("--fixes", type=Path, required=True)
+    r.add_argument("--out", type=Path, required=True)
     s = sub.add_parser("summarize")
-    s.add_argument("--records", type=Path, nargs="*", default=[])
-    s.add_argument("--fixes", type=Path, nargs="*", default=[])
+    s.add_argument(
+        "--runs", type=Path, required=True, help="the run jobs' artifacts: */record-*.json, */fixes-*.json"
+    )
     s.add_argument("--issues-out", type=Path, default=None, help="write the issues to file (JSON) here")
     a = p.parse_args(argv)
     try:
         registry = load_registry()
+        cfg = golive.load_config(registry.root)
         if a.cmd == "plan":
-            run, skipped = plan(registry, [x.strip() for x in a.datasets.split(",") if x.strip()])
-            print(json.dumps({"datasets": run, "skipped": skipped}))
+            print(json.dumps(plan_outputs(registry, [x.strip() for x in a.datasets.split(",") if x.strip()])))
             return 0
+        if a.cmd == "redact":
+            redacted = redact(json.loads(_text(a.record)), json.loads(_text(a.fixes)))
+            a.out.write_text(json.dumps(redacted), encoding="utf-8")
+            print(f"{len(redacted)} fix items redacted")
+            return 0
+        if a.cmd == "summarize":
+            records = [json.loads(_text(f)) for f in run_files(a.runs, "record-*.json")]
+            fixes = [f for path in run_files(a.runs, "fixes-*.json") for f in json.loads(_text(path))]
+            print(summarize(records, fixes, cfg))
+            if a.issues_out:
+                filed = issues(fixes, ci_config(cfg).max_issues_per_run)
+                a.issues_out.write_text(json.dumps(filed, ensure_ascii=False), encoding="utf-8")
+            return 0
+        limits = ci_config(cfg)
         if a.cmd == "write":
-            cfg = golive.load_config(registry.root)
-            focuses = cfg.ci.focuses if cfg.ci else []
-            if not 0 <= a.set_index < len(focuses):
+            if not 0 <= a.set_index < len(limits.focuses):
                 raise CiError("set index outside the config's focuses")
             data = write_set(
-                registry, a.dataset, a.lake, _text(a.pack), focuses[a.set_index], model=a.model,
+                registry, a.dataset, a.lake, _text(a.pack), limits.focuses[a.set_index], model=limits.writer_model,
                 create=_anthropic_create(), usage_log=a.usage, set_index=a.set_index, written_at=a.written_at,
             )  # fmt: skip
             gr._write_private(a.out, data)
             print(f"set {a.set_index} for {a.dataset}: {len(gr.parse_set(data).questions)} questions kept")
             return 0
-        if a.cmd == "judge":
-            cfg = golive.load_config(registry.root)
-            doc = judge_set(
-                a.set.read_bytes(), a.transcript, a.answers, model=a.model, create=_anthropic_create(),
-                usage_log=a.usage, set_index=a.set_index, max_tokens=cfg.ci.judge_max_tokens if cfg.ci else 16000,
-            )  # fmt: skip
-            gr._write_private(a.out, json.dumps(doc, ensure_ascii=False).encode())
-            print(f"judged set {a.set_index}: {len(doc.get('questions') or [])} questions")
-            return 0
-        cfg = golive.load_config(registry.root)
-        records = [json.loads(_text(r)) for r in a.records]
-        fixes = [f for path in a.fixes for f in json.loads(_text(path))]
-        print(summarize(records, fixes, cfg))
-        if a.issues_out:
-            a.issues_out.write_text(json.dumps(issues(fixes), ensure_ascii=False), encoding="utf-8")
+        doc = judge_set(
+            a.set.read_bytes(), a.transcript, a.answers, model=limits.judge_model, create=_anthropic_create(),
+            usage_log=a.usage, set_index=a.set_index, max_tokens=limits.judge_max_tokens,
+        )  # fmt: skip
+        gr._write_private(a.out, json.dumps(doc, ensure_ascii=False).encode())
+        print(f"judged set {a.set_index}: {len(doc.get('questions') or [])} questions")
         return 0
     except (CiError, gr.RunError, golive.GoLiveError, OSError, ValueError, KeyError) as e:
         safe = isinstance(e, CiError | gr.RunError | golive.GoLiveError)

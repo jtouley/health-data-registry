@@ -220,15 +220,31 @@ catalog entry or contract, nightly at 03:29 UTC, and by hand (`datasets`, blank 
 the unready `hosting: public` datasets with complete dbt models, then per dataset, in the environment `eval`
 (main only): a fresh lake copy, its context pack, three writer calls, three sealed sets stored encrypted in
 `<owner>/health-data-registry-ops-eval`, the answerer (`eval/drive.py`), the judge, and the readiness records. A
-last job appends them to the ops log, opens a bot pull request that changes `control_plane/readiness_runs/` and
-nothing else and merges itself once green, writes the job summary, and files the fix items as issues. On a
-`release/*` pull request it only reports the plan. Caps are in `control_plane/golive.yaml` (`ci`).
+dataset's job fails when any of its sets failed, after trying them all. A last job runs only when the plan and the
+environment check passed and the run was not cancelled: it appends the runs to the ops log once `validate` passes on
+the export, opens a bot pull request that changes `control_plane/readiness_runs/` and nothing else, writes the job
+summary, and files the fix items as issues. On a `release/*` pull request it only reports the plan.
+
+The writer, answerer and judge models, the caps and the focuses are in `control_plane/golive.yaml` (`ci`), which
+changes only in a pull request of its own; a run counts toward going live only when its models are the ones named
+there. Without a `ci` block the plan fails and nothing runs.
+
+The judge's fix items can quote a sealed question, so their words stay in the private ops dataset
+(`golive/<dataset>/fix_items/<set sha256>.json`). The job summary and the issues carry only where, a repository
+path and a key; issues are de-duplicated by that key against every earlier fix issue, open or closed, and capped at
+`ci.max_issues_per_run` a run.
+
+The bot's pull request turns on auto-merge only while main's ruleset requires "CI result" and "Trusted gate"
+([#138](https://github.com/jtouley/health-data-registry/issues/138)); until then the workflow opens it without
+auto-merge and the maintainer merges it. CODEOWNERS asks for a code-owner review on every path, so for the bot's
+pull request to merge itself the maintainer also has to decide how its review is met; nothing here changes that
+setting. The bot's commit carries no agent trailers and runs no pre-commit hooks: it changes only the export, which
+the pull request's full CI checks.
 
 The environment `eval` needs, besides what the sealed TEST run uses: `EVAL_HF_TOKEN` with write access to the ops
-eval dataset, `EVAL_BOT_TOKEN` (a GitHub App or fine-grained token with contents and pull-requests write, so the
-bot's pull request runs CI and can merge itself; auto-merge must be allowed on the repository), and the variable
-`EVAL_AGE_RECIPIENT` (the maintainer's age public key). `EVAL_WRITER_MODEL` and `EVAL_JUDGE_MODEL` are optional
-(defaults claude-sonnet-5-5 and claude-opus-5-5). Each job fails closed when one it needs is missing.
+eval dataset, `EVAL_BOT_TOKEN` (a GitHub App, preferably, limited to pushing `bot/**` branches and opening pull
+requests, so the bot's pull request runs CI; auto-merge must be allowed on the repository), and the variable
+`EVAL_AGE_RECIPIENT` (the maintainer's age public key). Each job fails closed when one it needs is missing.
 
 ### Fuzzing (`cflite_pr.yml`, `cflite_batch.yml`)
 

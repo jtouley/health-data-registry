@@ -12,6 +12,7 @@ from typing import Any
 
 import duckdb
 import pytest
+import yaml
 
 from eval import golive_ci as ci
 from eval import golive_run as g
@@ -209,10 +210,41 @@ def cached_blocks(request: dict[str, Any]) -> list[str]:
     return [b["text"] for b in blocks if b.get("cache_control") == {"type": "ephemeral"}]
 
 
-def ci_registry(registry: Registry) -> Registry:
+# A ci block for the tests (the committed config gains its own in a config-only pull request, hard rule 16).
+CI_BLOCK: dict[str, Any] = {
+    "writer_model": "writer",
+    "answerer_model": "answerer",
+    "judge_model": "judge",
+    "max_datasets_per_run": 4,
+    "max_parallel": 2,
+    "max_issues_per_run": 10,
+    "writer_max_tokens": 16000,
+    "judge_max_tokens": 16000,
+    "query_timeout_s": 30,
+    "query_rows": 50,
+    "query_memory_mb": 512,
+    "query_threads": 1,
+    "focuses": ["Levels and trends.", "Places and coverage.", "Flags and limits."],
+}
+
+
+def ci_config_doc(**ci_changes: Any) -> dict[str, Any]:
+    doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
+    doc["ci"] = {**CI_BLOCK, **ci_changes}
+    return doc
+
+
+def ci_registry(registry: Registry, *, with_ci: bool = True) -> Registry:
+    doc: dict[str, Any] = (
+        ci_config_doc() if with_ci else yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
+    )
     (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
-    (registry.root / golive.CONFIG_PATH).write_text((REPO / golive.CONFIG_PATH).read_text())
+    (registry.root / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
     return load_registry(registry.root)
+
+
+def limits(**changes: Any) -> golive.Ci:
+    return golive.Ci.model_validate({**CI_BLOCK, **changes})
 
 
 def test_every_api_call_is_cached_and_the_writers_prefix_is_the_same_for_all_three_sets(
@@ -272,12 +304,67 @@ def test_a_key_query_runs_read_only_and_only_as_one_select(lake: Path) -> None:
     found = latest_snapshot(lake, "toy_cases")
     assert found is not None
     db = found[0] / "data.duckdb"
-    assert ci.run_query(db, "SELECT count(*) AS n FROM toy_cases", 5) == [{"n": "6"}]
+    assert ci.run_query(db, "SELECT count(*) AS n FROM toy_cases", limits()) == [{"n": "6"}]
     for bad in ("DELETE FROM toy_cases", "SELECT 1; SELECT 2", "COPY toy_cases TO 'x.csv'"):
         with pytest.raises(ci.CiError):
-            ci.run_query(db, bad, 5)
+            ci.run_query(db, bad, limits())
     with pytest.raises(duckdb.Error):
-        ci.run_query(db, "SELECT * FROM read_csv('/etc/passwd')", 5)
+        ci.run_query(db, "SELECT * FROM read_csv('/etc/passwd')", limits())
+    # The config's row cap, and memory and thread limits the query can't raise.
+    assert len(ci.run_query(db, "SELECT * FROM range(10)", limits(query_rows=3))) == 3
+    with pytest.raises(ci.CiError):
+        ci.run_query(db, "SET memory_limit = '8GB'", limits())
+    assert ci.run_query(db, "SELECT current_setting('threads') AS t", limits(query_threads=1)) == [{"t": "1"}]
+
+
+def test_without_a_ci_block_every_step_refuses(registry: Registry) -> None:
+    reg = ci_registry(registry, with_ci=False)
+    assert golive.load_config(reg.root).ci is None
+    with pytest.raises(ci.CiError, match="no ci block"):
+        ci.plan(reg, [])
+    with pytest.raises(ci.CiError, match="no ci block"):
+        ci.plan_outputs(reg, [])
+
+
+def test_the_plan_names_the_configs_models_and_one_set_per_required_run(registry: Registry) -> None:
+    out = ci.plan_outputs(ci_registry(registry), [])
+    assert (out["writer_model"], out["answerer_model"], out["judge_model"]) == ("writer", "answerer", "judge")
+    assert out["sets"] == [0, 1, 2] and out["max_parallel"] == 2
+
+
+def test_a_ci_block_with_fewer_focuses_than_required_sets_or_a_model_with_spaces_is_refused() -> None:
+    with pytest.raises(ValueError, match="needs at least"):
+        golive.Config.model_validate(ci_config_doc(focuses=["only one", "and two"]))
+    with pytest.raises(ValueError):
+        golive.Config.model_validate(ci_config_doc(judge_model="opus\nname=x"))
+    assert golive.Config.model_validate(ci_config_doc()).ci is not None
+
+
+def test_with_a_ci_block_only_runs_by_its_models_count(tmp_path: Path, registry: Registry) -> None:
+    rec = record(tmp_path, registry, {f"q{i:02d}": ("correct", True) for i in range(15)})
+    run = golive.Run(seq=1, **rec)
+    without = golive.Config.model_validate(yaml.safe_load((REPO / golive.CONFIG_PATH).read_text()))
+    assert run.passes(without)
+    configured = golive.Config.model_validate(
+        ci_config_doc(writer_model=run.writer_model, answerer_model="answerer", judge_model="evaluator")
+    )
+    assert run.passes(configured)
+    for change in (
+        {"judge_model": "a-cheaper-judge"},
+        {"answerer_model": "other"},
+        {"writer_model": "other"},
+    ):
+        other = golive.Config.model_validate(
+            ci_config_doc(
+                **{
+                    "writer_model": run.writer_model,
+                    "answerer_model": "answerer",
+                    "judge_model": "evaluator",
+                    **change,
+                }
+            )  # fmt: skip
+        )
+        assert not run.passes(other)
 
 
 def test_the_plan_runs_only_unready_public_datasets_with_complete_models(
@@ -294,18 +381,49 @@ def test_the_plan_runs_only_unready_public_datasets_with_complete_models(
     assert ci.plan(reg, ["nope"])[1] == {"nope": "not a catalogued dataset"}
 
 
-def test_the_summary_and_issues_never_need_a_question(tmp_path: Path, registry: Registry) -> None:
+def test_the_summary_and_issues_never_carry_the_judges_words(tmp_path: Path, registry: Registry) -> None:
     rec = record(tmp_path, registry, {f"q{i:02d}": ("correct", True) for i in range(15)})
-    fixes = [
-        {"question_ids": ["q01", "q02", "q03"], "where": "catalog", "file": "c.yaml", "item": "Add  an alias",
-         "dataset_id": "toy_cases"},
-        {"question_ids": ["q04"], "where": "catalog", "file": "c.yaml", "item": "add an alias",
-         "dataset_id": "toy_cases"},
-    ]  # fmt: skip
+    quoting = 'Add an alias so "How many legionellosis cases in Michigan in 2023?" @maintainer maps'
+    fixes = ci.redact(
+        rec,
+        [
+            {
+                "question_ids": ["q01", "q02", "q03"],
+                "where": "catalog",
+                "file": "catalog/c.yaml",
+                "item": quoting,
+            },
+            {
+                "question_ids": ["q04"],
+                "where": "catalog",
+                "file": "catalog/c.yaml",
+                "item": " ".join(quoting.split()),
+            },
+            {
+                "question_ids": ["q05"],
+                "where": "not-a-place",
+                "file": "../x\n@someone",
+                "item": "other words",
+            },
+        ],
+    )
+    assert all(set(f) == {"key", "where", "file", "questions", "dataset_id", "set_sha256"} for f in fixes)
+    assert fixes[2]["where"] == "unknown" and fixes[2]["file"] == ""
     text = ci.summarize([rec], fixes, golive.load_config(REPO))
-    assert "| toy_cases |" in text and "pass" in text and "question 1" not in text
-    out = ci.issues(fixes)
-    assert len(out) == 1 and "priority:high" in out[0]["labels"] and "golive-fix:" in out[0]["body"]
+    out = ci.issues(fixes, limit=10)
+    published = text + json.dumps(out)
+    assert "| toy_cases |" in text and "pass" in text
+    assert "legionellosis" not in published and "@" not in published and "other words" not in published
+    assert len(out) == 2 and "priority:high" in out[0]["labels"] and "golive-fix:" in out[0]["body"]
+    assert ci.ops_path("toy_cases", rec["set_sha256"]) in out[0]["body"]
+    assert len(ci.issues(fixes, limit=1)) == 1 and ci.issues(fixes, limit=0) == []
+
+
+def test_summarize_with_no_run_files_writes_an_empty_summary(tmp_path: Path, registry: Registry) -> None:
+    assert ci.run_files(tmp_path / "missing", "record-*.json") == []
+    (tmp_path / "golive-toy").mkdir()
+    assert ci.run_files(tmp_path, "record-*.json") == []
+    assert "## Go-live runs" in ci.summarize([], [], golive.load_config(REPO))
 
 
 def test_the_harness_reads_a_calls_file_and_numbers_its_log(tmp_path: Path) -> None:

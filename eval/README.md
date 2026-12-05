@@ -377,13 +377,15 @@ GitHub environment `eval` (main only). It runs on a push to main that changes a 
 and by hand (`datasets`, blank for every unready dataset), and on the release pull request it reports the plan.
 For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
 `ci.max_datasets_per_run`), it builds a fresh lake copy and the context pack, then for each of the config's
-focuses: the writer (`EVAL_WRITER_MODEL`, default claude-sonnet-5-5) writes a set whose every query is run on the
-lake, the set is sealed and stored encrypted in the private ops dataset, the answerer (`eval/drive.py`, `EVAL_MODEL`)
-answers through the real server, the judge (`EVAL_JUDGE_MODEL`, default claude-opus-5-5) scores it, and
-`golive_run record` writes the readiness record. A last job appends the runs to the ops log, opens a bot pull
-request that changes `control_plane/readiness_runs/` and nothing else and merges itself once green, writes the job
-summary (scores, answered rates, pass or fail, prompt-cache totals per dataset), and files the fix items as issues
-(labelled type, area and priority, de-duplicated against open ones).
+focuses: the writer writes a set whose every query is run read-only on the lake (within the config's row, memory,
+thread and time limits), the set is sealed and stored encrypted in the private ops dataset, the answerer
+(`eval/drive.py`) answers through the real server, the judge scores it, and `golive_run record` writes the readiness
+record. The writer, answerer and judge models are the config's (`ci.writer_model`, `ci.answerer_model`,
+`ci.judge_model`), and a run counts toward going live only when its models are those. A last job appends the runs to
+the ops log, opens a bot pull request that changes `control_plane/readiness_runs/` and nothing else (set to merge
+itself once green only while main's ruleset requires the CI checks, docs/dev/automation.md), writes the job summary
+(scores, answered rates, pass or fail, prompt-cache totals per dataset), and files the fix items as issues (labelled
+type, area and priority, de-duplicated against every earlier one, open or closed).
 
 Every Claude API call uses prompt caching: the stable part comes first with an explicit cache breakpoint (the
 writer's prompt and the context pack, the same for a dataset's three sets; the judge's prompt, rubric, schema and
@@ -392,7 +394,10 @@ cache-written tokens are recorded, and their totals go into the readiness record
 that every call is cached and that the writer's prefix is byte-identical across a dataset's sets.
 
 No question, key or answer is printed in a log: every step's output goes to files in the runner's temporary
-directory, which the job deletes. Cost and concurrency caps are config (`ci` in `control_plane/golive.yaml`).
+directory, which the job deletes. The judge's fix items are written after it read the key, so their words are kept
+only in the private ops dataset; the summary, the artifact and the issues carry where, a repository path and a key
+(`golive_ci redact`). Models, cost and concurrency caps are config (`ci` in `control_plane/golive.yaml`); without
+that block every step refuses.
 
 ### By hand: three agents
 
