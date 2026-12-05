@@ -1251,6 +1251,10 @@ def _period_specs(ds: Dataset) -> list[tuple[str, str, str, str | None]]:
     for m in sem.metrics:
         if m.aggregation != "cumulative_latest" or not m.order_by:
             continue
+        if sem.measure(m.measure).kind != "running_count":
+            # Only a running count (the comment above): a running rate's period (RESP-NET's season) is a labelled
+            # span, not a number whose next period is +1, and when a season has ended is not declared yet (#437).
+            continue
         periods = [d.name for d in sem.dimensions if d.type == "time" and d.name != m.order_by]
         if len(periods) != 1:
             raise ValueError(f"{ds.id}: {m.name} needs exactly one time dimension besides {m.order_by}")
