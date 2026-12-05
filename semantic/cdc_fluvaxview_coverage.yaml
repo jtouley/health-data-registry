@@ -82,7 +82,7 @@ series:
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
   - condition: "H1N1 2009 monovalent vaccination"
-    label: "H1N1 2009 monovalent vaccine coverage, everyone 6 months and older, 2009-10 season (through May)"
+    label: "H1N1 2009 monovalent vaccination coverage, everyone 6 months and older, 2009-10 season (through May)"
     metric: flu_vaccination_coverage
     measure: percent
     filters: {vaccine: "Influenza A (H1N1) 2009 Monovalent", through_month: 5, group_type: "Age", group: ">=6 Months"}
@@ -90,7 +90,7 @@ series:
     time_dimension: season
     asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "shot", "shots"]
   - condition: "Vaccination with any influenza vaccine, seasonal or H1N1"
-    label: "Coverage with either the seasonal or the H1N1 2009 vaccine, everyone 6 months and older, 2009-10 season (through May)"
+    label: "Coverage with either the seasonal or the H1N1 2009 monovalent (either one counts), everyone 6 months and older, 2009-10 season (through May)"
     metric: flu_vaccination_coverage
     measure: percent
     filters: {vaccine: "Any Influenza Vaccination, Seasonal or H1N1", through_month: 5, group_type: "Age", group: ">=6 Months"}
