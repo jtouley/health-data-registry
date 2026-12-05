@@ -318,7 +318,7 @@ def test_cumulative_needs_a_running_count(tmp_path: Path, kind: str) -> None:
     bad = SEMANTIC.replace(
         "- {name: ytd, column: ytd, kind: running_count}", f"- {{name: ytd, column: ytd, kind: {kind}}}"
     )
-    with pytest.raises(RegistryError, match="needs a running_count measure"):
+    with pytest.raises(RegistryError, match="needs a running_count or running_rate measure"):
         _registry(tmp_path, bad)
 
 

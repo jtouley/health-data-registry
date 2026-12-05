@@ -2,9 +2,10 @@ dataset: cdc_heptracker
 # 0.1.0: first draft. Every figure is read from its one published cell, with CDC's code beside it where no number was
 # published; nothing is ever added. Each condition has its own named series for cases or deaths, nationwide and by
 # state, so a case count and a death count are never shown under one name.
-version: 0.1.0
+# 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
+version: 0.2.0
 dimensions:
-  - {name: year, column: year, type: time, non_additive: false, description: "Year."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Year."}
   - name: condition
     column: condition
     type: categorical
