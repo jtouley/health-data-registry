@@ -37,6 +37,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- WHO HIV incidence (contract 0.2.0, a schema change): a value WHO writes as '<0.1' keeps its '<' for the estimate
+  and each bound (`value_mark`, `low_mark`, `high_mark`, read in staging from WHO's display text by a declared
+  `textMark`; the raw field stays as sent), and its row's status says it is a cut-off, so a cut-off is never read as
+  the estimate. The contract also says what WHO's sex codes mean (`codeMeanings`) and what its region and global rows
+  are (`totalRowsMeaning`: WHO aggregates, not countries or sums, and not GBD regions). The WHO catalog caveats now
+  cite their sources.
 - `query_sql` refuses a bare name that is the name of a function that reads files, settings or the catalogue
   (`read_csv`, `glob`, `getenv`, `query`, `unnest`, any `duckdb_*` or `pragma_*`, and the other names on a reviewed,
   fixed list) when the query uses it as a column alias, table alias, window or WITH name, and says to choose another

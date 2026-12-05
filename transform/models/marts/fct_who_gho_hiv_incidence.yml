@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_who_gho_hiv_incidence.odcs.yaml
     contract_id: fct_who_gho_hiv_incidence
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -204,6 +204,102 @@ models:
         name: fct_who_gho_hiv_incidence_high_filled
         config:
           severity: warn
+  - name: value_mark
+    data_type: varchar
+    description: The '<' WHO writes before the estimate in its display text when the estimate is below the number
+      shown; numeric_value then holds that cut-off, not the estimate. Empty when WHO shows the estimate itself.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: value_mark
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_who_gho_hiv_incidence_value_mark_filled
+        config:
+          severity: warn
+  - name: value_mark_meaning
+    data_type: varchar
+    description: What WHO's mark on the estimate means, quoted from the source contract's flagCodes; empty when
+      there is no mark.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: value_mark_meaning
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_who_gho_hiv_incidence_value_mark_meaning_filled
+        config:
+          severity: warn
+  - name: low_mark
+    data_type: varchar
+    description: The '<' WHO writes before the lower bound in its display text when the lower bound is below the
+      number shown; low then holds that cut-off, not the lower bound. Empty when WHO shows the lower bound itself.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: low_mark
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_who_gho_hiv_incidence_low_mark_filled
+        config:
+          severity: warn
+  - name: low_mark_meaning
+    data_type: varchar
+    description: What WHO's mark on the lower bound means, quoted from the source contract's flagCodes; empty when
+      there is no mark.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: low_mark_meaning
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_who_gho_hiv_incidence_low_mark_meaning_filled
+        config:
+          severity: warn
+  - name: high_mark
+    data_type: varchar
+    description: The '<' WHO writes before the upper bound in its display text when the upper bound is below the
+      number shown; high then holds that cut-off, not the upper bound. Empty when WHO shows the upper bound itself.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: high_mark
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_who_gho_hiv_incidence_high_mark_filled
+        config:
+          severity: warn
+  - name: high_mark_meaning
+    data_type: varchar
+    description: What WHO's mark on the upper bound means, quoted from the source contract's flagCodes; empty when
+      there is no mark.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: high_mark_meaning
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_who_gho_hiv_incidence_high_mark_meaning_filled
+        config:
+          severity: warn
   - name: comments
     data_type: varchar
     description: WHO's free-text note on the row, when given (none on 2026-11-25).
@@ -266,6 +362,7 @@ models:
         name: fct_who_gho_hiv_incidence_numeric_value_status_declared
         arguments:
           values:
+          - '''published as a cut-off: WHO shows only that the estimate is below this number'''
           - '''published'''
           - '''not published: the publisher''''s cell is empty'''
           quote: false

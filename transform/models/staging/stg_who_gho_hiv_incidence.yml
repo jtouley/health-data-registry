@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
     contract_id: who_gho_hiv_incidence
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   columns:
@@ -187,6 +187,88 @@ models:
         name: stg_who_gho_hiv_incidence_high_filled
         config:
           severity: warn
+  - name: value_mark
+    data_type: varchar
+    description: 'The mark WHO writes before the estimate in its display string (Value): ''<'' when the estimate
+      is below the number shown, which is then also what numeric_value holds (on 2026-12-04, ''<0.1 [<0.01 - <0.1]''
+      had NumericValue 0.1, Low 0.01, High 0.1). Empty when WHO shows the estimate itself. Read in staging from
+      Value; the raw field is kept as sent. Codes (publisher''s codebook): < = below the number shown: WHO gives
+      no estimate here, only that it is less than this cut-off, so the value is the cut-off, not the estimate.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Value
+      unit: null
+      codes:
+      - <
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_who_gho_hiv_incidence_value_mark_filled
+        config:
+          severity: warn
+    - accepted_values:
+        name: stg_who_gho_hiv_incidence_value_mark_codes
+        arguments:
+          values:
+          - <
+        config:
+          severity: warn
+          where: nullif(trim(value_mark), '') is not null
+  - name: low_mark
+    data_type: varchar
+    description: 'The mark WHO writes before the lower bound inside the brackets of its display string (Value):
+      ''<'' when the bound is below the number shown, which is then what low holds. Read in staging from Value;
+      the raw field is kept as sent. Codes (publisher''s codebook): < = below the number shown: the lower bound
+      is less than this cut-off, so low holds the cut-off, not the bound.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Value
+      unit: null
+      codes:
+      - <
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_who_gho_hiv_incidence_low_mark_filled
+        config:
+          severity: warn
+    - accepted_values:
+        name: stg_who_gho_hiv_incidence_low_mark_codes
+        arguments:
+          values:
+          - <
+        config:
+          severity: warn
+          where: nullif(trim(low_mark), '') is not null
+  - name: high_mark
+    data_type: varchar
+    description: 'The mark WHO writes before the upper bound inside the brackets of its display string (Value):
+      ''<'' when the bound is below the number shown, which is then what high holds. Read in staging from Value;
+      the raw field is kept as sent. Codes (publisher''s codebook): < = below the number shown: the upper bound
+      is less than this cut-off, so high holds the cut-off, not the bound.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Value
+      unit: null
+      codes:
+      - <
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_who_gho_hiv_incidence_high_mark_filled
+        config:
+          severity: warn
+    - accepted_values:
+        name: stg_who_gho_hiv_incidence_high_mark_codes
+        arguments:
+          values:
+          - <
+        config:
+          severity: warn
+          where: nullif(trim(high_mark), '') is not null
   - name: comments
     data_type: varchar
     description: WHO's free-text note on the row, when given (none on 2026-11-25).

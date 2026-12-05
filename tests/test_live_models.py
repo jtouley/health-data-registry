@@ -235,13 +235,15 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
     statuses = 0
     for name, p in props.items():
         cases = (p.get(tg.DERIVED_BY) or {}).get("cases") or []
-        if not cases or cases[0]["then"] != "published" or cases[0]["when"].get("filled") is not True:
+        # The 'published' case, after any case that qualifies a published number (WHO's '<' cut-off).
+        published = [c for c in cases if c["then"] == "published" and c["when"].get("filled") is True]
+        if not published:
             continue
         statuses += 1
-        measure = str(cases[0]["when"]["column"])
+        measure = str(published[0]["when"]["column"])
         flag = ds.contract.flag_column(measure)
         for r in got:
-            assert (r[name] == "published") == (r[measure] is not None)
+            assert str(r[name]).startswith("published") == (r[measure] is not None)
             if flag is None or r[measure] is not None:
                 continue
             code = (r[flag.name] or "").strip()

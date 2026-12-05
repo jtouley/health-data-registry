@@ -4,5 +4,11 @@
 {{ config(enabled=var('live_only_models', false)) }}
 select
   stg.*,
-  coalesce((spatial_dim_type IN ('REGION', 'GLOBAL')), false) AS "is_total_row"
+  coalesce((spatial_dim_type IN ('REGION', 'GLOBAL')), false) AS "is_total_row",
+  CASE trim("value_mark") WHEN '<' THEN 'below the number shown: WHO gives no estimate here, only that it is less than this cut-off, so the value is the cut-off, not the estimate' ELSE NULL END AS "value_mark_meaning",
+  false AS "value_mark_not_reported",
+  CASE trim("low_mark") WHEN '<' THEN 'below the number shown: the lower bound is less than this cut-off, so low holds the cut-off, not the bound' ELSE NULL END AS "low_mark_meaning",
+  false AS "low_mark_not_reported",
+  CASE trim("high_mark") WHEN '<' THEN 'below the number shown: the upper bound is less than this cut-off, so high holds the cut-off, not the bound' ELSE NULL END AS "high_mark_meaning",
+  false AS "high_mark_not_reported"
 from {{ ref('stg_who_gho_hiv_incidence') }} as stg

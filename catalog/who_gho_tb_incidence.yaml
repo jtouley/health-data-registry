@@ -31,8 +31,8 @@ caveats:
   - "Incidence is WHO's estimate of new and relapse tuberculosis of all forms per 100,000 population per year. Whether it includes people with HIV in every year back to 2000 is not yet confirmed from WHO's own text."
   - "WHO re-estimates the whole series each year, so earlier years can change between releases."
   - "WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions, read 2026-11-24) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise, and allow only minimal changes without WHO's written authorization; the data are fetched from WHO at run time, never mirrored, and the terms are shown with every result."
-  - "Rows for WHO regions, World Bank income groups and the globe are aggregates, not countries; never add rates."
-  - "Country is given as an ISO 3166-1 alpha-3 code; GHO WHO regions differ from GBD regions."
+  - "Rows for WHO regions, World Bank income groups and the globe are aggregates, not countries (the contract's totalRows, from SpatialDimType); never add rates."
+  - "Country is given as an ISO 3166-1 alpha-3 code (SpatialDim); GHO WHO regions differ from GBD regions, and no region is mapped to one (an open question in the contract)."
 gbd:
   location_column: spatial_dim
   causes:

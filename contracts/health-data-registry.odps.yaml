@@ -223,7 +223,7 @@ outputPorts:
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_hiv_incidence
     customProperties:
       - {property: hosted, value: false}

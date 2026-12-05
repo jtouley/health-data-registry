@@ -25,6 +25,7 @@ metrics:
     exclude_total_rows: false
     filters: ["dim1 = 'SEX_BTSX'"]
     uncertainty: {lower: hiv_incidence_low, upper: hiv_incidence_high}
+  # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
   # No series reads this metric yet: it serves query_sql and query_metric readers who ask by sex, and the test that
   # female and male are never added. A by-sex series would need get_series to split by sex (it doesn't yet).
   - name: hiv_incidence_rate_by_sex

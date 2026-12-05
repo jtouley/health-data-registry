@@ -261,7 +261,7 @@ datasets:
         from "int_mdhhs_measles_county"
   who_gho_hiv_incidence:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     raw_fields:
     - Comments
     - Date
@@ -299,6 +299,9 @@ datasets:
           CAST(NULLIF(trim("NumericValue"), '') AS DOUBLE) AS "numeric_value",
           CAST(NULLIF(trim("Low"), '') AS DOUBLE) AS "low",
           CAST(NULLIF(trim("High"), '') AS DOUBLE) AS "high",
+          nullif(regexp_extract("Value", '^\s*([<>])', 1), '') AS "value_mark",
+          nullif(regexp_extract("Value", '\[\s*([<>])', 1), '') AS "low_mark",
+          nullif(regexp_extract("Value", '-\s*([<>])[^\]]*\]', 1), '') AS "high_mark",
           "Comments" AS "comments",
           "Date" AS "date",
           "_snapshot_id",
@@ -313,7 +316,13 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          coalesce((spatial_dim_type IN ('REGION', 'GLOBAL')), false) AS "is_total_row"
+          coalesce((spatial_dim_type IN ('REGION', 'GLOBAL')), false) AS "is_total_row",
+          CASE trim("value_mark") WHEN '<' THEN 'below the number shown: WHO gives no estimate here, only that it is less than this cut-off, so the value is the cut-off, not the estimate' ELSE NULL END AS "value_mark_meaning",
+          false AS "value_mark_not_reported",
+          CASE trim("low_mark") WHEN '<' THEN 'below the number shown: the lower bound is less than this cut-off, so low holds the cut-off, not the bound' ELSE NULL END AS "low_mark_meaning",
+          false AS "low_mark_not_reported",
+          CASE trim("high_mark") WHEN '<' THEN 'below the number shown: the upper bound is less than this cut-off, so high holds the cut-off, not the bound' ELSE NULL END AS "high_mark_meaning",
+          false AS "high_mark_not_reported"
         from "stg_who_gho_hiv_incidence" as stg
     - name: fct_who_gho_hiv_incidence
       dbt_model: transform/models/marts/fct_who_gho_hiv_incidence.sql
@@ -335,10 +344,16 @@ datasets:
           "numeric_value" as "numeric_value",
           "low" as "low",
           "high" as "high",
+          "value_mark" as "value_mark",
+          "value_mark_meaning" as "value_mark_meaning",
+          "low_mark" as "low_mark",
+          "low_mark_meaning" as "low_mark_meaning",
+          "high_mark" as "high_mark",
+          "high_mark_meaning" as "high_mark_meaning",
           "comments" as "comments",
           "date" as "date",
           "is_total_row" as "is_total_row",
-          case when "numeric_value" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "numeric_value_status",
+          case when "value_mark" is not null then 'published as a cut-off: WHO shows only that the estimate is below this number' when "numeric_value" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "numeric_value_status",
           case when "low" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "low_status",
           case when "high" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "high_status",
           "_snapshot_id" as "snapshot_id",

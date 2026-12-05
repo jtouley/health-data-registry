@@ -1852,7 +1852,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/who_gho_hiv_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -1932,7 +1932,15 @@ sources:
       data_type: varchar
       description: 'Publisher field Value, as text; read into value_text (WHO''s display string: estimate followed
         by the bounds in brackets, as in ''0.46 [0.33 - 0.64]''. Kept for display only; numbers come from the numeric
-        columns.)'
+        columns.); value_mark (The mark WHO writes before the estimate in its display string (Value): ''<'' when
+        the estimate is below the number shown, which is then also what numeric_value holds (on 2026-12-04, ''<0.1
+        [<0.01 - <0.1]'' had NumericValue 0.1, Low 0.01, High 0.1). Empty when WHO shows the estimate itself. Read
+        in staging from Value; the raw field is kept as sent.); low_mark (The mark WHO writes before the lower bound
+        inside the brackets of its display string (Value): ''<'' when the bound is below the number shown, which
+        is then what low holds. Read in staging from Value; the raw field is kept as sent.); high_mark (The mark
+        WHO writes before the upper bound inside the brackets of its display string (Value): ''<'' when the bound
+        is below the number shown, which is then what high holds. Read in staging from Value; the raw field is kept
+        as sent.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
