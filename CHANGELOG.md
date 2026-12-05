@@ -95,6 +95,18 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
+- The analysis tools work on the figures a publisher computes itself, not only on case counts
+  ([#404](https://github.com/jtouley/health-data-registry/pull/404)). `check_signal` applies CDC's
+  historical limits to the 4-week mean of a weekly rate or percent (RESP-NET, NREVSS, NSSP, NCHS), by MMWR week.
+  `get_trend` fits a least-squares line: through the logarithm of a rate or estimate (percent change, as SEER*Stat
+  does) or through a percent (percentage points, Joinpoint's linear model), weighted by the published intervals
+  where they exist, over the latest weeks of a weekly series (`weeks`, default 8). `compare_rates` gives the ratio
+  and difference of two published figures, with Altman and Bland's interval from the published intervals where
+  both have one, at the same MMWR week for a weekly series (`week`). `get_rate` returns the published rate rows.
+  `age_adjust` returns the publisher's own age-adjusted rate beside its crude one where the semantic model declares
+  it (`publisher_age_adjusted`; RESP-NET, semantic model 0.3.0). Each method is chosen from the declared measure,
+  unit and interval, and named in the answer; nothing is branched per source.
+
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and
@@ -154,6 +166,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Nightly mutation tests split `registry.py` into shards of about 90 estimated mutants instead of 50. On main,
+  `--list --all` lists 215 shards instead of 227. The reason is the coverage model (#290): merged with main it
+  lists 241 shards at 50, past the 240 the headroom check allows, and 223 at 90. Every mutant still runs; only
+  the shards are fewer, and each takes about 5 to 9 minutes plus setup.
 - CI time is a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026).
   The "CI budget" step of "CI result" is gone, so no job or step of a CI run measures time. The nightly
   `.github/workflows/ci-time.yml` (`scripts/ci_time.py`) judges main's newest green CI run against the 20 before
@@ -182,6 +198,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_abcs_pneumococcal`, CDC's Active Bacterial Core surveillance figures
+  for invasive Streptococcus pneumoniae disease since 1997 (case and death rates, vaccine serotype-group rates,
+  counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
+  figure is for the ABCs surveillance areas, never called a national or state figure, and nothing is added. It has no
+  GBD cause yet: `get_aligned_with_gbd` says so rather than labelling every figure as lower respiratory infection.
 - `choose_output_format` (CLI `choose-output-format`) and the "Which format should I aim for?" helper: for one
   project, which output fits now (conference abstract or poster, research letter or brief report, full original
   manuscript, or viewpoint or perspective), from structured answers only. It gives each format's probability of

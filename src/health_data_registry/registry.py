@@ -20,7 +20,9 @@ from typing import Any, Literal
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
+from health_data_registry import golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
+from health_data_registry.golive import NOT_ASSESSED, GoLive
 from health_data_registry.source_config import (
     BLOCK_REQUIRED,
     CONFIG_MODELS,
@@ -1114,9 +1116,20 @@ def _text(value: Any) -> str | None:
 
 # count: a frequency count, added up. running_count: a running total (year to date), added across places only at
 # a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
+# running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
+# cumulative_latest metric reads it at the period's last week, as it reads a running_count.
 MeasureKind = Literal[
-    "count", "running_count", "maximum", "rate", "estimate", "lower_bound", "upper_bound", "percent"
+    "count",
+    "running_count",
+    "maximum",
+    "rate",
+    "running_rate",
+    "estimate",
+    "lower_bound",
+    "upper_bound",
+    "percent",
 ]
+RUNNING_KINDS = frozenset({"running_count", "running_rate"})
 COUNT_KINDS = frozenset({"count", "running_count", "maximum"})
 
 
@@ -1169,8 +1182,9 @@ class Uncertainty(_Strict):
 
 # Measure kinds a publisher may give an uncertainty range for: a metric reading one names its bound measures, or
 # says `uncertainty: none` with a reason, so a published range is never dropped silently (hard rule 2). Rates are
-# included: age-adjusted and estimated rates often come with an interval.
-UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate"})
+# included: age-adjusted and estimated rates often come with an interval, and so are running rates (a season's
+# cumulative rate).
+UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate", "running_rate"})
 
 
 class Restatement(_Strict):
@@ -1222,6 +1236,16 @@ def _check_asked_with(words: list[str]) -> list[str]:
 SeriesMeasure = Literal["cases", "deaths", "rate", "percent", "estimate", "population"]
 
 
+class PublisherAgeAdjusted(_Strict):
+    """Where the publisher's own age-adjusted figure for a series is: a metric of the same measure, read with the
+    series' filters. `by`: a dimension the publisher splits only its adjusted figure by (for example race and
+    ethnicity, when it adjusts each group's rate to compare groups); the series' filter on it is dropped and every
+    value of it comes back on its own row, beside the series' own figure for that value."""
+
+    metric: str
+    by: str | None = None
+
+
 class Series(_Strict):
     """How a clinical question ("legionellosis cases in Michigan by year") maps onto one metric.
 
@@ -1250,6 +1274,12 @@ class Series(_Strict):
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
     asked_with: list[str] = Field(default_factory=list)
+    # The publisher's own age-adjusted figure for this series, where it publishes one (age_adjust shows it beside
+    # the series' crude figure, each named for what it is).
+    publisher_age_adjusted: PublisherAgeAdjusted | None = None
+    # The metric that reads this series' figure for each published group (age, sex, onset), where the series'
+    # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
+    group_metric: str | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -1289,6 +1319,8 @@ class GenericSeries(_Strict):
     week_dimension: str | None = None
     age_dimension: str | None = None
     asked_with: list[str] = Field(default_factory=list)  # as on Series
+    publisher_age_adjusted: PublisherAgeAdjusted | None = None  # as on Series
+    group_metric: str | None = None  # as on Series
 
     @field_validator("asked_with")
     @classmethod
@@ -1335,10 +1367,19 @@ class SemanticModel(_Strict):
                     f"metric {metric.name}: single_value_of names unknown dimension {unknown[0]}"
                 )
             if metric.aggregation == "cumulative_latest":
-                if m.kind != "running_count":
-                    raise ValueError(f"metric {metric.name}: cumulative_latest needs a running_count measure")
+                if m.kind not in RUNNING_KINDS:
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest needs a running_count or running_rate measure"
+                    )
                 if metric.order_by is None or metric.order_by not in {d.name for d in self.dimensions}:
                     raise ValueError(f"metric {metric.name}: cumulative_latest needs order_by, a dimension")
+                if isinstance(metric.uncertainty, Uncertainty):
+                    # query._compile_cumulative reads only the running value at its last week, so bounds would be
+                    # dropped without a word (hard rule 2): refused until that path carries them.
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest can't carry uncertainty bounds yet; say "
+                        "uncertainty: none with an uncertainty_reason"
+                    )
                 if metric.restated_by:
                     r = measures.get(metric.restated_by.measure)
                     if r is None:
@@ -1419,6 +1460,23 @@ class SemanticModel(_Strict):
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a {kind}")
             if ser.measure in ("rate", "percent", "estimate") and kind in COUNT_KINDS:
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a count")
+            if ser.group_metric is not None and (
+                ser.group_metric not in metrics or metrics[ser.group_metric].measure != met.measure
+            ):
+                raise ValueError(
+                    f"series {ser.condition}: group_metric {ser.group_metric} is not a metric of the same measure"
+                )
+            if (adj := ser.publisher_age_adjusted) is not None:
+                other = metrics.get(adj.metric)
+                if other is None or other.measure != met.measure:
+                    raise ValueError(
+                        f"series {ser.condition}: publisher_age_adjusted names {adj.metric}, which is not a metric "
+                        f"of the same measure as {ser.metric}"
+                    )
+                if adj.by is not None and adj.by not in dims:
+                    raise ValueError(
+                        f"series {ser.condition}: publisher_age_adjusted.by names unknown dimension {adj.by}"
+                    )
         for group in (self.dimensions, self.measures, self.metrics):
             names = [g.name for g in group]
             if len(set(names)) != len(names):
@@ -1518,6 +1576,9 @@ class Dataset:
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
+    # Whether it passed the go-live gate for this contract text, and what it lacks (golive.py, hard rule 17): the
+    # review and the runs every reader can check. Not assessed (never live) until load_registry sets it.
+    golive: GoLive = NOT_ASSESSED
 
     @property
     def id(self) -> str:
@@ -1590,6 +1651,8 @@ class Registry:
     # or a catalog review no decision records. The server still loads (every answer carries a caveat);
     # `validate` and the CI check fail on any of these.
     decision_problems: tuple[str, ...] = ()
+    # Why the go-live config or run export couldn't be used (golive.py): nothing is live then; `validate` fails.
+    golive_problems: tuple[str, ...] = ()
 
     def get(self, dataset_id: str) -> Dataset:
         try:
@@ -1879,15 +1942,23 @@ def load_registry(root: Path | None = None) -> Registry:
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
     log, problems = _owner_decisions(root)
-    decided = {k: _decided(ds, log, damaged=bool(problems)) for k, ds in datasets.items()}
+    state = golive.load_state(root)
+    ready = {k: golive.assess(ds, state) for k, ds in datasets.items()}
+    decided = {
+        k: _decided(ds, log, damaged=bool(problems), passed=_eval_reviewed(ready[k]))
+        for k, ds in datasets.items()
+    }
     problems += [why for _, why in decided.values() if why]
     for why in problems:
         logger.warning("owner decisions: %s", why)
+    for why in state.problems:
+        logger.warning("go-live gate: %s", why)
     return Registry(
         root=root,
-        datasets={k: ds for k, (ds, _) in decided.items()},
+        datasets={k: _passed(ds, ready[k]) for k, (ds, _) in decided.items()},
         decisions=log,
         decision_problems=tuple(problems),
+        golive_problems=state.problems,
     )
 
 
@@ -1917,11 +1988,20 @@ def _owner_decisions(root: Path) -> tuple[DecisionLog, list[str]]:
     return log, []
 
 
-def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, str | None]:
+def _eval_reviewed(ready: GoLive) -> bool:
+    """The contract's exact text passed the go-live runs, which are its review (hard rule 3 as of 2 Dec 2026)."""
+    return ready.ready and bool(ready.passing_sets)
+
+
+def _decided(
+    ds: Dataset, log: DecisionLog, *, damaged: bool, passed: bool = False
+) -> tuple[Dataset, str | None]:
     """The dataset with what the maintainer decided: its review state for this exact contract text (hard rule 3)
     and the earlier texts its readers may read; and, when the catalog claims a review no decision records, why.
     That dataset is then shown as a draft with a caveat, never refused, so one entry can't stop the server."""
-    state = log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
+    state = (
+        "reviewed" if passed else log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
+    )
     caveats = list(ds.entry.caveats)
     problem = None
     if damaged:
@@ -1947,6 +2027,12 @@ def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, 
         ),
         problem,
     )
+
+
+def _passed(ds: Dataset, ready: GoLive) -> Dataset:
+    """The dataset with its go-live readiness (its review state was already set by _decided: a contract whose exact
+    text passed the go-live runs is reviewed; otherwise a maintainer's recorded review, if any; else a draft)."""
+    return replace(ds, golive=ready)
 
 
 def _check_hosts_agree(datasets: Iterable[Dataset]) -> None:
