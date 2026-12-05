@@ -196,8 +196,8 @@ def _pre_174(text: str) -> str:
 def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2). The hosted
-    server reads the NNDSS release built with 0.1.0 only once the maintainer records that with `decide`, in a pull
+    """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2; 0.1.3 drops a
+    stale issue pointer, metadata too). The hosted server reads the NNDSS release built with 0.1.0 only once the maintainer records that with `decide`, in a pull
     request of its own after this one. The decision here is a synthetic fixture in a copy of the registry, and the
     0.1.0 text is the pre-#174 contract, so `decide` classifies every path this change touches."""
     import hashlib
@@ -208,7 +208,7 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     root, _ = _repo(tmp_path, "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"
     text = contract.read_text(encoding="utf-8")
-    assert "\nversion: 0.1.2\n" in text
+    assert "\nversion: 0.1.3\n" in text
     # History as the decide command reads it: the text the hub release was built with, then this one.
     old_text = _pre_174(text)
     contract.write_text(old_text, encoding="utf-8")
@@ -221,7 +221,7 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
         Hub(url=str(released), cache=tmp_path / "c1").snapshot(load_registry(root).get("cdc_nndss_weekly"))
     assert refused.value.code == "contract_mismatch"
     reason = "Case-status wording and open questions only (#174); the stored rows are the same."
-    args = ["compatibility", "cdc_nndss_weekly", "--from", "0.1.0", "--to", "0.1.2", "--class", "metadata"]
+    args = ["compatibility", "cdc_nndss_weekly", "--from", "0.1.0", "--to", "0.1.3", "--class", "metadata"]
     assert _decide(root, monkeypatch, *args, "--by", "maintainer", "--reason", reason) == 0
     _, m = Hub(url=str(released), cache=tmp_path / "c2").snapshot(load_registry(root).get("cdc_nndss_weekly"))
     assert m.release_contract_version == "0.1.0"

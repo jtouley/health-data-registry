@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
     contract_id: cdc_schoolvaxview_kindergarten
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -213,7 +213,7 @@ models:
           checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
             staging row (an exact structural fact). It guards the generated intermediate model, which today is a
             view with no join, filter or aggregation, so it checks our code, not the publisher''s data; it becomes
-            a reconciliation of the data once a mart can change the grain (#131).'
+            a reconciliation of the data once a mart can change the grain.'
   - dbt_expectations.expect_table_aggregation_to_equal_other_table:
       name: cdc_schoolvaxview_kindergarten_total_number_of_exemptions_staging_to_intermediate
       arguments:
@@ -230,7 +230,7 @@ models:
             row, any total rows included, is the same in staging and the intermediate model: a checksum between
             layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate
             model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher''s
-            data; it becomes a reconciliation of the data once a mart can change the grain (#131).'
+            data; it becomes a reconciliation of the data once a mart can change the grain.'
   columns:
   - name: vaccine
     data_type: varchar

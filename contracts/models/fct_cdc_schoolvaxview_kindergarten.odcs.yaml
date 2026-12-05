@@ -7,6 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "One row per published estimate of cdc_schoolvaxview_kindergarten (vaccination coverage and exemptions among US kindergartners, SchoolVaxView), every row kept and qualified: the percent as CDC published it, CDC's code wherever it published a code instead of a number with what the code means, the survey method and footnote symbols, and whether the row is one of CDC's two national rows."
+  # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
   usage: "Read one place's percent for one vaccine or exemption type and school year, with its survey type and footnotes. Never add percents across vaccines, exemption types, places or years; a city that reports separately sits beside its state and is never added to it; the 'U.S. Median' row is a median, never a national estimate. Built by transform/models/marts/fct_cdc_schoolvaxview_kindergarten.sql from int_cdc_schoolvaxview_kindergarten; the source contract (contracts/cdc_schoolvaxview_kindergarten.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
   limitations: "The same limits as the source contract: state-reported assessments with different methods (census, sample, voluntary response); no confidence intervals are published; some states don't require some vaccines; exemption definitions vary by state."
   authoritativeDefinitions:
