@@ -118,7 +118,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's NHSN table gives no confidence interval for these figures; they are counts from the hospitals that reported, with the percent of hospitals reporting beside them."
 series:
-  - condition: "COVID-19"
+  - condition: "COVID-19 hospital admissions"
     label: "COVID-19 hospital admissions per 100,000 (NHSN)"
     metric: covid_hospital_admission_rate
     measure: rate
@@ -126,7 +126,7 @@ series:
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
     asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "admission", "admissions", "admitted", "inpatient"]
-  - condition: "Influenza"
+  - condition: "Influenza hospital admissions"
     label: "Influenza hospital admissions per 100,000 (NHSN)"
     metric: influenza_hospital_admission_rate
     measure: rate
@@ -134,7 +134,7 @@ series:
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
     asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "admission", "admissions", "admitted", "inpatient"]
-  - condition: "RSV"
+  - condition: "RSV hospital admissions"
     label: "RSV hospital admissions per 100,000 (NHSN)"
     metric: rsv_hospital_admission_rate
     measure: rate
