@@ -80,6 +80,9 @@ One review round, one fix round, merge, then follow-ups. We don't get stuck in r
      that changes nothing else.
 
    Every commit carries the required trailers, and the PR body names the skills used and what each changed.
+   One exception: the go-live eval's bot (`.github/workflows/golive-eval.yml`) commits the readiness export alone
+   to a `bot/golive-runs-*` branch without trailers or hooks, and its PR runs the full CI instead of a pre-pr run
+   ([docs/dev/automation.md](docs/dev/automation.md)).
    Every commit, by people, agents and the lead, goes through the pre-commit hooks (`make hooks`); `--no-verify`
    is never used. Unfinished work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP
    branch until it passes the hooks.
@@ -349,7 +352,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
-17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md)). Every new or changed contract gets 3 newly written question sets: a Sonnet
+17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md),
+    `.github/workflows/golive-eval.yml`). Every new or changed contract gets 3 newly written question sets: a Sonnet
     writer (from `context-pack` alone), a Sonnet answerer through the real MCP server, and an Opus judge on the
     fixed rubric (`eval/rubric.md`), with the score computed by `eval/score.py`, never by the judge. A dataset goes
     live (a published hub release, served by the hosted server) only when all 3 sets, for its exact contract text,

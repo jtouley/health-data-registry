@@ -370,6 +370,35 @@ needs.
 The five datasets served before the gate (`grandfathered` in that config) stay live, carried forward unchanged from
 release-2026-11-25, until each passes.
 
+### In CI
+
+[`.github/workflows/golive-eval.yml`](../.github/workflows/golive-eval.yml) runs the pipeline unattended, in the
+GitHub environment `eval` (main only). It runs on a push to main that changes a catalog entry or contract, nightly,
+and by hand (`datasets`, blank for every unready dataset), and on the release pull request it reports the plan.
+For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
+`ci.max_datasets_per_run`), it builds a fresh lake copy and the context pack, then for each of the config's
+focuses: the writer writes a set whose every query is run read-only on the lake (within the config's row, memory,
+thread and time limits), the set is sealed and stored encrypted in the private ops dataset, the answerer
+(`eval/drive.py`) answers through the real server, the judge scores it, and `golive_run record` writes the readiness
+record. The writer, answerer and judge models are the config's (`ci.writer_model`, `ci.answerer_model`,
+`ci.judge_model`), and a run counts toward going live only when its models are those. A last job appends the runs to
+the ops log, opens a bot pull request that changes `control_plane/readiness_runs/` and nothing else (set to merge
+itself once green only while main's ruleset requires the CI checks, docs/dev/automation.md), writes the job summary
+(scores, answered rates, pass or fail, prompt-cache totals per dataset), and files the fix items as issues (labelled
+type, area and priority, de-duplicated against every earlier one, open or closed).
+
+Every Claude API call uses prompt caching: the stable part comes first with an explicit cache breakpoint (the
+writer's prompt and the context pack, the same for a dataset's three sets; the judge's prompt, rubric, schema and
+then the set's key), plus the top-level `cache_control`, as `eval/drive.py` does. Each call's input, cache-read and
+cache-written tokens are recorded, and their totals go into the readiness record. `tests/test_golive_run.py` checks
+that every call is cached and that the writer's prefix is byte-identical across a dataset's sets.
+
+No question, key or answer is printed in a log: every step's output goes to files in the runner's temporary
+directory, which the job deletes. The judge's fix items are written after it read the key, so their words are kept
+only in the private ops dataset; the summary, the artifact and the issues carry where, a repository path and a key
+(`golive_ci redact`). Models, cost and concurrency caps are config (`ci` in `control_plane/golive.yaml`); without
+that block every step refuses.
+
 ### By hand: three agents
 
 The same pipeline can be run as three Claude Code subagents, with the harness below in place of `eval/drive.py`. Each role's
@@ -450,7 +479,8 @@ and output schema another (`rubric_sha256`). Both are pinned in `tests/test_goli
    rewrites `control_plane/readiness_runs/` from the ops log. The export only grows, and `make contract-versions`
    refuses one that lost or changed a run, or that changes beside anything else.
 
-The record is written by `golive_run record`, from the run's files.
+In CI the answerer is `eval/drive.py` and the writer and judge are `eval/golive_ci.py`; by hand they are the
+three subagents above. Either way the record is written by `golive_run record`, from the same files.
 
 ### Scoring
 
