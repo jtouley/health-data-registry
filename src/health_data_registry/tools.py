@@ -875,6 +875,12 @@ def describe_dataset(
                 "running_rate": " (a rate that runs within each period: read at the period's last week, never added up)",
             }.get(m.kind, " (never added up)")
         )
+        + (
+            f"; empty where the publisher suppressed {m.suppressed.low} to {m.suppressed.high} (flagged in "
+            f"{m.suppressed.flag}), so a sum of it is a lower bound"
+            if m.suppressed is not None
+            else ""
+        )
         for m in s.measures
     ]
     running = [
@@ -1098,6 +1104,9 @@ def dimension_values(ds: Dataset, engine: Engine | None) -> dict[str, dict[str, 
         if d.non_additive_reason:
             # Why counts are never added across these values, so a refused question can be asked again well.
             out[d.name]["never_added_up_because"] = d.non_additive_reason
+        if d.additive_measures:
+            # The counts that still add up across these values (each value holds its own events), for query_sql.
+            out[d.name]["counts_that_add_up_across_it"] = list(d.additive_measures)
     return out
 
 

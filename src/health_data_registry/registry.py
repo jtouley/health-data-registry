@@ -1171,6 +1171,11 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # Count measures (kind count) that may still be added across this non_additive dimension, because each value of
+    # it holds its own, separate events: a week's deaths are deaths in that week only, so weeks add up even though
+    # a percent for one week never adds to the next. A structural fact of the publisher's table, declared here and
+    # read by query_sql only; every other measure, and every other dimension, is still never added across.
+    additive_measures: list[str] = Field(default_factory=list)
     # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
     # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
     # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
@@ -1186,6 +1191,22 @@ class Dimension(_Strict):
             )
         if self.non_additive_reason is not None and not self.non_additive:
             raise ValueError(f"dimension {self.name}: non_additive_reason only goes with non_additive: true")
+        if self.additive_measures and not self.non_additive:
+            raise ValueError(f"dimension {self.name}: additive_measures only goes with non_additive: true")
+        return self
+
+
+class Suppression(_Strict):
+    """The range a publisher suppresses a count in, [low, high] from its codebook, and the column flagging it."""
+
+    low: int
+    high: int
+    flag: str
+
+    @model_validator(mode="after")
+    def _a_range(self) -> Suppression:
+        if not 0 < self.low <= self.high:
+            raise ValueError("suppressed: low and high are whole numbers from 1 up, low no more than high")
         return self
 
 
@@ -1199,6 +1220,18 @@ class Measure(_Strict):
     # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
     # default.
     added_up: str | None = None
+    # A count the publisher leaves empty when it falls in a range its codebook gives, on rows it marks in a flag
+    # column (NCHS: death counts from 1 to 9, the suppressed note). query_sql then sums the column as a lower
+    # bound, with the flagged rows it left out counted beside it (sql_guard.SumRules.lower_bound), instead of
+    # refusing the sum; an empty value without the flag still stops it. validate checks the range against the
+    # contract's unreliableRule and the flag against its columns.
+    suppressed: Suppression | None = None
+
+    @model_validator(mode="after")
+    def _suppressed_on_a_count(self) -> Measure:
+        if self.suppressed is not None and self.kind != "count":
+            raise ValueError(f"measure {self.name}: suppressed goes only on a count measure")
+        return self
 
 
 class Uncertainty(_Strict):
@@ -1492,6 +1525,14 @@ class SemanticModel(_Strict):
                 b.applies_to(g.bind("(any catalogued condition)", None)) for g in self.generic_series
             ):
                 raise ValueError(f"breakdown by {b.by} applies to no series, so it could never be asked for")
+        kinds = {m.name: m.kind for m in self.measures}
+        for dim in self.dimensions:
+            for name in dim.additive_measures:
+                if kinds.get(name) != "count":
+                    raise ValueError(
+                        f"dimension {dim.name}: additive_measures names {name}, which is not a count measure; only "
+                        "counts of separate events add up, never a running total, rate, percent or estimate"
+                    )
         # A running total kept within each period (cumulative_latest's order_by) makes that dimension one whose
         # per-period counts never add up to the period (late reports reach only the running total): the model
         # declares it non_additive, and every such metric names the same one (query.within_period reads it).
@@ -1504,6 +1545,11 @@ class SemanticModel(_Strict):
                 f"({', '.join(sorted(within))}); order them all by one"
             )
         for w in within:
+            if dims[w].additive_measures:
+                raise ValueError(
+                    f"dimension {w}: a cumulative_latest metric keeps a running total along it, so late reports "
+                    "reach only the running total and no count adds up across it; it can't list additive_measures"
+                )
             if not dims[w].non_additive:
                 raise ValueError(
                     f"dimension {w}: a cumulative_latest metric keeps a running total along it, so counts never "
@@ -1953,6 +1999,27 @@ def check_predicate(sql: str, columns: frozenset[str], *, where: str) -> None:
                 raise RegistryError(f"{where}: predicate function {name!r} is not allowed")
 
 
+def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
+    """A measure's suppressed range is the contract's own rule, so the two can't drift: the contract declares
+    unreliableRule publisher_suppressed, the range ends just below its threshold, and the flag is a contract
+    column."""
+    sup = m.suppressed
+    if sup is None:
+        return
+    rule = contract.unreliable
+    if rule.kind != "publisher_suppressed" or rule.threshold is None or sup.high != rule.threshold - 1:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} declares suppressed {sup.low} to {sup.high}, but the contract's "
+            f"unreliableRule is {rule.kind}"
+            + (f" with threshold {rule.threshold:g}" if rule.threshold is not None else "")
+            + "; the range must end just below a publisher_suppressed threshold"
+        )
+    if sup.flag not in contract.column_names:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names suppressed flag {sup.flag}, not a contract column"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -1981,6 +2048,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
+        _check_suppressed(entry.id, contract, m)
     loc = entry.gbd.location_column
     if loc is not None and loc not in cols:
         raise RegistryError(f"{entry.id}: gbd.location_column {loc} is not a contract column")
