@@ -119,11 +119,13 @@ def test_places_are_never_added(built: tuple[Registry, Engine]) -> None:
         eng.query_metric(DS, "vaccination_coverage", filters={"survey_year": "2024", "dose": UTD})
 
 
-def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> None:
+@pytest.mark.parametrize(
+    "question",
+    ["HPV vaccination coverage among teens in Michigan", "Tdap coverage among adolescents in Michigan"],
+)
+def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine], question: str) -> None:
     reg, eng = built
-    out = tools.suggest_datasets(
-        reg, "HPV vaccination coverage among teens in Michigan", engine=eng, fmt="json"
-    )
+    out = tools.suggest_datasets(reg, question, engine=eng, fmt="json")
     # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone.
     row = {r["source_id"]: r for r in _rows(out)}[DS]
     assert row["can_answer"] == "unknown", row
@@ -148,6 +150,11 @@ def test_a_question_naming_only_the_disease_never_gets_coverage(disease: str) ->
         ("HepB vaccination", "HepB vaccination, at least three doses, teens 13-17"),
         ("MMR vaccination", "MMR vaccination, at least two doses, teens 13-17"),
         ("MenACWY vaccination", "MenACWY vaccination, at least one dose, teens 13-17"),
+        # The other words clinicians use for it reach the same series.
+        ("Tdap coverage", "Tdap vaccination, at least one dose, teens 13-17"),
+        ("Tdap uptake", "Tdap vaccination, at least one dose, teens 13-17"),
+        ("MMR immunization", "MMR vaccination, at least two doses, teens 13-17"),
+        ("HepB vaccinated", "HepB vaccination, at least three doses, teens 13-17"),
         # A bare vaccine name uses none of the series' words (main's asked_with rule, #256), so it gets nothing.
         ("Tdap", None),
         ("MMR", None),
@@ -158,8 +165,9 @@ def test_a_vaccination_question_reaches_its_series(asked: str, label: str | None
     assert got == ([label] if label else [])
 
 
-def test_an_hpv_vaccination_question_gets_both_hpv_series() -> None:
-    got = [s.label for ds, s in tools.series_for(load_registry(ROOT), "HPV vaccination") if ds.id == DS]
+@pytest.mark.parametrize("asked", ["HPV vaccination", "HPV up to date", "HPV coverage"])
+def test_an_hpv_vaccination_question_gets_both_hpv_series(asked: str) -> None:
+    got = [s.label for ds, s in tools.series_for(load_registry(ROOT), asked) if ds.id == DS]
     assert got == [
         "HPV vaccination up to date, teens 13-17 (both sexes)",
         "HPV vaccination, at least one dose, teens 13-17 (both sexes)",

@@ -38,7 +38,7 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: &asked_with [vaccination, vaccinations, vaccinated, vaccine, vaccines, immunization, immunizations,
-      immunisation, coverage]
+      immunisation, coverage, up to date, uptake]
   - condition: "HPV vaccination"
     label: "HPV vaccination, at least one dose, teens 13-17 (both sexes)"
     metric: vaccination_coverage
