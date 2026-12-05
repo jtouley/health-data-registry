@@ -4573,8 +4573,8 @@ schema:
         dimension: conformity
         severity: error
         type: sql
-        description: "Structural fact checked on the full table 2026-12-02: every jurisdiction is USA, 'Region ' and a number, or a two-letter postal code. totalRows marks the USA and Region rows by these exact words, so another label (a renamed region, a spelled-out state) would be read as a state row; this rule fails on it instead."
-        query: "SELECT COUNT(*) FROM {object} WHERE NOT (jurisdiction = 'USA' OR jurisdiction LIKE 'Region %' OR (LENGTH(jurisdiction) = 2 AND UPPER(jurisdiction) = jurisdiction))"
+        description: "Structural fact checked on the full table 2026-12-02: every jurisdiction is USA, 'Region ' and a number from 1 to 10, or two capital letters (a postal code). totalRows marks the USA and Region rows by these exact words, so another label (a renamed region, a spelled-out state) would be read as a state row; this rule fails on it instead."
+        query: "SELECT COUNT(*) FROM {object} WHERE NOT (jurisdiction = 'USA' OR REGEXP_FULL_MATCH(jurisdiction, 'Region ([1-9]|10)') OR REGEXP_FULL_MATCH(jurisdiction, '[A-Z]{2}'))"
         mustBe: 0
       - id: some_national_rows_present
         dimension: completeness

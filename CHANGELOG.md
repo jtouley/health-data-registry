@@ -204,8 +204,11 @@ All notable changes to this project are documented here. The format follows
   the contract, described from CDC's own column codebook; the USA and Region rows are marked as CDC's totals and
   never summed; an empty cell stays empty. Staging, intermediate and a generated mart (`fct_cdc_nhsn_hrd`, with
   `release_status` on every row), and synthetic fixtures for CI's dbt build.
-- The Socrata adapter fetches every column when the contract's column list is too long for one link (the
-  fetcher's 4,096-character limit), instead of refusing the load; staging still reads only the contract's columns.
+- A Socrata source can declare `socrata: {select: all}` in its catalog entry to fetch every column the publisher
+  serves, for a contract whose column list is too long for one link (the fetcher's 4,096-character limit);
+  staging still reads only the contract's columns. Without it, such a contract is refused before the first page,
+  in plain words naming the setting. The choice is made once per load, and declaring it is part of the source's
+  method digest; existing Socrata sources keep theirs.
 - A contract is shown as reviewed only when a maintainer records the review of its exact text with
   `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
   hosted release built with an earlier contract version is read only when a maintainer's compatibility decision

@@ -58,14 +58,25 @@ def test_places_are_usa_regions_and_postal_codes(live):
 
 
 def test_michigan_covid_admissions_two_ways(live):
-    _cat, con, sem, rows, _ = live
-    mi = next(r for r in rows if r["jurisdiction"] == "MI")
-    if not mi.get("totalconfc19newadm"):
-        pytest.skip("CDC has no COVID-19 admissions for Michigan in the latest week")
+    cat, con, sem, _rows, _ = live
+    # The latest week Michigan has a COVID-19 admissions figure: the newest week can still be empty while hospitals
+    # report.
+    found = _live.get_json(
+        cat,
+        _live.with_query(
+            cat["source"]["api_url"],
+            {
+                "$query": "SELECT * WHERE jurisdiction = 'MI' AND totalconfc19newadm IS NOT NULL "
+                "ORDER BY weekendingdate DESC LIMIT 1"
+            },
+        ),
+    )
+    assert found, "CDC's table has no week with COVID-19 admissions for Michigan"
+    mi = found[0]
     got = _live.duckdb_metric(
         con,
         sem,
-        rows,
+        found,
         "covid_hospital_admissions",
         {"jurisdiction": "MI", "week_end": mi["weekendingdate"][:10]},
     )

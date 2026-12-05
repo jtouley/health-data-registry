@@ -22,9 +22,10 @@ source:
   dataset: ua7e-t2fy
   landing_url: https://data.cdc.gov/d/ua7e-t2fy
   api_url: https://data.cdc.gov/resource/ua7e-t2fy.json
-  # 322 columns make a row about 10 kB of JSON (1,000 rows were 10.1 MB on 2 Dec 2026), so the default page of
-  # 50,000 rows passes the fetcher's 50 MB response limit; 3,000 rows is about 30 MB.
-  socrata: {page_size: 3000}
+  # The contract reads all 322 columns, too many to name in one link, so every column is fetched (select: all);
+  # staging reads only the contract's. A row is then about 10 kB of JSON (1,000 rows were 10.1 MB on 2 Dec 2026),
+  # so the default page of 50,000 rows passes the fetcher's 50 MB response limit; 3,000 rows is about 30 MB.
+  socrata: {page_size: 3000, select: all}
 codebook_url: https://www.cdc.gov/nhsn/psc/hospital-respiratory-reporting.html
 caveats:
   - "Counts of hospital admissions and patients with laboratory-confirmed COVID-19, influenza or RSV, from the hospitals that reported that week. Read every figure beside its percent of hospitals reporting: a low percent means hospitals are missing from the count, not that admissions fell."
