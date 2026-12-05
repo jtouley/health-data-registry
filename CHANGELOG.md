@@ -205,7 +205,11 @@ All notable changes to this project are documented here. The format follows
   footnote marks; CDC's legend codes are kept beside the count, and '—' reads as not reported, never a zero.
   C. auris screening counts are returned as published, with no rate per 100,000 (the same CDC case definition as
   the weekly table). New York State excluding New York City is marked as a partial place. Mart
-  `fct_cdc_nndss_annual_tables`, generated from its model contract.
+  `fct_cdc_nndss_annual_tables`, generated from its model contract. A printed region total that doesn't add up,
+  or a reporting area not among the 70 Table 2 prints, raises a warning and a caveat. The PDF reader refuses two
+  item pages that lead to the same report, a table that continues without its header, and a page drawing more
+  lines than a report would; an age bound in a header ("Age <5 years") no longer hides another person-level field
+  from the row guard.
 - New source, draft (contract not yet reviewed): `cdc_svi_county`, the CDC/ATSDR Social Vulnerability Index 2022
   for every US county, the first covariate under the widened hard rule 11 (ADR 0019). Read from svi.cdc.gov as
   config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never

@@ -30,12 +30,15 @@ class ReconcileRefused(LayoutError):
 @dataclass(frozen=True)
 class Row:
     """One printed row: its group and label, whether it is the structural grand-total line, and its values by
-    column header (None for a suppressed or blank cell)."""
+    column header (None for a suppressed or blank cell). ``group_printed`` is False when the group isn't printed
+    on the row but read from the section heading above it (a ruled table's region): the row is then named by its
+    label alone."""
 
     group: str
     label: str
     values: Mapping[str, float | None]
     grand_total: bool = False
+    group_printed: bool = True
 
 
 def _equal(a: float, b: float, tolerance: float) -> bool:
@@ -43,8 +46,8 @@ def _equal(a: float, b: float, tolerance: float) -> bool:
 
 
 def _name(row: Row) -> str:
-    # A row heading its own section (a ruled table's region) is named once, not "New England New England".
-    return row.label if row.group == row.label else f"{row.group} {row.label}".strip()
+    # A group read from a section heading isn't printed on the row, so it isn't part of the row's name.
+    return f"{row.group} {row.label}".strip() if row.group_printed else row.label
 
 
 def is_total(rule: Reconcile, row: Row) -> bool:

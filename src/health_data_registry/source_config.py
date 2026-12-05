@@ -366,6 +366,14 @@ class PdfTableSpec(Strict):
     def _total(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)
 
+    @field_validator("header_separator")
+    @classmethod
+    def _separator(cls, v: str | None) -> str | None:
+        # It ends up inside condition labels and keys: printable characters only, no line break or control character.
+        if v is not None and not v.isprintable():
+            raise ValueError("header_separator must be printable characters, with no line break")
+        return v
+
     @model_validator(mode="after")
     def _cells(self) -> PdfTableSpec:
         if self.cells == "geometry" and (
@@ -477,6 +485,27 @@ class PdfTableConfig(Strict):
         if len(self.item_pages) > self.max_documents:
             raise ValueError(
                 f"{len(self.item_pages)} item pages, more than max_documents ({self.max_documents})"
+            )
+        if self.item_pages and self.live.order_by != "listed":
+            raise ValueError(
+                "item pages are read in the order they are declared (newest first, as an index page lists them); "
+                "live.order_by can't reorder them"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _sections(self) -> PdfTableConfig:
+        t = self.table
+        if (
+            t.cells == "ruled"
+            and t.group_header is None
+            and t.section_rows is None
+            and self.reconcile is not None
+            and self.reconcile.total_rows is not None
+        ):
+            raise ValueError(
+                "a ruled table with no group column checks its subtotal rows only within their sections; declare "
+                "section_rows, or every subtotal would be checked against the whole table"
             )
         return self
 

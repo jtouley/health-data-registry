@@ -82,7 +82,7 @@ caveats:
   - "These are CDC's finalized annual counts (source datasets for 2023 were closed on November 7, 2024). They are a separate source from the weekly provisional tables (cdc_nndss_weekly): the two are shown side by side, never merged, and can differ."
   - "Only 2023 is loaded for now."
   - "A case is counted in the jurisdiction that reported it when the patient's country of usual residence is the United States, a US territory, unknown or not reported; otherwise under Non-U.S. Residents."
-  - "Legend codes: '—' no reported cases (the jurisdiction did not submit any cases to CDC), N not reportable in the jurisdiction, U unavailable. A cell with a code has no number and is never counted as 0."
+  - "Legend codes: '—' no reported cases (the jurisdiction did not submit any cases to CDC), N not reportable in the jurisdiction, U unavailable. A cell with a code has no number here; its code and meaning are returned instead, never a 0 in its place. CDC's own printed national totals add '—' as zero, so whether '—' means not reported or no cases in this table is still an open question for the maintainer."
   - "The census-region rows, U.S. Residents, excluding U.S. Territories, U.S. Territories and Total sum other rows; they are never added to the areas they cover. New York (excluding New York City) is the state without New York City, which is its own row."
   - "Condition names are CDC's printed column headers, footnote marks kept (for example 'Candida auris, Clinical†'). Case status is not a column, but some headers carry it: 11 names end in 'Confirmed' and 10 end in 'Probable', each its own series. 11 names end in 'Total': 7 sit beside Confirmed and Probable headers of the same condition (for example 'Lyme disease‡, Total') and read as their total, so adding them together may count the same cases twice; 'Coronavirus Disease 2019 (COVID-19), Total' sits beside a Confirmed header only; and 'Botulism, Total', 'Measles†, Total' and 'Q fever, Total' sit beside no case-status header, so what they total is not stated. A Total read as the sum of the headers beside it is read from the header, not checked against the counts. Other headers don't say which case statuses they include: read them as reported cases."
   - "Table 2 prints counts only; CDC's annual rates are in other tables not loaded here."
@@ -97,9 +97,10 @@ gbd:
     - {condition: "Syphilis, Congenital\u2020", cause: "Syphilis", pathogen: null}
     - {condition: "Tuberculosis", cause: "Tuberculosis", pathogen: null}
 conditions:
-  # CDC's own printed column headers, exactly as the reader joins them (lines with a space, header levels with ', '),
-  # footnote marks and CDC's zero-width spaces kept. Provenance: every column header of the 2023 Table 2a-2u PDFs
-  # on CDC Stacks, read 2026-12-02 (an exact structural fact from the publisher).
+  # CDC's own printed column headers, exactly as the reader joins them (lines with a space, except after a hyphen
+  # ending a line; header levels with ', '), footnote marks and CDC's zero-width spaces kept. Provenance: every
+  # column header of the 2023 Table 2a-2u PDFs on CDC Stacks, read 2026-12-02 (an exact structural fact from the
+  # publisher).
   dimension: condition
   source: "CDC's printed Table 2 column headers, 2023 annual tables on CDC Stacks (read 2 Dec 2026). Case definitions: https://ndc.services.cdc.gov/."
   labels:
@@ -151,7 +152,7 @@ conditions:
     - "Ehrlichiosis and Anaplasmosis, Anaplasma phagocytophilum infection\u2020"
     - "Ehrlichiosis and Anaplasmosis, Ehrlichia chaffeensis infection\u2020"
     - "Ehrlichiosis and Anaplasmosis, Ehrlichia ewingii infection"
-    - "Ehrlichiosis and Anaplasmosis, Undetermined ehrlichiosis/anaplasmosis"
+    - "Ehrlichiosis and Anaplasmosis, Undetermined ehrlichiosis/ anaplasmosis"
     - "Giardiasis"
     - "Gonorrhea\u2021"
     - "Haemophilus influenzae, invasive disease, All ages, all serotypes"

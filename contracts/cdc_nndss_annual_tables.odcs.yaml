@@ -7,7 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "CDC's finalized annual counts of nationally notifiable infectious diseases by reporting area (each state, New York City, the District of Columbia, the territories, the census regions, US residents, US territories, non-US residents and the total), from Table 2 of the National Notifiable Diseases Surveillance System's annual tables, as published on CDC Stacks. One row per printed cell."
-  usage: "Read one condition, area and year as CDC printed it, with CDC's legend code beside any cell that has no number. The region, US-residents, US-territories and Total rows sum other rows: never add them to the areas they cover. A '—' (no reported cases), N or U cell has no number and is never counted as 0. These are finalized annual counts, a separate source from the weekly provisional tables (cdc_nndss_weekly): the two are shown beside each other, never merged."
+  usage: "Read one condition, area and year as CDC printed it, with CDC's legend code beside any cell that has no number. The region, US-residents, US-territories and Total rows sum other rows: never add them to the areas they cover. A '—' (no reported cases), N or U cell has no number here: its code and the legend's meaning are returned instead, and it is never turned into 0. CDC's own printed national totals add '—' as zero; whether the declaration that '—' means not reported covers this table is an open question for the maintainer. These are finalized annual counts, a separate source from the weekly provisional tables (cdc_nndss_weekly): the two are shown beside each other, never merged."
   limitations: "2023 only for now (the years CDC Stacks lists are an open question); counts by reporting jurisdiction of residence, no rates in Table 2, no age, sex or county. Case definitions and the case status behind most condition names are on CDC's case-definition site, not in the table."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://stacks.cdc.gov/cbrowse?pid=cdc%3A49375&parentId=cdc%3A49375", description: "CDC Stacks, National Notifiable Diseases Surveillance System (NNDSS) collection"}
@@ -91,6 +91,15 @@ schema:
           - property: partialPlaces
             value: {"New York (excluding New York City)": "New York State excluding New York City, which NNDSS reports as its own area; not the whole state GBD models"}
             description: "The printed area name says it: 'New York (excluding New York City)', with New York City as its own row."
+        quality:
+          - id: reporting_area_printed
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["U.S. Residents, excluding U.S. Territories", "New England", "Connecticut", "Maine", "Massachusetts", "New Hampshire", "Rhode Island", "Vermont", "Middle Atlantic", "New Jersey", "New York (excluding New York City)", "New York City", "Pennsylvania", "East North Central", "Illinois", "Indiana", "Michigan", "Ohio", "Wisconsin", "West North Central", "Iowa", "Kansas", "Minnesota", "Missouri", "Nebraska", "North Dakota", "South Dakota", "South Atlantic", "Delaware", "District of Columbia", "Florida", "Georgia", "Maryland", "North Carolina", "South Carolina", "Virginia", "West Virginia", "East South Central", "Alabama", "Kentucky", "Mississippi", "Tennessee", "West South Central", "Arkansas", "Louisiana", "Oklahoma", "Texas", "Mountain", "Arizona", "Colorado", "Idaho", "Montana", "Nevada", "New Mexico", "Utah", "Wyoming", "Pacific", "Alaska", "California", "Hawaii", "Oregon", "Washington", "U.S. Territories", "American Samoa", "Commonwealth of Northern Mariana Islands", "Guam", "Puerto Rico", "U.S. Virgin Islands", "Non-\u200bU.S. Residents", "Total"]}
+            mustBe: 0
+            description: "The 70 reporting areas every 2023 Table 2 prints, as printed (CDC's zero-width space in 'Non-U.S. Residents' kept; an exact structural fact of the 2023 Tables 2a-2u, read 2026-12-05). totalRows matches the printed area names exactly, so an area printed any other way (a footnote mark, a respelling, another invisible character) could be a total row read as an area; this warns instead of letting it pass unseen."
       - name: condition
         physicalType: VARCHAR
         logicalType: string
@@ -174,6 +183,14 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: failed_checks}
+        quality:
+          - id: printed_totals_reconcile
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE failed_checks IS NOT NULL AND failed_checks <> '[]'"
+            mustBe: 0
+            description: "Every region and U.S. Territories row equals the sum of the rows under it wherever none of them is a code (the reader's reconciliation, failed_checks). A cell whose check failed is still returned as printed; this warns, and says so beside the answer, when CDC's printed totals stop adding up."
       - name: document_url
         physicalType: VARCHAR
         logicalType: string

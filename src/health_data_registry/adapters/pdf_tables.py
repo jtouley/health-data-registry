@@ -39,6 +39,11 @@ _RULE_MERGE = 2.5  # points: borders closer than this are one border (Word draws
 MAX_PDF_BYTES = 10_000_000
 MAX_PDF_PAGES = 30
 MAX_PARSE_S = 30.0  # checked before each page, so one page can run past it but no document runs on
+# A ruled page's drawn lines and box sides (pdfplumber's edges): finding its grid costs about their product, so a
+# page with more is refused before it is read. A Table 2 page of CDC's NNDSS annual tables has under 1,700.
+MAX_RULED_EDGES = 5_000
+# The cells of one drawn table: placing its merged cells costs about their square. A Table 2 page has under 450.
+MAX_RULED_CELLS = 2_000
 
 
 class PdfLayoutError(LayoutError):
@@ -94,6 +99,8 @@ class PageGeometry:
     words: tuple[Word, ...]
     rules: tuple[Rule, ...]
     grids: tuple[Grid, ...] = ()  # the page's ruled tables, read only when asked (read_pdf(ruled=True))
+    # Drawn tables on the page whose grid can't be placed (a legend box, or a changed table), each as why
+    unplaced: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -419,9 +426,10 @@ def _join(words: Sequence[Word]) -> str:
 
 def _join_text(text: str) -> str:
     """Printed lines as one line: whitespace runs are one space, and a compound broken across lines after its
-    hyphen or slash ("Shiga toxin-" / "producing", "ehrlichiosis/" / "anaplasmosis") is one word again."""
+    hyphen ("Shiga toxin-" / "producing") is one word again. A line broken after a slash keeps its space
+    ("ehrlichiosis/ anaplasmosis"): un-wrapping it would change the printed text in the raw layer (hard rule 15)."""
     text = re.sub(r"\s+", " ", text).strip()
-    return re.sub(r"(\w[-/]) (?=[a-z])", r"\1", text)
+    return re.sub(r"(\w-) (?=[a-z])", r"\1", text)
 
 
 def _cells(line: Sequence[Word], columns: Sequence[Column], spec: TableSpec) -> tuple[Cell, ...]:
@@ -518,16 +526,34 @@ def parse_ruled(
     Every other row is data, each slot its own cell: a label, and one printed value per column, a number or one of
     the spec's marks (blank only when the spec allows it). With no group column, a row's group, used only to
     reconcile its section's subtotal, is the label of the nearest row above it that ``section_rows`` matches.
-    Anything else (a merged data cell, a missing label, a word where a value should be) is refused, never guessed."""
+    Anything else (a merged data cell, a missing label, a word where a value should be) is refused, never guessed.
+
+    Other drawn tables (a legend box) are passed over until the table starts. From then on, a drawn table as wide
+    as the table but not headed like it, or one whose grid can't be placed, may be the table continuing, so the
+    document is refused rather than read without its rows. A document with no table headed as declared, where a
+    drawn table couldn't be placed, is refused naming why."""
     spec = spec or TableSpec()
     lead = [h for h in (spec.group_header, spec.label_header) if h]
     label_at = len(lead) - 1
     header: list[str] | None = None
     rows: list[TableRow] = []
     section = ""
+    unplaced: list[str] = []
     for page in pages:
+        if header is not None and page.unplaced:
+            raise PdfLayoutError(
+                f"page {page.number}: a drawn table can't be read ({page.unplaced[0]}), and it may continue the "
+                "table, so the report was not read"
+            )
+        unplaced += [f"page {page.number}: {why}" for why in page.unplaced]
         for grid in page.grids:
             if not grid or [_cell_text(c.text) for c in grid[0][: len(lead)]] != lead:
+                if header is not None and grid and len(grid[0]) == len(lead) + len(header):
+                    raise PdfLayoutError(
+                        f"page {page.number}: a drawn table as wide as the table isn't headed "
+                        f"{' and '.join(repr(h) for h in lead)}; the table may continue without its header, so the "
+                        "report was not read"
+                    )
                 continue
             corner = grid[0][label_at].origin
             depth = next((r for r, row in enumerate(grid) if row[label_at].origin != corner), len(grid))
@@ -571,6 +597,11 @@ def parse_ruled(
                     value, suppressed = parse_value(text, spec)
                     out.append(Cell(column=col, raw=text, value=value, suppressed=suppressed))
                 rows.append(TableRow(page=page.number, group=group, label=label, cells=tuple(out)))
+    if header is None and unplaced:
+        raise PdfLayoutError(
+            f"no table headed {' and '.join(repr(h) for h in lead)} could be read; drawn tables that couldn't be "
+            f"placed: {'; '.join(unplaced[:3])}"
+        )
     return rows
 
 
@@ -579,10 +610,17 @@ def _grid(table: Any) -> Grid:
     cell's text in the slot it starts in and None in the others). A slot's position is its column's centre on the
     table's last row, where every column has a cell of its own, and the middle of its row's band, from that row's
     top to the next row's top."""
-    texts = table.extract()
     t_rows = [list(r.cells) for r in table.rows]
+    if sum(len(row) for row in t_rows) > MAX_RULED_CELLS:
+        raise PdfLayoutError(f"a ruled table has more than {MAX_RULED_CELLS:,} cells, more than a report")
     if not t_rows or any(c is None for c in t_rows[-1]):
         raise PdfLayoutError("a ruled table's last row has a merged cell, so its columns can't be placed")
+    for r, row in enumerate(t_rows, start=1):
+        if all(c is None for c in row):
+            raise PdfLayoutError(
+                f"a ruled table's row {r} has no cell of its own, so its rows can't be placed"
+            )
+    texts = table.extract()
     tops = [min(c[1] for c in row if c is not None) for row in t_rows]
     bottom = max(c[3] for c in t_rows[-1] if c is not None)
     cells = [((r, c), box) for r, row in enumerate(t_rows) for c, box in enumerate(row) if box is not None]
@@ -604,6 +642,33 @@ def _grid(table: Any) -> Grid:
             slots.append(GridCell(texts[cover[0][0]][cover[0][1]], cover[0]))
         out.append(tuple(slots))
     return tuple(out)
+
+
+def _ruled_grids(
+    page: Any, number: int, deadline: float, clock: Callable[[], float]
+) -> tuple[tuple[Grid, ...], tuple[str, ...]]:
+    """A page's drawn tables as grids, and why each one that can't be placed was passed over (parse_ruled decides
+    whether that matters). A ruled table's cells are its drawn boxes: pdfplumber's line strategy reads the grid they
+    make. Its cost grows with the page's drawn edges, so a page with too many is refused before it is read, and
+    the deadline is checked again after the grid is found and after each table is placed."""
+    edges = len(page.edges)
+    if edges > MAX_RULED_EDGES:
+        raise PdfLayoutError(
+            f"page {number} draws {edges:,} lines and box sides, more than a report ({MAX_RULED_EDGES:,})"
+        )
+    tables = page.find_tables()
+    grids: list[Grid] = []
+    unplaced: list[str] = []
+    for t in tables:
+        if clock() > deadline:
+            raise PdfLayoutError(f"the PDF took too long to read (stopped on page {number})")
+        try:
+            grids.append(_grid(t))
+        except PdfLayoutError as e:
+            unplaced.append(str(e))
+    if clock() > deadline:
+        raise PdfLayoutError(f"the PDF took too long to read (stopped on page {number})")
+    return tuple(grids), tuple(unplaced)
 
 
 def read_pdf(
@@ -663,7 +728,15 @@ def _read_pdf(
             rules = tuple(
                 Rule(y=float(e["top"]), x0=float(e["x0"]), x1=float(e["x1"])) for e in [*bars, *drawn]
             )
-            # A ruled table's cells are its drawn boxes: pdfplumber's line strategy reads the grid they make.
-            grids = tuple(_grid(t) for t in page.find_tables()) if ruled else ()
-            out.append(PageGeometry(number=i, width=float(page.width), words=words, rules=rules, grids=grids))
+            grids, unplaced = _ruled_grids(page, i, deadline, clock) if ruled else ((), ())
+            out.append(
+                PageGeometry(
+                    number=i,
+                    width=float(page.width),
+                    words=words,
+                    rules=rules,
+                    grids=grids,
+                    unplaced=unplaced,
+                )
+            )
     return out

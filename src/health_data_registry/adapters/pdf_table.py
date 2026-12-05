@@ -24,7 +24,9 @@ columns printing the same header are refused: one would overwrite the other.
 With ``item_pages``, the catalog declares each report's landing page instead (a reviewed list, for a publisher
 whose own listings leave part of the series out, as CDC Stacks does for the NNDSS annual tables): each page is
 fetched and must link exactly one report matching ``index_link_pattern`` inside the source's scope, and is kept
-like the index page. ``table.cells: ruled`` reads a table whose every cell is a drawn box from the grid itself.
+like the index page. Two item pages that are the same page, or that name the same report, are refused (the report
+would be read twice). They are declared newest first, as an index page lists its reports, and a live read takes
+them in that order. ``table.cells: ruled`` reads a table whose every cell is a drawn box from the grid itself.
 
 The index page is kept as a fetch of the snapshot with no records of its own (its bytes in the raw store, its
 sha256 in the snapshot's identity and manifest), so a snapshot shows which index chose its reports. Every field a
@@ -37,7 +39,7 @@ catalog says so), and never more than the hosted deadline leaves time for (acces
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -106,8 +108,10 @@ def _links(entry: CatalogEntry, cfg: PdfTableConfig, page: bytes, base: str) -> 
 
 
 def item_pages(entry: CatalogEntry, cfg: PdfTableConfig) -> list[str]:
-    """The declared item pages, normalised; one outside the source's scope is refused, never fetched."""
-    out = []
+    """The declared item pages, normalised, in the order declared (newest first, as an index page lists its
+    reports: a live read and the contract drift check take them from the top). One outside the source's scope is
+    refused, never fetched, and two that normalise to the same page are refused: the report would be read twice."""
+    out: list[str] = []
     for url in cfg.item_pages:
         try:
             page = normalise(url)
@@ -115,17 +119,28 @@ def item_pages(entry: CatalogEntry, cfg: PdfTableConfig) -> list[str]:
             raise LayoutError(f"{entry.id}: the item page {url} can't be read ({e})") from e
         if not in_scope(entry.source, page):
             raise LayoutError(f"{entry.id}: the item page {url} is outside this source's pages")
+        if page in out:
+            raise LayoutError(f"{entry.id}: the item page {url} is declared twice (as {page})")
         out.append(page)
     return out
 
 
-def item_document(entry: CatalogEntry, cfg: PdfTableConfig, page: bytes, url: str) -> str:
-    """The one report an item page links: none, or more than one, means the page changed."""
+def item_document(
+    entry: CatalogEntry, cfg: PdfTableConfig, page: bytes, url: str, named: Mapping[str, str] | None = None
+) -> str:
+    """The one report an item page links: none, or more than one, means the page changed. ``named`` maps each
+    report the item pages before this one named to its page: a report two pages both name would be read twice,
+    so it is refused."""
     found = _links(entry, cfg, page, url)
     if len(found) != 1:
         raise LayoutError(
             f"{entry.id}: the item page {url} links {len(found)} reports matching its pattern, not one; the page "
             "changed"
+        )
+    if named and found[0] in named:
+        raise LayoutError(
+            f"{entry.id}: the item pages {named[found[0]]} and {url} both name the report {found[0]}; it would be "
+            "read twice"
         )
     return found[0]
 
@@ -225,7 +240,13 @@ def read_document(
         checks = failed_cells(
             cfg.reconcile,
             [
-                Row(r.group, r.label, {c.column: c.value for c in r.cells}, grand_total=r.trailing_total)
+                Row(
+                    r.group,
+                    r.label,
+                    {c.column: c.value for c in r.cells},
+                    grand_total=r.trailing_total,
+                    group_printed=group_h is not None,
+                )
                 for r in rows
             ],
             headers,
@@ -260,14 +281,15 @@ def records_of(
 def pages(read: Read) -> Iterator[Page]:
     cfg: PdfTableConfig = read.config
     if cfg.item_pages:
-        urls = []
+        named: dict[str, str] = {}
         declared = item_pages(read.entry, cfg)
-        if read.live:  # each report costs its item page and itself: two paced requests
+        if read.live:  # each report costs its item page and itself: two paced requests; newest declared first
             declared = declared[: clamp_live(cfg.live.max_documents, 2 * LIVE_SECONDS_PER_DOCUMENT)]
         for page in declared:
             item = read.get(page)
-            urls.append(item_document(read.entry, cfg, item.content, item.url))
+            named[item_document(read.entry, cfg, item.content, item.url, named)] = item.url
             yield Page(fetch=item, records=[])  # kept for provenance: the page that names the report
+        urls = list(named)
     else:
         base = read.entry.source.api_url
         index = read.get(base)
@@ -294,7 +316,7 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     cfg = entry.source.config()
     if not isinstance(cfg, PdfTableConfig):  # registered for pdf_table only
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not pdf_table")
-    if cfg.item_pages:
+    if cfg.item_pages:  # declared newest first, as an index page lists its reports
         first = item_pages(entry, cfg)[0]
         url = item_document(entry, cfg, get(first).content, first)
     else:

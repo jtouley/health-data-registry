@@ -115,9 +115,13 @@ def person_kind(field: str) -> str | None:
     if re.match(r"^\s*(sum|cnt|cntd|avg|count|countd)\s*\(", str(field), re.I):
         return None  # an aggregate of people (SUM(Number of Records)), never one person's value
     n = _norm(field)
-    if _AGGREGATE_WORDS.search(n) or _AGE_BOUND.search(unwrap(field)):
+    if _AGGREGATE_WORDS.search(n):
         return None
-    return next((kind for kind, p in _PERSON_KINDS if p.search(n)), None)
+    # An age bound makes the field's age a group of ages; every other kind it names (a ZIP, a birth date) still counts.
+    grouped_age = _AGE_BOUND.search(unwrap(field)) is not None
+    return next(
+        (kind for kind, p in _PERSON_KINDS if p.search(n) and not (grouped_age and kind == "age")), None
+    )
 
 
 def is_person_field(field: str) -> bool:

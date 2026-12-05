@@ -1,0 +1,27 @@
+# Hand-written dbt unit test of the fact fct_cdc_nndss_annual_tables (contracts/models/fct_cdc_nndss_annual_tables.odcs.yaml):
+# every row is kept, and finalized_cases_status takes each branch of its derivedBy declaration in order: a printed
+# count; an empty cell with no code; a code the contract doesn't list; '—' (the noCasesCode); and N or U, each
+# with its legend meaning. A code is never turned into a count.
+version: 2
+unit_tests:
+- name: fct_cdc_nndss_annual_tables_keeps_every_row_and_says_whether_each_count_was_printed
+  model: fct_cdc_nndss_annual_tables
+  given:
+  - input: ref('int_cdc_nndss_annual_tables')
+    format: csv
+    rows: |
+      reporting_area_key,reporting_area,is_total_row,condition,table_year,cases,cases_flag,cases_flag_meaning,cases_flag_not_reported,printed_table,failed_checks,_snapshot_id,_raw_sha256
+      MAINE,Maine,false,Legionellosis,2023,9,,,false,Table 2j,[],s1,h1
+      ALASKA,Alaska,false,Legionellosis,2023,,,,false,Table 2j,[],s1,h1
+      OHIO,Ohio,false,Legionellosis,2023,,X,,false,Table 2j,[],s1,h1
+      VERMONT,Vermont,false,Legionellosis,2023,,—,no reported cases,true,Table 2j,[],s1,h1
+      IOWA,Iowa,false,Legionellosis,2023,,N,not reportable,false,Table 2j,[],s1,h1
+      TOTAL,Total,true,Legionellosis,2023,1214,,,false,Table 2j,[],s1,h1
+  expect:
+    rows:
+    - {place_key: MAINE, is_total_row: false, finalized_cases: 9, finalized_cases_status: published}
+    - {place_key: ALASKA, is_total_row: false, finalized_cases: null, finalized_cases_status: 'not published: the publisher''s cell is empty, with no code'}
+    - {place_key: OHIO, is_total_row: false, finalized_cases: null, finalized_cases_status: 'not published: the publisher wrote ''X'', a code its contract does not list'}
+    - {place_key: VERMONT, is_total_row: false, finalized_cases: null, finalized_cases_status: 'not reported (no reported cases, the publisher''s ''—''), never a zero'}
+    - {place_key: IOWA, is_total_row: false, finalized_cases: null, finalized_cases_status: 'not published: not reportable'}
+    - {place_key: TOTAL, is_total_row: true, finalized_cases: 1214, finalized_cases_status: published}

@@ -28,6 +28,34 @@ models:
           contract: contracts/cdc_nndss_annual_tables.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
+      name: cdc_nndss_annual_tables_reporting_area_printed
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("reporting_area" IS NULL OR trim(CAST("reporting_area"
+          AS VARCHAR)) = '')) = 0 THEN NULL ELSE count(*) FILTER (WHERE NOT ("reporting_area" IS NULL OR trim(CAST("reporting_area"
+          AS VARCHAR)) = '') AND "reporting_area" NOT IN ('U.S. Residents, excluding U.S. Territories', 'New England',
+          'Connecticut', 'Maine', 'Massachusetts', 'New Hampshire', 'Rhode Island', 'Vermont', 'Middle Atlantic',
+          'New Jersey', 'New York (excluding New York City)', 'New York City', 'Pennsylvania', 'East North Central',
+          'Illinois', 'Indiana', 'Michigan', 'Ohio', 'Wisconsin', 'West North Central', 'Iowa', 'Kansas', 'Minnesota',
+          'Missouri', 'Nebraska', 'North Dakota', 'South Dakota', 'South Atlantic', 'Delaware', 'District of Columbia',
+          'Florida', 'Georgia', 'Maryland', 'North Carolina', 'South Carolina', 'Virginia', 'West Virginia', 'East
+          South Central', 'Alabama', 'Kentucky', 'Mississippi', 'Tennessee', 'West South Central', 'Arkansas', 'Louisiana',
+          'Oklahoma', 'Texas', 'Mountain', 'Arizona', 'Colorado', 'Idaho', 'Montana', 'Nevada', 'New Mexico', 'Utah',
+          'Wyoming', 'Pacific', 'Alaska', 'California', 'Hawaii', 'Oregon', 'Washington', 'U.S. Territories', 'American
+          Samoa', 'Commonwealth of Northern Mariana Islands', 'Guam', 'Puerto Rico', 'U.S. Virgin Islands', 'Non-​U.S.
+          Residents', 'Total')) END FROM {object}
+        condition: measured = 0
+        nothing_to_judge: true
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: reporting_area_printed
+          contract: contracts/cdc_nndss_annual_tables.odcs.yaml
+          checks: The 70 reporting areas every 2023 Table 2 prints, as printed (CDC's zero-width space in 'Non-U.S.
+            Residents' kept; an exact structural fact of the 2023 Tables 2a-2u, read 2026-12-05). totalRows matches
+            the printed area names exactly, so an area printed any other way (a footnote mark, a respelling, another
+            invisible character) could be a total row read as an area; this warns instead of letting it pass unseen.
+  - odcs_check:
       name: cdc_nndss_annual_tables_cases_not_negative
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE cases < 0
@@ -69,6 +97,20 @@ models:
           contract: contracts/cdc_nndss_annual_tables.odcs.yaml
           checks: Codes are the three in the printed legend; the reader refuses any other text in a value cell,
             so another code here is a read failure.
+  - odcs_check:
+      name: cdc_nndss_annual_tables_printed_totals_reconcile
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE failed_checks IS NOT NULL AND failed_checks <> '[]'
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: printed_totals_reconcile
+          contract: contracts/cdc_nndss_annual_tables.odcs.yaml
+          checks: Every region and U.S. Territories row equals the sum of the rows under it wherever none of them
+            is a code (the reader's reconciliation, failed_checks). A cell whose check failed is still returned
+            as printed; this warns, and says so beside the answer, when CDC's printed totals stop adding up.
   - odcs_check:
       name: cdc_nndss_annual_tables_fill_rate_cases
       arguments:

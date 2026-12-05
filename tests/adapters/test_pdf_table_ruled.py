@@ -12,14 +12,18 @@ from pydantic import ValidationError
 
 from health_data_registry.adapters import LayoutError, pages, publisher_fields
 from health_data_registry.adapters.pdf_tables import (
+    MAX_RULED_EDGES,
     GridCell,
     PageGeometry,
     PdfLayoutError,
     TableSpec,
     _grid,
+    _join_text,
+    _ruled_grids,
     parse_ruled,
 )
-from health_data_registry.source_config import compile_pattern
+from health_data_registry.adapters.reconcile import Row, failed_checks
+from health_data_registry.source_config import Reconcile, compile_pattern
 from tests.adapters.helpers import HOST, Site, entry, published
 from tests.adapters.pdf_fixture import Ruled, render_ruled
 
@@ -221,6 +225,9 @@ def test_sections_group_rows_only_when_declared() -> None:
         ({**BLOCK, "item_pages": ["http://x.gov/view/cdc/1"]}, "https"),
         ({**BLOCK, "item_pages": [item(1), item(1)]}, "declared twice"),
         ({**BLOCK, "item_pages": [item(1), item(2)], "max_documents": 1}, "more than max_documents"),
+        ({**BLOCK, "item_pages": [item(1)], "live": {"order_by": "year_in_filename"}}, "can't reorder"),
+        ({**BLOCK, "reconcile": {"total_rows": "New England"}}, "declare section_rows"),
+        ({**BLOCK, "table": {**TABLE_SPEC, "header_separator": ",\n"}}, "printable"),
     ],
 )
 def test_config_is_checked_when_the_catalog_loads(block: dict[str, Any], match: str) -> None:
@@ -289,3 +296,112 @@ def test_each_empty_slot_names_the_drawn_cell_over_it() -> None:
     with pytest.raises(PdfLayoutError, match="last row has a merged cell"):
         last: list[Box] = [(0, 20, 10, 30), (10, 20, 30, 30), None]
         _grid(_Table([*rows[:2], last], texts))
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Fix round of PR 374: duplicate reports, a table continued without its header, bounded ruled parsing
+
+
+@pytest.mark.parametrize(
+    ("declared", "site", "match"),
+    [
+        ([item(1), item(1) + "#top"], {item(1): landing(pdf(1)), pdf(1): PDF}, "declared twice"),
+        ([item(1), item(1).replace("/view/", "/view/./")], {item(1): landing(pdf(1))}, "declared twice"),
+        (
+            [item(1), item(2)],
+            {item(1): landing(pdf(1)), item(2): landing(pdf(1)), pdf(1): PDF},
+            "both name the report",
+        ),
+    ],
+    ids=["same page, fragment", "same page, dot segment", "two pages, one report"],
+)
+def test_a_report_two_item_pages_lead_to_is_refused_not_read_twice(
+    declared: list[str], site: dict[str, bytes], match: str
+) -> None:
+    with pytest.raises(LayoutError, match=match):
+        _read({"item_pages": declared}, site)
+
+
+def test_a_drawn_table_as_wide_as_the_table_but_without_its_header_is_refused() -> None:
+    continued = _page(("Pacific", "4"), ("Alaska", "4"))
+    with pytest.raises(PdfLayoutError, match="continue without its header"):
+        parse_ruled([_page(("Area", "A"), ("x", "1")), continued], SPEC)
+    # a narrower box after the table (a legend) is still passed over
+    legend = _page(("— No reported cases",))
+    assert [r.label for r in parse_ruled([_page(("Area", "A"), ("x", "1")), legend], SPEC)] == ["x"]
+
+
+def _unplaced(number: int) -> PageGeometry:
+    return PageGeometry(number=number, width=612.0, words=(), rules=(), unplaced=("a merged row",))
+
+
+def test_a_drawn_table_that_cannot_be_placed_matters_only_where_it_may_be_the_table() -> None:
+    table = _page(("Area", "A"), ("x", "1"))
+    # before the table starts (a legend box on a cover page): passed over
+    assert [r.label for r in parse_ruled([_unplaced(1), table], SPEC)] == ["x"]
+    # after it starts: it may be the table continuing, so the report is refused
+    with pytest.raises(PdfLayoutError, match="may continue the table"):
+        parse_ruled([table, _unplaced(2)], SPEC)
+    # no table at all: the refusal says why the drawn tables were passed over
+    with pytest.raises(PdfLayoutError, match="couldn't be placed: page 1: a merged row"):
+        parse_ruled([_unplaced(1)], SPEC)
+
+
+def test_a_row_with_no_cell_of_its_own_or_too_many_cells_is_a_layout_refusal() -> None:
+    Box = tuple[float, float, float, float] | None
+    rows: list[list[Box]] = [
+        [(0, 0, 10, 20), (10, 0, 20, 20)],
+        [None, None],
+        [(0, 20, 10, 30), (10, 20, 20, 30)],
+    ]
+    with pytest.raises(PdfLayoutError, match="row 2 has no cell of its own"):
+        _grid(_Table(rows, [["Area", "A"], [None, None], ["x", "1"]]))
+    box: Box = (0, 0, 1, 1)
+    many: list[list[Box]] = [[box] * 50 for _ in range(41)]
+    with pytest.raises(PdfLayoutError, match="more than 2,000 cells"):
+        _grid(_Table(many, [[None] * 50 for _ in range(41)]))
+
+
+class _RuledPage:
+    def __init__(self, edges: int, tables: list[_Table]) -> None:
+        self.edges = [None] * edges
+        self.tables = tables
+
+    def find_tables(self) -> list[_Table]:
+        return self.tables
+
+
+def test_a_ruled_page_is_bounded_before_and_while_it_is_read() -> None:
+    def ok() -> float:
+        return 0.0
+
+    with pytest.raises(PdfLayoutError, match="lines and box sides"):
+        _ruled_grids(_RuledPage(MAX_RULED_EDGES + 1, []), 1, 1.0, ok)
+    late = iter([0.0, 2.0])
+    good = _Table([[(0, 0, 10, 10), (10, 0, 20, 10)]], [["Area", "A"]])
+    with pytest.raises(PdfLayoutError, match="took too long"):
+        _ruled_grids(_RuledPage(4, [good, good]), 1, 1.0, lambda: next(late))
+    merged = _Table([[(0, 0, 20, 10), None]], [["Legend", None]])
+    grids, unplaced = _ruled_grids(_RuledPage(4, [good, merged]), 1, 1.0, ok)
+    assert len(grids) == 1
+    assert unplaced == ("a ruled table's last row has a merged cell, so its columns can't be placed",)
+
+
+def test_a_line_broken_after_a_slash_keeps_its_space() -> None:
+    assert (
+        _join_text("Undetermined\nehrlichiosis/\nanaplasmosis") == "Undetermined ehrlichiosis/ anaplasmosis"
+    )
+    assert _join_text("Shiga toxin-\nproducing") == "Shiga toxin-producing"
+
+
+def test_a_section_heading_is_named_by_its_label_and_a_printed_group_still_names_its_rows() -> None:
+    rule = Reconcile(total_rows="Total", columns=["A"], max_failed_rows=5)
+    printed = [Row("Total", "Total", {"A": 3.0}), Row("Total", "x", {"A": 1.0})]
+    assert failed_checks(rule, printed, ["A"])[0] == [
+        "Total Total: A is 3, but the 1 rows it totals sum to 1"
+    ]
+    sections = [
+        Row("Total", "Total", {"A": 3.0}, group_printed=False),
+        Row("Total", "x", {"A": 1.0}, group_printed=False),
+    ]
+    assert failed_checks(rule, sections, ["A"])[0] == ["Total: A is 3, but the 1 rows it totals sum to 1"]
