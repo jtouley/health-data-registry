@@ -1,0 +1,45 @@
+dataset: cdc_sti_annual
+# 0.1.0: first draft. One national count per infection and year, read from its one published cell and never
+# added across infections. The year is CDC's text ('2024*' marks the provisional year), so the time dimension is
+# the year as written.
+version: 0.1.0
+dimensions:
+  - {name: sti, column: sti, type: categorical, non_additive: true, non_additive_reason: "chlamydia, gonorrhea and total syphilis are different infections; one person can have more than one", description: "Chlamydia, Gonorrhea or Total syphilis."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The year as CDC writes it; '2024*' is provisional."}
+measures:
+  - {name: cases, column: cases, kind: count, unit: "cases", description: "Reported cases in the United States (50 states and DC)."}
+metrics:
+  - name: annual_cases
+    description: "Reported cases of one infection in the United States in one year, as CDC published them (2024 provisional), never added across infections."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases; CDC publishes no interval for it."
+series:
+  - condition: "Chlamydia"
+    label: "Chlamydia, reported cases, United States (CDC STI Surveillance; 2024 provisional)"
+    metric: annual_cases
+    measure: cases
+    filters: {sti: "Chlamydia"}
+    time_dimension: year
+    place_coverage: "the United States (50 states and DC, not the territories)"
+  - condition: "Gonorrhea"
+    label: "Gonorrhea, reported cases, United States (CDC STI Surveillance; 2024 provisional)"
+    metric: annual_cases
+    measure: cases
+    filters: {sti: "Gonorrhea"}
+    time_dimension: year
+    place_coverage: "the United States (50 states and DC, not the territories)"
+  - condition: "Total syphilis"
+    label: "Syphilis, all stages and congenital, reported cases, United States (CDC STI Surveillance; 2024 provisional)"
+    metric: annual_cases
+    measure: cases
+    filters: {sti: "Total syphilis"}
+    time_dimension: year
+    place_coverage: "the United States (50 states and DC, not the territories)"
+generic_series:
+  - metric: annual_cases
+    measure: cases
+    place_coverage: "the United States (50 states and DC, not the territories)"
+    time_dimension: year

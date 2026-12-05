@@ -227,6 +227,13 @@ outputPorts:
     contractId: census_county_pop
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_sti_annual
+    description: Reported cases of chlamydia, gonorrhea and total syphilis in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_sti_annual
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_svi_county
     description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator).
     type: tables

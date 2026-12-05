@@ -198,6 +198,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_sti_annual`, reported cases of chlamydia, gonorrhea and
+  total syphilis (all stages and congenital) in the United States by year, 2015-2024, from the data files of CDC's
+  Sexually Transmitted Infections Surveillance, 2024 (Provisional): one member of CDC's zip, read as config on the
+  `https_file` type. National only; the year stays as CDC writes it, and '2024*' reads as provisional from CDC's own
+  footnote, with a rule that fails any load from another edition's file. Mart `fct_cdc_sti_annual`, generated
+  from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_svi_county`, the CDC/ATSDR Social Vulnerability Index 2022
   for every US county, the first covariate under the widened hard rule 11 (ADR 0019). Read from svi.cdc.gov as
   config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never
