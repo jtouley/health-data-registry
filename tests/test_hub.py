@@ -738,14 +738,19 @@ def test_a_mistyped_cache_limit_falls_back_to_the_default(monkeypatch: Any, valu
 
 
 def test_live_tables_are_never_loaded_into_a_file(tmp_path: Path, reg: Registry) -> None:
-    from health_data_registry.live import load_live
+    from health_data_registry.live import LiveProvenance, load_live
 
     con = duckdb.connect(str(tmp_path / "x.duckdb"))
     with pytest.raises(ValueError, match="never written to disk"):
         load_live(con, reg.get("toy_listed"), RECORDS)
     mem = duckdb.connect(":memory:")
     with pytest.raises(duckdb.Error):
-        load_live(mem, reg.get("toy_listed"), [{**RECORDS[0], "year": "x"}], provenance=("live-x", "0" * 64))
+        load_live(
+            mem,
+            reg.get("toy_listed"),
+            [{**RECORDS[0], "year": "x"}],
+            provenance=LiveProvenance("live-x", ("0" * 64,)),
+        )
     tables = mem.execute("SELECT table_name FROM duckdb_tables()").fetchall()
     assert tables == []  # nothing half-loaded is left behind
 

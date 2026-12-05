@@ -87,9 +87,8 @@ def test_the_pin_names_every_input_and_its_id_covers_each(toy: tuple[Registry, P
     assert pinned["semantic"]["toy_cases"]["path"] == "semantic/toy_cases.yaml"
     assert pinned["transform"] == {"transform/dbt_project.yml": bm.sha256_file(reg.root / bm.DBT_PROJECT)}
     assert pinned["vars"] == {"near_zero_ytd_max": 1}
-    assert pinned["control_plane"] == {
-        "owner_decisions": None
-    }  # no owner-decision export beside this registry
+    # No owner-decision export, go-live run export or go-live config beside this registry.
+    assert pinned["control_plane"] == {"owner_decisions": None, "readiness_runs": None, "golive_config": None}
     first = bm.build_id_of(pinned)
     assert bm.BUILD_ID.fullmatch(first) and pin_toy_build(reg, lake) == pinned  # the same inputs, the same id
 
@@ -110,6 +109,11 @@ def test_the_pin_names_every_input_and_its_id_covers_each(toy: tuple[Registry, P
     before = changed()
     path = reg.root / "contracts" / "toy_cases.odcs.yaml"
     path.write_text(path.read_text() + "# edited\n")
+    assert changed() != before
+    # The go-live config decides which sources a release holds (hard rule 17), so it is pinned too.
+    before = changed()
+    (reg.root / "control_plane").mkdir(exist_ok=True)
+    (reg.root / "control_plane" / "golive.yaml").write_text("# edited\n")
     assert changed() != before
     before = changed()
     other = bm.pin(reg, lake, code={**TEST_CODE, "commit": "f" * 40}, engine_versions=TEST_ENGINES)
@@ -511,3 +515,37 @@ def test_a_live_only_load_that_is_not_synthetic_is_refused(tmp_path: Path) -> No
     with pytest.raises(bm.BuildManifestError, match="never stored"):
         bm.resolve_inputs(reg, lake, live_only_fixtures=True)
     assert "who_gho_hiv_incidence" not in bm.resolve_inputs(reg, lake)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"source_urls": ["https://ghoapi.azureedge.net/api/HIV_0000000026"]},
+        {"source_urls": []},
+        {"contract_version": "0.4.0"},
+    ],
+)
+def test_a_synthetic_licence_alone_does_not_make_a_load_a_fixture(
+    tmp_path: Path, change: dict[str, Any]
+) -> None:
+    """The licence is a claim the load makes about itself: a live-only load is pinned only when its licence, its
+    contract version and every source host all say synthetic."""
+    import shutil
+
+    reg = load_registry()
+    lake = tmp_path / "lake"
+    for part in ("datasets", "raw_records"):
+        shutil.copytree(FIXTURE_LAKE / part / "who_gho_hiv_incidence", lake / part / "who_gho_hiv_incidence")
+    path = next((lake / "datasets" / "who_gho_hiv_incidence").glob("run_date=*/*/manifest.json"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert doc["licence"] == bm.SYNTHETIC_LICENCE
+    path.write_text(json.dumps({**doc, **change}), encoding="utf-8")
+    with pytest.raises(bm.BuildManifestError, match="never stored"):
+        bm.resolve_inputs(reg, lake, live_only_fixtures=True)
+
+
+def test_a_catalog_licence_can_not_be_called_synthetic() -> None:
+    from health_data_registry.registry import Licence
+
+    with pytest.raises(ValueError, match="reserved for CI's fixture loads"):
+        Licence(id="Synthetic", redistribution=False, terms_url="https://example.org/terms")

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import re
 import time
 from dataclasses import dataclass
 from datetime import UTC
@@ -31,7 +32,14 @@ import duckdb
 import yaml
 
 from health_data_registry.registry import Dataset
-from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
+from health_data_registry.staging import (
+    CompiledStaging,
+    Staged,
+    check_rules,
+    raw_fields,
+    stage_checked,
+    stage_entry,
+)
 from health_data_registry.store import Manifest, RawFetch
 
 LIVE_TTL_S = 600.0  # how long parsed publisher records stay in memory; never written to disk
@@ -131,6 +139,39 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
 
 
 LIVE_MODELS = "live_models.yml"
+# The in-memory raw table a live read loads its records into, which the compiled staging model reads. A constant in
+# code, never read from live_models.yml: the file must name this same relation (models_for checks), and
+# transform_gen compiles the models against it.
+LIVE_RAW = "_live_raw_{id}"
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def raw_relation(ds_id: str) -> str:
+    """The in-memory raw table of a live read of `ds_id`."""
+    return LIVE_RAW.replace("{id}", ds_id)
+
+
+@dataclass(frozen=True)
+class LiveProvenance:
+    """What every row of a live read carries (hard rule 8): the read's snapshot id and the sha256 of each response.
+    Built by live_provenance and checked here, so a sha256 in the snapshot id's place, or the reverse, is refused
+    rather than written onto every row."""
+
+    snapshot_id: str
+    raw_sha256: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not self.snapshot_id or _SHA256.fullmatch(self.snapshot_id):
+            raise ValueError(
+                f"a live read's snapshot id is never empty or a sha256, not {self.snapshot_id!r}"
+            )
+        if not self.raw_sha256 or not all(_SHA256.fullmatch(s) for s in self.raw_sha256):
+            raise ValueError("a live read's raw sha256s are one or more 64-character hex digests")
+
+    def row_values(self) -> tuple[str, str]:
+        """The two provenance columns as dbt's raw plugin writes a stored load's: the snapshot id, then the raw
+        sha256s separated by spaces. The one place the list is joined."""
+        return self.snapshot_id, " ".join(self.raw_sha256)
 
 
 class LiveModelsUnavailable(ValueError):
@@ -151,14 +192,20 @@ def compiled_models() -> dict[str, Any]:
 
 def models_for(ds: Dataset) -> list[dict[str, str]]:
     """The source's compiled models in build order (staging, intermediate, mart), only when they were compiled from
-    this contract version and these raw fields; refused in plain words otherwise, so an answer never comes from
-    SQL written for another contract."""
+    this exact contract text (its sha256, not only its version) and these raw fields, against the raw relation this
+    module loads; refused in plain words otherwise, so an answer never comes from SQL written for another contract.
+    The mart's own model contract is checked where the file is made: `make contracts` regenerates the file and CI
+    fails on any drift (transform_gen --check)."""
     found = compiled_models().get(ds.id)
     why = None
     if found is None:
         why = "has no compiled models"
+    elif compiled_models_file().get("raw_relation") != LIVE_RAW:
+        why = "has models compiled against another raw table than this server loads"
     elif str(found.get("contract_version")) != ds.contract.version:
         why = f"has models compiled for contract version {found.get('contract_version')}, not {ds.contract.version}"
+    elif ds.contract_sha256 and found.get("contract_sha256") != ds.contract_sha256:
+        why = "has models compiled from another text of its contract"
     elif list(found.get("raw_fields") or []) != raw_fields(
         ds.entry, sorted({c.source_field for c in ds.contract.columns})
     ):
@@ -168,7 +215,12 @@ def models_for(ds: Dataset) -> list[dict[str, str]]:
             f"{ds.id} {why}, so it can't be read live until its models are regenerated (make contracts)"
         )
     models = [dict(m) for m in found["models"]]
-    if len(models) != 3 or [m["name"] for m in models[:2]] != [f"stg_{ds.id}", f"int_{ds.id}"]:
+    names = [m.get("name") for m in models]
+    if (
+        len(models) != 3
+        or names[:2] != [f"stg_{ds.id}", f"int_{ds.id}"]
+        or models[2].get("dbt_model") != f"transform/models/marts/{names[2]}.sql"
+    ):
         raise LiveModelsUnavailable(
             f"{ds.id}: its compiled models are not staging, intermediate and mart in order"
         )
@@ -180,13 +232,13 @@ def load_live(
     ds: Dataset,
     records: list[dict[str, Any]],
     *,
-    provenance: tuple[str, str] | None = None,
+    provenance: LiveProvenance | None = None,
 ) -> Staged:
     """Load records into an in-memory table named after the dataset, the table every tool reads.
 
     A live-only source (tier live) runs its compiled dbt models (run_models): the table is its mart. `provenance`
-    is the read's snapshot id and its raw sha256s, space-separated (live_provenance), carried on every row as dbt's
-    raw plugin carries a stored load's. A private-store source has no models yet and is staged as before.
+    is the read's snapshot id and its raw sha256s (live_provenance), carried on every row as dbt's raw plugin
+    carries a stored load's. A private-store source has no models yet and is staged as before.
 
     Refuses a file-backed connection: the source's terms forbid keeping a copy (ADR 0009), so this checks the
     connection itself rather than trusting the caller. A table that can't be normalised leaves nothing behind.
@@ -206,10 +258,11 @@ def load_live(
             raise ValueError(f"{ds.id}: a live read's rows carry its provenance, and none was given")
         return run_models(con, ds, records, provenance)
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
-    raw = f"_live_raw_{ds.id}"
+    raw = raw_relation(ds.id)
     con.execute("SET max_temp_directory_size = '0B'")  # never spill WHO-derived rows to disk
-    _raw_table(con, raw, fields, [[r.get(f) for f in fields] for r in records])
     try:
+        # Inside the try, so a failed insert drops the table too: no restricted row outlives a refusal.
+        _raw_table(con, raw, fields, [[r.get(f) for f in fields] for r in records])
         present = {k for r in records for k in r} or None
         return stage_checked(
             con, ds.contract, _q(raw), table=ds.id, temp=True, present=present, entry=ds.entry
@@ -230,9 +283,9 @@ def _raw_table(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str], row
         )
 
 
-def live_provenance(manifest: Manifest) -> tuple[str, str]:
-    """The provenance every row of a live read carries: its snapshot id and its raw sha256s, space-separated."""
-    return manifest.snapshot_id, " ".join(manifest.raw_sha256)
+def live_provenance(manifest: Manifest) -> LiveProvenance:
+    """The provenance every row of a live read carries: its snapshot id and its raw sha256s."""
+    return LiveProvenance(manifest.snapshot_id, tuple(manifest.raw_sha256))
 
 
 def _q(ident: str) -> str:
@@ -240,22 +293,36 @@ def _q(ident: str) -> str:
 
 
 def run_models(
-    con: duckdb.DuckDBPyConnection, ds: Dataset, records: list[dict[str, Any]], provenance: tuple[str, str]
+    con: duckdb.DuckDBPyConnection, ds: Dataset, records: list[dict[str, Any]], provenance: LiveProvenance
 ) -> Staged:
     """Run a live-only source's compiled models over the records, in memory: raw, then staging (with the lake's
     staging checks), then intermediate (where the contract's quality rules run, as dbt runs them), then the mart,
-    kept as the table named after the dataset. Every other relation is dropped, and a refusal leaves nothing."""
+    kept as the table named after the dataset. Every other relation is dropped, and a refusal leaves nothing.
+
+    The mart's own dbt tests (its row count against intermediate, accepted values on each status column, the
+    enforced not-null constraints) do not run here. They hold by the fixture build in CI (`make transform`) and by
+    the check that this SQL is dbt's own compiled SQL, which is enough only while each live mart is a projection of
+    its intermediate model with no filter or join (ADR 0009's note)."""
     stg, inter, mart = models_for(ds)
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
-    name = str(compiled_models_file()["raw_relation"]).format(id=ds.id)
+    name = raw_relation(ds.id)
     raw = _q(name)
     con.execute("SET max_temp_directory_size = '0B'")  # never spill rows from a restricted source to disk
     columns = [*fields, *compiled_models_file()["provenance_columns"]]
-    _raw_table(con, name, columns, [[*(r.get(f) for f in fields), *provenance] for r in records])
+    row_provenance = provenance.row_values()
     try:
+        # Inside the try, so a failed insert drops the table too: no restricted row outlives a refusal.
+        _raw_table(con, name, columns, [[*(r.get(f) for f in fields), *row_provenance] for r in records])
         present = {k for r in records for k in r} or None
         report = stage_entry(
-            con, ds.entry, ds.contract, raw, table=stg["name"], temp=True, present=present, query=stg["sql"]
+            con,
+            ds.entry,
+            ds.contract,
+            raw,
+            table=stg["name"],
+            temp=True,
+            present=present,
+            compiled=CompiledStaging(stg["sql"]),
         )
         con.execute(f"CREATE TEMP VIEW {_q(inter['name'])} AS {inter['sql']}")
         quality = check_rules(con, ds.contract, inter["name"])  # on intermediate, as dbt runs them

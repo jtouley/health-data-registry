@@ -115,14 +115,6 @@ schema:
     customProperties:
     - property: role
       value: attribute
-  - name: cases_flag_not_reported
-    physicalType: BOOLEAN
-    logicalType: boolean
-    required: false
-    description: 'Always false: the contract declares no cases_flag code as not reported.'
-    customProperties:
-    - property: role
-      value: attribute
   - name: cases_status
     physicalType: VARCHAR
     logicalType: string

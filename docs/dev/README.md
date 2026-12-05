@@ -385,7 +385,7 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
   `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to under 5 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
+  its mutant numbers, to about 5 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
   for `registry.py`; a shard's job limit is 60 minutes). The split comes from the module's source and the changed functions alone, read with the
   same Python 3.12 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
@@ -585,17 +585,25 @@ live-only sources included, whose models run in memory on each live read:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
   (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals` or `below`, and whose
   values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
-  entry as `{catalog: conditions.labels}`). Nothing about a source is written in code. The mart carries each flag
-  with its meaning, the published interval bounds, the coverage note and the period grain as columns, and declares
-  `conformedDimensions`: for each of place, condition and time, the column that keys it to the conformed
-  dimension (condition on the catalog's condition column, time on the semantic model's time dimension), or
-  `{none: <reason>}`. Add dbt unit tests for each derivation and synthetic rows in `tests/fixtures/transform/`. It keeps every row with its flag and what it means, marks total rows and
-  never sums them, and keeps published uncertainty ranges ([ADR 0018](../adr/0018-show-everything-qualify-dont-decide.md)).
+  entry as `{catalog: conditions.labels}`). A `concat` reads only columns the source contract declares required,
+  since one empty part would empty the whole value. Nothing about a source is written in code. The mart carries
+  each flag with its meaning, the published interval bounds, the coverage note and the period grain as columns,
+  and declares `conformedDimensions`: for each of place, condition and time, the column that will key it to the
+  conformed dimension (place and condition with `keyedBy`: `key`, `code` (the publisher's own code), `name` or
+  `label`, place optionally with the
+  `level` column; time with its `grain`; condition on the catalog's condition column, time on the semantic model's
+  time dimension), or `{none: <reason>}`. Until the conformed dimensions exist this is a checked declaration, not
+  a tested join. A grain the source contract doesn't declare as a key is a `candidateKey` (a warning-level test),
+  never a `primaryKey`, until a maintainer confirms it. Add dbt unit tests for each derivation and synthetic rows
+  in `tests/fixtures/transform/`. It keeps every row with its flag and what it means, marks total rows and never
+  sums them, and keeps published uncertainty ranges
+  ([ADR 0018](../adr/0018-show-everything-qualify-dont-decide.md)).
 
 `tests/test_model_completeness.py` fails when a catalogued dataset lacks any of the three, or its mart isn't keyed. The only exception is
 declared in the source's own catalog entry, with its reason: `dbt_models: {status: pending, tracked_in: "#123",
 reason: ...}` while the models are on their way (the test fails once they exist, so the entry is removed), or
-`status: exempt` for a maintainer's decision that the source never gets them.
+`status: exempt` for a maintainer's decision that the source never gets them. A source read live and never stored
+can't declare either: it answers only from its compiled models, so it lands with its mart model contract.
 
 Add `tests/integration/test_live_<id>.py` for the live check. Hand-written dbt unit tests for a new source go in
 their own files under `transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`,

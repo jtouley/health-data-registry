@@ -49,6 +49,10 @@ Two steps, so "served" is only ever recorded for a release that was uploaded:
               `serve` with the exact tag export-public created (release-<run date>, or release-<run date>.N for
               a correction) and swaps ops/SERVING to it. Only a build that passed the check can be confirmed.
 
+The go-live gate (golive.py, hard rule 17) is recorded with every verdict: which `hosting: public` datasets passed
+it, which a maintainer kept live until they pass, and what each other one still needs (golive_summary). The
+release export leaves the not-ready ones out; the gate's log keeps why, beside the build.
+
 The three files live under the lake ($HDR_LAKE/ops by default) and never in git (hard rule 5). The weekly refresh
 keeps them between runs in the private ops dataset <owner>/health-data-registry-ops-release-gate
 (docs/dev/automation.md). A file that can't be read holds the release, in plain words.
@@ -93,10 +97,14 @@ class GateStateUnreadable(ValueError):
 
 @dataclass(frozen=True)
 class Expected:
-    """What a complete build has: model names, and test name -> the severity its contract rule declares."""
+    """What a complete build has: model names, and test name -> the severity its contract rule declares. And what it
+    must never have: the live-only sources' models (`live_models`) and loads (`live_sources`), which only CI's
+    synthetic fixture build runs (ADR 0009)."""
 
     models: frozenset[str]
     tests: Mapping[str, str]
+    live_models: frozenset[str] = frozenset()
+    live_sources: frozenset[str] = frozenset()
 
 
 def expected_from(registry: Any) -> Expected:
@@ -106,20 +114,71 @@ def expected_from(registry: Any) -> Expected:
         dq_test_severities,
         generate,
         live_model_names,
+        live_only,
         model_contracts,
         stored,
     )
 
     # A live-only source's models are disabled on the lake (they run in memory on each live read instead), so a
-    # lake build never has them; the fixture build in CI does.
+    # lake build never has them, and one that does is held (live_only_problems); the fixture build in CI does.
+    live = live_model_names(registry)
     models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
     models |= {c.id for _path, c in model_contracts(registry.root)}
-    models -= live_model_names(registry)
+    models -= live
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
     # The generated dbt-expectations checks: reconciliation, freshness and value ranges.
     for ds in stored(registry):
         tests |= dq_test_severities(ds)
-    return Expected(frozenset(models), tests)
+    return Expected(frozenset(models), tests, frozenset(live), frozenset(ds.id for ds in live_only(registry)))
+
+
+# The tag and the dbt var of the live-only sources' models (transform_gen.LIVE_TAG, LIVE_VAR), written here so the
+# gate needs no generator to read a run record; tests/test_release_gate.py checks they agree.
+LIVE_TAG = "live_only"
+LIVE_VAR = "live_only_models"
+
+
+def live_only_problems(
+    nodes: Mapping[str, Any], pinned: Mapping[str, Any] | None, expected: Expected | None
+) -> list[str]:
+    """Why a build holds a restricted source's models or data (ADR 0009, hard rule 10): a model dbt enabled that
+    is tagged live-only or named as one, the var that enables them pinned on, or a live-only source's load pinned.
+    Only CI's synthetic fixture build (make transform) runs these, and nothing is released from it."""
+    out = []
+    names = expected.live_models if expected is not None else frozenset()
+    enabled = sorted(
+        str(node.get("name") or uid)
+        for uid, node in nodes.items()
+        if _kind(uid, node) in BUILT_TYPES
+        and (LIVE_TAG in (node.get("tags") or []) or str(node.get("name")) in names)
+    )
+    if enabled:
+        out.append(
+            f"the build enabled {len(enabled)} model(s) of the sources read live and never stored ("
+            + ", ".join(enabled[:5])
+            + (", ..." if len(enabled) > 5 else "")
+            + f"); only CI's synthetic fixture build runs them, so the dbt var {LIVE_VAR} must not be set"
+        )
+    if pinned is not None:
+        vars_ = pinned.get("vars")
+        if isinstance(vars_, Mapping) and vars_.get(LIVE_VAR) not in (None, False, "false", "False", 0, ""):
+            out.append(
+                f"the build pins the dbt var {LIVE_VAR} on (transform/dbt_project.yml), which turns on the models "
+                "of the sources read live and never stored; remove it"
+            )
+        loads = pinned.get("inputs")
+        live_loads = sorted(
+            set(loads) & (expected.live_sources if expected is not None else frozenset())
+            if isinstance(loads, Mapping)
+            else set()
+        )
+        if live_loads:
+            out.append(
+                "the build pins a load of a source read live and never stored ("
+                + ", ".join(live_loads)
+                + "); a lake holds none, so pin the build without --live-only-fixtures"
+            )
+    return out
 
 
 @dataclass(frozen=True)
@@ -322,6 +381,7 @@ def read_build(
     raw_args = results.get("args")
     args: Mapping[str, Any] = raw_args if isinstance(raw_args, Mapping) else {}
     input_problems = list(problems)
+    input_problems += live_only_problems(nodes, inputs, expected)
     if inputs is not None:
         build_id = build_id_of(inputs)
         input_problems += _run_problems(meta, args, inputs)
@@ -390,7 +450,7 @@ def _run_problems(meta: Mapping[str, Any], args: Mapping[str, Any], pinned: Mapp
     if cli_vars not in (None, {}, "", "{}"):
         out.append(
             "the run was given dbt vars on its command line, which the build manifest does not pin; set them in "
-            "transform/dbt_project.yml"
+            f"transform/dbt_project.yml (never {LIVE_VAR}, which only CI's synthetic fixture build sets)"
         )
     if args.get("which") != "build":
         out.append(f"the run was `dbt {args.get('which') or '(unknown)'}`, not `dbt build`")
@@ -482,6 +542,18 @@ def _now(now: datetime | None) -> str:
     return (now or datetime.now(UTC)).astimezone(UTC).isoformat()
 
 
+def golive_summary(registry: Any) -> dict[str, Any]:
+    """The go-live gate as this release judges it (golive.at_release), for every `hosting: public` dataset."""
+    from health_data_registry import golive
+
+    rows = {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}
+    return {
+        "live": sorted(k for k, v in rows.items() if v.status == "live"),
+        "kept_until_passed": sorted(k for k, v in rows.items() if v.status == "grandfathered"),
+        "not_live": {k: list(v.missing) for k, v in sorted(rows.items()) if v.status == "not_live"},
+    }
+
+
 def decide(
     ops: Path,
     build: Build,
@@ -489,6 +561,7 @@ def decide(
     now: datetime | None = None,
     run_date: str | None = None,
     manifest_sha256: str | None = None,
+    golive: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Record the build and its verdict (pass or hold); returns the serving-log row written. SERVING is untouched:
     a passed build is served only once its upload is confirmed (confirm). A pass records the dbt run it judged
@@ -513,6 +586,8 @@ def decide(
                "run_date": run_date}  # fmt: skip
     else:
         row = {"at": at, "action": "hold", "build_id": build.build_id, "kept": kept, "reason": build.reason()}
+    if golive is not None:
+        row["golive"] = dict(golive)
     _append(ops / SERVING_LOG, row)
     return row
 
@@ -587,6 +662,7 @@ def run(
     run_date: str | None = None,
     problems: Sequence[str] = (),
     lake: Path | None = None,
+    golive: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
     """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
 
@@ -612,7 +688,7 @@ def run(
     if lake is not None and not build.servable:
         bm.clear_latest(lake)
     try:
-        row = decide(ops, build, run_date=run_date, manifest_sha256=sha)
+        row = decide(ops, build, run_date=run_date, manifest_sha256=sha, golive=golive)
     except GateStateUnreadable as e:
         if lake is not None:
             bm.clear_latest(lake)
@@ -624,10 +700,22 @@ def run(
         warn = f", with {len(build.warnings)} warning(s)" if build.warnings else ""
         return (
             True,
-            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.{where}",
+            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.{where}"
+            + _golive_lines(golive),
         )
     kept = row["kept"] or "no release (none was served before)"
     return False, f"Build {build.build_id} is held: {row['reason'].rstrip('.')}. Still serving {kept}.{where}"
+
+
+def _golive_lines(golive: Mapping[str, Any] | None) -> str:
+    if not golive:
+        return ""
+    out = [
+        f"Live (passed the go-live checks): {', '.join(golive['live']) or 'none'}.",
+        f"Kept live until they pass, carried forward unchanged: {', '.join(golive['kept_until_passed']) or 'none'}.",
+    ]
+    out += [f"Not live, left out of the release: {k}: {'; '.join(v)}" for k, v in golive["not_live"].items()]
+    return "\n" + "\n".join(out)
 
 
 def run_confirm(

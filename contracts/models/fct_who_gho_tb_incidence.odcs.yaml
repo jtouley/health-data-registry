@@ -172,8 +172,10 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published numeric_value in this row: ''published''; or ''not published: the publisher''s
-      cell is empty''. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published numeric_value in this row: ''published''; ''not published: the
+      publisher wrote '' and the text WHO put in its place (value_text, such as ''No data''), quoted as written
+      because the contract quotes no meaning for it; or ''not published: the publisher''s cell is empty''. Every
+      row is kept and qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -184,13 +186,24 @@ schema:
             column: numeric_value
             filled: true
           then: published
-        otherwise: 'not published: the publisher''s cell is empty'
+        - when:
+            column: value_text
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - value_text
+          - text: ''' in its place, text the contract quotes no meaning for'
   - name: low_status
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published low in this row: ''published''; or ''not published: the publisher''s cell
-      is empty''. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published low in this row: ''published''; ''not published: the
+      publisher''s cell is empty'' where WHO published the estimate or left the whole row empty; or ''not
+      published: the publisher wrote '' and the text WHO put in place of the estimate (value_text, such as
+      ''No data''), quoted as written because the contract quotes no meaning for it. Every row is kept and
+      qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -201,13 +214,28 @@ schema:
             column: low
             filled: true
           then: published
-        otherwise: 'not published: the publisher''s cell is empty'
+        - when:
+            column: numeric_value
+            filled: true
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            column: value_text
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - value_text
+          - text: ''' in its place, text the contract quotes no meaning for'
   - name: high_status
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Whether the publisher published high in this row: ''published''; or ''not published: the publisher''s cell
-      is empty''. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published high in this row: ''published''; ''not published: the
+      publisher''s cell is empty'' where WHO published the estimate or left the whole row empty; or ''not
+      published: the publisher wrote '' and the text WHO put in place of the estimate (value_text, such as
+      ''No data''), quoted as written because the contract quotes no meaning for it. Every row is kept and
+      qualified, never dropped or filled with a zero.'
     customProperties:
     - property: role
       value: attribute
@@ -218,7 +246,19 @@ schema:
             column: high
             filled: true
           then: published
-        otherwise: 'not published: the publisher''s cell is empty'
+        - when:
+            column: numeric_value
+            filled: true
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            column: value_text
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - value_text
+          - text: ''' in its place, text the contract quotes no meaning for'
   - name: snapshot_id
     physicalType: VARCHAR
     logicalType: string

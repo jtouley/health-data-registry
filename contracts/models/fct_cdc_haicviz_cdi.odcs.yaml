@@ -16,7 +16,7 @@ schema:
     physicalName: fct_cdc_haicviz_cdi
     physicalType: table
     logicalType: object
-    description: "One row per published cell of cdc_haicviz_cdi: every row of the latest load, none removed, none added, each with its published status and Total-row flag. Grain: year x topic x view x epi_class x stratum, the source contract's granularity (unique over the full table, 718 rows, checked live 2026-12-02)."
+    description: "One row per published cell of cdc_haicviz_cdi: every row of the latest load, none removed, none added, each with its published status and Total-row flag. Grain: year x topic x view x epi_class x stratum, the source contract's granularity: unique over the full table (718 rows, checked live 2026-12-02) but not declared as a key, since the source contract declares none; its candidateKey is watched by a warning-level dbt test until a maintainer confirms it."
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
@@ -26,6 +26,7 @@ schema:
           condition: {column: condition, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_haicviz_cdi}
+      - {property: candidateKey, value: [year, topic, view, epi_class, stratum], description: "Unique over the whole table on 2026-12-02, an observation, not a publisher's key (hard rule 1); a warning-level test watches it until a maintainer confirms the grain."}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: frequency_table}
     properties:
@@ -33,40 +34,30 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: true
-        primaryKey: true
-        primaryKeyPosition: 1
         description: "Surveillance year (yearname in the source; 2011 to 2022 on 2026-11-24)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: yearname}]
       - name: topic
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 2
         description: "What the figure measures, exactly as CDC labels it: number of CDI cases ('Number of Cases' to 2021, 'Number of cases' in 2022), case rate per 100,000 population, or strain type (ribotype). It says how to read value."
         customProperties: [{property: role, value: dimension}]
       - name: view
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 3
         description: "Which breakdown the row belongs to, exactly as CDC labels it (viewby in the source): Total, Age, Sex, Race (White and Non-white only, with no ethnicity field) or Ribotype (2012-2018 only). Each view covers the same cases again, so views are never added together."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: viewby}]
       - name: epi_class
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 4
         description: "All cases, or the epidemiologic class split into healthcare-associated and community-associated cases, exactly as CDC labels it (grouping in the source; spelled 'Epi Class' or 'Epi class' by year). How CDC defines the two classes is an open question in the source contract."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: grouping}]
       - name: stratum
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 5
         description: "The group the figure is for, exactly as CDC labels it (series in the source), prefixed by epidemiologic class where split: for example 'Total', 'Healthcare-associated', 'All cases - 65+ years', 'HA - Female' or 'CA - 027' (a ribotype)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: series}]
       - name: value
@@ -120,24 +111,27 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "How finely CDC rounds the year's rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in 2011-2017, 1 decimal in 2018-2021, whole numbers from 2022. A difference between years smaller than the coarser rounding is not a real change."
+        description: "How finely CDC rounds the year's rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in 2011-2017, 1 decimal in 2018-2021, whole numbers in 2022; a later year says its rounding hasn't been checked. A difference between years smaller than the coarser rounding is not a real change. It is on every row of the year, counts and strain types included; it describes the year's rate rows."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "Decimal places of every published rate, by year, counted on data.cdc.gov on 2026-12-02 (an exact structural fact of the published values)."
+            description: "Decimal places of every published rate, by year, counted on data.cdc.gov on 2026-12-02 for 2011-2022 (an exact structural fact of the values published then); no later year was counted."
             value:
               cases:
                 - {when: {column: yearname, below: 2018}, then: "rates this year are published to up to 2 decimals"}
                 - {when: {column: yearname, below: 2022}, then: "rates this year are published to 1 decimal"}
-              otherwise: "rates this year are published as whole numbers"
+                - {when: {column: yearname, below: 2023}, then: "rates this year are published as whole numbers"}
+              otherwise: "how finely CDC rounds this year's rates has not been checked"
       - name: coverage_note
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figures come from, in the source contract's own words (its geographyBasis), on every row so no answer leaves it out: the EIP catchment areas combined, not a national or state estimate."
+        description: "Where the figures come from, on every row so no answer leaves it out: the EIP catchment areas combined, not a national estimate and not by state. Worded as the semantic model's place_coverage words it (semantic/cdc_haicviz_cdi.yaml); the source contract's geographyBasis doesn't yet say 'not a national estimate', which a change there (with its version bump) will align."
         customProperties:
           - {property: role, value: attribute}
-          - {property: derivedBy, value: {value: {sourceContract: geographyBasis}}}
+          - property: derivedBy
+            description: "The source contract's geographyBasis fact (the EIP catchment areas combined, no state values), with the semantic model's 'not a national estimate'."
+            value: {value: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"}
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string
@@ -155,3 +149,4 @@ customProperties:
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_haicviz_cdi.odcs.yaml applies here: this fact only re-keys and qualifies the published cells."
+      - "Grain: once a maintainer confirms year x topic x view x epi class x stratum as the key, declare it in the source contract and here (primaryKey) in place of candidateKey."

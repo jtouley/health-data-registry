@@ -27,6 +27,7 @@ from health_data_registry import transform_gen as tg
 from health_data_registry.dbt_raw import PROVENANCE
 from health_data_registry.live import (
     LiveModelsUnavailable,
+    LiveProvenance,
     LiveTable,
     compiled_models_file,
     live_provenance,
@@ -96,6 +97,46 @@ def test_stored_models_are_not_tagged_live_only(reg: Registry) -> None:
     for ds in tg.stored(reg):
         assert tg.LIVE_CONFIG not in files[tg.STAGING_DIR / f"stg_{ds.id}.sql"]
         assert tg.LIVE_CONFIG not in files[tg.INTERMEDIATE_DIR / f"int_{ds.id}.sql"]
+
+
+def test_nothing_enabled_on_the_lake_reads_a_live_only_model(reg: Registry) -> None:
+    """With the var off (the lake's refresh build), every live-only model is disabled, so a model or unit test that
+    stays enabled and refs one would break that build; `make transform` always sets the var, so this is the PR-time
+    check of the configuration it never builds."""
+    live = tg.live_model_names(reg)
+    models = REPO / "transform" / "models"
+    for path in sorted(models.rglob("*.sql")):
+        text = path.read_text(encoding="utf-8")
+        if path.stem in live:
+            assert tg.LIVE_CONFIG in text, path
+            continue
+        assert tg.LIVE_CONFIG not in text, path
+        refs = {name for name in live if f"ref('{name}')" in text or f'ref("{name}")' in text}
+        assert not refs, f"{path} is enabled on the lake and reads {sorted(refs)}"
+    for path in sorted(models.rglob("*.yml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for test in doc.get("unit_tests") or []:
+            reads = {test.get("model"), *(g.get("input", "") for g in test.get("given") or [])}
+            if any(name and any(m in str(name) for m in live) for name in reads):
+                enabled = str((test.get("config") or {}).get("enabled", ""))
+                assert tg.LIVE_VAR in enabled, f"{path}: unit test {test.get('name')} is enabled on the lake"
+
+
+def test_a_live_only_source_with_a_period_model_is_refused(
+    reg: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A running-total metric's period model would be enabled on the lake while the model it reads is not, and the
+    live read doesn't run it: refused at make contracts rather than built half-way."""
+    real = tg.period_models
+    monkeypatch.setattr(
+        tg,
+        "period_models",
+        lambda ds: (
+            {tg.INTERMEDIATE_DIR / f"int_{ds.id}_by_year.sql": ""} if tg.is_live_only(ds) else real(ds)
+        ),
+    )
+    with pytest.raises(ValueError, match="runs no period model"):
+        tg.generate(reg)
 
 
 def test_the_release_gate_never_expects_a_live_only_model_from_the_lake(reg: Registry) -> None:
@@ -280,7 +321,7 @@ def test_the_isolated_child_builds_the_same_mart(reg: Registry, dataset_id: str)
     con = build_connection([Source("live", ds.id, ds=ds, records=records, provenance=prov)])
     mart = con.table(dataset_id)
     assert len(mart.fetchall()) == len(records)
-    assert set(mart.select("snapshot_id").distinct().fetchall()) == {(prov[0],)}
+    assert set(mart.select("snapshot_id").distinct().fetchall()) == {(prov.snapshot_id,)}
 
 
 @pytest.mark.parametrize("dataset_id", LIVE)
@@ -289,7 +330,7 @@ def test_a_refused_live_read_leaves_nothing_behind(reg: Registry, dataset_id: st
     records = _records(dataset_id)
     required = next(c for c in ds.contract.columns if c.required)
     con = duckdb.connect(":memory:")
-    prov = ("live-x", "a" * 64)
+    prov = LiveProvenance("live-x", ("a" * 64,))
     with pytest.raises(ValueError, match="empty value"):
         load_live(con, ds, [*records, {**records[0], required.source_field: None}], provenance=prov)
     assert _relations(con) == set()
@@ -307,6 +348,96 @@ def test_models_compiled_for_another_contract_version_are_refused(reg: Registry)
     missing = replace(ds, entry=ds.entry.model_copy(update={"id": ds.id + "_not_compiled"}))
     with pytest.raises(LiveModelsUnavailable, match="has no compiled models"):
         models_for(missing)
+
+
+def test_models_compiled_from_another_contract_text_are_refused(reg: Registry) -> None:
+    """The same version with another text (a sha256 that differs) is refused: a version is a claim, the hash is
+    the fact."""
+    ds = reg.get(LIVE[0])
+    assert (
+        ds.contract_sha256
+        and compiled_models_file()["datasets"][ds.id]["contract_sha256"] == ds.contract_sha256
+    )
+    with pytest.raises(LiveModelsUnavailable, match="another text of its contract"):
+        models_for(replace(ds, contract_sha256="0" * 64))
+
+
+def _patched_file(monkeypatch: pytest.MonkeyPatch, change: Any) -> None:
+    import copy
+
+    from health_data_registry import live
+
+    doc = copy.deepcopy(compiled_models_file())
+    change(doc)
+    monkeypatch.setattr(live, "compiled_models_file", lambda: doc)
+
+
+def test_a_file_naming_another_raw_relation_is_refused(
+    reg: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The raw table's name is the code's constant, never a format string read from the file; a file compiled
+    against another name is refused rather than run."""
+    _patched_file(monkeypatch, lambda doc: doc.update(raw_relation="{id.__class__}"))
+    with pytest.raises(LiveModelsUnavailable, match="another raw table"):
+        models_for(reg.get(LIVE[0]))
+
+
+def test_a_third_model_that_is_not_a_mart_is_refused(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> None:
+    ds = reg.get(LIVE[0])
+
+    def swap(doc: dict[str, Any]) -> None:
+        doc["datasets"][ds.id]["models"][2]["dbt_model"] = f"transform/models/intermediate/int_{ds.id}.sql"
+
+    _patched_file(monkeypatch, swap)
+    with pytest.raises(LiveModelsUnavailable, match="not staging, intermediate and mart in order"):
+        models_for(ds)
+
+
+@pytest.mark.parametrize("dataset_id", LIVE[:1])
+def test_a_failed_insert_leaves_no_raw_table(
+    reg: Registry, monkeypatch: pytest.MonkeyPatch, dataset_id: str
+) -> None:
+    """If the records can't be inserted, the raw table holding the publisher's rows is dropped all the same."""
+    from health_data_registry import live
+
+    real = live._raw_table
+
+    def insert_fails(con: duckdb.DuckDBPyConnection, *args: Any) -> None:
+        real(con, *args)
+        raise duckdb.ConversionException("a value DuckDB can't bind")
+
+    monkeypatch.setattr(live, "_raw_table", insert_fails)
+    con = duckdb.connect(":memory:")
+    with pytest.raises(duckdb.ConversionException):
+        load_live(
+            con, reg.get(dataset_id), _records(dataset_id), provenance=LiveProvenance("live-x", ("a" * 64,))
+        )
+    assert _relations(con) == set()
+
+
+def test_a_live_only_source_can_not_declare_its_models_pending(reg: Registry) -> None:
+    """A live read answers only from compiled models, so the catalog's way for a source to land without them is
+    refused for a live-only source rather than breaking make contracts, the gate and its reads."""
+    from pydantic import ValidationError
+
+    from health_data_registry.registry import CatalogEntry
+
+    doc = reg.get(LIVE[0]).entry.model_dump(exclude_none=True)
+    pending = {"status": "pending", "tracked_in": "#283", "reason": "on its way"}
+    with pytest.raises(ValidationError, match="can't declare dbt_models pending or exempt"):
+        CatalogEntry.model_validate({**doc, "dbt_models": pending})
+
+
+def test_live_provenance_refuses_its_two_parts_swapped() -> None:
+    """The snapshot id and the raw sha256s are not interchangeable strings: a swap is refused, never written."""
+    sha = "b" * 64
+    assert LiveProvenance("live-x", (sha, sha)).row_values() == ("live-x", f"{sha} {sha}")
+    with pytest.raises(ValueError, match="snapshot id"):
+        LiveProvenance(sha, ("live-x",))
+    with pytest.raises(ValueError, match="raw sha256s"):
+        LiveProvenance("live-x", ("live-x",))
+    with pytest.raises(ValueError, match="raw sha256s"):
+        LiveProvenance("live-x", ())
 
 
 # --------------------------------------------------------------------------------------------- nothing on disk

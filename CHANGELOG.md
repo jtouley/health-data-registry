@@ -37,6 +37,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
+  branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
+  fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main
+  and the merge being made (HEAD and every MERGE_HEAD, so an octopus merge too), and the contract-versions hook also
+  looks for decided contract texts in the history being merged in (`contract_check --also-history`). A
+  `git merge --squash` leaves no MERGE_HEAD and is still judged against the old fork point: merge main with
+  `git merge`.
 - `query_sql` refuses a bare name that is the name of a function that reads files, settings or the catalogue
   (`read_csv`, `glob`, `getenv`, `query`, `unnest`, any `duckdb_*` or `pragma_*`, and the other names on a reviewed,
   fixed list) when the query uses it as a column alias, table alias, window or WITH name, and says to choose another
@@ -88,6 +95,18 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
+- The analysis tools work on the figures a publisher computes itself, not only on case counts
+  ([#404](https://github.com/jtouley/health-data-registry/pull/404)). `check_signal` applies CDC's
+  historical limits to the 4-week mean of a weekly rate or percent (RESP-NET, NREVSS, NSSP, NCHS), by MMWR week.
+  `get_trend` fits a least-squares line: through the logarithm of a rate or estimate (percent change, as SEER*Stat
+  does) or through a percent (percentage points, Joinpoint's linear model), weighted by the published intervals
+  where they exist, over the latest weeks of a weekly series (`weeks`, default 8). `compare_rates` gives the ratio
+  and difference of two published figures, with Altman and Bland's interval from the published intervals where
+  both have one, at the same MMWR week for a weekly series (`week`). `get_rate` returns the published rate rows.
+  `age_adjust` returns the publisher's own age-adjusted rate beside its crude one where the semantic model declares
+  it (`publisher_age_adjusted`; RESP-NET, semantic model 0.3.0). Each method is chosen from the declared measure,
+  unit and interval, and named in the answer; nothing is branched per source.
+
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and
@@ -153,6 +172,10 @@ All notable changes to this project are documented here. The format follows
   with whether each measure was published and, where it was not, the publisher's code and what it means, which
   rows are aggregates (WHO regions and the globe), and the read's snapshot id and the sha256 of each response on
   every row. Nothing is written to disk. `make transform` builds and tests these models on synthetic rows only.
+- Nightly mutation tests split `registry.py` into shards of about 90 estimated mutants instead of 50. On main,
+  `--list --all` lists 215 shards instead of 227. The reason is the coverage model (#290): merged with main it
+  lists 241 shards at 50, past the 240 the headroom check allows, and 223 at 90. Every mutant still runs; only
+  the shards are fewer, and each takes about 5 to 9 minutes plus setup.
 - CI time is a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026).
   The "CI budget" step of "CI result" is gone, so no job or step of a CI run measures time. The nightly
   `.github/workflows/ci-time.yml` (`scripts/ci_time.py`) judges main's newest green CI run against the 20 before
@@ -181,6 +204,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_svi_county`, the CDC/ATSDR Social Vulnerability Index 2022
+  for every US county, the first covariate under the widened hard rule 11 (ADR 0019). Read from svi.cdc.gov as
+  config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never
+  answers a question on its own and its ACS population is never a denominator. `suggest_datasets` offers it only
+  beside an infectious-disease source that fits and reports by county, or as unknown beside one whose fit is
+  unknown; `search_datasets` and `describe_dataset` say it is read beside an infectious-disease rate for the same
+  places; and the registry refuses a covariate with a series, conditions or a disease area. Ranks are read as
+  published, -999 becomes no value, and the `dim_cdc_svi_county` mart keys them by county FIPS with the edition
+  and ranking scope on every row; a load from any file but the SVI 2022 U.S. county file fails its contract.
+- New source, draft (contract not yet reviewed): `cdc_abcs_pneumococcal`, CDC's Active Bacterial Core surveillance figures
+  for invasive Streptococcus pneumoniae disease since 1997 (case and death rates, vaccine serotype-group rates,
+  counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
+  figure is for the ABCs surveillance areas, never called a national or state figure, and nothing is added. It has no
+  GBD cause yet: `get_aligned_with_gbd` says so rather than labelling every figure as lower respiratory infection.
 - `choose_output_format` (CLI `choose-output-format`) and the "Which format should I aim for?" helper: for one
   project, which output fits now (conference abstract or poster, research letter or brief report, full original
   manuscript, or viewpoint or perspective), from structured answers only. It gives each format's probability of
@@ -250,19 +287,25 @@ All notable changes to this project are documented here. The format follows
   (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
   year-to-date at the last week with a number, with CDC's flag from that same week, whether the whole table has
   reached the year's last week (`year_complete`, `value_kind`), and next year's restated count beside it, never in
-  its place (read against next year's own last week after a 53-week year). Two published spellings of one area in
-  one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns. CDC's '-' reads
-  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`). NNDSS semantic model
-  0.3.1: its year and week declare their grains.
+  its place, with its own flag, not-reported mark and last week. A restatement read at an earlier week than the
+  year's own tables reach is "partial", a 52-week year after a 53-week one included; one whose label next year's
+  tables don't have, as written, is "no_matching_row", apart from "not_published". Two published spellings of one
+  area in one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns; the period
+  model's kinds are tested against the values it writes. CDC's '-' reads "not reported", never a zero, from the
+  contract's `noCasesCode` (`<flag>_not_reported`, only on a column that declares one, and never beside a
+  published number). NNDSS semantic model 0.3.1: its year and week declare their grains.
 - RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
   clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
   Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
 - Marts generated from their model contracts (`make contracts`): `fct_cdc_haicviz_cdi`, `fct_cdc_nhsn_ar_hai`,
   `fct_cdc_schoolvaxview_kindergarten` and the Census population dimension `dim_census_county_pop`. Each keeps
-  every row of its intermediate model, renames or derives each column as its contract declares, and is keyed to
-  the conformed place, condition and time dimensions (`conformedDimensions`, ADR 0020); coverage and grain are
-  columns on every row. A Census row of a summary level outside the file layout is never keyed as a county or a
-  state. A test checks that every catalogued source has staging, intermediate and a keyed mart, or a reasoned
+  every row of its intermediate model, renames or derives each column as its contract declares, and declares how
+  it will key to the conformed place, condition and time dimensions (`conformedDimensions`, ADR 0020); coverage
+  and grain are columns on every row. Their grains are candidate keys, watched by warning-level tests, until a
+  maintainer confirms them. A Census row of a summary level outside the file layout gets no FIPS code and no place
+  key, so it never joins as a county or a state. NHSN's `value_status` shows CDC's suppression flag first and no
+  longer says "no count" where CDC published one. `suggest_datasets` names pooled surveillance sites in plain
+  words. A test checks that every catalogued source has staging, intermediate and a keyed mart, or a reasoned
   `dbt_models` declaration in its catalog entry. C. difficile (CDI) gets its breakdown series (onset, sex, age,
   race), CDC's own names for it, and a coverage of the pooled EIP sites, never the United States figure.
 - New source, draft (contract not yet reviewed): `cdc_nssp_lab_positivity`, CDC's weekly NSSP commercial

@@ -572,3 +572,46 @@ def test_missing_run_record_holds_and_the_cli_checks_then_confirms(
     assert cli.main(["gate", "--target", str(good), "--ops", str(ops)]) == 1
     assert "The release is held: toy_cases: the lake's LATEST pointer" in capsys.readouterr().err
     assert bm.latest_build(lake) is None
+
+
+# ------------------------------------------------------------------- the live-only sources' models never ship
+
+LIVE_TOY = replace(TOY, live_models=frozenset({"fct_toy_live"}), live_sources=frozenset({"toy_live"}))
+
+
+def test_the_gate_and_the_generator_name_the_live_only_switch_alike() -> None:
+    from health_data_registry import transform_gen as tg
+
+    assert (rg.LIVE_TAG, rg.LIVE_VAR) == (tg.LIVE_TAG, tg.LIVE_VAR)
+
+
+def test_a_build_that_enabled_a_live_only_model_is_held(tmp_path: Path) -> None:
+    """The var that enables the restricted sources' models, set in dbt_project.yml (where the gate's message sends
+    other vars), still holds the build: an enabled model tagged live_only, or named as one, is refused (ADR 0009)."""
+    named = rg.read_build(
+        target(tmp_path, [*GOOD, ("model.p.fct_toy_live", "success", None)], invocation="named"),
+        expected=LIVE_TOY,
+    )
+    assert not named.servable and "fct_toy_live" in named.reason()
+    tagged_dir = target(tmp_path, GOOD, invocation="tagged")
+    doc = json.loads((tagged_dir / "manifest.json").read_text())
+    doc["nodes"]["model.p.stg_a"]["tags"] = ["staging", "live_only"]
+    (tagged_dir / "manifest.json").write_text(json.dumps(doc))
+    tagged = rg.read_build(tagged_dir, expected=TOY)
+    assert not tagged.servable and "read live and never stored" in tagged.reason()
+    assert rg.read_build(target(tmp_path, GOOD, invocation="clean"), expected=LIVE_TOY).servable
+
+
+def test_a_pin_with_the_live_only_var_or_a_live_only_load_is_held(tmp_path: Path) -> None:
+    base = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
+    for name, pinned, why in (
+        ("var", {**base, "vars": {"live_only_models": True}}, "pins the dbt var live_only_models"),
+        ("load", {**base, "inputs": {"toy_live": {"snapshot_id": "s"}}}, "pins a load of a source read live"),
+    ):
+        build = rg.read_build(
+            target(tmp_path, GOOD, invocation=name, pinned=pinned), expected=LIVE_TOY, inputs=pinned
+        )
+        assert not build.servable and why in build.reason(), name
+    off = {**base, "vars": {"live_only_models": False}, "inputs": {"toy_cases": {"snapshot_id": "s"}}}
+    clean = rg.read_build(target(tmp_path, GOOD, invocation="off", pinned=off), expected=LIVE_TOY, inputs=off)
+    assert clean.servable, clean.reason()

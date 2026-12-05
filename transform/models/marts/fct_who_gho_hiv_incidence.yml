@@ -250,67 +250,104 @@ models:
     - type: not_null
   - name: numeric_value_status
     data_type: varchar
-    description: 'Whether the publisher published numeric_value in this row: ''published''; or ''not published:
-      the publisher''s cell is empty''. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published numeric_value in this row: ''published''; ''not published: the
+      publisher wrote '' and the text WHO put in its place (value_text, such as ''No data''), quoted as written
+      because the contract quotes no meaning for it; or ''not published: the publisher''s cell is empty''. Every
+      row is kept and qualified, never dropped or filled with a zero.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: numeric_value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: numeric_value
+            filled: true
+          then: published
+        - when:
+            column: value_text
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - value_text
+          - text: ''' in its place, text the contract quotes no meaning for'
     constraints:
     - type: not_null
-    data_tests:
-    - accepted_values:
-        name: fct_who_gho_hiv_incidence_numeric_value_status_declared
-        arguments:
-          values:
-          - '''published'''
-          - '''not published: the publisher''''s cell is empty'''
-          quote: false
   - name: low_status
     data_type: varchar
-    description: 'Whether the publisher published low in this row: ''published''; or ''not published: the publisher''s
-      cell is empty''. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published low in this row: ''published''; ''not published: the publisher''s
+      cell is empty'' where WHO published the estimate or left the whole row empty; or ''not published: the publisher
+      wrote '' and the text WHO put in place of the estimate (value_text, such as ''No data''), quoted as written
+      because the contract quotes no meaning for it. Every row is kept and qualified, never dropped or filled with
+      a zero.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: low_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: low
+            filled: true
+          then: published
+        - when:
+            column: numeric_value
+            filled: true
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            column: value_text
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - value_text
+          - text: ''' in its place, text the contract quotes no meaning for'
     constraints:
     - type: not_null
-    data_tests:
-    - accepted_values:
-        name: fct_who_gho_hiv_incidence_low_status_declared
-        arguments:
-          values:
-          - '''published'''
-          - '''not published: the publisher''''s cell is empty'''
-          quote: false
   - name: high_status
     data_type: varchar
-    description: 'Whether the publisher published high in this row: ''published''; or ''not published: the publisher''s
-      cell is empty''. Every row is kept and qualified, never dropped or filled with a zero.'
+    description: 'Whether the publisher published high in this row: ''published''; ''not published: the publisher''s
+      cell is empty'' where WHO published the estimate or left the whole row empty; or ''not published: the publisher
+      wrote '' and the text WHO put in place of the estimate (value_text, such as ''No data''), quoted as written
+      because the contract quotes no meaning for it. Every row is kept and qualified, never dropped or filled with
+      a zero.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: high_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: high
+            filled: true
+          then: published
+        - when:
+            column: numeric_value
+            filled: true
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            column: value_text
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - value_text
+          - text: ''' in its place, text the contract quotes no meaning for'
     constraints:
     - type: not_null
-    data_tests:
-    - accepted_values:
-        name: fct_who_gho_hiv_incidence_high_status_declared
-        arguments:
-          values:
-          - '''published'''
-          - '''not published: the publisher''''s cell is empty'''
-          quote: false
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s

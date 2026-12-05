@@ -233,6 +233,16 @@ def absent_fields(contract: Contract, present: set[str]) -> list[str]:
     return sorted({c.source_field for c in contract.columns if not c.may_be_empty} - present)
 
 
+@dataclass(frozen=True)
+class CompiledStaging:
+    """A live-only source's generated dbt staging model, compiled for the in-memory read: the contract's typed
+    projection with each row's provenance beside it. Its SQL comes only from live_models.yml, which `make contracts`
+    writes from the contract and CI checks for drift; live.models_for reads it and live.run_models builds this.
+    Never SQL put together at run time."""
+
+    sql: str
+
+
 def stage(
     con: duckdb.DuckDBPyConnection,
     contract: Contract,
@@ -241,19 +251,41 @@ def stage(
     table: str,
     temp: bool = False,
     present: set[str] | None = None,
-    query: str | None = None,
 ) -> StagingReport:
     """Build the typed table `table` from `source` (a relation of text fields) and check it against the contract.
-
-    `query`, when given, is the whole SELECT that builds the table instead of the contract's typed projection over
-    `source`: the live read passes the generated dbt staging model's SQL (live_models.py), which is that same
-    projection with each row's provenance beside it. Every check below runs on its result all the same.
 
     `present` is every field name seen in the load's records, when the caller knows them: a declared field that
     never appears refuses the load (ContractLayoutRefused). An empty required value or a count with a fraction
     refuses it too (PublisherDataRefused). A refused load leaves no table behind. A flag code the contract
     doesn't list is kept as published and reported.
     """
+    select = f"SELECT\n  {typed_select(contract)}\nFROM {source}"  # noqa: S608 - quoted contract identifiers
+    return _stage(con, contract, select, table=table, temp=temp, present=present)
+
+
+def stage_compiled(
+    con: duckdb.DuckDBPyConnection,
+    contract: Contract,
+    compiled: CompiledStaging,
+    *,
+    table: str,
+    temp: bool = False,
+    present: set[str] | None = None,
+) -> StagingReport:
+    """``stage`` for a live-only source: the table is built by its compiled dbt staging model (live_models.yml, run
+    by live.py) instead of the projection, and every check of ``stage`` runs on the result all the same."""
+    return _stage(con, contract, compiled.sql, table=table, temp=temp, present=present)
+
+
+def _stage(
+    con: duckdb.DuckDBPyConnection,
+    contract: Contract,
+    select: str,
+    *,
+    table: str,
+    temp: bool,
+    present: set[str] | None,
+) -> StagingReport:
     if present is not None and (absent := absent_fields(contract, present)):
         raise ContractLayoutRefused(
             f"{contract.id}: the publisher's records no longer have the field{'s' if len(absent) > 1 else ''} "
@@ -263,10 +295,7 @@ def stage(
     kind = "TEMP TABLE" if temp else "TABLE"
     try:
         try:
-            if query is not None:
-                con.execute(f"CREATE {kind} {_q(table)} AS {query}")
-            else:
-                con.execute(f"CREATE {kind} {_q(table)} AS SELECT\n  {typed_select(contract)}\nFROM {source}")  # noqa: S608 - quoted contract identifiers
+            con.execute(f"CREATE {kind} {_q(table)} AS {select}")
         except duckdb.Error as e:
             if FRACTION_MARK in str(e):
                 raise PublisherDataRefused(f"{contract.id}: {str(e).split('Error: ', 1)[-1].strip()}") from e
@@ -450,16 +479,23 @@ def stage_entry(
     table: str,
     temp: bool = False,
     present: set[str] | None = None,
-    query: str | None = None,
+    compiled: CompiledStaging | None = None,
 ) -> StagingReport:
     """``stage`` after the entry's staging extensions, with the row guard on what they make and their declared
     cardinality checked (staged rows = raw rows x rows_per_row), so a step that drops or repeats rows is refused.
-    ``query`` is as for ``stage``: a SELECT that already applies the extensions to ``source``."""
+    With ``compiled`` (a live-only source), ``stage_compiled`` builds the table from that model, which already
+    applies the extensions to ``source``; the extensions' own SQL is still worked out here for the fields it
+    makes, the row guard and the row count it must give."""
     from health_data_registry.adapters.extensions import ExtensionRefused
     from health_data_registry.adapters.row_guard import check_grain
 
+    def build(select_from: str, fields: set[str] | None) -> StagingReport:
+        if compiled is not None:
+            return stage_compiled(con, contract, compiled, table=table, temp=temp, present=fields)
+        return stage(con, contract, select_from, table=table, temp=temp, present=fields)
+
     if not _steps(entry):
-        return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
+        return build(source, present)
     try:
         sql, fields, rows_per_row = staged_source(entry, source, present)
     except ExtensionRefused as e:
@@ -467,7 +503,7 @@ def stage_entry(
     check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
     row = con.execute(f"SELECT count(*) FROM {source}").fetchone()  # noqa: S608 - a relation built by the caller
     raw_rows = int(row[0]) if row else 0
-    report = stage(con, contract, sql, table=table, temp=temp, present=fields, query=query)
+    report = build(sql, fields)
     if report.row_count != raw_rows * rows_per_row:
         con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
         raise ContractLayoutRefused(

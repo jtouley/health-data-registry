@@ -135,17 +135,41 @@ def records_path(dataset_id: str, snapshot_id: str) -> str:
 
 
 def control_plane_files(root: Path) -> dict[str, Any]:
-    """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file); null
-    when there is none."""
+    """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file), and the
+    go-live gate's config (golive.CONFIG_PATH), by its file's sha256, since it decides which sources a release
+    holds (hard rule 17); null when there is none."""
+    from health_data_registry import golive
     from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
 
     found = read_export(export_dir(root))
-    return {EXPORT_ID: str(found[1]["sha256"]) if found else None}
+    runs = golive.read_export(golive.export_dir(root))
+    config = root / golive.CONFIG_PATH
+    return {
+        EXPORT_ID: str(found[1]["sha256"]) if found else None,
+        golive.EXPORT_ID: str(runs[1]["sha256"]) if runs else None,
+        golive.CONFIG_KEY: sha256_file(config) if config.is_file() else None,
+    }
 
 
-# The licence a synthetic fixture load's manifest names (tests/fixtures/transform). A live-only source's load is
-# pinned only when it is one: its publisher's data is never stored (ADR 0009), so any other load of it is refused.
+# What a synthetic fixture load's manifest names (tests/fixtures/transform). A live-only source's load is pinned
+# only when it is one: its publisher's data is never stored (ADR 0009), so any other load of it is refused. No one
+# field decides it, since each is a claim the load makes about itself: the licence, the contract version and every
+# source URL's host must all say synthetic, and a catalog licence can't be called synthetic (registry.py).
 SYNTHETIC_LICENCE = "synthetic"
+SYNTHETIC_VERSION = "synthetic"
+SYNTHETIC_HOST = "example.invalid"
+
+
+def is_synthetic_fixture(m: Any) -> bool:
+    """A load made by hand for CI's fixture lake, by every marker its manifest carries (see above)."""
+    from urllib.parse import urlsplit
+
+    return (
+        m.licence == SYNTHETIC_LICENCE
+        and m.contract_version == SYNTHETIC_VERSION
+        and bool(m.source_urls)
+        and all(urlsplit(u).hostname == SYNTHETIC_HOST for u in m.source_urls)
+    )
 
 
 def resolve_inputs(registry: Any, lake: Path, *, live_only_fixtures: bool = False) -> dict[str, Any]:
@@ -171,7 +195,7 @@ def resolve_inputs(registry: Any, lake: Path, *, live_only_fixtures: bool = Fals
             out[ds.id] = {"snapshot_id": None, "raw_sha256": [], "partial": False, "records": None}
             continue
         m = found[1]
-        if ds.id in live_ids and m.licence != SYNTHETIC_LICENCE:
+        if ds.id in live_ids and not is_synthetic_fixture(m):
             raise BuildManifestError(
                 f"{ds.id} is read live and never stored (ADR 0009), but the lake holds a load of it "
                 f"({m.snapshot_id}) that is not a synthetic fixture; delete that load, and pin only CI's fixture "

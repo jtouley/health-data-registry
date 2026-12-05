@@ -169,10 +169,25 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: total_cases_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: total_cases
+            filled: true
+          then: published
+        - when:
+            column: total_cases_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - total_cases_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
     constraints:
     - type: not_null
   - name: outbreak_cases_status
@@ -184,10 +199,25 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: outbreak_cases_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: outbreak_cases
+            filled: true
+          then: published
+        - when:
+            column: outbreak_cases_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - outbreak_cases_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
     constraints:
     - type: not_null
   - name: snapshot_id

@@ -17,9 +17,9 @@ select
   "comments" as "comments",
   "date" as "date",
   "is_total_row" as "is_total_row",
-  case when "numeric_value" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "numeric_value_status",
-  case when "low" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "low_status",
-  case when "high" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "high_status",
+  case when "numeric_value" is not null then 'published' when nullif(trim(cast("value_text" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "value_text" || ''' in its place, text the contract quotes no meaning for' end as "numeric_value_status",
+  case when "low" is not null then 'published' when "numeric_value" is not null then 'not published: the publisher''s cell is empty' when nullif(trim(cast("value_text" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "value_text" || ''' in its place, text the contract quotes no meaning for' end as "low_status",
+  case when "high" is not null then 'published' when "numeric_value" is not null then 'not published: the publisher''s cell is empty' when nullif(trim(cast("value_text" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "value_text" || ''' in its place, text the contract quotes no meaning for' end as "high_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_who_gho_tb_incidence') }}

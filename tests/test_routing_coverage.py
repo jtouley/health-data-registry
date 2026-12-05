@@ -14,7 +14,7 @@ import duckdb
 import pytest
 
 from health_data_registry import coverage, geo, tools
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from tests.conftest import CATALOG, write_registry
@@ -25,9 +25,9 @@ LOCAL = ("detroit_dhd_epi_annual", "detroit_dhd_covid_archive_daily", "detroit_d
 ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
 
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
-TEST_PROVENANCE = (
+TEST_PROVENANCE = LiveProvenance(
     "live-20260101T000000Z-test",
-    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ("a" * 64,),
 )
 
 
@@ -359,7 +359,9 @@ def test_a_federal_catchment_source_is_never_a_fit_for_a_state_it_may_not_cover(
     # The EIP sites pooled into one figure are not the whole country either: the catalog declares its geography as
     # surveillance sites, so a national question is told so, and the row is still shown.
     cdi = verdicts(reg, "C. difficile infections in the United States 2020")["cdc_haicviz_cdi"]
-    assert cdi[0] == "no" and "surveillance_sites" in cdi[1] and "not nation" in cdi[1], cdi
+    # In plain words, never the catalog's token (hard rule 12).
+    assert cdi[0] == "no" and "pooled surveillance sites" in cdi[1] and "not nation" in cdi[1], cdi
+    assert "surveillance_sites" not in cdi[1], cdi
 
 
 def test_a_nationwide_declaration_is_unknown_for_a_city(reg: Registry) -> None:

@@ -209,6 +209,27 @@ def _toy_live_models(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _golive_gate_passed(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests of everything but the go-live gate (hard rule 17) run with every synthetic dataset already through it,
+    so a synthetic registry needs no review decisions, sealed runs or dbt models of its own. tests/test_golive.py
+    asks for `golive_enforced` and runs the real gate."""
+    if "golive_enforced" in request.fixturenames:
+        return
+    from health_data_registry import golive
+
+    monkeypatch.setattr(golive, "assess", lambda ds, state: golive.GoLive(True))
+    monkeypatch.setattr(golive, "load_state", lambda root: golive.State())
+    monkeypatch.setattr(golive, "sets_problems", lambda root: [])
+    monkeypatch.setattr(golive, "at_release", lambda ds, root: ds.golive)
+    monkeypatch.setattr(golive, "stamp_problem", lambda ds, source_manifest: None)
+
+
+@pytest.fixture
+def golive_enforced() -> None:
+    """The real go-live gate, as production runs it (see _golive_gate_passed)."""
+
+
+@pytest.fixture(autouse=True)
 def _no_straggler_outlives_its_test() -> Iterator[None]:
     """A helper a test left running past its deadline (a slow fake download) is a straggler, which poisons every
     hosted guard; wait for it here so it can't fail whichever test runs next (mutmut runs tests in its own order)."""

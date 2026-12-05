@@ -137,10 +137,25 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: share_of_ed_visits_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: share_of_ed_visits
+            filled: true
+          then: published
+        - when:
+            column: share_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - share_flag
+          - text: ''' in its place, a code the contract quotes no meaning for'
     constraints:
     - type: not_null
   - name: snapshot_id
