@@ -15,7 +15,7 @@ select
   "ci_half_width_95pct" as "ci_half_width_95pct",
   "unweighted_sample_size" as "unweighted_sample_size",
   "suppression_flag" as "suppression_flag",
-  case when ("estimate" is not null and nullif(trim(cast("suppression_flag" as varchar)), '') is null) then 'published; no flag published' when "estimate" is not null then 'published; publisher flag ' || "suppression_flag" when nullif(trim(cast("suppression_flag" as varchar)), '') is null then 'empty; no flag published' else 'empty; publisher flag ' || "suppression_flag" end as "value_status",
+  case when ("estimate" is not null and nullif(trim(cast("suppression_flag" as varchar)), '') is null) then 'published; no flag published' when nullif(trim(cast("suppression_flag" as varchar)), '') is null then 'empty; no flag published' when "estimate" is not null then 'published; publisher flag ' || "suppression_flag" else 'empty; publisher flag ' || "suppression_flag" end as "value_status",
   "_snapshot_id" as "_snapshot_id",
   "_raw_sha256" as "_raw_sha256"
 from {{ ref('int_cdc_rsv_adult_coverage') }}

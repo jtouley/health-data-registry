@@ -48,10 +48,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_key
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: USA
     constraints:
     - type: not_null
   - name: week_end
@@ -205,10 +207,25 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_deaths
+            filled: true
+          then: published
+        - when:
+            column: suppressed
+            filled: true
+          then: suppressed by NCHS (a count from 1 to 9)
+        - when:
+            column: total_deaths
+            equals: 0
+          then: no death recorded in the group
+        otherwise: not published
     constraints:
     - type: not_null
     data_tests:

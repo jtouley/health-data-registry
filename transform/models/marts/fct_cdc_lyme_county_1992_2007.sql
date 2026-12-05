@@ -7,6 +7,7 @@ select
   "year" as "year",
   "state" as "state",
   "fips" as "fips",
+  case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as "place_key",
   "case_status" as "case_status",
   "sex" as "sex",
   "age_cat_yrs" as "age_cat_yrs",

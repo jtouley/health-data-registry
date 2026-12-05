@@ -160,10 +160,29 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: coverage_estimate
+            filled: true
+          then: published
+        - when:
+            column: estimate_as_published
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            column: estimate_as_published
+            equals: NA
+          then: 'not published: CDC wrote NA (not applicable)'
+        - when:
+            column: estimate_as_published
+            equals: NReq
+          then: 'not published: CDC wrote NReq (not required by the state for school entry)'
+        otherwise: 'not published: CDC wrote a code it does not define (see estimate_as_published)'
     constraints:
     - type: not_null
     data_tests:
@@ -269,10 +288,17 @@ models:
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
-      source_field: is_national_row
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: geography_type
+            equals: National
+          then: true
+        otherwise: false
     constraints:
     - type: not_null
   - name: is_total_row
@@ -295,23 +321,32 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: school_year
     constraints:
     - type: not_null
   - name: coverage_note
     data_type: varchar
-    description: 'Where the figures come from, in the source contract''s own words (its geographyBasis), on every
-      row so no answer leaves it out: whether children are placed by school location or residence is not stated.'
+    description: 'Where the figures come from, on every row so no answer leaves it out: whether children are placed
+      by school location or residence is not stated (the source contract''s geographyBasis and open question), so
+      set them beside residence-based figures with care. Worded as ADR 0018 qualifies a figure, never blocks it;
+      the source contract''s geographyBasis still says comparisons ''wait for a maintainer'', which a change there
+      (with its version bump) will align.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: coverage_note
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: 'unresolved: the dataset doesn''t say whether children are placed by school location or residence
+          (school location is likely for a school assessment, but it is not stated here), so set them beside residence-based
+          figures with care'
     constraints:
     - type: not_null
   - name: snapshot_id

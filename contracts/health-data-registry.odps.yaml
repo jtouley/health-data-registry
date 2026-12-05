@@ -111,7 +111,7 @@ outputPorts:
   - name: cdc_heptracker
     description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_heptracker
     customProperties:
       - {property: hosted, value: true}

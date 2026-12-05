@@ -37,6 +37,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
+  branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
+  fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main
+  and the merge being made (HEAD and every MERGE_HEAD, so an octopus merge too), and the contract-versions hook also
+  looks for decided contract texts in the history being merged in (`contract_check --also-history`). A
+  `git merge --squash` leaves no MERGE_HEAD and is still judged against the old fork point: merge main with
+  `git merge`.
 - `query_sql` refuses a bare name that is the name of a function that reads files, settings or the catalogue
   (`read_csv`, `glob`, `getenv`, `query`, `unnest`, any `duckdb_*` or `pragma_*`, and the other names on a reviewed,
   fixed list) when the query uses it as a column alias, table alias, window or WITH name, and says to choose another
@@ -244,10 +251,13 @@ All notable changes to this project are documented here. The format follows
   (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
   year-to-date at the last week with a number, with CDC's flag from that same week, whether the whole table has
   reached the year's last week (`year_complete`, `value_kind`), and next year's restated count beside it, never in
-  its place (read against next year's own last week after a 53-week year). Two published spellings of one area in
-  one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns. CDC's '-' reads
-  "not reported", never a zero, from the contract's `noCasesCode` (`<flag>_not_reported`). NNDSS semantic model
-  0.3.1: its year and week declare their grains.
+  its place, with its own flag, not-reported mark and last week. A restatement read at an earlier week than the
+  year's own tables reach is "partial", a 52-week year after a 53-week one included; one whose label next year's
+  tables don't have, as written, is "no_matching_row", apart from "not_published". Two published spellings of one
+  area in one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns; the period
+  model's kinds are tested against the values it writes. CDC's '-' reads "not reported", never a zero, from the
+  contract's `noCasesCode` (`<flag>_not_reported`, only on a column that declares one, and never beside a
+  published number). NNDSS semantic model 0.3.1: its year and week declare their grains.
 - RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
   clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
   Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
@@ -261,10 +271,13 @@ All notable changes to this project are documented here. The format follows
   row (`all`) and a code's shape (`matches`).
 - Marts generated from their model contracts (`make contracts`): `fct_cdc_haicviz_cdi`, `fct_cdc_nhsn_ar_hai`,
   `fct_cdc_schoolvaxview_kindergarten` and the Census population dimension `dim_census_county_pop`. Each keeps
-  every row of its intermediate model, renames or derives each column as its contract declares, and is keyed to
-  the conformed place, condition and time dimensions (`conformedDimensions`, ADR 0020); coverage and grain are
-  columns on every row. A Census row of a summary level outside the file layout is never keyed as a county or a
-  state. A test checks that every catalogued source has staging, intermediate and a keyed mart, or a reasoned
+  every row of its intermediate model, renames or derives each column as its contract declares, and declares how
+  it will key to the conformed place, condition and time dimensions (`conformedDimensions`, ADR 0020); coverage
+  and grain are columns on every row. Their grains are candidate keys, watched by warning-level tests, until a
+  maintainer confirms them. A Census row of a summary level outside the file layout gets no FIPS code and no place
+  key, so it never joins as a county or a state. NHSN's `value_status` shows CDC's suppression flag first and no
+  longer says "no count" where CDC published one. `suggest_datasets` names pooled surveillance sites in plain
+  words. A test checks that every catalogued source has staging, intermediate and a keyed mart, or a reasoned
   `dbt_models` declaration in its catalog entry. C. difficile (CDI) gets its breakdown series (onset, sex, age,
   race), CDC's own names for it, and a coverage of the pooled EIP sites, never the United States figure.
 - New source, draft (contract not yet reviewed): `cdc_nssp_lab_positivity`, CDC's weekly NSSP commercial

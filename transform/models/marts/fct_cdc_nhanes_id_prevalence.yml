@@ -49,10 +49,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_key
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: USA
     constraints:
     - type: not_null
   - name: infection
@@ -204,10 +206,58 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: estimate_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            all:
+            - column: estimate
+              filled: false
+            - column: flag
+              filled: true
+            - column: flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - flag_meaning
+        - when:
+            all:
+            - column: estimate
+              filled: false
+            - column: flag
+              filled: true
+          then:
+            concat:
+            - text: 'not published: NCHS wrote '''
+            - flag
+            - text: ''', a flag its footnotes do not list'
+        - when:
+            column: estimate
+            filled: false
+          then: 'not published: the publisher''s cell is empty'
+        - when:
+            all:
+            - column: flag
+              filled: true
+            - column: flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'published, flagged: '
+            - flag_meaning
+        - when:
+            column: flag
+            filled: true
+          then:
+            concat:
+            - text: 'published, flagged: NCHS wrote '''
+            - flag
+            - text: ''', a flag its footnotes do not list'
+        otherwise: published
     constraints:
     - type: not_null
   - name: footnote_id_list

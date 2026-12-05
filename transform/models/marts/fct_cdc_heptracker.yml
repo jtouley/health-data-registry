@@ -66,10 +66,26 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            all:
+            - column: grouping
+              equals: Area
+            - column: stratum
+              equals: Total
+          then: United States
+        - when:
+            column: grouping
+            equals: Area
+          then:
+            concat:
+            - stratum
+        otherwise: 'not stated: CDC gives no place for this grouping'
     constraints:
     - type: not_null
   - name: year
@@ -165,10 +181,35 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: count_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: reported_count
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: count_flag
+              filled: true
+            - column: count_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - count_flag_meaning
+        - when:
+            column: count_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: CDC wrote '''
+            - count_flag
+            - text: ''', a code its column description does not list'
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
   - name: rate
@@ -213,10 +254,35 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: rate_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: rate
+            filled: true
+          then: published
+        - when:
+            all:
+            - column: rate_flag
+              filled: true
+            - column: rate_flag_meaning
+              filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - rate_flag_meaning
+        - when:
+            column: rate_flag
+            filled: true
+          then:
+            concat:
+            - text: 'not published: CDC wrote '''
+            - rate_flag
+            - text: ''', a code its column description does not list'
+        otherwise: 'not published: CDC gives no rate for this row'
     constraints:
     - type: not_null
   - name: is_total_row

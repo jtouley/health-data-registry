@@ -496,11 +496,6 @@ models:
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
-  - name: m2_flag_not_reported
-    data_type: boolean
-    description: 'Always false: the contract declares no m2_flag code as not reported.'
-    meta:
-      derived_from_contract: true
   - name: m3_flag_meaning
     data_type: varchar
     description: What the publisher's m3_flag code means, quoted from its codebook (the contract's flagCodes); empty

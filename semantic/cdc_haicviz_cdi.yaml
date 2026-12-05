@@ -3,8 +3,9 @@ dataset: cdc_haicviz_cdi
 # read one patient group at a time; rates state that CDC gives no interval.
 # 0.4.0: a series for each published patient group (onset class, sex, age, race), so get_series returns the
 # breakdowns; cdi_cases says how it may be added up;
-# place_coverage says the EIP figure is not a national estimate (question set A, 2 Dec 2026). 0.3.0 is taken by
-# the condition-synonyms change.
+# place_coverage says the EIP figure is not a national estimate (question set A, 2 Dec 2026); the rate metrics match
+# topic ignoring case, as the count metrics do (the catalog: topic spelling changes between years). 0.3.0 is taken
+# by the condition-synonyms change.
 version: 0.4.0
 dimensions:
   - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
@@ -73,7 +74,7 @@ metrics:
     measure: cdi_rate
     aggregation: none
     exclude_total_rows: false
-    filters: ["topic = 'Case rates (cases per 100,000)'", "viewby = 'Total'", "series = 'Total'", "lower(grouping) = 'all cases'"]
+    filters: ["lower(topic) = 'case rates (cases per 100,000)'", "viewby = 'Total'", "series = 'Total'", "lower(grouping) = 'all cases'"]
     uncertainty: none
     # Structural: the contract's columns have no interval column.
     uncertainty_reason: "CDC's table gives no confidence interval for these rates."
@@ -82,7 +83,7 @@ metrics:
     measure: cdi_rate
     aggregation: none
     exclude_total_rows: false
-    filters: ["topic = 'Case rates (cases per 100,000)'"]
+    filters: ["lower(topic) = 'case rates (cases per 100,000)'"]
     uncertainty: none
     uncertainty_reason: "CDC's table gives no confidence interval for these rates."
 series:
