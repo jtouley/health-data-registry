@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# The pre-PR gate, local half: run the CI checks plus a docs-drift check, and stop at the first failure.
+# Optional: the full CI run locally, plus a generated-files drift check, stopping at the first failure. Not a
+# required step: the pre-PR gate asks locally only for the fast checks (docs/dev/README.md#the-pre-pr-gate).
 # Usage: make precheck [COV_FLOOR=85]
-# Then merge origin/main into the branch if it moved, push to pre-pr/<branch> and wait for every check to be
-# green (CLAUDE.md, "How changes land").
+# Before a pre-pr push, merge origin/main into the branch if it moved, then push to pre-pr/<branch> and wait for
+# every check to be green (CLAUDE.md, "How changes land").
 #
 # Not covered here: CodeQL and the Python 3.13 leg of the test matrix, which run only in CI (on the pre-pr push
 # and again on the PR). Mutation tests are not part of CI or precheck: they run nightly on main
@@ -83,6 +84,7 @@ if [ -n "$(git status --porcelain=v1 --untracked-files=all)" ]; then
   echo "pushing to pre-pr/<branch>."
 fi
 
+step "contract versions (each changed contract bumped as its change class requires)" "${MAKE}" --no-print-directory contract-versions
 step "pre-commit (all files)" "${UV}" run pre-commit run --all-files --show-diff-on-failure
 step "lint" "${MAKE}" --no-print-directory lint
 step "typecheck" "${MAKE}" --no-print-directory typecheck

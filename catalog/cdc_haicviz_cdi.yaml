@@ -7,7 +7,9 @@ country: US
 research_areas: [infectious_disease]
 id_areas: [hais_amr]
 years: {start: 2011, end: 2022}
-geography: [nation]
+# Emerging Infections Program surveillance sites, pooled: not a national estimate and no state values (the
+# contract's geographyBasis).
+geography: [surveillance_sites]
 shape: frequency_table
 grain: "One row is one year and one published series of Clostridioides difficile infection surveillance in the EIP catchment areas: a case count, a rate per 100,000, or a strain-type value, for all cases or for healthcare- vs community-associated cases, overall or by age, sex, race or ribotype."
 refresh: annual
@@ -24,12 +26,18 @@ source:
   api_url: https://data.cdc.gov/resource/abgz-qs4g.json
 codebook_url: https://www.cdc.gov/ncezid/dpei/eip/index.html
 caveats:
-  - "Population-based surveillance in the Emerging Infections Program catchment areas, not all US states; the figures are pooled across sites and give no state-level values."
+  - "Population-based surveillance in the Emerging Infections Program catchment areas, not all US states; the figures are pooled across sites and give no state-level values. The pooled figure is not a national estimate and is never the United States figure."
   - "Coverage after 2022 is unknown: the latest data year is 2022 (checked 2026-11-24) although the dataset was updated in 2025. Not known to be discontinued; later years may not be published yet."
   - "Cases are split into healthcare-associated (HA) and community-associated (CA) by the EIP epidemiologic classification."
   - "Topic and grouping labels change spelling between years ('Number of Cases' vs 'Number of cases'; 'Epi Class' vs 'Epi class'); filters must ignore case."
   - "Counts and rates for the same series are separate rows; rates are never added."
   - "Age, sex and race views each cover the same cases; never add across views."
+  - "CDC gives no confidence interval for any figure in this table."
+  - "Rates are published to up to 2 decimals in 2011-2017, 1 decimal in 2018-2021 and whole numbers in 2022 (data.cdc.gov, checked 2026-12-02), so a difference smaller than that rounding is not a real change."
+  - "Ribotype (strain type) rows exist only for 2012-2018 (checked 2026-12-02)."
+  - "Race is published only as White and Non-white, each for all cases and by onset class; there is no ethnicity field (checked 2026-12-02)."
+  - "This dataset does not list which EIP sites or counties contribute; they are never named here from memory (an open question in the contract)."
+  - "Each year's count is that year's cases. Years are added together only when asked, and the answer then says it is a sum over years of separately published annual counts."
 gbd:
   location_column: null
   causes:
@@ -40,7 +48,25 @@ conditions:
   source: "This source covers one condition only: Clostridioides difficile infection."
   labels:
     - "Clostridioides difficile infection"
-  aliases: []
+  # CDC's own names for the condition, from its pages. 'C diff' and other spellings match through punctuation-blind
+  # label matching (registry.norm_label).
+  aliases:
+    - alias: "CDI"
+      label: "Clostridioides difficile infection"
+      source: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/cdiff.html (The Clostridioides difficile infection (CDI) Surveillance Program; read 2026-12-02)"
+      review: publisher_codebook
+    - alias: "C. diff"
+      label: "Clostridioides difficile infection"
+      source: "https://www.cdc.gov/c-diff/about/index.html (Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff; read 2026-12-02)"
+      review: publisher_codebook
+    - alias: "C. difficile"
+      label: "Clostridioides difficile infection"
+      source: "https://www.cdc.gov/c-diff/about/index.html (Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff; read 2026-12-02)"
+      review: publisher_codebook
+    - alias: "Clostridium difficile"
+      label: "Clostridioides difficile infection"
+      source: "https://www.cdc.gov/c-diff/about/index.html (Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff; read 2026-12-02)"
+      review: publisher_codebook
 contract: contracts/cdc_haicviz_cdi.odcs.yaml
 semantic_model: semantic/cdc_haicviz_cdi.yaml
 status: draft

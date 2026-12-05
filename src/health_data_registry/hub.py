@@ -12,8 +12,10 @@ Where the server reads each source from (query.Engine decides, in this order):
    as main is refused; a local directory stands in for the Hub in tests). Only the Parquet file a question needs
    is downloaded, into a bounded local cache ($HDR_CACHE_MAX_GB, default 5, least recently used evicted), and it
    is checked against the release manifest's sha256 before use, and again each time the server reconnects. A
-   release built with another contract version than the installed contract is refused (fail closed). No token is
-   needed for a public dataset.
+   release built with another contract version than the installed contract is refused (fail closed), unless a
+   maintainer's compatibility decision (decisions.py, read through the registry) lets the installed contract text
+   read the exact contract text (sha256) the release was built with.
+   No token is needed for a public dataset.
 3. A restricted source (licence.redistribution false, e.g. WHO GHO): served live by live.py, fetched from the
    publisher per request, held in memory only for a few minutes, and never written to disk.
 
@@ -42,6 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from health_data_registry import deadline
+from health_data_registry.build_manifest import BUILD_ID, SHA256
 from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import StagingReport
@@ -75,11 +78,6 @@ def hub_from_env() -> str | None:
 
 RELEASE_TAG = re.compile(r"^release-\d{4}-\d{2}-\d{2}(\.\d+)?$")
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
-
-# Releases whose contract version an installed contract can read safely, by dataset:
-# {dataset_id: {release_contract_version: {installed_contract_versions}}}. Empty on purpose: until a maintainer
-# reviews a pair and adds it here, any mismatch fails closed.
-COMPATIBLE_CONTRACTS: dict[str, dict[str, set[str]]] = {}
 
 DEFAULT_CACHE_MAX_BYTES = 5 * 1024**3
 MIN_CACHE_GB = 0.5
@@ -153,10 +151,37 @@ def hub_notes(snapshot: dict[str, Any]) -> list[str]:
     return notes + [n for n in report.notes() if n not in notes]
 
 
-def contract_compatible(dataset_id: str, release_version: str, installed_version: str) -> bool:
-    if release_version == installed_version:
+def contract_compatible(ds: Dataset, release_version: str, release_sha256: str | None) -> bool:
+    """The installed contract can read data built with `release_version`: the same version, or the exact earlier
+    text (version and sha256) a maintainer's decision in force allows (decisions.py, through the registry:
+    Dataset.compatible_from). There is no list in code; with no decision, or a release that doesn't record its
+    contract's sha256, any other version fails closed."""
+    if release_version == ds.contract.version:
         return True
-    return installed_version in COMPATIBLE_CONTRACTS.get(dataset_id, {}).get(release_version, set())
+    return release_sha256 is not None and (release_version, release_sha256) in ds.compatible_from
+
+
+def _semver_key(version: str) -> tuple[int, ...] | None:
+    try:
+        return tuple(int(x) for x in version.split("."))
+    except ValueError:
+        return None
+
+
+def mismatch_message(ds: Dataset, release_version: str) -> str:
+    """The clinician's refusal for a release built with another contract version, by which side is newer."""
+    built, installed = _semver_key(release_version), _semver_key(ds.contract.version)
+    if built is not None and installed is not None and built < installed:
+        return (
+            f"The open data release for {ds.entry.title} was built for an earlier version of how this dataset is "
+            "described, and hasn't been rebuilt yet. No numbers were read. Ask again after the next release, or "
+            "use list_sources to see what else is available."
+        )
+    return (
+        f"The open data release for {ds.entry.title} was built for a newer version of how this dataset is "
+        "described than this tool knows. No numbers were read. Update the tool (the Something's wrong helper shows "
+        "how), then ask again."
+    )
 
 
 LAKE_UNVERIFIED = "lake_unverified"
@@ -218,12 +243,18 @@ def verify_lake_snapshot(
 
     if manifest.dataset != ds.id or manifest.snapshot_id != path.name:
         raise refuse("its manifest describes a different dataset or snapshot")
-    if not contract_compatible(ds.id, manifest.contract_version, ds.contract.version):
+    if not contract_compatible(ds, manifest.contract_version, manifest.contract_sha256):
         raise refuse(
             f"it was built with version {manifest.contract_version} of the {ds.id} contract, but this server "
             f"reads version {ds.contract.version}, so the columns may not mean the same thing"
         )
-    if manifest.catalog_status == "reviewed" and ds.entry.status != "reviewed":
+    # A snapshot built with another (decided compatible) version may have been reviewed then; answers take their
+    # review state from the registry's decisions, never from the manifest, so only the same version is compared.
+    if (
+        manifest.contract_version == ds.contract.version
+        and manifest.catalog_status == "reviewed"
+        and ds.entry.status != "reviewed"
+    ):
         raise refuse("it claims a maintainer review that the catalogue does not record")
     listed = manifest.files
     if not isinstance(listed, dict) or not all(isinstance(v, str) for v in listed.values()):
@@ -268,6 +299,33 @@ def evict(root: Path, max_bytes: int, keep: set[Path]) -> list[Path]:
         p.unlink()
         removed.append(p)
     return removed
+
+
+def release_build(rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
+    """The build a source's release entry names ({build_id, manifest, sha256}), as the release states it: (None,
+    None) for a release made before build manifests. A build that is not a build id and a sha256, or that differs
+    from the release's own `build` or from the sha256 its file list gives build.json, is refused (HubError), so
+    provenance never repeats a claim the release contradicts."""
+    build = sm.get("build")
+    if build is None:
+        return None, None
+    build_id = build.get("build_id") if isinstance(build, dict) else None
+    sha = build.get("sha256") if isinstance(build, dict) else None
+    listed = ((rel.get("files") or {}).get("build.json") or {}).get("sha256")
+    if not (
+        isinstance(build_id, str)
+        and BUILD_ID.fullmatch(build_id)
+        and isinstance(sha, str)
+        and SHA256.fullmatch(sha)
+        and rel.get("build") == build
+        and listed == sha
+    ):
+        raise HubError(
+            "hub_bad_manifest",
+            "The hub release's manifest.json names its build inconsistently, so its sources were not used. Ask "
+            "the maintainer to publish the release again.",
+        )
+    return build_id, sha
 
 
 @dataclass
@@ -469,8 +527,9 @@ class Hub:
     def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
         """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
 
-        Fails closed: a release built with another contract version than the installed one is refused unless
-        COMPATIBLE_CONTRACTS lists the pair, and a file whose sha256 differs from the manifest is never read.
+        Fails closed: a release built with another contract version than the installed one is refused unless a
+        maintainer's compatibility decision in force lets the installed contract text read the release's exact
+        contract text (contract_compatible), and a file whose sha256 differs from the manifest is never read.
         """
         ref = self.revision()
         rel = self.release()
@@ -481,13 +540,13 @@ class Hub:
                 f"{ds.entry.title} is not hosted in the open data hub release {rel.get('release_id', '')}.",
             )
         release_cv = str((sm.get("contract") or {}).get("version", ""))
-        if not contract_compatible(ds.id, release_cv, ds.contract.version):
-            raise HubError(
-                "contract_mismatch",
-                f"The hub release {ref} was built with version {release_cv} of the {ds.id} contract, but this "
-                f"server reads version {ds.contract.version}, so the columns may not mean the same thing. No "
-                "numbers were read. Update the tool (the Something's wrong helper shows how), then ask again.",
-            )
+        release_sha = (sm.get("contract") or {}).get("sha256")
+        if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
+            logger.warning(
+                "hub release %s was built with %s contract %s; the server reads %s", ref, ds.id, release_cv,
+                ds.contract.version,
+            )  # fmt: skip
+            raise HubError("contract_mismatch", mismatch_message(ds, release_cv))
         path = data_path(ds.id)
         meta = (rel.get("files") or {}).get(path)
         if not meta:
@@ -509,6 +568,7 @@ class Hub:
         allowed = set(Manifest.__dataclass_fields__)
         snap = {k: v for k, v in dict(sm["snapshot"]).items() if k in allowed}
         files = {f"{ds.id}/{k}": str(v["sha256"]) for k, v in (sm.get("files") or {}).items()}
+        build_id, build_sha = release_build(rel, sm)
         m = Manifest(
             **{
                 **snap,
@@ -520,6 +580,8 @@ class Hub:
                 "release_files": files,
                 "notes": hub_notes(snap),
                 "quality": dict(sm.get("quality") or {}),
+                "build_id": build_id,
+                "build_manifest_sha256": build_sha,
             }
         )
         return local, m

@@ -619,6 +619,8 @@ class Engine:
     isolation: Any = None
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
+    # Distinct place values by (dataset, column, snapshot, release), kept while the connection is (distinct_values).
+    _distinct: dict[tuple[str, str, str, str | None], tuple[Any, ...]] = field(default_factory=dict)
 
     def sum_rules(self) -> dict[str, SumRules]:
         """Each source's SumRules for query_sql, built once from the registry (it never changes in a process)."""
@@ -824,6 +826,7 @@ class Engine:
             raise QueryRefused(e.code, e.message) from e
 
     def _reconnect(self) -> None:
+        self._distinct.clear()
         if self._con is not None:
             self._con.close()
         self._con = None
@@ -1072,6 +1075,8 @@ class Engine:
             "release_ref": m.release_ref if m else None,
             "run_date": m.run_date if m else None,
             "release_files": dict(m.release_files) if m else {},
+            "build_id": m.build_id if m else None,
+            "build_manifest_sha256": m.build_manifest_sha256 if m else None,
             "quality": dict(m.quality) if m and m.quality else {"tool": None, "results": []},
             "add_to_claude": add_to_claude(
                 ds,
@@ -1117,14 +1122,23 @@ class Engine:
         return envelope(ds, manifest, cm.columns, rows, sql=cm.sql, params=cm.params, method=method)
 
     def distinct_values(self, dataset_id: str, column: str) -> list[Any]:
-        """Every value a dimension column takes in the snapshot (for matching place names)."""
+        """Every value a dimension column takes in the snapshot (for matching place names).
+
+        Kept per snapshot for the life of the connection: one question reads the same place column once for each
+        series it matches (a condition can match a dozen), and a large table makes each read slow under load."""
         ds = self.registry.get(dataset_id)
-        self.manifest(dataset_id)
+        m = self.manifest(dataset_id)
         if column not in ds.contract.column_names:
             raise QueryRefused("unknown_column", f"{dataset_id} has no column {column}")
+        key = (dataset_id, column, m.snapshot_id, m.release_ref)
+        if key in self._distinct:
+            return list(self._distinct[key])
         sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
         _, rows = self._run(sql, tables=(dataset_id,))
-        return [r[0] for r in rows if r[0] is not None]
+        values = [r[0] for r in rows if r[0] is not None]
+        if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept
+            self._distinct[key] = tuple(values)
+        return values
 
     def loaded_values(
         self, dataset_id: str, column: str, timeout_s: float = LOADED_VALUES_TIMEOUT_S
@@ -1192,7 +1206,7 @@ class Engine:
             m = self.manifests[i]
             printed = list(m.notes) if m.origin in ("publisher", "private") else []
             caveats += [f"{i}: {n}" for n in printed]
-            if m.catalog_status != "reviewed":
+            if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
                 caveats.append(
                     f"{i}: this dataset's contract is a draft that no maintainer has reviewed yet."
                 )
@@ -1232,7 +1246,7 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "raw_sha256": list(m.raw_sha256),
         "snapshot_id": m.snapshot_id,
         "contract_version": m.contract_version,
-        "review_status": m.catalog_status,
+        "review_status": ds.entry.status,  # the maintainer's recorded review (decisions.py), not the snapshot's
         "partial_snapshot": m.partial,
         "licence": ds.entry.licence.id,
         "terms_url": ds.entry.licence.terms_url,
@@ -1258,7 +1272,7 @@ def envelope(
     truncated = len(rows) > MAX_ROWS
     out = [list(r) for r in rows[:MAX_ROWS]]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
-    if m.catalog_status != "reviewed":
+    if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
         notes.insert(0, "This dataset's contract is a draft that no maintainer has reviewed yet.")
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
