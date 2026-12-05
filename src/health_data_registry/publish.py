@@ -51,7 +51,7 @@ import shutil
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import duckdb
@@ -794,6 +794,11 @@ def carry_forward(ds: Dataset, ready: golive.GoLive, hub_factory: HubFactory) ->
         )
     files: dict[str, Path] = {}
     for name, meta in (sm.get("files") or {}).items():
+        if not _carried_name_ok(name):
+            raise PublishCheckFailed(
+                f"{ds.id}: {url} lists a file named {name!r}, which is not a plain path inside the source's folder; "
+                "nothing was published"
+            )
         local = hub.fetch(f"{ds.id}/{name}")
         if sha256_file(local) != (rel.get("files") or {}).get(f"{ds.id}/{name}", {}).get(
             "sha256"
@@ -943,6 +948,20 @@ def stage(
     return release
 
 
+def _carried_name_ok(name: object) -> bool:
+    """A carried file's name, taken from a downloaded manifest, stays inside the source's folder and never stands
+    for the source manifest this release writes itself."""
+    if not isinstance(name, str) or not name or "\\" in name:
+        return False
+    p = PurePosixPath(name)
+    return (
+        p.as_posix() == name
+        and not p.is_absolute()
+        and all(part not in (".", "..") for part in p.parts)
+        and name != "manifest.json"
+    )
+
+
 def _carry(
     c: Carried, ds: Dataset, ready: golive.GoLive, folder: Path, *, release: str, run_date: str
 ) -> dict[str, Any]:
@@ -956,6 +975,11 @@ def _carry(
     sm: dict[str, Any] = json.loads(json.dumps(c.source_manifest))
     sm["release_id"] = release
     sm["run_date"] = run_date
+    # The carried snapshot was not read by this release's build, so the source names no build (hub.release_build
+    # reads that as "built before build manifests"); the earlier release's build is kept as a record only.
+    if sm.get("build") is not None:
+        sm["carried_build"] = sm["build"]
+    sm["build"] = None
     sm[golive.STAMP_KEY] = golive.stamp(ds, ready)
     (folder / "manifest.json").write_text(json.dumps(sm, indent=1) + "\n", encoding="utf-8")
     return sm

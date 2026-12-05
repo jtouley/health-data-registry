@@ -557,6 +557,27 @@ class Conditions(_Strict):
         return self
 
 
+class DbtModels(_Strict):
+    """Why a catalogued source has no staging, intermediate or mart model yet, or never will (docs/dev/README.md,
+    Adding a dataset). Every source has all three unless its catalog entry declares this, with its reason;
+    tests/test_model_completeness.py reads it. "pending": the models are on their way, in the issue or pull
+    request tracked_in names; "exempt": a maintainer's decision that the source never gets them."""
+
+    status: Literal["pending", "exempt"]
+    reason: str
+    tracked_in: str | None = None
+
+    @model_validator(mode="after")
+    def _explained(self) -> DbtModels:
+        if not self.reason.strip():
+            raise ValueError("dbt_models.reason says why the source has no dbt models")
+        if self.status == "pending" and not re.fullmatch(r"#\d+", self.tracked_in or ""):
+            raise ValueError(
+                "a pending dbt_models entry names its issue or pull request in tracked_in ('#123')"
+            )
+        return self
+
+
 # Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
 # `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
 Hosting = Literal["public", "private"]
@@ -593,6 +614,8 @@ class CatalogEntry(_Strict):
     # per question (live.py); true, they are kept only in the source's own private store (private.py), never in
     # the public lake or a release. Needs `hosting: private` and a licence that forbids redistribution.
     private_store: bool = False
+    # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
+    dbt_models: DbtModels | None = None
 
     @property
     def tier(self) -> Tier:
@@ -677,6 +700,9 @@ class Column:
     # what it means (code, meaning), e.g. a control-plane export's decision kinds. Not for publisher data, whose
     # codes come from its codebook (flagCodes). dbt checks the values against it (accepted_values).
     code_list: tuple[tuple[str, str], ...] = ()
+    # The property's enum: every value the contract says this column takes, as published (e.g. Detroit's two
+    # legend labels). Place matching uses it to skip a source that can't hold the place asked, without reading it.
+    enum: tuple[str, ...] = ()
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -822,6 +848,10 @@ class Contract:
     table_shape: str
     open_questions: tuple[str, ...]
     raw: Mapping[str, Any] = field(repr=False, compare=False)
+    # (top-level customProperty, question) for each open question that says which declaration it leaves
+    # unconfirmed, e.g. ("caseDefinitions", "which CSTE definition applies each year ..."): an answer that reads
+    # across that declaration quotes it, rather than assuming the declaration is complete.
+    open_questions_about: tuple[tuple[str, str], ...] = ()
     # The rule, if any, by which the publisher suppresses or marks unreliable values (from its own codebook).
     unreliable: UnreliableSpec = field(default_factory=lambda: UnreliableSpec("none", "Not stated."))
     # What a place means here (e.g. "patient residence"); "unresolved: ..." blocks GBD comparisons by place.
@@ -967,6 +997,12 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: noCasesCode must be one of this flag column's flagCodes, quoted from the "
                 "publisher's codebook"
             )
+        enum = p.get("enum") or []
+        if not isinstance(enum, list) or not all(
+            (isinstance(v, Mapping) and isinstance(v.get("value"), str | int)) or isinstance(v, str | int)
+            for v in enum
+        ):
+            raise RegistryError(f"{expected_id}.{name}: enum is a list of values, each {{value: ...}}")
         cols.append(
             Column(
                 name=name,
@@ -988,6 +1024,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 may_be_empty=may_be_empty,
                 thousands_separator=sep,
                 inline_codes=inline,
+                enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
             )
         )
     if not cols:
@@ -1006,7 +1043,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         columns=tuple(cols),
         total_rows=None if total_s.lower() == "none" else total_s,
         table_shape=str(obj_custom.get("tableShape", "")),
-        open_questions=tuple(str(q) for q in oq),
+        open_questions=tuple(q for q, _ in _open_questions(oq, expected_id)),
+        open_questions_about=tuple((a, q) for q, a in _open_questions(oq, expected_id) if a),
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
         geography_basis=_text(top_custom.get("geographyBasis")),
@@ -1020,6 +1058,36 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
             frozenset(c.name for c in cols if c.required),
         ),
     )
+
+
+# The top-level customProperties an open question may be marked as about: the ones an answer reads and quotes the
+# question beside (analysis.py, caseDefinitions). A name outside this list, such as a typo, would quietly quote
+# nothing, so it fails to load instead.
+OPEN_QUESTION_ABOUT = frozenset({"caseDefinitions"})
+
+
+def _open_questions(items: Any, where: str) -> list[tuple[str, str]]:
+    """(question, about) for each openQuestions item: a plain string, or {question, about} where `about` names the
+    top-level customProperty the question leaves unconfirmed (the declaration an answer must not take as whole),
+    one of OPEN_QUESTION_ABOUT."""
+    if not isinstance(items, list):
+        raise RegistryError(f"{where}: openQuestions is a list")
+    out: list[tuple[str, str]] = []
+    for q in items:
+        if isinstance(q, Mapping):
+            if set(q) != {"question", "about"} or not all(isinstance(q[k], str) and q[k].strip() for k in q):
+                raise RegistryError(
+                    f"{where}: an openQuestions item is a string, or {{question, about}} with both as text"
+                )
+            if q["about"] not in OPEN_QUESTION_ABOUT:
+                raise RegistryError(
+                    f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, "
+                    f"not {q['about']!r}"
+                )
+            out.append((q["question"], q["about"]))
+        else:
+            out.append((str(q), ""))
+    return out
 
 
 def _quality(doc: Mapping[str, Any], where: str) -> tuple[Any, ...]:
@@ -1066,9 +1134,15 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
+    # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
+    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
+    grain: Literal["week", "year", "season", "school_year", "survey_cycle"] | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
+        if self.grain is not None and self.type != "time":
+            raise ValueError(f"dimension {self.name}: grain only goes on a time dimension")
         if self.non_additive and not (self.non_additive_reason or "").strip():
             raise ValueError(
                 f"dimension {self.name}: non_additive: true needs a non_additive_reason saying why"
@@ -1084,6 +1158,10 @@ class Measure(_Strict):
     kind: MeasureKind
     unit: str = ""
     description: str = ""
+    # How the measure may be added up, in plain words, when the kind's default wording would mislead (a count of
+    # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
+    # default.
+    added_up: str | None = None
 
 
 class Uncertainty(_Strict):

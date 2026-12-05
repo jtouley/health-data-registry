@@ -336,3 +336,60 @@ def test_the_context_pack_is_built_from_the_declarations_and_the_lake(registry: 
     assert pack["catalog_list"][0]["title"] == ds.entry.title
     assert "error" in context_pack.build(registry, ds, lake.parent / "empty-lake")["lake"]
     json.loads(context_pack.render(pack))
+
+
+def test_a_run_against_uncommitted_server_changes_is_refused(tmp_path: Path, registry: Registry) -> None:
+    f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
+    lines = f["calls"].read_text().splitlines()
+    lines[0] = json.dumps({"drive_header": {"server_commit": "b" * 40, "server_dirty": True}})
+    f["calls"].write_text("\n".join(lines) + "\n")
+    with pytest.raises(g.RunError, match="uncommitted changes"):
+        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+    # The harness's own records carry the flag on every call.
+    lines[0] = json.dumps({"drive_header": {"server_commit": "b" * 40}})
+    lines[1] = json.dumps({**json.loads(lines[1]), "server_dirty": True})
+    f["calls"].write_text("\n".join(lines) + "\n")
+    with pytest.raises(g.RunError, match="uncommitted changes"):
+        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+
+
+def test_a_private_file_is_new_owner_only_and_never_through_a_link(tmp_path: Path) -> None:
+    import os
+    import stat
+
+    p = tmp_path / "q.jsonl"
+    g._write_private(p, b"x")
+    assert stat.S_IMODE(p.stat().st_mode) == g.PLAINTEXT_MODE
+    with pytest.raises(g.RunError, match="already exists"):
+        g._write_private(p, b"y")
+    link = tmp_path / "link"
+    os.symlink(tmp_path / "target", link)
+    with pytest.raises((g.RunError, OSError)):
+        g._write_private(link, b"z")
+    assert not (tmp_path / "target").exists()
+
+
+def test_an_unsealed_set_is_never_written_inside_the_repository(tmp_path: Path) -> None:
+    with pytest.raises(g.RunError, match="outside the repository"):
+        g.unseal(tmp_path / "c.age", "0" * 64, REPO / "eval" / "x.jsonl", "AGE-SECRET-KEY-1")
+
+
+def test_sealing_deletes_the_plaintext(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    plaintext = tmp_path / "set.jsonl"
+    plaintext.write_bytes(a_set(registry))
+    (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
+    (registry.root / golive.CONFIG_PATH).write_text((REPO / golive.CONFIG_PATH).read_text())
+    monkeypatch.setattr(g, "load_registry", lambda: registry)
+
+    def fake_age(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[bytes]:
+        Path(argv[argv.index("--output") + 1]).write_bytes(b"sealed")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(g, "_run", fake_age)
+    entry = g.seal(plaintext, "age1example", tmp_path / "set.age", tmp_path / "questions.jsonl")
+    assert not plaintext.exists() and (tmp_path / "set.age").is_file()
+    assert entry["questions"] == 15 and (tmp_path / "questions.jsonl").is_file()

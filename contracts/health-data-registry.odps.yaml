@@ -87,10 +87,17 @@ inputPorts:
         url: https://mdhhstableau-public.michigan.gov/
         description: MDHHS public dashboards.
 outputPorts:
+  - name: cdc_abcs_pneumococcal
+    description: ABCs invasive Streptococcus pneumoniae disease in the ABCs surveillance areas, 1997 onward (rates, counts, serotypes, syndromes, resistance).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_pneumococcal
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_haicviz_cdi
     customProperties:
       - {property: hosted, value: true}
@@ -111,7 +118,7 @@ outputPorts:
   - name: cdc_heptracker
     description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_heptracker
     customProperties:
       - {property: hosted, value: true}

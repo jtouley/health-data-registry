@@ -11,7 +11,9 @@ worked example. The methods and their sources:
   cases in a group: the rate ratio then uses the exact conditional interval (Clopper-Pearson limits for the
   binomial split of the cases between the groups), and the rate difference gets no interval.
 - Annual percent change from a log-linear Poisson regression on year, fitted by Newton-Raphson, with the
-  standard error scaled up for overdispersion (quasi-Poisson, Pearson chi-square over degrees of freedom).
+  standard error scaled up for overdispersion (quasi-Poisson: Pearson chi-square / (n - 2)) and, when it is,
+  a Student's t interval on n - 2 degrees of freedom (McCullagh and Nelder, Generalized Linear Models, 2nd ed.,
+  1989, section 9.2.4); the t distribution through the regularised incomplete beta (Numerical Recipes 6.4).
 - Direct age standardisation with the gamma interval of Fay MP, Feuer EJ. Confidence intervals for directly
   standardized rates: a method based on the gamma distribution. Stat Med 1997;16:791-801, as NCHS uses.
 - Historical limits for notifiable diseases: Stroup DF, Williamson GD, Herndon JL, Karon JM. Detection of
@@ -147,6 +149,67 @@ def normal_quantile(p: float) -> float:
     for _ in range(200):
         mid = 0.5 * (lo + hi)
         if 0.5 * math.erfc(-mid / math.sqrt(2.0)) < p:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def _beta_cf(a: float, b: float, x: float) -> float:
+    """Continued fraction for the regularised incomplete beta (Press et al., Numerical Recipes, 3rd ed., 6.4)."""
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c, d = 1.0, 1.0 - qab * x / qap
+    d = 1.0 / (d if abs(d) > _TINY else _TINY)
+    h = d
+    for m in range(1, _MAX_ITER + 1):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        d = 1.0 / (d if abs(d) > _TINY else _TINY)
+        c = 1.0 + aa / c if abs(1.0 + aa / c) > _TINY else _TINY
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        d = 1.0 / (d if abs(d) > _TINY else _TINY)
+        c = 1.0 + aa / c if abs(1.0 + aa / c) > _TINY else _TINY
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < _EPS:
+            return h
+    raise StatsError("the incomplete beta function did not converge")
+
+
+def beta_inc(a: float, b: float, x: float) -> float:
+    """Regularised incomplete beta I_x(a, b) (Press et al., Numerical Recipes, 3rd ed., section 6.4)."""
+    if not 0.0 <= x <= 1.0:
+        raise StatsError("x must be between 0 and 1")
+    if x in (0.0, 1.0):
+        return x
+    front = math.exp(
+        math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log1p(-x)
+    )
+    if x < (a + 1.0) / (a + b + 2.0):
+        return front * _beta_cf(a, b, x) / a
+    return 1.0 - front * _beta_cf(b, a, 1.0 - x) / b
+
+
+def t_cdf(t: float, df: float) -> float:
+    """Student's t distribution function: P(T <= t) = 1 - I_{df/(df+t^2)}(df/2, 1/2) / 2 for t >= 0
+    (Press et al., Numerical Recipes, 3rd ed., section 6.14)."""
+    if df <= 0:
+        raise StatsError("degrees of freedom must be positive")
+    tail = 0.5 * beta_inc(df / 2.0, 0.5, df / (df + t * t))
+    return 1.0 - tail if t >= 0 else tail
+
+
+def t_quantile(p: float, df: float) -> float:
+    """Student's t quantile by bisection on t_cdf (to about 1e-10)."""
+    if not 0.0 < p < 1.0:
+        raise StatsError("probability must be strictly between 0 and 1")
+    lo, hi = -1e6, 1e6
+    for _ in range(300):
+        mid = 0.5 * (lo + hi)
+        if t_cdf(mid, df) < p:
             lo = mid
         else:
             hi = mid
@@ -293,6 +356,11 @@ def poisson_trend(
 
     Without populations the offset is zero (a trend in counts). The interval is Wald on b, with the standard
     error multiplied by sqrt(dispersion) when the Pearson dispersion exceeds 1 (quasi-Poisson).
+
+    The interval is not continuous in the dispersion, by design: at or below 1 the Poisson variance is taken as
+    known (normal quantile); above 1 it is estimated from n - 2 residual degrees of freedom (Student's t). With
+    few points the half-width can jump several-fold as the dispersion crosses 1 (with n = 3, from 1.96 to about
+    12.7 standard errors), which get_trend's method note says.
     """
     n = len(years)
     if n != len(counts) or (populations is not None and len(populations) != n):
@@ -343,7 +411,12 @@ def poisson_trend(
     var_b = i00 / (i00 * i11 - i01 * i01)
     dispersion = sum((c - m) ** 2 / m for c, m in zip(counts, mu, strict=True)) / (n - 2) if n > 2 else 1.0
     se = math.sqrt(var_b * max(1.0, dispersion))
-    half = normal_quantile(1.0 - _alpha(level) / 2.0) * se
+    # With the dispersion estimated from the data (quasi-Poisson), the slope's interval uses Student's t on n - 2
+    # degrees of freedom, not the normal, as for any variance estimated from n - 2 residual degrees of freedom
+    # (McCullagh P, Nelder JA. Generalized Linear Models, 2nd ed., 1989, section 9.2.4). Without
+    # overdispersion the Poisson variance is known and the Wald interval uses the normal quantile.
+    q = 1.0 - _alpha(level) / 2.0
+    half = (t_quantile(q, n - 2) if dispersion > 1.0 else normal_quantile(q)) * se
     return TrendFit(
         apc=100.0 * math.expm1(b),
         lower=100.0 * math.expm1(b - half),
