@@ -3,8 +3,9 @@ version: 2
 models:
 - name: dim_census_county_pop
   description: 'One row per state or county and year: every row of the latest load of census_county_pop, none removed,
-    none added. Grain: state FIPS x county FIPS x year (county FIPS 000 on state rows), unique by the publisher''s
-    file layout.'
+    none added. Grain: summary level x state FIPS x county FIPS x year (county FIPS 000 on state rows), as the publisher''s
+    file layout lays the rows out; the source contract declares no key, so its candidateKey is watched by a warning-level
+    dbt test until a maintainer confirms it.'
   config:
     materialized: table
     contract:
@@ -16,10 +17,7 @@ models:
     contract_id: dim_census_county_pop
     contract_version: 0.1.0
     contract_status: draft
-    primary_key: &id001
-    - state_fips
-    - county_fips
-    - year
+    primary_key: []
     conformed_dimensions:
       place:
         column: place_key
@@ -30,14 +28,20 @@ models:
         column: year
         grain: year
   data_tests:
-  - one_row_per_key:
-      name: dim_census_county_pop_one_row_per_state_fips_county_fips_year
-      arguments:
-        columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: dim_census_county_pop_rows_match_int_census_county_pop
       arguments:
         compare_model: ref('int_census_county_pop')
+  - one_row_per_key:
+      name: dim_census_county_pop_candidate_key_holds
+      arguments:
+        columns:
+        - summary_level
+        - state_fips
+        - county_fips
+        - year
+      config:
+        severity: warn
   columns:
   - name: year
     data_type: bigint
@@ -54,16 +58,38 @@ models:
     - type: not_null
   - name: fips_code
     data_type: varchar
-    description: The five-digit FIPS code of the place, the two-digit state code followed by the three-digit county
-      code exactly as published (for example 26163 for Wayne County, Michigan, and 26000 for Michigan itself). The
-      key a rate joins on.
+    description: 'The FIPS code of the place: the two-digit state code on a state row (26 for Michigan), and the
+      two-digit state code followed by the three-digit county code on a county row (26163 for Wayne County, Michigan).
+      A row of any other summary level gets no FIPS code here: it says ''not keyed (summary level ...)'', so it
+      never joins as a county or a state; state_fips and county_fips keep its codes as published. The key a rate
+      joins on, with year.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: fips_code
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: sumlev
+            equals: '040'
+          then:
+            concat:
+            - state_fips
+        - when:
+            column: sumlev
+            equals: '050'
+          then:
+            concat:
+            - state_fips
+            - county_fips
+        otherwise:
+          concat:
+          - text: 'not keyed (summary level '
+          - sumlev
+          - text: )
     constraints:
     - type: not_null
   - name: state_fips
@@ -111,10 +137,21 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_level
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: sumlev
+            equals: '040'
+          then: state
+        - when:
+            column: sumlev
+            equals: '050'
+          then: county
+        otherwise: not in the Census file layout (see summary_level)
     constraints:
     - type: not_null
     data_tests:
@@ -204,14 +241,38 @@ models:
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (#290, ADR 0020): US-<2-digit state FIPS>
-      on a state row, US-<5-digit county FIPS> on a county row. The key a rate''s place joins on.'
+      on a state row, US-<5-digit county FIPS> on a county row. A row of any other summary level is not keyed: its
+      key says ''not keyed (summary level ...)'', so it never joins as a county or a state. The key a rate''s place
+      joins on.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: place_key
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: sumlev
+            equals: '040'
+          then:
+            concat:
+            - text: US-
+            - state_fips
+        - when:
+            column: sumlev
+            equals: '050'
+          then:
+            concat:
+            - text: US-
+            - state_fips
+            - county_fips
+        otherwise:
+          concat:
+          - text: 'not keyed (summary level '
+          - sumlev
+          - text: )
     constraints:
     - type: not_null
   - name: period_grain
@@ -220,10 +281,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: year
     constraints:
     - type: not_null
   - name: snapshot_id

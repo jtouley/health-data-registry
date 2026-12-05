@@ -491,7 +491,7 @@ def test_changed_models_carry_a_new_version() -> None:
     reg = load_registry(ROOT)
     assert reg.get("cdc_respnet").semantic.version == "0.3.0"  # cumulative and clinical-outcome series
     assert reg.get("cdc_haicviz_cdi").semantic.version == "0.4.0"  # a series per patient group
-    assert reg.get("cdc_nndss_weekly").semantic.version == "0.3.0"  # weeks non-additive, '-' never 0 (#173)
+    assert reg.get("cdc_nndss_weekly").semantic.version == "0.3.1"  # weeks non-additive, '-' never 0 (#173)
     for ds_id in ("detroit_dhd_epi_annual", "detroit_dhd_resp_ed_weekly"):
         assert reg.get(ds_id).semantic.version == "0.1.1", ds_id
 

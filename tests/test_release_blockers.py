@@ -129,9 +129,8 @@ def test_a_dash_year_comes_back_as_not_reported_never_zero(served: tuple[Registr
 
 def test_get_rate_gives_no_rate_for_a_dash_year(served: tuple[Registry, Engine]) -> None:
     reg, eng = served
-    (row,) = rows(
-        analysis.get_rate(reg, eng, condition=CLIN, year=2024, locations=["New Jersey"], fmt="json")
-    )
+    got = rows(analysis.get_rate(reg, eng, condition=CLIN, year=2024, locations=["New Jersey"], fmt="json"))
+    (row,) = [r for r in got if r["observation_type"] == "year_end_ytd"]
     assert row["cases"] is None and row["rate_per_100k"] is None  # was cases 0, rate 0.0
     assert row["lower_95"] is None and row["upper_95"] is None
     assert "no rate" in row["flags"] and "'-' = no reported cases" in row["flags"]
@@ -148,9 +147,9 @@ def test_get_trend_leaves_dash_years_out(served: tuple[Registry, Engine]) -> Non
     reg, eng = served
     out = analysis.get_trend(reg, eng, condition=CLIN, location="New Jersey", year_start=2021, year_end=2025,
                              fit_on="counts", include_provisional=True, fmt="json")  # fmt: skip
-    (row,) = rows(out)
-    assert row["points_used"] == 3  # was 5: 2023 and 2024 fitted as zero cases
-    assert "2023 not the year's total" in row["left_out"] and "2024 not the year's total" in row["left_out"]
+    # Was 5 points, with 2023 and 2024 fitted as zero cases. 2025 is still in progress, so it is never fitted
+    # either (DEV problem 7): 2021 and 2022 are too few.
+    assert refused(out) == "too_few_points" and "2 usable years" in out["message"]
 
 
 def test_check_signal_never_counts_a_dash_week_as_zero(served: tuple[Registry, Engine]) -> None:
@@ -341,7 +340,9 @@ def test_compare_rates_and_get_trend_give_no_screening_rate(served: tuple[Regist
     assert refused(out) == "not_incidence"
     counts = analysis.get_trend(reg, eng, condition=SCREEN, location="Michigan", year_start=2021, year_end=2024,
                                 include_provisional=True, fit_on="counts", fmt="json")  # fmt: skip
-    assert rows(counts)[0]["points_used"] == 4  # a trend in the counts themselves is still given
+    assert (
+        rows(counts)[0]["points_used"] == 3
+    )  # a trend in the counts themselves is still given (2024 in progress)
 
 
 def test_the_screening_declaration_comes_from_the_contract() -> None:

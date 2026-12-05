@@ -111,14 +111,35 @@ outputPorts:
   - name: cdc_heptracker
     description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_heptracker
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_lyme_county
+    description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2022 onward (2022 case definition).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_lyme_county
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_lyme_county_1992_2007
+    description: CDC Lyme disease confirmed cases by county of residence, sex and age group, 1992-2007.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_lyme_county_1992_2007
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_lyme_county_2008_2021
+    description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2008-2021.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_lyme_county_2008_2021
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nhsn_ar_hai
     description: NHSN antimicrobial resistance in healthcare-associated infections, 2011-2025.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_nhsn_ar_hai
     customProperties:
       - {property: hosted, value: true}
@@ -153,7 +174,7 @@ outputPorts:
   - name: cdc_nssp_lab_positivity
     description: NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_nssp_lab_positivity
     customProperties:
       - {property: hosted, value: true}
@@ -167,8 +188,22 @@ outputPorts:
   - name: cdc_schoolvaxview_kindergarten
     description: SchoolVaxView vaccination coverage and exemptions among kindergartners, by state and school year.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_schoolvaxview_kindergarten
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_covid_adult_coverage
+    description: NIS-FRVM weekly cumulative COVID-19 vaccination coverage and intent among adults 18 and older, by season, place and demographic group.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_covid_adult_coverage
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_rsv_adult_coverage
+    description: NIS-FRVM weekly cumulative RSV vaccination coverage and intent among adults 75 and older and 50-74 with high-risk conditions, national and by HHS region.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_rsv_adult_coverage
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_tb_reporting_areas
@@ -192,17 +227,24 @@ outputPorts:
     contractId: census_county_pop
     customProperties:
       - {property: hosted, value: true}
+  - name: who_gho_hiv_incidence
+    description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hiv_incidence
+    customProperties:
+      - {property: hosted, value: false}
   - name: who_gho_tb_incidence
     description: WHO estimated tuberculosis incidence. Listed, not hosted (non-commercial terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_tb_incidence
     customProperties:
       - {property: hosted, value: false}
   - name: detroit_dhd_epi_annual
     description: Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: detroit_dhd_epi_annual
     customProperties:
       - {property: hosted, value: false}
@@ -210,7 +252,7 @@ outputPorts:
   - name: detroit_dhd_resp_ed_weekly
     description: Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits for COVID-19, influenza and RSV. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_resp_ed_weekly
     customProperties:
       - {property: hosted, value: false}
@@ -226,7 +268,7 @@ outputPorts:
   - name: mdhhs_measles_county
     description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: mdhhs_measles_county
     customProperties:
       - {property: hosted, value: false}

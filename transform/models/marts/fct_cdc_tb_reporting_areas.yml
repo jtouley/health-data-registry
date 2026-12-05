@@ -21,8 +21,8 @@ models:
     - year
     conformed_dimensions:
       place:
-        column: place_key
-        keyedBy: label_key
+        column: place_label
+        keyedBy: name
       condition:
         column: condition
         keyedBy: label
@@ -131,10 +131,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: row_kind
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: reporting_area
+            blank: true
+          then: 'a blank spacer row in CDC''s table: no place and no figures'
+        otherwise: reporting area
     constraints:
     - type: not_null
     data_tests:
@@ -182,10 +189,21 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: cases_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: cases
+            filled: true
+          then: published
+        - when:
+            column: reporting_area
+            blank: true
+          then: 'not published: a blank spacer row in CDC''s table'
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -219,10 +237,21 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: rate_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: incidence_rate
+            filled: true
+          then: published
+        - when:
+            column: reporting_area
+            blank: true
+          then: 'not published: a blank spacer row in CDC''s table'
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -289,10 +318,13 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: condition
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value:
+          catalog: conditions.labels
     constraints:
     - type: not_null
   - name: period_grain
@@ -301,10 +333,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: year
     constraints:
     - type: not_null
   - name: interval_note
@@ -314,10 +348,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: interval_note
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: CDC gives no confidence interval for this figure
     constraints:
     - type: not_null
   - name: coverage_note
@@ -327,10 +363,13 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: coverage_note
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value:
+          sourceContract: geographyBasis
     constraints:
     - type: not_null
   - name: snapshot_id

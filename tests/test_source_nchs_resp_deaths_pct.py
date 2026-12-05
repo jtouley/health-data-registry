@@ -167,7 +167,10 @@ def test_suggest_datasets_keeps_to_the_same_gate_as_get_series() -> None:
     plain = _mine("COVID-19")
     assert plain["can_answer"] == "no"
     assert "asks about" in plain["why"]
-    assert _mine("COVID-19 deaths")["can_answer"] == "yes"
+    # A deaths question passes the gate; no source declares its places yet (#111), so the place alone is unknown.
+    deaths = _mine("COVID-19 deaths")
+    assert deaths["can_answer"] == "unknown", deaths
+    assert deaths["why"] == "this source doesn't declare which places it covers yet", deaths
 
 
 def test_a_state_question_is_told_the_table_is_national() -> None:

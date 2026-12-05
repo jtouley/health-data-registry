@@ -21,7 +21,7 @@ models:
     conformed_dimensions:
       place:
         column: place_key
-        keyedBy: label_key
+        keyedBy: key
       condition:
         column: network
         keyedBy: label
@@ -93,10 +93,21 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: date_type
+            equals: Week Ending Date
+          then: week
+        - when:
+            column: date_type
+            equals: Season
+          then: season
+        otherwise: as published (see period_kind)
     constraints:
     - type: not_null
     data_tests:
@@ -268,10 +279,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: estimate
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
