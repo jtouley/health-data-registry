@@ -69,6 +69,24 @@ def test_intervals_are_lower_to_upper_text_or_a_code(live):
     assert all("â€" in o for o in rest), rest
 
 
+def test_sample_size_and_month_are_whole_numbers(live):
+    # Staging casts both to integers, so a code such as 'NR' here would stop the build: CDC writes none today
+    # (sample size is empty on some rows, month never).
+    *_, rows, _meta = live
+    assert all(re.fullmatch(r"\d+", str(r.get("month", ""))) for r in rows)
+    sizes = {str(r.get("population_sample_size", "")).strip() for r in rows}
+    assert all(re.fullmatch(r"\d+", s) for s in sizes - {""}), sizes
+
+
+def test_the_greater_than_age_labels_are_2023_24_only(live):
+    # The catalog caveat says the 'Greater than' labels stand in for three '>=' groups in 2023-24 only, so the
+    # series for those groups have no 2023-24 row (contract open question 'Age groups').
+    *_, rows, _meta = live
+    greater = {"Greater than 6 Months flu", "Greater than 18 Years flu", "Greater 65"}
+    seasons = {r.get("year_season") for r in rows if r.get("dimension") in greater}
+    assert seasons <= {"2023-24"}, seasons
+
+
 def test_one_row_per_cell(live):
     *_, rows, _meta = live
     keys = Counter(tuple(r.get(k) for k in KEY) for r in rows)

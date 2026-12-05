@@ -126,14 +126,15 @@ models:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NULL AND estimate_flag IS NULL
         condition: measured = 0
       config:
-        severity: error
+        severity: warn
         meta:
           dimension: consistency
           rule: an_estimate_or_a_code
           contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
           checks: 'Every row has either a number or CDC''s code in its place: staging splits the one published field
             between the two columns, and the field was never empty on 2026-12-02 (252,501 rows). Both empty is a
-            gap with no reason.'
+            gap with no reason given, reported for review; the row is still shown, and the fact says the publisher''s
+            cell is empty (ADR 0018), so it warns rather than holding the build.'
   - odcs_check:
       name: cdc_fluvaxview_coverage_estimate_codes_known
       arguments:

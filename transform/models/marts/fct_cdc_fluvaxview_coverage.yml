@@ -3,8 +3,8 @@ version: 2
 models:
 - name: fct_cdc_fluvaxview_coverage
   description: 'One row per published cell of cdc_fluvaxview_coverage: every row of the latest load, none removed,
-    none added. Grain: vaccine x geography_type x fips x year_season x through_month x dimension_type x dimension,
-    unique on the full table. Groups, months and places overlap, so never add across them.'
+    none added. Grain: vaccine x place_kind x fips x season x through_month x dimension_type x dimension, unique
+    on the full table. Groups, months and places overlap, so never add across them.'
   config:
     materialized: table
     contract:
@@ -18,15 +18,15 @@ models:
     contract_status: draft
     primary_key: &id001
     - vaccine
-    - geography_type
+    - place_kind
     - fips
-    - year_season
+    - season
     - through_month
     - dimension_type
     - dimension
   data_tests:
   - one_row_per_key:
-      name: fct_cdc_fluvaxview_coverage_one_row_per_vaccine_geography_type_fips_year_season_through_month_dimension_type_dimension
+      name: fct_cdc_fluvaxview_coverage_one_row_per_vaccine_place_kind_fips_season_through_month_dimension_type_dimension
       arguments:
         columns: *id001
   columns:
@@ -43,9 +43,10 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: geography_type
+  - name: place_kind
     data_type: varchar
-    description: HHS Regions/National, States/Local Areas, or Counties.
+    description: 'The kind of place, as CDC labels it (geography_type in the source): HHS Regions/National, States/Local
+      Areas, or Counties.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -55,10 +56,11 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: geography
+  - name: place
     data_type: varchar
-    description: United States, an HHS region, a state, DC, a territory, CDC's local area (such as IL-City of Chicago)
-      or a county named without its state (fips places it).
+    description: 'The place as CDC names it (geography in the source): United States, an HHS region, a state, DC,
+      a territory, CDC''s local area (such as IL-City of Chicago) or a county named without its state. A county''s
+      name alone does not say which state it is in: use place_key or fips.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -81,13 +83,45 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: year_season
+  - name: place_key
     data_type: varchar
-    description: The flu season, such as 2024-25; county rows give the survey year, such as 2018.
+    description: 'The conformed place key, in dim_place''s key grammar (#290, ADR 0020): US-<2-digit state FIPS>
+      on a state or territory row, US-<5-digit county FIPS> on a county row, so two counties of the same name never
+      share a key. A region, the nation or one of CDC''s local areas carries CDC''s own code, not a FIPS code, so
+      its key says ''not keyed (CDC''s own place code ...)'' and it never joins as a state or a county. Read from
+      fips and place_kind, by the source contract''s fips description (CDC''s column description): a 2-digit state
+      FIPS code for a state, a 5-digit county FIPS code for a county, and three-digit codes of CDC''s own for regions,
+      the nation and local areas.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: season
+    data_type: varchar
+    description: The flu season, such as 2024-25; county rows give the survey year, such as 2018 (year_season in
+      the source). period_grain says which.
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: year_season
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: period_grain
+    data_type: varchar
+    description: 'What season holds on this row: ''survey_year'' on county rows (place_kind Counties, such as 2018),
+      ''flu_season'' on every other row (such as 2024-25), as the source contract''s year_season description says.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_grain
       unit: null
       codes: []
       missing_codes: []
@@ -166,7 +200,7 @@ models:
         name: fct_cdc_fluvaxview_coverage_estimate_flag_filled
         config:
           severity: warn
-  - name: estimate_status
+  - name: value_status
     data_type: varchar
     description: '''published''; ''not published: '' and what CDC''s code means (such as CDC''s footnote that the
       estimate is not reliable because the sample size is under 30), or that CDC wrote a code its dataset notes
@@ -175,7 +209,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: estimate_status
+      source_field: value_status
       unit: null
       codes: []
       missing_codes: []
@@ -200,7 +234,8 @@ models:
   - name: ci_lower
     data_type: double
     description: The lower end of CDC's 95% confidence interval, in percent, read from ci_95 where CDC wrote it
-      as 'lower to upper'; empty otherwise. Kept as CDC printed it, below zero on a few rows.
+      as 'lower to upper', optionally followed by ' ‡' (the form the source contract's interval_text_form rule accepts);
+      empty for any other text. Kept as CDC printed it, below zero on a few rows.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -216,7 +251,8 @@ models:
   - name: ci_upper
     data_type: double
     description: The upper end of CDC's 95% confidence interval, in percent, read from ci_95 where CDC wrote it
-      as 'lower to upper'; empty otherwise. Kept as CDC printed it, above 100 on a few rows.
+      as 'lower to upper', optionally followed by ' ‡' (the form the source contract's interval_text_form rule accepts);
+      empty for any other text. Kept as CDC printed it, above 100 on a few rows.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -231,9 +267,10 @@ models:
           severity: warn
   - name: ci_mark
     data_type: varchar
-    description: 'The footnote mark CDC wrote after the interval, exactly as written: ‡ means the estimate might
-      not be reliable because the interval''s half-width is more than 10 (CDC''s dataset notes; the source contract''s
-      footnoteKey). Empty when there is none.'
+    description: ‡ where CDC wrote it after the interval, which means the estimate might not be reliable because
+      the interval's half-width is more than 10 (CDC's dataset notes; the source contract's footnoteKey). Empty
+      when there is none, and empty with both ends wherever the interval text has any other form (such as a mark
+      garbled at CDC, 'â€¡'); ci_95 keeps that text as published.
     meta:
       logical_type: string
       physical_type: VARCHAR

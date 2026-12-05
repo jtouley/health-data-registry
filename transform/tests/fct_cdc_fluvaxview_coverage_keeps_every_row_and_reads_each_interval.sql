@@ -12,11 +12,11 @@ select 'row count' as problem, cast(fact_rows as varchar) as detail
 from counts
 where fact_rows <> intermediate_rows
 union all
-select 'estimate_status' as problem, coalesce(estimate_status, 'null') as detail
+select 'value_status' as problem, coalesce(value_status, 'null') as detail
 from {{ ref('fct_cdc_fluvaxview_coverage') }}
-where estimate_status is null
-    or (coverage_estimate is null) <> (estimate_status <> 'published')
-    or (coverage_estimate is null and not starts_with(estimate_status, 'not published: '))
+where value_status is null
+    or (coverage_estimate is null) <> (value_status <> 'published')
+    or (coverage_estimate is null and not starts_with(value_status, 'not published: '))
 union all
 select 'interval ends' as problem, coalesce(ci_95, 'null') as detail
 from {{ ref('fct_cdc_fluvaxview_coverage') }}
