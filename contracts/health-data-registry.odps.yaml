@@ -181,7 +181,7 @@ outputPorts:
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_respnet
     customProperties:
       - {property: hosted, value: true}
