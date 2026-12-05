@@ -191,6 +191,11 @@ All notable changes to this project are documented here. The format follows
   places; and the registry refuses a covariate with a series, conditions or a disease area. Ranks are read as
   published, -999 becomes no value, and the `dim_cdc_svi_county` mart keys them by county FIPS with the edition
   and ranking scope on every row; a load from any file but the SVI 2022 U.S. county file fails its contract.
+- New source, draft (contract not yet reviewed): `cdc_abcs_pneumococcal`, CDC's Active Bacterial Core surveillance figures
+  for invasive Streptococcus pneumoniae disease since 1997 (case and death rates, vaccine serotype-group rates,
+  counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
+  figure is for the ABCs surveillance areas, never called a national or state figure, and nothing is added. It has no
+  GBD cause yet: `get_aligned_with_gbd` says so rather than labelling every figure as lower respiratory infection.
 - `choose_output_format` (CLI `choose-output-format`) and the "Which format should I aim for?" helper: for one
   project, which output fits now (conference abstract or poster, research letter or brief report, full original
   manuscript, or viewpoint or perspective), from structured answers only. It gives each format's probability of
