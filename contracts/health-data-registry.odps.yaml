@@ -94,6 +94,13 @@ outputPorts:
     contractId: cdc_abcs_pneumococcal
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_arln_cauris
+    description: AR Lab Network antifungal resistance among Candida auris isolates tested, by drug, year and state (isolates, not cases).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arln_cauris
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables

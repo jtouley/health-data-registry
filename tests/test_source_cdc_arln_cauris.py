@@ -1,0 +1,138 @@
+"""cdc_arln_cauris (ARPSP C. Auris, data.cdc.gov mdwz-ar4b) through the real catalog.
+
+Synthetic records only (hard rule 5): the values below are made up; the field names and labels are the publisher's.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pytest
+
+from health_data_registry import analysis, quality, tools
+from health_data_registry.query import Engine
+from health_data_registry.registry import Registry, load_registry
+from health_data_registry.store import build_snapshot, write_ndjson
+from tests.conftest import raw_fetch
+
+ROOT = Path(__file__).resolve().parents[1]
+DS = "cdc_arln_cauris"
+IDS = {"Fluconazole": ("Azole", "1", "3"), "Micafungin Or Anidulafungin": ("Echinocandin", "2", "1")}
+
+
+def _row(drug: str, year: str, state: str | None, n: str, r: str, share: str, geo: str) -> dict[str, str]:
+    cls, classid, drugid = IDS[drug]
+    out = {"antifungal_class": cls, "drug": drug, "year": year, "number_of_isolates": n,
+           "number_of_resistant_isolates": r, "percent_resistant": share, "classid": classid, "drugid": drugid,
+           "eventyearid": str(int(year) - 1715), "geographyid": geo}  # fmt: skip
+    if state:
+        out["state_abbreviation"] = state
+        out["region"] = "National" if state == "US" else "Midwest"
+    return out
+
+
+RECORDS = [
+    # 2024: the United States row is Michigan + Ohio + the row with no state (160 + 40 + 24 = 224).
+    _row("Fluconazole", "2024", "US", "224", "210", "0.9375", "69"),
+    _row("Fluconazole", "2024", "MI", "160", "156", "0.975", "62"),
+    _row("Fluconazole", "2024", "OH", "40", "34", "0.85", "79"),
+    _row("Fluconazole", "2024", None, "24", "20", "0.8333333", "354"),
+    # The same Michigan isolates tested against the echinocandins: never added to the fluconazole rows.
+    _row("Micafungin Or Anidulafungin", "2024", "MI", "160", "11", "0.06875", "62"),
+    _row("Fluconazole", "2023", "MI", "140", "140", "1.0", "62"),
+]
+
+
+@pytest.fixture
+def real(tmp_path: Path) -> tuple[Registry, Engine]:
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, RECORDS)
+    build_snapshot(
+        lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/mdwz-ar4b.json", RECORDS)], [f]
+    )
+    return reg, Engine(registry=reg, lake=lake)
+
+
+def _table(out: Any) -> list[dict[str, Any]]:
+    assert isinstance(out, dict) and "rows" in out, out
+    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+
+
+def test_a_plain_c_auris_question_never_gets_a_resistance_share() -> None:
+    """Isolates tested aren't cases: a C. auris question that doesn't ask about resistance gets no series here."""
+    reg = load_registry(ROOT)
+    assert not tools.series_for(reg, "C. auris", None, DS)
+    assert not tools.series_for(reg, "Candida auris", None, DS)
+
+
+def test_a_resistance_question_reads_each_drug_as_its_own_series() -> None:
+    found = tools.series_for(load_registry(ROOT), "C. auris antifungal resistance", None, DS)
+    drugs = [s.filters["drug"] for _, s in found]
+    assert len(drugs) == len(set(drugs)) == 6
+    assert all(s.measure == "estimate" for _, s in found)  # a proportion, never labelled a percent
+
+
+def test_the_share_is_read_as_published_by_state_and_year(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = tools.get_series(reg, eng, condition="C. auris antifungal resistance", locations=["Michigan"],
+                           source_id=DS, fmt="json")  # fmt: skip
+    rows = {(r["condition"], str(r["year"])): r["value"] for r in _table(out)}
+    fluconazole = {k: v for k, v in rows.items() if "fluconazole" in k[0]}
+    assert sorted(fluconazole.values()) == [0.975, 1.0]  # proportions as CDC sent them, never rescaled
+    echino = [v for k, v in rows.items() if "echinocandin" in k[0]]
+    assert echino == [0.06875]  # its own series, never added to fluconazole
+
+
+def test_no_rate_per_100000_is_built_from_isolates(real: tuple[Registry, Engine]) -> None:
+    """get_rate gives CDC's own share as published, with no Census population applied: isolates aren't people."""
+    reg, eng = real
+    out = analysis.get_rate(reg, eng, condition="C. auris antifungal resistance", year=2024,
+                            locations=["Michigan"], source_id=DS, fmt="json")  # fmt: skip
+    rows = _table(out)
+    assert {r["value"] for r in rows} == {0.975, 0.06875}
+    assert all(r["computed"].startswith("as published") for r in rows)
+    assert all("no Census population is applied" in n for n in out["notes"][: len(rows)])
+
+
+_COLS = {
+    "drug": "VARCHAR", "year": "BIGINT", "state_abbreviation": "VARCHAR", "number_of_isolates": "BIGINT",
+    "number_of_resistant_isolates": "BIGINT", "percent_resistant": "DOUBLE", "drugid": "BIGINT",
+    "eventyearid": "BIGINT", "geographyid": "BIGINT",
+}  # fmt: skip
+_GOOD = {
+    "drug": "Fluconazole", "year": 2024, "state_abbreviation": "MI", "number_of_isolates": 160,
+    "number_of_resistant_isolates": 156, "percent_resistant": 0.975, "drugid": 3, "eventyearid": 309,
+    "geographyid": 62,
+}  # fmt: skip
+
+
+def _status(rows: list[dict[str, Any]], rule_id: str) -> str:
+    rules = [r for r in quality.rules_for(load_registry(ROOT).get(DS).contract) if r.id == rule_id]
+    assert len(rules) == 1, rule_id
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t ({', '.join(f'{c} {t}' for c, t in _COLS.items())})")
+    for r in rows:
+        con.execute(f"INSERT INTO t VALUES ({', '.join('?' for _ in _COLS)})", [r[c] for c in _COLS])
+    return str(quality.run_rules(con, "t", rules).results[0]["status"])
+
+
+def test_more_resistant_than_tested_fails() -> None:
+    assert _status([_GOOD], "resistant_not_above_tested") == "pass"
+    assert _status([{**_GOOD, "number_of_resistant_isolates": 161}], "resistant_not_above_tested") == "fail"
+
+
+def test_a_share_that_is_not_resistant_over_tested_fails() -> None:
+    assert _status([_GOOD], "share_matches_counts") == "pass"
+    assert (
+        _status([{**_GOOD, "percent_resistant": 97.5}], "share_matches_counts") == "fail"
+    )  # a percent, not 0-1
+
+
+def test_a_repeated_drug_year_and_place_warns() -> None:
+    assert _status([_GOOD], "one_row_per_drug_year_place") == "pass"
+    assert _status([_GOOD, _GOOD], "one_row_per_drug_year_place") == "warn"

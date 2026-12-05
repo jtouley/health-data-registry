@@ -69,6 +69,96 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_arln_cauris
+    description: 'Raw records of ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris) as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_arln_cauris.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - antifungal_class
+      - classid
+      - drug
+      - drugid
+      - eventyearid
+      - geographyid
+      - number_of_isolates
+      - number_of_resistant_isolates
+      - percent_resistant
+      - region
+      - state_abbreviation
+      - year
+    columns:
+    - name: antifungal_class
+      data_type: varchar
+      description: 'Publisher field antifungal_class, as text; read into antifungal_class (The antifungal class
+        of the drug, as CDC writes it: Azole, Echinocandin, Polyene, or ''Pan R'' for the pan-resistant row (resistant
+        to all three classes).)'
+    - name: classid
+      data_type: varchar
+      description: Publisher field classid, as text; read into classid (CDC's own numeric identifier for the antifungal
+        class (one per class on 2026-12-05). An identifier, never a number to compute with.)
+    - name: drug
+      data_type: varchar
+      description: 'Publisher field drug, as text; read into drug (The antifungal resistance is read against, as
+        CDC writes it: Fluconazole (tentative breakpoint MIC 32 µg/mL or more), Anidulafungin or Micafungin (4 or
+        more), Amphotericin B (2 or more), ''Micafungin Or Anidulafungin'' (resistant to either echinocandin) or
+        ''Pan Resistant'' (resistant to all three classes). Breakpoints from CDC''s C. auris profile page; neither
+        FDA nor CLSI has set breakpoints for C. auris.)'
+    - name: drugid
+      data_type: varchar
+      description: Publisher field drugid, as text; read into drugid (CDC's own numeric identifier for the drug
+        or combined category (one per drug on 2026-12-05). An identifier, never a number to compute with.)
+    - name: eventyearid
+      data_type: varchar
+      description: Publisher field eventyearid, as text; read into eventyearid (CDC's own numeric identifier for
+        the year (301 for 2016 to 309 for 2024 on 2026-12-05). An identifier, never a number to compute with.)
+    - name: geographyid
+      data_type: varchar
+      description: 'Publisher field geographyid, as text; read into geographyid (CDC''s own numeric identifier for
+        the place: one per state, DC and the United States (69), and 354 for the rows with no state. An identifier,
+        never a number to compute with.)'
+    - name: number_of_isolates
+      data_type: varchar
+      description: 'Publisher field number_of_isolates, as text; read into number_of_isolates (Number of C. auris
+        isolates the AR Lab Network tested against the drug in the year and place: isolates, not people or cases.)'
+    - name: number_of_resistant_isolates
+      data_type: varchar
+      description: 'Publisher field number_of_resistant_isolates, as text; read into number_of_resistant_isolates
+        (How many of the tested isolates had a minimum inhibitory concentration above CDC''s tentative breakpoint
+        for the drug (for the combined rows: resistant to either echinocandin, or to all three classes).)'
+    - name: percent_resistant
+      data_type: varchar
+      description: Publisher field percent_resistant, as text; read into percent_resistant (Share of the tested
+        isolates that were resistant, published as a proportion from 0 to 1 (resistant / tested) despite its name,
+        and read as published, never rescaled.)
+    - name: region
+      data_type: varchar
+      description: 'Publisher field region, as text; read into region (The AR Lab Network region the state belongs
+        to, as CDC writes it (Central, Mid-Atlantic, Midwest, Mountain, Northeast, Southeast, West), or ''National''
+        on the United States row. These are the network''s own regions (map: https://www.cdc.gov/antimicrobial-resistance-laboratory-networks/php/about/domestic.html),
+        not census regions. Empty for DC and the rows with no state.)'
+    - name: state_abbreviation
+      data_type: varchar
+      description: Publisher field state_abbreviation, as text; read into state_abbreviation (Two-letter postal
+        code of the state, DC, or 'US' for the United States row. Empty on the rows with no state (geography 354).)
+    - name: year
+      data_type: varchar
+      description: 'Publisher field year, as text; read into year (Year of specimen collection (CDC: ''Year classification
+        is defined by specimen collection date''). 2016 to 2024 on 2026-12-05; the portal shows 2017 to 2024.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_covid_adult_coverage
     description: 'Raw records of COVID-19 Vaccination Coverage Among Adults 18 Years and Older, by Season (NIS-FRVM)
       as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
