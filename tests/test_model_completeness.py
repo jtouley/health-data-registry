@@ -59,11 +59,8 @@ def unkeyed(ds: Dataset, root: Path = REPO) -> list[str]:
     or time bound to a column other than the semantic model's time dimension."""
     problems = []
     time_columns = {d.column for d in ds.semantic.dimensions if d.type == "time"}
-    # The catalog names the semantic dimension that holds the condition; the mart reads that dimension's column.
-    condition_column = next(
-        (d.column for d in ds.semantic.dimensions if d.name == ds.entry.conditions.dimension),
-        ds.entry.conditions.dimension,
-    )
+    named = {d.name: d.column for d in ds.semantic.dimensions}
+    condition_column = named.get(str(ds.entry.conditions.dimension), ds.entry.conditions.dimension)
     for sql in marts_reading(ds.id, root / "transform" / "models"):
         path = root / tg.MODEL_CONTRACTS / f"{sql.stem}.odcs.yaml"
         if not path.is_file():
@@ -74,8 +71,12 @@ def unkeyed(ds: Dataset, root: Path = REPO) -> list[str]:
         if bound is None:
             problems.append(f"{sql.stem} declares no conformedDimensions")
             continue
-        source_of = {c.name: c.source_field for c in contract.columns}
+        # A mart reading a period model names that model's columns: trace them to int_<id>'s own.
+        read = re.search(r"""ref\(\s*['"](int_[a-z0-9_]+)['"]\s*\)""", sql.read_text(encoding="utf-8"))
+        lineage = tg.period_lineage(ds).get(read.group(1) if read else "", {})
+        source_of = {c.name: lineage.get(c.source_field, c.source_field) for c in contract.columns}
         condition, time = bound["condition"].get("column"), bound["time"].get("column")
+        # The catalog names the condition's semantic dimension; the mart reads that dimension's column.
         if ds.entry.conditions.dimension and source_of.get(str(condition)) != condition_column:
             problems.append(f"{sql.stem}: condition is not the catalog's condition column")
         if time_columns and source_of.get(str(time)) not in time_columns:
