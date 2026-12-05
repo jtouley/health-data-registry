@@ -124,8 +124,11 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
     out = tools.suggest_datasets(
         reg, "HPV vaccination coverage among teens in Michigan", engine=eng, fmt="json"
     )
-    fits = {r["source_id"]: r["can_answer"] for r in _rows(out)}
-    assert fits[DS] == "yes"
+    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone.
+    row = {r["source_id"]: r for r in _rows(out)}[DS]
+    assert row["can_answer"] == "unknown", row
+    assert row["why"].startswith("this source doesn't declare which places it covers yet"), row
+    assert ";" not in row["why"], row
 
 
 @pytest.mark.parametrize("disease", ["tetanus", "Tetanus", "varicella", "hepatitis b", "measles", "HPV"])
@@ -139,11 +142,15 @@ def test_a_question_naming_only_the_disease_never_gets_coverage(disease: str) ->
 @pytest.mark.parametrize(
     ("asked", "label"),
     [
-        ("Tdap", "Tdap vaccination, at least one dose, teens 13-17"),
+        ("Tdap vaccination", "Tdap vaccination, at least one dose, teens 13-17"),
         ("tetanus vaccination", None),  # no series is named for tetanus: the vaccine is Tdap
         ("varicella vaccination", "Varicella vaccination, two doses or history of disease, teens 13-17"),
-        ("HepB", "HepB vaccination, at least three doses, teens 13-17"),
-        ("MMR", "MMR vaccination, at least two doses, teens 13-17"),
+        ("HepB vaccination", "HepB vaccination, at least three doses, teens 13-17"),
+        ("MMR vaccination", "MMR vaccination, at least two doses, teens 13-17"),
+        ("MenACWY vaccination", "MenACWY vaccination, at least one dose, teens 13-17"),
+        # A bare vaccine name uses none of the series' words (main's asked_with rule, #256), so it gets nothing.
+        ("Tdap", None),
+        ("MMR", None),
     ],
 )
 def test_a_vaccination_question_reaches_its_series(asked: str, label: str | None) -> None:
@@ -151,27 +158,41 @@ def test_a_vaccination_question_reaches_its_series(asked: str, label: str | None
     assert got == ([label] if label else [])
 
 
+def test_an_hpv_vaccination_question_gets_both_hpv_series() -> None:
+    got = [s.label for ds, s in tools.series_for(load_registry(ROOT), "HPV vaccination") if ds.id == DS]
+    assert got == [
+        "HPV vaccination up to date, teens 13-17 (both sexes)",
+        "HPV vaccination, at least one dose, teens 13-17 (both sexes)",
+    ]
+
+
 def test_every_catalogued_vaccine_has_a_named_series() -> None:
     ds = load_registry(ROOT).get(DS)
-    assert {s.condition for s in ds.semantic.series} == set(ds.condition_labels)
-    assert all(s.filters["vaccine"] == s.condition for s in ds.semantic.series)
-    assert all(g.asked_with for g in ds.semantic.generic_series)
+    # Each series reads one of CDC's vaccine labels (its vaccine filter) and is named "<vaccine> vaccination".
+    assert {s.filters["vaccine"] for s in ds.semantic.series} == set(ds.condition_labels)
+    assert all(s.condition.endswith(" vaccination") and s.asked_with for s in ds.semantic.series)
+    assert not ds.semantic.generic_series
 
 
-def test_naming_the_source_reads_the_publisher_label_as_asked() -> None:
-    """With source_id given, CDC's own label ('Tetanus') reads its coverage series: the question is about it."""
-    got = [s.label for _ds, s in tools.series_for(load_registry(ROOT), "Tetanus", source_id=DS)]
+def test_naming_the_source_still_takes_a_vaccination_question() -> None:
+    """Naming the source doesn't lift the asked_with words (#256): CDC's bare label ('Tetanus') gets nothing, and a
+    vaccination question about the vaccine reads its series."""
+    reg = load_registry(ROOT)
+    assert tools.series_for(reg, "Tetanus", source_id=DS) == []
+    got = [s.label for _ds, s in tools.series_for(reg, "Tdap vaccination", source_id=DS)]
     assert got == ["Tdap vaccination, at least one dose, teens 13-17"]
 
 
 def test_a_childhood_vaccination_question_gets_teen_rows_labelled_as_teens(
     built: tuple[Registry, Engine],
 ) -> None:
-    """The full catalog (DEV trial-d75afb70, #175): 'vaccination' in Michigan, Detroit and Wayne County reads only
-    this teen source, every row says teens 13-17, and the city and county are said to have no rows."""
+    """After DEV trial-d75afb70 (#175): a bare 'vaccination' names no vaccine and gets no coverage series (#256); a
+    vaccine's vaccination question in Michigan, Detroit and Wayne County reads only this teen source, every row says
+    teens 13-17, and the city and county are said to have no rows."""
     reg, eng = built
+    assert DS not in {ds.id for ds, _s in tools.series_for(reg, "vaccination")}
     out = tools.get_series(
-        reg, eng, condition="vaccination", locations=["Michigan", "Detroit", "Wayne County"], fmt="json"
+        reg, eng, condition="Tdap vaccination", locations=["Michigan", "Detroit", "Wayne County"], fmt="json"
     )
     rows = _rows(out)
     assert rows and {r["source_id"] for r in rows} == {DS}

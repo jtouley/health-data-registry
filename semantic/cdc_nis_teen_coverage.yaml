@@ -24,11 +24,13 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC publishes the 95% confidence interval as one text field (for example '60.3 to 68.3'), kept exactly as sent in the ci_95 column. It is not split into lower and upper numbers yet, so it isn't shown here: ask query_sql for ci_95 beside the estimate, or see describe_dataset."
 # Single-year series read the '13-17 Years' age row, the survey's whole age range (open question overall_row).
-# Each condition is CDC's vaccine label; some are disease names ('Tetanus', 'Varicella'). Labels name the vaccine,
-# and asked_with (written once, on the first series) keeps each series to questions about vaccination, so a question
-# naming only the disease ('tetanus', 'varicella') gets case counts, never a coverage percent.
+# Each condition names the vaccine and the word vaccination ("Tdap vaccination"); CDC's own vaccine label, some of
+# them disease names ('Tetanus', 'Varicella'), is the vaccine filter. asked_with (written once, on the first series)
+# keeps each series to questions about vaccination (main's rule, #256: a question uses one of the words whole and
+# names something beyond it), so a question naming only the disease ('tetanus', 'varicella') gets case counts,
+# never a coverage percent.
 series:
-  - condition: "HPV"
+  - condition: "HPV vaccination"
     label: "HPV vaccination up to date, teens 13-17 (both sexes)"
     metric: vaccination_coverage
     measure: percent
@@ -36,8 +38,8 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: &asked_with [vaccination, vaccinations, vaccinated, vaccine, vaccines, immunization, immunizations,
-      immunisation, coverage, tdap, menacwy, mmr, hepb]
-  - condition: "HPV"
+      immunisation, coverage]
+  - condition: "HPV vaccination"
     label: "HPV vaccination, at least one dose, teens 13-17 (both sexes)"
     metric: vaccination_coverage
     measure: percent
@@ -45,7 +47,7 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: *asked_with
-  - condition: "≥1 Dose MenACWY"
+  - condition: "MenACWY vaccination"
     label: "MenACWY vaccination, at least one dose, teens 13-17"
     metric: vaccination_coverage
     measure: percent
@@ -53,7 +55,7 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: *asked_with
-  - condition: "Tetanus"
+  - condition: "Tdap vaccination"
     label: "Tdap vaccination, at least one dose, teens 13-17"
     metric: vaccination_coverage
     measure: percent
@@ -61,7 +63,7 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: *asked_with
-  - condition: "Varicella"
+  - condition: "Varicella vaccination"
     label: "Varicella vaccination, two doses or history of disease, teens 13-17"
     metric: vaccination_coverage
     measure: percent
@@ -69,7 +71,7 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: *asked_with
-  - condition: "≥2 Doses MMR"
+  - condition: "MMR vaccination"
     label: "MMR vaccination, at least two doses, teens 13-17"
     metric: vaccination_coverage
     measure: percent
@@ -77,7 +79,7 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: *asked_with
-  - condition: "≥2 Doses Hep A"
+  - condition: "Hep A vaccination"
     label: "Hep A vaccination, at least two doses, teens 13-17"
     metric: vaccination_coverage
     measure: percent
@@ -85,20 +87,11 @@ series:
     location_dimension: place
     time_dimension: survey_year
     asked_with: *asked_with
-  - condition: "≥3 Doses HepB"
+  - condition: "HepB vaccination"
     label: "HepB vaccination, at least three doses, teens 13-17"
     metric: vaccination_coverage
     measure: percent
     filters: {vaccine: "≥3 Doses HepB", group_type: "Age", group: "13-17 Years"}
-    location_dimension: place
-    time_dimension: survey_year
-    asked_with: *asked_with
-# Every catalogued vaccine has a named series above, so this template is reached only by a label catalogued later.
-# Doses are not pinned: for a vaccine with more than one dose row, the query declines rather than picks one.
-generic_series:
-  - metric: vaccination_coverage
-    measure: percent
-    filters: {group_type: "Age", group: "13-17 Years"}
     location_dimension: place
     time_dimension: survey_year
     asked_with: *asked_with

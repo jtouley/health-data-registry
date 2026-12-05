@@ -54,3 +54,9 @@ contract: contracts/cdc_nis_teen_coverage.odcs.yaml
 semantic_model: semantic/cdc_nis_teen_coverage.yaml
 status: draft
 hosting: public
+# Every source gets staging, intermediate and mart models, its mart keyed to the conformed dimensions
+# (docs/dev/README.md, Adding a dataset).
+dbt_models:
+  status: pending
+  tracked_in: "#283"
+  reason: "Staging and intermediate models are in place; its mart is not built yet, and it moves to a generated mart keyed to the conformed place, condition and time dimensions (conformedDimensions) once its contract declares them."
