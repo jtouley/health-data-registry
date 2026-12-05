@@ -146,6 +146,13 @@ CASES = [
         match="row_field",
     ),
     Case(
+        "row_field that is a column in another case refused",
+        {"shape": "table", "table_selector": "table", "row_field": "table_row"},
+        page("<table><tr><th>Table_Row</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"),
+        refused=LayoutError,
+        match="row_field",
+    ),
+    Case(
         "row-level table refused by the core guard",
         {"shape": "table", "table_selector": "table"},
         page(
@@ -216,6 +223,8 @@ def test_select_semantics() -> None:
         ({"shape": "listing", "table_selector": "t"}, "listing"),
         ({"shape": "table", "table_selector": "t", "extra": 1}, "Extra inputs"),
         ({"shape": "table", "table_selector": "t", "row_field": "Row #"}, "row_field"),
+        ({"shape": "table", "table_selector": "t", "row_field": "document_url"}, "adapter itself adds"),
+        ({"shape": "table", "table_selector": "t", "row_field": "failed_checks"}, "adapter itself adds"),
     ],
 )
 def test_config_refusals(block: dict[str, Any], match: str) -> None:
@@ -315,3 +324,9 @@ def test_row_field_is_for_tables_only() -> None:
 
     with pytest.raises(ValidationError, match="shape table only"):
         HtmlTableConfig.model_validate({"shape": "listing", "row_field": "table_row", "listing": LISTING})
+
+
+def test_row_field_reserves_every_field_the_adapter_adds() -> None:
+    from health_data_registry.source_config import ROW_FIELD_RESERVED
+
+    assert set(DOCUMENT_FIELDS) | {"failed_checks"} == ROW_FIELD_RESERVED

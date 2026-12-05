@@ -22,7 +22,7 @@ schema:
       - property: conformedDimensions
         description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
         value:
-          place: {column: place_label, keyedBy: name}
+          place: {column: place_key, keyedBy: key}
           condition: {column: condition, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_tb_reporting_areas}

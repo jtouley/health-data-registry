@@ -7,7 +7,9 @@ country: US
 research_areas: [infectious_disease]
 id_areas: [tb]
 years: {start: 2023, end: 2024}
-geography: [nation, state]
+# The United States, states and DC, New York City, and the territories and freely associated states, which GBD lists
+# as locations of their own.
+geography: [nation, state, city, country]
 shape: estimate_table
 grain: "One row is one reporting area (the United States, a state, the District of Columbia, New York City, New York State without New York City, or a U.S. territory or freely associated state) in one year, 2023 or 2024, with the number of verified tuberculosis disease cases CDC counted there and CDC's incidence rate per 100,000 population, as printed in Reported Tuberculosis in the United States, 2024."
 refresh: annual

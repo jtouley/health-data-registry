@@ -77,3 +77,20 @@ def test_spacer_rows_are_blank_and_numbered(table: tuple[list[str], list[dict[st
     blank = [r for r in records if not r["Reporting area"]]
     assert blank and all(not any(v for k, v in r.items() if k != "table_row") for r in blank)
     assert [r["table_row"] for r in records] == [str(i) for i in range(1, len(records) + 1)]
+
+
+def test_percentage_change_cells_are_numbers_or_empty(table: tuple[list[str], list[dict[str, str]]]) -> None:
+    # Staging casts these strictly and the contract declares no missing code for them: printed text here (a dash
+    # for an area with no cases in 2023) would refuse the whole load, so it would need a missing code first.
+    _labels, records = table
+    for col in ("CasesPercentage change", "Incidence ratesPercentage change"):
+        odd = [(r["Reporting area"], r[col]) for r in records if r[col].strip() and not _is_number(r[col])]
+        assert odd == [], col
+
+
+def _is_number(text: str) -> bool:
+    try:
+        float(text.strip())
+    except ValueError:
+        return False
+    return True

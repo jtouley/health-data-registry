@@ -433,3 +433,24 @@ def test_the_drift_check_reads_the_columns_a_pivot_reads(tmp_path: Path, monkeyp
     monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: served - {"m12024"})
     assert cli.check_contracts(reg) == 1
     assert "DRIFT toy_cases: publisher no longer serves m12024" in capsys.readouterr().err
+
+
+def test_an_html_table_row_field_named_like_the_unpivots_key_field_is_refused(tmp_path: Path) -> None:
+    from health_data_registry.registry import RegistryError
+
+    repo = Path(__file__).resolve().parents[2]
+    ds = "cdc_tb_reporting_areas"
+    write_registry(
+        tmp_path / "clash",
+        catalog=(repo / "catalog" / f"{ds}.yaml")
+        .read_text()
+        .replace('key_field: "Year"', 'key_field: "table_row"'),
+        contract=(repo / "contracts" / f"{ds}.odcs.yaml").read_text(),
+        semantic=(repo / "semantic" / f"{ds}.yaml").read_text(),
+    )
+    for d, name in (("catalog", "{}.yaml"), ("contracts", "{}.odcs.yaml"), ("semantic", "{}.yaml")):
+        (tmp_path / "clash" / d / name.format("toy_cases")).rename(tmp_path / "clash" / d / name.format(ds))
+    with pytest.raises(
+        RegistryError, match="row_field table_row is also the field staging extension wide_to_long"
+    ):
+        load_registry(tmp_path / "clash")

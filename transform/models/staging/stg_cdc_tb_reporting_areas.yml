@@ -49,9 +49,11 @@ models:
   columns:
   - name: table_row
     data_type: bigint
-    description: The row's position among the table's printed body rows, 1 for the United States row (metadata the
-      html_table adapter adds, not a publisher value). It keeps apart rows CDC printed alike, the two blank spacer
-      rows, and keeps CDC's printed order.
+    description: 'The row''s position among the table''s printed body rows, 1 for the United States row (metadata
+      the html_table adapter adds, not a publisher value). It keeps apart rows CDC printed alike, the two blank
+      spacer rows, and keeps CDC''s printed order. It is a position, not an area''s identifier: one row more or
+      fewer on the page renumbers every later row, so a later snapshot''s table_row can name a different area. Compare
+      snapshots on reporting_area and year, never on table_row.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -68,14 +70,16 @@ models:
       New York City; footnote 2), ''New York City'', or one of five U.S. territories (American Samoa, Guam, Northern
       Mariana Islands, Puerto Rico, U.S. Virgin Islands) or three freely associated states (Federated States of
       Micronesia, Republic of the Marshall Islands, Republic of Palau). Cases are counted by the person''s reported
-      residence (technical notes). Empty on the table''s two blank spacer rows.'
+      residence (technical notes). Empty (no value) on the table''s two blank spacer rows, which print an empty
+      cell here.'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: Reporting area
       unit: null
       codes: []
-      missing_codes: []
+      missing_codes:
+      - ''
     data_tests:
     - not_all_empty:
         name: stg_cdc_tb_reporting_areas_reporting_area_filled

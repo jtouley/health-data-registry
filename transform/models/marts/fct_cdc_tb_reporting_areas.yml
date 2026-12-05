@@ -21,8 +21,8 @@ models:
     - year
     conformed_dimensions:
       place:
-        column: place_label
-        keyedBy: name
+        column: place_key
+        keyedBy: key
       condition:
         column: condition
         keyedBy: label

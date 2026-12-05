@@ -1831,8 +1831,9 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles; an html table's ``row_field`` when the catalog names one) needs a contract column reading each, typed; and a staging step that adds to the grain
-    (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
+    the source reconciles; an html table's ``row_field`` when the catalog names one) needs a contract column
+    reading each, typed; and a staging step that adds to the grain (wide_to_long's ``key_field``, never the
+    row_field's name) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
     from health_data_registry.adapters.extensions import resolved
@@ -1863,6 +1864,11 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     for ext, args in resolved(entry.source.extensions, "staging"):
         reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
         step = ext.run(args, "raw", reads)
+        if row_field is not None and str(row_field).casefold() in {f.casefold() for f in step.key_fields}:
+            raise RegistryError(
+                f"{entry.id}: the html table's row_field {row_field} is also the field staging extension {ext.name} "
+                "makes; give the row_field another name"
+            )
         for f in step.key_fields:
             if not any(c.name in keyed for c in by_field.get(f, [])):
                 raise RegistryError(

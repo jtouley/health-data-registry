@@ -35,6 +35,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     UnknownDataset,
+    label_key,
     norm_label,
     spelling_key,
 )
@@ -1157,10 +1158,23 @@ def _not_places(words: Sequence[str]) -> str:
 # ------------------------------------------------------------------------------------------ series
 
 
+# A footnote marker a publisher prints after a name: digits, or the asterisk, dagger, double dagger or section sign.
+_FOOTNOTE_MARKER = r"[0-9*†‡§]+"
+
+
 def _place_of(col: Column, text: str) -> geo.Place | None:
-    """The place a label names: as written, or as the contract's renamedLabels map it (a footnote marker printed
-    after a place's name, such as 'United States1')."""
-    return geo.place(text) or geo.place(col.canonical_label(text))
+    """The place a label names: as written, or, when the contract's renamedLabels map it to the same name with only
+    a footnote marker after it (such as 'United States1'), the place that name is. A rename to any other name never
+    makes a label a place here: a drafted rename of a sub-area to its state ('Chicago' to 'Illinois') must not
+    serve the sub-area as the whole state. A footnote can still mean a part (New York State without New York
+    City), which the column's partialPlaces declares."""
+    p = geo.place(text)
+    if p is not None:
+        return p
+    key, target = label_key(text), col.canonical_label(text)
+    if target != key and re.fullmatch(re.escape(target) + _FOOTNOTE_MARKER, key):
+        return geo.place(target)
+    return None
 
 
 def _place_key(col: Column) -> Callable[[str], str]:

@@ -138,7 +138,8 @@ def read_table(
     rows = _rows(table)
     head = [tr for tr in rows if tr.parent is not None and tr.parent.tag == "thead"] or rows[:1]
     labels = _header(entry, cfg, head)
-    if cfg.row_field is not None and cfg.row_field in labels:
+    # Compared ignoring case: DuckDB reads identifiers so, and 'Table_Row' beside 'table_row' would collide late.
+    if cfg.row_field is not None and cfg.row_field.casefold() in {lbl.casefold() for lbl in labels}:
         raise LayoutError(
             f"{entry.id}: the table has a column named {cfg.row_field}, the row_field the catalog names"
         )

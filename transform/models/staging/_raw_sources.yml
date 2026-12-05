@@ -1508,7 +1508,7 @@ sources:
         York City'', or one of five U.S. territories (American Samoa, Guam, Northern Mariana Islands, Puerto Rico,
         U.S. Virgin Islands) or three freely associated states (Federated States of Micronesia, Republic of the
         Marshall Islands, Republic of Palau). Cases are counted by the person''s reported residence (technical notes).
-        Empty on the table''s two blank spacer rows.)'
+        Empty (no value) on the table''s two blank spacer rows, which print an empty cell here.)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -1524,9 +1524,12 @@ sources:
         removed.; read into document_url (The address of the page the row was read from (metadata the adapter adds).)'
     - name: table_row
       data_type: varchar
-      description: Publisher field table_row, as text; read into table_row (The row's position among the table's
+      description: 'Publisher field table_row, as text; read into table_row (The row''s position among the table''s
         printed body rows, 1 for the United States row (metadata the html_table adapter adds, not a publisher value).
-        It keeps apart rows CDC printed alike, the two blank spacer rows, and keeps CDC's printed order.)
+        It keeps apart rows CDC printed alike, the two blank spacer rows, and keeps CDC''s printed order. It is
+        a position, not an area''s identifier: one row more or fewer on the page renumbers every later row, so a
+        later snapshot''s table_row can name a different area. Compare snapshots on reporting_area and year, never
+        on table_row.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
