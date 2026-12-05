@@ -227,6 +227,13 @@ outputPorts:
     contractId: census_county_pop
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_svi_county
+    description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_svi_county
+    customProperties:
+      - {property: hosted, value: true}
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables
