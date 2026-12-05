@@ -154,9 +154,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- Nightly mutation tests split `registry.py` into shards of about 70 estimated mutants instead of 50, so the
-  coverage model (#290) merged with main lists 229 shards, under the 240 the headroom check allows. Every mutant
-  still runs; only the shards are fewer, and each takes about 4 to 7 minutes plus setup.
+- Nightly mutation tests split `registry.py` into shards of about 90 estimated mutants instead of 50. On main,
+  `--list --all` lists 215 shards instead of 227. The reason is the coverage model (#290): merged with main it
+  lists 241 shards at 50, past the 240 the headroom check allows, and 223 at 90. Every mutant still runs; only
+  the shards are fewer, and each takes about 5 to 9 minutes plus setup.
 - CI time is a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026).
   The "CI budget" step of "CI result" is gone, so no job or step of a CI run measures time. The nightly
   `.github/workflows/ci-time.yml` (`scripts/ci_time.py`) judges main's newest green CI run against the 20 before
