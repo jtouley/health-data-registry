@@ -131,15 +131,19 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
         "columns": ["source_id", "title", "publisher", "years", "geography", "updated", "last_fetched",
-                    "review", "contract_version", "data_from", "source_url", "retrieved_at", "raw_sha256", "version", "licence", "citation", "contract_status"],
+                    "review", "live", "contract_version", "data_from", "source_url", "retrieved_at", "raw_sha256", "version", "licence", "citation", "contract_status"],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year",
                   "Centers for Disease Control and Prevention", "2022-2024", "nation state", "weekly", "2026-11-24",
-                  "draft", "0.1.0", "the local lake (a maintainer's copy)", "https://data.cdc.gov/d/toy0-toy0",
+                  "draft", "live", "0.1.0", "the local lake (a maintainer's copy)", "https://data.cdc.gov/d/toy0-toy0",
                   "2026-11-24T12:00:00", "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   f"snapshot {_snapshot_id(lake)}; contract 0.1.0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
                   "CDC. Toy table. https://data.cdc.gov/d/toy0-toy0", "draft"]],
-        "notes": ["review = draft means no maintainer has checked this source's contract yet."],
+        "notes": ["review = draft means no maintainer has checked this source's contract yet.",
+                  "live says whether the source has passed the go-live checks (three runs of new physicians' "
+                  "questions, which are its review): 'live', 'live, not yet passed the gate' (served as it was until "
+                  "it passes), or 'not yet live' with what it still needs. The hosted server serves only the first "
+                  "two."],
     }  # fmt: skip
     assert _json(tools.list_sources(registry, None, fmt="json"))["rows"][0][6] == ""
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]

@@ -201,6 +201,9 @@ src/health_data_registry/
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
+  golive.py       the go-live gate (hard rule 17): readiness per dataset and exact contract text, from
+                  control_plane/golive.yaml and the append-only run log exported to control_plane/readiness_runs/
+  context_pack.py `context-pack <dataset>`: all a go-live question writer is given (declarations and lake stats)
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
@@ -295,6 +298,7 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    as a draft, and a catalog entry that claims a review the decisions don't record is shown as a draft with a
    caveat and fails `validate` and CI. Decisions are the maintainer's: agents never run `decide`, a change to
    `control_plane/owner_decisions/` lands in a PR that changes nothing else, and only the maintainer approves it.
+   For going live, hard rule 17's passing runs are the review: `decide review` is available but not required.
 4. **No patient data.** No upload or local-file tool, ever. Tools read only catalogued public sources. Never join
    record-level public-use files to anything that could re-identify a person; keep publishers' suppression flags.
 5. **No data in git.** Snapshots, raw fetches, Parquet and DuckDB files stay out of the repo (`lake/` is ignored).
@@ -342,6 +346,21 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     - The raw source contract (`transform/models/staging/_raw_sources.yml`, generated from the ODCS contract) is
       loose: every field the publisher sends, kept as sent, as text, with no projection and no casts.
     - Types, casts and key checks happen in staging, using the column types the ODCS contract declares.
+16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
+    `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
+    The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
+17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md)). Every new or changed contract gets 3 newly written question sets: a Sonnet
+    writer (from `context-pack` alone), a Sonnet answerer through the real MCP server, and an Opus judge on the
+    fixed rubric (`eval/rubric.md`), with the score computed by `eval/score.py`, never by the judge. A dataset goes
+    live (a published hub release, served by the hosted server) only when all 3 sets, for its exact contract text,
+    score at least the config's threshold (80%) with every question answered. This replaces human contract review:
+    the eval is the review.
+    - It runs in CI (the `eval` GitHub environment holds the keys): on new or changed contracts, on release PRs and
+      nightly, one matrix job per dataset. Fix items become labelled issues; the readiness export
+      (`control_plane/readiness_runs/`) lands by a bot PR that changes nothing else.
+    - Replies to physicians name the source in plain words; the URL, date and APA 7 citation only when asked; never
+      a hash, snapshot id or contract version (the rubric marks each as a defect).
+    - Mutation tests block nothing here (rule 13 runs them nightly).
 
 ## Skills and how to use them
 
