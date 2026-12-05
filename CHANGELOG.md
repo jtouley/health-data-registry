@@ -182,6 +182,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_nndss_annual_tables`, NNDSS's finalized annual Table 2
+  for 2023 (Tables 2a to 2u), reported cases of each notifiable infectious disease by reporting area, read from
+  CDC's PDF documents on CDC Stacks. The `pdf_table` adapter now reads ruled tables with multi-level headers, and
+  a `printed_line` extension parses printed lines. Condition names are CDC's printed headers with their
+  footnote marks; CDC's legend codes are kept beside the count, and '—' reads as not reported, never a zero.
+  C. auris screening counts are returned as published, with no rate per 100,000 (the same CDC case definition as
+  the weekly table). New York State excluding New York City is marked as a partial place. Mart
+  `fct_cdc_nndss_annual_tables`, generated from its model contract.
 - `choose_output_format` (CLI `choose-output-format`) and the "Which format should I aim for?" helper: for one
   project, which output fits now (conference abstract or poster, research letter or brief report, full original
   manuscript, or viewpoint or perspective), from structured answers only. It gives each format's probability of
