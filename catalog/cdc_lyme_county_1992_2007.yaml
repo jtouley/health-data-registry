@@ -11,6 +11,7 @@ years: {start: 1992, end: 2007}
 # writes 'Suppressed' or 'Unknown' in place of a withheld or unreported county or state: a row whose county is
 # withheld still counts in its state when the state is named, and a row whose state is withheld or unknown counts
 # in the nation only. The series answer by state and nation, so county is left out here until a county series
+# TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
 # exists (#262); until then the fips column is read with query_sql.
 geography: [nation, state]
 shape: frequency_table
@@ -32,11 +33,12 @@ source:
 codebook_url: https://data.cdc.gov/api/views/84rx-ksgd.json
 caveats:
   - "These years have confirmed cases only: CDC's probable case definition began in 2008. Years 2008 to 2021 (cdc_lyme_county_2008_2021) and 2022 onward (cdc_lyme_county) are separate sources and are never joined to this one into one trend."
-  - "Counts are confirmed cases reported to NNDSS by county of residence. CDC says not every case is reported, some reported cases may be another illness, and a sudden change can reflect a state's capacity to capture and classify cases rather than a true change in disease."
-  - "Where fewer than 5 records share a county, state, sex and age group, CDC writes 'Suppressed' in place of those values and keeps the row. Those cases count in the national total (and the state's, when only the county is withheld) but can't be placed in a county; they are never dropped and never spread across places."
-  - "A state's figure adds only the rows whose state column names it. Two rows (2 cases) have a suppressed state but a county code on 2026-11-25; they count only in the national total until a maintainer reviews how to place them."
+  - "Counts are confirmed cases reported to NNDSS by county of residence. CDC says not every case is reported, some reported cases may be another illness, and a sudden change can reflect a state's capacity to capture and classify cases rather than a true change in disease (dataset Data Limitations)."
+  - "Where fewer than 5 records share a county, state, sex and age group, CDC writes 'Suppressed' in place of those values and keeps the row. Those cases count in the national total (and the state's, when only the county is withheld) but can't be placed in a county; they are never dropped and never spread across places (column descriptions)."
+  - "A state's figure adds only the rows whose state column names it. Two rows (2 cases) have a suppressed state but a county code (data.cdc.gov, checked 2026-11-25 and 2026-12-04); they count only in the national total until a maintainer reviews how to place them."
+  # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
   - "Asked for no particular places, the state series also lists 'Suppressed' and 'Unknown' beside the states. Those are CDC's labels for a state it withheld or that was not reported, not places; their cases are in the national series."
-  - "Counts are by reporting year; CDC updates the table once a year after health departments verify the data."
+  - "Counts are by reporting year; CDC updates the table once a year after health departments verify the data (dataset description)."
 gbd:
   # GBD 2023 has no Lyme disease cause (IHME GBD connector lookup_term, 2026-11-25: no match), so nothing is keyed
   # to a GBD cause. States are written as postal codes, which geo.py resolves to the GBD state names.

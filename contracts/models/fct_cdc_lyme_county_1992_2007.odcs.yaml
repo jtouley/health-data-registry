@@ -8,6 +8,7 @@ domain: infectious_disease
 description:
   purpose: "Every row of CDC's Lyme disease county table for 1992 to 2007 (cdc_lyme_county_1992_2007) as one fact per year, place, case status, sex and age group, with the case-definition era and statuses that say in words whether CDC published the count, the state and the county."
   usage: "Add frequency within this table only: the eras never form one trend, because CDC split the tables where the case definitions changed. A state's figure adds the rows whose state_status is a state postal code and whose state names it; the nation adds every row. The statuses qualify a row; nothing is dropped, moved or filled in because of them."
+  # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
   limitations: "Inherits every open question of the source contract. Not read by the MCP server yet: get_series and the analysis tools read the snapshot through the semantic model (follow-up issue). Which state a row with an unknown or suppressed state and a known county belongs to is not decided here (hard rule 1)."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_lyme_county_1992_2007.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}

@@ -26,11 +26,11 @@ source:
   api_url: https://data.cdc.gov/resource/53g5-jf7x.json
 codebook_url: https://data.cdc.gov/d/53g5-jf7x
 caveats:
-  - "A percent of all deaths, not a death rate: deaths involving the virus divided by deaths from all causes in the same week and group. It rises when the virus kills more people or when other deaths fall."
+  - "A percent of all deaths, not a death rate: deaths involving the virus divided by deaths from all causes in the same week and group. It rises when the virus kills more people or when other deaths fall (column descriptions: deaths, total deaths and the percent of deaths due to the pathogen)."
   - "Deaths 'involving' a virus (column description): the virus is on the death certificate, not necessarily as the underlying cause. A death can involve more than one virus."
-  - "One figure for US residents as a whole each week: there is no state or regional breakdown, and no all-ages or all-people row, only age groups, race and Hispanic origin groups and sexes, which are never added together."
-  - "NCHS suppresses death counts from 1 to 9 for confidentiality; the deaths and percent are then empty, never zero, and the row keeps NCHS's suppression note."
-  - "Provisional: counts are not final and later loads can revise any recent week; NCHS marks the provisional years in the row."
+  - "One figure for US residents as a whole each week: there is no state or regional breakdown, and no all-ages or all-people row, only age groups, race and Hispanic origin groups and sexes, which are never added together (metadata geographic unit: Nation; the demographic_type column)."
+  - "NCHS suppresses death counts from 1 to 9 for confidentiality; the deaths and percent are then empty, never zero, and the row keeps NCHS's suppression note (the suppressed column's description)."
+  - "Provisional: counts are not final and later loads can revise any recent week; NCHS marks the provisional years in the row (the provisional column)."
   - "Combined is a separate cause row for the three viruses together; what it counts (any of the three, each death once) is not stated, and it is never added to the single-virus rows."
 gbd:
   # No GBD keys: a percent of all deaths is not a GBD measure, and the cause mapping waits for a maintainer
