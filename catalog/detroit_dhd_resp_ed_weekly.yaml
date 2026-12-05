@@ -36,11 +36,11 @@ source:
           "Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
-  - "A share of emergency department visits, not a case count: it moves with how many people come to the ED for anything else."
+  - "A share of emergency department visits, not a case count: it moves with how many people come to the ED for anything else (the chart's axis reads 'Percent of All ED Visits')."
   - "The dashboard shows only its most recent weeks (7 weeks on 2026-11-24); older weeks drop off and are not kept here."
   - "Which emergency departments are counted, and whether a visit is placed in Detroit by the patient's residence or the hospital's address, is not stated (see the contract's open questions)."
-  - "Shares are never added across diagnoses or weeks."
-  - "The Detroit Health Department states no terms for reuse, so this source is read live from the city and never stored or published."
+  - "Shares are never added across diagnoses or weeks: each share is of its own week's visits (the chart's axis: 'Percent of All ED Visits')."
+  - "The Detroit Health Department states no terms for reuse, so this source is read live from the city and never stored or published (ADR 0009; the contract's licence entry)."
 gbd:
   location_column: null
   causes:

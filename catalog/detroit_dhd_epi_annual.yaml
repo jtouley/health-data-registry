@@ -40,9 +40,9 @@ source:
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/NotesResources
 caveats:
   - "Detroit and Michigan figures come from the dashboard's yearly charts. The rate's denominator is not stated; don't compare these rates with another source until it is confirmed (an open question in the contract)."
-  - "The place is the chart's legend label ('Detroit Case Rate', 'Michigan Case Rate'); Michigan includes Detroit."
-  - "Rates are never added; counts for Detroit and Michigan are never added together (Michigan already includes Detroit)."
-  - "The Detroit Health Department states no terms for reuse, so this source is read live from the city and never stored or published."
+  - "The place is the chart's legend label ('Detroit Case Rate', 'Michigan Case Rate'); Michigan includes Detroit (Detroit is a city in Michigan: a structural fact of the places)."
+  - "Rates are never added; counts for Detroit and Michigan are never added together (Michigan already includes Detroit; the contract declares no total rows)."
+  - "The Detroit Health Department states no terms for reuse, so this source is read live from the city and never stored or published (ADR 0009; the contract's licence entry)."
 gbd:
   location_column: null
   causes:

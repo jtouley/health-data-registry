@@ -36,10 +36,10 @@ source:
 codebook_url: https://www.michigan.gov/measles
 caveats:
   - "Counts are the dashboard's running total for the current measles season as MDHHS shows it; the dashboard does not state the period in its data (see the contract's open questions)."
-  - "A county is the county MDHHS assigns the case to; the dashboard does not say whether that is residence."
-  - "Outbreak-associated cases are a subset of all reported cases in the county, never added to them."
-  - "MDHHS states no terms for reuse, so this source is read live from MDHHS and never stored or published."
-  - "The dashboard's exposure-site lists (sites with street addresses) are never read; only county counts are."
+  - "A county is the county MDHHS assigns the case to; the dashboard does not say whether that is residence (an open question in the contract)."
+  - "Outbreak-associated cases are a subset of all reported cases in the county, never added to them (the contract: the dashboard reports each county's cases with the outbreak-associated subset)."
+  - "MDHHS states no terms for reuse, so this source is read live from MDHHS and never stored or published (ADR 0009; the contract's licence entry)."
+  - "The dashboard's exposure-site lists (sites with street addresses) are never read; only county counts are (hard rule 4: nothing that could point to a person)."
 gbd:
   location_column: null
   causes:
