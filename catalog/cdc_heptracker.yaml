@@ -63,9 +63,3 @@ contract: contracts/cdc_heptracker.odcs.yaml
 semantic_model: semantic/cdc_heptracker.yaml
 status: draft
 hosting: public
-# Every source gets staging, intermediate and mart models, its mart keyed to the conformed dimensions
-# (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Its mart is hand-written and not yet keyed to the conformed place, condition and time dimensions (conformedDimensions); it moves to a generated mart once dim_place, dim_condition and dim_time land."

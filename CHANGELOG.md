@@ -304,6 +304,19 @@ All notable changes to this project are documented here. The format follows
 - RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
   clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
   Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
+- The hand-written marts of COVID-19 and RSV adult vaccination coverage, the three Lyme disease county tables,
+  NHANES infectious disease prevalence, NCHS respiratory deaths, NSSP laboratory positivity and HepTracker are now
+  generated from their model contracts (0.2.0) and keyed to the conformed place, condition and time dimensions,
+  with the same rows and values as before. Two status labels changed: the coverage label names CDC's suppression
+  flag exactly as sent (no longer trimmed), and the Lyme state and county markers ('Suppressed', 'Unknown') are
+  read with edge spaces trimmed, while a postal code or FIPS code must match exactly as sent. The coverage facts
+  now carry the vaccine; NHANES carries the nation's place key, and NCHS reads it from its jurisdiction column, so a
+  row for any other jurisdiction says it is not keyed; HepTracker says which place each row covers and what kind
+  (`place_level`: the nation for CDC's Total row, a state or DC, an HHS region such as 'HHS Region 5', or not
+  stated for the other groupings); each Lyme fact names its one condition and keys a five-digit county FIPS code
+  as `place_key` (US-<FIPS>), saying 'not keyed' on every other row. Their catalog entries no longer declare
+  pending dbt models. Status columns can test two things on one row (`all`) and a code's shape (`matches`, exact
+  and untrimmed); a concat may read a column an `all` or `matches` branch has shown is filled.
 - Marts generated from their model contracts (`make contracts`): `fct_cdc_haicviz_cdi`, `fct_cdc_nhsn_ar_hai`,
   `fct_cdc_schoolvaxview_kindergarten` and the Census population dimension `dim_census_county_pop`. Each keeps
   every row of its intermediate model, renames or derives each column as its contract declares, and declares how
