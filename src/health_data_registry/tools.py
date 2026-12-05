@@ -240,6 +240,7 @@ def _haystack(ds: Dataset) -> set[str]:
 # short token, which list_sources' geography_level filter takes. nation, state, county and country are words already.
 _GEOGRAPHY_WORDS = {
     "surveillance_sites": "pooled surveillance sites (such as CDC's Emerging Infections Program)",
+    "sewershed": "wastewater sampling sites (each the area draining to one sewage plant)",
 }
 
 

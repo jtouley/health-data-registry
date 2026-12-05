@@ -110,9 +110,10 @@ def test_a_wastewater_question_routes_here() -> None:
 
 
 def test_a_plain_covid_question_never_gets_wastewater_unasked() -> None:
-    """A wastewater level names a virus but counts no cases (series asked_with)."""
-    row = _mine("COVID-19 cases in Ohio")
-    assert row is None or row["can_answer"] != "yes", row
+    """A wastewater level names a virus but counts no cases (series asked_with). The question names no place, so
+    only the asked_with gate can turn it away."""
+    row = _mine("COVID-19 cases")
+    assert row is None or (row["can_answer"] == "no" and "wastewater" in row["why"]), row
 
 
 def test_get_series_reads_each_site_level_as_published_and_never_adds(
@@ -151,7 +152,9 @@ def test_cdc_s_own_names_reach_its_labels() -> None:
 def test_a_state_question_is_told_the_table_is_by_sampling_site() -> None:
     row = _mine("COVID-19 wastewater in Michigan")
     assert row is not None and row["can_answer"] == "no", row
-    assert "sewershed only, not state" in row["why"]
+    assert (
+        "wastewater sampling sites (each the area draining to one sewage plant) only, not state" in row["why"]
+    )
 
 
 def test_a_virus_alone_never_gets_the_wastewater_level(real: tuple[Registry, Engine, Path, Any]) -> None:

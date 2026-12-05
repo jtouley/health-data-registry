@@ -127,7 +127,8 @@ def build_server(
     ) -> Out:
         """What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched,
         its licence and whether its contract has been reviewed. geography_level: nation, state, county, country,
-        surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place)."""
+        surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
+        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(

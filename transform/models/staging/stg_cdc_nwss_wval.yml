@@ -101,7 +101,8 @@ models:
     description: 'CDC''s estimate of the number of people the site serves: those served by the treatment plant,
       or by the upstream location when the sample is taken upstream (column description). An estimate of the sewershed''s
       size, not a count of people tested or infected. Sites can serve overlapping areas, so it is never added across
-      sites.'
+      sites. Filled in every row on 2026-12-02, but CDC doesn''t state it is always filled, so it isn''t required:
+      an empty value is kept empty, and the fill-rate check names a column that is empty in every row.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -109,8 +110,11 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: stg_cdc_nwss_wval_population_served_filled
+        config:
+          severity: warn
   - name: source
     data_type: varchar
     description: 'Which programs supplied the site''s data, comma-separated when more than one (column description):
@@ -155,7 +159,9 @@ models:
       its upper value. SARS-CoV-2 (COVID-19): Very Low up to 2.6, Low up to 4.9, Moderate up to 7.9, High up to
       11.6, Very High above 11.6. Influenza A: up to 2.4, 5.5, 10.2, 15.6, Very High above 15.6. RSV: up to 1.7,
       3.4, 5.4, 8.1, Very High above 8.1. CDC set them by Jenks natural breaks on the latest 24 months in August
-      2026; the category is read as published and never worked out here.'
+      2026; the category is read as published and never worked out here. Filled in every row on 2026-12-02, but
+      CDC doesn''t state it is always filled (a ''limited/no data'' week may come with none), so it isn''t required:
+      an empty value is kept empty.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -163,13 +169,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: stg_cdc_nwss_wval_site_wval_category_filled
+        config:
+          severity: warn
   - name: date_included_in_wval
     data_type: date
-    description: The date the site first submitted samples that count towards its WVAL (column description). Until
-      a site has 182 days (SARS-CoV-2) or 365 days (influenza A and RSV) of its own data, its WVAL uses its laboratory's
-      baseline (WVAL methods page).
+    description: 'The date the site first submitted samples that count towards its WVAL (column description). Until
+      a site has 182 days (SARS-CoV-2) or 365 days (influenza A and RSV) of its own data, its WVAL uses its laboratory''s
+      baseline (WVAL methods page). Filled in every row on 2026-12-02, but CDC doesn''t state it is always filled
+      (a site not yet counted towards a WVAL may have none), so it isn''t required: an empty value is kept empty.'
     meta:
       logical_type: date
       physical_type: DATE
@@ -177,8 +187,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: stg_cdc_nwss_wval_date_included_in_wval_filled
+        config:
+          severity: warn
   - name: date_updated
     data_type: varchar
     description: The time of the CDC processing run the table was posted from, its 'as of' stamp (column description),

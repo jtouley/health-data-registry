@@ -78,20 +78,28 @@ def test_codebook_facts_hold_on_the_latest_rows(live):
         wval, category = _number(r, "site_wval"), r.get("site_wval_category")
         if wval is None or category not in CATEGORIES:
             continue
+        if r.get("pathogen_target") not in CUTOFFS:
+            continue  # a new virus: test_every_virus_is_catalogued reports it
         cuts = CUTOFFS[r["pathogen_target"]]
-        expected = next((c for c, top in zip(CATEGORIES, cuts, strict=False) if wval <= top), "Very High")
-        assert category == expected, r
+        # The level is published to two decimals; as in the contract rule, a category fits if it matches the
+        # cut-offs at 0.005 below or above the published value.
+        expected = {
+            next((c for c, top in zip(CATEGORIES, cuts, strict=False) if v <= top), "Very High")
+            for v in (wval - 0.005, wval + 0.005)
+        }
+        assert category in expected, r
 
 
 def test_latest_michigan_sars_cov_2_level_two_ways(live):
-    _cat, con, sem, rows, _ = live
-    mi = [
-        r
-        for r in rows
-        if r.get("pathogen_target") == "SARS-CoV-2"
-        and r.get("state_territory") == "Michigan"
-        and _number(r, "site_wval") is not None
-    ]
+    """Its own query, so the shared fixture's row limit can't leave Michigan SARS-CoV-2 out."""
+    cat, con, sem, _rows, _ = live
+    query = (
+        "SELECT * WHERE state_territory = 'Michigan' AND pathogen_target = 'SARS-CoV-2' "
+        "AND site_wval IS NOT NULL ORDER BY week_end DESC LIMIT 50"
+    )
+    rows = _live.get_json(cat, _live.with_query(cat["source"]["api_url"], {"$query": query}))
+    mi = [r for r in rows if _number(r, "site_wval") is not None]
+    assert mi, "CDC's table has no Michigan SARS-CoV-2 row with an activity level"
     latest = max(mi, key=lambda r: r["week_end"])
     value = _live.duckdb_metric(
         con,

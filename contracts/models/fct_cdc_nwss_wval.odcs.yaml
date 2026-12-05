@@ -68,7 +68,7 @@ schema:
       - name: population_served
         physicalType: BIGINT
         logicalType: integer
-        required: true
+        required: false
         description: "CDC's estimate of the number of people the site serves: the size of its sewershed, not a count of people tested or infected. Never added across sites, whose areas can overlap."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: population_served}, {property: unit, value: "people"}]
       - name: data_source
@@ -86,13 +86,13 @@ schema:
       - name: activity_category
         physicalType: VARCHAR
         logicalType: string
-        required: true
+        required: false
         description: "CDC's category for the level, exactly as written (Very Low, Low, Moderate, High, Very High, or a limited/no data label), on cut-offs of its own for each virus; the cut-offs are in the source contract's site_wval_category description. Read as published, never worked out here."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: site_wval_category}]
       - name: date_included_in_wval
         physicalType: DATE
         logicalType: date
-        required: true
+        required: false
         description: "The date the site first submitted samples that count towards its WVAL. Until it has 182 days (SARS-CoV-2) or 365 days (influenza A and RSV) of its own data, its level uses its laboratory's baseline."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: date_included_in_wval}]
       - name: cdc_run_as_of

@@ -117,8 +117,11 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_nwss_wval_population_served_filled
+        config:
+          severity: warn
   - name: data_source
     data_type: varchar
     description: Which programs supplied the site's data, as written (State_Territory, CDC_Verily, CDC_Biobot, WastewaterSCAN;
@@ -161,8 +164,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_nwss_wval_activity_category_filled
+        config:
+          severity: warn
   - name: date_included_in_wval
     data_type: date
     description: The date the site first submitted samples that count towards its WVAL. Until it has 182 days (SARS-CoV-2)
@@ -174,8 +180,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_nwss_wval_date_included_in_wval_filled
+        config:
+          severity: warn
   - name: cdc_run_as_of
     data_type: varchar
     description: The time of CDC's processing run the table was posted from, as written (date_updated in the source).

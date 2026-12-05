@@ -96,13 +96,19 @@ models:
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE site_wval IS NOT NULL AND site_wval_category IN ('Very
           Low', 'Low', 'Moderate', 'High', 'Very High') AND ((pathogen_target = 'SARS-CoV-2' AND site_wval_category
-          <> CASE WHEN site_wval <= 2.6 THEN 'Very Low' WHEN site_wval <= 4.9 THEN 'Low' WHEN site_wval <= 7.9 THEN
-          'Moderate' WHEN site_wval <= 11.6 THEN 'High' ELSE 'Very High' END) OR (pathogen_target = 'Influenza A
-          virus' AND site_wval_category <> CASE WHEN site_wval <= 2.4 THEN 'Very Low' WHEN site_wval <= 5.5 THEN
-          'Low' WHEN site_wval <= 10.2 THEN 'Moderate' WHEN site_wval <= 15.6 THEN 'High' ELSE 'Very High' END)
-          OR (pathogen_target = 'RSV' AND site_wval_category <> CASE WHEN site_wval <= 1.7 THEN 'Very Low' WHEN
-          site_wval <= 3.4 THEN 'Low' WHEN site_wval <= 5.4 THEN 'Moderate' WHEN site_wval <= 8.1 THEN 'High' ELSE
-          'Very High' END))
+          <> CASE WHEN site_wval - 0.005 <= 2.6 THEN 'Very Low' WHEN site_wval - 0.005 <= 4.9 THEN 'Low' WHEN site_wval
+          - 0.005 <= 7.9 THEN 'Moderate' WHEN site_wval - 0.005 <= 11.6 THEN 'High' ELSE 'Very High' END AND site_wval_category
+          <> CASE WHEN site_wval + 0.005 <= 2.6 THEN 'Very Low' WHEN site_wval + 0.005 <= 4.9 THEN 'Low' WHEN site_wval
+          + 0.005 <= 7.9 THEN 'Moderate' WHEN site_wval + 0.005 <= 11.6 THEN 'High' ELSE 'Very High' END) OR (pathogen_target
+          = 'Influenza A virus' AND site_wval_category <> CASE WHEN site_wval - 0.005 <= 2.4 THEN 'Very Low' WHEN
+          site_wval - 0.005 <= 5.5 THEN 'Low' WHEN site_wval - 0.005 <= 10.2 THEN 'Moderate' WHEN site_wval - 0.005
+          <= 15.6 THEN 'High' ELSE 'Very High' END AND site_wval_category <> CASE WHEN site_wval + 0.005 <= 2.4
+          THEN 'Very Low' WHEN site_wval + 0.005 <= 5.5 THEN 'Low' WHEN site_wval + 0.005 <= 10.2 THEN 'Moderate'
+          WHEN site_wval + 0.005 <= 15.6 THEN 'High' ELSE 'Very High' END) OR (pathogen_target = 'RSV' AND site_wval_category
+          <> CASE WHEN site_wval - 0.005 <= 1.7 THEN 'Very Low' WHEN site_wval - 0.005 <= 3.4 THEN 'Low' WHEN site_wval
+          - 0.005 <= 5.4 THEN 'Moderate' WHEN site_wval - 0.005 <= 8.1 THEN 'High' ELSE 'Very High' END AND site_wval_category
+          <> CASE WHEN site_wval + 0.005 <= 1.7 THEN 'Very Low' WHEN site_wval + 0.005 <= 3.4 THEN 'Low' WHEN site_wval
+          + 0.005 <= 5.4 THEN 'Moderate' WHEN site_wval + 0.005 <= 8.1 THEN 'High' ELSE 'Very High' END))
         condition: measured = 0
       config:
         severity: warn
@@ -111,10 +117,13 @@ models:
           rule: category_matches_cdc_cutoffs
           contract: contracts/cdc_nwss_wval.odcs.yaml
           checks: 'CDC''s WVAL methods page gives each virus''s cut-offs (in site_wval_category''s description);
-            every row''s category agreed with them on 2026-12-02. A disagreement means CDC has moved its cut-offs
-            (it recalculated them in August 2026) or a category doesn''t match its value. A warning: the category
-            is never changed here, and a maintainer updates the cut-offs from CDC''s page. The check reads CDC''s
-            page; it computes no category that is served.'
+            every row''s category agreed with them on 2026-12-02. CDC publishes the level to two decimals and presumably
+            sets the category from the unrounded level, so a row counts only when its category fits neither 0.005
+            below nor 0.005 above the published value: a level printed exactly on a cut-off (2.6 for SARS-CoV-2,
+            say) may sit in either category. A disagreement means CDC has moved its cut-offs (it recalculated them
+            in August 2026) or a category doesn''t match its value. A warning: the category is never changed here,
+            and a maintainer updates the cut-offs from CDC''s page. The check reads CDC''s page; it computes no
+            category that is served.'
   - odcs_check:
       name: cdc_nwss_wval_one_run_per_load
       arguments:
@@ -145,6 +154,20 @@ models:
           checks: No row has a value for the counties and county equivalents (independent cities, parishes, census
             areas) the site serves, by name without 'County', comma-separated when more than one (column description).
   - odcs_check:
+      name: cdc_nwss_wval_fill_rate_population_served
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("population_served" IS
+          NULL OR trim(CAST("population_served" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_population_served
+          contract: contracts/cdc_nwss_wval.odcs.yaml
+          checks: 'No row has a value for CDC''s estimate of the number of people the site serves: those served
+            by the treatment plant, or by the upstream location when the sample is taken upstream (column description).'
+  - odcs_check:
       name: cdc_nwss_wval_fill_rate_site_wval
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("site_wval" IS NULL OR
@@ -157,6 +180,36 @@ models:
           rule: fill_rate_site_wval
           contract: contracts/cdc_nwss_wval.odcs.yaml
           checks: No row has a value for the site's wastewater viral activity level (WVAL) for the week (column
+            description).
+  - odcs_check:
+      name: cdc_nwss_wval_fill_rate_site_wval_category
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("site_wval_category" IS
+          NULL OR trim(CAST("site_wval_category" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_site_wval_category
+          contract: contracts/cdc_nwss_wval.odcs.yaml
+          checks: 'No row has a value for CDC''s category for the site''s WVAL in the week, exactly as written:
+            Very Low, Low, Moderate, High or Very High, ordinal, on cut-offs of its own for each virus; the column
+            description adds a ''limited/no data'' category for weeks with too little data to calculate a WVAL (not
+            seen on 2026-12-02; its exact wording is an open question).'
+  - odcs_check:
+      name: cdc_nwss_wval_fill_rate_date_included_in_wval
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("date_included_in_wval"
+          IS NULL OR trim(CAST("date_included_in_wval" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_date_included_in_wval
+          contract: contracts/cdc_nwss_wval.odcs.yaml
+          checks: No row has a value for the date the site first submitted samples that count towards its WVAL (column
             description).
   columns:
   - name: site
@@ -222,7 +275,8 @@ models:
     description: 'CDC''s estimate of the number of people the site serves: those served by the treatment plant,
       or by the upstream location when the sample is taken upstream (column description). An estimate of the sewershed''s
       size, not a count of people tested or infected. Sites can serve overlapping areas, so it is never added across
-      sites.'
+      sites. Filled in every row on 2026-12-02, but CDC doesn''t state it is always filled, so it isn''t required:
+      an empty value is kept empty, and the fill-rate check names a column that is empty in every row.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -267,7 +321,9 @@ models:
       its upper value. SARS-CoV-2 (COVID-19): Very Low up to 2.6, Low up to 4.9, Moderate up to 7.9, High up to
       11.6, Very High above 11.6. Influenza A: up to 2.4, 5.5, 10.2, 15.6, Very High above 15.6. RSV: up to 1.7,
       3.4, 5.4, 8.1, Very High above 8.1. CDC set them by Jenks natural breaks on the latest 24 months in August
-      2026; the category is read as published and never worked out here.'
+      2026; the category is read as published and never worked out here. Filled in every row on 2026-12-02, but
+      CDC doesn''t state it is always filled (a ''limited/no data'' week may come with none), so it isn''t required:
+      an empty value is kept empty.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -277,9 +333,10 @@ models:
       missing_codes: []
   - name: date_included_in_wval
     data_type: date
-    description: The date the site first submitted samples that count towards its WVAL (column description). Until
-      a site has 182 days (SARS-CoV-2) or 365 days (influenza A and RSV) of its own data, its WVAL uses its laboratory's
-      baseline (WVAL methods page).
+    description: 'The date the site first submitted samples that count towards its WVAL (column description). Until
+      a site has 182 days (SARS-CoV-2) or 365 days (influenza A and RSV) of its own data, its WVAL uses its laboratory''s
+      baseline (WVAL methods page). Filled in every row on 2026-12-02, but CDC doesn''t state it is always filled
+      (a site not yet counted towards a WVAL may have none), so it isn''t required: an empty value is kept empty.'
     meta:
       logical_type: date
       physical_type: DATE

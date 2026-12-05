@@ -3,7 +3,8 @@
 # Inputs are SQL so the raw source needn't be loaded first; the sql format needs every raw column in each select,
 # so when the contract adds a raw field, add it here too. The column types are held by the enforced model contracts;
 # these tests check the values: the week and the inclusion date become DATEs, Socrata's number text becomes a whole
-# population and a WVAL never rescaled, a published 0.0 stays zero, an empty WVAL or county list stays empty, the
+# population and a WVAL never rescaled, a published 0.0 stays zero, an empty WVAL, county list, population or
+# inclusion date stays empty (a shape not yet seen from CDC, so none of them is required), the
 # category, site identifier, source list and run stamp stay exactly as sent, and the fact renames every column,
 # keeps every row and says whether CDC published a level.
 version: 2
@@ -18,7 +19,7 @@ unit_tests:
       union all
       select 'Guam', cast(null as varchar), 'ID:98', '5000', 'CDC_Verily, WastewaterSCAN', '0.0', 'Very Low', '2025-01-08', '2026-11-21T00:00:00.000', 'RSV', '2026-11-30 11:00', 's1', 'h1'
       union all
-      select 'Ohio', 'Franklin', 'ID:114', '1000000', 'CDC_Biobot', ' ', 'Limited/No Data', '2026-11-16', '2026-11-21', 'Influenza A virus', '2026-11-30 11:00', 's1', 'h1'
+      select 'Ohio', 'Franklin', 'ID:114', cast(null as varchar), 'CDC_Biobot', ' ', 'Limited/No Data', cast(null as varchar), '2026-11-21', 'Influenza A virus', '2026-11-30 11:00', 's1', 'h1'
   expect:
     rows:
     - site: 'ID:2377'
@@ -52,11 +53,11 @@ unit_tests:
       week_end: 2026-11-21
       state_territory: Ohio
       counties_served: Franklin
-      population_served: 1000000
+      population_served: null
       source: CDC_Biobot
       site_wval: null
       site_wval_category: Limited/No Data
-      date_included_in_wval: 2026-11-16
+      date_included_in_wval: null
       date_updated: '2026-11-30 11:00'
       _snapshot_id: s1
       _raw_sha256: h1

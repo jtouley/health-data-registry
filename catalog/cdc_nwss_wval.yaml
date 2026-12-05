@@ -46,8 +46,10 @@ caveats:
   - "Some rows' samples come from WastewaterSCAN, an academic programme whose sample results CDC elsewhere describes as experimental and under Stanford's non-commercial licence (the source column names it). Whether those terms apply to CDC's activity level is an open question for the maintainer."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): a wastewater activity level is not a GBD measure, so these
-  # key a row to a cause only. A maintainer confirms them on review.
-  location_column: state_territory
+  # key a row to a cause only. A maintainer confirms them on review. No GBD location: location_column is null,
+  # since every row is one sampling site, and a site's level is never the state's figure (state_territory is only
+  # the state the plant is in).
+  location_column: null
   causes:
     - {condition: "SARS-CoV-2 in wastewater", cause: "COVID-19", pathogen: null}
     - {condition: "Influenza A virus in wastewater", cause: "Lower respiratory infections", pathogen: "Influenza"}

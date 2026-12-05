@@ -122,8 +122,8 @@ schema:
       - name: population_served
         physicalType: BIGINT
         logicalType: integer
-        required: true
-        description: "CDC's estimate of the number of people the site serves: those served by the treatment plant, or by the upstream location when the sample is taken upstream (column description). An estimate of the sewershed's size, not a count of people tested or infected. Sites can serve overlapping areas, so it is never added across sites."
+        required: false
+        description: "CDC's estimate of the number of people the site serves: those served by the treatment plant, or by the upstream location when the sample is taken upstream (column description). An estimate of the sewershed's size, not a count of people tested or infected. Sites can serve overlapping areas, so it is never added across sites. Filled in every row on 2026-12-02, but CDC doesn't state it is always filled, so it isn't required: an empty value is kept empty, and the fill-rate check names a column that is empty in every row."
         examples: ["22600"]
         customProperties:
           - {property: role, value: attribute}
@@ -151,8 +151,8 @@ schema:
       - name: site_wval_category
         physicalType: VARCHAR
         logicalType: string
-        required: true
-        description: "CDC's category for the site's WVAL in the week, exactly as written: Very Low, Low, Moderate, High or Very High, ordinal, on cut-offs of its own for each virus; the column description adds a 'limited/no data' category for weeks with too little data to calculate a WVAL (not seen on 2026-12-02; its exact wording is an open question). Cut-offs on CDC's WVAL methods page (read 2026-12-02), each category up to and including its upper value. SARS-CoV-2 (COVID-19): Very Low up to 2.6, Low up to 4.9, Moderate up to 7.9, High up to 11.6, Very High above 11.6. Influenza A: up to 2.4, 5.5, 10.2, 15.6, Very High above 15.6. RSV: up to 1.7, 3.4, 5.4, 8.1, Very High above 8.1. CDC set them by Jenks natural breaks on the latest 24 months in August 2026; the category is read as published and never worked out here."
+        required: false
+        description: "CDC's category for the site's WVAL in the week, exactly as written: Very Low, Low, Moderate, High or Very High, ordinal, on cut-offs of its own for each virus; the column description adds a 'limited/no data' category for weeks with too little data to calculate a WVAL (not seen on 2026-12-02; its exact wording is an open question). Cut-offs on CDC's WVAL methods page (read 2026-12-02), each category up to and including its upper value. SARS-CoV-2 (COVID-19): Very Low up to 2.6, Low up to 4.9, Moderate up to 7.9, High up to 11.6, Very High above 11.6. Influenza A: up to 2.4, 5.5, 10.2, 15.6, Very High above 15.6. RSV: up to 1.7, 3.4, 5.4, 8.1, Very High above 8.1. CDC set them by Jenks natural breaks on the latest 24 months in August 2026; the category is read as published and never worked out here. Filled in every row on 2026-12-02, but CDC doesn't state it is always filled (a 'limited/no data' week may come with none), so it isn't required: an empty value is kept empty."
         examples: ["Very Low", "Low", "Moderate", "High", "Very High"]
         customProperties:
           - {property: role, value: attribute}
@@ -170,14 +170,14 @@ schema:
             dimension: consistency
             severity: warn
             type: sql
-            query: "SELECT COUNT(*) FROM {object} WHERE site_wval IS NOT NULL AND site_wval_category IN ('Very Low', 'Low', 'Moderate', 'High', 'Very High') AND ((pathogen_target = 'SARS-CoV-2' AND site_wval_category <> CASE WHEN site_wval <= 2.6 THEN 'Very Low' WHEN site_wval <= 4.9 THEN 'Low' WHEN site_wval <= 7.9 THEN 'Moderate' WHEN site_wval <= 11.6 THEN 'High' ELSE 'Very High' END) OR (pathogen_target = 'Influenza A virus' AND site_wval_category <> CASE WHEN site_wval <= 2.4 THEN 'Very Low' WHEN site_wval <= 5.5 THEN 'Low' WHEN site_wval <= 10.2 THEN 'Moderate' WHEN site_wval <= 15.6 THEN 'High' ELSE 'Very High' END) OR (pathogen_target = 'RSV' AND site_wval_category <> CASE WHEN site_wval <= 1.7 THEN 'Very Low' WHEN site_wval <= 3.4 THEN 'Low' WHEN site_wval <= 5.4 THEN 'Moderate' WHEN site_wval <= 8.1 THEN 'High' ELSE 'Very High' END))"
+            query: "SELECT COUNT(*) FROM {object} WHERE site_wval IS NOT NULL AND site_wval_category IN ('Very Low', 'Low', 'Moderate', 'High', 'Very High') AND ((pathogen_target = 'SARS-CoV-2' AND site_wval_category <> CASE WHEN site_wval - 0.005 <= 2.6 THEN 'Very Low' WHEN site_wval - 0.005 <= 4.9 THEN 'Low' WHEN site_wval - 0.005 <= 7.9 THEN 'Moderate' WHEN site_wval - 0.005 <= 11.6 THEN 'High' ELSE 'Very High' END AND site_wval_category <> CASE WHEN site_wval + 0.005 <= 2.6 THEN 'Very Low' WHEN site_wval + 0.005 <= 4.9 THEN 'Low' WHEN site_wval + 0.005 <= 7.9 THEN 'Moderate' WHEN site_wval + 0.005 <= 11.6 THEN 'High' ELSE 'Very High' END) OR (pathogen_target = 'Influenza A virus' AND site_wval_category <> CASE WHEN site_wval - 0.005 <= 2.4 THEN 'Very Low' WHEN site_wval - 0.005 <= 5.5 THEN 'Low' WHEN site_wval - 0.005 <= 10.2 THEN 'Moderate' WHEN site_wval - 0.005 <= 15.6 THEN 'High' ELSE 'Very High' END AND site_wval_category <> CASE WHEN site_wval + 0.005 <= 2.4 THEN 'Very Low' WHEN site_wval + 0.005 <= 5.5 THEN 'Low' WHEN site_wval + 0.005 <= 10.2 THEN 'Moderate' WHEN site_wval + 0.005 <= 15.6 THEN 'High' ELSE 'Very High' END) OR (pathogen_target = 'RSV' AND site_wval_category <> CASE WHEN site_wval - 0.005 <= 1.7 THEN 'Very Low' WHEN site_wval - 0.005 <= 3.4 THEN 'Low' WHEN site_wval - 0.005 <= 5.4 THEN 'Moderate' WHEN site_wval - 0.005 <= 8.1 THEN 'High' ELSE 'Very High' END AND site_wval_category <> CASE WHEN site_wval + 0.005 <= 1.7 THEN 'Very Low' WHEN site_wval + 0.005 <= 3.4 THEN 'Low' WHEN site_wval + 0.005 <= 5.4 THEN 'Moderate' WHEN site_wval + 0.005 <= 8.1 THEN 'High' ELSE 'Very High' END))"
             mustBe: 0
-            description: "CDC's WVAL methods page gives each virus's cut-offs (in site_wval_category's description); every row's category agreed with them on 2026-12-02. A disagreement means CDC has moved its cut-offs (it recalculated them in August 2026) or a category doesn't match its value. A warning: the category is never changed here, and a maintainer updates the cut-offs from CDC's page. The check reads CDC's page; it computes no category that is served."
+            description: "CDC's WVAL methods page gives each virus's cut-offs (in site_wval_category's description); every row's category agreed with them on 2026-12-02. CDC publishes the level to two decimals and presumably sets the category from the unrounded level, so a row counts only when its category fits neither 0.005 below nor 0.005 above the published value: a level printed exactly on a cut-off (2.6 for SARS-CoV-2, say) may sit in either category. A disagreement means CDC has moved its cut-offs (it recalculated them in August 2026) or a category doesn't match its value. A warning: the category is never changed here, and a maintainer updates the cut-offs from CDC's page. The check reads CDC's page; it computes no category that is served."
       - name: date_included_in_wval
         physicalType: DATE
         logicalType: date
-        required: true
-        description: "The date the site first submitted samples that count towards its WVAL (column description). Until a site has 182 days (SARS-CoV-2) or 365 days (influenza A and RSV) of its own data, its WVAL uses its laboratory's baseline (WVAL methods page)."
+        required: false
+        description: "The date the site first submitted samples that count towards its WVAL (column description). Until a site has 182 days (SARS-CoV-2) or 365 days (influenza A and RSV) of its own data, its WVAL uses its laboratory's baseline (WVAL methods page). Filled in every row on 2026-12-02, but CDC doesn't state it is always filled (a site not yet counted towards a WVAL may have none), so it isn't required: an empty value is kept empty."
         examples: ["2025-01-19"]
         customProperties:
           - {property: role, value: attribute}

@@ -1218,10 +1218,11 @@ sources:
         CDC listed none, not that the site serves no county.)
     - name: date_included_in_wval
       data_type: varchar
-      description: Publisher field date_included_in_wval, as text; read into date_included_in_wval (The date the
+      description: 'Publisher field date_included_in_wval, as text; read into date_included_in_wval (The date the
         site first submitted samples that count towards its WVAL (column description). Until a site has 182 days
-        (SARS-CoV-2) or 365 days (influenza A and RSV) of its own data, its WVAL uses its laboratory's baseline
-        (WVAL methods page).)
+        (SARS-CoV-2) or 365 days (influenza A and RSV) of its own data, its WVAL uses its laboratory''s baseline
+        (WVAL methods page). Filled in every row on 2026-12-02, but CDC doesn''t state it is always filled (a site
+        not yet counted towards a WVAL may have none), so it isn''t required: an empty value is kept empty.)'
     - name: date_updated
       data_type: varchar
       description: Publisher field date_updated, as text; read into date_updated (The time of the CDC processing
@@ -1237,7 +1238,9 @@ sources:
       description: 'Publisher field population_served, as text; read into population_served (CDC''s estimate of
         the number of people the site serves: those served by the treatment plant, or by the upstream location when
         the sample is taken upstream (column description). An estimate of the sewershed''s size, not a count of
-        people tested or infected. Sites can serve overlapping areas, so it is never added across sites.)'
+        people tested or infected. Sites can serve overlapping areas, so it is never added across sites. Filled
+        in every row on 2026-12-02, but CDC doesn''t state it is always filled, so it isn''t required: an empty
+        value is kept empty, and the fill-rate check names a column that is empty in every row.)'
     - name: site
       data_type: varchar
       description: 'Publisher field site, as text; read into site (The sampling site: CDC''s anonymous identifier
@@ -1263,7 +1266,9 @@ sources:
         SARS-CoV-2 (COVID-19): Very Low up to 2.6, Low up to 4.9, Moderate up to 7.9, High up to 11.6, Very High
         above 11.6. Influenza A: up to 2.4, 5.5, 10.2, 15.6, Very High above 15.6. RSV: up to 1.7, 3.4, 5.4, 8.1,
         Very High above 8.1. CDC set them by Jenks natural breaks on the latest 24 months in August 2026; the category
-        is read as published and never worked out here.)'
+        is read as published and never worked out here. Filled in every row on 2026-12-02, but CDC doesn''t state
+        it is always filled (a ''limited/no data'' week may come with none), so it isn''t required: an empty value
+        is kept empty.)'
     - name: source
       data_type: varchar
       description: 'Publisher field source, as text; read into source (Which programs supplied the site''s data,
