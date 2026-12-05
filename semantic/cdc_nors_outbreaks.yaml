@@ -32,11 +32,22 @@ metrics:
     measure: deaths
     aggregation: sum
     exclude_total_rows: false
-# One series per pathogen: the outbreaks whose every listed etiology is that pathogen, by CDC's own labels (each
-# label that begins with the pathogen's genus or virus name, as published on 2026-12-02; see the contract's open
-# questions). Outbreaks naming two or more different pathogens stay in the table and are in no series. Every series
-# answers only a question that asks about outbreaks (asked_with): outbreak illnesses are not all cases of a disease,
-# so a plain disease question ("legionellosis in Ohio") goes to the incidence sources, never here unasked.
+# One series per pathogen: the outbreaks whose every listed etiology is that pathogen, by CDC's own labels as
+# published on 2026-12-02 (see the contract's open questions). Two rules, one per kind of series name:
+#   - A series named for a genus or virus (Norovirus, Salmonella, Shigella, Campylobacter, Legionella,
+#     Cryptosporidium, Giardia, Listeria, Cyclospora, Sapovirus, Rotavirus) takes every label of that genus or
+#     virus: the bare name, 'unknown', 'other', each species and each genogroup.
+#   - A series named for a species or pathotype (STEC, Hepatitis A, Clostridium perfringens, Staphylococcus aureus,
+#     Bacillus cereus) takes only that species' own label. Its genus holds other organisms (C. botulinum and
+#     C. difficile; other Bacillus and E. coli), so 'Staphylococcus unknown', 'Bacillus' and the like are in no
+#     series.
+# A serotype series takes the outbreaks whose every listed etiology is in its parent's list and whose every listed
+# serotype is that serotype, as CDC writes it (e.g. 'Enteritidis;Enteritidis').
+# These are exact lists: a label CDC first uses in a later load is in no series until it is added here.
+# tests/integration/test_live_cdc_nors_outbreaks.py reads every live label and fails on one that fits a rule but
+# is in no list. Outbreaks naming two or more different pathogens stay in the table and are in no series. Every
+# series answers only a question that asks about outbreaks (asked_with): outbreak illnesses are not all cases of a
+# disease, so a plain disease question ("legionellosis in Ohio") goes to the incidence sources, never here unasked.
 series:
   - condition: "Norovirus outbreaks"
     label: "Norovirus outbreaks: illnesses (NORS, by state of exposure)"
@@ -91,7 +102,7 @@ series:
     case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
     asked_with: ["outbreak", "outbreaks"]
   - condition: "Salmonella outbreaks"
-    label: "Salmonella (salmonellosis) outbreaks: illnesses (NORS, by state of exposure)"
+    label: "Salmonella (salmonellosis) outbreaks, every serotype including Typhi (typhoid): illnesses (NORS, by state of exposure)"
     metric: outbreak_illnesses
     measure: cases
     filters:
@@ -389,7 +400,28 @@ series:
     label: "Salmonella Enteritidis (serotype Enteritidis) outbreaks: illnesses (NORS, by state of exposure)"
     metric: outbreak_illnesses
     measure: cases
-    filters: {etiology: "Salmonella enterica", serotype: "Enteritidis"}
+    filters:
+      etiology:
+        - "Salmonella enterica"
+        - "Salmonella unknown"
+        - "Salmonella enterica;Salmonella enterica"
+        - "Salmonella"
+        - "Salmonella other"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella unknown;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella other;Salmonella other"
+        - "Salmonella;Salmonella enterica"
+        - "Salmonella unknown;Salmonella unknown"
+        - "Salmonella bongori"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+      serotype:
+        - "Enteritidis"
+        - "Enteritidis;Enteritidis"
+        - "Enteritidis;Enteritidis;Enteritidis"
     location_dimension: place
     time_dimension: year
     case_status: "laboratory-confirmed and probable primary cases"
@@ -399,7 +431,27 @@ series:
     label: "Salmonella Typhimurium (serotype Typhimurium) outbreaks: illnesses (NORS, by state of exposure)"
     metric: outbreak_illnesses
     measure: cases
-    filters: {etiology: "Salmonella enterica", serotype: "Typhimurium"}
+    filters:
+      etiology:
+        - "Salmonella enterica"
+        - "Salmonella unknown"
+        - "Salmonella enterica;Salmonella enterica"
+        - "Salmonella"
+        - "Salmonella other"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella unknown;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella other;Salmonella other"
+        - "Salmonella;Salmonella enterica"
+        - "Salmonella unknown;Salmonella unknown"
+        - "Salmonella bongori"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+      serotype:
+        - "Typhimurium"
+        - "Typhimurium;Typhimurium"
     location_dimension: place
     time_dimension: year
     case_status: "laboratory-confirmed and probable primary cases"
@@ -409,7 +461,26 @@ series:
     label: "Salmonella Newport (serotype Newport) outbreaks: illnesses (NORS, by state of exposure)"
     metric: outbreak_illnesses
     measure: cases
-    filters: {etiology: "Salmonella enterica", serotype: "Newport"}
+    filters:
+      etiology:
+        - "Salmonella enterica"
+        - "Salmonella unknown"
+        - "Salmonella enterica;Salmonella enterica"
+        - "Salmonella"
+        - "Salmonella other"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella unknown;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella other;Salmonella other"
+        - "Salmonella;Salmonella enterica"
+        - "Salmonella unknown;Salmonella unknown"
+        - "Salmonella bongori"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+      serotype:
+        - "Newport"
     location_dimension: place
     time_dimension: year
     case_status: "laboratory-confirmed and probable primary cases"
@@ -419,17 +490,44 @@ series:
     label: "Salmonella Heidelberg (serotype Heidelberg) outbreaks: illnesses (NORS, by state of exposure)"
     metric: outbreak_illnesses
     measure: cases
-    filters: {etiology: "Salmonella enterica", serotype: "Heidelberg"}
+    filters:
+      etiology:
+        - "Salmonella enterica"
+        - "Salmonella unknown"
+        - "Salmonella enterica;Salmonella enterica"
+        - "Salmonella"
+        - "Salmonella other"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella unknown;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella other;Salmonella other"
+        - "Salmonella;Salmonella enterica"
+        - "Salmonella unknown;Salmonella unknown"
+        - "Salmonella bongori"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+      serotype:
+        - "Heidelberg"
     location_dimension: place
     time_dimension: year
     case_status: "laboratory-confirmed and probable primary cases"
     case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
     asked_with: ["outbreak", "outbreaks"]
   - condition: "STEC O157:H7 outbreaks"
-    label: "STEC O157:H7 (E. coli O157) outbreaks: illnesses (NORS, by state of exposure)"
+    label: "STEC O157:H7 outbreaks, serotype written O157:H7 only (E. coli O157 outbreaks published as O157 or O157:NM are not included): illnesses (NORS, by state of exposure)"
     metric: outbreak_illnesses
     measure: cases
-    filters: {etiology: "Escherichia coli, Shiga toxin-producing", serotype: "O157:H7"}
+    filters:
+      etiology:
+        - "Escherichia coli, Shiga toxin-producing"
+        - "Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing"
+        - "Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing"
+        - "Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing"
+      serotype:
+        - "O157:H7"
+        - "O157:H7;O157:H7"
     location_dimension: place
     time_dimension: year
     case_status: "laboratory-confirmed and probable primary cases"

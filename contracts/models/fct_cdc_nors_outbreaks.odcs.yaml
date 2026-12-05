@@ -219,4 +219,5 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None of its own: CDC marks no value unreliable, and hospitalized_status and deaths_status say on each row when a count was not reported."}}
   - property: openQuestions
     value:
-      - "None beyond the source contract's open questions (no outbreak identifier, several etiologies in one outbreak, freshness)."
+      - "The source contract's open questions: no outbreak identifier, several etiologies in one outbreak, freshness."
+      - "The condition key is not yet joinable to dim_condition: conformedDimensions keys condition on etiology by label, but etiology is CDC's semicolon list (787 distinct values on 2026-12-05, such as 'Norovirus Genogroup II;Norovirus Genogroup II' and 'Norovirus unknown'), so a label join would leave most outbreaks unmatched. A pathogen group column, set once in the intermediate model from the series rules, would be the key; until a maintainer decides that, this key is not joined."

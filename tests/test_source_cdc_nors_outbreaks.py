@@ -90,6 +90,16 @@ RECORDS = [
         food_contaminated_ingredient="chicken",
         ifsac_category="Chicken",
     ),
+    # Two Salmonella etiologies, both serotype Enteritidis: in the Salmonella and the Enteritidis series alike.
+    rec(
+        "2023",
+        "Ohio",
+        "Food",
+        "7",
+        etiology="Salmonella enterica;Salmonella enterica",
+        etiology_status="Confirmed;Confirmed",
+        serotype_or_genotype="Enteritidis;Enteritidis",
+    ),
     rec(
         "2023",
         "Ohio",
@@ -189,6 +199,9 @@ def test_an_outbreak_with_two_pathogens_is_kept_but_in_no_pathogen_series(
     real: tuple[Registry, Engine, Path, Any],
 ) -> None:
     _, eng, _, _ = real
+    # The series exists and is reached by the question, so an empty answer below is the series reading no row,
+    # not a refusal for an unknown condition.
+    assert [s for ds, s in tools.series_for(_registry(), "Clostridium perfringens outbreaks") if ds.id == DS]
     out = tools.get_series(
         _registry(),
         eng,
@@ -198,7 +211,8 @@ def test_an_outbreak_with_two_pathogens_is_kept_but_in_no_pathogen_series(
         fmt="json",
     )
     # Michigan's only C. perfringens outbreak also had norovirus: no C. perfringens row comes back for it.
-    assert not (isinstance(out, dict) and out.get("rows")), out
+    assert isinstance(out, dict), out
+    assert out.get("refused") == "filter_matched_nothing", out
     out = tools.query_sql(eng, f"SELECT count(*) AS n, sum(illnesses) AS ill FROM {DS}", fmt="json")
     assert isinstance(out, dict), out
     assert out["rows"] == [[len(RECORDS), sum(int(r["illnesses"]) for r in RECORDS)]]
@@ -209,10 +223,12 @@ def test_a_serotype_series_answers_only_when_the_serotype_is_asked(
 ) -> None:
     _, eng, _, _ = real
     plain = _series(eng, "Salmonella outbreaks", ["Ohio"])
-    assert [(p, y, v) for p, y, v, _ in plain] == [("Ohio", "2023", 12)]
+    # 12 + 7: the outbreak listing Salmonella twice is one Salmonella outbreak.
+    assert [(p, y, v) for p, y, v, _ in plain] == [("Ohio", "2023", 19)]
     assert all("Enteritidis" not in c for *_, c in plain)
     sero = _series(eng, "Salmonella Enteritidis outbreaks", ["Ohio"])
-    assert [(p, y, v) for p, y, v, _ in sero] == [("Ohio", "2023", 12)]
+    # The serotype series reads the same outbreaks its parent does: 'Enteritidis;Enteritidis' is Enteritidis.
+    assert [(p, y, v) for p, y, v, _ in sero] == [("Ohio", "2023", 19)]
     assert all("Enteritidis" in c for *_, c in sero)
 
 

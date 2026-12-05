@@ -218,8 +218,10 @@ All notable changes to this project are documented here. The format follows
   series (norovirus, Salmonella and four of its serotypes, STEC and O157:H7, Shigella, Campylobacter, Legionella and
   others) add up outbreak illnesses by state and year, and answer only a question about outbreaks ("norovirus
   outbreaks in Michigan"), so a plain disease question still goes to the incidence sources. An outbreak with two
-  different pathogens is kept but counted under neither. Its caveats say these are outbreak illnesses only, and that
-  CDC last updated the table in December 2024 (latest year 2023).
+  different pathogens is kept but counted under neither. A serotype series reads the same outbreaks as its parent
+  pathogen; the O157:H7 series says that outbreaks published as O157 or O157:NM are not in it. A live check fails
+  on any etiology label CDC adds later that fits a series but isn't listed in it. Its caveats say these are outbreak
+  illnesses only, and that CDC last updated the table in December 2024 (latest year 2023).
 - New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows

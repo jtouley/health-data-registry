@@ -82,5 +82,78 @@ def test_michigan_norovirus_illnesses_two_ways(live):
     noro = next(s for s in sem["series"] if s["condition"] == "Norovirus outbreaks")
     labels = set(noro["filters"]["etiology"])
     mine = [r for r in rows if r.get("state") == "Michigan" and r.get("etiology") in labels]
+    assert mine, "no Michigan 2023 outbreak in the live rows has a label the norovirus series lists"
     value = _live.duckdb_metric(con, sem, mine, "outbreak_illnesses", {"state": "Michigan", "year": 2023})
     assert value == sum(int(r["illnesses"]) for r in mine)
+
+
+# The two rules the semantic model's comment states for its pathogen series: a series named for a genus or virus
+# takes every label of it; a series named for a species or pathotype takes only that species' own label.
+GENUS = {
+    "Norovirus outbreaks": "Norovirus",
+    "Salmonella outbreaks": "Salmonella",
+    "Shigella outbreaks": "Shigella",
+    "Campylobacter outbreaks": "Campylobacter",
+    "Legionella outbreaks": "Legionella",
+    "Cryptosporidium outbreaks": "Cryptosporidium",
+    "Giardia outbreaks": "Giardia",
+    "Listeria outbreaks": "Listeria",
+    "Cyclospora outbreaks": "Cyclospora",
+    "Sapovirus outbreaks": "Sapovirus",
+    "Rotavirus outbreaks": "Rotavirus",
+}
+SPECIES = {
+    "STEC outbreaks": "Escherichia coli, Shiga toxin-producing",
+    "Hepatitis A outbreaks": "Hepatitis A",
+    "Clostridium perfringens outbreaks": "Clostridium perfringens",
+    "Staphylococcus aureus outbreaks": "Staphylococcus aureus",
+    "Bacillus cereus outbreaks": "Bacillus cereus",
+}
+
+
+def _fits(condition: str, etiology: str) -> bool:
+    parts = etiology.split(";")
+    if condition in GENUS:
+        g = GENUS[condition]
+        return all(p == g or p.startswith(g + " ") for p in parts)
+    return all(p == SPECIES[condition] for p in parts)
+
+
+@pytest.fixture(scope="module")
+def pairs(live):
+    cat = live[0]
+    query = {
+        "$query": "SELECT etiology, serotype_or_genotype, count(*) AS n "
+        "GROUP BY etiology, serotype_or_genotype LIMIT 50000"
+    }
+    got = _live.get_json(cat, _live.with_query(cat["source"]["api_url"], query))
+    assert 0 < len(got) < 50000, len(got)
+    return {(r.get("etiology"), r.get("serotype_or_genotype")) for r in got}
+
+
+def test_every_live_label_of_a_pathogen_is_in_its_series(live, pairs):
+    """A label CDC first uses in a later load is in no series until it is added: this fails on each one that fits a
+    series' rule but is missing from its list, so a pathogen's outbreaks never drop out of its figures unseen."""
+    _cat, _con, sem, _rows, _ = live
+    labels = {e for e, _ in pairs if e}
+    by = {s["condition"]: s for s in sem["series"]}
+    assert set(GENUS) | set(SPECIES) == {c for c, s in by.items() if "serotype" not in s["filters"]}
+    for condition in [*GENUS, *SPECIES]:
+        listed = set(by[condition]["filters"]["etiology"])
+        missing = sorted(e for e in labels if _fits(condition, e) and e not in listed)
+        assert not missing, (condition, missing)
+        assert listed <= {e for e in labels if _fits(condition, e)}, condition
+
+
+def test_every_live_serotype_form_is_in_its_series(live, pairs):
+    """Each serotype series reads its parent's etiologies with every listed serotype the named one, as CDC writes
+    it ('Enteritidis;Enteritidis'); this fails on a form CDC first uses in a later load."""
+    _cat, _con, sem, _rows, _ = live
+    for s in sem["series"]:
+        if "serotype" not in s["filters"]:
+            continue
+        etiologies = set(s["filters"]["etiology"])
+        listed = set(s["filters"]["serotype"])
+        named = s["filters"]["serotype"][0]
+        found = {st for e, st in pairs if e in etiologies and st and all(p == named for p in st.split(";"))}
+        assert found <= listed, (s["condition"], sorted(found - listed))
