@@ -10,7 +10,6 @@ select
   CASE trim("m1_flag") WHEN '-' THEN 'no reported cases' WHEN 'U' THEN 'unavailable' WHEN 'N' THEN 'not reportable in this jurisdiction' WHEN 'NN' THEN 'not nationally notifiable' WHEN 'NP' THEN 'nationally notifiable but not published' WHEN 'NC' THEN 'not calculated' ELSE NULL END AS "m1_flag_meaning",
   coalesce(trim("m1_flag") = '-', false) AS "m1_flag_not_reported",
   CASE trim("m2_flag") WHEN '-' THEN 'no reported cases' WHEN 'U' THEN 'unavailable' WHEN 'N' THEN 'not reportable in this jurisdiction' WHEN 'NN' THEN 'not nationally notifiable' WHEN 'NP' THEN 'nationally notifiable but not published' WHEN 'NC' THEN 'not calculated' ELSE NULL END AS "m2_flag_meaning",
-  false AS "m2_flag_not_reported",
   CASE trim("m3_flag") WHEN '-' THEN 'no reported cases' WHEN 'U' THEN 'unavailable' WHEN 'N' THEN 'not reportable in this jurisdiction' WHEN 'NN' THEN 'not nationally notifiable' WHEN 'NP' THEN 'nationally notifiable but not published' WHEN 'NC' THEN 'not calculated' ELSE NULL END AS "m3_flag_meaning",
   coalesce(trim("m3_flag") = '-', false) AS "m3_flag_not_reported",
   CASE trim("m4_flag") WHEN '-' THEN 'no reported cases' WHEN 'U' THEN 'unavailable' WHEN 'N' THEN 'not reportable in this jurisdiction' WHEN 'NN' THEN 'not nationally notifiable' WHEN 'NP' THEN 'nationally notifiable but not published' WHEN 'NC' THEN 'not calculated' ELSE NULL END AS "m4_flag_meaning",

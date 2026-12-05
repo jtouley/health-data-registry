@@ -52,6 +52,16 @@ def test_committed_transform_files_are_exactly_what_the_contracts_generate() -> 
     assert tg.main(["--check", "--root", str(REPO)]) == 0
 
 
+# Hand-written files that may name a marker, each with the one exact text that may: RESP-NET publishes a column
+# named data_type, which its unit test's CSV header reads (and never declares).
+ALLOWED_HEADERS = {
+    Path("transform/models/unit_tests/fct_cdc_respnet.yml"): (
+        "surveillance_network,season,date_type,date,age_category,race,sex,state,data_type,estimate_type,rate_type,"
+        "estimate,is_total_row,state_key,state_partial_note,_snapshot_id,_raw_sha256"
+    ),
+}
+
+
 def test_no_column_type_or_code_is_declared_outside_the_contract() -> None:
     """Every staging column's type and code list is the contract's; nothing else in transform/ declares one."""
     reg = load_registry(REPO)
@@ -71,12 +81,15 @@ def test_no_column_type_or_code_is_declared_outside_the_contract() -> None:
         if path.is_file() and path not in generated:
             assert not tg.is_generated(path), f"{path}: a generated file no contract makes any more"
             assert path.parent != REPO / tg.STAGING_DIR, f"{path}: staging is generated only"
+            # The one exception is a publisher's column that happens to be named data_type (RESP-NET's), read in a
+            # unit test's CSV header: that exact header is removed before the check, and nothing else is.
+            text = path.read_text().lower()
+            allowed = ALLOWED_HEADERS.get(path.relative_to(REPO))
+            if allowed:
+                assert text.count(allowed) == 1, f"{path}: the allowed header changed; update ALLOWED_HEADERS"
+                text = text.replace(allowed, "")
             for marker in ("data_type", "accepted_values", "missing_codes", "constraints"):
-                # A declaration is a YAML key or a config() argument; a publisher's column that happens to be
-                # named data_type (RESP-NET's) is only read, never declared.
-                assert not re.search(rf"\b{marker}\s*[:=]", path.read_text().lower()), (
-                    f"{path} declares {marker!r}; only the contract may"
-                )
+                assert marker not in text, f"{path} declares {marker!r}; only the contract may"
 
 
 DATA_SUFFIXES = {
@@ -670,7 +683,10 @@ schema:
       - {property: candidateKey, value: [place, year]}
       - {property: totalRows, value: none}
       - property: conformedDimensions
-        value: {place: {column: place, keyedBy: name}, condition: {none: "Toy reason."}, time: {column: year}}
+        value:
+          place: {column: place, keyedBy: name, level: place}
+          condition: {none: "Toy reason."}
+          time: {column: year, grain: year}
     properties:
       - {name: place, physicalType: VARCHAR, logicalType: string, required: true, description: "Place.",
          customProperties: [{property: role, value: dimension}, {property: sourceField, value: reporting_area}]}
@@ -774,10 +790,15 @@ def test_a_mart_with_a_source_is_generated_whole_from_its_contract(tmp_path: Pat
     is_x = next(c for c in model["columns"] if c["name"] == "is_x")
     assert "accepted_values" not in str(is_x.get("data_tests"))
     assert model["meta"]["conformed_dimensions"] == {
-        "place": {"column": "place", "keyedBy": "name"},
+        "place": {"column": "place", "keyedBy": "name", "level": "place"},
         "condition": {"none": "Toy reason."},
-        "time": {"column": "year"},
+        "time": {"column": "year", "grain": "year"},
     }
+    # A derived column's lineage is its derivation, never a source field named after itself (#401's review).
+    place_key = next(c for c in model["columns"] if c["name"] == "place_key")
+    assert place_key["meta"]["source_field"] is None and "concat" in str(place_key["meta"]["derived_by"])
+    place = next(c for c in model["columns"] if c["name"] == "place")
+    assert place["meta"]["source_field"] == "reporting_area" and "derived_by" not in place["meta"]
     # A hand-written model (no source) gets its schema only.
     assert tg.MODELS_DIR / "reference" / "mmwr_calendar.sql" not in tg.generate(load_registry(REPO))
 
@@ -787,6 +808,27 @@ def test_a_threshold_from_the_source_contract_follows_it(tmp_path: Path) -> None
         tg.MODELS_DIR / "marts" / "fct_toy.sql"
     ]
     assert '"rate_per_100k" < 7.5 then' in sql
+
+
+def test_equals_trims_the_column_when_the_fact_it_reads_is_text(tmp_path: Path) -> None:
+    # The same trimmed comparison whether the contract writes the text or reads it from a declared fact
+    # (#346's review): a published 'X ' matches either way.
+    text = TOY_MART.replace("{column: condition, equals: X}", "{column: condition, equals: {catalog: title}}")
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert (
+        "when trim(cast(\"condition\" as varchar)) = 'Toy notifiable condition cases by state and year'"
+        in sql
+    )
+
+
+def test_cases_whose_branches_all_give_one_value_compile_to_that_value(tmp_path: Path) -> None:
+    # A constant written as cases reads the column for nothing (#346's review): it compiles to the value alone.
+    text = TOY_MART.replace(
+        "{cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}",
+        "{cases: [{when: {column: cases, filled: false}, then: true}], otherwise: true}",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert '  true as "is_x"' in sql and 'case when "cases" is null' not in sql
 
 
 @pytest.mark.parametrize(
@@ -809,12 +851,34 @@ def test_a_threshold_from_the_source_contract_follows_it(tmp_path: Path) -> None
         ("{text: OLD-}", "{words: OLD-}", "a concat part is a column name"),
         ('{none: "Toy reason."}', "{none: ' '}", "gives its reason, alone"),
         ('{none: "Toy reason."}', '{none: "Toy.", column: place}', "gives its reason, alone"),
-        ("time: {column: year}", "time: {column: nope}", "names a column the mart doesn't have"),
-        (", time: {column: year}}", "}", "declares time as"),
+        ("time: {column: year, grain: year}", "time: {column: nope, grain: year}", "names a column the mart"),
+        ("\n          time: {column: year, grain: year}\n", "\n", "declares time as"),
         (
-            ", time: {column: year}}",
-            ", time: {column: year}, season: {column: year}}",
+            "time: {column: year, grain: year}\n",
+            "time: {column: year, grain: year}\n          season: {column: year}\n",
             "has no dimension 'season'",
+        ),
+        # How a dimension keys is checked, not only that its column exists (#401's review).
+        ("keyedBy: name, level", "keyedBy: whatever, level", "keyedBy is one of key, name, label"),
+        (
+            "{column: place, keyedBy: name, level: place}",
+            "{column: place, level: place}",
+            "declares column and",
+        ),
+        ("level: place}", "level: place_kind}", "level names a column the mart doesn't have"),
+        ("level: place}", "levle: place}", "declares column and keyedBy"),
+        ("time: {column: year, grain: year}", "time: {column: year}", "declares column and grain"),
+        ("time: {column: year, grain: year}", "time: {column: year, grain: ' '}", "grain is named in words"),
+        # A concat reads only columns the source requires: `||` would give null, failing not-null at build time.
+        (
+            "{concat: [reporting_area, condition]}",
+            "{concat: [reporting_area, cases]}",
+            "has shown is filled: 'cases'",
+        ),
+        (
+            "{concat: [reporting_area, condition]}",
+            "{concat: [reporting_area, nope]}",
+            "has shown is filled: 'nope'",
         ),
     ],
 )
@@ -843,6 +907,30 @@ def test_a_running_total_metric_gets_a_period_model_from_the_semantic_model() ->
     assert "ref('mmwr_calendar')" in sql and '"year" - 1 as p' in sql
     # Nothing about the source is written in the generator: its columns come from the contract and semantic model.
     assert "'-'" not in sql and "'year_end'" in sql
+    # Every read takes one fixed order (week, then the whole row), never the engine's choice on a tie (#346's review).
+    assert 'order by "week", i) as _ord' in sql and 'arg_max("m3", "week")' not in sql
+    # The flag is read from the row the number is from, or the last row where no week has a number.
+    assert (
+        'case when count("m3") > 0 then arg_max("m3_flag_meaning", _ord) filter (where "m3" is not null)'
+        ' else arg_max("m3_flag_meaning", _ord) end'
+    ) in sql
+    # Two rows of one group at one week are counted before the group is read, and that count is what is tested.
+    rows_per = next(c for c in model["columns"] if c["name"] == "rows_per_mmwr_week")
+    assert rows_per["data_tests"][0]["accepted_values"]["arguments"] == {"values": [1], "quote": False}
+    assert "data_tests" not in model
+    # A restatement read at an earlier week than this year's table reaches is partial, a 52-week year after a
+    # 53-week one included (the codebook doesn't say its prior-year column covers week 53); a group next year's
+    # table has no row for is named apart from one with a row and no number.
+    assert "when nxt.\"cases_prior_year_to_date_mmwr_week\" < tbl.table_last then 'partial'" in sql
+    assert "ncal" not in sql and "when nxt.p is null then 'no_matching_row'" in sql
+    kinds = {c["name"]: c.get("data_tests") for c in model["columns"]}
+    assert kinds["value_kind"][0]["accepted_values"]["arguments"]["values"] == [
+        "year_end", "running_total", "incomplete", "not_published"
+    ]  # fmt: skip
+    assert kinds["cases_prior_year_to_date_kind"][0]["accepted_values"]["arguments"]["values"] == list(
+        tg.RESTATED_KINDS
+    )
+    assert tg.period_lineage(ds)["int_cdc_nndss_weekly_by_mmwr_year"]["condition_key"] == "label"
 
 
 def test_a_period_model_without_calendar_grains_reads_completeness_from_the_next_period(
@@ -874,6 +962,77 @@ metrics:
     assert "period_start" not in cols and "period_grain" not in cols
 
 
+def test_a_running_total_flag_without_flag_codes_is_carried_alone(tmp_path: Path) -> None:
+    """A flag column with no flagCodes has no meaning or not-reported column in int_<id>, so the period model reads
+    the flag alone, never a column that isn't there (#346's review)."""
+    semantic = """\
+dataset: toy_cases
+version: 0.1.0
+dimensions:
+  - {name: state, column: reporting_area, type: categorical, non_additive: false, description: Area}
+  - {name: year, column: year, type: time, non_additive: false, description: Year}
+  - {name: week, column: rate_per_100k, type: time, non_additive: true, non_additive_reason: within the year,
+     description: Week}
+measures:
+  - {name: ytd, column: cases, kind: running_count, unit: "1", description: so far}
+metrics:
+  - {name: annual, description: Year, measure: ytd, aggregation: cumulative_latest, order_by: week,
+     exclude_total_rows: true}
+"""
+    unflagged = FLAGGED.replace(
+        "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n", ""
+    )
+    no_cases = FLAGGED.replace(
+        "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n",
+        "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n"
+        "          - {property: noCasesCode, value: '-', description: The codebook's no reported cases.}\n",
+    )
+    for contract, has_codes, has_zero in (
+        (no_cases, True, True),
+        (FLAGGED, True, False),
+        (unflagged, False, False),
+    ):
+        reg = load_registry(
+            write_registry(tmp_path / f"{has_codes}{has_zero}", contract=contract, semantic=semantic)
+        )
+        files = tg.period_models(reg.get("toy_cases"))
+        sql = files[tg.INTERMEDIATE_DIR / "int_toy_cases_by_year.sql"]
+        cols = [c["name"] for c in yaml.safe_load(files[tg.INTERMEDIATE_DIR / "int_toy_cases_by_year.yml"])
+                ["models"][0]["columns"]]  # fmt: skip
+        assert '"ytd_flag"' in sql and "ytd_flag" in cols
+        assert ('"cases_flag_meaning"' in sql) is has_codes and ("ytd_flag_meaning" in cols) is has_codes
+        # The not-reported mark exists only where the contract declares a noCasesCode, and is false wherever a
+        # number was published.
+        assert ('"cases_flag_not_reported"' in sql) is has_zero and ("ytd_not_reported" in cols) is has_zero
+        if has_zero:
+            assert (
+                'case when count("cases") > 0 then false else arg_max("cases_flag_not_reported", _ord) end'
+                in sql
+            )
+
+
+def test_a_cases_branch_may_concat_a_column_its_conditions_show_is_filled(tmp_path: Path) -> None:
+    """A concat may read a column the source doesn't require only where the branch's own condition (filled, equals)
+    or an earlier failed one (filled: false, blank: true) shows it is filled; anywhere else `||` could give null."""
+    own = TOY_MART.replace(
+        '{when: {column: cases, filled: true}, then: "the publisher\'s figure"}',
+        "{when: {column: cases, filled: true}, then: {concat: [{text: 'n='}, cases]}}",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "a", own)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert 'when "cases" is not null then \'n=\' || "cases"' in sql
+    earlier = TOY_MART.replace(
+        "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}",
+        "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: none}],"
+        " otherwise: {concat: [{text: 'n='}, cases]}}}",
+    ).replace("      - name: is_x\n        physicalType: BOOLEAN\n        logicalType: boolean",
+              "      - name: is_x\n        physicalType: VARCHAR\n        logicalType: string")  # fmt: skip
+    assert earlier != TOY_MART
+    tg.generate(load_registry(_toy_mart(tmp_path / "b", earlier)))
+    elsewhere = TOY_MART.replace("otherwise: other", "otherwise: {concat: [{text: 'n='}, cases]}")
+    with pytest.raises(ValueError, match="has shown is filled: 'cases'"):
+        tg.generate(load_registry(_toy_mart(tmp_path / "c", elsewhere)))
+
+
 def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(tmp_path: Path) -> None:
     root = _toy_mart(tmp_path, TOY_MART.replace(
         "      - {property: source, value: toy_cases}\n",
@@ -896,6 +1055,20 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
         tg.MODELS_DIR / "marts" / "fct_toy.sql"
     ]
     assert '"calendar.week_end" as "year"' in sql
+    # A calendar names its reference model and the columns it joins on, or is refused by name (not a KeyError).
+    for bad, message in (
+        ("{model: mmwr_calendar, joinOn: {mmwr_year: year}}", "names its reference model"),
+        ("{joinOn: {mmwr_year: year}}", "names its reference model"),
+        ("{model: mmwr_calendar}", "names the columns it joins on"),
+    ):
+        with pytest.raises(ValueError, match=f"fct_toy: a calendar {message}"):
+            broken = joined.replace(
+                "{model: mmwr_calendar, joinOn: {mmwr_year: year}}",
+                bad
+                if bad != "{model: mmwr_calendar, joinOn: {mmwr_year: year}}"
+                else "{model: ' ', joinOn: {}}",
+            )
+            tg.generate(load_registry(_toy_mart(tmp_path / f"d{len(bad)}", broken)))
     assert (
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
         ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'

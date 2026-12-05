@@ -18,6 +18,7 @@ select
   "cases_year_to_date_flag" as "ytd_cases_flag",
   "cases_year_to_date_flag_meaning" as "ytd_cases_flag_meaning",
   "cases_year_to_date_not_reported" as "ytd_cases_not_reported",
+  "rows_per_mmwr_week" as "rows_per_week",
   "calendar_last_mmwr_week" as "calendar_weeks",
   "table_last_mmwr_week" as "table_last_week",
   "period_complete" as "year_complete",
@@ -26,6 +27,8 @@ select
   "cases_prior_year_to_date_mmwr_week" as "restated_week",
   "cases_prior_year_to_date_flag" as "restated_flag",
   "cases_prior_year_to_date_flag_meaning" as "restated_flag_meaning",
+  "cases_prior_year_to_date_not_reported" as "restated_not_reported",
+  "cases_prior_year_to_date_last_mmwr_week" as "restated_last_week",
   "cases_prior_year_to_date_kind" as "restated_kind",
   "snapshot_id" as "snapshot_id",
   "raw_sha256" as "raw_sha256"

@@ -39,7 +39,7 @@ schema:
     value:
       place:
         column: place_key
-        keyedBy: label_key
+        keyedBy: key
       condition:
         column: condition_key
         keyedBy: label
@@ -78,8 +78,10 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The reporting area under one name across years, as written at its last week in the year (the 2025 'Commonwealth
-      of Northern Mariana Islands' reads as Northern Mariana Islands).
+    description: 'The reporting area as CDC wrote it at its last week in the year, with only a renamed area shown under its
+      earlier name (the 2025 ''Commonwealth of Northern Mariana Islands'' reads as Northern Mariana Islands). Its case can change
+      between years (''MICHIGAN'' in 2024, ''Michigan'' in 2025), so match an area across years on place_key, never on this
+      column.'
     customProperties:
     - property: role
       value: attribute
@@ -194,7 +196,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: CDC's flag on the year-to-date count at the label's last week, exactly as written; empty where there is none.
+    description: CDC's flag on the year-to-date count at the week ytd_cases is from, or, where no week of the year has a number,
+      at the label's last week (where it says why); exactly as written, empty where there is none.
     customProperties:
     - property: role
       value: attribute
@@ -220,8 +223,9 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: false
-    description: 'True where that flag is the code the source contract declares as not reported (''-'', the maintainer''s
-      declaration of 25 Nov 2026): no number, never a zero.'
+    description: 'True where no week of the year has a number and the flag at the label''s last week is the code the source
+      contract declares as not reported (''-'', the maintainer''s declaration of 25 Nov 2026): no number, never a zero. False
+      wherever ytd_cases has a number, whatever flag sits beside it (CDC''s pre-2025 ''-'' can sit beside a number).'
     customProperties:
     - property: role
       value: attribute
@@ -230,6 +234,18 @@ schema:
     - property: mayBeEmpty
       value: true
       description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: rows_per_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: 'The most rows the area and label have at any one MMWR week of the year: 1 when each week is one row. More
+      means two published spellings share one area key in one week; the year is then read from one of them in a fixed order,
+      and the period model''s data test warns.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: rows_per_mmwr_week
   - name: calendar_weeks
     physicalType: BIGINT
     logicalType: integer
@@ -306,7 +322,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: CDC's flag on the restated count at next year's last week for this label, exactly as written.
+    description: CDC's flag on the restated count at the week restated_cases is from, or, where none has a number, at next
+      year's last week for this label; exactly as written.
     customProperties:
     - property: role
       value: attribute
@@ -328,13 +345,45 @@ schema:
     - property: mayBeEmpty
       value: true
       description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: restated_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: false
+    description: 'True where no week of next year''s tables has a restated number for this label and the flag at its last week
+      there is the code the source contract declares as not reported (''-''): no number, never a zero. False wherever restated_cases
+      has a number. Empty where next year''s tables have no row for this label.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_prior_year_to_date_not_reported
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: restated_last_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The label's last MMWR week in next year's tables, with a restated number or not. Empty where next year's tables
+      have no row for this label.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cases_prior_year_to_date_last_mmwr_week
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
   - name: restated_kind
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What restated_cases is: ''published''; ''partial'' (next year''s tables reach an earlier week than this
-      year''s own tables did); ''not_published'' (next year''s tables have no number for this area and label); or ''no_next_table''
-      (CDC has published no table for the next year yet). Never a final count.'
+    description: 'What restated_cases is: ''published''; ''partial'' (it is read at an earlier week than this year''s own
+      tables reach, which includes a 52-week year after a 53-week one: the source contract says the prior-year column runs
+      ''up to the same week'', and CDC''s notes don''t say whether week 53 is folded in); ''not_published'' (next year''s
+      tables have a row for this area and label with no number); ''no_matching_row'' (next year''s tables have no row for this
+      area and label as written, which is also how a label CDC respelled between years reads); or ''no_next_table'' (CDC has
+      published no table for the next year yet). Never a final count.'
     customProperties:
     - property: role
       value: attribute
@@ -369,4 +418,7 @@ customProperties:
   - 'Every open question of contracts/cdc_nndss_weekly.odcs.yaml applies here, among them whether next year''s prior-year
     count (restated_cases) counts the same cases as the year''s own year-to-date (resolution_policy: require_domain_review).'
   - dim_place (#223) and dim_condition with the label crosswalk (the conditions work) join on place_key and condition_key
-    once they land; until then a spelling CDC changed is its own series.
+    once they land; until then a spelling CDC changed is its own series, within a year (two groups, each with a partial
+    year-to-date) and across years (the restatement reads 'no_matching_row').
+  - A restatement for an area and label with rows only in next year's tables (a label CDC first published that year) has
+    no row here, since a row is one of this year's groups; it is in fct_cdc_nndss_weekly's prior_year_ytd_cases.

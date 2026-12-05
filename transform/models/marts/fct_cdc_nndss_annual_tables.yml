@@ -25,7 +25,7 @@ models:
     conformed_dimensions:
       place:
         column: place_key
-        keyedBy: label_key
+        keyedBy: key
       condition:
         column: condition_key
         keyedBy: label
@@ -128,10 +128,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: year
     constraints:
     - type: not_null
   - name: finalized_cases
@@ -194,10 +196,42 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: finalized_cases_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: cases
+            filled: true
+          then: published
+        - when:
+            column: cases_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no code'
+        - when:
+            column: cases_flag_meaning
+            filled: false
+          then:
+            concat:
+            - text: 'not published: the publisher wrote '''
+            - cases_flag
+            - text: ''', a code its contract does not list'
+        - when:
+            column: cases_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (
+            - cases_flag_meaning
+            - text: ', the publisher''s '''
+            - cases_flag
+            - text: '''), never a zero'
+        otherwise:
+          concat:
+          - text: 'not published: '
+          - cases_flag_meaning
     constraints:
     - type: not_null
   - name: printed_table
