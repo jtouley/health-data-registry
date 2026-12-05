@@ -36,6 +36,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     UnknownDataset,
+    label_key,
     norm_label,
     spelling_key,
 )
@@ -1265,12 +1266,31 @@ def _not_places(words: Sequence[str]) -> str:
 # ------------------------------------------------------------------------------------------ series
 
 
+# A footnote marker a publisher prints after a name: digits, or the asterisk, dagger, double dagger or section sign.
+_FOOTNOTE_MARKER = r"[0-9*†‡§]+"
+
+
+def _place_of(col: Column, text: str) -> geo.Place | None:
+    """The place a label names: as written, or, when the contract's renamedLabels map it to the same name with only
+    a footnote marker after it (such as 'United States1'), the place that name is. A rename to any other name never
+    makes a label a place here: a drafted rename of a sub-area to its state ('Chicago' to 'Illinois') must not
+    serve the sub-area as the whole state. A footnote can still mean a part (New York State without New York
+    City), which the column's partialPlaces declares."""
+    p = geo.place(text)
+    if p is not None:
+        return p
+    key, target = label_key(text), col.canonical_label(text)
+    if target != key and re.fullmatch(re.escape(target) + _FOOTNOTE_MARKER, key):
+        return geo.place(target)
+    return None
+
+
 def _place_key(col: Column) -> Callable[[str], str]:
-    """How a place label is compared with a place asked for: the place geo.py knows it as, else the label's key
-    with the contract's renamed labels mapped back."""
+    """How a place label is compared with a place asked for: the place geo.py knows it as (directly or through the
+    contract's renamed labels), else the label's key with the contract's renamed labels mapped back."""
 
     def key(text: str) -> str:
-        p = geo.place(text)
+        p = _place_of(col, text)
         return p.name if p else norm_label(col.canonical_label(text))
 
     return key
@@ -1299,7 +1319,8 @@ def _match_places(
     """Map the dataset's own location labels to the places asked for: (raw label -> place name, unmatched).
 
     A label the publisher renamed between years (declared in the contract) matches the place its earlier
-    label does, so both years come back under one name.
+    label does, so both years come back under one name; a label the contract maps to a place's name (a footnote
+    marker printed after it, such as 'United States1') matches that place.
     """
     assert s.location_dimension is not None  # noqa: S101 - callers check; a series without places has none
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
@@ -1314,7 +1335,7 @@ def _match_places(
     for raw in raw_values:
         k = key(str(raw))
         if not locations or k in wanted.values():
-            out[raw] = k if geo.place(str(raw)) else col.display_label(str(raw))
+            out[raw] = k if _place_of(col, str(raw)) else col.display_label(str(raw))
     got = {key(v) for v in out.values()}
     return out, [a for a, k in wanted.items() if k not in got]
 

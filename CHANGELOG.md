@@ -254,6 +254,21 @@ All notable changes to this project are documented here. The format follows
   needs a version bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for
   metadata; minor or major for rules, terms or schema); every new owner decision is reclassified from git
   history; the export and the class config each change only in a pull request of their own.
+- New source, draft (contract not yet reviewed): `cdc_tb_reporting_areas`, CDC's verified cases of tuberculosis
+  disease and incidence rates per 100,000 for the United States and each reporting area in 2023 and 2024, from
+  the data table of Reported Tuberculosis in the United States, 2024 (www.cdc.gov), read by the `html_table`
+  adapter and pivoted to one row per year in staging. The United States row (the 50 states and DC) is marked as a
+  total and never added to the states; New York State is shown without New York City; CDC's blank spacer rows are
+  kept, with no place, and say what they are; a load whose United States row no longer reads 'United States1'
+  fails its checks, and a year whose areas don't add up to it is flagged. It is CDC's national count of reported cases, shown beside WHO's modelled estimate
+  (`who_gho_tb_incidence`), never in its place. Its mart `fct_cdc_tb_reporting_areas` is generated from its model
+  contract.
+- `html_table` tables can number their rows (`row_field`), kept as declared metadata, so rows the publisher
+  printed alike stay apart; a name the adapter itself adds, a column of the same name in any case, or a staging
+  step's own field is refused. A place label that a contract maps to the same name with only a footnote marker
+  after it (`renamedLabels`, such as CDC's 'United States1') now matches that place in `get_series`; a rename to
+  any other name never makes a label a whole place. `check-contracts` checks the
+  columns a staging pivot reads, not the ones it makes.
 - New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
