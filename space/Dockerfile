@@ -13,7 +13,7 @@ ARG HDR_COMMIT=
 # Stage 1: fetch exactly that release (git checks every object against its hash) and verify it.
 # Base images are pinned by digest (the tag in front is for people), so a re-pushed tag can't change the build;
 # Dependabot (docker ecosystem, /space) bumps the digests.
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b AS source
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS source
 ARG HDR_REPO
 ARG HDR_TAG
 ARG HDR_COMMIT
@@ -30,7 +30,7 @@ RUN case "$HDR_TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "HDR_TAG must be a rele
     && test "$(git rev-parse HEAD)" = "$HDR_COMMIT"
 
 # Stage 2: the server, without git.
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 ARG HDR_TAG
 ARG HDR_COMMIT
 
