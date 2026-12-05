@@ -102,8 +102,11 @@ def _mine(question: str) -> dict[str, str] | None:
 
 
 def test_a_wastewater_question_routes_here() -> None:
+    """It fits on condition and measure; whether it covers a place stays unknown until its places are declared
+    (#223), so it is never a "no"."""
     row = _mine("SARS-CoV-2 in wastewater")
-    assert row is not None and row["can_answer"] == "yes", row
+    assert row is not None and row["can_answer"] == "unknown", row
+    assert row["why"] == "this source doesn't declare which places it covers yet", row
 
 
 def test_a_plain_covid_question_never_gets_wastewater_unasked() -> None:

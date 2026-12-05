@@ -1,5 +1,5 @@
 # Hand-written dbt unit tests of cdc_nwss_wval: the generated staging typing (staging.typed_select) and the
-# hand-written fact (fct_cdc_nwss_wval). One file per source, so new-source pull requests don't edit the same file.
+# fact generated from its model contract (fct_cdc_nwss_wval). One file per source, so new-source pull requests don't edit the same file.
 # Inputs are SQL so the raw source needn't be loaded first; the sql format needs every raw column in each select,
 # so when the contract adds a raw field, add it here too. The column types are held by the enforced model contracts;
 # these tests check the values: the week and the inclusion date become DATEs, Socrata's number text becomes a whole

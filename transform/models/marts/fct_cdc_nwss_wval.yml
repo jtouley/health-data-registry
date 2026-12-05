@@ -19,11 +19,25 @@ models:
     - site
     - pathogen
     - week_end
+    conformed_dimensions:
+      place:
+        none: 'Each row is one sampling site (an anonymous treatment plant''s sewershed), not a whole place: state
+          names where the plant is, and is never the state''s figure; dim_place has no key for a sewershed.'
+      condition:
+        column: pathogen
+        keyedBy: label
+      time:
+        column: week_end
+        grain: CDC/MMWR week, by the Saturday that ends it
   data_tests:
   - one_row_per_key:
       name: fct_cdc_nwss_wval_one_row_per_site_pathogen_week_end
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_nwss_wval_rows_match_int_cdc_nwss_wval
+      arguments:
+        compare_model: ref('int_cdc_nwss_wval')
   columns:
   - name: site
     data_type: varchar
@@ -181,12 +195,27 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: site_wval
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nwss_wval_value_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: the publisher''''s cell is empty'''
+          quote: false
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
