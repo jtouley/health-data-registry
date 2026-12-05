@@ -7,7 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "One row per published cell of cdc_fluvaxview_coverage (influenza vaccination coverage, everyone 6 months and older), every row kept and qualified: the estimate as CDC published it, CDC's code with what it means where no estimate was published, CDC's 95% interval as the text CDC wrote and its two ends as numbers, and the sample size."
-  usage: "Read one cell with its interval and code, or follow one vaccine, place, month and group over the seasons. Pin the month and the group; never add or average percentages. Built by transform/models/marts/fct_cdc_fluvaxview_coverage.sql from int_cdc_fluvaxview_coverage."
+  usage: "Read one cell with its interval and code, or follow one vaccine, place, month and group over the seasons. Pin the month and the group; never add or average percentages. Built by transform/models/marts/fct_cdc_fluvaxview_coverage.sql from int_cdc_fluvaxview_coverage, hand-written until the mart generator can read an interval's ends from CDC's text and name a code its notes don't list."
   limitations: "The same limits as the source contract: telephone survey estimates with self- or parent-reported vaccination; county rows are adults only, by survey year."
 schema:
   - name: fct_cdc_fluvaxview_coverage
@@ -17,6 +17,12 @@ schema:
     description: "One row per published cell of cdc_fluvaxview_coverage: every row of the latest load, none removed, none added. Grain: vaccine x geography_type x fips x year_season x through_month x dimension_type x dimension, unique on the full table. Groups, months and places overlap, so never add across them."
     customProperties:
       - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: geography, keyedBy: name, level: geography_type}
+          condition: {column: vaccine, keyedBy: label}
+          time: {column: year_season, grain: "flu season (county rows: survey year)"}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: estimate_table}
     properties:

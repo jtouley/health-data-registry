@@ -103,7 +103,10 @@ def _series(eng: Engine, reg: Registry, condition: str, **kw: Any) -> list[dict[
 def test_a_flu_vaccination_question_routes_here() -> None:
     rows = _rows(tools.suggest_datasets(load_registry(ROOT), "flu vaccination coverage in Michigan"))
     row = next(r for r in rows if r["source_id"] == DS)
-    assert row["can_answer"] == "yes", row
+    # It fits on condition and measure; whether it covers Michigan stays unknown until its places are declared
+    # (#223), so it is never a "no".
+    assert row["can_answer"] == "unknown", row
+    assert row["why"].startswith("this source doesn't declare which places it covers yet"), row
 
 
 @pytest.mark.parametrize(
