@@ -101,6 +101,9 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: column_header}
+          - property: notIncidence
+            value: {"Candida auris, Screening\u2021": "people found to carry C. auris on screening swabs (colonisation), not new cases of disease in the population; for C. auris, the clinical cases take a rate"}
+            description: "Labels whose counts are not population incidence, so get_rate, compare_rates and get_trend on rates give no rate per 100,000 people for them; the counts themselves are returned as published. The same CDC case definition as cdc_nndss_weekly's 'Candida auris, screening' (the maintainer's reviewed declaration of 25 Nov 2026, PR #186): CDC's Candida auris 2023 case definition (CSTE position statement 22-ID-05, https://ndc.services.cdc.gov/case-definitions/candida-auris-2023/) defines a screening case as a 'Person with confirmatory laboratory evidence from a swab collected for the purpose of screening for C. auris colonization regardless of site swabbed', apart from a clinical case. Carried to this table's printed header for the maintainer to confirm (see openQuestions)."
       - name: cases
         physicalType: BIGINT
         logicalType: integer
@@ -208,6 +211,7 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: CDC marks no counts as unreliable in Table 2. A cell with no number carries a legend code ('—' no reported cases, N not reportable, U unavailable)."}}
   - property: openQuestions
     value:
+      - "notIncidence on 'Candida auris, Screening\u2021' carries cdc_nndss_weekly's reviewed declaration (PR #186, CDC's 2023 case definition) to this table's printed header. A maintainer confirms it applies to the finalized annual table too."
       - "Years: only 2023 (Tables 2a-2u) is declared. CDC Stacks' browse listing leaves part of the series out (2023 Tables 2d, 2e, 2g, 2i, 2k, 2n and 2r carry no genre, so no listing shows them), and its series search is under /gsearch, which robots.txt disallows, so each document is declared by hand. Which other years are on Stacks (2019 is there as PDF and tab-delimited text; 2022 and 2024 were not found) is a follow-up; CDC WONDER's annual query is not read (its robots.txt refuses AI agents by name)."
       - "Does the maintainer's 25 Nov 2026 declaration that '-' means not reported (PR #186, weekly tables) cover the identical '—' legend of the annual tables? Applied here until the maintainer says otherwise (noCasesCode); it only keeps a code from ever being a zero. Evidence for the reviewer, not a decision: in the 2023 tables (read 2026-12-02), counting '—' as 0 makes all 292 printed national checks hold (U.S. Residents = the nine regions; Total = US residents + US territories + non-US residents, across all 146 headers), while leaving '—' out allows only the 87 checks with no code, all of which hold. So CDC's own printed totals add '—' as zero."
       - "Case status for condition headers that don't name one: do they count confirmed and probable cases together? Not stated in the table; read them as reported cases, status unspecified, and check the condition's case definition (note 2)."
