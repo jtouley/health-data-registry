@@ -107,9 +107,14 @@ AGGREGATE_PLACE_RE = re.compile(
     r"east north central|west north central|south atlantic|east south central|west south central|mountain|"
     r"pacific|global|world"
 )  # matched against the place lower-cased, without dots, with single spaces
-# Areas a catalogued source reports separately from the place of (almost) the same name: child -> parent.
-# From cdc_nndss_weekly's contract (column states, partialPlaces): New York excludes New York City.
-SEPARATE_SUBAREAS: dict[str, str] = {"new york city": "new york", "nyc": "new york"}
+# Areas a catalogued source reports separately from the place of (almost) the same name: (child, parent) pairs.
+# From the contracts' partialPlaces: New York excludes New York City in cdc_nndss_weekly ('New York') and in
+# cdc_nndss_annual_tables, which prints the parent as 'New York (excluding New York City)'.
+SEPARATE_SUBAREAS: tuple[tuple[str, str], ...] = tuple(
+    (child, parent)
+    for child in ("new york city", "nyc")
+    for parent in ("new york", "new york (excluding new york city)")
+)
 
 
 @dataclass(frozen=True)
@@ -411,7 +416,7 @@ def is_aggregate(place: str) -> bool:
 def subarea_pair(places: Iterable[str]) -> bool:
     """T3: a separately reported sub-area and its parent are both among `places`."""
     keys = {_place_key(p) for p in places}
-    return any(child in keys and parent in keys for child, parent in SEPARATE_SUBAREAS.items())
+    return any(child in keys and parent in keys for child, parent in SEPARATE_SUBAREAS)
 
 
 @dataclass(frozen=True)
