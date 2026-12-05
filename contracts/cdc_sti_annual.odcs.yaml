@@ -1,0 +1,163 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_sti_annual
+name: "STI Surveillance, 2024 (Provisional): STI cases by year, United States, 2015-2024"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Reported cases of chlamydia, gonorrhea and total syphilis in the United States each year from 2015 to 2024, as CDC published them in the data files of Sexually Transmitted Infections Surveillance, 2024 (Provisional)."
+  usage: "Read one infection's national count for one year. Never add the three infections together; 2024 is provisional."
+  limitations: "National only (50 states and DC); 2024 provisional as of August 14, 2025; a later edition replaces this file at a new address."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/sti-statistics/annual/index.html", description: "The report page: what the figures cover, the table footnotes and why 2024 is national and provisional (read 2026-12-05)"}
+servers:
+  - id: www_cdc_gov
+    server: www.cdc.gov
+    type: https
+    location: https://www.cdc.gov/sti-statistics/media/files/2025/09/STI-Surveillance-Report-2024-Provisional_data-files.zip
+schema:
+  - name: cdc_sti_annual
+    physicalName: cdc_sti_annual
+    physicalType: table
+    logicalType: object
+    description: "One row per infection x year: 3 infections x 10 years, 30 rows on 2026-12-05. Read from the sheet 'Data' of the zip member 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx', its two footer rows (a blank row and the provisional note) left out by the catalogued layout."
+    dataGranularityDescription: "STI x year"
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No row totals others: each row is one infection's national count, and the three infections are never added."
+      - {property: tableShape, value: surveillance_series}
+      - property: idDimensions
+        value:
+          condition: STI
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: Year
+          provisionalFlag: Year
+        description: "Condition is the STI column. CDC's case definitions are not in the file (see openQuestions). Period is the year, whose '*' marks a provisional year (the file's footnote)."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+      - id: one_row_per_sti_and_year
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "One row per infection and year: the file is laid out as one count per infection per year (an exact structural fact of the sheet, read 2026-12-05)."
+        query: "SELECT COUNT(*) FROM (SELECT sti, year FROM {object} GROUP BY sti, year HAVING COUNT(*) > 1)"
+        mustBe: 0
+    properties:
+      - name: sti
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The infection, as CDC names it: Chlamydia, Gonorrhea, or Total syphilis (all stages and congenital syphilis, CDC's footnote on the report page)."
+        enum: [{value: Chlamydia}, {value: Gonorrhea}, {value: "Total syphilis"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: STI}
+      - name: year
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The year as CDC writes it, kept as text: '2015' to '2023', and '2024*', whose '*' is the file's footnote mark for '2024 data are provisional as of August 14, 2025'."
+        examples: ["2015", "2023", "2024*"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Year}
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Reported cases of the infection in the United States (50 states and DC, not the territories) in the year, as published."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Cases}
+          - {property: unit, value: "cases"}
+        quality:
+          - id: total_cases_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of cases, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds different infections together)."
+          - id: cases_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of reported cases, so never below zero."
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the address of the file this row was read from."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+        quality:
+          - id: read_from_the_2024_provisional_data_files
+            dimension: consistency
+            severity: error
+            type: sql
+            description: "Structural fact: this contract, and the provisional label fct_cdc_sti_annual gives the year '2024*', describe the 2024 (provisional) data files, whose address names them (...STI-Surveillance-Report-2024-Provisional_data-files.zip). A load read from any other file fails here, so a later edition's marks can't be read with this one's footnote: its api_url, this rule and the mart's derivedBy change together, in a reviewed contract change."
+            query: "SELECT COUNT(*) FROM {object} WHERE document_url IS NULL OR document_url NOT LIKE '%STI-Surveillance-Report-2024-Provisional_data-files.zip'"
+            mustBe: 0
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the sha256 fingerprint of the file's raw bytes, as kept in the lake's raw store."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by CDC: when the file was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. Sexually Transmitted Infections Surveillance, 2024 (Provisional). Atlanta: U.S. Department of Health and Human Services; 2025. https://www.cdc.gov/sti-statistics/annual/index.html"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete file as a dated, append-only load: CDC expects the 2024 data to be finalized in 2026, so the counts can change."
+  - {property: geographyBasis, value: "the United States: the 50 states and the District of Columbia, not the US territories (the report page's table note)"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the file and the page withhold no national count."}}
+  - property: openQuestions
+    value:
+      - "Freshness: the publisher's own update date is not stored, so load_within_refresh times our latest load against the annual cadence."
+      - "Licence: neither the zip nor the page states a licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
+      - "Next edition: the final 2024 data (CDC expects 2026) and later reports will be new files at new addresses (this one is under media/files/2025/09/). Whether the layout and the member name stay the same is not known; a maintainer updates api_url and zip_member."
+      - "The year '2024*': the '*' marks a provisional year (the file's footnote). A later edition may mark a different year; the mart's provisional label reads '2024*' as the footnote says, and a new edition's mark is a maintainer's update."
+      - "Case definitions: which CSTE case definitions apply to each year (chlamydia, gonorrhea, syphilis stages, congenital syphilis) is in the report's technical notes, not in the file. Maintainer to read them and add caseDefinitions."
+      - "Total syphilis: the report page's footnote (all stages and congenital syphilis) is read from the page table, whose 2020-2024 totals equal this file's. Earlier years (2015-2019) are only in the file; is the definition the same?"
+      - "Proposed GBD keys (catalog gbd.causes): Chlamydia to 'Chlamydial infection', Gonorrhea to 'Gonococcal infection', Total syphilis to 'Syphilis'. GBD's syphilis includes congenital syphilis; maintainer to confirm."
