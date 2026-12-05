@@ -27,10 +27,10 @@ source:
 codebook_url: https://data.cdc.gov/d/iqm3-hbev
 caveats:
   - "These are antibody (seroprevalence) estimates from a national survey sample, not reported cases: the percent of adults aged 20-49 whose sera had antibody to herpes simplex virus type 1 or type 2. HSV-1 and HSV-2 were not tested at ages 50 and over (NCHS footnote)."
-  - "Each figure is for the United States as a whole, from the NHANES sample; there are no state values."
+  - "Each figure is for the United States as a whole, from the NHANES sample; there are no state values (the table has no place column)."
   - "Survey cycles are two-year periods (1999-2000 to 2017-2018). A year range picks the cycles that start in it."
   - "NCHS flags an estimate that does not meet its standards of reliability (*) and one that is not available (- - -). Every row is shown with its flag; a flagged-unavailable estimate is empty, never a zero."
-  - "Percents are never added, and the age, sex, race and Hispanic origin, and sex-and-age groups each cover the same people again. Estimates for non-Hispanic Asian people start in 2011-2012 and for Hispanic people in 2007-2008 (NCHS footnote)."
+  - "Percents are never added, and the age, sex, race and Hispanic origin, and sex-and-age groups each cover the same people again (the population_group column: each is its own breakdown of the same sample). Estimates for non-Hispanic Asian people start in 2011-2012 and for Hispanic people in 2007-2008 (NCHS footnote)."
 gbd:
   # Proposed GBD key, not reviewed (hard rules 1 and 3): HSV-2 antibody to GBD's genital herpes, whose prevalence
   # GBD models from HSV-2 seroprevalence. HSV-1 is left unmapped. No GBD location column: the figure is national.

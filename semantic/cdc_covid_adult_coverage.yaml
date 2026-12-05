@@ -21,7 +21,9 @@ metrics:
     exclude_total_rows: false
     filters: ["indicator_label = 'Up-to-date'"]
     uncertainty: none
+    # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
     # Structural: CDC's interval is a half width, which get_series can't show as lower and upper bounds yet.
+    # TODO(PR A/PR B, marts read path): reword this uncertainty_reason once the marts serve the bounds (COVID) or the half width (RSV).
     uncertainty_reason: "CDC publishes the 95% confidence interval as a half width (ci_half_width_95pct, percentage points) beside each estimate; read it with query_sql, since it can't be shown here as lower and upper bounds yet (#172)."
   - name: weekly_vaccination_and_intent
     description: "Weekly percent of adults in one place and group in one level of vaccination and intent (vaccinated, definitely will, probably will or unsure, definitely or probably will not), read as published and never added up."
@@ -30,6 +32,7 @@ metrics:
     exclude_total_rows: false
     filters: ["indicator_label = '4-level vaccination and intent'"]
     uncertainty: none
+    # TODO(PR A/PR B, marts read path): reword this uncertainty_reason once the marts serve the bounds (COVID) or the half width (RSV).
     uncertainty_reason: "CDC publishes the 95% confidence interval as a half width (ci_half_width_95pct, percentage points) beside each estimate; read it with query_sql, since it can't be shown here as lower and upper bounds yet (#172)."
 series:
   - condition: "COVID-19 vaccination"
