@@ -11,6 +11,11 @@ from {{ ref('int_cdc_covid_adult_coverage') }}
 where "vaccine" is not null and "vaccine" not in ('COVID')
 group by "vaccine"
 union all
+select 'cdc_fluvaxview_coverage' as dataset, "vaccine" as label, count(*) as row_count
+from {{ ref('int_cdc_fluvaxview_coverage') }}
+where "vaccine" is not null and "vaccine" not in ('Seasonal Influenza', 'Influenza A (H1N1) 2009 Monovalent', 'Any Influenza Vaccination, Seasonal or H1N1')
+group by "vaccine"
+union all
 select 'cdc_haicviz_mugsi' as dataset, "organism" as label, count(*) as row_count
 from {{ ref('int_cdc_haicviz_mugsi') }}
 where "organism" is not null and "organism" not in ('CRE', 'CRAB')

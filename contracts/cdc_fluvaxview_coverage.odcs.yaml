@@ -1,0 +1,316 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_fluvaxview_coverage
+name: Influenza Vaccination Coverage for All Ages (6+ Months)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Estimated influenza vaccination coverage among people aged 6 months and older in the United States (FluVaxView), from the National Immunization Survey-Flu (children 6 months-17 years) and the Behavioral Risk Factor Surveillance System (adults), by vaccine, place (nation, HHS region, state, CDC's local areas, and counties for adults), flu season, the month through which coverage is counted, and age group or race and ethnicity, with CDC's 95% confidence interval and sample size (dataset description and column descriptions, https://data.cdc.gov/api/views/vh55-3he6.json)."
+  usage: "Read one estimate for one vaccine, place, season, month and group, with its interval, sample size and CDC's code where no estimate was published. Pin the month and the group (dimension_type and dimension) to one value; never add or average percentages across groups, months, places or seasons."
+  limitations: "Telephone survey estimates with self- or parent-reported vaccination; CDC marks unreliable estimates rather than publishing them; the 95% interval is one text field per row; county rows are adults only, by survey year."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/vh55-3he6", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/vh55-3he6.json", description: "Socrata metadata: dataset description, column descriptions and the footnote key (metadata.custom_fields 'Data Quality' 'Footnotes'), read 2026-12-02"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/fluvaxview/coverage-by-season/2024-2025.html", description: "CDC's 2024-25 end-of-season report: methods (NIS-Flu and BRFSS, Kaplan-Meier cumulative coverage, vaccinations through May 31), read 2026-12-02"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/fluvaxview/interactive/general-population-coverage.html", description: "FluVaxView Interactive page for this table, read 2026-12-02"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/vh55-3he6.json
+    description: "Socrata SODA API; the adapter keeps only the columns listed in the schema."
+schema:
+  - name: cdc_fluvaxview_coverage
+    physicalName: cdc_fluvaxview_coverage
+    physicalType: table
+    logicalType: object
+    description: "Long table: one survey estimate of influenza vaccination coverage per vaccine x place type x place code x season x month x group type x group, with CDC's interval, sample size and code."
+    dataGranularityDescription: "vaccine x geography_type x fips x year_season x through_month x dimension_type x dimension (the primary key: unique over the full table, 252,501 rows, on 2026-12-02; the county name alone is not unique, the place code is)"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/vh55-3he6.json"}
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "Nothing in this table is ever added up: every metric reads one published estimate (aggregation none), so no row is excluded as a total. The all-ages rows ('>=6 Months') and the national and regional rows sit beside the groups and places they contain."
+      - {property: tableShape, value: estimate_table}
+      - property: idDimensions
+        value:
+          condition: vaccine
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year_season
+          provisionalFlag: null
+        description: "The vaccine column names the vaccine (column description). Period is the flu season (counties: the survey year). No case definition or case status: these are coverage percents, not cases. No provisional flag is published."
+      - property: footnoteKey
+        value: "* Estimates not reliable because sample size is <30. † Estimates not reliable because relative standard error is >0.3. ‡ Estimates might not be reliable because confidence interval half-width is >10."
+        description: "CDC's footnote key, copied verbatim from the dataset metadata (custom_fields, Data Quality, Footnotes) on 2026-12-02. The marks appear after NR in the estimate and interval fields (NR *, NR †) and after an interval (‡)."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact of the generated model)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update (see openQuestions); a warning, never a hold."
+      - id: one_row_per_cell
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one estimate per vaccine, place type, place code, season, month and group (an exact structural fact of the full table, 252,501 rows, on 2026-12-02). A repeat would mean two figures for one cell."
+        query: "SELECT COUNT(*) FROM (SELECT vaccine, geography_type, fips, year_season, through_month, dimension_type, dimension FROM {object} GROUP BY vaccine, geography_type, fips, year_season, through_month, dimension_type, dimension HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: seasonal_estimates_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check for the seasonal influenza estimates the series read: at least one is published (a presence check, not a share; 215,415 of 238,043 seasonal rows had a number on 2026-12-02). If the estimate field's format changed, every value would move to estimate_flag and only warnings would fire, so this is an error."
+        query: "SELECT COUNT(*) FROM {object} WHERE vaccine = 'Seasonal Influenza' AND coverage_estimate IS NOT NULL"
+        mustBeGreaterThan: 0
+    properties:
+      - name: vaccine
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The vaccine the estimate is for, as CDC names it (column 'Vaccine'): Seasonal Influenza, or for the 2009-10 season only, Influenza A (H1N1) 2009 Monovalent or Any Influenza Vaccination, Seasonal or H1N1."
+        examples: ["Seasonal Influenza", "Influenza A (H1N1) 2009 Monovalent", "Any Influenza Vaccination, Seasonal or H1N1"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: vaccine}
+        quality:
+          - id: vaccines_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Seasonal Influenza", "Influenza A (H1N1) 2009 Monovalent", "Any Influenza Vaccination, Seasonal or H1N1"]}
+            mustBe: 0
+            description: "Every vaccine label published on 2026-12-02. A new label is a new series to review (catalog conditions) and is reported in the unmapped-label queue rather than stopping the build."
+      - name: geography_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The kind of place (column 'Geography Type'): HHS Regions/National, States/Local Areas, or Counties."
+        examples: ["HHS Regions/National", "States/Local Areas", "Counties"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: geography_type}
+        quality:
+          - id: place_types_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["HHS Regions/National", "States/Local Areas", "Counties"]}
+            mustBe: 0
+            description: "The three kinds of place the column description names (HHS Region/National, State/Local Area, County), as published on 2026-12-02. The state-level metrics leave county rows out by this column, so a relabel is reported here."
+      - name: geography
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place the estimate is for (column 'Geography'): United States, an HHS region ('Region 1' to 'Region 10'), a state, DC, a territory, a local area named with its state's postal code ('IL-City of Chicago', 'TX-Bexar County', 'NY-Rest of state'), or a county named without its state (for example 'Adams'), which the fips column places."
+        examples: ["United States", "Region 5", "Michigan", "NY-City of New York", "Adams"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: geography}
+      - name: fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The place's code (column 'FIPS'): the 2-digit state FIPS code for a state, the 5-digit county FIPS code for a county (column description). Regions, the nation and CDC's local areas carry three-digit codes of CDC's own (for example 100 for the United States, 131 for NY-City of New York) that are not FIPS codes. Kept as text so leading zeros stay."
+        examples: ["26", "26163", "100", "131"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: fips}
+      - name: year_season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "The flu season the estimate is for, such as 2024-25 (column 'Season/Survey Year'); county rows give the survey year instead, such as 2018 (column description)."
+        examples: ["2024-25", "2009-10", "2018"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year_season}
+      - name: through_month
+        physicalType: INTEGER
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 5
+        description: "The month through which coverage is counted, 1 (January) to 12 (December), as CDC numbers it (column 'Month': the cumulative vaccination coverage by month of each influenza season). A season runs from July or August to May, so 8 is August of the season's first year and 5 is May of its second. Place-of-vaccination rows and county rows read 1, though CDC's column description says monthly data are not available for place of vaccination."
+        examples: [5, 8, 12]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: month}
+        quality:
+          - id: months_are_months
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "The column is a month of the season (column description), so it lies from 1 to 12; every value published on 2026-12-02 did (6, June, is never published)."
+            query: "SELECT COUNT(*) FROM {object} WHERE through_month < 1 OR through_month > 12"
+            mustBe: 0
+      - name: dimension_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 6
+        description: "What the group is defined by (column 'Dimension Type'): 'Age' or 'Race and Ethnicity' for coverage rows; for place-of-vaccination rows, the age group the setting is reported for (for example '>=18 Years', '6 Months - 17 Years')."
+        examples: ["Age", "Race and Ethnicity", ">=18 Years", "6 Months - 17 Years"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: dimension_type}
+      - name: dimension
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 7
+        description: "The group the estimate is for (column 'Dimension'): an age group (such as '>=6 Months', '6 Months - 17 Years', '>=18 Years', '>=65 Years', '18-64 Years at High Risk'), a race and ethnicity group (such as 'Hispanic', 'Black, Non-Hispanic'), or, for place-of-vaccination rows, the setting (Medical Setting, Pharmacy/Store, Workplace, School, Non-Medical Setting). Groups overlap and are never added."
+        examples: [">=6 Months", "6 Months - 17 Years", ">=18 Years", "Hispanic", "Pharmacy/Store"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: dimension}
+      - name: coverage_estimate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Estimated percent of the group vaccinated against influenza from the start of the season through the month shown, or, on place-of-vaccination rows, the percent of vaccinated people vaccinated in that setting (column 'Estimate (%)'), as CDC published it. Empty where CDC wrote a code (NR *, NR †, NA, NR) in place of the number; the code is in estimate_flag, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: coverage_estimate}
+          - {property: unit, value: "%"}
+        quality:
+          - id: percents_between_0_and_100
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "The column is a percent ('Estimate (%)': the estimated vaccination coverage or percent of persons vaccinated in a particular place), so it lies from 0 to 100."
+            query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate < 0 OR coverage_estimate > 100"
+            mustBe: 0
+          - id: an_estimate_or_a_code
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "Every row has either a number or CDC's code in its place: staging splits the one published field between the two columns, and the field was never empty on 2026-12-02 (252,501 rows). Both empty is a gap with no reason given, reported for review; the row is still shown, and the fact says the publisher's cell is empty (ADR 0018), so it warns rather than holding the build."
+            query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NULL AND estimate_flag IS NULL"
+            mustBe: 0
+      - name: estimate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's code where it published no estimate, as written (surrounding spaces trimmed); empty beside a published estimate. Any text in the Estimate field that isn't a plain number is kept here, so a new code is reported, never lost."
+        examples: ["NR †", "NR *", "NA", "NR"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: coverage_estimate}
+          - {property: flagFor, value: coverage_estimate}
+          - {property: inlineCodes, value: true}
+          - property: flagCodes
+            value:
+              "NR *": "CDC's footnote * (dataset notes): 'Estimates not reliable because sample size is <30'"
+              "NR †": "CDC's footnote † (dataset notes): 'Estimates not reliable because relative standard error is >0.3'"
+              "NA": "CDC's code NA, which the dataset's notes don't define"
+              "NR": "CDC's code NR with no footnote mark, which the dataset's notes don't define"
+        quality:
+          - id: estimate_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["NR *", "NR †", "NA", "NR"]}
+            mustBe: 0
+            description: "The codes published in place of an estimate on 2026-12-02, other than 'NR â€ ' (108 rows), which looks like NR † with its mark garbled and is reported here rather than read as NR † (open question 'Garbled mark'). Another code is kept as published and reported here, never read."
+      - name: ci_95
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's 95% confidence interval for the estimate, in percent, exactly as CDC writes it (column '95% CI (%)'): the lower and upper ends in one text field, 'lower to upper', sometimes followed by footnote mark ‡ ('10.0 to 35.0 ‡': the estimate might not be reliable because the interval's half-width is >10), or CDC's code (NR *, NR †) where no estimate was published. Kept as sent: splitting it into two numbers waits for a staging extension (#172); the dbt fact fct_cdc_fluvaxview_coverage carries the two ends. Empty where CDC gives no interval."
+        examples: ["25.0 to 33.4", "10.0 to 35.0 ‡", "NR †"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: _95_ci}
+        quality:
+          - id: interval_text_form
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Structural: of the 249,231 intervals published on 2026-12-02, all but 27 were two numbers joined by ' to ' (the lower end below zero on 16 rows, as CDC printed it), optionally followed by ' ‡', or one of the codes NR * and NR †. The 27 end in 'â€¡', which looks like ‡ garbled at CDC (open question 'Garbled mark'), so this warns from the first load. A value in any other form is a change to review before the interval is split into lower and upper ends."
+            query: "SELECT COUNT(*) FROM {object} WHERE trim(ci_95) <> '' AND NOT regexp_full_match(trim(ci_95), '-?[0-9]+([.][0-9]+)? to -?[0-9]+([.][0-9]+)?( ‡)?') AND trim(ci_95) NOT IN ('NR *', 'NR †')"
+            mustBe: 0
+      - name: sample_size
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The number of people sampled for the estimate (column 'Sample Size': the size of the sample surveyed to create the estimate for each vaccine, geography and group). Empty for county rows and some others, where CDC gives none."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: population_sample_size}
+          - {property: unit, value: "people"}
+        quality:
+          - id: sample_sizes_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A sample size counts people surveyed (column description), so it is never negative. CDC publishes 0 on 5 place-of-vaccination rows (Workplace, 2023-24) whose estimate and interval are 0.0 (open question 'Sample size 0')."
+            query: "SELECT COUNT(*) FROM {object} WHERE sample_size < 0"
+            mustBe: 0
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "The Socrata metadata names no licence (license null, read 2026-12-02); public-domain-us-federal is assumed from its being a CDC work (17 USC 105), https://www.usa.gov/government-works."}
+  - {property: citation, value: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. (2026). Influenza vaccination coverage for all ages (6+ months) [Data set]. FluVaxView, U.S. Department of Health and Human Services. https://data.cdc.gov/d/vh55-3he6"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load, so a change to an earlier season shows as a difference between snapshots."
+  - {property: geographyBasis, value: "residence: NIS-Flu and BRFSS are household telephone surveys reporting estimates by the respondent's state of residence (CDC's 2024-25 season report); county estimates are by survey year"}
+  - {property: rateDenominator, value: "not a rate: a survey-weighted percent of the group vaccinated (column 'Estimate (%)')"}
+  - {property: unreliableRule, value: {kind: none, description: "CDC applies its own rule and marks the result: NR * where the sample size is <30, NR † where the relative standard error is >0.3, and ‡ after the interval where its half-width is >10 (dataset footnotes). Nothing is computed here; each row keeps CDC's code or mark."}}
+  - property: gbdCauseProposals
+    value:
+      review: pending_maintainer_review
+      source: "Drafted 2 Dec 2026 from the vaccine's target disease; not yet checked against the GBD 2023 hierarchy with the IHME connector. Proposals only; nothing is keyed to GBD until a maintainer reviews them (hard rule 1)."
+      proposals:
+        - {vaccine: "Seasonal Influenza", causes: ["Lower respiratory infections"], note: "GBD models influenza as a pathogen (etiology) of lower respiratory infections, not as a cause of its own; a maintainer decides whether vaccine coverage is keyed there."}
+        - {vaccine: "Influenza A (H1N1) 2009 Monovalent", causes: [], note: "2009-10 only; no GBD key proposed."}
+        - {vaccine: "Any Influenza Vaccination, Seasonal or H1N1", causes: [], note: "2009-10 only; no GBD key proposed."}
+  - property: openQuestions
+    value:
+      - "Interval (ci_95): CDC publishes the 95% confidence interval as one text field, 'lower to upper', sometimes followed by ‡. Splitting it into two numbers changes the value, so under hard rule 15 it belongs in a staging extension (#172), not the load; until then get_series answers say the interval is not split, and the dbt fact splits it beside the published text. Which interval method CDC uses (for example a logit or Korn-Graubard interval) is not stated in the dataset metadata."
+      - "Codes NA and NR: both are published in place of an estimate (3,036 and 126 rows on 2026-12-02) and neither is defined in the dataset's notes. Every NA row on 2026-12-02 was in the 2024-25 or 2025-26 season, for territories, CDC's local areas and their 'Rest of state' areas, and Mississippi (2025-26), in every month. A maintainer confirms their meanings from CDC."
+      - "Garbled mark: 108 rows carry 'NR â€' followed by a no-break space (bytes 4E 52 20 C3 A2 E2 82 AC C2 A0, checked 2026-12-05) in the estimate (and, for 101 of them, an empty interval), and 27 intervals end in 'â€¡'. The bytes look like NR † and ‡ garbled at CDC (their UTF-8 bytes read as Windows-1252); until a maintainer confirms it, each is kept as published and reported, not read as CDC's mark. Staging's trim removes the no-break space, so estimate_flag reads 'NR â€'; the fact reads neither end of an interval ending in 'â€¡'."
+      - "Interval ends outside 0-100: 16 intervals published on 2026-12-02 have a lower end below zero (for example '-0.2 to 1.6' around a 0.7% estimate) and 11 an upper end above 100 (up to 107.0), as CDC printed them. They are kept as published, in the raw text and the fact's two ends; whether CDC means them to be read as 0 and 100 is for CDC to say."
+      - "Sample size 0: 5 place-of-vaccination rows (Workplace, 2023-24: Guam, Mississippi, TX-Bexar County, TX-City of Houston) have sample size 0 with estimate 0.0 and interval '0.0 to 0.0'. Kept as published; what an estimate from no one sampled means is for CDC to say."
+      - "Month 1 on rows with no months: place-of-vaccination rows and county rows read through_month 1, though CDC's column description says monthly data are not available for place of vaccination and county data are by survey year. Is 1 a placeholder? Until answered the series leave both out (they read seasons at month 5, May, and leave county rows out)."
+      - "Headline month: the series read the estimate through May (through_month 5), the last month published each season and the end date of CDC's final end-of-season estimates (2024-25 report: vaccinations received by May 31, 2025). For 2024-25, CDC's report says Alabama, California, Indiana and Mississippi have estimates only through November 2024. A maintainer confirms May as the headline."
+      - "Age groups: the labels include '>=6 Months' and 'Greater than 6 Months flu', '>=18 Years' and 'Greater than 18 Years flu', '>=65 Years' and 'Greater 65' (770 or fewer rows each for the second form). Checked live 2026-12-05: the second forms are published only for the 2023-24 season (national, regional and state rows, every month), and 2023-24 has no '>=' rows for these three groups. Are they the same groups from different releases? Kept as published; the series read the '>=' forms, so the everyone, adult and 65-and-older series have no 2023-24 row (a catalog caveat says so) until a maintainer confirms the labels name the same groups."
+      - "Adults' survey: CDC's season reports estimate adults from BRFSS; whether every season's adult rows here are BRFSS (and the 2009-10 rows another survey) is not stated in the dataset metadata."
+      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the annual cadence, not the publisher's update. Store the publisher's update time (Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
+      - "Licence: the Socrata metadata has no licence field; public-domain-us-federal is assumed from its being a CDC work (17 USC 105). Maintainer to confirm before the first public release."
+      - "GBD mapping: review the GBD cause proposals in gbdCauseProposals. None is asserted until a maintainer approves it."
