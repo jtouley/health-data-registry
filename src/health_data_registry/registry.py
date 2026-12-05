@@ -1142,9 +1142,20 @@ def _text(value: Any) -> str | None:
 
 # count: a frequency count, added up. running_count: a running total (year to date), added across places only at
 # a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
+# running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
+# cumulative_latest metric reads it at the period's last week, as it reads a running_count.
 MeasureKind = Literal[
-    "count", "running_count", "maximum", "rate", "estimate", "lower_bound", "upper_bound", "percent"
+    "count",
+    "running_count",
+    "maximum",
+    "rate",
+    "running_rate",
+    "estimate",
+    "lower_bound",
+    "upper_bound",
+    "percent",
 ]
+RUNNING_KINDS = frozenset({"running_count", "running_rate"})
 COUNT_KINDS = frozenset({"count", "running_count", "maximum"})
 
 
@@ -1197,8 +1208,9 @@ class Uncertainty(_Strict):
 
 # Measure kinds a publisher may give an uncertainty range for: a metric reading one names its bound measures, or
 # says `uncertainty: none` with a reason, so a published range is never dropped silently (hard rule 2). Rates are
-# included: age-adjusted and estimated rates often come with an interval.
-UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate"})
+# included: age-adjusted and estimated rates often come with an interval, and so are running rates (a season's
+# cumulative rate).
+UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate", "running_rate"})
 
 
 class Restatement(_Strict):
@@ -1251,6 +1263,16 @@ SeriesMeasure = Literal["cases", "deaths", "rate", "percent", "estimate", "popul
 SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
 
 
+class PublisherAgeAdjusted(_Strict):
+    """Where the publisher's own age-adjusted figure for a series is: a metric of the same measure, read with the
+    series' filters. `by`: a dimension the publisher splits only its adjusted figure by (for example race and
+    ethnicity, when it adjusts each group's rate to compare groups); the series' filter on it is dropped and every
+    value of it comes back on its own row, beside the series' own figure for that value."""
+
+    metric: str
+    by: str | None = None
+
+
 class Series(_Strict):
     """How a clinical question ("legionellosis cases in Michigan by year") maps onto one metric.
 
@@ -1279,6 +1301,12 @@ class Series(_Strict):
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
     asked_with: list[str] = Field(default_factory=list)
+    # The publisher's own age-adjusted figure for this series, where it publishes one (age_adjust shows it beside
+    # the series' crude figure, each named for what it is).
+    publisher_age_adjusted: PublisherAgeAdjusted | None = None
+    # The metric that reads this series' figure for each published group (age, sex, onset), where the series'
+    # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
+    group_metric: str | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -1326,6 +1354,8 @@ class GenericSeries(_Strict):
     # {label} vaccination coverage", so a vaccine named like a disease ("Hepatitis B") never reads as the disease.
     # None: the publisher's label as it is. The condition stays the publisher's label either way.
     label_template: str | None = None
+    publisher_age_adjusted: PublisherAgeAdjusted | None = None  # as on Series
+    group_metric: str | None = None  # as on Series
 
     @field_validator("asked_with")
     @classmethod
@@ -1426,10 +1456,19 @@ class SemanticModel(_Strict):
                     f"metric {metric.name}: single_value_of names unknown dimension {unknown[0]}"
                 )
             if metric.aggregation == "cumulative_latest":
-                if m.kind != "running_count":
-                    raise ValueError(f"metric {metric.name}: cumulative_latest needs a running_count measure")
+                if m.kind not in RUNNING_KINDS:
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest needs a running_count or running_rate measure"
+                    )
                 if metric.order_by is None or metric.order_by not in {d.name for d in self.dimensions}:
                     raise ValueError(f"metric {metric.name}: cumulative_latest needs order_by, a dimension")
+                if isinstance(metric.uncertainty, Uncertainty):
+                    # query._compile_cumulative reads only the running value at its last week, so bounds would be
+                    # dropped without a word (hard rule 2): refused until that path carries them.
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest can't carry uncertainty bounds yet; say "
+                        "uncertainty: none with an uncertainty_reason"
+                    )
                 if metric.restated_by:
                     r = measures.get(metric.restated_by.measure)
                     if r is None:
@@ -1521,6 +1560,23 @@ class SemanticModel(_Strict):
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a {kind}")
             if ser.measure in ("rate", "percent", "estimate") and kind in COUNT_KINDS:
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a count")
+            if ser.group_metric is not None and (
+                ser.group_metric not in metrics or metrics[ser.group_metric].measure != met.measure
+            ):
+                raise ValueError(
+                    f"series {ser.condition}: group_metric {ser.group_metric} is not a metric of the same measure"
+                )
+            if (adj := ser.publisher_age_adjusted) is not None:
+                other = metrics.get(adj.metric)
+                if other is None or other.measure != met.measure:
+                    raise ValueError(
+                        f"series {ser.condition}: publisher_age_adjusted names {adj.metric}, which is not a metric "
+                        f"of the same measure as {ser.metric}"
+                    )
+                if adj.by is not None and adj.by not in dims:
+                    raise ValueError(
+                        f"series {ser.condition}: publisher_age_adjusted.by names unknown dimension {adj.by}"
+                    )
         for group in (self.dimensions, self.measures, self.metrics):
             names = [g.name for g in group]
             if len(set(names)) != len(names):

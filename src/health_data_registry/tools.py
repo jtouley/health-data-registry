@@ -864,6 +864,7 @@ def describe_dataset(
             else {
                 "count": " (added up)",
                 "running_count": " (a running total: added across places only at one week, never across weeks)",
+                "running_rate": " (a rate that runs within each period: read at the period's last week, never added up)",
             }.get(m.kind, " (never added up)")
         )
         for m in s.measures

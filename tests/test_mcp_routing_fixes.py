@@ -238,8 +238,9 @@ def test_age_adjust_names_the_age_groups_the_publisher_gives(reg: Registry, eng:
     out = analysis.age_adjust(
         reg, eng, condition="Acute Hepatitis C", location="West Virginia", year=2022, fmt="json"
     )
-    assert isinstance(out, dict) and out["refused"] == "no_age_groups"
-    assert any(HEP in x and "age_group" in x for x in out["nearest_served"])
+    # The publisher's own rates answer (#404), and the age groups it publishes are still named beside them.
+    assert isinstance(out, dict)
+    assert any("by age group" in n and HEP in n and "age_group" in n for n in out["notes"])
 
 
 # ------------------------------------------------------------------------------ GBD hand-off (hepvax F6, F11; DEV)

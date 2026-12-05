@@ -2,11 +2,12 @@ dataset: nchs_resp_deaths_pct
 # 0.1.0: first draft. Every figure is read from its one published cell, for one cause, week and demographic group;
 # nothing is added. A percent of all deaths names a virus but is not a count of its cases, so every series answers
 # only a question that asks about deaths (asked_with).
-# 0.2.0: a breakdown by sex (NCHS's Sex rows), so get_series answers a question about women or men.
-version: 0.2.0
+# 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
+# 0.3.0: a breakdown by sex (NCHS's Sex rows), so get_series answers a question about women or men.
+version: 0.3.0
 dimensions:
   - {name: cause, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "a death can involve more than one virus, and Combined sits beside the three it includes", description: "The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together."}
-  - {name: week_ending, column: weekending_date, type: time, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the week of reporting."}
+  - {name: week_ending, column: weekending_date, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the week of reporting."}
   - {name: group_kind, column: demographic_type, type: categorical, non_additive: true, non_additive_reason: "age groups, race and Hispanic origin groups and sexes each cover all deaths, so adding across kinds counts every death three times", description: "Age Group, Race/Ethnicity or Sex."}
   - {name: group, column: demographic_values, type: categorical, non_additive: true, non_additive_reason: "each group has its own deaths from all causes, so percents for two groups can't be added", description: "The demographic group, such as '65+ years', 'Hispanic' or 'Female'."}
 measures:
