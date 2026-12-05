@@ -745,7 +745,9 @@ def test_engines_on_pinned_lake_snapshots_are_kept_two_at_most(
     sids = [eng.manifest("toy_cases").snapshot_id]
     sids += [snapshot(eng.lake, registry, tmp_path, big_records(bump=d), day=d) for d in (25, 26, 27)]
     getter = object()
-    now = Engine(registry=registry, lake=eng.lake, hub=None, cache=tmp_path / "c", getter=getter)
+    now = Engine(
+        registry=registry, lake=eng.lake, hub=None, cache=tmp_path / "c", getter=getter, require_live=True
+    )
     assert now.manifest("toy_cases").snapshot_id == sids[-1]
     assert now.at({"toy_cases": (sids[-1], None)}) is now
     alts = []
@@ -754,6 +756,7 @@ def test_engines_on_pinned_lake_snapshots_are_kept_two_at_most(
         assert alt is not None and alt is not now and alt.manifest("toy_cases").snapshot_id == sid
         assert alt.cache == now.cache and alt.getter is getter and alt.fetch_at_run_time is False
         assert alt.lake_pins == {"toy_cases": sid}
+        assert alt.require_live is True  # a later page is held to the go-live gate as the first was
         alts.append(alt)
     assert list(now._pinned) == [(("toy_cases", (s, None)),) for s in sids[1:3]]
     assert now.at({"toy_cases": (sids[1], None)}) is alts[1]  # kept, not rebuilt

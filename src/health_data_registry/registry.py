@@ -20,7 +20,9 @@ from typing import Any, Literal, get_args
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
+from health_data_registry import golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
+from health_data_registry.golive import NOT_ASSESSED, GoLive
 from health_data_registry.source_config import (
     BLOCK_REQUIRED,
     CONFIG_MODELS,
@@ -1618,6 +1620,9 @@ class Dataset:
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
+    # Whether it passed the go-live gate for this contract text, and what it lacks (golive.py, hard rule 17): the
+    # review and the runs every reader can check. Not assessed (never live) until load_registry sets it.
+    golive: GoLive = NOT_ASSESSED
 
     @property
     def id(self) -> str:
@@ -1690,6 +1695,8 @@ class Registry:
     # or a catalog review no decision records. The server still loads (every answer carries a caveat);
     # `validate` and the CI check fail on any of these.
     decision_problems: tuple[str, ...] = ()
+    # Why the go-live config or run export couldn't be used (golive.py): nothing is live then; `validate` fails.
+    golive_problems: tuple[str, ...] = ()
 
     @property
     def words(self) -> QuestionWords:
@@ -2044,15 +2051,23 @@ def load_registry(root: Path | None = None) -> Registry:
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
     log, problems = _owner_decisions(root)
-    decided = {k: _decided(ds, log, damaged=bool(problems)) for k, ds in datasets.items()}
+    state = golive.load_state(root)
+    ready = {k: golive.assess(ds, state) for k, ds in datasets.items()}
+    decided = {
+        k: _decided(ds, log, damaged=bool(problems), passed=_eval_reviewed(ready[k]))
+        for k, ds in datasets.items()
+    }
     problems += [why for _, why in decided.values() if why]
     for why in problems:
         logger.warning("owner decisions: %s", why)
+    for why in state.problems:
+        logger.warning("go-live gate: %s", why)
     return Registry(
         root=root,
-        datasets={k: ds for k, (ds, _) in decided.items()},
+        datasets={k: _passed(ds, ready[k]) for k, (ds, _) in decided.items()},
         decisions=log,
         decision_problems=tuple(problems),
+        golive_problems=state.problems,
     )
 
 
@@ -2082,11 +2097,20 @@ def _owner_decisions(root: Path) -> tuple[DecisionLog, list[str]]:
     return log, []
 
 
-def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, str | None]:
+def _eval_reviewed(ready: GoLive) -> bool:
+    """The contract's exact text passed the go-live runs, which are its review (hard rule 3 as of 2 Dec 2026)."""
+    return ready.ready and bool(ready.passing_sets)
+
+
+def _decided(
+    ds: Dataset, log: DecisionLog, *, damaged: bool, passed: bool = False
+) -> tuple[Dataset, str | None]:
     """The dataset with what the maintainer decided: its review state for this exact contract text (hard rule 3)
     and the earlier texts its readers may read; and, when the catalog claims a review no decision records, why.
     That dataset is then shown as a draft with a caveat, never refused, so one entry can't stop the server."""
-    state = log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
+    state = (
+        "reviewed" if passed else log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
+    )
     caveats = list(ds.entry.caveats)
     problem = None
     if damaged:
@@ -2112,6 +2136,12 @@ def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, 
         ),
         problem,
     )
+
+
+def _passed(ds: Dataset, ready: GoLive) -> Dataset:
+    """The dataset with its go-live readiness (its review state was already set by _decided: a contract whose exact
+    text passed the go-live runs is reviewed; otherwise a maintainer's recorded review, if any; else a draft)."""
+    return replace(ds, golive=ready)
 
 
 def _check_hosts_agree(datasets: Iterable[Dataset]) -> None:

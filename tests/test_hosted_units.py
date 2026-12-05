@@ -437,6 +437,9 @@ def test_build_hosted_reads_only_the_hub_and_never_a_lake(
     eng = state.engine
     assert eng.lake == tmp_path / "a" / "b" / "no-local-lake" and not eng.lake.exists()
     assert eng.hub.url == c.hub_url and eng.cache == c.cache
+    assert (
+        eng.require_live is True
+    )  # hard rule 17: the hosted engine serves only what passed the go-live gate
     assert state.guard.engine is eng and state.guard.cfg is c and state.metrics._every == 3600
     assert (state.limiter.per_session, state.limiter.overall) == (30, 300)
     assert isinstance(app, HostedMiddleware) and {"get_series", "query_sql", "list_sources"} <= app.tool_names

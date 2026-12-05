@@ -763,12 +763,17 @@ def list_sources(
             continue
         rows.append(
             [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
-             _freshness(engine, ds), e.status, ds.contract.version,
+             _freshness(engine, ds), e.status, ds.golive.summary(), ds.contract.version,
              engine.provenance(ds.id)["data_from"] if engine else "",
              *provenance_fields(ds, engine).values()]
         )  # fmt: skip
     notes = (
-        ["review = draft means no maintainer has checked this source's contract yet."]
+        [
+            "review = draft means no maintainer has checked this source's contract yet.",
+            "live says whether the source has passed the go-live checks (three runs of new physicians' questions, which "
+            "are its review): 'live', 'live, not yet passed the gate' (served as it was until it "
+            "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
+        ]
         if rows
         else [
             "No source matches; try without a condition or geography.",
@@ -784,6 +789,7 @@ def list_sources(
         "updated",
         "last_fetched",
         "review",
+        "live",
         "contract_version",
         "data_from",
         *PROVENANCE_COLUMNS,
@@ -2724,6 +2730,8 @@ def list_caveats(
             )
         if ds.entry.status != "reviewed":
             rows.append([ds.id, "review", "Contract is a draft; no maintainer has reviewed it yet."])
+        if not ds.golive.ready:
+            rows.append([ds.id, "go-live", ds.golive.summary()])
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
 
 
