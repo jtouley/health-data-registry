@@ -46,6 +46,11 @@ from {{ ref('int_cdc_nssp_lab_positivity') }}
 where "pathogen" is not null and "pathogen" not in ('COVID-19', 'Influenza', 'RSV')
 group by "pathogen"
 union all
+select 'cdc_nwss_wval' as dataset, "pathogen_target" as label, count(*) as row_count
+from {{ ref('int_cdc_nwss_wval') }}
+where "pathogen_target" is not null and "pathogen_target" not in ('SARS-CoV-2', 'Influenza A virus', 'RSV')
+group by "pathogen_target"
+union all
 select 'cdc_respnet' as dataset, "surveillance_network" as label, count(*) as row_count
 from {{ ref('int_cdc_respnet') }}
 where "surveillance_network" is not null and "surveillance_network" not in ('COVID-NET', 'FluSurv-NET', 'RSV-NET', 'Combined')
