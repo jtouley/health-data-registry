@@ -24,12 +24,12 @@ source:
   api_url: https://data.cdc.gov/resource/7wz3-n6um.json
 codebook_url: https://arpsp.cdc.gov/resources/AR_DataMethodology_2026.pdf
 caveats:
-  - "Covers pathogens from healthcare-associated infections reported to NHSN (CLABSI, CAUTI and SSI) in acute care hospitals, inpatient rehabilitation facilities and long-term acute care hospitals; it is not all clinical isolates in a state."
-  - "Resistant count and percent resistant are shown only when at least 20 isolates were tested; smaller cells are empty."
-  - "Confidence intervals are 95% mid-P exact intervals around percent resistant and describe precision only."
-  - "Small territories are not shown as states but are in the national figures; Puerto Rico is shown as a state but is excluded from regions."
-  - "Each stratifier has an 'All ...' margin row; pin every stratifier to one value before reading a number, and never add percentages."
-  - "Some phenotypes count non-susceptible rather than strictly resistant isolates; see the phenotype definitions."
+  - "Covers pathogens from healthcare-associated infections reported to NHSN (CLABSI, CAUTI and SSI) in acute care hospitals, inpatient rehabilitation facilities and long-term acute care hospitals; it is not all clinical isolates in a state (dataset description; the facility type column)."
+  - "Resistant count and percent resistant are shown only when at least 20 isolates were tested; smaller cells are empty (column description)."
+  - "Confidence intervals are 95% mid-P exact intervals around percent resistant and describe precision only (column descriptions)."
+  - "Small territories are not shown as states but are in the national figures; Puerto Rico is shown as a state but is excluded from regions (column description)."
+  - "Each stratifier has an 'All ...' margin row; pin every stratifier to one value before reading a number, and never add percentages (the table's own layout)."
+  - "Some phenotypes count non-susceptible rather than strictly resistant isolates; see CDC's phenotype definitions (https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf, named in the phenotype column description)."
 gbd:
   location_column: geography
   causes:
