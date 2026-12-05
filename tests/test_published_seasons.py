@@ -211,3 +211,13 @@ def test_every_published_series_declares_its_time_grain() -> None:
         and ds.semantic.dimension(s.time_dimension).grain is None
     ]
     assert missing == []
+
+
+def test_no_dbt_period_model_is_generated_for_a_running_rate() -> None:
+    """transform_gen's period models read a running count by a numbered period (next period = +1); a season's
+    cumulative rate gets none until a season end is declared (#437)."""
+    from health_data_registry.transform_gen import period_model_names
+
+    reg = load_registry(ROOT)
+    assert period_model_names(reg.get(RESP)) == []
+    assert period_model_names(reg.get("cdc_nndss_weekly"))  # running counts still get theirs

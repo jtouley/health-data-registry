@@ -1145,8 +1145,7 @@ class Dimension(_Strict):
     non_additive_reason: str | None = None
     # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
     # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
-    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). Only the semantic model declares it so far;
-    # the dbt marts don't carry it yet.
+    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
     grain: Literal["week", "year", "season", "school_year", "survey_cycle"] | None = None
 
     @model_validator(mode="after")
