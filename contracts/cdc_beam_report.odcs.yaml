@@ -7,7 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "Monthly counts of Salmonella, STEC (Shiga toxin-producing E. coli), Campylobacter, Shigella and Vibrio isolates by state, source type (human, food, animal, environment), isolation site and serotype or species, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS for antimicrobial resistance, from CDC's System for Enteric Disease Response, Investigation, and Coordination (SEDRIC) as shown on the BEAM Dashboard (dataset description, https://data.cdc.gov/api/views/jbhn-e8xn.json)."
-  usage: "Read the isolates of one pathogen from one source type in one state and month, or add a pathogen's human isolates over months, serotypes and isolation sites for a year. Never add across source types (human and food isolates count different things), across pathogens, or the per-state outbreak counts into a national one (a multistate outbreak counts in every state it touches)."
+  usage: "Read the isolates of one pathogen from one source type in one state and month, or add a pathogen's human isolates over months, serotypes and isolation sites for a year. Never add across source types (human and food isolates count different things), across pathogens, or the per-state outbreak counts at all (a multistate outbreak counts in every state it touches, and one state's count can sit on several rows; open question)."
   limitations: "Isolates, not people or cases; only infections cultured and sent to a public health laboratory; the state's basis is not stated; serotype spellings vary; the latest months are still filling in; the column labelled as a percent of isolates with clinically important antimicrobial resistance holds whole numbers whose meaning is an open question."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/jbhn-e8xn", description: "Publisher dataset page"}
@@ -96,7 +96,7 @@ schema:
           - {property: role, value: dimension}
           - {property: sourceField, value: source_type}
         quality:
-          - id: every_source_type_has_isolates
+          - id: human_isolates_present
             dimension: completeness
             severity: warn
             type: sql
@@ -161,14 +161,6 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: number_of_isolates}
           - {property: unit, value: "isolates"}
-        quality:
-          - id: isolates_at_least_one
-            dimension: conformity
-            severity: warn
-            type: sql
-            query: "SELECT COUNT(*) FROM {object} WHERE number_of_isolates < 1"
-            mustBe: 0
-            description: "Observed, not stated by CDC: every row on 2026-12-02 had at least one isolate (a combination with none is not published). A row with 0 or fewer would mean the table changed shape; it is a warning, and the row is kept."
       - name: outbreak_associated_isolates
         physicalType: BIGINT
         logicalType: integer
@@ -190,7 +182,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Number of new multistate outbreaks associated with the state (column description 'Number of new multistate outbreaks associated with each state'). A multistate outbreak counts in every state it touches, so state figures are never added into a national one. Empty in most rows; never shown as 0."
+        description: "Number of new multistate outbreaks associated with the state (column description 'Number of new multistate outbreaks associated with each state'). A multistate outbreak counts in every state it touches, so state figures are never added into a national one. One state, month and pathogen can carry it on more than one row, and CDC doesn't say whether those rows count the same outbreak (open question), so it is read only on its own row and never added. Empty in most rows; never shown as 0."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: new_outbreaks}
@@ -246,6 +238,8 @@ customProperties:
     value:
       - "The '%' column: percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance is described as a percent, but every value on 2026-12-02 was a whole number no larger than outbreak_associated_isolates, and two exceed 100. Is it a count of outbreak-associated isolates with clinically important resistance, or a percent? Which antimicrobials make resistance 'clinically important'? Until CDC answers, it is shown as published and read as neither."
       - "Empty cells: outbreak_associated_isolates, new_outbreaks, new_outbreaks_us, the '%' column and the NARMS count are empty in most rows. Does an empty cell mean none, or not reported? Never shown as 0 until CDC says."
+      - "Zero-isolate rows: every row on 2026-12-02 had at least one isolate, so a combination with none looks unpublished. CDC doesn't say so, so no rule checks it until CDC confirms."
+      - "new_outbreaks: on which rows does CDC place a state's count of new multistate outbreaks? It is carried on more than one row of one state, month and pathogen, including two isolation sites of one serotype (on 2026-12-05, 2022-05 TX Salmonella Agona had 1 on its Stool row and 1 on its Urine row). Whether those are one outbreak or two is not stated, so the per-state count is read only on its own row and never added over months, sites, serotypes or states."
       - "new_outbreaks_us: on which row does CDC place the national count of new multistate outbreaks for a month and pathogen (it appears on rows of several states in one month)? Never added to the state counts."
       - "State: is it the patient's state of residence or the state of the laboratory that submitted the isolate? What do '??', 'N/', 'NA' and 'US' mean, and why are some non-US codes (AB, BC, AU, CH) present? Kept as published."
       - "Revisions: how far back do months change in a later load, and when is a month complete? Each load is kept so an answer can name the load it came from."

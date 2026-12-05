@@ -20,7 +20,7 @@ schema:
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
-        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. dim_place (#223) and dim_condition join on these columns once they land."
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. dim_place (#223) and dim_condition join on these columns once they land. Time joins at the year on purpose, though the fact's grain is the month: a binding names one column, and the series and metrics answer by year. The month stays in its own column (month), so a join to dim_time never drops a row and a reader can still split a year by month."
         value:
           place: {column: place, keyedBy: label}
           condition: {column: pathogen, keyedBy: label}

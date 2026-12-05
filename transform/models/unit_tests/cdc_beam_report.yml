@@ -1,5 +1,5 @@
 # Hand-written dbt unit tests of cdc_beam_report: the generated staging typing (staging.typed_select) and the
-# hand-written fact (fct_cdc_beam_report). One file per source,
+# fact (fct_cdc_beam_report), generated from its model contract (contracts/models/). One file per source,
 # so new-source pull requests don't edit the same file. Inputs are SQL so the raw source needn't be loaded first.
 # Socrata's number text ('1.0') becomes a whole count; a field Socrata left out (NULL) stays empty, never zero; the
 # '%'-labelled column keeps its published value, even above 100; and the fact renames every column and keeps every

@@ -138,9 +138,12 @@ def test_the_us_code_is_never_a_national_total(real: tuple[Registry, Engine, Pat
     assert "no national total" in json.dumps(out)
 
 
-def test_state_outbreak_counts_are_never_added_across_states(real: tuple[Registry, Engine, Path]) -> None:
+def test_state_outbreak_counts_are_never_added(real: tuple[Registry, Engine, Path]) -> None:
+    """using-dbt review on #346: one state's count can sit on several rows of one month (two isolation sites of one
+    serotype), and CDC doesn't say whether they are one outbreak, so the count is read only on its own row."""
     _, eng, _ = real
-    with pytest.raises(QueryRefused, match="never added up across places"):
+    assert eng.registry.get(DS).semantic.metric("new_multistate_outbreaks_in_state").aggregation == "none"
+    with pytest.raises(QueryRefused, match="never added up"):
         eng.query_metric(
             DS, "new_multistate_outbreaks_in_state", filters={"pathogen": "STEC", "source_type": "Human"}
         )
@@ -205,7 +208,7 @@ def test_a_new_pathogen_label_and_a_missing_pathogen_are_named() -> None:
     five = [{**_GOOD, "pathogen": p} for p in ("Salmonella", "STEC", "Campylobacter", "Shigella", "Vibrio")]
     assert _status(five, "every_pathogen_has_human_isolates") == "pass"
     assert _status(five[:4], "every_pathogen_has_human_isolates") == "warn"
-    assert _status([{**_GOOD, "source_type": "Food"}], "every_source_type_has_isolates") == "warn"
+    assert _status([{**_GOOD, "source_type": "Food"}], "human_isolates_present") == "warn"
 
 
 def test_the_percent_labelled_column_is_never_checked_as_a_percent() -> None:

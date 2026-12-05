@@ -532,6 +532,7 @@ class RateRow:
     pop_ds: Dataset | None
     observation: str = "as_published"
     measure: str = "cases"  # what the count counts, as the series declares it (cases or deaths)
+    unit_note: str | None = None  # when a cases series counts something else (isolates): unit_note
 
 
 # The refusals that mean a source can't be read right now (publisher unreachable, a stale or damaged release or
@@ -677,6 +678,7 @@ def _rate_rows(
                     pds,
                     o.observation,
                     s.measure,
+                    unit_note(ds, s),
                 )
             )
             if pds is not None:
@@ -707,6 +709,23 @@ def _deaths_notes(labels: Sequence[tuple[str, str]]) -> list[str]:
             for label, measure in labels
             if measure == "deaths"
         )
+    )
+
+
+def unit_note(ds: Dataset, s: Series) -> str | None:
+    """For a cases series whose metric reads a measure with a declared unit other than cases (BEAM: isolates), one
+    line saying its rate is per that unit, not a case rate, with the measure's own description; else None. From the
+    semantic model's declarations only, never from the label's words."""
+    if s.measure != "cases":
+        return None
+    m = ds.semantic.measure(ds.semantic.metric(s.metric).measure)
+    unit = m.unit.strip()
+    if not unit or "case" in unit:
+        return None
+    what = f" ({m.description.strip().rstrip('.')})" if m.description.strip() else ""
+    return (
+        f"'{s.label}' counts {unit}, not cases{what}, so its rate is {unit} per 100,000 people, not a case rate. "
+        f"describe_dataset and list_caveats for {ds.id} say how they relate to cases."
     )
 
 
@@ -780,6 +799,7 @@ def get_rate(
         *_rule_notes([r.case_ds for r in rows]),
         *_restatement_notes([r.observation for r in rows]),
         *_deaths_notes([(r.label, r.measure) for r in rows]),
+        *dict.fromkeys(n for r in rows if (n := r.unit_note)),
     ]
     if unmatched:
         out_notes.append(f"No rows for: {', '.join(unmatched)}.")
@@ -893,6 +913,7 @@ def compare_rates(
         *_rule_notes([a.case_ds]),
         *_restatement_notes([x.observation for pair in pairs for x in pair]),
         *_deaths_notes([(a.label, a.measure)]),
+        *(n for n in [a.unit_note] if n),
     ]
     if a.year != b.year:
         try:
@@ -1184,6 +1205,11 @@ def get_trend(
         out_notes.append("Not fitted on rates: " + "; ".join(skipped) + ".")
     out_notes += _deaths_notes(
         [(str(r[1]), s.measure) for ds, s in matches for r in table if r[1] == s.label]
+    )
+    out_notes += list(
+        dict.fromkeys(
+            n for ds, s in matches if any(r[1] == s.label for r in table) and (n := unit_note(ds, s))
+        )
     )
     out_notes += spelling_notes([str(r[1]) for r in table])
     if fit_on == "counts":

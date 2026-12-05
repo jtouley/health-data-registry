@@ -41,7 +41,7 @@ models:
           contract: contracts/cdc_beam_report.odcs.yaml
           checks: The column is the isolation month of a calendar year, so it lies from 1 to 12.
   - odcs_check:
-      name: cdc_beam_report_every_source_type_has_isolates
+      name: cdc_beam_report_human_isolates_present
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE source_type = 'Human' AND number_of_isolates IS NOT NULL
         condition: measured > 0
@@ -49,7 +49,7 @@ models:
         severity: warn
         meta:
           dimension: completeness
-          rule: every_source_type_has_isolates
+          rule: human_isolates_present
           contract: contracts/cdc_beam_report.odcs.yaml
           checks: 'Fill rate: there are Human rows with an isolate count. The dashboard''s tabs describe isolates
             from human specimens (CDC''s About BEAM page), so a load with none would leave every clinical question
@@ -87,20 +87,6 @@ models:
           checks: 'Fill rate by pathogen: each of the five catalogued pathogens has at least one Human row with
             an isolate count. A pathogen with none would leave its questions unanswered while every value check
             still passes.'
-  - odcs_check:
-      name: cdc_beam_report_isolates_at_least_one
-      arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE number_of_isolates < 1
-        condition: measured = 0
-      config:
-        severity: warn
-        meta:
-          dimension: conformity
-          rule: isolates_at_least_one
-          contract: contracts/cdc_beam_report.odcs.yaml
-          checks: 'Observed, not stated by CDC: every row on 2026-12-02 had at least one isolate (a combination
-            with none is not published). A row with 0 or fewer would mean the table changed shape; it is a warning,
-            and the row is kept.'
   - odcs_check:
       name: cdc_beam_report_outbreak_isolates_within_isolates
       arguments:
@@ -311,7 +297,9 @@ models:
     data_type: bigint
     description: Number of new multistate outbreaks associated with the state (column description 'Number of new
       multistate outbreaks associated with each state'). A multistate outbreak counts in every state it touches,
-      so state figures are never added into a national one. Empty in most rows; never shown as 0.
+      so state figures are never added into a national one. One state, month and pathogen can carry it on more than
+      one row, and CDC doesn't say whether those rows count the same outbreak (open question), so it is read only
+      on its own row and never added. Empty in most rows; never shown as 0.
     meta:
       logical_type: integer
       physical_type: BIGINT

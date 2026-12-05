@@ -158,7 +158,9 @@ models:
     data_type: bigint
     description: Number of new multistate outbreaks associated with the state (column description 'Number of new
       multistate outbreaks associated with each state'). A multistate outbreak counts in every state it touches,
-      so state figures are never added into a national one. Empty in most rows; never shown as 0.
+      so state figures are never added into a national one. One state, month and pathogen can carry it on more than
+      one row, and CDC doesn't say whether those rows count the same outbreak (open question), so it is read only
+      on its own row and never added. Empty in most rows; never shown as 0.
     meta:
       logical_type: integer
       physical_type: BIGINT
