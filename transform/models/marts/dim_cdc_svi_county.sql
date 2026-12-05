@@ -19,7 +19,7 @@ select
   "flags_total" as "flags_total",
   "acs_population" as "acs_population",
   "acs_population_moe" as "acs_population_moe",
-  case when trim(cast("state_fips" as varchar)) = '09' then true else false end as "is_connecticut_planning_region",
+  case when "county_fips" < '09110' then false when "county_fips" < '09191' then true else false end as "is_connecticut_planning_region",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_cdc_svi_county') }}

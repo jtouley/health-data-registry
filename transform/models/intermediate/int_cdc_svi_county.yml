@@ -57,6 +57,21 @@ models:
           checks: 'Documentation: the county FIPS is the state FIPS followed by the county code (its example: 13089
             is state 13 plus county 089), so the first two digits are the row''s state FIPS.'
   - odcs_check:
+      name: cdc_svi_county_connecticut_rows_are_planning_regions
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE state_fips = '09' AND (county_fips < '09110' OR county_fips
+          > '09190')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: connecticut_rows_are_planning_regions
+          contract: contracts/cdc_svi_county.odcs.yaml
+          checks: 'Structural fact of this file (2026-11-27): Connecticut''s rows are its nine planning regions,
+            FIPS 09110 to 09190 (see openQuestions). A warning: a Connecticut code outside that range would mean
+            former counties came back, and the mart''s is_connecticut_planning_region is false for such a row.'
+  - odcs_check:
       name: cdc_svi_county_fips_matches_county_fips
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE fips IS DISTINCT FROM county_fips
@@ -96,6 +111,20 @@ models:
           contract: contracts/cdc_svi_county.odcs.yaml
           checks: 'Documentation: ''Percentile ranking values range from 0 to 1.'''
   - odcs_check:
+      name: cdc_svi_county_some_socioeconomic_ranks_present
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE rank_socioeconomic IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_socioeconomic_ranks_present
+          contract: contracts/cdc_svi_county.odcs.yaml
+          checks: 'Fill rate: an all-empty rank column passes the range check, so at least one county must carry
+            this theme rank (all 3,144 did on 2026-11-27). The error-severity companion of the generated fill-rate
+            warning on this column.'
+  - odcs_check:
       name: cdc_svi_county_rank_household_characteristics_between_0_and_1
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE rank_household_characteristics < 0 OR rank_household_characteristics
@@ -108,6 +137,20 @@ models:
           rule: rank_household_characteristics_between_0_and_1
           contract: contracts/cdc_svi_county.odcs.yaml
           checks: 'Documentation: ''Percentile ranking values range from 0 to 1.'''
+  - odcs_check:
+      name: cdc_svi_county_some_household_characteristics_ranks_present
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE rank_household_characteristics IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_household_characteristics_ranks_present
+          contract: contracts/cdc_svi_county.odcs.yaml
+          checks: 'Fill rate: an all-empty rank column passes the range check, so at least one county must carry
+            this theme rank (all 3,144 did on 2026-11-27). The error-severity companion of the generated fill-rate
+            warning on this column.'
   - odcs_check:
       name: cdc_svi_county_rank_racial_ethnic_minority_between_0_and_1
       arguments:
@@ -122,6 +165,20 @@ models:
           contract: contracts/cdc_svi_county.odcs.yaml
           checks: 'Documentation: ''Percentile ranking values range from 0 to 1.'''
   - odcs_check:
+      name: cdc_svi_county_some_racial_ethnic_minority_ranks_present
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE rank_racial_ethnic_minority IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_racial_ethnic_minority_ranks_present
+          contract: contracts/cdc_svi_county.odcs.yaml
+          checks: 'Fill rate: an all-empty rank column passes the range check, so at least one county must carry
+            this theme rank (all 3,144 did on 2026-11-27). The error-severity companion of the generated fill-rate
+            warning on this column.'
+  - odcs_check:
       name: cdc_svi_county_rank_housing_transportation_between_0_and_1
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE rank_housing_transportation < 0 OR rank_housing_transportation
@@ -134,6 +191,20 @@ models:
           rule: rank_housing_transportation_between_0_and_1
           contract: contracts/cdc_svi_county.odcs.yaml
           checks: 'Documentation: ''Percentile ranking values range from 0 to 1.'''
+  - odcs_check:
+      name: cdc_svi_county_some_housing_transportation_ranks_present
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE rank_housing_transportation IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: some_housing_transportation_ranks_present
+          contract: contracts/cdc_svi_county.odcs.yaml
+          checks: 'Fill rate: an all-empty rank column passes the range check, so at least one county must carry
+            this theme rank (all 3,144 did on 2026-11-27). The error-severity companion of the generated fill-rate
+            warning on this column.'
   - odcs_check:
       name: cdc_svi_county_rank_overall_between_0_and_1
       arguments:
@@ -173,6 +244,22 @@ models:
           contract: contracts/cdc_svi_county.odcs.yaml
           checks: 'Documentation: each of the 16 variables gives a flag of 1 or 0, and the overall flag value is
             their number, so 0 to 16.'
+  - odcs_check:
+      name: cdc_svi_county_read_from_the_svi_2022_us_county_file
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE document_url IS NULL OR document_url NOT LIKE '%/2022/%SVI_2022_US_county.csv'
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: read_from_the_svi_2022_us_county_file
+          contract: contracts/cdc_svi_county.odcs.yaml
+          checks: 'Structural fact: this contract, and the edition (2022) and ACS period (2018-2022) that dim_cdc_svi_county
+            writes on every row, describe the SVI 2022 U.S. county file, whose address names its year and database
+            (.../2022/.../SVI_2022_US_county.csv). A load read from any other file fails here, so a new edition
+            can''t be labelled 2022: its api_url, this rule and the mart''s derivedBy change together, in a reviewed
+            contract change.'
   - odcs_check:
       name: cdc_svi_county_fill_rate_acs_population
       arguments:

@@ -70,6 +70,13 @@ schema:
             description: "Documentation: the county FIPS is the state FIPS followed by the county code (its example: 13089 is state 13 plus county 089), so the first two digits are the row's state FIPS."
             query: "SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND state_fips IS NOT NULL AND left(county_fips, 2) <> state_fips"
             mustBe: 0
+          - id: connecticut_rows_are_planning_regions
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "Structural fact of this file (2026-11-27): Connecticut's rows are its nine planning regions, FIPS 09110 to 09190 (see openQuestions). A warning: a Connecticut code outside that range would mean former counties came back, and the mart's is_connecticut_planning_region is false for such a row."
+            query: "SELECT COUNT(*) FROM {object} WHERE state_fips = '09' AND (county_fips < '09110' OR county_fips > '09190')"
+            mustBe: 0
       - name: fips
         physicalType: VARCHAR
         logicalType: string
@@ -175,6 +182,13 @@ schema:
             description: "Documentation: 'Percentile ranking values range from 0 to 1.'"
             query: "SELECT COUNT(*) FROM {object} WHERE rank_socioeconomic < 0 OR rank_socioeconomic > 1"
             mustBe: 0
+          - id: some_socioeconomic_ranks_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate: an all-empty rank column passes the range check, so at least one county must carry this theme rank (all 3,144 did on 2026-11-27). The error-severity companion of the generated fill-rate warning on this column."
+            query: "SELECT COUNT(*) FROM {object} WHERE rank_socioeconomic IS NOT NULL"
+            mustBeGreaterThan: 0
       - name: rank_household_characteristics
         physicalType: DOUBLE
         logicalType: number
@@ -193,6 +207,13 @@ schema:
             description: "Documentation: 'Percentile ranking values range from 0 to 1.'"
             query: "SELECT COUNT(*) FROM {object} WHERE rank_household_characteristics < 0 OR rank_household_characteristics > 1"
             mustBe: 0
+          - id: some_household_characteristics_ranks_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate: an all-empty rank column passes the range check, so at least one county must carry this theme rank (all 3,144 did on 2026-11-27). The error-severity companion of the generated fill-rate warning on this column."
+            query: "SELECT COUNT(*) FROM {object} WHERE rank_household_characteristics IS NOT NULL"
+            mustBeGreaterThan: 0
       - name: rank_racial_ethnic_minority
         physicalType: DOUBLE
         logicalType: number
@@ -211,6 +232,13 @@ schema:
             description: "Documentation: 'Percentile ranking values range from 0 to 1.'"
             query: "SELECT COUNT(*) FROM {object} WHERE rank_racial_ethnic_minority < 0 OR rank_racial_ethnic_minority > 1"
             mustBe: 0
+          - id: some_racial_ethnic_minority_ranks_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate: an all-empty rank column passes the range check, so at least one county must carry this theme rank (all 3,144 did on 2026-11-27). The error-severity companion of the generated fill-rate warning on this column."
+            query: "SELECT COUNT(*) FROM {object} WHERE rank_racial_ethnic_minority IS NOT NULL"
+            mustBeGreaterThan: 0
       - name: rank_housing_transportation
         physicalType: DOUBLE
         logicalType: number
@@ -229,6 +257,13 @@ schema:
             description: "Documentation: 'Percentile ranking values range from 0 to 1.'"
             query: "SELECT COUNT(*) FROM {object} WHERE rank_housing_transportation < 0 OR rank_housing_transportation > 1"
             mustBe: 0
+          - id: some_housing_transportation_ranks_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate: an all-empty rank column passes the range check, so at least one county must carry this theme rank (all 3,144 did on 2026-11-27). The error-severity companion of the generated fill-rate warning on this column."
+            query: "SELECT COUNT(*) FROM {object} WHERE rank_housing_transportation IS NOT NULL"
+            mustBeGreaterThan: 0
       - name: rank_overall
         physicalType: DOUBLE
         logicalType: number
@@ -279,6 +314,14 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: document_url}
+        quality:
+          - id: read_from_the_svi_2022_us_county_file
+            dimension: consistency
+            severity: error
+            type: sql
+            description: "Structural fact: this contract, and the edition (2022) and ACS period (2018-2022) that dim_cdc_svi_county writes on every row, describe the SVI 2022 U.S. county file, whose address names its year and database (.../2022/.../SVI_2022_US_county.csv). A load read from any other file fails here, so a new edition can't be labelled 2022: its api_url, this rule and the mart's derivedBy change together, in a reviewed contract change."
+            query: "SELECT COUNT(*) FROM {object} WHERE document_url IS NULL OR document_url NOT LIKE '%/2022/%SVI_2022_US_county.csv'"
+            mustBe: 0
       - name: document_sha256
         physicalType: VARCHAR
         logicalType: string
@@ -313,6 +356,7 @@ customProperties:
       - "Counties with zero population: the documentation says tracts with an estimated population of zero were left out of the ranking. Whether any county was left out or re-added without ranks is not stated for the county file; every one of the 3,144 rows had ranks on 2026-11-27."
       - "Connecticut planning regions: SVI 2022 uses the nine planning regions (FIPS 09110-09190), as the Census July 1 estimates do. Older infectious-disease county tables may use the eight former counties (09001-09015), which then don't join; a crosswalk would be a maintainer's declaration."
       - "Newer editions: no 2023 or 2024 county file was found (issue #227, 2026-11-25); the FAQ says SVI is updated every two years. When a new edition appears it is a new catalog entry or a reviewed change of api_url and contract version, never a silent overwrite, because ranks from different years are not comparable."
+      - "Edition and a rate's year: SVI 2022 is built from the ACS 2018-2022 five-year estimates and has no observation year. The documentation does not say which year's infectious-disease rate it should sit beside (2022, the period's middle year 2020, or any year in 2018-2022); a researcher states the pairing, and the mart names svi_edition and acs_period on every row so it can be."
       - "Quartiles: the FAQ says to categorise SVI values 'appropriately based on your question of interest' and names no cut points. No quartile or category column is computed here; a researcher's cut points are theirs to state."
       - "M_TOTPOP is 0 for 3,019 of the 3,144 counties (2026-11-27). The documentation does not say why a margin of error is zero; it is read as published."
       - "Which further SVI columns to stage (the 16 variable percentiles EPL_*, the percentages EP_*, the theme flags F_THEME*). Only the summary ranks, the total flag count and the population are read now; every column stays in the raw layer."

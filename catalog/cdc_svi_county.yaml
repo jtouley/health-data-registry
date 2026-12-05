@@ -12,7 +12,7 @@ years: {start: 2022, end: 2022}
 # The 50 states and DC; Puerto Rico is a separate database, not in the U.S. ranking (documentation, page 1).
 geography: [county]
 shape: estimate_table
-grain: "One row is one US county (or county equivalent; Connecticut's nine planning regions), with its social vulnerability percentile ranks (0 to 1, higher is more vulnerable) among all US counties, overall and for four themes, and its ACS 2018-2022 population estimate. A covariate to set beside an infectious-disease rate, never a rate or a denominator itself."
+grain: "One row is one US county (or county equivalent; Connecticut's nine planning regions), with its social vulnerability percentile ranks (0 to 1, higher is more vulnerable) among all US counties, overall and for four themes, and its ACS 2018-2022 population estimate. A covariate, read beside an infectious-disease rate for the same places, never a rate or a denominator itself."
 refresh: irregular
 licence:
   # Neither the file nor the documentation states a licence (checked 2026-11-27). CDC's "Use of Agency
@@ -36,11 +36,11 @@ source:
     encoding: utf-8-sig
 codebook_url: https://www.atsdr.cdc.gov/place-health/media/pdfs/2024/10/SVI2022Documentation.pdf
 caveats:
-  - "A covariate, not a disease measure: it describes the county, never a person, and is meant to be set beside an infectious-disease rate (for example, county Lyme rates by SVI), never read as an answer of its own."
-  - "Percentile ranks run from 0 to 1, higher meaning more socially vulnerable, ranked among all US counties in 2022 (documentation). They are relative positions, not amounts: never add or average them as if they were counts, and a rank is not a percent of people."
-  - "Ranks from different SVI years are not comparable: each year's counties are ranked against each other, and variables and boundaries change between editions (publisher's data documentation page)."
-  - "These are U.S.-wide ranks. A county's rank within its own state comes from CDC's separate state databases and can order counties differently (documentation, 'Note on Comparative Rankings')."
-  - "The population column is the ACS 2018-2022 five-year estimate. Rates here are never computed from it; they use the Census Bureau's July 1 estimates (census_county_pop)."
+  - "A covariate, not a disease measure: it describes the county, never a person, and is read beside an infectious-disease rate for the same places (for example, county Lyme rates by SVI), never as an answer of its own."
+  - "Percentile ranks run from 0 to 1, higher meaning more socially vulnerable, ranked among all US counties in 2022 (SVI 2022 documentation). They are relative positions, not amounts: never add or average them as if they were counts, and a rank is not a percent of people."
+  - "Ranks from different SVI years are not comparable: each year's counties are ranked against each other, and variables and boundaries change between editions (publisher's data page)."
+  - "These are U.S.-wide ranks. A county's rank within its own state comes from CDC's separate state databases and can order counties differently (SVI 2022 documentation, 'Note on Comparative Rankings')."
+  - "The population column is the ACS 2018-2022 five-year estimate. This server never computes a rate from it; rates use the Census Bureau's July 1 estimates (census_county_pop)."
   - "Puerto Rico and the other territories are not in this file or its ranking."
   - "Connecticut is shown by its nine planning regions, not its eight former counties."
   - "Every estimate comes from the American Community Survey and carries sampling error; the file gives margins of error (90% confidence) for its estimates, not for the ranks."

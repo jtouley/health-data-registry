@@ -185,10 +185,12 @@ All notable changes to this project are documented here. The format follows
 - New source, draft (contract not yet reviewed): `cdc_svi_county`, the CDC/ATSDR Social Vulnerability Index 2022
   for every US county, the first covariate under the widened hard rule 11 (ADR 0019). Read from svi.cdc.gov as
   config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never
-  answers a question on its own and its ACS population is never a denominator; `suggest_datasets` offers it only
-  beside an infectious-disease source that fits, and the registry refuses a covariate with a series, conditions or
-  a disease area. Ranks are read as published, -999 becomes no value, and the `dim_cdc_svi_county` mart keys
-  them by county FIPS with the edition and ranking scope on every row.
+  answers a question on its own and its ACS population is never a denominator. `suggest_datasets` offers it only
+  beside an infectious-disease source that fits and reports by county, or as unknown beside one whose fit is
+  unknown; `search_datasets` and `describe_dataset` say it is read beside an infectious-disease rate for the same
+  places; and the registry refuses a covariate with a series, conditions or a disease area. Ranks are read as
+  published, -999 becomes no value, and the `dim_cdc_svi_county` mart keys them by county FIPS with the edition
+  and ranking scope on every row; a load from any file but the SVI 2022 U.S. county file fails its contract.
 - `choose_output_format` (CLI `choose-output-format`) and the "Which format should I aim for?" helper: for one
   project, which output fits now (conference abstract or poster, research letter or brief report, full original
   manuscript, or viewpoint or perspective), from structured answers only. It gives each format's probability of

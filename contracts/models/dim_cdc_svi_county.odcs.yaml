@@ -22,7 +22,7 @@ schema:
         value:
           place: {column: place_key, keyedBy: key}
           condition: {none: "A covariate: it describes places, not a disease, and lists no condition (hard rule 11, ADR 0019)."}
-          time: {none: "One SVI edition built from one ACS five-year period, not an observation year: svi_edition and acs_period name them on every row (an open question in the source contract asks how an edition lines up with a rate's year)."}
+          time: {none: "One SVI edition built from one ACS five-year period, not an observation year: svi_edition and acs_period name them on every row (the source contract's open question 'Edition and a rate's year' asks how an edition lines up with a rate's year)."}
       - {property: source, value: cdc_svi_county}
       - property: totalRows
         value: none
@@ -79,7 +79,7 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "The edition of the whole file: the catalogued address is the SVI 2022 U.S. county database (SVI_2022_US_county.csv), and the source contract records one edition per file."
+            description: "The edition of the whole file: the catalogued address is the SVI 2022 U.S. county database (SVI_2022_US_county.csv). The source contract's error rule read_from_the_svi_2022_us_county_file fails any load read from another file, so this value can't outlive its file."
             value: {value: "2022"}
       - name: ranking_scope
         physicalType: VARCHAR
@@ -153,12 +153,12 @@ schema:
         physicalType: BOOLEAN
         logicalType: boolean
         required: true
-        description: "True for Connecticut rows (state FIPS 09): they are the nine planning regions, not the eight former counties, so they join only to tables that use the planning regions. A qualifier; the row is kept."
+        description: "True for Connecticut's nine planning regions (county FIPS 09110 to 09190), not its eight former counties (09001 to 09015), so the row joins only to tables that use the planning regions. A qualifier; the row is kept."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "State FIPS 09 is Connecticut, whose SVI 2022 rows are its nine planning regions (the source contract's geographyBasis)."
-            value: {cases: [{when: {column: state_fips, equals: "09"}, then: true}], otherwise: false}
+            description: "Connecticut's planning regions are county FIPS 09110 to 09190 (the source contract's openQuestions); a former-county code reads false, and the source contract's connecticut_rows_are_planning_regions rule warns on it."
+            value: {cases: [{when: {column: county_fips, below: "09110"}, then: false}, {when: {column: county_fips, below: "09191"}, then: true}], otherwise: false}
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string

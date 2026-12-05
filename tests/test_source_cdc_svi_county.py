@@ -126,29 +126,93 @@ def test_beside_a_disease_of_unknown_fit_the_covariate_is_unknown_too() -> None:
     # No disease source declares its places yet (#223), so its fit is unknown, and the covariate's with it.
     assert rows["mdhhs_measles_county"]["can_answer"] == "unknown"
     assert rows[DS]["can_answer"] == "unknown"
-    assert rows[DS]["why"].startswith("may fit beside mdhhs_measles_county")
+    why = rows[DS]["why"]
+    assert why.startswith(
+        "may fit beside mdhhs_measles_county; mdhhs_measles_county is itself marked unknown"
+    )
+    # The partner's reason and the covariate's own identical one are said once; the years that differ are named.
+    assert why.count("doesn't declare which places it covers yet") == 1
+    assert "it covers 2022 only and mdhhs_measles_county covers 2026-present" in why
 
 
-def test_beside_a_disease_that_fits_the_covariate_fits_too() -> None:
+# Rows as suggest_datasets builds them: [source_id, can_answer, why, supports, (unknowns, -condition hits)].
+FITS = ["mdhhs_measles_county", "yes", "fits", "", (0, -1)]
+
+
+def test_beside_a_county_disease_that_fits_in_its_years_the_covariate_fits_too() -> None:
+    reg = load_registry(ROOT)
+    disease = next(
+        ds.id
+        for ds in reg
+        if "infectious_disease" in ds.entry.research_areas
+        and "county" in ds.entry.geography
+        and tools._years_overlap(ds, 2022, 2022)
+    )
+    rows = [[disease, "yes", "fits", "", (0, -1)], [DS, "yes", "fits", "", (0, 0)]]
+    tools._covariates_beside_disease(reg, rows)
+    assert rows[1][1] == "yes" and rows[1][2].startswith(f"fits beside {disease}: a covariate")
+
+
+def test_the_covariates_own_unknown_is_never_promoted_to_yes() -> None:
+    rows = [list(FITS), [DS, "unknown", "this source doesn't declare which places it covers yet", "", (1, 0)]]
+    tools._covariates_beside_disease(load_registry(ROOT), rows)
+    assert rows[1][1] == "unknown"
+    assert rows[1][2].startswith("may fit beside mdhhs_measles_county; this source doesn't declare")
+
+
+def test_a_disease_source_with_no_county_rows_is_no_partner() -> None:
+    reg = load_registry(ROOT)
+    state_only = next(
+        ds.id
+        for ds in reg
+        if "infectious_disease" in ds.entry.research_areas and "county" not in ds.entry.geography
+    )
+    rows = [[state_only, "yes", "fits", "", (0, -1)], [DS, "yes", "fits", "", (0, 0)]]
+    tools._covariates_beside_disease(reg, rows)
+    assert rows[1][1] == "no"
+    assert rows[1][2].startswith(f"none of the infectious-disease sources that may answer ({state_only})")
+
+
+def test_an_unknown_disease_source_that_matched_no_condition_is_no_partner() -> None:
     rows = [
-        ["mdhhs_measles_county", "yes", "fits"],
-        [DS, "unknown", "this source doesn't declare its places"],
+        ["mdhhs_measles_county", "unknown", "no conditions declared", "", (1, 0)],
+        [DS, "yes", "fits", "", (0, 0)],
     ]
     tools._covariates_beside_disease(load_registry(ROOT), rows)
-    assert rows[1][1] == "yes" and rows[1][2].startswith("fits beside mdhhs_measles_county")
+    assert rows[1][1] == "no" and "never answers on its own; ask about an infectious disease" in rows[1][2]
 
 
-def test_a_covariate_with_its_own_reason_for_no_stays_no() -> None:
-    rows = [["mdhhs_measles_county", "yes", "fits"], [DS, "no", "covers 2022 only"]]
+def test_a_covariate_with_its_own_reason_for_no_gives_that_reason_first() -> None:
+    rows = [list(FITS), [DS, "no", "covers 2022 only", "", (0, 0)]]
     tools._covariates_beside_disease(load_registry(ROOT), rows)
-    assert rows[1][1] == "no" and rows[1][2].endswith("covers 2022 only")
+    assert rows[1][1] == "no"
+    # A disease source fits, so no "ask about an infectious disease": only the covariate's own reason and a note.
+    assert (
+        rows[1][2] == "covers 2022 only; a covariate, read beside an infectious-disease rate for the same "
+        "places, never an answer on its own"
+    )
+
+
+def test_partners_are_named_three_at_most_with_how_many_more() -> None:
+    assert tools._named(["a", "b", "c", "d", "e"]) == "a, b, c and 2 more"
+    assert tools._named(["a"]) == "a"
+
+
+def test_search_datasets_qualifies_a_covariate_as_never_its_own_topic() -> None:
+    out = tools.search_datasets(load_registry(ROOT), topic="social vulnerability", fmt="json")
+    assert isinstance(out, dict)
+    row = next(r for r in out["rows"] if r[0] == DS)
+    assert row[5].startswith("a covariate, read beside an infectious-disease rate for the same places")
+    assert any("answers no question on its own" in n for n in out["notes"])
 
 
 def test_describe_dataset_says_it_is_a_covariate_and_never_a_denominator() -> None:
     text = tools.describe_dataset(load_registry(ROOT), DS)
     assert isinstance(text, str)
-    assert "this is a covariate (hard rule 11)" in text
-    assert "use its population as a denominator" in text
+    assert "this is a covariate. It describes places" in text and "hard rule" not in text
+    assert "its population is never a denominator" in text
+    # query_sql reads one source at a time (no declared join), so it is never offered as the way to join them.
+    assert "query_sql can join" not in text and "query_sql reads one source at a time" in text
 
 
 def test_get_series_never_answers_from_the_covariate(real: tuple[Registry, Engine, Path, Any]) -> None:
@@ -197,8 +261,9 @@ GOOD = [
 COLS = (
     "county_fips VARCHAR, fips VARCHAR, state_fips VARCHAR, rank_overall DOUBLE, rank_socioeconomic DOUBLE, "
     "rank_household_characteristics DOUBLE, rank_racial_ethnic_minority DOUBLE, rank_housing_transportation DOUBLE, "
-    "flags_total BIGINT, acs_population BIGINT, acs_population_moe BIGINT"
+    "flags_total BIGINT, acs_population BIGINT, acs_population_moe BIGINT, document_url VARCHAR"
 )
+INSERT = f"INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1000, 0, '{URL}')"
 
 
 def _with(row: tuple[Any, ...], **kw: Any) -> tuple[Any, ...]:
@@ -233,6 +298,11 @@ def _with(row: tuple[Any, ...], **kw: Any) -> tuple[Any, ...]:
             "fail",
         ),
         (_with(GOOD[0], flags_total=17), "flags_total_between_0_and_16", "fail"),
+        (
+            _with(GOOD[0], county_fips="09001", fips="09001", state_fips="09"),
+            "connecticut_rows_are_planning_regions",
+            "warn",
+        ),  # a former Connecticut county, not a planning region
     ],
 )
 def test_each_contract_rule_catches_the_case_it_names(bad: tuple[Any, ...], rule: str, status: str) -> None:
@@ -243,10 +313,10 @@ def test_each_contract_rule_catches_the_case_it_names(bad: tuple[Any, ...], rule
     rules = [
         r for r in quality.rules_for(load_registry(ROOT).get(DS).contract) if r.id != "fifty_states_and_dc"
     ]
-    con.executemany("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1000, 0)", GOOD)
+    con.executemany(INSERT, GOOD)
     good = quality.run_rules(con, "t", rules)
     assert not good.rule_errors and {r["status"] for r in good.results} == {"pass"}, good.results
-    con.execute("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1000, 0)", bad)
+    con.execute(INSERT, bad)
     report = quality.run_rules(con, "t", rules)
     assert not report.rule_errors
     assert {r["test"]: r["status"] for r in report.results}[rule] == status
@@ -255,11 +325,42 @@ def test_each_contract_rule_catches_the_case_it_names(bad: tuple[Any, ...], rule
 def test_an_all_empty_overall_rank_blocks_and_fewer_states_warn() -> None:
     con = duckdb.connect()
     con.execute(f"CREATE TABLE t ({COLS})")
-    con.executemany(
-        "INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1000, 0)",
-        [_with(g, rank_overall=None) for g in GOOD],
-    )
+    con.executemany(INSERT, [_with(g, rank_overall=None) for g in GOOD])
     report = quality.run_rules(con, "t", quality.rules_for(load_registry(ROOT).get(DS).contract))
     status = {r["test"]: r["status"] for r in report.results}
     assert status["some_overall_ranks_present"] == "fail"
     assert status["fifty_states_and_dc"] == "warn"
+
+
+@pytest.mark.parametrize(
+    "column", ["rank_socioeconomic", "rank_household_characteristics", "rank_racial_ethnic_minority",
+               "rank_housing_transportation"],
+)  # fmt: skip
+def test_an_all_empty_theme_rank_blocks(column: str) -> None:
+    """A renamed or emptied theme column passes every range rule, so its fill rate is checked at error severity."""
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t ({COLS})")
+    con.executemany(INSERT, [_with(g, **{column: None}) for g in GOOD])
+    report = quality.run_rules(con, "t", quality.rules_for(load_registry(ROOT).get(DS).contract))
+    assert not report.rule_errors
+    status = {r["test"]: r["status"] for r in report.results}
+    assert status[f"some_{column.removeprefix('rank_')}_ranks_present"] == "fail"
+
+
+@pytest.mark.parametrize(
+    ("url", "status"),
+    [
+        (URL, "pass"),
+        ("https://svi.cdc.gov/Documents/Data/2024/csv/states_counties/SVI_2024_US_county.csv", "fail"),
+        ("https://svi.cdc.gov/Documents/Data/2022/csv/states_counties/Michigan_county.csv", "fail"),
+    ],
+)
+def test_the_2022_edition_is_bound_to_the_file_it_was_read_from(url: str, status: str) -> None:
+    """The mart writes svi_edition 2022 and acs_period 2018-2022 as declared values, so a load from a newer edition
+    or a state database fails here rather than being labelled 2022 (the review of #282)."""
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t ({COLS})")
+    con.executemany(INSERT.replace(f"'{URL}'", "?"), [(*g, url) for g in GOOD])
+    report = quality.run_rules(con, "t", quality.rules_for(load_registry(ROOT).get(DS).contract))
+    assert not report.rule_errors
+    assert {r["test"]: r["status"] for r in report.results}["read_from_the_svi_2022_us_county_file"] == status

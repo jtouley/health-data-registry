@@ -221,7 +221,7 @@ outputPorts:
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_svi_county
-    description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate set beside infectious-disease rates (never a denominator).
+    description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator).
     type: tables
     version: 0.1.0
     contractId: cdc_svi_county
