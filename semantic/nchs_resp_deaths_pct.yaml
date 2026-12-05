@@ -2,15 +2,16 @@ dataset: nchs_resp_deaths_pct
 # 0.1.0: first draft. Every figure is read from its one published cell, for one cause, week and demographic group;
 # nothing is added. A percent of all deaths names a virus but is not a count of its cases, so every series answers
 # only a question that asks about deaths (asked_with).
-# 0.2.0: a week's deaths (and its deaths from all causes) are that week's only, so query_sql may add them up
+# 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
+# 0.3.0: a week's deaths (and its deaths from all causes) are that week's only, so query_sql may add them up
 # across weeks with the cause and group pinned (week_ending's additive_measures); the percent still never adds.
 # deaths_involving declares NCHS's suppression range and its flag (the suppressed column's description: death counts
 # from 1 to 9 are suppressed, and the note marks the row; the contract's unreliableRule threshold is 10), so such a
 # sum is a lower bound with the flagged rows counted beside it; an empty count without the note still stops it.
-version: 0.2.0
+version: 0.3.0
 dimensions:
   - {name: cause, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "a death can involve more than one virus, and Combined sits beside the three it includes", description: "The cause the deaths involve: COVID-19, Influenza, RSV, or Combined for the three together."}
-  - {name: week_ending, column: weekending_date, type: time, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's (a week's deaths, and its deaths from all causes, can be: they are that week's only)", additive_measures: [deaths_involving, all_cause_deaths], description: "The Saturday that ends the week of reporting."}
+  - {name: week_ending, column: weekending_date, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's (a week's deaths, and its deaths from all causes, can be: they are that week's only)", additive_measures: [deaths_involving, all_cause_deaths], description: "The Saturday that ends the week of reporting."}
   - {name: group_kind, column: demographic_type, type: categorical, non_additive: true, non_additive_reason: "age groups, race and Hispanic origin groups and sexes each cover all deaths, so adding across kinds counts every death three times", description: "Age Group, Race/Ethnicity or Sex."}
   - {name: group, column: demographic_values, type: categorical, non_additive: true, non_additive_reason: "each group has its own deaths from all causes, so percents for two groups can't be added", description: "The demographic group, such as '65+ years', 'Hispanic' or 'Female'."}
 measures:

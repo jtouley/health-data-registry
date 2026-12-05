@@ -351,7 +351,7 @@ def test_nchs_declares_weekly_deaths_additive_and_suppressed_from_1_to_9(reg: Re
     ds = reg.get(NCHS)
     assert additive_across(ds) == {"weekending_date": frozenset({"deaths", "total_deaths"})}
     assert sum_rules(ds).lower_bound == {"deaths": Suppressed(1, 9, "suppressed")}
-    assert ds.semantic.version == "0.2.0"
+    assert ds.semantic.version == "0.3.0"
 
 
 def test_the_suppressed_range_and_flag_must_match_the_contract(reg: Registry) -> None:

@@ -20,7 +20,7 @@ All notable changes to this project are documented here. The format follows
   output column that nothing else in the query reads, with the flagged rows it left out counted beside it
   (`deaths_suppressed_rows`) and the range in the method; an empty value without the flag, and any other sum of
   it, still stops on an empty value. An output name written without AS that is a date word (`COUNT(*) weeks`) is
-  refused with the fix (`COUNT(*) AS weeks`); the query is never rewritten. NCHS semantic model 0.2.0.
+  refused with the fix (`COUNT(*) AS weeks`); the query is never rewritten. NCHS semantic model 0.3.0.
 - `query_sql` refuses queries that could build values too large to answer safely (#74): `lpad`/`rpad` lengths
   over 1,000, `string_agg`/`list`/`array_agg` and the other ways to gather a whole column into one value
   (`ARRAY(SELECT ...)`, `max`/`min`/`arg_max`/`arg_min` with a count), `levenshtein`, recursive `WITH`,
@@ -108,6 +108,18 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
+- The analysis tools work on the figures a publisher computes itself, not only on case counts
+  ([#404](https://github.com/jtouley/health-data-registry/pull/404)). `check_signal` applies CDC's
+  historical limits to the 4-week mean of a weekly rate or percent (RESP-NET, NREVSS, NSSP, NCHS), by MMWR week.
+  `get_trend` fits a least-squares line: through the logarithm of a rate or estimate (percent change, as SEER*Stat
+  does) or through a percent (percentage points, Joinpoint's linear model), weighted by the published intervals
+  where they exist, over the latest weeks of a weekly series (`weeks`, default 8). `compare_rates` gives the ratio
+  and difference of two published figures, with Altman and Bland's interval from the published intervals where
+  both have one, at the same MMWR week for a weekly series (`week`). `get_rate` returns the published rate rows.
+  `age_adjust` returns the publisher's own age-adjusted rate beside its crude one where the semantic model declares
+  it (`publisher_age_adjusted`; RESP-NET, semantic model 0.3.0). Each method is chosen from the declared measure,
+  unit and interval, and named in the answer; nothing is branched per source.
+
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

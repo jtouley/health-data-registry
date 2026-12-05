@@ -38,6 +38,7 @@ intermediate, flag and mart models and their schemas are never touched.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -229,14 +230,32 @@ def control_plane_contracts(root: Path) -> list[tuple[Path, Contract]]:
     return out
 
 
+_CONTROL_PLANE_SOURCE = re.compile(r"""source\(\s*['"]control_plane['"]\s*,\s*['"](\w+)['"]\s*\)""")
+
+
+def control_plane_read(root: Path) -> set[str]:
+    """The control-plane exports some dbt model or data test reads (`source('control_plane', '<id>')`). dbt-duckdb
+    loads a plugin source only for a node that reads it, so an export nothing reads is not declared as a source: its
+    pin check and the plugin's checks would never run in a build (the go-live run export today, which golive.py
+    reads and checks for every reader)."""
+    found: set[str] = set()
+    for folder in (root / MODELS_DIR, root / MODELS_DIR.parent / "tests"):
+        for path in sorted(folder.rglob("*.sql")) if folder.is_dir() else ():
+            found.update(_CONTROL_PLANE_SOURCE.findall(path.read_text(encoding="utf-8")))
+    return found
+
+
 def control_plane_sources(root: Path) -> str:
-    """The control_plane source, from each export's ODCS contract: every column with its type, description and
-    code list. No dbt test reads the source itself: each would make the plugin load it again, at the same time as
+    """The control_plane source, from the ODCS contract of each export a model reads (control_plane_read): every
+    column with its type, description and code list. No dbt test reads the source itself: each would make the plugin load it again, at the same time as
     the model, and DuckDB refuses two concurrent loads of one source table. The plugin has already run every check
     the server runs (decisions.validate_export: seq unique and gap-free, required fields, kinds and states) before
     dbt sees a row, and the model's own tests (codes, not null, one row per subject) check what dbt builds."""
     tables = []
+    read = control_plane_read(root)
     for path, contract in control_plane_contracts(root):
+        if contract.id not in read:
+            continue
         pk = set(primary_key(contract))
         columns = []
         for col in _columns(contract, f"src_{contract.id}"):
@@ -1058,6 +1077,10 @@ def _period_specs(ds: Dataset) -> list[tuple[str, str, str, str | None]]:
     specs: list[tuple[str, str, str, str | None]] = []
     for m in sem.metrics:
         if m.aggregation != "cumulative_latest" or not m.order_by:
+            continue
+        if sem.measure(m.measure).kind != "running_count":
+            # Only a running count (the comment above): a running rate's period (RESP-NET's season) is a labelled
+            # span, not a number whose next period is +1, and when a season has ended is not declared yet (#437).
             continue
         periods = [d.name for d in sem.dimensions if d.type == "time" and d.name != m.order_by]
         if len(periods) != 1:
