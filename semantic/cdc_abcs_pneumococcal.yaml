@@ -1,9 +1,10 @@
 dataset: cdc_abcs_pneumococcal
 # 0.1.0: first draft. Every figure is read from its one published cell, for the ABCs surveillance areas; nothing is
 # added (rates never; counts only as published).
-version: 0.1.0
+# 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
+version: 0.2.0
 dimensions:
-  - {name: year, column: year, type: time, non_additive: false, description: "Surveillance year (1997 onward; the serotype and antibiotic resistance rows start in 1998, so a 1997 answer for them is empty)."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the serotype and antibiotic resistance rows start in 1998, so a 1997 answer for them is empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Streptococcus pneumoniae."}
   - name: topic
     column: topic
