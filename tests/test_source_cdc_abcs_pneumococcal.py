@@ -61,11 +61,12 @@ def _rows(out: Any) -> list[dict[str, str]]:
 def test_a_plain_question_about_pneumococcal_serotypes_routes_here() -> None:
     reg = load_registry(ROOT)
     rows = _rows(tools.suggest_datasets(reg, "Streptococcus pneumoniae rates by vaccine serotype"))
-    # No source declares its places yet (#111), so the best a question gets is "unknown" for the place alone:
-    # it is offered first, with that one open question.
-    assert rows[0]["source_id"] == DS
-    assert rows[0]["can_answer"] == "unknown", rows[0]
-    assert rows[0]["why"] == "this source doesn't declare which places it covers yet", rows[0]
+    # ABCs pools its surveillance areas and declares no place (#223), so it is "unknown" for the place alone,
+    # offered right after the sources whose declared coverage fits (NNDSS declares its reporting areas).
+    row = next(r for r in rows if r["source_id"] == DS)
+    assert row["can_answer"] == "unknown", row
+    assert row["why"] == "this source doesn't declare which places it covers yet", row
+    assert all(r["can_answer"] == "yes" for r in rows[: rows.index(row)]), rows[: rows.index(row)]
 
 
 def test_a_state_question_is_told_the_figures_are_for_the_surveillance_areas() -> None:
