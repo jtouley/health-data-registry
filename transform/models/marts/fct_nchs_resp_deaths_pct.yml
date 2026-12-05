@@ -43,8 +43,10 @@ models:
   columns:
   - name: place_key
     data_type: varchar
-    description: 'The conformed place key (dim_place''s grammar, ADR 0020): USA on every row, because these are
-      national figures (the catalog''s geography).'
+    description: 'The conformed place key (dim_place''s grammar, ADR 0020): USA where the publisher''s jurisdiction
+      of residence is ''United States'', as it is on every row the metadata describes (geographic unit: Nation).
+      A row for any other jurisdiction is not keyed: it says ''not keyed'' and names the jurisdiction as sent, never
+      the nation''s key.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -53,7 +55,16 @@ models:
       codes: []
       missing_codes: []
       derived_by:
-        value: USA
+        cases:
+        - when:
+            column: state
+            equals: United States
+          then: USA
+        otherwise:
+          concat:
+          - text: 'not keyed: jurisdiction '
+          - state
+          - text: ' is not the nation'
     constraints:
     - type: not_null
   - name: week_end

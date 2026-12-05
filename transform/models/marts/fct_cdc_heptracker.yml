@@ -27,7 +27,7 @@ models:
       place:
         column: place
         keyedBy: name
-        level: grouping
+        level: place_level
       condition:
         column: condition
         keyedBy: label
@@ -60,9 +60,10 @@ models:
   - name: place
     data_type: varchar
     description: 'The place the row covers, by CDC''s grouping: on an Area row the state or DC as CDC names it (stratum),
-      and ''United States'' for the Area row CDC labels Total (nationwide, in CDC''s column description); on any
-      other grouping (age, sex, race and ethnicity, HHS region, risk exposure) CDC gives no place, and the row says
-      so.'
+      and ''United States'' for the Area row CDC labels Total (nationwide, in CDC''s column description); on an
+      HHS row the region, as ''HHS Region'' and CDC''s region number (for example ''HHS Region 5''), which is a
+      place though no conformed place key names one yet; on any other grouping (age, sex, race and ethnicity, risk
+      exposure) CDC names no place, and the row says so. Whether those rows are nationwide is an open question.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -85,9 +86,58 @@ models:
           then:
             concat:
             - stratum
-        otherwise: 'not stated: CDC gives no place for this grouping'
+        - when:
+            column: grouping
+            equals: HHS
+          then:
+            concat:
+            - text: 'HHS Region '
+            - stratum
+        otherwise: 'not stated: CDC names no place for this grouping'
     constraints:
     - type: not_null
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the place column names: ''nation'' for CDC''s nationwide Total, ''state'' for
+      any other Area row (the states and DC), ''HHS region'' for an HHS row, or ''not stated'' where CDC names no
+      place.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            all:
+            - column: grouping
+              equals: Area
+            - column: stratum
+              equals: Total
+          then: nation
+        - when:
+            column: grouping
+            equals: Area
+          then: state
+        - when:
+            column: grouping
+            equals: HHS
+          then: HHS region
+        otherwise: not stated
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_heptracker_place_level_declared
+        arguments:
+          values:
+          - '''nation'''
+          - '''state'''
+          - '''HHS region'''
+          - '''not stated'''
+          quote: false
   - name: year
     data_type: bigint
     description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report

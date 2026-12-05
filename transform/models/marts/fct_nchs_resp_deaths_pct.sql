@@ -2,7 +2,7 @@
 -- Every row of int_nchs_resp_deaths_pct, none removed, added or summed: each column is renamed from its contract's
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 select
-  'USA' as "place_key",
+  case when trim(cast("state" as varchar)) = 'United States' then 'USA' else 'not keyed: jurisdiction ' || "state" || ' is not the nation' end as "place_key",
   "weekending_date" as "week_end",
   "start_date" as "week_start",
   "pathogen" as "cause",
