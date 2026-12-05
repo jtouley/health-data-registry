@@ -4,6 +4,9 @@ Usage:
   python scripts/ci_budget.py check --repo OWNER/NAME --run-id ID --profile pr|full [--skip NAME] [--warn-only]
   python scripts/ci_budget.py ratchet --base MERGE_BASE
 
+CI no longer runs `check`: time never decides a CI run. The nightly scripts/ci_time.py reads these budgets
+(over_budget, profile "full") and files an overrun as an issue; `check` stays for a run by hand.
+
 check: reads the run's jobs (latest attempt) from the Actions API with the run's own GITHUB_TOKEN (actions: read).
 It fails when a completed job ran longer than its budget or has no budget, or when the run's running time ran
 over the profile's `run` budget, and lists each slow job with its time. The run's running time is the critical

@@ -13,8 +13,8 @@ select
   'Clostridioides difficile infection' as "condition",
   'year' as "period_grain",
   'CDC gives no confidence interval for this figure' as "interval_note",
-  case when "yearname" < 2018 then 'rates this year are published to up to 2 decimals' when "yearname" < 2022 then 'rates this year are published to 1 decimal' else 'rates this year are published as whole numbers' end as "rate_precision_note",
-  'the Emerging Infections Program catchment areas combined; no state values' as "coverage_note",
+  case when "yearname" < 2018 then 'rates this year are published to up to 2 decimals' when "yearname" < 2022 then 'rates this year are published to 1 decimal' when "yearname" < 2023 then 'rates this year are published as whole numbers' else 'how finely CDC rounds this year''s rates has not been checked' end as "rate_precision_note",
+  'the Emerging Infections Program catchment areas combined: not a national estimate and not by state' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_cdc_haicviz_cdi') }}

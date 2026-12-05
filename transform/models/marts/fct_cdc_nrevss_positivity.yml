@@ -87,10 +87,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: week_end
+            filled: true
+          then: week
+        otherwise: week
     constraints:
     - type: not_null
     data_tests:
@@ -164,10 +171,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_test_positivity
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:

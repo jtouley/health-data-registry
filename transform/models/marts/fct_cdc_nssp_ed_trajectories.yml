@@ -22,7 +22,7 @@ models:
     conformed_dimensions:
       place:
         column: fips
-        keyedBy: fips
+        keyedBy: key
       condition:
         none: 'One column per virus (COVID-19, influenza, RSV and combined): the table has no condition column.'
       time:
@@ -87,10 +87,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: week_end
+            filled: true
+          then: week
+        otherwise: week
     constraints:
     - type: not_null
     data_tests:
@@ -265,10 +272,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: percent_visits_covid_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_visits_covid
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -303,10 +317,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: percent_visits_influenza_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_visits_influenza
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -341,10 +362,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: percent_visits_rsv_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_visits_rsv
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -376,10 +404,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: percent_visits_combined_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_visits_combined
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:

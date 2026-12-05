@@ -98,7 +98,10 @@ def test_a_plain_question_about_salmonella_isolates_routes_here() -> None:
     text = tools.suggest_datasets(reg, "Salmonella isolates by serotype in Michigan")
     rows = list(csv.DictReader(line for line in io.StringIO(str(text)) if not line.startswith("#")))
     mine = [r for r in rows if r["source_id"] == DS]
-    assert mine and mine[0]["can_answer"] == "yes"
+    # It fits on condition and measure; whether it covers Michigan stays unknown until its places are declared
+    # (#223), so it is never a "no".
+    assert mine and mine[0]["can_answer"] == "unknown", mine
+    assert mine[0]["why"].startswith("this source doesn't declare which places it covers yet"), mine
 
 
 def test_isolates_from_people_add_over_months_sites_and_serotypes_never_food(
