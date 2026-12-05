@@ -1,6 +1,12 @@
 # One local DuckDB file; nothing here is a secret. HDR_TRANSFORM_DB moves it (default: target/transform.duckdb).
 # HDR_LAKE is the lake the raw sources are read from (default ../lake, relative to transform/; an absolute path is
-# safest). The dbt_raw plugin resolves each raw source to the full load the dataset's LATEST pointer names.
+# safest). HDR_BUILD_PIN is the build's pin (`health-data-registry pin-build`, relative to transform/ or absolute)
+# and DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID its build id (`pin-build --id-only`), which dbt writes into its run record so
+# the release gate can tell a pinned run: with them, the dbt_raw plugin reads only the loads the pin names and
+# checks their sha256; without them (a quick local run), the full load each dataset's LATEST pointer names, with a
+# warning that the gate holds such a run. Each control_plane source is the owner-decision export the server reads
+# (HDR_CONTROL_PLANE, an absolute path, else control_plane/ beside the registry: HDR_REGISTRY or this checkout),
+# and with a pin only the one the pin names.
 health_data_registry:
   target: local
   outputs:
@@ -13,3 +19,5 @@ health_data_registry:
           alias: hdr_raw
           config:
             lake: "{{ env_var('HDR_LAKE', '../lake') }}"
+            pin: "{{ env_var('HDR_BUILD_PIN', '') }}"
+            build_id: "{{ env_var('DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID', '') }}"

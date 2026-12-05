@@ -19,8 +19,10 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
                                                 test, and a one-row-per-key test when the contract declares a key
 
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
-transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the same enforced dbt contract; the
-model's SQL is hand-written beside it.
+transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the same enforced dbt contract. A mart
+whose contract names its `source` dataset is generated whole: its SQL (every row of int_<source>, each column
+renamed or derived as its contract declares; see MART_SOURCE) and its tests. Any other model's SQL is hand-written
+beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
 no seeds and no data files (owner decision, 25 Nov).
 
@@ -44,17 +46,19 @@ from typing import Any
 import yaml
 
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
+from health_data_registry.dq_checks import dbt_test
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
     Contract,
     Dataset,
     Registry,
+    RegistryError,
     label_key,
     label_key_sql,
     load_registry,
     parse_contract,
 )
-from health_data_registry.staging import silver_schema, typed_select
+from health_data_registry.staging import raw_fields, silver_schema, staged_source, typed_select
 
 MODELS_DIR = Path("transform/models")
 STAGING_DIR = MODELS_DIR / "staging"
@@ -70,6 +74,21 @@ PROVENANCE_DOCS = {
     "source address, retrieval time and dataset version that go with every answer built on this row.",
     SHA256_COLUMN: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch "
     "order: the exact bytes the publisher sent.",
+}
+
+# What the adapter itself adds to a row (never a publisher value; hard rule 15), described as what it is, so the
+# raw source never calls it a publisher field.
+ADDED_DOCS = {
+    "document_url": "Added by the adapter: the address of the document this row was read from, with any access "
+    "key removed.",
+    "document_sha256": "Added by the adapter: the sha256 fingerprint of that document's raw bytes, as kept in the "
+    "lake's raw store.",
+    "document_retrieved_at": "Added by the adapter: when that document was fetched (ISO 8601, UTC).",
+    "failed_checks": "Added by the adapter: each check of the table against its own printed totals that this row "
+    "(or, in the long layout, this cell) failed, as a JSON array of plain sentences; [] when it failed none or none "
+    "applied. No value is changed by a check.",
+    "column_header": "Built by the adapter (long layout): the printed header of the column this cell sits in.",
+    "cell_text": "Built by the adapter (long layout): the cell's text exactly as printed.",
 }
 
 DBT_TYPES = {
@@ -112,30 +131,58 @@ def _dump(header: str, doc: Mapping[str, Any]) -> str:
     return f"# {header}\n{body}"
 
 
+def _staging_steps(ds: Dataset) -> list[tuple[Any, Any]]:
+    from health_data_registry.adapters.extensions import resolved
+
+    return resolved(ds.entry.source.extensions, "staging")
+
+
+def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) -> str:
+    """What one raw field holds: the adapter's own metadata as such; a publisher field and the contract column it
+    is read into, or, for a field a staging step reads, which value it holds and the column it lands in."""
+    into = "; read into " + "; ".join(read_into[f]) if f in read_into else ""
+    if f in ADDED_DOCS:
+        return ADDED_DOCS[f] + into
+    if into:
+        return f"Publisher field {f}, as text{into}"
+    for ext, args in _staging_steps(ds):
+        explained = ext.explain_input(args, f) if ext.explain_input is not None else None
+        if explained is not None:
+            lands, what = explained
+            column = "; ".join(read_into.get(lands, [])) or lands
+            return f"Publisher field {f}, as text: {what} ({ext.name}), into {column}"
+    names = ", ".join(ext.name for ext, _a in _staging_steps(ds))
+    return f"Publisher field {f}, as text; read by staging ({names}) and kept as it is"
+
+
 def raw_sources(registry: Registry) -> str:
     tables = []
     for ds in stored(registry):
-        fields = source_fields(ds.contract)
+        fields = raw_fields(ds.entry, source_fields(ds.contract))
         read_into: dict[str, list[str]] = {}
         for c in ds.contract.columns:
             read_into.setdefault(c.source_field, []).append(f"{c.name} ({c.description})")
         columns = [
-            {
-                "name": f,
-                "data_type": "varchar",
-                "description": f"Publisher field {f}, as text; read into " + "; ".join(read_into[f]),
-            }
+            {"name": f, "data_type": "varchar", "description": _raw_description(ds, f, read_into)}
             for f in fields
         ]
         columns += [
             {"name": p, "data_type": "varchar", "description": PROVENANCE_DOCS[p]} for p in PROVENANCE
         ]
+        steps = _staging_steps(ds)
+        held = (
+            "the file exactly as the publisher laid it out; staging reshapes it ("
+            + ", ".join(ext.name for ext, _a in steps)
+            + ")"
+            if steps
+            else "the publisher's own fields, or for a wide table the adapter's structural reshaping of them (see "
+            "the staging model)"
+        )
         tables.append(
             {
                 "name": ds.id,
                 "description": f"Raw records of {ds.entry.title} as the adapter hands them on, every value as "
-                "text: the publisher's own fields, or for a wide table the adapter's structural reshaping of "
-                "them (see the staging model). Only the full load the dataset's LATEST pointer names is read.",
+                f"text: {held}. Only the full load the dataset's LATEST pointer names is read.",
                 "meta": {
                     "raw_contract_version": ds.contract.version,
                     "contract": ds.entry.contract,
@@ -163,26 +210,108 @@ def raw_sources(registry: Registry) -> str:
     return _dump(HEADER.format(src="contracts/"), doc)
 
 
+CONTROL_PLANE_CONTRACTS = Path("contracts/control_plane")
+CONTROL_PLANE_SOURCES = MODELS_DIR / "reference" / "_control_plane_sources.yml"
+EXPORT_SHA256_DOC = (
+    "The sha256 the export's manifest names, which the dbt_raw plugin checked the file against (with the numbering, "
+    "the count and every rule, decisions.validate_export) before any row was read."
+)
+
+
+def control_plane_contracts(root: Path) -> list[tuple[Path, Contract]]:
+    """The contracts of the control-plane exports (contracts/control_plane/<id>.odcs.yaml)."""
+    out = []
+    for path in sorted((root / CONTROL_PLANE_CONTRACTS).glob("*.odcs.yaml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        out.append(
+            (path.relative_to(root), parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml")))
+        )
+    return out
+
+
+def control_plane_sources(root: Path) -> str:
+    """The control_plane source, from each export's ODCS contract: every column with its type, description and
+    code list. No dbt test reads the source itself: each would make the plugin load it again, at the same time as
+    the model, and DuckDB refuses two concurrent loads of one source table. The plugin has already run every check
+    the server runs (decisions.validate_export: seq unique and gap-free, required fields, kinds and states) before
+    dbt sees a row, and the model's own tests (codes, not null, one row per subject) check what dbt builds."""
+    tables = []
+    for path, contract in control_plane_contracts(root):
+        pk = set(primary_key(contract))
+        columns = []
+        for col in _columns(contract, f"src_{contract.id}"):
+            col.pop("data_tests", None)
+            col.pop("constraints", None)
+            columns.append(col)
+        columns.append({"name": "_export_sha256", "data_type": "varchar", "description": EXPORT_SHA256_DOC})
+        schema = (contract.raw.get("schema") or [{}])[0]
+        tables.append(
+            {
+                "name": contract.id,
+                "description": str(schema.get("description") or contract.id).strip(),
+                "meta": {
+                    "contract": path.as_posix(),
+                    "contract_version": contract.version,
+                    "plugin": "hdr_raw",
+                    "primary_key": sorted(pk),
+                },
+                "columns": columns,
+            }
+        )
+    doc = {
+        "version": 2,
+        "sources": [
+            {
+                "name": "control_plane",
+                "description": "Control-plane exports (ADR 0017): records only the maintainer decides, each with its "
+                "own ODCS contract. The dbt_raw plugin resolves each table to the export the server reads, after "
+                "the server's own checks (profiles.yml).",
+                "schema": "control_plane",
+                "tables": tables,
+            }
+        ],
+    }
+    return _dump(HEADER.format(src=f"{CONTROL_PLANE_CONTRACTS.as_posix()}/"), doc)
+
+
 def staging_sql(ds: Dataset) -> str:
     provenance = ",\n  ".join(f'"{p}"' for p in PROVENANCE)
+    # The source's staging extensions (if any) wrap the raw relation: the same SQL the lake and the live read run.
+    raw = f"{{{{ source('raw', '{ds.id}') }}}}"
+    sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
+    steps = _staging_steps(ds)
+    reshape = (
+        "-- Staging steps: "
+        + ", ".join(ext.name for ext, _a in steps)
+        + f" (one raw row makes {rows_per_row} rows; they reshape, never compute or filter). The load checks the\n"
+        "-- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.\n"
+        if steps
+        else ""
+    )
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         "-- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.\n"
+        f"{reshape}"
         "-- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.\n"
         f"select\n  {typed_select(ds.contract)},\n  {provenance}\n"
-        f"from {{{{ source('raw', '{ds.id}') }}}}\n"
+        f"from {sql}\n"
     )
 
 
-def _columns(contract: Contract, model: str) -> list[dict[str, Any]]:
-    """The dbt columns of a model: every type, description, constraint and code list from its contract."""
+def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """The dbt columns of a model: every type, description, constraint and code list from its contract. ``made``
+    names the staging step that makes a source field the publisher never sent (wide_to_long's key)."""
     columns = []
+    derived = {str(p.get("name")): _custom_props(p).get(DERIVED_BY) for p in _mart_properties(contract)}
     for c in silver_schema(contract):
         column = contract.column(c.name)
         description = c.description
         if column.flag_codes:
             meanings = "; ".join(f"{code} = {meaning}" for code, meaning in column.flag_codes)
             description = f"{description} Codes (publisher's codebook): {meanings}."
+        if column.code_list:
+            meanings = "; ".join(f"{code} = {meaning}" for code, meaning in column.code_list)
+            description = f"{description} Values: {meanings}."
         if column.not_incidence:
             reasons = "; ".join(f"'{label}' counts {why}" for label, why in column.not_incidence)
             description = f"{description} Not new cases of disease, so no rate per 100,000 people: {reasons}."
@@ -200,6 +329,12 @@ def _columns(contract: Contract, model: str) -> list[dict[str, Any]]:
                 **({"not_incidence": dict(column.not_incidence)} if column.not_incidence else {}),
             },
         }
+        if derived.get(c.name) is not None:
+            # A derived column reads no single upstream field: its lineage is the derivation, never its own name.
+            col["meta"]["source_field"] = None
+            col["meta"]["derived_by"] = derived[c.name]
+        if made and c.source_field in made:
+            col["meta"]["made_by"] = made[c.source_field]
         tests: list[dict[str, Any]] = []
         if column.required:
             col["constraints"] = [{"type": "not_null"}]
@@ -226,13 +361,31 @@ def _columns(contract: Contract, model: str) -> list[dict[str, Any]]:
 
 
 def _model_yml(
-    contract: Contract, model: str, contract_path: str, tags: list[str], *, provenance: bool = False
+    contract: Contract,
+    model: str,
+    contract_path: str,
+    tags: list[str],
+    *,
+    provenance: bool = False,
+    extra_tests: list[dict[str, Any]] | None = None,
+    column_tests: Mapping[str, list[dict[str, Any]]] | None = None,
+    steps: list[dict[str, Any]] | None = None,
+    meta: Mapping[str, Any] | None = None,
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
     pk = primary_key(contract)
+    description = str(schema.get("description") or contract.id).strip()
+    if steps:
+        grain = " and ".join(k for s in steps for k in s["adds_to_grain"])
+        description = description if description.endswith(".") else description + "."
+        description += (
+            f" Staging reshapes the raw load ({', '.join(s['name'] for s in steps)}): one row per raw row"
+            + (f" and {grain}" if grain else "")
+            + "; no row is dropped."
+        )
     entry: dict[str, Any] = {
         "name": model,
-        "description": str(schema.get("description") or contract.id).strip(),
+        "description": description,
         "config": {"materialized": "table", "contract": {"enforced": True}, "tags": tags},
         "meta": {
             "contract": contract_path,
@@ -242,12 +395,18 @@ def _model_yml(
             "primary_key": pk,
         },
     }
+    if steps:
+        entry["meta"]["staging_extensions"] = steps
+    entry["meta"].update(meta or {})
     if pk:
         # A test, not a dedupe: two rows with one key in a load are a data finding, never resolved in SQL.
         entry["data_tests"] = [
             {"one_row_per_key": {"name": f"{model}_one_row_per_{'_'.join(pk)}", "arguments": {"columns": pk}}}
         ]
-    entry["columns"] = _columns(contract, model)
+    if extra_tests:
+        entry["data_tests"] = entry.get("data_tests", []) + extra_tests
+    made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
+    entry["columns"] = _with_column_tests(_columns(contract, model, made), column_tests or {})
     if provenance:
         entry["columns"] += [
             {
@@ -262,17 +421,38 @@ def _model_yml(
 
 
 def staging_yml(ds: Dataset) -> str:
-    return _model_yml(ds.contract, f"stg_{ds.id}", ds.entry.contract, ["staging"], provenance=True)
+    steps = []
+    for ext, args in _staging_steps(ds):
+        step = ext.run(args, "raw", list(ext.input_fields(args)))
+        steps.append({"name": ext.name, "hook": "staging", "rows_per_row": step.rows_per_row,
+                      "adds_to_grain": list(step.key_fields)})  # fmt: skip
+    return _model_yml(
+        ds.contract,
+        f"stg_{ds.id}",
+        ds.entry.contract,
+        ["staging"],
+        provenance=True,
+        extra_tests=dq_tests(ds, "staging"),
+        column_tests=dq_column_tests(ds, "staging"),
+        steps=steps or None,
+    )
 
 
 def model_contracts(root: Path) -> list[tuple[Path, Contract]]:
-    """The contracts of models computed in dbt (contracts/models/<id>.odcs.yaml), each parsed like a dataset's."""
+    """The contracts of models computed in dbt (contracts/models/<id>.odcs.yaml), each parsed like a dataset's.
+
+    A model contract may not declare dbt-expectations checks yet: they compare a source's layers, which a model
+    computed in dbt doesn't have. Refused here, where the contract is parsed, so `validate` says so plainly."""
     out = []
     for path in sorted((root / MODEL_CONTRACTS).glob("*.odcs.yaml")):
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-        out.append(
-            (path.relative_to(root), parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml")))
-        )
+        contract = parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml"))
+        if contract.checks:
+            raise RegistryError(
+                f"{contract.id}: dbt-expectations checks are declared on source contracts only, so far; "
+                "declare a library or sql quality rule on a model contract"
+            )
+        out.append((path.relative_to(root), contract))
     return out
 
 
@@ -284,6 +464,328 @@ def model_layer(contract: Contract) -> str:
             f"{contract.id}: a model contract declares its layer once, as one of {', '.join(LAYERS)}"
         )
     return str(layers[0])
+
+
+# A mart whose model contract names its `source` (a catalogued dataset) is generated whole from the contract: one
+# row per row of int_<source>, none removed or added. Each column is the intermediate column its sourceField names
+# (or its own name), or, when it declares `derivedBy`, an expression built from that declaration:
+#   {value: <value>}                                      one value on every row
+#   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
+#   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
+# A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
+# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value). A value is a
+# literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
+# contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
+# catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
+#
+# The mart also declares how it will key to the conformed dimensions (ADR 0020): `conformedDimensions` names, for
+# each of place, condition and time, the mart column that holds it, or {none: <reason>} where the source has none.
+# Place and condition say how the column keys ({column: c, keyedBy: key|name|label}, place optionally with
+# `level`, the mart column giving the place's kind); time gives its grain ({column: c, grain: <text>}). Generated
+# into the model's meta, and required of every stored dataset's mart by tests/test_model_completeness.py. It is a
+# declaration: no relationships test checks a key resolves until the conformed dims exist.
+#
+# Two more schema properties: `sourceModel`, a generated model of the source to read instead of int_<source> (its
+# period model, int_<source>_by_<period>); and `calendar`, {model: <a reference model>, joinOn: {<its column>: <the
+# source model's column>}}, a left join on the reference model's key whose columns a property reads as
+# sourceField `calendar.<column>` (the row-count test still holds every row to one).
+MART_SOURCE = "source"
+SOURCE_MODEL = "sourceModel"
+CALENDAR = "calendar"
+DERIVED_BY = "derivedBy"
+CANDIDATE_KEY = "candidateKey"
+CONFORMED = "conformedDimensions"
+CONFORMED_DIMENSIONS = ("place", "condition", "time")
+KEYED_BY = ("key", "name", "label")
+# The fields each dimension's binding declares (beside `column`), required first, then optional.
+CONFORMED_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "place": (("keyedBy",), ("level",)),
+    "condition": (("keyedBy",), ()),
+    "time": (("grain",), ()),
+}
+
+
+def _custom_props(item: Mapping[str, Any]) -> dict[str, Any]:
+    return {str(p.get("property")): p.get("value") for p in item.get("customProperties") or []}
+
+
+def mart_source(contract: Contract) -> str | None:
+    """The catalogued dataset a generated mart reads (its schema's `source`), or None for a hand-written model."""
+    value = _custom_props((contract.raw.get("schema") or [{}])[0]).get(MART_SOURCE)
+    return None if value is None else str(value)
+
+
+def conformed_dimensions(contract: Contract) -> dict[str, dict[str, Any]] | None:
+    """How a mart is keyed to each conformed dimension, as its contract declares it (None when it declares none).
+    Refuses a declaration that leaves a dimension out, names a column the mart doesn't have, or gives no reason."""
+    declared = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CONFORMED)
+    if declared is None:
+        return None
+    columns = {str(p["name"]) for p in _mart_properties(contract)}
+    out: dict[str, dict[str, Any]] = {}
+    for dim in CONFORMED_DIMENSIONS:
+        binding = declared.get(dim) if isinstance(declared, Mapping) else None
+        if not isinstance(binding, Mapping):
+            raise ValueError(
+                f"{contract.id}: conformedDimensions declares {dim} as {{column: ...}} or {{none: why}}"
+            )
+        if "none" in binding:
+            if set(binding) != {"none"} or not str(binding["none"]).strip():
+                raise ValueError(f"{contract.id}: conformedDimensions.{dim} none gives its reason, alone")
+        else:
+            _check_binding(contract.id, dim, binding, columns)
+        out[dim] = dict(binding)
+    extra = sorted(set(declared) - set(CONFORMED_DIMENSIONS))
+    if extra:
+        raise ValueError(f"{contract.id}: conformedDimensions has no dimension {extra[0]!r}")
+    return out
+
+
+def _check_binding(model: str, dim: str, binding: Mapping[str, Any], columns: set[str]) -> None:
+    required, optional = CONFORMED_FIELDS[dim]
+    where = f"{model}: conformedDimensions.{dim}"
+    if str(binding.get("column")) not in columns:
+        raise ValueError(f"{where} names a column the mart doesn't have")
+    missing = [f for f in required if f not in binding]
+    unknown = sorted(set(binding) - {"column", *required, *optional})
+    if missing or unknown:
+        raise ValueError(
+            f"{where} declares column and {', '.join(required)} (optional: {', '.join(optional) or 'none'})"
+        )
+    if "keyedBy" in binding and binding["keyedBy"] not in KEYED_BY:
+        raise ValueError(f"{where} keyedBy is one of {', '.join(KEYED_BY)}")
+    if "level" in binding and str(binding["level"]) not in columns:
+        raise ValueError(f"{where} level names a column the mart doesn't have")
+    if "grain" in binding and not (isinstance(binding["grain"], str) and binding["grain"].strip()):
+        raise ValueError(f"{where} grain is named in words")
+
+
+def _fact(value: Any, path: str, owner: str) -> Any:
+    for key in [k for k in path.split(".") if k]:
+        value = value.get(key) if isinstance(value, Mapping) else None
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    if value is None or isinstance(value, Mapping | list):
+        raise ValueError(f"{owner} declares no single {path} for a mart to read")
+    return value
+
+
+def _resolve(value: Any, ds: Dataset) -> Any:
+    """A derivedBy value with any sourceContract or catalog fact read from where it is declared."""
+    if isinstance(value, Mapping) and set(value) == {"sourceContract"}:
+        return _fact(_custom_props(ds.contract.raw), str(value["sourceContract"]), ds.contract.id)
+    if isinstance(value, Mapping) and set(value) == {"catalog"}:
+        return _fact(ds.entry.model_dump(), str(value["catalog"]), f"catalog/{ds.id}")
+    return value
+
+
+def _value_sql(value: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> str:
+    value = _resolve(value, ds)
+    if isinstance(value, Mapping) and set(value) == {"concat"}:
+        return _derived_sql(value, ds, known)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, str):
+        return _lit(value)
+    raise ValueError(
+        "a derivedBy value must be text, a number, true or false, a concat, or a sourceContract or catalog "
+        f"fact: {value!r}"
+    )
+
+
+def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
+    tests = sorted(set(cond) - {"column"})
+    if "column" not in cond or len(tests) != 1:
+        raise ValueError(f"a derivedBy condition names its column and one test: {dict(cond)!r}")
+    col, test, value = _q(str(cond["column"])), tests[0], cond[tests[0]]
+    if test == "filled" and isinstance(value, bool):
+        return f"{col} is {'not ' if value else ''}null"
+    if test == "blank" and value is True:
+        return f"nullif(trim(cast({col} as varchar)), '') is null"
+    if test == "equals":
+        # Text is compared trimmed whether the contract writes it or reads it from a declared fact.
+        value = _resolve(value, ds)
+        target = f"trim(cast({col} as varchar))" if isinstance(value, str) else col
+        return f"{target} = {_value_sql(value, ds)}"
+    if test == "below":
+        return f"{col} < {_value_sql(value, ds)}"
+    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below)")
+
+
+def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> str:
+    if isinstance(part, Mapping) and set(part) == {"text"}:
+        return _lit(str(part["text"]))
+    if isinstance(part, str):
+        # `||` gives null when any part is null, which would fail the mart's not-null constraint at build time:
+        # refused here instead, so a concat reads only columns the source contract requires on every row, or,
+        # inside a cases branch, a column that branch's conditions have already shown is filled (`known`).
+        required = part in ds.contract.column_names and ds.contract.column(part).required
+        if not required and part not in known:
+            raise ValueError(
+                f"a concat part reads a column the source contract {ds.contract.id} declares required, or one "
+                f"its cases branch has shown is filled: {part!r}"
+            )
+        return _q(part)
+    raise ValueError(f"a concat part is a column name or {{text: ...}}: {part!r}")
+
+
+def _filled_when_true(cond: Mapping[str, Any]) -> set[str]:
+    """The columns a condition shows are filled when it holds (filled: true, or equals a value)."""
+    if cond.get("filled") is True or "equals" in cond:
+        return {str(cond.get("column"))}
+    return set()
+
+
+def _filled_when_false(cond: Mapping[str, Any]) -> set[str]:
+    """The columns a condition shows are filled when it fails (filled: false, or blank: true)."""
+    if cond.get("filled") is False or cond.get("blank") is True:
+        return {str(cond.get("column"))}
+    return set()
+
+
+def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = frozenset()) -> str:
+    if set(spec) == {"value"}:
+        return _value_sql(spec["value"], ds, known)
+    if set(spec) == {"concat"}:
+        return " || ".join(_part_sql(c, ds, known) for c in spec["concat"])
+    if set(spec) == {"cases", "otherwise"}:
+        # A branch is reached only when every earlier condition failed, so a column an earlier condition tests as
+        # empty (filled: false, blank: true) is filled in every later branch, as is one its own condition tests
+        # as filled.
+        whens, seen = [], set(known)
+        for c in spec["cases"]:
+            when = c["when"]
+            then = _value_sql(c["then"], ds, frozenset(seen | _filled_when_true(when)))
+            whens.append((_condition_sql(when, ds), then))
+            seen |= _filled_when_false(when)
+        otherwise = _value_sql(spec["otherwise"], ds, frozenset(seen))
+        if all(then == otherwise for _, then in whens):
+            # Every branch gives the same value: it is that value, on every row, whatever the column holds.
+            return otherwise
+        branches = "".join(f" when {when} then {then}" for when, then in whens)
+        return f"case{branches} else {otherwise} end"
+    raise ValueError(f"a derivedBy declares value, concat, or cases and otherwise: {dict(spec)!r}")
+
+
+def _labels(spec: Mapping[str, Any]) -> list[str] | None:
+    """Every text a cases derivation can give, in declared order, or None when any outcome isn't literal text."""
+    if "cases" not in spec:
+        return None
+    outcomes = [c["then"] for c in spec["cases"]] + [spec["otherwise"]]
+    return list(dict.fromkeys(outcomes)) if all(isinstance(o, str) for o in outcomes) else None
+
+
+def _mart_properties(contract: Contract) -> list[Mapping[str, Any]]:
+    return list((contract.raw.get("schema") or [{}])[0].get("properties") or [])
+
+
+def mart_input(contract: Contract) -> str:
+    """The model a generated mart reads: its declared sourceModel, else int_<source>."""
+    schema = _custom_props((contract.raw.get("schema") or [{}])[0])
+    return str(schema.get(SOURCE_MODEL) or f"int_{mart_source(contract)}")
+
+
+def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
+    """A generated mart's SQL: every row of its input model, each column renamed or derived as its contract says."""
+    source_id = str(mart_source(contract))
+    ds = registry.get(source_id)
+    model = mart_input(contract)
+    if model != f"int_{source_id}" and model not in period_model_names(ds):
+        raise ValueError(f"{contract.id}: sourceModel {model} is not a generated model of {source_id}")
+    calendar = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CALENDAR)
+    columns, used = [], []
+    for prop in _mart_properties(contract):
+        custom = _custom_props(prop)
+        if DERIVED_BY in custom:
+            expr = _derived_sql(custom[DERIVED_BY], ds)
+        else:
+            field = str(custom.get("sourceField") or prop["name"])
+            if field.startswith(f"{CALENDAR}."):
+                used.append(field.removeprefix(f"{CALENDAR}."))
+            expr = _q(field)
+        columns.append(f"  {expr} as {_q(str(prop['name']))}")
+    if used and not calendar:
+        raise ValueError(f"{contract.id} reads {CALENDAR}.{used[0]} but declares no {CALENDAR}")
+    if calendar:
+        if not isinstance(calendar, Mapping) or not str(calendar.get("model") or "").strip():
+            raise ValueError(
+                f"{contract.id}: a {CALENDAR} names its reference model ({{model: ..., joinOn: ...}})"
+            )
+        join_on = calendar.get("joinOn")
+        on = " and ".join(
+            f"cal.{_q(str(k))} = src.{_q(str(v))}"
+            for k, v in (dict(join_on) if isinstance(join_on, Mapping) else {}).items()
+        )
+        if not on:
+            raise ValueError(f"{contract.id}: a {CALENDAR} names the columns it joins on")
+        # A left join: a row the calendar has no match for (a publisher's week_end that isn't a Saturday, a year
+        # outside the calendar's range) is kept with empty calendar columns. Those columns are declared not
+        # required, so their tests are fill-rate warnings, never not-null errors: the row stays (ADR 0018) and its
+        # empty MMWR year says the date didn't match. The row-count test still fails a join that adds rows.
+        picked = "".join(f", cal.{_q(c)} as {_q(f'{CALENDAR}.{c}')}" for c in dict.fromkeys(used))
+        joined = f"{_ref(model)} as src left join {_ref(str(calendar['model']))} as cal on {on}"
+        frm = "(" + _select("src.*" + picked, joined) + ") as base"
+    else:
+        frm = _ref(model)
+    return (
+        f"-- {HEADER.format(src=contract_path)}\n"
+        f"-- Every row of {model}, none removed, added or summed: each column is renamed from its contract's\n"
+        "-- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.\n"
+        "select\n" + ",\n".join(columns) + f"\nfrom {frm}\n"
+    )
+
+
+def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """A generated mart's own tests: its row count equals int_<source>'s; each cases column gives only the labels
+    its contract declares; and a declared candidate key (not yet confirmed as the key) holds, as a warning."""
+    source_model, model = mart_input(contract), contract.id
+    tests: list[dict[str, Any]] = [
+        {
+            "dbt_expectations.expect_table_row_count_to_equal_other_table": {
+                "name": f"{model}_rows_match_{source_model}",
+                "arguments": {"compare_model": f"ref('{source_model}')"},
+            }
+        }
+    ]
+    candidate = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CANDIDATE_KEY)
+    if candidate:
+        tests.append(
+            {
+                "one_row_per_key": {
+                    "name": f"{model}_candidate_key_holds",
+                    "arguments": {"columns": [str(c) for c in candidate]},
+                    "config": {"severity": "warn"},
+                }
+            }
+        )
+    column_tests: dict[str, list[dict[str, Any]]] = {}
+    for prop in _mart_properties(contract):
+        labels = _labels(_custom_props(prop).get(DERIVED_BY) or {})
+        if labels:
+            column_tests[str(prop["name"])] = [
+                {
+                    "accepted_values": {
+                        "name": f"{model}_{prop['name']}_declared",
+                        # Written as SQL literals: dbt's accepted_values doesn't escape a quote in a label.
+                        "arguments": {"values": [_lit(label) for label in labels], "quote": False},
+                    }
+                }
+            ]
+    return tests, column_tests
+
+
+def _ref(model: str) -> str:
+    return "{{ ref('" + model + "') }}"
+
+
+_SELECT, _FROM = "select ", " from "
+
+
+def _select(columns: str, source: str, tail: str = "") -> str:
+    """One SELECT of quoted contract identifiers over a dbt ref or a CTE name (generated, never user input)."""
+    return _SELECT + columns + _FROM + source + tail
 
 
 def _q(ident: str) -> str:
@@ -366,6 +868,21 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     "empty when there is no code or the code is not listed.",
                 )
             )
+            # Whether the row's code is the one the contract declares as "not reported, never a zero" (its
+            # noCasesCode), so a mart reads the declaration as a column instead of writing the code into its SQL.
+            # Only where the contract declares one: a constant false would contradict a flag whose own meaning
+            # says "not reported", so a column without the declaration has no such mark (its meaning says it).
+            zero = c.no_cases_code
+            if zero is not None:
+                out.append(
+                    (
+                        f"{c.name}_not_reported",
+                        "boolean",
+                        f"coalesce(trim({_q(c.name)}) = {_lit(zero)}, false)",
+                        f"True where the publisher's {c.name} code is the one the contract declares as not "
+                        f"reported ({_lit(zero)}, its noCasesCode): the value has no number and is never a zero.",
+                    )
+                )
     taken = contract.column_names
     clash = [name for name, *_ in out if name in taken]
     if clash:
@@ -413,6 +930,45 @@ def quality_tests(ds: Dataset) -> list[dict[str, Any]]:
         }
         for r in rules_for(ds.contract)
     ]
+
+
+def dq_tests(ds: Dataset, model: str) -> list[dict[str, Any]]:
+    """The dbt-expectations tests the contract declares on one layer (staging or intermediate) that run on the
+    model, as dbt config. Each is a `custom` quality rule in the contract; dq_checks.CHECK_TYPES maps its check
+    type to the test. Tests dbt runs under a column are in dq_column_tests."""
+    return [
+        dbt_test(c, ds.id, ds.entry.contract)
+        for c in ds.contract.checks
+        if c.model == model and not c.on_column
+    ]
+
+
+def dq_column_tests(ds: Dataset, model: str) -> dict[str, list[dict[str, Any]]]:
+    """The dbt-expectations tests on one layer that dbt runs under their column, by column name."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for c in ds.contract.checks:
+        if c.model == model and c.on_column and c.column is not None:
+            out.setdefault(c.column, []).append(dbt_test(c, ds.id, ds.entry.contract))
+    return out
+
+
+def _with_column_tests(
+    columns: list[dict[str, Any]], tests: Mapping[str, list[dict[str, Any]]]
+) -> list[dict[str, Any]]:
+    """The columns, each with the column tests given for it added to its own data_tests."""
+    unknown = sorted(set(tests) - {c["name"] for c in columns})
+    if unknown:
+        raise ValueError(f"a column check names {unknown[0]}, which the model has no column for")
+    return [
+        {**c, "data_tests": c.get("data_tests", []) + tests[c["name"]]} if c["name"] in tests else c
+        for c in columns
+    ]
+
+
+def dq_test_severities(ds: Dataset) -> dict[str, str]:
+    """Every dbt-expectations test a source's contract declares, by test name, with its severity: the release
+    gate expects each one in a build's run record."""
+    return {f"{ds.id}_{c.id}": c.severity for c in ds.contract.checks}
 
 
 UNMAPPED_LABELS = MODELS_DIR / "flag" / "flag_unmapped_labels.sql"
@@ -471,10 +1027,418 @@ def intermediate_yml(ds: Dataset) -> str:
             "contract_version": ds.contract.version,
             "contract_status": ds.contract.status,
         },
-        "data_tests": quality_tests(ds),
-        "columns": columns,
+        "data_tests": quality_tests(ds) + dq_tests(ds, "intermediate"),
+        "columns": _with_column_tests(columns, dq_column_tests(ds, "intermediate")),
     }
     return _dump(HEADER.format(src=ds.entry.contract), {"version": 2, "models": [entry]})
+
+
+# A running total (a semantic measure of kind running_count, read by a cumulative_latest metric with its order_by,
+# such as NNDSS's year-to-date by MMWR week) is read once per period. Its period model, int_<id>_by_<period>, is
+# generated from the semantic model and the contract alone: one row per place, condition or other categorical group
+# and period, with the running total at the last order_by value that has a number, the order_by value it is from,
+# the group's own last order_by value, the whole table's last order_by value in that period, and the flag at the
+# group's last value with its meaning. Where the metric declares restated_by, the next period's figure for this
+# period (its own running total of the restating measure) sits beside it, never in its place. Where the period and
+# order_by dimensions declare grains year and week, the MMWR calendar (reference model mmwr_calendar) gives the
+# period's dates and its number of weeks, so the period is complete when the whole table reaches its last week.
+# Nothing is added up across groups or weeks; nothing about any source is written in this code.
+CALENDAR_BY_GRAIN = {("year", "week"): "mmwr_calendar"}
+# The kinds the period model writes, each tested with accepted_values so a change to the SQL that misspells or adds
+# one fails the build. value_kind's first is '<grain>_end' ('period_end' where the period declares no grain).
+VALUE_KINDS = ("running_total", "incomplete", "not_published")
+RESTATED_KINDS = ("published", "partial", "not_published", "no_matching_row", "no_next_table")
+
+
+def _period_specs(ds: Dataset) -> list[tuple[str, str, str, str | None]]:
+    """(period dimension, order_by dimension, measure, restating measure) for each running-total metric."""
+    sem = ds.semantic
+    if sem is None:
+        return []
+    specs: list[tuple[str, str, str, str | None]] = []
+    for m in sem.metrics:
+        if m.aggregation != "cumulative_latest" or not m.order_by:
+            continue
+        periods = [d.name for d in sem.dimensions if d.type == "time" and d.name != m.order_by]
+        if len(periods) != 1:
+            raise ValueError(f"{ds.id}: {m.name} needs exactly one time dimension besides {m.order_by}")
+        spec = (periods[0], m.order_by, m.measure, m.restated_by.measure if m.restated_by else None)
+        if spec not in specs:
+            specs.append(spec)
+    names = [f"int_{ds.id}_by_{p}" for p, *_ in specs]
+    if len(set(names)) != len(names):
+        raise ValueError(f"{ds.id}: two running-total metrics read one period differently: {names}")
+    return specs
+
+
+def period_model_names(ds: Dataset) -> list[str]:
+    return [f"int_{ds.id}_by_{p}" for p, *_ in _period_specs(ds)]
+
+
+def period_lineage(ds: Dataset) -> dict[str, dict[str, str]]:
+    """For each period model, the int_<id> column each of its group and period columns is read from, so a mart
+    reading the period model can be traced to the source's own columns (tests/test_model_completeness.py)."""
+    sem = ds.semantic
+    if sem is None:
+        return {}
+    derived = {n for n, *_ in derived_columns(ds.contract)}
+    out: dict[str, dict[str, str]] = {}
+    for period, *_ in _period_specs(ds):
+        cols = {period: sem.dimension(period).column}
+        for d in sem.dimensions:
+            if d.type == "categorical":
+                cols[f"{d.name}_key"] = f"{d.column}_key" if f"{d.column}_key" in derived else d.column
+                cols[d.name] = f"{d.column}_label" if f"{d.column}_label" in derived else d.column
+        out[f"int_{ds.id}_by_{period}"] = cols
+    return out
+
+
+def _period_columns(
+    ds: Dataset, spec: tuple[str, str, str, str | None]
+) -> tuple[list[tuple[str, str, str]], str]:
+    """The period model's columns as (name, dbt type, description), and its SQL."""
+    sem, contract = ds.semantic, ds.contract
+    if sem is None:
+        raise ValueError(f"{ds.id}: a period model needs the dataset's semantic model")
+    period, order_by, measure, restating = spec
+    pdim, odim, meas = sem.dimension(period), sem.dimension(order_by), sem.measure(measure)
+    derived = {n for n, *_ in derived_columns(contract)}
+    typ = {c.name: DBT_TYPES[c.physical_type] for c in contract.columns}
+    t, ob = _q(pdim.column), _q(odim.column)
+    calendar = CALENDAR_BY_GRAIN.get((pdim.grain or "", odim.grain or ""))
+    cols: list[tuple[str, str, str]] = []
+    keys, shown = [], []
+    for d in sem.dimensions:
+        if d.type != "categorical":
+            continue
+        key = f"{d.column}_key" if f"{d.column}_key" in derived else d.column
+        label = f"{d.column}_label" if f"{d.column}_label" in derived else d.column
+        keys.append((f"{d.name}_key", key))
+        cols.append(
+            (
+                f"{d.name}_key",
+                typ[d.column],
+                f"The {d.name} as the key it is matched on across "
+                f"{period} values ({key} of int_{ds.id}): the group this row is read for.",
+            )
+        )
+        shown.append(f"arg_max({_q(label)}, _ord) as {_q(d.name)}")
+        cols.append(
+            (
+                d.name,
+                typ[d.column],
+                f"The {d.name} as the publisher wrote it at the group's last "
+                f"{order_by} in the {period} ({label}).",
+            )
+        )
+        if f"{d.column}_partial_note" in derived:
+            shown.append(f"arg_max({_q(d.column + '_partial_note')}, _ord) as {_q(d.name + '_partial_note')}")
+            cols.append(
+                (
+                    f"{d.name}_partial_note",
+                    "varchar",
+                    f"Where the {d.name} covers only part of the place "
+                    "of the same name, what it covers (the contract's partialPlaces); empty otherwise.",
+                )
+            )
+    group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)
+    gnames = [n for n, _ in keys]
+    cols += [
+        (period, typ[pdim.column], f"The {period} the running total is read for."),
+        (
+            "is_total_row",
+            "boolean",
+            "True on the publisher's total and summary rows (the contract's totalRows): "
+            "never added to the rows they sum.",
+        ),
+    ]
+    if pdim.grain:
+        cols.append(("period_grain", "varchar", f"What one {period} is, as the semantic model declares it."))
+    if calendar:
+        cols += [
+            ("period_start", "date", f"The first day of the {period}'s first {order_by} ({calendar})."),
+            ("period_end", "date", f"The last day of the {period}'s last {order_by} ({calendar})."),
+            (
+                f"calendar_last_{order_by}",
+                typ[odim.column],
+                f"How many {order_by} values the {period} has ({calendar}): its last {order_by}.",
+            ),
+        ]
+
+    def running(col: str, prefix: str) -> tuple[str, list[tuple[str, str, str]]]:
+        c = _q(col)
+        f = contract.flag_column(col)
+        sql = (
+            f"arg_max({c}, _ord) filter (where {c} is not null) as {_q(prefix)}, "
+            f"max({ob}) filter (where {c} is not null) as {_q(prefix + '_' + order_by)}, "
+            f"max({ob}) as {_q(prefix + '_last_' + order_by)}"
+        )
+        out = [
+            (
+                prefix,
+                typ[col],
+                f"The running total ({col}) at the group's last {order_by} in the {period} that "
+                "has a number, as published; empty where no number was published, never a zero.",
+            ),
+            (f"{prefix}_{order_by}", typ[odim.column], f"The {order_by} that number is from."),
+            (
+                f"{prefix}_last_{order_by}",
+                typ[odim.column],
+                f"The group's last {order_by} in the {period}, with a number or not.",
+            ),
+        ]
+        if f is not None:
+            # The flag is read from the same row as the number, so a published number never sits beside a later
+            # week's flag; where no week has a number, from the group's last row, which says why.
+            def at_value(expr: str) -> str:
+                return (
+                    f"case when count({c}) > 0 then arg_max({expr}, _ord) filter (where {c} is not null)"
+                    f" else arg_max({expr}, _ord) end"
+                )
+
+            fq = _q(f.name)
+            flag = at_value(f"coalesce({fq}, '')")
+            sql += f", nullif({flag}, '') as {_q(prefix + '_flag')}"
+            out.append(
+                (
+                    f"{prefix}_flag",
+                    "varchar",
+                    f"The publisher's flag ({f.name}) at the {order_by} that number is from, or, where no "
+                    f"{order_by} has a number, at the group's last {order_by}; exactly as written, empty where "
+                    "there is none.",
+                )
+            )
+            # The flag's meaning and the not-reported mark exist only where the contract declares flagCodes
+            # (derived_columns); a flag without them is carried as written, alone.
+            if f"{f.name}_meaning" in derived:
+                sql += f", {at_value(_q(f.name + '_meaning'))} as {_q(prefix + '_flag_meaning')}"
+                out.append(
+                    (
+                        f"{prefix}_flag_meaning",
+                        "varchar",
+                        "What that flag means, in the codebook's words (the contract's flagCodes).",
+                    )
+                )
+            if f"{f.name}_not_reported" in derived:
+                # Only where no number was published: a number beside CDC's pre-2025 '-' is a number.
+                nr = _q(f.name + "_not_reported")
+                sql += f", case when count({c}) > 0 then false else arg_max({nr}, _ord) end as {_q(prefix + '_not_reported')}"
+                out.append(
+                    (
+                        f"{prefix}_not_reported",
+                        "boolean",
+                        f"True where no {order_by} has a number and the flag at the group's last {order_by} is the "
+                        "code the contract declares as not reported (noCasesCode): no number, never a zero. False "
+                        "wherever a number was published, whatever flag sits beside it.",
+                    )
+                )
+        return sql, out
+
+    cur_sql, cur_cols = running(meas.column, measure)
+    cols += cur_cols
+    rows_per = f"rows_per_{order_by}"
+    cols.append(
+        (
+            rows_per,
+            "bigint",
+            f"The most rows the group has at any one {order_by} in the {period}: 1 when each {order_by} is one "
+            f"row. More means two published labels share one key at one {order_by}; the figures here are then "
+            "read from one of them, in a fixed order, and the data test on this column warns.",
+        )
+    )
+    cols += [
+        (
+            f"table_last_{order_by}",
+            typ[odim.column],
+            f"The whole table's last {order_by} in the {period}, over "
+            "every group: how far the publisher's tables for the period reach.",
+        ),
+        (
+            "period_complete",
+            "boolean",
+            (
+                f"True when the whole table reaches the {period}'s last {order_by} ({calendar})"
+                if calendar
+                else f"True when the table holds the next {period}, so this {period}'s tables have ended"
+            )
+            + ": read from the whole table, never from one group.",
+        ),
+        (
+            "value_kind",
+            "varchar",
+            f"What the running total is: '{pdim.grain or 'period'}_end' (the {period} is "
+            f"complete and the group has a number at the table's last {order_by}); 'running_total' (the {period} is "
+            f"not complete, so this is the total so far); 'incomplete' (the group's last number is from before the "
+            f"table's last {order_by}, so it is not the {period}'s total); or 'not_published' (no number).",
+        ),
+    ]
+    # One fixed order of a group's rows in a period: by order_by, then by the whole row, so a read never depends on
+    # how the engine breaks a tie. Two rows of one group at one order_by value (two published labels sharing one
+    # key) are counted, shown in rows_per_<order_by> and tested, never silently merged.
+    part = ", ".join([*(_q(k) for _, k in keys), t])
+    sql_parts = [
+        "base as ("
+        + _select(
+            f"*, count(*) over (partition by {part}, {ob}) as _rows_at_order, "
+            f"row_number() over (partition by {part} order by {ob}, i) as _ord",
+            _ref(f"int_{ds.id}") + " as i",
+        )
+        + ")",
+        "tbl as (" + _select(f"{t} as p, max({ob}) as table_last", "base", " group by 1") + ")",
+        "cur as ("
+        + _select(
+            f"{group}, {t} as p, {', '.join(shown)}, bool_or(is_total_row) as is_total_row, {cur_sql}, "
+            f"max(_rows_at_order) as {_q(rows_per)}, max(_snapshot_id) as snapshot_id, "
+            "max(_raw_sha256) as raw_sha256",
+            "base",
+            " group by ALL",
+        )
+        + ")",
+    ]
+    if calendar:
+        sql_parts.append(
+            "cal as ("
+            + _select(
+                "mmwr_year as p, min(week_start) as period_start, max(week_end) as period_end, "
+                "max(mmwr_week) as calendar_last",
+                _ref(calendar),
+                " group by 1",
+            )
+            + ")"
+        )
+        complete = "tbl.table_last >= cal.calendar_last"
+    else:
+        complete = "nx.p is not null"
+    end = f"{pdim.grain or 'period'}_end"
+    ca = _q(f"{measure}_{order_by}")
+    sel = [*(f"cur.{_q(n)}" for n in gnames)]
+    sel += [f"cur.{_q(d.name)}" for d in sem.dimensions if d.type == "categorical"]
+    sel += [f"cur.{_q(c[0])}" for c in cols if c[0].endswith("_partial_note")]
+    sel += [f"cur.p as {_q(period)}", "cur.is_total_row"]
+    if pdim.grain:
+        sel.append(f"{_lit(pdim.grain)} as period_grain")
+    if calendar:
+        sel += [
+            "cal.period_start",
+            "cal.period_end",
+            f"cal.calendar_last as {_q('calendar_last_' + order_by)}",
+        ]
+    sel += [f"cur.{_q(c[0])}" for c in cur_cols]
+    sel.append(f"cur.{_q(rows_per)}")
+    sel += [
+        f"tbl.table_last as {_q('table_last_' + order_by)}",
+        f"coalesce({complete}, false) as period_complete",
+        f"case when cur.{_q(measure)} is null then 'not_published'"
+        f" when cur.{ca} < tbl.table_last then 'incomplete'"
+        f" when coalesce({complete}, false) then {_lit(end)} else 'running_total' end as value_kind",
+    ]
+    # The next period's table, over every group: whether the publisher has started it.
+    joins = " join tbl on tbl.p = cur.p left join tbl as nx on nx.p = cur.p + 1"
+    joins += " left join cal on cal.p = cur.p" if calendar else ""
+    if restating:
+        rmeas = sem.measure(restating)
+        r_sql, r_cols = running(rmeas.column, restating)
+        sql_parts.append(
+            "nxt as (" + _select(f"{group}, {t} - 1 as p, {r_sql}", "base", " group by ALL") + ")"
+        )
+        joins += " left join nxt on " + " and ".join(f"nxt.{_q(n)} = cur.{_q(n)}" for n in [*gnames, "p"])
+        sel += [f"nxt.{_q(c[0])}" for c in r_cols]
+        rl = _q(f"{restating}_{order_by}")
+        # Partial whenever the figure is read at an earlier order_by value than this period's table reaches. That
+        # includes a 52-week year after a 53-week one: whether the next year's prior-year column covers week 53 is
+        # not in the codebook (hard rule 1), so its figure is never labelled as reaching it.
+        sel.append(
+            f"case when nx.p is null then 'no_next_table' when nxt.p is null then 'no_matching_row'"
+            f" when nxt.{_q(restating)} is null then 'not_published'"
+            f" when nxt.{rl} < tbl.table_last then 'partial' else 'published' end as {_q(restating + '_kind')}"
+        )
+        cols += [
+            (
+                f"{c[0]}",
+                c[1],
+                c[2].replace("running total", f"next {period}'s running total of this {period}"),
+            )
+            for c in r_cols
+        ]
+        cols.append(
+            (
+                f"{restating}_kind",
+                "varchar",
+                f"What the next {period}'s figure for this {period} is: "
+                f"'published'; 'partial' (it is read at an earlier {order_by} than this {period}'s table reaches, "
+                f"including where the next {period} has fewer {order_by}s, since the codebook doesn't say its "
+                f"figure covers the last one); 'not_published' (the next {period}'s table has a row for this group "
+                f"with no number); 'no_matching_row' (the next {period}'s table has no row for this group's keys "
+                "as written, which is also how a label the publisher respelled between years reads); or "
+                "'no_next_table'. It is an unverified restatement, never the period's own total and never in its "
+                "place.",
+            )
+        )
+    sel += ["cur.snapshot_id", "cur.raw_sha256"]
+    cols += [
+        ("snapshot_id", "varchar", PROVENANCE_DOCS["_snapshot_id"]),
+        ("raw_sha256", "varchar", PROVENANCE_DOCS["_raw_sha256"]),
+    ]
+    sql = "with " + ",\n".join(sql_parts) + "\n" + _select(",\n  ".join(sel) + "\n", "cur" + joins) + "\n"
+    return cols, sql
+
+
+def period_models(ds: Dataset) -> dict[Path, str]:
+    """Each running-total metric's period model, int_<id>_by_<period>: its SQL and its enforced schema."""
+    out: dict[Path, str] = {}
+    for spec in _period_specs(ds):
+        name = f"int_{ds.id}_by_{spec[0]}"
+        cols, sql = _period_columns(ds, spec)
+        semantic = f"semantic/{ds.id}.yaml"
+        out[INTERMEDIATE_DIR / f"{name}.sql"] = (
+            f"-- {HEADER.format(src=f'{ds.entry.contract} and {semantic}')}\n"
+            f"-- One row per group and {spec[0]}: the running total {spec[2]} read at its last {spec[1]} with a "
+            "number, beside the whole table's\n-- reach in the period; nothing is added up across groups or "
+            f"{spec[1]}s.\n" + sql
+        )
+        keys = [c[0] for c in cols if c[0].endswith("_key")] + [spec[0]]
+        grain = ds.semantic.dimension(spec[0]).grain if ds.semantic else None
+        tested: dict[str, tuple[str, list[Any], bool, str]] = {
+            # Two rows of one group at one order_by value (two labels sharing one key) warn: counted in base,
+            # before the group is read, so the test can fail (a key test on the grouped output never could).
+            f"rows_per_{spec[1]}": (f"{name}_one_row_per_group_and_{spec[1]}", [1], False, "warn"),
+            "value_kind": (
+                f"{name}_value_kind_declared",
+                [f"{grain or 'period'}_end", *VALUE_KINDS],
+                True,
+                "error",
+            ),
+        }
+        if spec[3]:
+            tested[f"{spec[3]}_kind"] = (
+                f"{name}_{spec[3]}_kind_declared",
+                list(RESTATED_KINDS),
+                True,
+                "error",
+            )
+        entry = {
+            "name": name,
+            "description": f"One row per group and {spec[0]} of int_{ds.id}: the running total {spec[2]} read "
+            f"once per {spec[0]} (see the generated SQL's header), with whether the {spec[0]} is complete.",
+            "config": {"materialized": "view", "contract": {"enforced": True}, "tags": ["intermediate"]},
+            "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
+            "columns": [
+                {"name": n, "data_type": t, "description": d}
+                | ({"data_tests": [_accepted(*tested[n])]} if n in tested else {})
+                for n, t, d in cols
+            ],
+        }
+        out[INTERMEDIATE_DIR / f"{name}.yml"] = _dump(
+            HEADER.format(src=f"{ds.entry.contract} and {semantic}"), {"version": 2, "models": [entry]}
+        )
+    return out
+
+
+def _accepted(name: str, values: list[Any], quote: bool, severity: str) -> dict[str, Any]:
+    test: dict[str, Any] = {"name": name, "arguments": {"values": values, "quote": quote}}
+    if severity != "error":
+        test["config"] = {"severity": severity}
+    return {"accepted_values": test}
 
 
 def generate(registry: Registry) -> dict[Path, str]:
@@ -485,10 +1449,29 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[STAGING_DIR / f"stg_{ds.id}.yml"] = staging_yml(ds)
         out[INTERMEDIATE_DIR / f"int_{ds.id}.sql"] = intermediate_sql(ds)
         out[INTERMEDIATE_DIR / f"int_{ds.id}.yml"] = intermediate_yml(ds)
+        out.update(period_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
+    if control_plane_contracts(registry.root):
+        out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     for path, contract in model_contracts(registry.root):
         layer = model_layer(contract)
-        out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(contract, contract.id, str(path), [layer])
+        if mart_source(contract) is None:
+            out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+                contract, contract.id, str(path), [layer]
+            )
+            continue
+        tests, column_tests = mart_tests(contract)
+        conformed = conformed_dimensions(contract)
+        out[MODELS_DIR / layer / f"{contract.id}.sql"] = mart_sql(contract, str(path), registry)
+        out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+            contract,
+            contract.id,
+            str(path),
+            [layer],
+            extra_tests=tests,
+            column_tests=column_tests,
+            meta={"conformed_dimensions": conformed} if conformed else None,
+        )
     return out
 
 

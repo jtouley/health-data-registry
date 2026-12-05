@@ -37,7 +37,8 @@ layer because it checks the same catalog and semantic layer the tools use.
 | `registry.py` | Loads and cross-checks `catalog/<id>.yaml`, `contracts/<id>.odcs.yaml` (ODCS v3.2.0) and `semantic/<id>.yaml` |
 | `query.py` | The read path: attaches snapshots read-only, compiles semantic-model metrics to SQL, runs guarded SQL, wraps every answer with its provenance |
 | `sql_guard.py` | Checks `query_sql` statements: one read-only SELECT, allowlisted functions, declared joins only |
-| `store.py` | The lake: raw bytes by sha256, snapshots partitioned by source and run date with manifests, the `LATEST` pointer, the fetch log |
+| `store.py` | The lake: raw bytes by sha256, snapshots partitioned by source and run date with manifests, the `LATEST` pointer, the fetch log; the gate adds `builds/<build_id>/build.json` and `builds/LATEST` |
+| `build_manifest.py` | The build manifest ([ADR 0017](adr/0017-immutable-raw-reproducible-builds.md)): `pin-build` pins every input before dbt runs; on a pass the gate writes `builds/<build_id>/build.json` once, with its verdict; export-public publishes it as the release's `build.json` |
 | `crawl.py` | Fetch one source into a lake: every attempt logged, raw bytes kept, one snapshot |
 | `publish.py` | `export-public`: hub release with cards, licence texts, Parquet and `manifest.json`; listed-not-hosted cards; pre-publish checks; upload and `release-<run date>` tag |
 | `hub.py` | The hosted read path: immutable hub release, sha256 check, fail-closed contract check, bounded cache |
@@ -48,7 +49,7 @@ layer because it checks the same catalog and semantic layer the tools use.
 | `evaluation.py` | Sealed blind sets, the scorer and the release gate |
 | `adapters/socrata.py`, `adapters/who_gho.py` | Per-portal fetch and column metadata |
 | `ratchet.py` | CI only, not used by the server: the Trusted gate's ratchet, which fails a pull request that weakens the checks guarding `main` ([dev docs](dev/README.md#the-trusted-gate)) |
-| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval` |
+| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval`, `pin-build`, `gate` |
 
 ## Data flow
 
@@ -76,8 +77,11 @@ flowchart LR
    and into staging and the dbt models; until [#104](https://github.com/jtouley/health-data-registry/issues/104)
    lands, this step still changes some values on load.
 4. **Parquet snapshot and manifest.** Each run writes a new dataset version under
-   `datasets/<id>/<snapshot_id>/`: `data.parquet`, `data.duckdb` and a `manifest.json` that lists the raw hashes, source URLs, `retrieved_at`, and the contract and semantic model versions. Snapshots live
-   in the lake (`$HDR_LAKE`, default `./lake`, ignored by git) and, for redistributable sources, may be published to a public
+   `datasets/<id>/<snapshot_id>/`: `data.parquet`, `data.duckdb` and a `manifest.json` that lists the raw hashes, source URLs, `retrieved_at`, the contract and semantic model versions, and the sha256 of `data.duckdb` and `data.parquet`.
+   Each time the server connects, it checks the dataset id, snapshot id, contract version, owner and the sha256 of
+   `data.duckdb` (the file it attaches); `export-public` checks both files before publishing. The manifest sits
+   beside the data, so the hashes catch damage, not tampering. Snapshots live
+   in the lake (`$HDR_LAKE` as a full path, else a per-user data folder, never the working folder) and, for redistributable sources, may be published to a public
    Hugging Face dataset ([ADR 0009](adr/0009-licences-decide-mirroring.md)).
    The typed projection lives in one place (`staging.py`). The same checks refuse a load on the lake path and
    the live path alike: an empty required value or a count with a fraction (a publisher data failure), or a
@@ -85,11 +89,28 @@ flowchart LR
    marks `mayBeEmpty` is exempt). A refused load leaves no table behind. A live source refused this way is
    unavailable for the session rather than answered from the rows that passed, which would change totals
    without saying so.
-   The dbt project in `transform/` (dbt-duckdb) reads the full load each dataset's `LATEST` pointer names, from
-   `raw_records/<id>/<snapshot_id>.ndjson` (`dbt_raw.py`, a dbt-duckdb plugin). Every staging row carries its
+   The dbt project in `transform/` (dbt-duckdb) reads, from `raw_records/<id>/<snapshot_id>.ndjson`
+   (`dbt_raw.py`, a dbt-duckdb plugin), the full load the build's pin names: `pin-build` resolves each dataset's
+   `LATEST` pointer once before dbt runs and records the snapshot id and the records file's sha256. The plugin
+   copies each pinned file into a private folder, hashing it as it copies, refuses a copy whose bytes don't
+   match, and has dbt read the copy. dbt runs with the pin's build id in `DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID`,
+   which the plugin checks against the pin and dbt writes into its run record (without a pin, a quick local run
+   reads the load `LATEST` names, and the gate holds such a run). When the build passes, the release gate writes
+   the build manifest, `builds/<build_id>/build.json`: the pinned inputs (snapshot ids, raw and records sha256s,
+   the owner-decision export, contract and semantic versions and hashes, the dbt project's files, the git commit
+   and any uncommitted change, `uv.lock`, Python, dbt and DuckDB versions, dbt vars) and the gate's verdict by
+   check. The build id is the hash of the pinned inputs, so a rebuild of the same inputs writes the same bytes;
+   times, thread count and dbt's run id go to the gate's run log (`ops/builds.jsonl`). The file is written once
+   and never rewritten; a hold writes none and removes `builds/LATEST`. The hub release carries it as
+   `build.json`, `manifest.json` and each source's manifest name its build id and sha256, and `get_provenance`
+   reports them. Every staging row carries its
    snapshot id and raw sha256. A source with no load to read is empty, with a warning, so the rest still
-   builds. Staging models are generated from the contracts by `make contracts` and only type: no row is dropped
-   or deduplicated, and a declared key that repeats fails a test. Business rules go in intermediate models (also
+   builds. Staging models are generated from the contracts by `make contracts` and type the load: no row is
+   dropped or deduplicated, and a declared key that repeats fails a test. A source may also name staging
+   extensions (ADR 0016), such as `wide_to_long`. They run in the one shared projection (`staging.py`), so the
+   lake, the live read and the dbt model apply the same SQL. They may reshape, and so change the grain (one raw
+   row makes a declared number of rows, checked on load), but they never compute a value or filter a row; the
+   contract's primary key includes any field they add to the grain. Business rules go in intermediate models (also
    generated from the contracts), review queues in `flag_*` models, and dimensions and one fact per source in
    marts. Each raw load is written once in the lake it lands in, records first, then a
    `<snapshot_id>.meta.json` naming its fetches (URL, route, the browser capture URL for a dashboard, time,

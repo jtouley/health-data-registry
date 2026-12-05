@@ -1,7 +1,7 @@
 name: Dataset request
 description: Ask for a public, population-level dataset to be added to the catalog.
 title: "Dataset: "
-labels: [dataset-request]
+labels: ["type: data", "area: contracts"]
 body:
   - type: markdown
     attributes:

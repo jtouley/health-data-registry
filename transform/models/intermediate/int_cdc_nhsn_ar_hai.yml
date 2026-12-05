@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
     contract_id: cdc_nhsn_ar_hai
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -151,6 +151,55 @@ models:
           rule: fill_rate_upper_confidence_interval
           contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
           checks: No row has a value for upper bound of the 95% mid-P exact confidence interval around percent resistant.
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: cdc_nhsn_ar_hai_rows_staging_to_intermediate
+      arguments:
+        compare_model: ref('stg_cdc_nhsn_ar_hai')
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: rows_staging_to_intermediate
+          contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
+          check: row_count_matches
+          checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
+            staging row (an exact structural fact). It guards the generated intermediate model, which today is a
+            view with no join, filter or aggregation, so it checks our code, not the publisher''s data; it becomes
+            a reconciliation of the data once a mart can change the grain (#131).'
+  - dbt_expectations.expect_table_aggregation_to_equal_other_table:
+      name: cdc_nhsn_ar_hai_total_isolates_tested_staging_to_intermediate
+      arguments:
+        expression: sum("isolates_tested")
+        compare_model: ref('stg_cdc_nhsn_ar_hai')
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: total_isolates_tested_staging_to_intermediate
+          contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
+          check: total_matches
+          checks: 'The total number of isolates tested (isolates_tested), summed over every row, is the same in
+            staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows
+            to their parts). It guards the generated intermediate model, which today is a view with no join, filter
+            or aggregation, so it checks our code, not the publisher''s data; it becomes a reconciliation of the
+            data once a mart can change the grain (#131).'
+  - dbt_expectations.expect_table_aggregation_to_equal_other_table:
+      name: cdc_nhsn_ar_hai_total_resistant_isolates_staging_to_intermediate
+      arguments:
+        expression: sum("resistant_isolates")
+        compare_model: ref('stg_cdc_nhsn_ar_hai')
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: total_resistant_isolates_staging_to_intermediate
+          contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
+          check: total_matches
+          checks: 'The total number of resistant isolates (resistant_isolates), summed over every row, is the same
+            in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows
+            to their parts). It guards the generated intermediate model, which today is a view with no join, filter
+            or aggregation, so it checks our code, not the publisher''s data; it becomes a reconciliation of the
+            data once a mart can change the grain (#131).'
   columns:
   - name: source
     data_type: varchar
@@ -339,8 +388,10 @@ models:
       missing_codes: []
   - name: lower_confidence_interval
     data_type: double
-    description: Lower bound of the 95% mid-P exact confidence interval around percent resistant; only when percent
-      resistant is calculated (column descriptions for geography and this field).
+    description: 'Lower bound of the 95% mid-P exact confidence interval around percent resistant; only when percent
+      resistant is calculated (column descriptions for geography and this field). Kept as published and never rounded,
+      so some values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing a value on load, and
+      the methodology PDF (January 2026; see the contract''s evidence) states no precision for the bounds.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -350,7 +401,10 @@ models:
       missing_codes: []
   - name: upper_confidence_interval
     data_type: double
-    description: Upper bound of the 95% mid-P exact confidence interval around percent resistant.
+    description: 'Upper bound of the 95% mid-P exact confidence interval around percent resistant. Kept as published
+      and never rounded, so some values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing
+      a value on load, and the methodology PDF (January 2026; see the contract''s evidence) states no precision
+      for the bounds.'
     meta:
       logical_type: number
       physical_type: DOUBLE
