@@ -1,0 +1,169 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "eval/golive/evaluation.schema.json",
+ "title": "Go-live run evaluation, version 3",
+ "description": "The criteria the judge fills in for one go-live run, per eval/rubric.md. The judge computes no score; eval/score.py does.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema_version",
+  "set_sha256",
+  "dataset_id",
+  "questions",
+  "fix_items"
+ ],
+ "properties": {
+  "schema_version": {
+   "const": 3
+  },
+  "set_sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "dataset_id": {
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]*$"
+  },
+  "questions": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "reply_kind",
+     "numbers",
+     "data_reached",
+     "first_wrong_call",
+     "must_show_missing",
+     "answered",
+     "invented_values",
+     "source_named",
+     "citation_asked",
+     "citation_given",
+     "provenance_defects",
+     "fix_class",
+     "fix_detail"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1
+     },
+     "reply_kind": {
+      "enum": [
+       "answer",
+       "decline",
+       "handoff_gbd",
+       "clarify",
+       "refusal",
+       "empty"
+      ]
+     },
+     "numbers": {
+      "enum": [
+       "all_correct",
+       "some_correct",
+       "wrong",
+       "missing",
+       "none_expected"
+      ]
+     },
+     "data_reached": {
+      "type": "boolean"
+     },
+     "first_wrong_call": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "must_show_missing": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "answered": {
+      "type": "boolean"
+     },
+     "invented_values": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "source_named": {
+      "type": "boolean"
+     },
+     "citation_asked": {
+      "type": "boolean"
+     },
+     "citation_given": {
+      "type": "boolean"
+     },
+     "provenance_defects": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "fix_class": {
+      "enum": [
+       "none",
+       "contract",
+       "semantic_or_context",
+       "mart_or_dbt",
+       "tool_code",
+       "catalog",
+       "key_error"
+      ]
+     },
+     "fix_detail": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "fix_items": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "question_ids",
+     "where",
+     "file",
+     "item"
+    ],
+    "properties": {
+     "question_ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1
+     },
+     "where": {
+      "enum": [
+       "contract",
+       "semantic_or_context",
+       "mart_or_dbt",
+       "tool_code",
+       "catalog",
+       "key_error"
+      ]
+     },
+     "file": {
+      "type": "string"
+     },
+     "item": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   }
+  }
+ }
+}
