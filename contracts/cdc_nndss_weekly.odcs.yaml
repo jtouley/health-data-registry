@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.1.0
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -43,7 +43,29 @@ schema:
           organismResistance: null
           period: [year, week]
           provisionalFlag: null
-        description: "Condition is the publisher label (no NNDSS event code or ICD-10 code is published in this dataset). Case definitions are not in the data (see openQuestions; https://ndc.services.cdc.gov/). Case status is not a column: counts are published per condition without a confirmed/probable split. Organism is part of the label for Candida auris only; no resistance field. Period is MMWR year and week. Provisional status is by reporting year per the dataset footnote, not a column."
+        description: "Condition is the publisher label (no NNDSS event code or ICD-10 code is published in this dataset). Case definitions are not in the data (see openQuestions; https://ndc.services.cdc.gov/). Case status is not a column; for some conditions it is in the label (structural, from the publisher's own labels, read 24 Nov 2026): 14 labels end in ', Confirmed' and 11 in ', Probable', each its own series, and 5 end in ', Total' or ', total': 3 beside Confirmed and Probable labels of the same condition (Coccidioidomycosis, under two spellings, and Novel Influenza A virus infections), and 2 that name no case status (Q fever, Total beside Acute and Chronic, so a total of subtypes, not of case statuses; Carbapenemase-Producing Organisms (CPO), Total, with no parts published). That a Total label holds the series beside it is read from the label, not checked against the counts. Every other label does not say which case statuses its count includes, and whether some of them overlap a status or Total label of the same condition is not confirmed (see openQuestions). Organism is part of the label for Candida auris only; no resistance field. Period is MMWR year and week. Provisional status is by reporting year per the dataset footnote, not a column."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data; it becomes a reconciliation of the data once a mart can change the grain (#131)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the weekly cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
     properties:
       - name: states
         physicalType: VARCHAR
@@ -76,11 +98,19 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: week}
+        quality:
+          - id: week_in_range
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 1, max: 53}
+            dimension: conformity
+            severity: error
+            description: "The codebook gives the MMWR week as 1-52, or 53 in 53-week years (the column description)."
       - name: label
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Notifiable condition as named in the NNDSS tables (for example Legionellosis, Candida auris, clinical; Syphilis, Primary and secondary). Case definitions: https://ndc.services.cdc.gov/."
+        description: "Notifiable condition as named in the NNDSS tables (for example Legionellosis, Candida auris, clinical; Syphilis, Primary and secondary). Some labels name a case status (', Confirmed', ', Probable') or a total (', Total' or ', total'); each is its own series, and which labels sit beside which is in the table's idDimensions description and openQuestions. Case definitions: https://ndc.services.cdc.gov/."
         examples: ["Legionellosis", "Candida auris, clinical", "Candida auris, screening", "Syphilis, Primary and secondary", "Tuberculosis"]
         customProperties:
           - {property: role, value: dimension}
@@ -106,6 +136,13 @@ schema:
           - {property: sourceField, value: m1}
           - {property: unit, value: "1"}
         quality:
+          - id: total_m1_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of this week's reported cases (m1), summed over every row, the publisher's total-area rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data; it becomes a reconciliation of the data once a mart can change the grain (#131)."
           - id: m1_empty_only_where_flagged
             dimension: consistency
             severity: warn
@@ -232,6 +269,8 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: sort_order}
+slaProperties:
+  - {property: frequency, value: 1, unit: w, driver: analytics}
 customProperties:
   - {property: licence, value: public-domain-us-federal}
   - {property: citation, value: "Centers for Disease Control and Prevention. National Notifiable Diseases Surveillance System (NNDSS). NNDSS Weekly Data. https://data.cdc.gov/d/x9gk-5huc"}
@@ -243,6 +282,8 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: the publisher marks no counts as unreliable and publishes no rates. Empty counts carry a flag ('-' no reported cases; U, N, NN, NP, NC)."}}
   - property: openQuestions
     value:
+      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
+      - "Freshness grace: how long past the weekly cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. With the warning at exactly the cadence, one missed weekly refresh warns only if this run reaches the test later in the day than last week's load was stamped, so a single miss is caught only some of the time. Maintainer to decide."
       - "Is next year's prior-year year-to-date (m4) a like-for-like restatement of a year's own year-to-date (m3)? Nothing in the codebook says so, and for Candida auris, clinical they differ widely (m3 at the year's last week vs next year's m4 at its last week, live data 2026-11-24: California 2023 1275 vs 551; Georgia 2023 390 vs 191; Georgia 2024 651 vs 365; Michigan 2023 103 vs 110). Until a domain reviewer answers (semantic resolution_policy: require_domain_review), both are returned as separate observations (year_end_ytd, provisional; subsequent_year_restatement, unverified_restatement) and neither is called final."
       - "Supporting evidence for the reviewer on the m3/m4 question, not a verification: for Michigan 2024, CDC's C. auris tracking page shows 184 clinical cases; NNDSS clinical is 174 at year end (m3) and 184 in the next year's table (m4); NNDSS screening is 643 at year end and 689 restated (spec research, branch claude/cauris-source-contracts, commit 1e4740c, docs/sources/c-auris/; not in this branch, not re-checked here). One matching state-year does not show the two count the same thing, and the California 2023 gap (1275 vs 551) is unexplained, so resolution_policy stays require_domain_review."
       - "Case definition for Candida auris: CSTE position statement 22-ID-05, CDC's 2023 case definition at https://ndc.services.cdc.gov/case-definitions/candida-auris-2023/ (found 2026-11-25 on the case-definition site the dataset notes cite; it defines the clinical and screening subtypes the notIncidence declaration quotes). Maintainer to confirm and add it as an authoritativeDefinitions link. A note, not a blocker: the notIncidence declaration stands on the maintainer's review."
@@ -254,5 +295,6 @@ customProperties:
       - "Three conditions are published under two spellings ('Salmonella Paratyphi infection' / 'SalmonellaParatyphi infection'; 'Hepatitis B, acute' / 'Hepatitis, B, acute'; 'Coccidioidomycosis, total' / 'Coccidioidomycosis, Total'), apparently in different years. Is each pair one condition, so the spellings can be read as one series? Until a maintainer declares it, every spelling is returned as its own series with a note naming the others, and they are never added."
       - "Earlier NNDSS weekly years (before 2022) sit in separate per-table Socrata datasets; not covered by this contract."
       - "Case definitions: which CSTE position statement and effective year applies to each condition and MMWR year (e.g. Candida auris clinical vs screening, Legionellosis, syphilis stages, TB)? Not in the data; list them as a caseDefinitions customProperty from https://ndc.services.cdc.gov/ after a maintainer reads it."
-      - "Case status: do these weekly counts include confirmed and probable cases together (per each condition's case definition)? The dataset does not say; until answered, counts must be described as 'reported cases' with status unspecified."
+      - "Case status for labels that don't name one: do those weekly counts include confirmed and probable cases together (per each condition's case definition)? The dataset does not say; until answered, they must be described as 'reported cases' with status unspecified. Labels ending in ', Confirmed' or ', Probable' name their status. A label ending in ', Total' reads as the total of the labels beside it (Confirmed and Probable for Coccidioidomycosis and Novel Influenza A virus infections; Acute and Chronic for Q fever; none published for CPO), so adding it to them may count the same cases twice; that is read from the label, not checked against the counts."
+      - "Labels without a case status beside labels of the same condition that have one: 'Coccidioidomycosis' and 'Novel Influenza A virus infections' beside their Confirmed, Probable and Total labels; 'Carbapenemase-producing carbapenem-resistant Enterobacteriaceae' beside 'Carbapenemase-Producing Organisms (CPO), Total'; 'Hepatitis, A, acute' beside 'Hepatitis A, Confirmed'; 'Hepatitis B, acute' and 'Hepatitis, B, acute' beside 'Hepatitis B, acute, Confirmed' and 'Probable'; 'Hepatitis B, perinatal infection' beside 'Hepatitis B, perinatal, Confirmed'; 'Hepatitis C, perinatal infection' beside 'Hepatitis C, perinatal, Confirmed'. Do their counts overlap (the same cases under an older label in the same weeks, or one inside the other)? Not confirmed; until a maintainer declares it from CDC's codebook, each is returned as its own series and the caveat says adding them may count the same cases twice."
       - "Is a provisional/final indicator published anywhere for this dataset (e.g. a finalized annual table)? Not a column here."

@@ -197,6 +197,8 @@ def test_a_county_question_is_answered_by_place_code_only() -> None:
     text = out if isinstance(out, str) else out.render("csv")
     rows = list(csv.DictReader(line for line in io.StringIO(str(text)) if not line.startswith("#")))
     mine = next(r for r in rows if r.get("source_id") == DS)
-    assert (
-        mine["can_answer"] == "yes"
-    )  # counties are published; the series read states, query_sql reads counties
+    # Counties are published (the series read states, query_sql reads counties), so the level is no "no"; but no
+    # source declares its places yet (#111), so the place alone leaves it "unknown".
+    assert mine["can_answer"] == "unknown", mine
+    assert mine["why"].startswith("this source doesn't declare which places it covers yet"), mine
+    assert ";" not in mine["why"], mine
