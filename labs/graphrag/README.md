@@ -47,6 +47,29 @@ second rather than third, through the reviewed other name for Pertussis. For "Wh
 already in the top 5 through labels like "Linezolid-resistant MRSA"; it now arrives second, through the reviewed
 abbreviation, with that as its stated reason.
 
+### On the held-out set
+
+My own 24 questions above were written by the person who built the retrieval. The held-out set wasn't:
+60 questions written by a fresh agent that read only `catalog/`, every gold set checked by a second one, sealed by
+sha256 ([eval/heldout/](eval/heldout/README.md)). I've seen only counts and the hash; [eval_heldout.py](eval_heldout.py)
+scores it and shows nothing but aggregates and opaque question ids.
+
+| Run | Store | Method | recall@5 | hit@1 | MRR |
+|---|---|---|---|---|---|
+| Baseline acdd8e1 | Neo4j | Vector RAG | 0.919 | 0.767 | 0.847 |
+| Baseline acdd8e1 | Neo4j | GraphRAG | 0.944 | 0.767 | 0.861 |
+| This branch (reference layer) | Neo4j | Vector RAG | 0.919 | 0.767 | 0.847 |
+| This branch (reference layer) | Neo4j | GraphRAG | 0.944 | 0.767 | 0.861 |
+| This branch (reference layer) | Lance | Vector RAG | 0.919 | 0.767 | 0.844 |
+| This branch (reference layer) | Lance | GraphRAG | 0.961 | 0.767 | 0.862 |
+
+Two things follow:
+- **My own set overstated the graph.** There GraphRAG beat vector RAG by 0.14 recall@5 (0.98 vs 0.84); here by
+  0.025 (0.944 vs 0.919), with the same hit@1. The gain is real but small, and my questions leaned towards the
+  multi-condition tables the graph is good at.
+- **Nothing on this branch is above the baseline on the held-out set.** The reference layer changes no held-out
+  question on Neo4j. Lance with the graph gains on 3 metrics and loses on 1, so it fails the gate too.
+
 ### Verified against the baseline
 
 Nothing here goes to main unless it is verified above the current baseline. The baseline is the run of commit
@@ -61,9 +84,16 @@ and at least one gets better. A higher mean with one question worse fails.
 | Lance, vector only | 0 gains, 3 regressions (hepatitis C by state, conference abstracts, whooping cough) | not above baseline |
 | Lance, GraphRAG | 1 gain, 2 regressions (social vulnerability question: hit@1 and MRR) | not above baseline |
 
-So Lance stays an experiment on this branch, not a candidate for main, until a change to the ranking (not the
-store) puts it above baseline. The reference layer clears the bar by one question of 24 on questions I wrote,
-which is the bar as defined, not evidence of a general gain. It also depends on two unmerged branches.
+That table is on my own 24 questions. The held-out set is the gate that counts, because I can't have tuned to it:
+
+| Change | Held-out vs baseline (60 questions) | Verdict |
+|---|---|---|
+| Reference layer, Neo4j, GraphRAG | 0 gains, 0 regressions | not above baseline |
+| Lance, vector only | 1 gain, 2 regressions | not above baseline |
+| Lance, GraphRAG | 3 gains, 1 regression | not above baseline |
+
+So nothing on this branch is a candidate for main yet. The reference layer's one gain on my own set doesn't hold
+up on questions I didn't write, and Lance moves rankings both ways. It also depends on two unmerged branches.
 
 **Read these numbers with care.** I wrote both the questions and the retrieval, the gold sets come from the same
 catalog the graph is built from, and there is no held-out set. It shows the mechanism, not a general result.
@@ -243,6 +273,8 @@ uv run python load_marts.py --places-db ../../../places/transform/target/ci.duck
 uv run python graphrag.py "Lyme disease by county over time" [--store lance] [--plan]
 uv run python eval_retrieval.py                     # both stores; writes eval/results.md and eval/run.json
 uv run python verify_baseline.py [--store lance]    # exit 1 unless above the baseline
+uv run python eval_heldout.py --stores neo4j,lance --out eval/heldout_run.json   # the sealed set; aggregates only
+uv run python verify_baseline.py --baseline eval/heldout_baseline.json --run eval/heldout_run.json [--store lance]
 uv run python export_rdf.py                         # writes rdf/
 uv run --group dev pytest                           # offline: tiny fixture, no Neo4j
 ```

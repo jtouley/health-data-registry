@@ -1,0 +1,729 @@
+{
+ "k": 5,
+ "label": "acdd8e1",
+ "n": 60,
+ "stores": {
+  "neo4j": {
+   "088ae4f036b9": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 0.5
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 0.5
+    }
+   },
+   "09997e08ced5": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "11c25cd648de": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "13ddbf6fddee": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "185e58d9556c": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "1b07c9702be6": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "2df1a7be4163": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "31c1c7294cbb": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 0.5
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 0.25
+    }
+   },
+   "345b3998dafd": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 0.5
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 0.25
+    }
+   },
+   "37b56e28f8c4": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "39ec97658567": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "3cbe306de3c5": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "3d450c361cc8": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "3f81c29e5983": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.25,
+     "recall": 1.0
+    }
+   },
+   "405cd96ef2b5": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "4639b3d0a6dd": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "4d1e7dd52b1a": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "4f8481092b9e": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "59b0da9eec37": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "5c9e6800b085": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "5d70d1e0d421": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 1.0
+    }
+   },
+   "60cb0b83b992": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "6275a382c08f": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "628aaef7d7a5": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "63ecce99c2f2": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.0,
+     "recall": 0.0
+    }
+   },
+   "68ef7a3b6d91": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "694d6b015996": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "6dbc6ad21e1b": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "7236d422130a": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 1.0
+    }
+   },
+   "72af81bb8ae1": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "736002ffde5d": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 1.0
+    }
+   },
+   "73fc1e0b1af1": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "7458b8d3b322": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "7c48ae8002c3": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "7d50883465f1": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "80f0a6e4b87c": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.0,
+     "recall": 0.0
+    }
+   },
+   "81cdf35299e3": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 1.0
+    }
+   },
+   "8a02a082c6f1": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "8c13fe06fd26": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.3333333333333333,
+     "recall": 1.0
+    }
+   },
+   "93232a8095f1": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 0.6666666666666666
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 0.6666666666666666
+    }
+   },
+   "9b59738163da": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "a35d3686d334": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "a661c4db4f8e": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "a7bde661caf4": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "ac12ca405f9f": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "b1a05855c476": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "b8cb3797ae77": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 1.0
+    }
+   },
+   "c2225a01a361": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "c3b77e5b6e00": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.5,
+     "recall": 1.0
+    }
+   },
+   "cc79ad01b331": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "da6175071824": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "dbb7e336d758": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "dd9c8ec22430": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 0.5
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 0.5
+    }
+   },
+   "e02cf1d293e7": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "e3f560c6b36c": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "e609aceb61d3": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "f2dc4cb89097": {
+    "graph": {
+     "hit1": 0.0,
+     "mrr": 0.16666666666666666,
+     "recall": 0.0
+    },
+    "vector": {
+     "hit1": 0.0,
+     "mrr": 0.25,
+     "recall": 1.0
+    }
+   },
+   "f3bc92813316": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "f5928f664603": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   },
+   "f5fcc8befc26": {
+    "graph": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    },
+    "vector": {
+     "hit1": 1.0,
+     "mrr": 1.0,
+     "recall": 1.0
+    }
+   }
+  }
+ }
+}

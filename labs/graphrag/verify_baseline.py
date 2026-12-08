@@ -6,8 +6,9 @@ Compares eval/run.json (written by eval_retrieval.py) with eval/baseline.json, q
 only if no question gets worse on recall@k, hit@1 or MRR, and at least one gets better. A mean that rises while one
 question falls does not pass: the averages hide which questions moved. Exit 0 on a pass, 1 otherwise.
 
-eval/baseline.json is the run of commit acdd8e1 (metadata graph, Neo4j store). It changes only when a run passes,
-in a commit that says so.
+eval/baseline.json is the run of commit acdd8e1 (metadata graph, Neo4j store) on the visible questions;
+eval/heldout_baseline.json is the same commit on the sealed held-out set (eval_heldout.py), keyed by opaque ids. A
+baseline changes only when a run passes, in a commit that says so.
 """
 
 from __future__ import annotations
@@ -49,14 +50,17 @@ def main() -> int:
         raise SystemExit(f"run k={run['k']} but baseline k={base['k']}")
     if args.store not in run["stores"]:
         raise SystemExit(f"no {args.store} run in {args.run}")
-    b = {q: v[args.method] for q, v in base["questions"].items()}
+    if "questions" in base:
+        b = {q: v[args.method] for q, v in base["questions"].items()}
+    else:  # a run file (held-out): its Neo4j run, the baseline's only store
+        b = {q: v[args.method] for q, v in base["stores"]["neo4j"].items()}
     r = {q: v[args.method] for q, v in run["stores"][args.store].items()}
     better, worse = compare(b, r)
     for line in better + worse:
         print(line)
     ok = bool(better) and not worse
     print(
-        f"{args.store} {args.method} vs baseline {base['commit']}: {len(better)} gains, {len(worse)} regressions "
+        f"{args.store} {args.method} vs baseline {base.get('commit') or base.get('label')}: {len(better)} gains, {len(worse)} regressions "
         f"-> {'ABOVE BASELINE' if ok else 'NOT ABOVE BASELINE'}"
     )
     return 0 if ok else 1

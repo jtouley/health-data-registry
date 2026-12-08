@@ -1,0 +1,9 @@
+{
+ "sha256": "5fb57ce0703a6d68e8829983c4ea6af4a4424cb33678ba3ea6ed0f307510cd9d",
+ "questions": 60,
+ "gold_datasets_covered": 32,
+ "sealed_on": "2026-12-08",
+ "written_by": "a fresh agent (Sonnet) that read only catalog/",
+ "checked_by": "a second fresh agent that read only catalog/ and this file: 0 gold sets changed, 1 basis corrected",
+ "seen_by_retrieval_developer": false
+}

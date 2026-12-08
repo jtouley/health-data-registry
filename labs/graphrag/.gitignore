@@ -4,3 +4,4 @@ __pycache__/
 rdf/graph.ttl
 lance/
 eval/run.json
+eval/heldout_run.json
