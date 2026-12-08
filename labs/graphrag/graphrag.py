@@ -13,7 +13,12 @@ Retrieval, in order:
      Pathogen <-CAUSED_BY- Condition, GBD cause <-ALIGNS_TO_GBD_CAUSE- Condition), and geography levels named
      in the question;
   4. a fact card per ranked dataset, assembled from the graph (publisher, licence, years, geography, metrics,
-     non-additive dimensions, caveats), with the path that put it there.
+     non-additive dimensions, caveats), with the path that put it there;
+  5. a query plan (`--plan`): for the places and years the question names, what each dataset's contract declares
+     it covers and in which years, and which dbt mart to read with which place and time columns. The graph plans;
+     DuckDB executes.
+
+The vector step reads either store (`--store neo4j|lance`, vector_store.py); everything after it is the graph.
 """
 
 from __future__ import annotations
@@ -27,6 +32,8 @@ from neo4j import Driver
 
 from build_graph import driver
 from embed import embed_query
+from vector_store import Neo4jStore, VectorStore
+from vector_store import store as open_store
 
 STOP = set(
     [
@@ -125,28 +132,29 @@ def _lucene_terms(question: str) -> str:
     return " OR ".join(esc)
 
 
-def vector_search(drv: Driver, question: str, k: int = 12) -> list[dict]:
-    with drv.session() as s:
-        return s.run(
-            "CALL db.index.vector.queryNodes('chunk_embedding', $k, $v) YIELD node, score "
-            "MATCH (node)-[:DESCRIBES]->(about) "
-            "RETURN node.key AS chunk, node.kind AS kind, node.text AS text, node.source AS source, score, "
-            "       labels(about)[0] AS about_label, about.key AS about_key",
-            k=k,
-            v=embed_query(question),
-        ).data()
+def vector_search(drv: Driver, question: str, k: int = 12, store: VectorStore | None = None) -> list[dict]:
+    return (store or Neo4jStore(drv)).search(embed_query(question), k)
 
 
-def vector_rag(drv: Driver, question: str, k: int = 12) -> list[Hit]:
+def vector_rag(drv: Driver, question: str, k: int = 12, store: VectorStore | None = None) -> list[Hit]:
     """Baseline: rank datasets by the summed similarity of their chunks in the top k."""
     hits: dict[str, Hit] = {}
-    for r in vector_search(drv, question, k):
+    for r in vector_search(drv, question, k, store):
         if r["about_label"] != "Dataset":
             continue
         h = hits.setdefault(r["about_key"], Hit(r["about_key"]))
         h.score += r["score"]
         h.why.append(f"text match ({r['kind']}, {r['score']:.2f})")
     return sorted(hits.values(), key=lambda h: -h.score)
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def alias_in_question(alias: str, question: str) -> bool:
+    """The whole alias, word for word, appears in the question (case and punctuation ignored)."""
+    return re.search(rf"\b{re.escape(_words(alias))}\b", _words(question)) is not None
 
 
 def link_entities(drv: Driver, question: str, min_rel: float = 0.6) -> list[dict]:
@@ -160,6 +168,9 @@ def link_entities(drv: Driver, question: str, min_rel: float = 0.6) -> list[dict
             "LIMIT 25",
             q=terms,
         ).data()
+    # An alias is a fixed name (an abbreviation or other name a publisher's label is known by), so it links only
+    # when the whole name is in the question: "measles" alone is not "German measles".
+    rows = [r for r in rows if r["label"] != "Alias" or alias_in_question(r["name"], question)]
     if not rows:
         return []
     top = rows[0]["score"]
@@ -173,15 +184,20 @@ EXPAND = {
     "RETURN d.key AS ds, 'reports ' + r.as_published + ' (pathogen ' + e.name + ')' AS path",
     "GBDCause": "MATCH (d:Dataset)-[r:REPORTS]->(c:Condition)-[:ALIGNS_TO_GBD_CAUSE]->(e:GBDCause {key: $key}) "
     "RETURN DISTINCT d.key AS ds, 'reports ' + r.as_published + ', aligned to GBD cause ' + e.name AS path",
+    "Alias": "MATCH (e:Alias {key: $key})-[n:NAME_FOR]->(c:Condition)<-[r:REPORTS]-(d:Dataset) "
+    "WHERE d.key IN n.datasets "
+    "RETURN DISTINCT d.key AS ds, e.name + ' (' + n.kind + ') for ' + coalesce(r.as_published, c.name) AS path",
     "Dataset": "MATCH (d:Dataset {key: $key}) RETURN d.key AS ds, 'named in the question' AS path",
     "Publisher": "MATCH (d:Dataset)-[:PUBLISHED_BY]->(e:Publisher {key: $key}) "
     "RETURN d.key AS ds, 'published by ' + e.key AS path",
 }
-WEIGHT = {"Condition": 1.0, "Pathogen": 0.8, "GBDCause": 0.4, "Dataset": 1.0, "Publisher": 0.3}
+WEIGHT = {"Alias": 1.0, "Condition": 1.0, "Pathogen": 0.8, "GBDCause": 0.4, "Dataset": 1.0, "Publisher": 0.3}
 
 
-def graph_rag(drv: Driver, question: str, k: int = 12) -> tuple[list[Hit], list[dict]]:
-    hits = {h.dataset: h for h in vector_rag(drv, question, k)}
+def graph_rag(
+    drv: Driver, question: str, k: int = 12, store: VectorStore | None = None
+) -> tuple[list[Hit], list[dict]]:
+    hits = {h.dataset: h for h in vector_rag(drv, question, k, store)}
     linked = link_entities(drv, question)
     with drv.session() as s:
         for ent in linked:
@@ -229,6 +245,63 @@ def fact_cards(drv: Driver, datasets: list[str]) -> list[dict]:
         ).data()
 
 
+def named_places(drv: Driver, question: str) -> list[dict]:
+    """Places from dim_place whose full name appears in the question as whole words, longest first, so
+    "West Virginia" is not also read as "Virginia"."""
+    with drv.session() as s:
+        places = s.run(
+            "MATCH (p:Place) WHERE p.name IS NOT NULL RETURN p.key AS key, p.name AS name, p.level AS level"
+        ).data()
+    text = question.lower()
+    found = []
+    for p in sorted(places, key=lambda p: -len(p["name"])):
+        pat = r"\b" + re.escape(p["name"].lower()) + r"\b"
+        if re.search(pat, text):
+            found.append(p)
+            text = re.sub(pat, " ", text)
+    return found
+
+
+def plan(drv: Driver, question: str, datasets: list[str]) -> dict:
+    """What to read and where, for the places and years the question names; no numbers. Coverage comes from the
+    contracts' declarations (dim_dataset_coverage) and the per-year statuses dbt computed from them; a place
+    with no declaration is reported as not declared, which is not the same as not covered."""
+    places = named_places(drv, question)
+    years = sorted({int(y) for y in re.findall(r"\b(?:19|20)\d{2}\b", question)})
+    with drv.session() as s:
+        rows = s.run(
+            """
+            UNWIND $ds AS id
+            MATCH (d:Dataset {key: id})
+            CALL (d) { OPTIONAL MATCH (m:Mart)-[:BUILT_FROM]->(d)
+                       RETURN collect({mart: m.relation, place_columns: m.place_columns,
+                                       time_columns: m.time_columns}) AS marts }
+            CALL (d) { UNWIND $places AS pk
+                       MATCH (p:Place {key: pk})
+                       OPTIONAL MATCH (d)-[c:DECLARES_COVERAGE]->(anc:Place)
+                         WHERE anc = p OR (p)-[:PART_OF*1..3]->(anc)
+                       OPTIONAL MATCH (d)-[y:COVERAGE]->(p)
+                       RETURN collect({place: p.name, declared: c IS NOT NULL, kind: c.kind, part: c.part,
+                                       via: CASE WHEN anc <> p THEN anc.name END, basis: c.basis_quote,
+                                       years: properties(y)}) AS coverage }
+            RETURN d.key AS dataset, marts, coverage
+            """,
+            ds=datasets,
+            places=[p["key"] for p in places],
+        ).data()
+    for r in rows:
+        r["marts"] = [m for m in r["marts"] if m["mart"]]
+        for c in r["coverage"]:
+            yrs = c.pop("years") or {}
+            c["years_by_status"] = {k.removesuffix("_years"): v for k, v in yrs.items()}
+            if years and yrs:
+                c["asked_years"] = {
+                    y: next((k.removesuffix("_years") for k, v in yrs.items() if y in v), "no row")
+                    for y in years
+                }
+    return {"places": [p["name"] for p in places], "years": years, "datasets": rows}
+
+
 SYSTEM = """You route clinician-researchers to public infectious-disease datasets, using only the fact cards given.
 Name the datasets that can answer the question, best first, each with one line on why and the caveats that
 matter for this question. Say plainly when none fits. Cite each dataset by its id in square brackets, e.g.
@@ -260,10 +333,13 @@ def main() -> None:
     ap.add_argument("question")
     ap.add_argument("--top", type=int, default=5)
     ap.add_argument("--answer", action="store_true", help="also ask Claude for a routed answer")
+    ap.add_argument("--plan", action="store_true", help="also print the query plan for the top datasets")
+    ap.add_argument("--store", default="neo4j", choices=["neo4j", "lance"], help="vector store for step 1")
     args = ap.parse_args()
     with driver() as drv:
-        base = vector_rag(drv, args.question)
-        ranked, linked = graph_rag(drv, args.question)
+        vs = open_store(args.store, drv)
+        base = vector_rag(drv, args.question, store=vs)
+        ranked, linked = graph_rag(drv, args.question, store=vs)
         print("Linked entities:", ", ".join(f"{e['label']}:{e['name']}" for e in linked) or "none")
         print("\nVector RAG:", [h.dataset for h in base[: args.top]])
         print("GraphRAG:  ", [h.dataset for h in ranked[: args.top]])
@@ -272,6 +348,11 @@ def main() -> None:
             print(f"{h.score:5.2f}  {h.dataset}")
             for w in dict.fromkeys(h.why):
                 print(f"         - {w}")
+        if args.plan:
+            print(
+                "\nPlan:",
+                json.dumps(plan(drv, args.question, [h.dataset for h in ranked[: args.top]]), indent=1),
+            )
         if args.answer:
             print("\n" + answer(args.question, fact_cards(drv, [h.dataset for h in ranked[: args.top]])))
 

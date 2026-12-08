@@ -4,18 +4,23 @@ registry's own data tools.
     uv run python mcp_server.py          # stdio
     claude mcp add hdr-graph -- uv run --project /path/to/labs/graphrag python /path/to/labs/graphrag/mcp_server.py
 
-Tools take no Cypher from the caller: every query is fixed here and parameterised.
+Tools take no Cypher from the caller: every query is fixed here and parameterised. HDR_VECTOR_STORE=lance reads
+the chunk vectors from the Lance table instead of Neo4j's index (vector_store.py).
 """
 
 from __future__ import annotations
 
+import os
+
 from mcp.server.mcpserver import MCPServer
 
 from build_graph import driver
-from graphrag import fact_cards, graph_rag
+from graphrag import fact_cards, graph_rag, plan
+from vector_store import store
 
 mcp = MCPServer("hdr-graph")
 _drv = driver()
+_store = store(os.environ.get("HDR_VECTOR_STORE", "neo4j"), _drv)
 
 
 @mcp.tool()
@@ -23,7 +28,7 @@ def route_question(question: str, top: int = 5) -> dict:
     """Which public infectious-disease datasets can answer this question, ranked, with the graph path or text
     match that put each one there and a fact card (publisher, licence, years, geography, conditions, metrics,
     dimensions never to add across, caveats). It names sources; it does not return counts or rates."""
-    ranked, linked = graph_rag(_drv, question)
+    ranked, linked = graph_rag(_drv, question, store=_store)
     top_hits = ranked[: max(1, min(top, 10))]
     cards = {c["id"]: c for c in fact_cards(_drv, [h.dataset for h in top_hits])}
     return {
@@ -38,6 +43,16 @@ def route_question(question: str, top: int = 5) -> dict:
             for h in top_hits
         ],
     }
+
+
+@mcp.tool()
+def plan_query(question: str, top: int = 3) -> dict:
+    """Before reading any numbers: for the places and years a question names, what each of the best-ranked
+    datasets declares it covers (and the publisher's or reviewer's basis for it), which years have rows, and which
+    dbt mart to read with which place and time columns. Coverage that is not declared is reported as not
+    declared, not as missing. It plans the query; it returns no counts or rates."""
+    ranked, _ = graph_rag(_drv, question, store=_store)
+    return plan(_drv, question, [h.dataset for h in ranked[: max(1, min(top, 10))]])
 
 
 @mcp.tool()

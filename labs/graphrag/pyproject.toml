@@ -10,6 +10,8 @@ dependencies = [
   "rdflib>=7",
   "anthropic>=0.40",
   "mcp>=2.3",
+  "duckdb>=1.1",
+  "lancedb>=0.17",
 ]
 
 [dependency-groups]

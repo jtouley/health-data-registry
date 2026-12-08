@@ -19,6 +19,8 @@ from embed import DIM, MODEL_NAME, embed
 from load_sources import Graph, load_all
 
 BATCH = 500
+# Names a question is matched against for entity linking. Alias comes from load_marts.py (dim_condition).
+ENTITY_LABELS = ["Condition", "Pathogen", "GBDCause", "Dataset", "Publisher", "Alias"]
 
 
 def driver() -> Driver:
@@ -44,9 +46,14 @@ def create_schema(drv: Driver, labels: set[str]) -> None:
             "OPTIONS {indexConfig: {`vector.dimensions`: $dim, `vector.similarity_function`: 'cosine'}}",
             dim=DIM,
         )
+        current = s.run(
+            "SHOW FULLTEXT INDEXES YIELD name, labelsOrTypes WHERE name = 'entity_names'"
+        ).single()
+        if current and sorted(current["labelsOrTypes"]) != sorted(ENTITY_LABELS):
+            s.run("DROP INDEX entity_names")
         s.run(
             "CREATE FULLTEXT INDEX entity_names IF NOT EXISTS "
-            "FOR (n:Condition|Pathogen|GBDCause|Dataset|Publisher) ON EACH [n.name, n.title, n.key]"
+            f"FOR (n:{'|'.join(ENTITY_LABELS)}) ON EACH [n.name, n.title, n.key]"
         )
         s.run("CALL db.awaitIndexes(120)")
 
