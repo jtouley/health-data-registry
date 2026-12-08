@@ -5,3 +5,4 @@ rdf/graph.ttl
 lance/
 eval/run.json
 eval/heldout_run.json
+eval/shipped_*.json

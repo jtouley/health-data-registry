@@ -70,6 +70,28 @@ Two things follow:
 - **Nothing on this branch is above the baseline on the held-out set.** The reference layer changes no held-out
   question on Neo4j. Lance with the graph gains on 3 metrics and loses on 1, so it fails the gate too.
 
+### Against what the registry ships today
+
+The adoption question isn't graph against my own vector baseline; it's graph against the routing tools already
+in main (74b7486), scored on the same sealed questions by [eval_shipped.py](eval_shipped.py):
+
+| Method | Held-out recall@5 | hit@1 | MRR | Visible recall@5 | hit@1 | MRR |
+|---|---|---|---|---|---|---|
+| `search_datasets` (shipped; keyword match over catalog text and reviewed aliases) | **0.958** | **0.833** | **0.904** | 0.944 | 0.833 | 0.899 |
+| `suggest_datasets` (shipped; declared coverage) | **0.964** | 0.783 | 0.876 | 0.854 | 0.792 | 0.826 |
+| Vector RAG (this lab, Neo4j) | 0.919 | 0.767 | 0.847 | 0.84 | 0.88 | 0.91 |
+| GraphRAG (this lab, Neo4j) | 0.944 | 0.767 | 0.861 | 0.98 | 0.88 | 0.92 |
+
+Per held-out question, GraphRAG against `search_datasets`: recall better on 3 and worse on 3, hit@1 better on 5
+and worse on 9, MRR better on 6 and worse on 13. On questions I didn't write, the shipped keyword search puts the
+right dataset first more often than the graph does, with no server, no embeddings and no weights. The graph's lead
+on my own set came from my questions.
+
+One caution: the held-out questions were written from `catalog/`, the same text `search_datasets` matches, and
+the writer may have kept its vocabulary despite paraphrasing. That favours keyword search somewhat; it doesn't
+explain a gap of 0.07 hit@1. `search_datasets` was given the whole question as its topic, which is not its
+intended use, and it still came first.
+
 ### Verified against the baseline
 
 Nothing here goes to main unless it is verified above the current baseline. The baseline is the run of commit

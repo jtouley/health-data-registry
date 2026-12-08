@@ -60,8 +60,8 @@ def main() -> int:
     qs = load_sealed()
     sys.path.insert(0, str(args.code.resolve()))
     from build_graph import driver
-    from eval_retrieval import score
     from graphrag import graph_rag, vector_rag
+    from metrics import score
 
     takes_store = "store" in inspect.signature(graph_rag).parameters
     stores = args.stores.split(",")

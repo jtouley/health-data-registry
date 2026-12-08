@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from eval_retrieval import score
 from load_sources import load_all, norm
+from metrics import score
 
 FIXTURE = Path(__file__).parent / "fixture"
 

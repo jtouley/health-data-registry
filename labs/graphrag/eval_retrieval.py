@@ -18,17 +18,8 @@ import yaml
 
 from build_graph import driver
 from graphrag import graph_rag, vector_rag
+from metrics import score
 from vector_store import store as open_store
-
-
-def score(ranked: list[str], gold: set[str], k: int) -> dict[str, float]:
-    top = ranked[:k]
-    first = next((i for i, d in enumerate(ranked, 1) if d in gold), None)
-    return {
-        "recall": len(gold & set(top)) / len(gold),
-        "hit1": float(bool(ranked) and ranked[0] in gold),
-        "mrr": 1 / first if first else 0.0,
-    }
 
 
 def main() -> None:
