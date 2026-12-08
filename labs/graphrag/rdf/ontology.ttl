@@ -1,0 +1,221 @@
+@prefix hdr: <https://w3id.org/health-data-registry/ontology#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://w3id.org/health-data-registry/ontology> a owl:Ontology ;
+    rdfs:label "health-data-registry metadata ontology" .
+
+hdr:aggregation a owl:DatatypeProperty .
+
+hdr:alignsToGbdCause a owl:ObjectProperty ;
+    rdfs:label "aligns to gbd cause" ;
+    rdfs:domain hdr:Condition ;
+    rdfs:range hdr:GBDCause .
+
+hdr:causes a owl:ObjectProperty ;
+    owl:inverseOf hdr:causedBy .
+
+hdr:citation a owl:DatatypeProperty .
+
+hdr:codebookUrl a owl:DatatypeProperty .
+
+hdr:country a owl:DatatypeProperty .
+
+hdr:coversGeography a owl:ObjectProperty ;
+    rdfs:label "covers geography" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:GeographyLevel .
+
+hdr:defines a owl:ObjectProperty ;
+    rdfs:label "defines" ;
+    rdfs:domain hdr:Contract ;
+    rdfs:range hdr:Field .
+
+hdr:description a owl:DatatypeProperty .
+
+hdr:dimension a owl:DatatypeProperty .
+
+hdr:governedBy a owl:ObjectProperty ;
+    rdfs:label "governed by" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:Contract .
+
+hdr:grain a owl:DatatypeProperty .
+
+hdr:hasDimension a owl:ObjectProperty ;
+    rdfs:label "has dimension" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:Dimension .
+
+hdr:hasMeasure a owl:ObjectProperty ;
+    rdfs:label "has measure" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:Measure .
+
+hdr:hasMetric a owl:ObjectProperty ;
+    rdfs:label "has metric" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:Metric .
+
+hdr:hasRule a owl:ObjectProperty ;
+    rdfs:label "has rule" ;
+    rdfs:range hdr:QualityRule .
+
+hdr:host a owl:DatatypeProperty .
+
+hdr:hosting a owl:DatatypeProperty .
+
+hdr:inIdArea a owl:ObjectProperty ;
+    rdfs:label "in id area" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:IDArea .
+
+hdr:inResearchArea a owl:ObjectProperty ;
+    rdfs:label "in research area" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:ResearchArea .
+
+hdr:kind a owl:DatatypeProperty .
+
+hdr:landingUrl a owl:DatatypeProperty .
+
+hdr:level a owl:DatatypeProperty .
+
+hdr:licensedUnder a owl:ObjectProperty ;
+    rdfs:label "licensed under" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:Licence .
+
+hdr:logicalType a owl:DatatypeProperty .
+
+hdr:nonAdditive a owl:DatatypeProperty .
+
+hdr:nonAdditiveReason a owl:DatatypeProperty .
+
+hdr:publishedBy a owl:ObjectProperty ;
+    rdfs:label "published by" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:Publisher .
+
+hdr:redistribution a owl:DatatypeProperty .
+
+hdr:references a owl:ObjectProperty ;
+    rdfs:label "references" ;
+    rdfs:domain hdr:ADR ;
+    rdfs:range hdr:ADR .
+
+hdr:refresh a owl:DatatypeProperty .
+
+hdr:reports a owl:ObjectProperty ;
+    rdfs:label "reports" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:Condition .
+
+hdr:required a owl:DatatypeProperty .
+
+hdr:ruleId a owl:DatatypeProperty .
+
+hdr:servedVia a owl:ObjectProperty ;
+    rdfs:label "served via" ;
+    rdfs:domain hdr:Dataset ;
+    rdfs:range hdr:Portal .
+
+hdr:severity a owl:DatatypeProperty .
+
+hdr:shape a owl:DatatypeProperty .
+
+hdr:sourceFile a owl:DatatypeProperty .
+
+hdr:standard a owl:DatatypeProperty .
+
+hdr:status a owl:DatatypeProperty .
+
+hdr:termsUrl a owl:DatatypeProperty .
+
+hdr:type a owl:DatatypeProperty .
+
+hdr:unit a owl:DatatypeProperty .
+
+hdr:usesMeasure a owl:ObjectProperty ;
+    rdfs:label "uses measure" ;
+    rdfs:domain hdr:Metric ;
+    rdfs:range hdr:Measure .
+
+hdr:version a owl:DatatypeProperty .
+
+hdr:yearEnd a owl:DatatypeProperty .
+
+hdr:yearStart a owl:DatatypeProperty .
+
+hdr:Dimension a owl:Class ;
+    rdfs:label "Dimension" ;
+    rdfs:comment "A semantic-model dimension of a dataset." .
+
+hdr:Field a owl:Class ;
+    rdfs:label "Field" ;
+    rdfs:comment "A column a contract declares." .
+
+hdr:GBDCause a owl:Class ;
+    rdfs:label "GBDCause" ;
+    rdfs:comment "A cause in the IHME Global Burden of Disease cause list." .
+
+hdr:GeographyLevel a owl:Class ;
+    rdfs:label "GeographyLevel" ;
+    rdfs:comment "A level of place a dataset reports at (nation, state, county, ...)." .
+
+hdr:IDArea a owl:Class ;
+    rdfs:label "IDArea" ;
+    rdfs:comment "An infectious-disease area (HAIs and AMR, respiratory, vaccine-preventable, ...)." .
+
+hdr:Licence a owl:Class ;
+    rdfs:label "Licence" ;
+    rdfs:comment "The terms a dataset is published under; they decide whether it may be mirrored." .
+
+hdr:Pathogen a owl:Class ;
+    rdfs:label "Pathogen" ;
+    rdfs:comment "A pathogen as named in GBD's pathogen list." .
+
+hdr:Portal a owl:Class ;
+    rdfs:label "Portal" ;
+    rdfs:comment "The kind of publisher API a dataset is fetched from." .
+
+hdr:Publisher a owl:Class ;
+    rdfs:label "Publisher" ;
+    rdfs:comment "The agency that publishes a dataset." .
+
+hdr:QualityRule a owl:Class ;
+    rdfs:label "QualityRule" ;
+    rdfs:comment "An ODCS quality rule, run as a dbt test." .
+
+hdr:ResearchArea a owl:Class ;
+    rdfs:label "ResearchArea" ;
+    rdfs:comment "A research area of the registry (infectious disease, covariate, ...)." .
+
+hdr:causedBy a owl:ObjectProperty ;
+    rdfs:label "caused by" ;
+    rdfs:domain hdr:Condition ;
+    rdfs:range hdr:Pathogen .
+
+hdr:ADR a owl:Class ;
+    rdfs:label "ADR" ;
+    rdfs:comment "An architecture decision record of the registry." .
+
+hdr:Contract a owl:Class ;
+    rdfs:label "Contract" ;
+    rdfs:comment "An ODCS v3 data contract for one dataset." .
+
+hdr:Measure a owl:Class ;
+    rdfs:label "Measure" ;
+    rdfs:comment "A semantic-model measure of a dataset." .
+
+hdr:Metric a owl:Class ;
+    rdfs:label "Metric" ;
+    rdfs:comment "A semantic-model metric: a measure with fixed filters." .
+
+hdr:Condition a owl:Class ;
+    rdfs:label "Condition" ;
+    rdfs:comment "A condition label exactly as a publisher uses it." .
+
+hdr:Dataset a owl:Class ;
+    rdfs:label "Dataset" ;
+    rdfs:comment "A catalogued public dataset the registry serves, with one reviewed contract." .

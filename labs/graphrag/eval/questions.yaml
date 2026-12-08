@@ -1,0 +1,78 @@
+# Routing eval: for each question, the datasets a reviewer would accept as able to answer it.
+# Gold sets were written by hand from catalog/*.yaml (conditions.labels, gbd.causes, geography); `basis` names the
+# catalog fact each rests on so a reviewer can check it. The gold comes from the same catalog the graph is built
+# from, so this measures whether retrieval surfaces every dataset the catalog says covers the question, not
+# whether the catalog itself is right. Questions are worded the way a clinician would ask, not as catalog labels.
+questions:
+  - q: "Where can I find carbapenem-resistant Klebsiella in hospital infections by state?"
+    gold: [cdc_nhsn_ar_hai, cdc_haicviz_mugsi]
+    basis: "NHSN AR labels 'Carbapenem-resistant Klebsiella' (state); MuGSI tracks CRE, which includes Klebsiella"
+  - q: "Which sources track MRSA?"
+    gold: [cdc_nhsn_ar_hai, cdc_haicviz_isa]
+    basis: "NHSN AR 'Methicillin-resistant Staphylococcus aureus'; HAICViz iSA is invasive S. aureus, MRSA included"
+  - q: "Lyme disease counts by county over the last 30 years"
+    gold: [cdc_lyme_county, cdc_lyme_county_1992_2007, cdc_lyme_county_2008_2021]
+    basis: "the three Lyme county files, 1992-2007, 2008-2021, 2022 onward"
+  - q: "Has tuberculosis been going up?"
+    gold: [who_gho_tb_incidence, cdc_nndss_weekly, detroit_dhd_epi_annual]
+    basis: "WHO TB incidence; NNDSS 'Tuberculosis'; Detroit annual 'TByear' (GBD cause Tuberculosis)"
+  - q: "Syphilis cases in Detroit"
+    gold: [detroit_dhd_epi_annual, cdc_nndss_weekly]
+    basis: "Detroit annual syphilis series (city); NNDSS syphilis labels include a Detroit city row only as reporting area, so accepted"
+  - q: "How many people were hospitalized with RSV, as a rate?"
+    gold: [cdc_respnet]
+    basis: "RESP-NET 'RSV-NET' hospitalization rates"
+  - q: "Share of emergency department visits for flu"
+    gold: [cdc_nssp_ed_trajectories, detroit_dhd_resp_ed_weekly]
+    basis: "NSSP ED trajectories 'Influenza'; Detroit ED weekly 'Influenza'"
+  - q: "Hepatitis C cases in each state"
+    gold: [cdc_heptracker, cdc_nndss_weekly]
+    basis: "HepTracker 'Hepatitis C' (state); NNDSS 'Hepatitis C, acute' (state)"
+  - q: "Measles cases in Michigan counties this year"
+    gold: [mdhhs_measles_county]
+    basis: "MDHHS measles by county"
+  - q: "MMR vaccination coverage among kindergartners"
+    gold: [cdc_schoolvaxview_kindergarten]
+    basis: "SchoolVaxView labels 'MMR'"
+  - q: "Salmonella infections by state"
+    gold: [cdc_beam_report, cdc_nndss_weekly]
+    basis: "BEAM 'Salmonella' (state); NNDSS 'Salmonellosis' (state)"
+  - q: "C. diff infection rates"
+    gold: [cdc_haicviz_cdi]
+    basis: "HAICViz 'Clostridioides difficile infection'"
+  - q: "Invasive pneumococcal disease"
+    gold: [cdc_abcs_pneumococcal, cdc_nndss_weekly]
+    basis: "ABCs Streptococcus pneumoniae; NNDSS 'Invasive pneumococcal disease'"
+  - q: "New HIV infections around the world"
+    gold: [who_gho_hiv_incidence]
+    basis: "WHO GHO HIV incidence (country)"
+  - q: "How common is herpes in the US population?"
+    gold: [cdc_nhanes_id_prevalence]
+    basis: "NHANES 'Herpes simplex virus type 1/2' prevalence"
+  - q: "I need a social vulnerability measure to explain county infection rates"
+    gold: [cdc_svi_county]
+    basis: "CDC/ATSDR SVI, research area covariate"
+  - q: "Population denominators for county rates"
+    gold: [census_county_pop]
+    basis: "Census county and state population estimates"
+  - q: "Conference abstracts on infection prevention and hospital epidemiology"
+    gold: [apic_abstracts, shea_abstracts, idweek_abstracts, icid_abstracts]
+    basis: "the four abstract registries"
+  - q: "Whooping cough reports this season"
+    gold: [cdc_nndss_weekly]
+    basis: "NNDSS 'Pertussis' (the question uses the lay name)"
+  - q: "Deaths from COVID, flu and RSV"
+    gold: [nchs_resp_deaths_pct]
+    basis: "NCHS provisional percent of deaths for COVID-19, influenza, RSV"
+  - q: "Resistant Acinetobacter"
+    gold: [cdc_nhsn_ar_hai, cdc_haicviz_mugsi]
+    basis: "NHSN AR 'Carbapenem-resistant Acinetobacter'; MuGSI 'CRAB'"
+  - q: "Percent of lab tests positive for respiratory viruses"
+    gold: [cdc_nrevss_positivity, cdc_nssp_lab_positivity]
+    basis: "NREVSS and NSSP lab positivity"
+  - q: "Zika virus disease"
+    gold: [cdc_nndss_weekly]
+    basis: "NNDSS 'Zika virus disease, non-congenital'"
+  - q: "RSV vaccine uptake in older adults"
+    gold: [cdc_rsv_adult_coverage]
+    basis: "Weekly RSV vaccination coverage among adults 75 and older"

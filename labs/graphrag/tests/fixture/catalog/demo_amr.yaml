@@ -1,0 +1,29 @@
+id: demo_amr
+title: Demo resistance table
+agency: CDC
+publisher: Demo publisher
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hais_amr]
+years: {start: 2020, end: null}
+geography: [nation, state]
+shape: rate_table
+grain: "One row is one year, state and phenotype."
+refresh: annual
+licence: {id: public-domain-us-federal, redistribution: true, terms_url: https://www.usa.gov/government-works}
+citation: "Demo citation."
+source: {portal: socrata, host: data.cdc.gov, dataset: abcd-1234, landing_url: https://data.cdc.gov/d/abcd-1234}
+caveats: ["Never add percentages across phenotypes."]
+gbd:
+  location_column: geography
+  causes:
+    - {condition: "Carbapenem-resistant Klebsiella", cause: "Other infectious diseases", pathogen: "Klebsiella pneumoniae"}
+conditions:
+  dimension: phenotype
+  source: "demo"
+  labels: ["Carbapenem-resistant Klebsiella", "MDR  Klebsiella"]
+  aliases: ["CR-Kleb", {alias: "CRKP"}]
+contract: contracts/demo_amr.odcs.yaml
+semantic_model: semantic/demo_amr.yaml
+status: draft

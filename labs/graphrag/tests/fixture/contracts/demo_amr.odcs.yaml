@@ -1,0 +1,21 @@
+apiVersion: v3.0.2
+kind: DataContract
+id: demo_amr
+name: Demo resistance table
+version: 0.1.0
+status: draft
+description: {purpose: "Percent resistant by state.", limitations: "Synthetic."}
+schema:
+  - name: demo_amr
+    physicalName: demo_amr
+    logicalType: object
+    quality:
+      - {id: rows_match, type: sql, dimension: consistency, severity: error, description: "Staging keeps every row."}
+    properties:
+      - {name: year, logicalType: integer, required: true, description: "Calendar year."}
+      - name: percent_resistant
+        logicalType: number
+        required: false
+        description: "Percent of tested isolates resistant."
+        quality:
+          - {id: pct_range, type: sql, dimension: accuracy, severity: error, description: "Between 0 and 100."}

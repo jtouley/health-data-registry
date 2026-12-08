@@ -1,0 +1,8 @@
+dataset: demo_amr
+version: 0.1.0
+dimensions:
+  - {name: phenotype, column: phenotype, type: categorical, non_additive: true, non_additive_reason: "each is a different organism", description: "Phenotype."}
+measures:
+  - {name: percent_resistant, column: percent_resistant, kind: percent, unit: "%", description: "Percent resistant."}
+metrics:
+  - {name: percent_resistant_overall, description: "Percent resistant, all strata pinned.", measure: percent_resistant, aggregation: none}

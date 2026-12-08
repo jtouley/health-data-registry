@@ -1,0 +1,29 @@
+[project]
+name = "hdr-graphrag"
+version = "0.1.0"
+description = "GraphRAG demo: a Neo4j knowledge graph built from health-data-registry's reviewed catalog, contracts and semantic models"
+requires-python = ">=3.12"
+dependencies = [
+  "neo4j>=5.26",
+  "pyyaml>=6",
+  "fastembed>=0.4",
+  "rdflib>=7",
+  "anthropic>=0.40",
+  "mcp>=2.3",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # the root config's own exemption for tests, applied to this lab's tests
