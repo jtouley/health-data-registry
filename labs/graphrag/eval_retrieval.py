@@ -11,6 +11,7 @@ Metrics per method, averaged over questions:
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import yaml
@@ -36,6 +37,7 @@ def main() -> None:
     ap.add_argument("--stores", default="neo4j,lance")
     ap.add_argument("--questions", default="eval/questions.yaml")
     ap.add_argument("--out", default="eval/results.md")
+    ap.add_argument("--json", default="eval/run.json", help="per-question metrics, for verify_baseline.py")
     args = ap.parse_args()
 
     qs = yaml.safe_load(Path(args.questions).read_text())["questions"]
@@ -82,6 +84,10 @@ def main() -> None:
         )
         lines.append(f"| {q} | {cells} | {missed or '-'} |")
     report = "\n".join(lines) + "\n"
+    runs = {
+        st: {q: {m: res[(st, m)][0] for m in ("vector", "graph")} for q, _, res in per_q} for st in stores
+    }
+    Path(args.json).write_text(json.dumps({"k": args.k, "stores": runs}, indent=1, sort_keys=True) + "\n")
     Path(args.out).write_text(report)
     print(report)
 

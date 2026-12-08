@@ -47,6 +47,24 @@ second rather than third, through the reviewed other name for Pertussis. For "Wh
 already in the top 5 through labels like "Linezolid-resistant MRSA"; it now arrives second, through the reviewed
 abbreviation, with that as its stated reason.
 
+### Verified against the baseline
+
+Nothing here goes to main unless it is verified above the current baseline. The baseline is the run of commit
+acdd8e1 (metadata graph, Neo4j store), frozen per question in [eval/baseline.json](eval/baseline.json).
+[verify_baseline.py](verify_baseline.py) passes a run only if no question gets worse on recall@5, hit@1 or MRR
+and at least one gets better. A higher mean with one question worse fails.
+
+| Change | vs baseline | Verdict |
+|---|---|---|
+| Code refactor (store interface), same graph | identical on all 24 questions | no change |
+| Reference layer, Neo4j, GraphRAG | 1 gain (whooping cough, MRR 0.33 to 0.50), 0 regressions | **above baseline** |
+| Lance, vector only | 0 gains, 3 regressions (hepatitis C by state, conference abstracts, whooping cough) | not above baseline |
+| Lance, GraphRAG | 1 gain, 2 regressions (social vulnerability question: hit@1 and MRR) | not above baseline |
+
+So Lance stays an experiment on this branch, not a candidate for main, until a change to the ranking (not the
+store) puts it above baseline. The reference layer clears the bar by one question of 24 on questions I wrote,
+which is the bar as defined, not evidence of a general gain. It also depends on two unmerged branches.
+
 **Read these numbers with care.** I wrote both the questions and the retrieval, the gold sets come from the same
 catalog the graph is built from, and there is no held-out set. It shows the mechanism, not a general result.
 
@@ -223,7 +241,8 @@ uv run python load_marts.py --places-db ../../../places/transform/target/ci.duck
   --manifest ../../../places/transform/target/manifest.json
 
 uv run python graphrag.py "Lyme disease by county over time" [--store lance] [--plan]
-uv run python eval_retrieval.py                     # both stores; writes eval/results.md
+uv run python eval_retrieval.py                     # both stores; writes eval/results.md and eval/run.json
+uv run python verify_baseline.py [--store lance]    # exit 1 unless above the baseline
 uv run python export_rdf.py                         # writes rdf/
 uv run --group dev pytest                           # offline: tiny fixture, no Neo4j
 ```

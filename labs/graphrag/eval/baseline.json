@@ -1,0 +1,296 @@
+{
+ "commit": "acdd8e1",
+ "graph": "metadata only (build_graph.py), no reference layer",
+ "k": 5,
+ "questions": {
+  "C. diff infection rates": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Conference abstracts on infection prevention and hospital epidemiology": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 0.5
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 0.75
+   }
+  },
+  "Deaths from COVID, flu and RSV": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Has tuberculosis been going up?": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 0.3333333333333333
+   }
+  },
+  "Hepatitis C cases in each state": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "How common is herpes in the US population?": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "How many people were hospitalized with RSV, as a rate?": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "I need a social vulnerability measure to explain county infection rates": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Invasive pneumococcal disease": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 0.5
+   }
+  },
+  "Lyme disease counts by county over the last 30 years": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "MMR vaccination coverage among kindergartners": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Measles cases in Michigan counties this year": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "New HIV infections around the world": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Percent of lab tests positive for respiratory viruses": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Population denominators for county rates": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "RSV vaccine uptake in older adults": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Resistant Acinetobacter": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Salmonella infections by state": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 0.5
+   }
+  },
+  "Share of emergency department visits for flu": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Syphilis cases in Detroit": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 0.5
+   }
+  },
+  "Where can I find carbapenem-resistant Klebsiella in hospital infections by state?": {
+   "graph": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 1.0,
+    "mrr": 1.0,
+    "recall": 1.0
+   }
+  },
+  "Which sources track MRSA?": {
+   "graph": {
+    "hit1": 0.0,
+    "mrr": 0.5,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 0.0,
+    "mrr": 0.5,
+    "recall": 0.5
+   }
+  },
+  "Whooping cough reports this season": {
+   "graph": {
+    "hit1": 0.0,
+    "mrr": 0.3333333333333333,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 0.0,
+    "mrr": 0.3333333333333333,
+    "recall": 1.0
+   }
+  },
+  "Zika virus disease": {
+   "graph": {
+    "hit1": 0.0,
+    "mrr": 0.2,
+    "recall": 1.0
+   },
+   "vector": {
+    "hit1": 0.0,
+    "mrr": 0.0,
+    "recall": 0.0
+   }
+  }
+ },
+ "store": "neo4j"
+}
