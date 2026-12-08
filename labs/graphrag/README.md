@@ -82,6 +82,11 @@ condition, pathogen, cause, dataset and publisher names go into a full-text inde
 5. **Answer (optional, `--answer`):** Claude (`claude-opus-5-5`, low effort, server-side refusal fallback) routes the
    question using only the fact cards, cites dataset ids and is told never to state a count or rate.
 
+   For "Has tuberculosis been going up in the US and worldwide?" it put WHO's TB incidence first (estimates with
+   uncertainty bounds, re-estimated each release), NNDSS second (reported US counts since 2022 only; read the
+   year-to-date figure from the year's last week rather than summing weeks), and ruled out the Detroit file as
+   city and state only, with no numbers stated.
+
 ```text
 $ uv run python graphrag.py "What datasets cover Staphylococcus aureus?" --top 4
 Linked entities: Pathogen:Staphylococcus aureus, Condition:Invasive Staphylococcus aureus, ...
@@ -134,7 +139,8 @@ uv run --group dev pytest                           # offline: tiny fixture, no 
 ```
 
 `NEO4J_URI`, `NEO4J_USER` and `NEO4J_PASSWORD` override the defaults. For `--answer`, run `ant auth login` or set
-`ANTHROPIC_API_KEY`.
+`ANTHROPIC_API_KEY`. Inside a Claude Code session, `ANTHROPIC_BASE_URL` points at Claude Code's own backend, so set
+it to `https://api.anthropic.com` for the run.
 
 ## Example queries
 
@@ -165,7 +171,6 @@ RETURN q.dimension, q.severity, count(*) ORDER BY count(*) DESC;
   in epic #337), not in a model's guess. Aliases already load as Condition nodes; an `ALIAS_OF` edge is the next step.
 - Vector scores are summed per dataset, which favours datasets with many chunks. I left it as is rather than tune
   it against an eval I wrote myself.
-- The `--answer` step was not run where this was built (no API credentials there); retrieval, the eval, the RDF
-  export and the MCP tools were.
+- The `--answer` step has been run by hand on a few questions, not scored: the eval covers retrieval only.
 - Conditions are merged only on case and spacing, so publishers' differing labels for one disease stay separate
   nodes (as hard rule 1 requires); linking them is the reviewed `dim_condition_link` work in #337.
