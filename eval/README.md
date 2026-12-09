@@ -299,7 +299,7 @@ blocked." when it finds one; the DEV report only counts them.
 
 [`.github/workflows/sealed-test.yml`](../.github/workflows/sealed-test.yml) runs TEST at release milestones only,
 never on a pull request. It is started by hand from main, and its jobs read their secrets from the GitHub
-environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)).
+environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)). The maintainer decided on 9 Dec 2026 that the sealed sets are never run by hand; moving this workflow to runs after merge and at night is [#491](https://github.com/jtouley/health-data-registry/issues/491).
 
 | Input | What it is |
 |---|---|
@@ -553,26 +553,36 @@ printed as DEV.
 
 ### In CI
 
-`.github/workflows/routing.yml` runs on a pull request into main when `scripts/ci_impact.py` sets `routing`
-(a module the two tools run, listed in `ROUTING_MODULES`; the check itself; or catalog/, semantic/, contracts/,
-control_plane/), again on the push to main when that pull request merges, and by hand from main. Each run compares
-one commit with its first parent:
+`.github/workflows/routing.yml` runs on a pull request into main and on the push to main when it merges, each time
+`scripts/ci_impact.py` sets `routing` (a module the two tools run, listed in `ROUTING_MODULES`; the check itself; or
+catalog/, semantic/, contracts/, control_plane/), and every night whatever changed. There is no manual run: a person
+and an agent act through the same GitHub account, so a run by hand can't be told apart from probing the sealed set
+(the maintainer's decision of 9 Dec 2026).
 
-- A pull request: GitHub's test merge commit against main. It runs the **DEV set only**, on the plain
-  `pull_request` trigger, with no secrets and a read-only token, for forks and branches of this repository alike.
-- A push to main: the new main commit against the commit before it. It runs DEV and, once a sealed set is
-  registered, the **sealed set**.
-- By hand (Actions > Routing check, branch main): a commit on main, or main's latest commit when left blank, against
-  its first parent. DEV and the sealed set. A commit that is not on main is refused.
+- **A pull request**: GitHub's test merge commit against its first parent, main. It runs the **DEV set only**, on
+  the plain `pull_request` trigger.
+- **A push to main**: the new tip against the tip before the push, so every commit the push brought is in one
+  comparison. If the earlier tip can't be used (a new branch's all-zero sha, a forced push, or a sha that is not on
+  the tip's first-parent line), only the newest commit is compared, with its first parent, and the run says so. DEV
+  and, once a sealed set is registered, the **sealed set**.
+- **The nightly run**: main's tip against its first parent, DEV and the sealed set, whatever the change touched.
 
-No baseline is stored, so a change to a module outside `ROUTING_MODULES` that moves a ranking is not caught once
-merged: start the check by hand on its main commit.
+No baseline is stored, so a change to a module outside `ROUTING_MODULES` that moves a ranking is caught only if it
+is main's newest commit at the nightly run.
 
 Scoring on held-out questions means the code under test must read them, and the key must reach the run. So the
 sealed set runs only after merge: no pull request's code sees the sealed questions before it is reviewed and merged,
-and no approval is needed. It runs in the `eval` environment that the TEST run already uses, whose main-only
-deployment rule keeps `EVAL_TEST_KEY` off any pull request's run, even one that edits the workflow. The plan job
-refuses to read the sealed set unless that rule is set. Beyond that:
+and no approval is needed. A fork's pull request gets no secrets and a read-only token. A branch of this repository
+is different: its run uses the branch's own copy of the workflow, so it could ask for any repository or
+organization secret. What keeps `EVAL_TEST_KEY` from it is the `eval` environment (the one the TEST run uses): its
+main-only deployment rule, which GitHub enforces whatever the workflow says, and the key being stored there and
+nowhere else. Two checks make a slip loud:
+
+- The plan job refuses to read the sealed set unless `eval` allows main only.
+- The DEV job fails first if `EVAL_TEST_KEY` or `EVAL_HF_TOKEN` is visible to it, which means one of them is set as
+  a repository or organization secret. It passes on only whether each is set, never its value.
+
+Beyond that:
 
 - Each commit is checked out with links as plain files and Git LFS off, for `ci_impact.py` to read as text, for
   `routing.py` to list its catalog file names, and for containers to run.
@@ -582,15 +592,20 @@ refuses to read the sealed set unless that rule is set. Beyond that:
   questions alone, never the labels (`scripts/routing_container.sh`). The harness reads the one file it writes as
   untrusted data: a regular file, size-capped, with at most one error per tool call and exactly the labels'
   questions. Its output is never printed on the sealed run; on DEV it is printed with workflow commands stopped. On
-  a pull request the containers are not a security boundary (the pull request can edit the workflow; what protects
-  the key is that the run has none), but DEV runs the same path the sealed run uses, so a break shows before merge.
+  a pull request the containers are not a security boundary (a branch can edit the workflow), but DEV runs the same
+  path the sealed run uses, so a break shows before merge.
 - `EVAL_TEST_KEY` is set only on the decrypt step and `EVAL_HF_TOKEN` only on the fetch step; both run main's
   `sealed_run.py`. The plaintext and everything made from it are deleted at the end.
 
-What the sealed run reports: pass or fail, and counts. Every number in it is the harness's own tally of the labels,
-apart from whether the code under test raised, which is printed only as none or some. If the `eval` environment has
-a required reviewer, each sealed routing run waits for that approval as a TEST run does. `EVAL_TEST_KEY` also
-unlocks TEST, so the same care covers both. Every run is in the Actions history; there is no separate use log.
+What the sealed run reports, and to whom: pass or fail and totals, in the run summary, for the maintainer. Never
+per question, and nothing reaches a clinician-facing tool or doc. Every number in it is the harness's own tally of
+the labels, apart from whether the code under test raised, which is printed only as none or some. A failed run on
+main (a push or the nightly run) adds one comment to the issue "Routing check failures on main", naming the commits,
+the run and the jobs that failed; the totals stay in the run. Hard rule 14 applies to what anyone does next.
+
+The log of sealed decryptions is main's run history: each sealed job is a deployment to `eval`, listed under the
+environment's deployments with its commit and run. They are not written to the sealed TEST use log, which counts
+uses of the TEST labels only. `EVAL_TEST_KEY` also unlocks TEST, so the same care covers both.
 
 To register a sealed set: write it as JSON lines (`id`, `question`, `expected_source_ids`, optional `basis`), check
 it with `check-labels`, encrypt it with `age --encrypt --recipient <TEST's recipient>`, upload the ciphertext to the

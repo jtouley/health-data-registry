@@ -1,43 +1,59 @@
 # The routing check: does a change make search_datasets or suggest_datasets rank any question's expected dataset
 # lower than before? (eval/routing.py; eval/README.md, "The routing check".) No Claude API key; no lake.
 #
-#   plan    picks the two commits and decides whether the change can affect routing (scripts/ci_impact.py). A pull
-#           request: GitHub's test merge commit (this run's commit) and its first parent, main. A push to main: the
-#           new main commit and its first parent. By hand, from main only: a commit on main (blank: main's tip) and
-#           its first parent. Reports whether the sealed set may run: only on a push to main or a manual run from
-#           main, only when a sealed set is registered (eval/routing.py SEALED), and only when the `eval`
-#           environment still allows main only.
+#   plan    picks the two commits and decides whether the change can affect routing (scripts/ci_impact.py).
+#           - A pull request: GitHub's test merge commit (this run's commit) against its first parent, main.
+#           - A push to main: the new tip against the tip before the push (github.event.before), so every commit
+#             the push brought is in one comparison. When `before` can't be used (the all-zero sha of a new
+#             branch, a forced push, or a sha not on the tip's first-parent line), the tip is compared with its
+#             first parent only, and the run says so.
+#           - The nightly schedule: main's tip against its first parent, whatever the change touched.
+#           There is no manual run: a person and an agent act through the same account, so a run by hand can't
+#           be told apart from probing the sealed set (the maintainer's decision of 9 Dec 2026).
+#           Reports whether the sealed set may run: only on a push to main or the nightly run, only when a sealed
+#           set is registered (eval/routing.py SEALED), and only when the `eval` environment allows main only.
 #   dev     the public DEV set (eval/dev/routing_dev.jsonl): both commits ranked, per-question rows in the summary.
-#   sealed  the sealed set, in the GitHub environment `eval`, after merge only: aggregate counts only.
+#           It first fails if EVAL_TEST_KEY or EVAL_HF_TOKEN is visible outside the `eval` environment.
+#   sealed  the sealed set, in the GitHub environment `eval`, after merge only: totals only, in the job summary.
+#   notify  after a failed run on main: one comment on the issue "Routing check failures on main".
 #
 # Why the sealed set runs only after merge. To score routing on held-out questions, the code under test has to
 # read them, and the key has to reach the run. Run on a pull request, that would hand an unreviewed change the
 # sealed questions, and an author could probe them push by push. So a pull request gets DEV only, on the plain
-# `pull_request` trigger: no secrets and a read-only token, for forks and same-repository branches alike. The
-# sealed set runs only on main's own commits, once they are merged and reviewed, so no human approval is needed
-# for it. How the rest stays safe:
+# `pull_request` trigger. A fork's pull request gets no secrets and a read-only token. A branch of this repository
+# is different: its run uses its own copy of this file, so it can ask for any repository or organization secret
+# and widen its token up to the repository's limit. What keeps EVAL_TEST_KEY from it is only the `eval`
+# environment's main-only deployment rule, which GitHub enforces whatever the file says, and the key living in
+# that environment alone. The sealed set runs only on main's own commits, once they are merged and reviewed, so no
+# human approval is needed for it. How the rest stays safe:
 # - permissions: {} by default; every job's token is contents: read (plan also actions: read, to check that the
-#   `eval` environment allows main only); credentials are never persisted; no cache (setup-uv's cache is off).
-# - The `eval` environment's main-only deployment rule is what keeps EVAL_TEST_KEY away from a pull request's run,
-#   even one whose copy of this file asks for it; the plan job refuses to read the sealed set unless that rule is
-#   set. Keep the key in the environment only, never as a repository secret, which any branch's run can read.
+#   `eval` environment allows main only); notify has issues: write and nothing else; credentials are never
+#   persisted; no cache (setup-uv's cache is off).
+# - The plan job refuses to read the sealed set unless `eval` allows main only, and the DEV job fails on every run,
+#   main's included, if either secret is set as a repository or organization secret (which any branch could read).
 # - The code under test runs only inside Docker (scripts/routing_container.sh): its dependencies are installed as
 #   wheels only (no build code runs) in a confined container that ends before anything is decrypted; it ranks in a
 #   second container with no network, a read-only root and no capabilities, given the questions file alone (never
 #   the labels), writing one JSON file that the harness reads as untrusted data: bounded, its catalog checked
 #   against the checkout's catalog/ folder, a run that scores nothing failed. On the sealed run, both commits are on
 #   main and reviewed; the containers still keep the questions off the network and out of the log. On DEV they
-#   are not a security boundary (a pull request can edit this file), but they run the same path the sealed run
-#   uses, so a break in it shows on the pull request rather than after merge.
+#   are not a security boundary (a branch can edit this file), but they run the same path the sealed run uses, so
+#   a break in it shows on the pull request rather than after merge.
 # - Every checkout of a compared commit has links as plain files and Git LFS off.
 # - EVAL_TEST_KEY is set only on the decrypt step, EVAL_HF_TOKEN only on the fetch step, and both run main's code
 #   (eval/sealed_run.py). The sealed run's container output is never printed, and the plaintext and every file
 #   made from it are deleted at the end. EVAL_TEST_KEY also unlocks TEST (the routing set is sealed to the same
 #   recipient), so the same care covers both.
+# - The log of sealed decryptions is main's run history: every sealed job is a deployment to `eval`, listed under
+#   the environment's deployments with its commit and run. The routing set's decryptions are not written to the
+#   sealed TEST use log, which counts uses of the TEST labels only.
+# - Results are for the maintainer: pass or fail and totals in the run summary, never per question, and nothing in
+#   any clinician-facing tool or doc. Hard rule 14 applies: never change tools, synonyms or the catalog because of
+#   a sealed result.
 #
 # Owner steps (docs/dev/automation.md): none beyond the `eval` environment that sealed-test.yml already uses
-# (deployment branches "main" only; EVAL_TEST_KEY and EVAL_HF_TOKEN). If `eval` has a required reviewer, each
-# sealed routing run after a merge waits for that approval too.
+# (deployment branches "main" only, no required reviewer; EVAL_TEST_KEY and EVAL_HF_TOKEN as environment secrets
+# only, never repository or organization secrets).
 name: Routing check
 
 on:
@@ -46,18 +62,13 @@ on:
     branches: [main]
   push:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      commit:
-        description: "The full 40-character sha of a commit on main to compare with its first parent. Blank: main's latest commit."
-        required: false
-        default: ""
-        type: string
+  schedule:
+    - cron: "23 5 * * *" # nightly, off the hour
 
 permissions: {}
 
-# A newer push to a pull request cancels its older run. Each push to main and each manual run has a group of its
-# own, so every main commit is scored.
+# A newer push to a pull request cancels its older run. Each push to main and each nightly run has a group of its
+# own, so no run on main is cancelled or replaced by the next.
 concurrency:
   group: routing-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -80,17 +91,7 @@ jobs:
       head: ${{ steps.commits.outputs.head }}
       sealed: ${{ steps.sealed.outputs.sealed }}
     steps:
-      # A manual run takes this file and the harness from the branch it was started on; only main's are trusted.
-      - name: Refuse a manual run from any branch but main
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" != "pull_request" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::The routing check runs by hand only from main (it reads the sealed set, and only main's copy of this workflow is trusted). Start it again from main: Actions > Routing check > Run workflow, branch main."
-            exit 1
-          fi
-
-      # On a pull request this is GitHub's test merge commit; otherwise main.
+      # On a pull request this is GitHub's test merge commit; otherwise main's tip.
       - name: Check out this run's commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,28 +99,31 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The commits come from this run's own commit or the input only, each checked before use.
+      # The commits come from this run's own commit and, on a push, the event's `before`, each checked before use.
       - name: Pick the two commits
         id: commits
         working-directory: harness
         env:
           EVENT: ${{ github.event_name }}
-          INPUT_SHA: ${{ inputs.commit }}
+          BEFORE: ${{ github.event.before }}
+          FORCED: ${{ github.event.forced }}
         run: |
           head=$(git rev-parse HEAD)
-          if [ "$EVENT" = "workflow_dispatch" ] && [ -n "$INPUT_SHA" ]; then
-            if ! [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "::error::commit must be a full 40-character commit sha (lower case), not a branch or tag name, or blank for main's latest commit."
-              exit 1
+          base=""
+          if [ "$EVENT" = "push" ]; then
+            # `before` is used only when it is a real sha (not a new branch's all-zero one), the push was not
+            # forced, and it is on the tip's first-parent line: an earlier tip of main, never a branch's commit.
+            git rev-list --first-parent "$head" > "$RUNNER_TEMP/main-line.txt"
+            if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+              && [ "$FORCED" != "true" ] && [ "$BEFORE" != "$head" ] \
+              && grep -qx "$BEFORE" "$RUNNER_TEMP/main-line.txt"; then
+              base="$BEFORE"
+              echo "Comparing the whole push: $(git rev-list --count --first-parent "$base..$head") commit(s) on main."
+            else
+              echo "::notice::This push's earlier tip can't be used (a new branch, a forced push, or a sha not on main's first-parent line), so only its newest commit is compared, with its first parent."
             fi
-            # Only a commit already on main may read the sealed set: never a pull request's code before it merges.
-            if ! git cat-file -e "${INPUT_SHA}^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$INPUT_SHA" HEAD; then
-              echo "::error::$INPUT_SHA is not a commit on main. The routing check compares only main's own commits; a pull request gets DEV on the pull request itself."
-              exit 1
-            fi
-            head="$INPUT_SHA"
           fi
-          if ! base=$(git rev-parse --verify --quiet "${head}^1"); then
+          if [ -z "$base" ] && ! base=$(git rev-parse --verify --quiet "${head}^1"); then
             echo "::error::$head has no parent to compare with."
             exit 1
           fi
@@ -127,7 +131,7 @@ jobs:
             echo "base=$base"
             echo "head=$head"
           } >> "$GITHUB_OUTPUT"
-          echo "Comparing $head with its first parent $base."
+          echo "Comparing $head with $base."
 
       - name: Decide whether the change can affect routing (scripts/ci_impact.py)
         id: impact
@@ -137,9 +141,9 @@ jobs:
           HEAD_SHA: ${{ steps.commits.outputs.head }}
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = "workflow_dispatch" ]; then
+          if [ "$EVENT" = "schedule" ]; then
             echo "routing=true" >> "$GITHUB_OUTPUT"
-            echo "Started by hand: the check runs."
+            echo "The nightly run: the check runs whatever the change touched."
             exit 0
           fi
           # Links are checked out as plain files and Git LFS is off, so checking out the change never points
@@ -165,7 +169,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = "pull_request" ] || [ "$GITHUB_REF" != "refs/heads/main" ]; then
+          if { [ "$EVENT" != "push" ] && [ "$EVENT" != "schedule" ]; } || [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "sealed=false" >> "$GITHUB_OUTPUT"
             echo "A pull request gets DEV only. The sealed set runs after merge, on main's own commit."
             exit 0
@@ -185,10 +189,17 @@ jobs:
             echo "::error::The eval environment does not exist yet, or this run can't read it. $owner_step"
             exit 1
           fi
-          policies=$(gh api "repos/$GITHUB_REPOSITORY/environments/eval/deployment-branch-policies" \
-            --jq '[.branch_policies[] | "\(.type // "branch"):\(.name)"] | sort | join(",")' 2>/dev/null || echo unreadable)
-          if [ "$custom" != "true" ] || [ "$policies" != "branch:main" ]; then
+          if [ "$custom" != "true" ]; then
             echo "::error::The eval environment allows branches other than main. $owner_step"
+            exit 1
+          fi
+          if ! policies=$(gh api "repos/$GITHUB_REPOSITORY/environments/eval/deployment-branch-policies" \
+            --jq '[.branch_policies[] | "\(.type // "branch"):\(.name)"] | sort | join(",")' 2>/dev/null); then
+            echo "::error::This run can't read the eval environment's deployment branches. $owner_step"
+            exit 1
+          fi
+          if [ "$policies" != "branch:main" ]; then
+            echo "::error::The eval environment's deployment branches are not main alone. $owner_step"
             exit 1
           fi
           echo "sealed=true" >> "$GITHUB_OUTPUT"
@@ -202,6 +213,23 @@ jobs:
     permissions:
       contents: read
     steps:
+      # This job has no environment, so the two secrets must read as empty here. If either is set as a repository
+      # or organization secret, any branch could read it by editing this file: fail loudly. Only whether each is
+      # set reaches the step, never a value. A branch can drop this step from its own copy; main's runs keep it.
+      - name: Fail if the sealed set's secrets are visible outside the eval environment
+        env:
+          KEY_VISIBLE: ${{ secrets.EVAL_TEST_KEY != '' }}
+          TOKEN_VISIBLE: ${{ secrets.EVAL_HF_TOKEN != '' }}
+        run: |
+          bad=0
+          for pair in "EVAL_TEST_KEY:$KEY_VISIBLE" "EVAL_HF_TOKEN:$TOKEN_VISIBLE"; do
+            if [ "${pair#*:}" != "false" ]; then
+              echo "::error::${pair%%:*} is visible to a job outside the eval environment, so it is set as a repository or organization secret that any branch's run can read. Delete it there and keep it under Settings > Environments > eval only (docs/dev/automation.md)."
+              bad=1
+            fi
+          done
+          exit "$bad"
+
       - name: Check out this run's commit (the harness)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,13 +242,13 @@ jobs:
           python-version: "3.12"
           enable-cache: false
 
+      # Both commits are already in the checkout: the head is this run's commit and the base is in its history.
       - name: Check out both commits as data
         working-directory: harness
         env:
           BASE: ${{ needs.plan.outputs.base }}
           HEAD_SHA: ${{ needs.plan.outputs.head }}
         run: |
-          git fetch --no-tags --no-recurse-submodules --quiet origin "$HEAD_SHA"
           # Links as plain files and Git LFS off, as in the plan job.
           safe=(-c core.symlinks=false -c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false)
           git "${safe[@]}" worktree add --detach --quiet "$RUNNER_TEMP/base" "$BASE"
@@ -258,10 +286,10 @@ jobs:
   sealed:
     name: Routing check (sealed)
     needs: plan
-    # After merge only: never on a pull request, and only from main (the plan job checks the same).
+    # After merge only: a push to main or the nightly run, never a pull request (the plan job checks the same).
     if: >-
       needs.plan.outputs.run == 'true' && needs.plan.outputs.sealed == 'true' &&
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: eval
@@ -306,7 +334,6 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends age
           uv sync --locked --no-dev --quiet
-          git fetch --no-tags --no-recurse-submodules --quiet origin "$HEAD_SHA"
           # Links as plain files and Git LFS off, as in the plan job.
           safe=(-c core.symlinks=false -c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false)
           git "${safe[@]}" worktree add --detach --quiet "$RUNNER_TEMP/base" "$BASE"
@@ -387,3 +414,43 @@ jobs:
       - name: Remove the plaintext and every file made from it
         if: always()
         run: rm -rf "$RUNNER_TEMP/sealed"
+
+  notify:
+    name: Report a failed run on main
+    needs: [plan, dev, sealed]
+    # A failure after merge shows on no pull request, so it is reported on one tracking issue. The comment names
+    # the commits, the run and the jobs that failed; the totals stay in the run summary.
+    if: >-
+      failure() && (github.event_name == 'push' || github.event_name == 'schedule') &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # the comment on the tracking issue
+    steps:
+      - name: Comment on the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ needs.plan.outputs.base }}
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+          PLAN: ${{ needs.plan.result }}
+          DEV: ${{ needs.dev.result }}
+          SEALED: ${{ needs.sealed.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          title="Routing check failures on main"
+          bot="github-actions[bot]"
+          # The first match is taken in bash, not with head, so a closed pipe can't fail the step under pipefail.
+          found=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=${bot}&per_page=100" \
+            --jq ".[] | select(.title == \"$title\" and (.pull_request | not)) | .number")
+          issue=${found%%$'\n'*}
+          if [ -z "$issue" ]; then
+            issue=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" \
+              -f body="One comment per failed run of the routing check (routing.yml) on main, after a merge or at night. Open the run for the totals; per-question rows exist for DEV only, and a sealed result is never a reason to change tools, synonyms or the catalog (hard rule 14). Close this issue once the failures are dealt with; the next failure opens a new one." \
+              --jq .number)
+          fi
+          body="Routing check failed on main ($EVENT): $RUN_URL
+          Compared ${HEAD_SHA:-unknown} with ${BASE:-unknown}. Jobs: plan $PLAN, DEV $DEV, sealed $SEALED."
+          gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$body" > /dev/null
+          echo "Reported on issue #$issue."
