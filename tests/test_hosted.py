@@ -184,7 +184,7 @@ def test_no_argument_value_reaches_the_counters_or_the_log(
     app, state = build_hosted(cfg(tmp_path, rate_per_session=100, rate_global=100), reg, hub_engine)
     with Running(app) as srv:
         answers = asyncio.run(_sentinel_calls(srv.url))
-        summary = state.metrics.summary()
+        summary = state.metrics._summary()
         state.metrics.flush()
     assert set(answers) == state.metrics.tool_names  # every tool was called
     assert any(

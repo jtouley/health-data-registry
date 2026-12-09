@@ -93,12 +93,12 @@ NEXT_STEPS: dict[str, str] = {
     "too_much_memory": "Ask again for fewer columns, fewer groups or a shorter span of years.",
 }
 
-# query_sql's own refusals (sql_guard.SqlRefused) reuse the codes too_large and too_slow for a different cause than
-# the hosted call limits above, so they have their own next steps.
+# query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
+# the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
 SQL_NEXT_STEPS: dict[str, str] = {
     "too_large": "Ask for fewer values joined together, or split the question into smaller ones that return the "
     "parts as separate rows or columns.",
-    "too_slow": "Compare the values with =, LIKE or ILIKE instead.",
+    "slow_function": "Compare the values with =, LIKE or ILIKE instead.",
 }
 SQL_NEXT_STEP = "Use get_series, get_rate or describe_dataset, which answer most questions without SQL."
 

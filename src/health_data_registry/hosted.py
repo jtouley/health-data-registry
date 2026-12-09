@@ -238,9 +238,13 @@ class HostedConfig:
 # code only from REFUSAL_KINDS, so no argument value can become a label and the number of labels stays bounded.
 
 SUMMARY_EVERY_S = 3600  # one summary per clock hour: no line says when within the hour a call came
+MIN_WINDOW_S = 60  # a window this close to its end joins the next hour's, so no summary covers only a moment
 OTHER = "other"  # any tool name or decline code not in the enumerations below
 Outcome = Literal["answered", "refused", "failed"]
 FAILURE_KINDS = frozenset({"error", "timeout"})  # the server couldn't answer: a fault, or out of time
+# Decline codes the tools build from the engine's own faults: out of time (a query stopped at its deadline) or the
+# engine failing (a query process that didn't start, crashed or gave an unreadable reply). They count as failures.
+FAULT_CODES = {"too_slow": "timeout", "engine_failed": "error"}
 # What the guard and the middleware decline themselves.
 GUARD_KINDS = frozenset({"busy", "poisoned", "too_large", "rate_limited"})
 # The tools' own decline codes. tests/test_hosted_units.py checks that every literal decline code in the source is
@@ -252,17 +256,21 @@ TOOL_KINDS = frozenset({
     "empty", "empty_filter", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
     "hub_not_private", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
     "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched",
-    "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_hardened",
+    "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
+    "not_hardened",
     "not_live", "not_private_tier", "not_select", "out_of_scope", "parameter", "parse_error", "place_not_covered",
     "proxy_config", "proxy_error", "query_failed", "question_too_long", "redirect_refused", "robots_disallowed",
     "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tls_error",
-    "too_complex", "too_long", "too_many_redirects", "totals_disagree", "undeclared_field", "undeclared_join",
+    "slow_function", "too_complex", "too_long", "too_many_redirects", "totals_disagree", "undeclared_field",
+    "undeclared_join",
     "unknown_column", "unknown_dataset", "unknown_dimension", "unknown_input", "unknown_metric", "unknown_table",
     "week_out_of_range",
 })  # fmt: skip
 REFUSAL_KINDS = (
-    frozenset(NEXT_STEPS) | frozenset(SQL_NEXT_STEPS) | SOURCE_UNAVAILABLE | TOOL_KINDS | GUARD_KINDS
-) - FAILURE_KINDS
+    (frozenset(NEXT_STEPS) | frozenset(SQL_NEXT_STEPS) | SOURCE_UNAVAILABLE | TOOL_KINDS | GUARD_KINDS)
+    - FAILURE_KINDS
+    - FAULT_CODES.keys()
+)
 
 
 def latency_bucket(seconds: float) -> str:
@@ -281,12 +289,29 @@ def outcome_label(outcome: Outcome, kind: str | None = None) -> str:
     return f"refused:{kind if kind in REFUSAL_KINDS else OTHER}"
 
 
+def outcome_of_code(code: str) -> tuple[Outcome, str]:
+    """How a decline code counts: a fault or a timeout is a failure; any other code is a refusal."""
+    if code in FAULT_CODES:
+        return "failed", FAULT_CODES[code]
+    return ("failed", code) if code in FAILURE_KINDS else ("refused", code)
+
+
 def outcome_of(out: Out) -> tuple[Outcome, str | None]:
-    """How a tool's answer counts: answered, or its decline's code (an unexpected fault or a timeout: failed)."""
+    """How a tool's answer counts: answered, or by its decline's code (outcome_of_code)."""
     code = tools.declined(out)
     if code is None:
         return "answered", None
-    return ("failed", code) if code in FAILURE_KINDS else ("refused", code)
+    return outcome_of_code(code)
+
+
+def outcome_of_exception(e: Exception) -> tuple[Outcome, str]:
+    """How an exception that escaped a tool counts: by its code only when that is a known decline code, else as a
+    fault. The answer built from it is never read, so an exception with an odd `.code` (an int, an HTTP status)
+    is never counted as answered."""
+    code = getattr(e, "code", None)
+    if isinstance(code, str) and code in REFUSAL_KINDS | FAILURE_KINDS | FAULT_CODES.keys():
+        return outcome_of_code(code)
+    return "failed", "error"
 
 
 class Metrics:
@@ -312,27 +337,45 @@ class Metrics:
         with self._lock:
             self.counts[key] += 1
 
-    def summary(self) -> dict[str, int]:
-        """The counts so far, as `tool|outcome|latency bucket: count`, without clearing them."""
+    def _summary(self) -> dict[str, int]:
+        """The live counts so far, as `tool|outcome|latency bucket: count`, without clearing them. For tests only:
+        never serve it (on /healthz or any route), since anyone polling live counts could time each call."""
         with self._lock:
             return {"|".join(k): v for k, v in sorted(self.counts.items())}
 
-    def flush(self) -> None:
-        """Write the summary to the log and start counting afresh. Nothing is written when nothing was counted."""
+    def flush(self, hour: float | None = None) -> None:
+        """Write the summary for the hour starting at `hour` (epoch seconds; by default the current hour, for a
+        flush at shutdown) and start counting afresh. Nothing is written when nothing was counted."""
+        start = self._clock() // SUMMARY_EVERY_S * SUMMARY_EVERY_S if hour is None else hour
         with self._lock:
             summary = {"|".join(k): v for k, v in sorted(self.counts.items())}
             self.counts.clear()
         if summary:
-            log.info("tool calls in the past hour: %s", json.dumps(summary))
+            label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
+            log.info("tool calls in the hour from %s: %s", label, json.dumps(summary))
 
-    def seconds_to_next_summary(self) -> float:
-        """Until the next whole clock hour (UTC), so a summary's time says nothing about any call within it."""
-        return SUMMARY_EVERY_S - self._clock() % SUMMARY_EVERY_S
+    def next_summary_at(self) -> float:
+        """The next whole clock hour (UTC), or the one after when the next is under MIN_WINDOW_S away, so a
+        summary's time says nothing about any call within it and no window covers only a moment."""
+        now = self._clock()
+        at = (now // SUMMARY_EVERY_S + 1) * SUMMARY_EVERY_S
+        return at + SUMMARY_EVERY_S if at - now < MIN_WINDOW_S else at
 
     def run(self, stop: threading.Event) -> None:
-        """Flush on every whole hour until `stop` is set; on a timer of its own, never from a call."""
-        while not stop.wait(self.seconds_to_next_summary()):
-            self.flush()
+        """Flush on every whole hour until `stop` is set; on a timer of its own, never from a call.
+
+        The wait runs on the monotonic clock and the hour on the wall clock, so the wait is repeated until the
+        wall clock has passed the hour: a summary is never written early, under the hour before.
+        """
+        at = self.next_summary_at()
+        while True:
+            left = at - self._clock()
+            if left > 0:
+                if stop.wait(left):
+                    return
+                continue
+            self.flush(at - SUMMARY_EVERY_S)
+            at = self.next_summary_at()
 
 
 # ------------------------------------------------------------------------------------------- the guard
@@ -422,6 +465,7 @@ class CallGuard:
         if overdue:
             log.warning("engine poisoned for over %.0f s; exiting so the platform restarts the server",
                         self.cfg.poisoned_exit_s)  # fmt: skip
+            self.metrics.flush()  # the counts leading up to the exit are the ones that show the outage
             self._exit()
         return bool(reasons)
 
@@ -501,7 +545,7 @@ class CallGuard:
                 box["out"] = tools.refusal(DeadlineExceeded(budget), fmt)
             except Exception as e:  # noqa: BLE001 - every failure becomes plain words
                 box["out"] = tools.refusal(e, fmt)
-                box["status"] = outcome_of(box["out"])
+                box["status"] = outcome_of_exception(e)
             finally:
                 self._release(owner)
 
@@ -927,4 +971,7 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
     stop = threading.Event()  # never set: the summaries run for the life of the process
     threading.Thread(target=state.metrics.run, args=(stop,), daemon=True, name="counters").start()
     log.info("serving %s on port %d", MCP_PATH, port)
-    uvicorn.Server(uvicorn_config(app, host, port)).run()
+    try:
+        uvicorn.Server(uvicorn_config(app, host, port)).run()
+    finally:
+        state.metrics.flush()  # the hour so far, so a restart or redeploy doesn't lose it

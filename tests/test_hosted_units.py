@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import hosted
+from health_data_registry import hosted, sql_guard
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.hosted import (
     BUSY,
@@ -30,6 +30,7 @@ from health_data_registry.hosted import (
     PrivacyFilter,
     RateLimiter,
 )
+from health_data_registry.tools import Fmt
 
 Scope = dict[str, Any]
 
@@ -401,19 +402,24 @@ def test_guard_interrupts_the_engine_when_a_body_overruns(
 def test_metrics_flush_on_schedule_and_only_when_there_is_something(caplog: pytest.LogCaptureFixture) -> None:
     now = [7 * 3600 + 1234.5]  # 07:20:34.5 UTC
     m = Metrics(frozenset({"a", "b"}), clock=lambda: now[0])
-    assert m.seconds_to_next_summary() == 3600 - 1234.5  # the next summary is at 08:00, whatever the calls do
+    assert m.next_summary_at() == 8 * 3600  # the next summary is at 08:00, whatever the calls do
     now[0] = 8 * 3600
-    assert m.seconds_to_next_summary() == 3600  # on the hour: the one after
+    assert m.next_summary_at() == 9 * 3600  # on the hour: the one after
+    now[0] = 9 * 3600 - 0.0001
+    assert m.next_summary_at() == 10 * 3600  # a moment before the hour: that window joins the next one
+    now[0] = 9 * 3600 - hosted.MIN_WINDOW_S
+    assert m.next_summary_at() == 9 * 3600
     with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
         m.record("a", "answered", None, 0)
         m.record("a", "answered", None, 0)
         m.record("b", "answered", None, 2)
         assert not caplog.records and m.counts[("a", "answered", "<1s")] == 2  # a call never writes a summary
         assert (
-            m.summary() == {"a|answered|<1s": 2, "b|answered|1-5s": 1} and m.counts
+            m._summary() == {"a|answered|<1s": 2, "b|answered|1-5s": 1} and m.counts
         )  # read without clearing
-        m.flush()
+        m.flush(7 * 3600)
         assert len(caplog.records) == 1 and not m.counts
+        assert caplog.records[0].getMessage().startswith("tool calls in the hour from 1970-01-01T07:00Z: ")
         m.flush()  # nothing new: nothing logged
         assert len(caplog.records) == 1
     assert json.loads(caplog.records[0].getMessage().split(": ", 1)[1]) == {
@@ -421,25 +427,32 @@ def test_metrics_flush_on_schedule_and_only_when_there_is_something(caplog: pyte
         "b|answered|1-5s": 1,
     }
 
+    wall = [8 * 3600.0]
+
     class Stop:
         waits: list[float] = []
 
         def wait(self, seconds: float) -> bool:
             Stop.waits.append(seconds)
-            return len(Stop.waits) > 2  # two summaries, then stop
+            # The monotonic wait ends 50 ms before the wall clock's hour the first time, on time after that.
+            wall[0] += seconds - (0.05 if len(Stop.waits) == 1 else 0)
+            return len(Stop.waits) > 3  # two summaries, then stop
 
     class Counting(Metrics):
-        flushes = 0
+        hours: list[float | None] = []
 
-        def flush(self) -> None:
-            Counting.flushes += 1
+        def flush(self, hour: float | None = None) -> None:
+            Counting.hours.append(hour)
 
-    Counting(clock=lambda: 8 * 3600.0).run(Stop())  # a stand-in for threading.Event
-    assert Stop.waits == [3600, 3600, 3600] and Counting.flushes == 2
+    Counting(clock=lambda: wall[0]).run(Stop())  # a stand-in for threading.Event
+    # The early return waits out the last 50 ms instead of writing the 08:00 hour's summary under 08:00.
+    assert Stop.waits == [3600, pytest.approx(0.05), 3600, 3600]
+    assert Counting.hours == [8 * 3600, 9 * 3600]  # each summary names the hour it covers
 
 
 _DECLINE_LITERAL = re.compile(
-    r'refused="([a-z_]+)"|(?:Refused|Error|Exceeded)\(\s*"([a-z_]+)"|^\s+code(?::\s*str)?\s*=\s*"([a-z_]+)"',
+    r'refused="([a-z_]+)"|(?:Refused|Error|Exceeded)\(\s*"([a-z_]+)"|^\s+code(?::\s*str)?\s*=\s*"([a-z_]+)"'
+    r'|(?:\(|return )"refused", "([a-z_]+)"|^\s+return "([a-z_]+)", [A-Z_]+\s*(?:#|$)',
     re.M,
 )
 
@@ -452,9 +465,16 @@ def test_every_decline_code_in_the_source_is_a_counter_label() -> None:
         for p in src.rglob("*.py")
         for m in _DECLINE_LITERAL.finditer(p.read_text(encoding="utf-8"))
     }
+    # Codes held in tables rather than written at a raise: sql_guard's engine errors.
+    found |= {code for _, code, _ in sql_guard._COULD_NOT_RUN}
     assert len(found) > 50  # the scan still finds the codes
-    assert found - hosted.REFUSAL_KINDS - hosted.FAILURE_KINDS == set()
+    assert {"not_allowed", "engine_failed", "too_slow", "slow_function"} <= found
+    assert found - hosted.REFUSAL_KINDS - hosted.FAILURE_KINDS - hosted.FAULT_CODES.keys() == set()
     assert hosted.FAILURE_KINDS.isdisjoint(hosted.REFUSAL_KINDS) and hosted.OTHER not in hosted.REFUSAL_KINDS
+    assert (
+        hosted.REFUSAL_KINDS.isdisjoint(hosted.FAULT_CODES)
+        and set(hosted.FAULT_CODES.values()) <= hosted.FAILURE_KINDS
+    )
 
 
 def test_outcome_labels_come_only_from_the_enumerations() -> None:
@@ -469,6 +489,39 @@ def test_outcome_labels_come_only_from_the_enumerations() -> None:
     assert hosted.outcome_of({"refused": "timeout"}) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "no_rate"}) == ("refused", "no_rate")
     assert hosted.outcome_of({"refused": ["no_rate"]}) == ("answered", None)  # not a code: never a label
+    # The engine's own faults are failures, whatever the tool that met them called them.
+    assert hosted.outcome_of({"refused": "too_slow"}) == ("failed", "timeout")
+    assert hosted.outcome_of({"refused": "engine_failed"}) == ("failed", "error")
+    assert hosted.outcome_of({"refused": "slow_function"}) == ("refused", "slow_function")
+    assert hosted.outcome_of({"refused": "not_allowed"}) == ("refused", "not_allowed")
+
+
+@pytest.mark.parametrize("fmt", ["csv", "json"])
+def test_an_exception_escaping_a_tool_counts_by_its_code_never_its_answer(tmp_path: Path, fmt: Fmt) -> None:
+    """An exception with a code that isn't a known decline code (an int, an HTTP status) is a fault."""
+
+    class Status(Exception):
+        code = 404
+
+    class Odd(Exception):
+        code = "ECONNRESET"
+
+    class Declined(Exception):
+        code = "no_rate"
+
+    class Slow(Exception):
+        code = "too_slow"
+
+    cases = [(Status(), "failed:error"), (Odd(), "failed:error"), (ValueError(), "failed:error"),
+             (Declined(), "refused:no_rate"), (Slow(), "failed:timeout")]  # fmt: skip
+    for exc, label in cases:
+        metrics = Metrics(frozenset({"q"}))
+
+        def boom(e: Exception = exc) -> str:
+            raise e
+
+        CallGuard(cfg(tmp_path), metrics)("q", boom, fmt)
+        assert metrics._summary() == {f"q|{label}|<1s": 1}, (exc, fmt)
 
 
 def test_a_decline_counts_as_one_only_when_it_is_the_answer(tmp_path: Path) -> None:

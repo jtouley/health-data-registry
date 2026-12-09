@@ -2018,7 +2018,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
     try:
         out = engine.query_sql(sql)
     except (SqlRefused, QueryRefused) as e:
-        code = getattr(e, "code", "refused")
+        code = e.code
         private = [
             ds
             for ds in engine.registry
@@ -2036,7 +2036,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
                 + _listed([ds.entry.source.landing_url for ds in private], "or")
                 + f". For published papers, {SEARCH_PUBMED}.",
             )
-        # A refusal with a next step of its own (too_large, too_slow, lake_unverified, a sum rule's, ...) keeps
+        # A refusal with a next step of its own (too_large, slow_function, lake_unverified, a sum rule's, ...) keeps
         # it; the others point to the tools that answer most questions without SQL.
         if code in _SUM_RULE_CODES:
             step = next_step_for(code)

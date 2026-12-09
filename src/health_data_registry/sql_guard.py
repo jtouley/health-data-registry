@@ -580,7 +580,7 @@ def _check_nodes(tree: exp.Expr) -> None:
         ):
             raise SqlRefused("too_large", _UNBOUNDED_MESSAGE)
         if isinstance(node, _SLOW_CLASSES):
-            raise SqlRefused("too_slow", _SLOW_MESSAGE)
+            raise SqlRefused("slow_function", _SLOW_MESSAGE)
         if isinstance(node, exp.Anonymous):
             if str(node.name).casefold() in _ANONYMOUS_FUNCTIONS:
                 continue

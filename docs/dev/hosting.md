@@ -158,24 +158,32 @@ From day one, and tested (`tests/test_hosted.py`):
 - Every library log record (the MCP SDK, uvicorn, httpx2, huggingface_hub) is cut to its logger name, level and
   exception type, because a library message or exception can quote its input (a validation error does).
   Records below WARNING are dropped.
-- Every log line is timed to the hour, in UTC (`2026-12-09T14:00Z`), never to the minute or second.
+- Every log line is timed to the hour, in UTC (`2026-12-09T14:00Z`), never to the minute or second. That is
+  our own stamp only: the Space's log collector stamps each line with the time it arrives, and a few lines are
+  still written at the moment of a call (the `engine poisoned` warnings, and library warnings cut down by the
+  privacy filter). None of them names a tool or an argument.
 - **Usage counters** (the maintainer's decision of 9 Dec 2026), so we can see where the tools fail real users.
   `Metrics` in `hosted.py` keeps them in memory and writes one summary line to the server's own log at the top of
-  every hour, then starts again from zero. Each line is `tool|outcome|latency: count`, for example
-  `{"get_rate|refused:no_denominator|<1s": 3, "get_series|answered|1-5s": 12}`. What is counted:
+  every hour, then starts again from zero. The line is `tool calls in the hour from <hour>: {...}`, a JSON object
+  whose keys are `tool|outcome|latency` and whose values are counts, for example
+  `tool calls in the hour from 2026-12-09T07:00Z: {"get_rate|refused:no_denominator|<1s": 3, "get_series|answered|1-5s": 12}`.
+  The counts so far are also written when the server shuts down or restarts itself after being poisoned, so the
+  hour before a restart isn't lost; a crash that kills the process outright still loses them. What is counted:
   - **Tool:** a name from the server's own tool list; any other name counts as `other`.
   - **Outcome:** `answered`; `refused:<kind>`, the decline's code (`no_denominator`, `unknown_condition`,
     `rate_limited`, `busy`, `too_large` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on
-    that list; or `failed:error` (a fault) or `failed:timeout` (out of time).
+    that list; or `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing
+    or giving an unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the
+    engine stopped at its deadline, code `too_slow`).
   - **Latency:** one of `<1s`, `1-5s`, `5-30s`, `30-120s`, `>120s`.
 
   Never counted or logged: argument values (conditions, places, years, SQL), question text, session ids, IP
-  addresses, user agents, tokens, and any time finer than the hour. Every label comes from a fixed list in the
-  code, so no argument can become a label and the number of labels stays small. The summary is written on a timer,
-  never by a call, so its time says nothing about when a question came. A test calls every tool with marked
+  addresses, user agents and tokens; the counters time nothing finer than the hour. Every label comes from a
+  fixed list in the code, so no argument can become a label and the number of labels stays small. The hourly
+  summary is written on a timer, never by a call, so its time says nothing about when a question came, and it
+  names the hour it covers. A test calls every tool with marked
   arguments and checks that no mark reaches the counters or the log (`tests/test_hosted.py`). The counters stay on
-  the server and are lost on a restart; a call the MCP SDK rejects before the tool runs (an argument of the wrong
-  type) is not counted.
+  the server; a call the MCP SDK rejects before the tool runs (an argument of the wrong type) is not counted.
 - No analytics or telemetry: nothing is sent off the server. `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1`
   in the image.
 - Hugging Face, which runs the proxy in front of the Space, records visit information such as IP addresses (its
@@ -214,9 +222,10 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    change it there and run `make docs`.
 
 Ongoing: publish a new hub release with `export-public`; restart the Space (or pin `HDR_HUB`) to move to it, since a
-running server keeps the release it resolved at start. Read the hourly counters in the Space's logs (Logs, then Container;
-search for `tool calls in the past hour`) for refusals, failures, timeouts and rate limits. A free Space sleeps after 48 hours without traffic and wakes on the next request; the
-first request after waking waits for the container to start.
+running server keeps the release it resolved at start. Read the hourly counters in the Space's logs (Logs, then
+Container; search for `tool calls in the hour from`) for refusals, failures, timeouts and rate limits. A free Space
+sleeps after 48 hours without traffic and wakes on the next request; the first request after waking waits for the
+container to start.
 
 ## Facts checked, with sources (24 Nov 2026)
 
