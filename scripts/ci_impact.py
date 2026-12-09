@@ -3,6 +3,7 @@
 Usage:
   python scripts/ci_impact.py --base MERGE_BASE [--github-output FILE]   # a pull request or a pre-pr push
   python scripts/ci_impact.py --full [--github-output FILE]              # main, the merge queue, nightly
+  python scripts/ci_impact.py --base MERGE_BASE --root CHECKOUT          # another checkout (routing.yml)
 
 It prints one JSON object and, with --github-output, writes the same keys as step outputs:
 
@@ -10,6 +11,10 @@ It prints one JSON object and, with --github-output, writes the same keys as ste
   tests   "all", "none", or a JSON list of the test files to run
   dbt     true when the dbt build on fixtures must run
   kit     true when the Claude Projects kit must be built
+  routing true when the routing check (.github/workflows/routing.yml, eval/routing.py) must run: a change to
+          tools.py, coverage.py, geo.py or registry.py (ROUTING_MODULES), to the routing check itself, or to
+          catalog/, semantic/, contracts/ or control_plane/ (conditions, aliases, places, series); always when
+          everything runs
   reason  one line per rule that fired, for the log
 
 The rules, in order, for each path changed since the merge base (`git diff --name-only`, renames as delete + add,
@@ -85,6 +90,23 @@ DATA_TOPS = (
 DBT_TOPS = ("contracts/", "control_plane/", "semantic/", "catalog/", "transform/")
 # The modules `make transform` runs: transform_gen --check, and dbt's duckdb plugin (transform/profiles.yml).
 DBT_MODULES = frozenset({"health_data_registry.transform_gen", "health_data_registry.dbt_raw"})
+# The modules whose code decides what search_datasets and suggest_datasets return (tools.py, coverage.py, geo.py,
+# and registry.py, which reads the catalog), and the routing check itself (eval/routing.py). Only these, not what
+# they import: their import closure is nearly every module, which would run the check on almost any change. A
+# change elsewhere that still moves a ranking shows on the next routing run, or by hand (workflow_dispatch).
+ROUTING_MODULES = frozenset(
+    {
+        "health_data_registry.tools",
+        "health_data_registry.coverage",
+        "health_data_registry.geo",
+        "health_data_registry.registry",
+        "eval.routing",
+        "eval.routing_rank",
+    }
+)
+# The declarations the two tools read: conditions, aliases and places (catalog/), series (semantic/), condition
+# labels (contracts/), and the go-live state and owner decisions the registry loads (control_plane/).
+ROUTING_TOPS = ("catalog/", "semantic/", "contracts/", "control_plane/")
 DOC_FILES = frozenset(
     {
         "README.md",
@@ -110,6 +132,7 @@ class Impact:
     tests: set[str] = field(default_factory=set)
     dbt: bool = False
     kit: bool = False
+    routing: bool = False
     reasons: list[str] = field(default_factory=list)
 
     def everything(self, why: str) -> None:
@@ -118,9 +141,23 @@ class Impact:
 
     def as_dict(self) -> dict[str, object]:
         if self.full:
-            return {"full": True, "tests": "all", "dbt": True, "kit": True, "reason": self.reasons}
+            return {
+                "full": True,
+                "tests": "all",
+                "dbt": True,
+                "kit": True,
+                "routing": True,
+                "reason": self.reasons,
+            }
         tests: object = sorted(self.tests) if self.tests else "none"
-        return {"full": False, "tests": tests, "dbt": self.dbt, "kit": self.kit, "reason": self.reasons}
+        return {
+            "full": False,
+            "tests": tests,
+            "dbt": self.dbt,
+            "kit": self.kit,
+            "routing": self.routing,
+            "reason": self.reasons,
+        }
 
 
 def changed_paths(base: str, root: Path = ROOT) -> list[str]:
@@ -191,6 +228,8 @@ def impact(paths: list[str], root: Path = ROOT, full: bool = False) -> Impact:
             out.kit = True
             if path.startswith(DBT_TOPS):
                 out.dbt = True
+            if path.startswith(ROUTING_TOPS):
+                out.routing = True
             out.reasons.append(
                 f"{path}: data; the {len(hits)} modules that name it"
                 + (", and dbt" if path.startswith(DBT_TOPS) else "")
@@ -208,6 +247,9 @@ def impact(paths: list[str], root: Path = ROOT, full: bool = False) -> Impact:
     if changed_modules & dbt_needs:
         out.dbt = True
         out.reasons.append("a module the dbt build imports changed: dbt")
+    if changed_modules & ROUTING_MODULES:
+        out.routing = True
+        out.reasons.append("a module search_datasets or suggest_datasets runs changed: the routing check")
     return out
 
 
@@ -228,16 +270,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base", help="the merge base to compare with (a commit)")
     ap.add_argument("--full", action="store_true", help="run everything (main, the merge queue, nightly)")
     ap.add_argument("--github-output", type=Path, help="append the results as step outputs to this file")
+    ap.add_argument(
+        "--root",
+        type=Path,
+        default=ROOT,
+        help="the checkout to read (default: this one); it is read, never run",
+    )
     a = ap.parse_args(argv)
     if not a.full and not a.base:
         ap.error("--base is required unless --full")
-    result = impact(changed_paths(a.base) if not a.full else [], full=a.full).as_dict()
+    root = a.root.resolve()
+    result = impact(changed_paths(a.base, root) if not a.full else [], root, full=a.full).as_dict()
     for line in result["reason"]:  # type: ignore[attr-defined]
         print(line, file=sys.stderr)
     print(json.dumps(result))
     if a.github_output:
         with a.github_output.open("a", encoding="utf-8") as f:
-            for key in ("full", "tests", "dbt", "kit"):
+            for key in ("full", "tests", "dbt", "kit", "routing"):
                 value = result[key]
                 f.write(f"{key}={value if isinstance(value, str) else json.dumps(value)}\n")
             # The test files as a JSON array; the test job checks each one against TEST_FILE before pytest sees it.

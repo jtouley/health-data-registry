@@ -19,6 +19,9 @@ differences are listed below, so a later run can be compared with it.
 | `dev/dev.jsonl` | The DEV questions: 29 expected records, no answers |
 | `golive_run.py` | Go-live runs: seals a newly written question set, opens it for the evaluator, and writes the readiness record |
 | `mcp_harness.py` | The go-live answerer's MCP client: runs tool calls through the real stdio server and logs each one in full |
+| `routing.py` | The routing check: compares main's and a change's rankings question by question ([The routing check](#the-routing-check)) |
+| `routing_rank.py` | Asks `search_datasets` and `suggest_datasets` each routing question and writes the rankings; runs any checkout's code |
+| `dev/routing_dev.jsonl` | The routing check's DEV questions: 60, each with its expected source ids |
 | `golive/` | The go-live prompts (`prompts/`), the evaluator's rubric and output schema, and `sets.jsonl` (sealed sets, sha256 only) |
 
 Quick start, on DEV: drive the questions through the server ([Driving a run](#driving-a-run)), score the run
@@ -477,3 +480,102 @@ counted in the run's `precheck_disagreements`.
   that hasn't passed and isn't kept live, in plain words.
 - The local stdio server still reads every dataset. `list_sources` and `list_caveats` mark each one "live", "live,
   not yet passed the gate" or "not yet live" with what it is missing.
+
+## The routing check
+
+A fast check of the first step a client takes: finding the dataset. For each question, `search_datasets` and
+`suggest_datasets` rank the catalogued datasets, once with main's code and once with the change's, and the check
+compares where each question's expected datasets land. It takes seconds, needs no Claude API key and no lake, and
+stores no baseline: both rankings are computed in the same run. It doesn't replace the TEST run above, which scores
+whole answers.
+
+### What it scores
+
+`routing_rank.py` asks each tool the whole question, as a client could:
+
+- `search_datasets(topic=<question>, limit=20)`, its rows in order. The MCP tool's default limit is 5; 20 (the
+  tool's cap) keeps ranks below 5 visible to MRR.
+- `suggest_datasets(<question>)`, its rows in order, keeping only those marked `yes` or `unknown`. A `no` row says
+  the source can't answer, so it never counts as found. The literature branch (abstracts, meetings) is read the
+  same way, by `source_id`.
+
+A refusal, or a tool that raises, is an empty ranking. For each question and tool, `routing.py` computes recall@5,
+hit@1 and MRR (1 over the rank of the first expected dataset). A question is **worse** when any of the three falls
+by more than 1e-9, even if another rises. The check fails when any question is worse on either tool, or when the
+change's code raised. Ties are broken as the tools break them (search by id, alphabetically), because that is the
+order a client sees: a change to a tie-break that moves an expected dataset down fails the check.
+
+Catalog changes are handled so a stale label fails as stale, not as a routing regression:
+
+- An expected dataset that is in only one of the two catalogs (removed or renamed) makes the question **stale**.
+  It is left out and counted.
+- A dataset the change adds is taken out of the change's ranking before scoring. A question where a new dataset
+  ranks above an expected one is counted as **displaced**. Both are reasons to re-audit the labels; neither fails
+  the check.
+- A change to an expected dataset's own entry (its conditions, aliases or places) is compared as usual: that is
+  what the check is for.
+
+Question ids are the first 12 hex digits of the question's sha256.
+
+### The two sets
+
+- **DEV** (`dev/routing_dev.jsonl`, sha256 pinned as `DEV_SHA256` in `routing.py`): the 60 questions the GraphRAG
+  lab (branch `wip/graphrag-demo`, `labs/graphrag`) wrote from catalog/ alone. They were committed in plaintext,
+  so they are no longer held out. Read them and tune against them. Per-question rows are printed for DEV only.
+- **The sealed set**: 60 to 80 clinician-style questions written fresh by agents that read only catalog/ and were
+  told to use clinicians' own words (lay names, abbreviations, synonyms the catalog doesn't use). It is encrypted
+  with age to the same recipient as TEST, kept in the private ops dataset under `routing/`, and never committed or
+  printed. `SEALED` in `routing.py` names its path and both sha256s; it is `None` until a reviewed pull request
+  registers one, and until then the workflow runs DEV only. Its output is pass or fail, the worse, same and better
+  counts, and the mean metrics: `require_dev` raises `SealedSplitError` for per-question rows, as `report.py` does.
+  Hard rule 14 applies: never change tools, synonyms or the catalog because of a sealed result.
+
+### Running it on DEV
+
+From the repo root, with main checked out beside it (`git worktree add ../hdr-main origin/main`):
+
+```sh
+uv run --project ../hdr-main python -P eval/routing_rank.py --root ../hdr-main \
+  --questions eval/dev/routing_dev.jsonl --out ../routing-main.json
+uv run python -P eval/routing_rank.py --root . --questions eval/dev/routing_dev.jsonl --out ../routing-change.json
+uv run python -m eval.routing compare --labels eval/dev/routing_dev.jsonl --split dev \
+  --base ../routing-main.json --head ../routing-change.json --questions
+```
+
+`routing_rank.py` imports `health_data_registry` from whichever environment runs it, so `--project` picks the code.
+It prints counts only. `compare` exits 0 on a pass, 1 on a fail and 2 when it can't run. `python -m eval.routing
+check-labels --labels <file>` checks any label file's format and expected datasets against the catalog, printing
+counts only. DEV is read only at its pinned hash: no `--expect-sha` stands in for it, so no other file can be
+printed as DEV.
+
+### In CI
+
+`.github/workflows/routing.yml` runs on a pull request into main when `scripts/ci_impact.py` sets `routing`
+(tools.py, coverage.py, geo.py, registry.py, the check itself, or catalog/, semantic/, contracts/, control_plane/),
+and by hand with a commit sha. A pull request is compared as GitHub's test merge commit against that commit's first
+parent, main, so the diff is the pull request's alone; a manual run compares the commit with its merge base.
+
+Scoring a change on held-out questions means the change's code must read them, and the key must reach the run. A
+`pull_request` run gets no secrets, so the workflow runs on `pull_request_target`: GitHub takes the workflow from
+main, and the run's ref is main, so the `routing` environment (main only) lets it in. That is the sharp edge, and
+the workflow handles it this way:
+
+- Every step on the runner runs main's code. The change is fetched by sha as git objects and checked out only for
+  `ci_impact.py` to read as text and for containers to run.
+- The change's dependencies are installed in a container that ends before anything is decrypted. It ranks in a
+  second container with no network, a read-only root and no capabilities, given the questions alone, never the
+  labels (`scripts/routing_container.sh`). Main's code reads the one file it writes as untrusted data, and its
+  output is never printed on the sealed run.
+- `EVAL_TEST_KEY` is set only on the decrypt step and `EVAL_HF_TOKEN` only on the fetch step; both run main's
+  `sealed_run.py`. The plaintext and everything made from it are deleted at the end.
+- A fork's pull request gets DEV only; a maintainer can run the sealed set by hand on its merge commit.
+
+What remains: the change's code sees the sealed questions, and the run reports pass or fail and counts, so an author
+who pushes many probing commits learns a few bits per run. Add a required reviewer to `routing` if every sealed run
+should wait for approval. `EVAL_TEST_KEY` also unlocks TEST, so the same care covers both. Every run is in the
+Actions history; there is no separate use log.
+
+To register a sealed set: write it as JSON lines (`id`, `question`, `expected_source_ids`, optional `basis`), check
+it with `check-labels`, encrypt it with `age --encrypt --recipient <TEST's recipient>`, upload the ciphertext to the
+ops dataset under `routing/<ciphertext sha256>.age`, delete the plaintext, and set `SEALED` in a reviewed pull
+request. A new set replaces the old one; never edit one.

@@ -43,6 +43,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
+  routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
+  change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
+  Claude API key, and stores no baseline. DEV is the GraphRAG lab's 60 questions (`eval/dev/routing_dev.jsonl`),
+  now public; a held-out set, sealed with age like TEST, is registered in `eval/routing.py` once written.
 - Every hub release carries `build.json`, the build manifest of the transform build behind it: the snapshot ids
   and raw file hashes it read, the contract and semantic model versions and hashes, the code commit, the dbt and
   DuckDB versions, the dbt settings, and the quality checks it passed. The same inputs always give the same file,
