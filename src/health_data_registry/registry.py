@@ -1729,9 +1729,20 @@ def default_root() -> Path:
     return here.parent / "_registry"
 
 
+def load_yaml(text: str) -> Any:
+    """yaml.safe_load, with PyYAML's libyaml-backed safe loader where the wheel has it (every platform PyYAML
+    publishes wheels for), else its pure-Python one. Both build the same documents from the same safe tags; libyaml
+    is several times faster, which matters because every tool call and most tests load the whole registry (#489:
+    under coverage, the pure-Python parser was most of the test suite's time). tests/test_registry_yaml.py checks
+    the two agree on every YAML file the registry and dbt project hold."""
+    if hasattr(yaml, "CSafeLoader"):
+        return yaml.load(text, Loader=yaml.CSafeLoader)
+    return yaml.safe_load(text)
+
+
 def _yaml(path: Path) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return load_yaml(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
