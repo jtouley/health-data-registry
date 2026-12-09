@@ -3,8 +3,8 @@
 Usage (CI, pull_request events only; see the changes job in .github/workflows/ci.yml):
   python scripts/verdict_reuse.py --repo OWNER/NAME --sha HEAD_SHA --base BASE_REF --tested-commit TESTED_SHA
 
-The pre-PR gate (docs/dev/README.md#the-pre-pr-gate) runs CI on `pre-pr/<branch>` and then on the PR, for the same
-commit. The PR's run reuses the whole pre-pr verdict ("CI result": checks, tests and dbt; mutation tests run
+An optional push to `pre-pr/<branch>` (docs/dev/README.md#the-pr-gate) runs CI there and then on the PR, for the
+same commit. The PR's run reuses the whole pre-pr verdict ("CI result": checks, tests and dbt; mutation tests run
 nightly, not in CI) when, and only when, all of these hold (the tree-equality rule of #96), and ci.yml asks only
 while main has a merge queue, which runs everything before the merge:
 

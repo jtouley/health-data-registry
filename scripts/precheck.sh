@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Optional: the full CI run locally, plus a generated-files drift check, stopping at the first failure. Not a
-# required step: the pre-PR gate asks locally only for the fast checks (docs/dev/README.md#the-pre-pr-gate).
+# required step: locally the PR gate asks only for the commit hooks (docs/dev/README.md#the-pr-gate).
 # Usage: make precheck [COV_FLOOR=85]
-# Before a pre-pr push, merge origin/main into the branch if it moved, then push to pre-pr/<branch> and wait for
-# every check to be green (CLAUDE.md, "How changes land").
+# Before a push, merge origin/main into the branch if it moved, then push the branch and open the PR; the PR's CI
+# is the one full run (CLAUDE.md, "How changes land").
 #
-# Not covered here: CodeQL and the Python 3.13 leg of the test matrix, which run only in CI (on the pre-pr push
-# and again on the PR). Mutation tests are not part of CI or precheck: they run nightly on main
+# Not covered here: CodeQL and the Python 3.13 leg of the test matrix, which run only in CI (on the PR). Mutation tests are not part of CI or precheck: they run nightly on main
 # (.github/workflows/mutation.yml); `make mutate` runs them locally when you want them. Each step prints one
 # PASS/FAIL line; a summary of every step that ran follows at the end.
 #
@@ -81,7 +80,7 @@ docs_drift() {
 
 if [ -n "$(git status --porcelain=v1 --untracked-files=all)" ]; then
   echo "Note: the working tree has uncommitted changes. CI checks the commit you push, so commit and rerun before"
-  echo "pushing to pre-pr/<branch>."
+  echo "pushing the branch."
 fi
 
 step "contract versions (each changed contract bumped as its change class requires)" "${MAKE}" --no-print-directory contract-versions
@@ -96,5 +95,5 @@ step "generated files drift (make docs and make contracts, then git diff --exit-
 
 finish
 echo
-echo "precheck PASSED. Next: merge origin/main into the branch if it moved (then run precheck again), push this"
-echo "commit to pre-pr/<branch>, and wait for every CI check to be green."
+echo "precheck PASSED. Next: merge origin/main into the branch if it moved (then run precheck again), push the"
+echo "branch, open the PR, and wait for its CI."

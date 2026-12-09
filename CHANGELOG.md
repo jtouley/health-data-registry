@@ -184,6 +184,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- No pre-pr step and no push hook (the maintainer's decision, 9 Dec 2026): main has no merge queue, so a run on
+  `pre-pr/<branch>` and the PR's run both ran everything, and every change ran the full CI twice. A change now goes
+  straight to its PR branch through the commit hooks, the PR's CI is the one full run, and a PR merges only on a
+  green "CI result". `scripts/pre_push_gate.py` and its `pre-push` hook are gone; `make hooks` installs the commit
+  hooks only. A push to `pre-pr/**` still runs CI, as an option.
+
 - Nightly mutation tests split `registry.py` into shards of about 90 estimated mutants instead of 50. On main,
   `--list --all` lists 215 shards instead of 227. The reason is the coverage model (#290): merged with main it
   lists 241 shards at 50, past the 240 the headroom check allows, and 223 at 90. Every mutant still runs; only
