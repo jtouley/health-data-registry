@@ -76,12 +76,15 @@ unit_tests:
       month: 1
       _snapshot_id: s1
       _raw_sha256: h1
+# The place key is read from the jurisdiction column: USA for 'United States', and a row for any other
+# jurisdiction (the warn rule national_rows_only lets it through) is named, never keyed to the nation.
 - name: fct_nchs_resp_deaths_pct_keeps_every_row_and_says_why_a_value_is_empty
   model: fct_nchs_resp_deaths_pct
   given:
   - input: ref('int_nchs_resp_deaths_pct')
     rows:
-    - weekending_date: 2026-01-03
+    - state: United States
+      weekending_date: 2026-01-03
       start_date: 2025-12-28
       data_as_of: 2026-01-07
       pathogen: COVID-19
@@ -94,7 +97,8 @@ unit_tests:
       suppressed: null
       _snapshot_id: s1
       _raw_sha256: h1
-    - weekending_date: 2026-01-03
+    - state: United States
+      weekending_date: 2026-01-03
       start_date: 2025-12-28
       data_as_of: 2026-01-07
       pathogen: RSV
@@ -107,7 +111,8 @@ unit_tests:
       suppressed: note
       _snapshot_id: s1
       _raw_sha256: h1
-    - weekending_date: 2026-01-03
+    - state: United States
+      weekending_date: 2026-01-03
       start_date: 2025-12-28
       data_as_of: 2026-01-07
       pathogen: Combined
@@ -120,7 +125,8 @@ unit_tests:
       suppressed: null
       _snapshot_id: s1
       _raw_sha256: h1
-    - weekending_date: 2026-01-03
+    - state: United States
+      weekending_date: 2026-01-03
       start_date: 2025-12-28
       data_as_of: 2026-01-07
       pathogen: Influenza
@@ -133,7 +139,8 @@ unit_tests:
       suppressed: null
       _snapshot_id: s2
       _raw_sha256: 'h2 h3'
-    - weekending_date: 2026-01-03
+    - state: United States
+      weekending_date: 2026-01-03
       start_date: 2025-12-28
       data_as_of: 2026-01-07
       pathogen: COVID-19
@@ -146,7 +153,8 @@ unit_tests:
       suppressed: note
       _snapshot_id: s2
       _raw_sha256: 'h2 h3'
-    - weekending_date: 2026-01-03
+    - state: United States
+      weekending_date: 2026-01-03
       start_date: 2025-12-28
       data_as_of: 2026-01-07
       pathogen: RSV
@@ -159,7 +167,8 @@ unit_tests:
       suppressed: null
       _snapshot_id: s2
       _raw_sha256: 'h2 h3'
-    - weekending_date: 2026-01-03
+    - state: Michigan
+      weekending_date: 2026-01-03
       start_date: 2025-12-28
       data_as_of: 2026-01-07
       pathogen: Influenza
@@ -174,7 +183,8 @@ unit_tests:
       _raw_sha256: 'h2 h3'
   expect:
     rows:
-    - week_end: 2026-01-03
+    - place_key: USA
+      week_end: 2026-01-03
       week_start: 2025-12-28
       cause: COVID-19
       group_kind: Age Group
@@ -188,7 +198,8 @@ unit_tests:
       value_status: published
       _snapshot_id: s1
       _raw_sha256: h1
-    - week_end: 2026-01-03
+    - place_key: USA
+      week_end: 2026-01-03
       week_start: 2025-12-28
       cause: RSV
       group_kind: Age Group
@@ -202,7 +213,8 @@ unit_tests:
       value_status: suppressed by NCHS (a count from 1 to 9)
       _snapshot_id: s1
       _raw_sha256: h1
-    - week_end: 2026-01-03
+    - place_key: USA
+      week_end: 2026-01-03
       week_start: 2025-12-28
       cause: Combined
       group_kind: Sex
@@ -216,7 +228,8 @@ unit_tests:
       value_status: no death recorded in the group
       _snapshot_id: s1
       _raw_sha256: h1
-    - week_end: 2026-01-03
+    - place_key: USA
+      week_end: 2026-01-03
       week_start: 2025-12-28
       cause: Influenza
       group_kind: Sex
@@ -230,7 +243,8 @@ unit_tests:
       value_status: not published
       _snapshot_id: s2
       _raw_sha256: 'h2 h3'
-    - week_end: 2026-01-03
+    - place_key: USA
+      week_end: 2026-01-03
       week_start: 2025-12-28
       cause: COVID-19
       group_kind: Sex
@@ -244,7 +258,8 @@ unit_tests:
       value_status: published
       _snapshot_id: s2
       _raw_sha256: 'h2 h3'
-    - week_end: 2026-01-03
+    - place_key: USA
+      week_end: 2026-01-03
       week_start: 2025-12-28
       cause: RSV
       group_kind: Sex
@@ -258,7 +273,8 @@ unit_tests:
       value_status: not published
       _snapshot_id: s2
       _raw_sha256: 'h2 h3'
-    - week_end: 2026-01-03
+    - place_key: 'not keyed: jurisdiction Michigan is not the nation'
+      week_end: 2026-01-03
       week_start: 2025-12-28
       cause: Influenza
       group_kind: Age Group
