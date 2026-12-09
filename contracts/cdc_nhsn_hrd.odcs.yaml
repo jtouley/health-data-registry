@@ -2358,6 +2358,11 @@ schema:
         value: totalconfc19newadmper100k
       - property: unit
         value: admissions per 100,000 population
+      - property: measureMeaning
+        value:
+          is: "CDC's weekly rate of new hospital admissions of patients with confirmed COVID-19, per 100,000 population, for one place, in the reporting week (Sunday to Saturday)."
+          isNot: "Not a count of cases or of people infected, and not a rate of COVID-19 in the population: it counts only new hospital admissions of patients with confirmed COVID-19. It is CDC's own rate, read as published, never recomputed and never added across weeks or places."
+        description: "From this column's description (CDC's column description: new hospital admissions of patients with confirmed COVID-19 in the reporting week per 100,000 population) and the contract's limitations. Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
     - name: numconfflunewadmped0to4per100k
       physicalType: DOUBLE
       logicalType: number
@@ -2484,6 +2489,11 @@ schema:
         value: totalconfflunewadmper100k
       - property: unit
         value: admissions per 100,000 population
+      - property: measureMeaning
+        value:
+          is: "CDC's weekly rate of new hospital admissions of patients with confirmed influenza, per 100,000 population, for one place, in the reporting week (Sunday to Saturday)."
+          isNot: "Not a count of cases or of people infected, and not a rate of influenza in the population: it counts only new hospital admissions of patients with confirmed influenza. It is CDC's own rate, read as published, never recomputed and never added across weeks or places."
+        description: "From this column's description (CDC's column description: new hospital admissions of patients with confirmed influenza in the reporting week per 100,000 population) and the contract's limitations. Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
     - name: numconfrsvnewadmped0to4per100k
       physicalType: DOUBLE
       logicalType: number
@@ -2619,6 +2629,11 @@ schema:
         value: totalconfrsvnewadmper100k
       - property: unit
         value: admissions per 100,000 population
+      - property: measureMeaning
+        value:
+          is: "CDC's weekly rate of new hospital admissions of patients with confirmed RSV, per 100,000 population, for one place, in the reporting week (Sunday to Saturday). RSV reporting was voluntary until 1 November 2024."
+          isNot: "Not a count of cases or of people infected, and not a rate of RSV in the population: it counts only new hospital admissions of patients with confirmed RSV. It is CDC's own rate, read as published, never recomputed and never added across weeks or places."
+        description: "From this column's description (CDC's column description: new hospital admissions of patients with confirmed RSV in the reporting week per 100,000 population; RSV voluntary until 2024-11-01) and the contract's limitations. Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
     - name: totalconfc19newadmperchosprepabove80pct
       physicalType: DOUBLE
       logicalType: number
