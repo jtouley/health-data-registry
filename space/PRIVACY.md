@@ -1,12 +1,24 @@
 # Privacy
 
-This connector is for doctors asking about public, population-level data. It has no sign-in, no accounts and no
-analytics.
+This connector is for doctors asking about public, population-level data. It has no sign-in and no accounts, and
+it sends nothing to an analytics service.
 
 **What this server keeps about you: nothing.** It never writes down what you asked, the words Claude sent to a
-tool, or which places, years or conditions you looked up. Its log holds only counts: how many times each tool was
-used, whether it answered or refused, and roughly how long it took (for example "get_series, answered, under 1
-second: 12"). It doesn't log addresses or connection identifiers.
+tool, or which conditions, places, years or SQL you used.
+
+**What it counts:** so we can see where the tools let doctors down, the server counts each tool call by three
+things only:
+
+- which tool was used, such as get_rate;
+- how it ended: answered, refused (with the kind of reason, such as "no population counts"), or failed;
+- roughly how long it took: under 1 second, 1 to 5 seconds, and so on.
+
+Once an hour it writes these totals to its own log and starts again from zero, for example "get_rate, refused
+for no population counts, under 1 second: 3". The counts never leave the server, and they are lost when it
+restarts.
+
+**What it never counts or logs:** your questions, anything a tool was asked for, your IP address, your browser or
+app, connection or session identifiers, access keys or tokens, or the time of any call more exactly than the hour.
 
 **What it stores:** copies of public data files from the project's open data hub, so it doesn't download them
 again for every question. Data from WHO is read from WHO when asked, held in memory for a few minutes, and never

@@ -189,4 +189,7 @@ The server is a read-only MCP server. Claude picks the tools; nobody calls them 
   [CITATION.cff](CITATION.cff) and the version you used. Check your journal's rules on AI tools.
 - **Code:** [Apache-2.0](LICENSE). **Data** keeps each publisher's terms, shown with every result. No data is
   stored in this repository.
+- **Privacy:** the hosted connector never logs your questions or what a tool was asked for. It counts only
+  which tool was used, whether it answered, refused or failed, and roughly how long it took, and those counts
+  never leave the server ([what it keeps](space/PRIVACY.md)).
 - **Security:** report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes.

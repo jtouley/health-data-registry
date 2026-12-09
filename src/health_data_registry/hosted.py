@@ -37,8 +37,9 @@ The same tools as the stdio server (server.build_server), with these rules on to
   public addresses (check_egress). Local CLI use is unchanged.
 - Privacy: no request body, tool argument, query string, prompt, session id or IP address is ever logged.
   uvicorn's access log is off; every other library's log record is reduced to its logger name, level and
-  exception type. The only log lines with content are aggregate counters (tool name, status, latency bucket).
-  No analytics, no telemetry.
+  exception type. Log times are to the hour. The only log lines with content are content-free counters, one
+  summary per clock hour: tool name, outcome (answered, refused with its kind, failed) and latency bucket, each
+  label from an enumeration in code (Metrics). They stay on the server; nothing is sent anywhere (no telemetry).
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ from collections.abc import Callable, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
@@ -67,10 +68,12 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from health_data_registry import __version__, tools
+from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import DeadlineExceeded, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, sign, wire_size
+from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS
 from health_data_registry.server import Fmt, Out
 
 # The project's open data hub. The hosted server reads only its tagged releases.
@@ -222,12 +225,44 @@ class HostedConfig:
     )
     rate_per_session: float = field(default_factory=lambda: _env_float("HDR_RATE_PER_SESSION", 30))
     rate_global: float = field(default_factory=lambda: _env_float("HDR_RATE_GLOBAL", 300))
-    metrics_every_s: float = field(default_factory=lambda: _env_float("HDR_METRICS_LOG_S", 3600))
     # Poisoned this long without clearing, the server exits so the platform starts a fresh one (nothing else would).
     poisoned_exit_s: float = field(default_factory=lambda: _env_float("HDR_POISONED_EXIT_S", 900))
 
 
 # ----------------------------------------------------------------------------------------------- counters
+
+
+# Content-free usage counters (the maintainer's decision of 9 Dec 2026): tool, outcome and latency bucket, kept in
+# memory and written to the server's own log once an hour, on the hour. Nothing is sent anywhere. Every label comes
+# from an enumeration in code, never from a request: a tool name only from the server's own tool list, a decline
+# code only from REFUSAL_KINDS, so no argument value can become a label and the number of labels stays bounded.
+
+SUMMARY_EVERY_S = 3600  # one summary per clock hour: no line says when within the hour a call came
+OTHER = "other"  # any tool name or decline code not in the enumerations below
+Outcome = Literal["answered", "refused", "failed"]
+FAILURE_KINDS = frozenset({"error", "timeout"})  # the server couldn't answer: a fault, or out of time
+# What the guard and the middleware decline themselves.
+GUARD_KINDS = frozenset({"busy", "poisoned", "too_large", "rate_limited"})
+# The tools' own decline codes. tests/test_hosted_units.py checks that every literal decline code in the source is
+# here; a code missing from it is counted as "other", never as itself.
+TOOL_KINDS = frozenset({
+    "age_groups_mismatch", "bad_contract_rule", "bad_count", "bad_encoding", "bad_fit_on", "bad_header",
+    "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable",
+    "connect_failed", "crawl_delay_budget", "crawl_incomplete", "damaged", "dns_failed", "dormant", "duplicate_key",
+    "empty", "empty_filter", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
+    "hub_not_private", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
+    "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched",
+    "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_hardened",
+    "not_live", "not_private_tier", "not_select", "out_of_scope", "parameter", "parse_error", "place_not_covered",
+    "proxy_config", "proxy_error", "query_failed", "question_too_long", "redirect_refused", "robots_disallowed",
+    "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tls_error",
+    "too_complex", "too_long", "too_many_redirects", "totals_disagree", "undeclared_field", "undeclared_join",
+    "unknown_column", "unknown_dataset", "unknown_dimension", "unknown_input", "unknown_metric", "unknown_table",
+    "week_out_of_range",
+})  # fmt: skip
+REFUSAL_KINDS = (
+    frozenset(NEXT_STEPS) | frozenset(SQL_NEXT_STEPS) | SOURCE_UNAVAILABLE | TOOL_KINDS | GUARD_KINDS
+) - FAILURE_KINDS
 
 
 def latency_bucket(seconds: float) -> str:
@@ -237,30 +272,67 @@ def latency_bucket(seconds: float) -> str:
     return ">120s"
 
 
-class Metrics:
-    """Aggregate counters only: (tool, status, latency bucket) -> count. Logged as a summary now and then."""
+def outcome_label(outcome: Outcome, kind: str | None = None) -> str:
+    """answered, refused:<kind> or failed:<kind>, with the kind only from the enumerations above."""
+    if outcome == "answered":
+        return "answered"
+    if outcome == "failed":
+        return f"failed:{kind if kind in FAILURE_KINDS else 'error'}"
+    return f"refused:{kind if kind in REFUSAL_KINDS else OTHER}"
 
-    def __init__(self, every_s: float = 3600, clock: Callable[[], float] = time.monotonic) -> None:
+
+def outcome_of(out: Out) -> tuple[Outcome, str | None]:
+    """How a tool's answer counts: answered, or its decline's code (an unexpected fault or a timeout: failed)."""
+    code = tools.declined(out)
+    if code is None:
+        return "answered", None
+    return ("failed", code) if code in FAILURE_KINDS else ("refused", code)
+
+
+class Metrics:
+    """Content-free counters only: (tool, outcome, latency bucket) -> count, in memory, summarised hourly to the log.
+
+    A tool name outside `tool_names` (the server's own list, set once the server is built) is counted as "other".
+    """
+
+    def __init__(
+        self, tool_names: frozenset[str] = frozenset(), clock: Callable[[], float] = time.time
+    ) -> None:
         self.counts: Counter[tuple[str, str, str]] = Counter()
-        self._every = every_s
+        self.tool_names = tool_names
         self._clock = clock
-        self._last = clock()
         self._lock = threading.Lock()
 
-    def record(self, tool: str, status: str, seconds: float) -> None:
+    def record(self, tool: str, outcome: Outcome, kind: str | None, seconds: float) -> None:
+        key = (
+            tool if tool in self.tool_names else OTHER,
+            outcome_label(outcome, kind),
+            latency_bucket(seconds),
+        )
         with self._lock:
-            self.counts[(tool, status, latency_bucket(seconds))] += 1
-            due = self._clock() - self._last >= self._every
-        if due:
-            self.flush()
+            self.counts[key] += 1
+
+    def summary(self) -> dict[str, int]:
+        """The counts so far, as `tool|outcome|latency bucket: count`, without clearing them."""
+        with self._lock:
+            return {"|".join(k): v for k, v in sorted(self.counts.items())}
 
     def flush(self) -> None:
+        """Write the summary to the log and start counting afresh. Nothing is written when nothing was counted."""
         with self._lock:
             summary = {"|".join(k): v for k, v in sorted(self.counts.items())}
             self.counts.clear()
-            self._last = self._clock()
         if summary:
-            log.info("tool calls since last summary: %s", json.dumps(summary))
+            log.info("tool calls in the past hour: %s", json.dumps(summary))
+
+    def seconds_to_next_summary(self) -> float:
+        """Until the next whole clock hour (UTC), so a summary's time says nothing about any call within it."""
+        return SUMMARY_EVERY_S - self._clock() % SUMMARY_EVERY_S
+
+    def run(self, stop: threading.Event) -> None:
+        """Flush on every whole hour until `stop` is set; on a timer of its own, never from a call."""
+        while not stop.wait(self.seconds_to_next_summary()):
+            self.flush()
 
 
 # ------------------------------------------------------------------------------------------- the guard
@@ -401,30 +473,35 @@ class CallGuard:
     def __call__(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
         start = time.monotonic()
         budget = self.cfg.tool_timeout_s
-        box: dict[str, Any] = {"status": "error"}
+        # How the call counts: (outcome, kind). Every kind is a constant here or a decline code from the tools,
+        # which the counters keep only when it is in REFUSAL_KINDS.
+        box: dict[str, Any] = {"status": ("failed", "error")}
         owner = object()
 
         if self.poisoned():  # refused before any thread or lock: the earlier work may still be running
-            self.metrics.record(tool, "poisoned", time.monotonic() - start)
+            self.metrics.record(tool, "refused", "poisoned", time.monotonic() - start)
             return tools.message(POISONED, fmt, refused="busy")
 
         def work() -> None:
             if not self._acquire(owner, budget - (time.monotonic() - start)):
-                box["status"], box["out"] = "busy", tools.message(BUSY, fmt, refused="busy")
+                box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
                 return
             try:
                 if self.poisoned():  # became poisoned while this call waited for the engine
-                    box["status"], box["out"] = "poisoned", tools.message(POISONED, fmt, refused="busy")
+                    box["status"] = ("refused", "poisoned")
+                    box["out"] = tools.message(POISONED, fmt, refused="busy")
                     return
                 left = budget - (time.monotonic() - start)
                 with call_deadline(left):
-                    box["out"], box["status"] = fn(), "ok"
+                    box["out"] = fn()
+                # Read here, in the tool's own context, where its decline (if any) was built.
+                box["status"] = outcome_of(box["out"])
             except DeadlineExceeded:
-                box["status"] = "timeout"
+                box["status"] = ("failed", "timeout")
                 box["out"] = tools.refusal(DeadlineExceeded(budget), fmt)
             except Exception as e:  # noqa: BLE001 - every failure becomes plain words
-                box["status"] = "refused" if getattr(e, "code", None) else "error"
                 box["out"] = tools.refusal(e, fmt)
+                box["status"] = outcome_of(box["out"])
             finally:
                 self._release(owner)
 
@@ -436,13 +513,14 @@ class CallGuard:
             with self._state:
                 self._stuck.append(worker)  # poisoned until it ends: no new call runs beside it
             self._release(owner)  # never let the stuck worker hold the engine for the calls behind it
-            box["status"], box["out"] = "timeout", tools.refusal(DeadlineExceeded(budget), fmt)
+            box["status"], box["out"] = ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
         out: Out = box["out"]
+        outcome, kind = box["status"]
         size = wire_size(out)
         if size > self.cfg.max_result_chars:
-            box["status"] = "too_large"
+            outcome, kind = "refused", "too_large"
             out = tools.message(too_large_message(size, self.cfg.max_result_chars), fmt, refused="too_large")
-        self.metrics.record(tool, box["status"], time.monotonic() - start)
+        self.metrics.record(tool, outcome, kind, time.monotonic() - start)
         return out
 
 
@@ -585,7 +663,7 @@ class HostedMiddleware:
             limited = self.limiter.check(session)
             if limited is not None:
                 which, wait = limited
-                self.metrics.record(tool, "rate_limited", 0.0)
+                self.metrics.record(tool, "refused", "rate_limited", 0.0)
                 await _too_many(msg.get("id"), which, wait)(scope, replay, send)
                 return
         if isinstance(msg, dict) and msg.get("method") == "initialize" and session is None:
@@ -656,11 +734,18 @@ _LIBRARY_LOGGERS = (
 )
 
 
+class HourFormatter(logging.Formatter):
+    """Times to the hour, in UTC: no log line says when within an hour anything happened."""
+
+    def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
+        return time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(record.created))
+
+
 def configure_logging(stream: Any = None) -> logging.Handler:
     """Replace every root handler with one privacy-filtered handler, and silence the libraries' own handlers."""
     handler = logging.StreamHandler(stream or sys.stderr)
     handler.addFilter(PrivacyFilter())
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    handler.setFormatter(HourFormatter("%(asctime)s %(levelname)s %(message)s"))
     root = logging.getLogger()
     for h in list(root.handlers):
         root.removeHandler(h)
@@ -745,7 +830,7 @@ def build_hosted(
     # live until they pass (golive.py); every other one is refused in plain words. Set here as well, so an engine
     # passed in (tests, another entry point) is held to the same rule; pinned engines for later pages inherit it.
     engine.require_live = True
-    metrics = Metrics(cfg.metrics_every_s, clock=clock)
+    metrics = Metrics()  # its tool names are set below, from the server's own tool list
     guard = CallGuard(cfg, metrics, engine)
     limiter = RateLimiter(cfg.rate_per_session, cfg.rate_global, clock=clock)
     state = Hosted(cfg, reg, engine, guard, limiter, metrics)
@@ -783,6 +868,7 @@ def build_hosted(
     app.add_route("/healthz", healthz, methods=["GET"])
     app.add_route("/", index, methods=["GET"])
     names = {t.name for t in mcp._tool_manager.list_tools()}
+    metrics.tool_names = frozenset(names)
     return HostedMiddleware(app, limiter, metrics, names), state
 
 
@@ -838,5 +924,7 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
     app, state = build_hosted(cfg, host=host, egress_checked=True)
     configure_logging()  # the SDK set up its own handler while the server was built; take it back
     threading.Thread(target=state.warm_up, daemon=True, name="warm-up").start()
+    stop = threading.Event()  # never set: the summaries run for the life of the process
+    threading.Thread(target=state.metrics.run, args=(stop,), daemon=True, name="counters").start()
     log.info("serving %s on port %d", MCP_PATH, port)
     uvicorn.Server(uvicorn_config(app, host, port)).run()
