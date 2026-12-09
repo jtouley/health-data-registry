@@ -578,16 +578,36 @@ def _why(reg: Registry, question: str) -> dict[str, tuple[str, str]]:
     return {r["source_id"]: (r["can_answer"], r["why"]) for r in rows}
 
 
-def test_series_pinned_to_age_groups_are_an_age_split(reg: Registry) -> None:
-    # NCHS's series are each pinned to one of its "Age Group" rows: the source publishes by age group.
-    why = _why(reg, "share of deaths involving influenza in the US by age group")
-    assert "by age group" not in why["nchs_resp_deaths_pct"][1]
+def test_series_pinned_to_age_groups_are_offered_but_never_as_a_split_get_series_can_pick(
+    reg: Registry,
+) -> None:
+    # NCHS has one series per age band (pinned to its "Age Group" rows) and no age breakdown: get_series returns
+    # the bands side by side but its age_group argument refuses, so the source is offered, never as a fit.
+    can, why = _why(reg, "share of deaths involving influenza in the US by age group")["nchs_resp_deaths_pct"]
+    assert can == "unknown"
+    assert "0-17 years, 18-64 years and 65+ years" in why and "age_group argument can't pick one yet" in why
 
 
-def test_a_sex_dimension_is_a_sex_split(reg: Registry) -> None:
-    # WHO's HIV incidence has a sex dimension (both sexes, female, male): the source publishes by sex.
-    why = _why(reg, "new HIV infections in Kenya, women and men")
-    assert "by sex" not in why["who_gho_hiv_incidence"][1]
+def test_a_sex_column_with_no_breakdown_is_offered_with_what_get_series_cant_do(reg: Registry) -> None:
+    # WHO's HIV incidence holds a sex dimension but declares no breakdown, so get_series can't split it by sex.
+    can, why = _why(reg, "new HIV infections in Kenya, women and men")["who_gho_hiv_incidence"]
+    assert can == "unknown"
+    assert "get_series can't split them by sex yet" in why
+
+
+def test_a_series_pinned_to_one_band_is_not_an_age_split(reg: Registry) -> None:
+    # COVID vaccine coverage has one series for all adults and one for 65+ (two filters differ): no age split.
+    can, why = _why(reg, "COVID-19 vaccination coverage by age group")["cdc_covid_adult_coverage"]
+    assert can == "no" and "doesn't publish its figures by age group" in why
+
+
+def test_only_a_declared_breakdown_lets_a_subgroup_question_fit(reg: Registry) -> None:
+    # suggest_datasets offers a subgroup as a fit exactly when get_series can split by it (with_breakdowns reads
+    # only declared breakdowns), so the two tools never disagree.
+    for ds in reg:
+        for kind in ("sex", "age_group"):
+            why, _ = tools._subgroup_reason(reg, ds, kind)
+            assert (why == "") == any(b.by == kind for b in ds.semantic.breakdowns), (ds.id, kind, why)
 
 
 def test_a_source_with_no_subgroup_declared_still_says_so(reg: Registry) -> None:
@@ -600,5 +620,13 @@ def test_the_questions_other_words_rank_sources_that_fit_as_well(reg: Registry) 
     # "season" never makes a fit, but among sources that match RSV equally, the one whose labels also hold it is
     # offered first.
     rows, _ = _table(tools.suggest_datasets(reg, "RSV rates for this season"))
+    unknown = [r["source_id"] for r in rows if r["can_answer"] == "unknown"]
+    assert unknown[0] == "cdc_respnet", unknown
+
+
+def test_a_generic_word_ranks_sources_that_fit_as_well(reg: Registry) -> None:
+    # A generic word ("hospitalisations", routing_vocabulary.yaml) never makes a fit, but it still ranks: RESP-NET's
+    # labels say hospitalisations and the other RSV sources' don't.
+    rows, _ = _table(tools.suggest_datasets(reg, "RSV hospitalisations"))
     unknown = [r["source_id"] for r in rows if r["can_answer"] == "unknown"]
     assert unknown[0] == "cdc_respnet", unknown
