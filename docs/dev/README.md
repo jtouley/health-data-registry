@@ -17,7 +17,7 @@ make check              # what CI runs
 make hooks              # once: uv run pre-commit install (pre-commit and pre-push hooks)
 ```
 
-Every commit, by people, agents and the lead, goes through these hooks; `--no-verify` is never used. Unfinished
+Every commit, by people and agents, goes through these hooks; `--no-verify` is never used. Unfinished
 work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP branch until it passes the hooks.
 
 ## Commands
@@ -125,13 +125,13 @@ pre-pr CI runs, and on a 4-core machine it is slow (the maintainer's decision, 2
    the branch merged with current main (`refs/pull/<n>/merge`), while a pre-pr run tests the branch tip alone, so
    the two agree only when the branch already contains main. If main moves after a green pre-pr run, merge it
    again and repeat the steps below.
-1. **The fast checks.** The hooks (`make hooks`, once per checkout) run ruff and mypy at commit, and ruff, mypy
-   and the tests of the changed modules at a push to `pre-pr/**`. The hooks don't yet check generated files or
-   contract versions ([#336](https://github.com/jtouley/health-data-registry/pull/336) adds them at commit), so
-   before each pre-pr push also run `make docs` and `make contracts` (then `git status` must show nothing changed)
-   and `make contract-versions`. Together they take a few minutes. A merge commit runs no pre-commit hooks, so
-   after merging main run these by hand too. Mutation tests are not in them, as they are not in CI: they run
-   nightly ([CI](#ci)); `make mutate` runs them locally.
+1. **The fast checks.** The hooks (`make hooks`, once per checkout) run the fast steps of CI's Checks job at
+   commit, generated files and contract versions included, and ruff, mypy and the tests of the changed modules at
+   a push to `pre-pr/**` ([below](#what-blocks-at-commit-and-what-at-push)). dbt (`make transform`) and the Projects
+   kit (`make kit`) are not in the hooks: they run on pre-pr CI. Pre-pr CI runs everything again and fails on
+   drift, so running `make docs`, `make contracts` and `make contract-versions` by hand only saves a red pre-pr
+   run. That helps most after merging main: a merge commit runs no pre-commit hooks. Mutation tests are not in the
+   fast checks, as they are not in CI: they run nightly ([CI](#ci)); `make mutate` runs them locally.
 
    **`make precheck`** is optional: the full CI run locally, stopping at the first failure:
    the contract-version check, all pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests
@@ -146,16 +146,17 @@ pre-pr CI runs, and on a 4-core machine it is slow (the maintainer's decision, 2
    `codeload.github.com`; where a session's network blocks either, the step stops there until the packages are
    installed.
 2. **Push to `pre-pr/<branch>`** (`git push origin HEAD:pre-pr/<branch>`). CI and CodeQL run on every push to
-   `pre-pr/**`, against `origin/main`, with only what the change can affect while main has a merge queue (see
-   [CI](#ci) below). This is where the full CI run happens, once. A newer push to the same pre-pr branch cancels the
-   older run and its queued jobs. CodeQL runs here, and again on the PR.
+   `pre-pr/**`, against `origin/main`. While main has no merge queue (`scripts/merge_queue.py` answers on every
+   run), this run is everything; with a queue it is only what the change can affect (see [CI](#ci) below). A
+   newer push to the same pre-pr branch cancels the older run and its queued jobs. CodeQL runs here, and again on the PR.
 3. **When every check is green**, open the PR from that exact commit, or fast-forward the PR branch to it
    (`git push origin <green sha>:<pr-branch>`).
 
-**The PR reuses the whole pre-pr verdict when it tests the same tree.** On a `pull_request` event into `main`, the
-changes job runs main's copy of `scripts/verdict_reuse.py`, while main has a merge queue, which asks the Actions
-API, with the run's own read-only `GITHUB_TOKEN` (`actions: read` only here and on "CI result", which reads this
-run's job times), for a CI run that:
+**While main has no merge queue, a PR's CI runs everything again.** What follows applies only while it has one:
+**the PR then reuses the whole pre-pr verdict when it tests the same tree.** On a `pull_request` event into
+`main`, the changes job runs main's copy of `scripts/verdict_reuse.py`, which asks the Actions API, with the
+run's own read-only `GITHUB_TOKEN` (`actions: read` only here and on "CI result", which reads this run's job
+times), for a CI run that:
 
 - was triggered by a `push` to a `pre-pr/**` branch of this repository (not a fork), from `.github/workflows/ci.yml`;
 - is for exactly the PR's head SHA, taken from the event payload (`github.event.pull_request.head.sha`);
@@ -428,8 +429,9 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
 actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
 
-**Job limits.** Checks: 3 minutes on a narrowed run, 10 on a full one. Tests: 3 and 15. Changes: 5. CI result: 3.
-These catch a hung job; they are not time targets.
+**Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 3.
+These catch a hung job; they are not time targets, and time never decides a CI run (#345). The 45 minutes are three
+times the slowest full Tests run seen when Tests were still cancelled at 15 minutes (#489).
 
 **CI time: a nightly regression run, never a limit that fails a CI run.** The maintainer's decision (2 Dec 2026):
 "Why run this in CI at all then? Make it a nightly regression run only." `.github/workflows/ci-time.yml` runs
@@ -464,13 +466,14 @@ selection offline; `python scripts/ci_probe.py apply NAME` makes one in a checko
 pre-pr branch.
 
 **Routing check.** `.github/workflows/routing.yml` is a separate workflow, not part of "CI result" and not
-required. It runs on a pull request into main when `scripts/ci_impact.py` says the change can affect routing
-(its `routing` output: a module the two tools run, the check itself, or catalog/, semantic/, contracts/,
-control_plane/), and by hand from main. It ranks each question's expected datasets with `search_datasets` and
-`suggest_datasets` on main and on the change, and fails if any question ranks lower. It needs no Claude API key
-and no lake. The DEV set's per-question rows go to the job summary; the sealed set's job, in the `routing`
-environment, reports counts only. It runs on `pull_request_target`, so the pull request's code runs only in
-containers without network or secrets; the workflow's header and
+required. It runs on a pull request into main and on the push to main when it merges, when `scripts/ci_impact.py`
+says the change can affect routing (its `routing` output: a module the two tools run, the check itself, or catalog/,
+semantic/, contracts/, control_plane/), and every night; never by hand. It ranks each question's expected datasets
+with `search_datasets` and `suggest_datasets` on two commits (a pull request's merge commit and main; a push's new
+and earlier tips of main) and fails if any question ranks lower. It needs no Claude API key and no lake. A pull
+request runs the public DEV set only, on the plain `pull_request` trigger; its per-question rows go to the job
+summary. The sealed set runs only on main after merge and at night, in the `eval` environment, and reports totals
+only; a failed run on main comments on the issue "Routing check failures on main". The workflow's header and
 [eval/README.md](../../eval/README.md#the-routing-check) explain why.
 
 **Switching the required checks, and back.** The maintainer changes the `main` ruleset in the same sitting as the
