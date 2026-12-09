@@ -798,7 +798,11 @@ def test_query_sql_across_sources_keeps_every_source(tmp_path: Path, reg: Regist
     prov = [n for n in out["notes"] if n.startswith("Provenance for ")]
     assert [p.split(":")[0] for p in prov] == ["Provenance for toy_cases", "Provenance for toy_listed"]
     assert all("raw file sha256 " in p for p in prov)  # live reads hash the bytes fetched, too
-    assert all("licence " in p and "cite as: " in p and "contract_status: draft" in p for p in prov)
+    assert all("licence: " in p and "contract_status: draft" in p for p in prov)
+    cites = [n for n in out["notes"] if n.startswith("Citation, give only when asked")]
+    assert cites and all(
+        "[Data set]" in c and "sha256" not in c for c in cites
+    )  # one line per distinct citation
     assert any(n.startswith("toy_cases: this dataset's contract is a draft") for n in out["notes"])
 
 

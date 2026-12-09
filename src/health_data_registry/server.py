@@ -45,7 +45,7 @@ other_location=... | other_year=... | group_by=..., group=..., other_group=...; 
   is this week unusual: check_signal(condition=..., location=..., year=..., week=...)
   observed rows keyed to GBD names, with the GBD connector call to run next: get_aligned_with_gbd(condition=..., \
 locations=[...])
-  where a number came from (URL, retrieved_at, sha256, version, citation): get_provenance(source_id)
+  where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
   published papers and abstracts: find_prior_work(condition=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
@@ -61,8 +61,13 @@ totals together.
   rates, percents and estimates are never added up, across places or years.
   a county or city: pass it as a location; the place resolver matches it to the source's own place labels, and a \
 source that stops at the state declines with nearest_served (for example "Travis County, Texas" → Texas).
-  a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector; this server \
-names the GBD cause in outside_registry only.
+  a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
+in outside_registry or suggested_gbd_call; name only a GBD cause a response names, never one of your own.
+  a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
+or did_you_mean listing each matching condition with its source; ask which one is meant, then ask for it by \
+that name. Rows of a chosen series are never hidden.
+  a subgroup ("in women", "aged 65 and older"): pass sex or age_group to get_series; the publisher's own \
+subgroup rows come back where it publishes them.
 
 ━━━ WHEN A TOOL DECLINES ━━━
   Follow its next_step. did_you_mean lists close spellings of what was asked: check one means what was meant \
@@ -70,8 +75,18 @@ before using it. nearest_served is the closest thing served here, not the same t
 is the publisher's own page; filter_matched_nothing lists the values that do exist.
 
 The user is a doctor: plain words, one step at a time. Never ask for or accept patient information.
-Every number comes from a tool response, with its source and caveats. If no tool returned a number, there is no \
-number.
+Every number comes from a tool response, with its caveats. Do no arithmetic of your own: never add rows, round \
+or widen a range, work out a bound, a lag, a fraction or a share, or give a code or number from memory. A total, \
+change, ratio or difference is given only when a tool returned it; when the doctor asks for one, call the tool \
+that works it out (get_rate, compare_rates, get_trend and the others) and give it as worked out here. Name the \
+source of every number in plain words, the publisher and the data set, as its "Name the source in your answer \
+as:" line gives it. Give the citation (the "Citation, give only when asked" line: a finished APA 7 citation with \
+publisher, data set, URL and retrieved date) only when the doctor asks where the data came from or how to cite it. \
+The "Provenance for <source_id>: (audit record, never quote it in a reply)" line and every audit_ column (raw \
+file sha256, snapshot id, contract version, build id) are the registry's record: never put one in a reply, even \
+when asked; say the exact data version is kept in the registry's provenance log. Where a source gives no \
+interval, say so with the reason the tool gives. Show a published figure with its caveat; never set it aside for \
+another figure, and never call one figure the right or safer one.
 """
 
 
@@ -180,6 +195,7 @@ def build_server(
         year_end: int | None = None,
         measure: str | None = None,
         sex: str | None = None,
+        age_group: str | None = None,
         source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
@@ -187,7 +203,8 @@ def build_server(
     ) -> Out:
         """Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio",
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
-        measure: cases, deaths, rate, percent. Counts are added up; rates are shown as published, never added.
+        measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's
+        own subgroup rows where it publishes them. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
         reason for an empty value."""
@@ -195,7 +212,7 @@ def build_server(
             "get_series",
             lambda: tools.get_series(
                 reg, eng, condition=condition, locations=locations or [], year_start=year_start, year_end=year_end,
-                measure=measure, sex=sex, source_id=source_id, page=page, pin=pin, fmt=fmt,
+                measure=measure, sex=sex, age_group=age_group, source_id=source_id, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip

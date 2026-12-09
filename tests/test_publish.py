@@ -59,7 +59,8 @@ def write_hub_registry(root: Path, *, areas: str = "[respiratory, stis]", licenc
     listed = cat.replace("toy_cases", "toy_listed").replace(
         "licence: {id: public-domain-us-federal, redistribution: true, "
         'terms_url: "https://www.cdc.gov/other/agencymaterials.html"}',
-        f'licence: {{id: CC-BY-NC-SA-3.0-IGO, redistribution: false, terms_url: "{LISTED_TERMS}"}}',
+        f'licence: {{id: CC-BY-NC-SA-3.0-IGO, name: "CC BY-NC-SA 3.0 IGO", redistribution: false, '
+        f'terms_url: "{LISTED_TERMS}"}}',
     )
     listed = listed.replace("hosting: public\n", "")
     assert "redistribution: false" in listed and "hosting:" not in listed
