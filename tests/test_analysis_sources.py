@@ -577,3 +577,45 @@ def test_a_comparison_of_two_kinds_of_figure_blames_neither_side(
     assert "Michigan in 2022 has a rate only as subsequent_year_restatement" in out["message"]
     assert "Michigan in 2023 only as year_end_ytd" in out["message"]
     assert "can't be worked out" not in out["message"]
+
+
+def test_an_isolate_series_says_its_rate_counts_isolates_not_cases(tmp_path: Path) -> None:
+    """code-review on #346: BEAM's series say cases (so the rate tools read them), but their measure counts
+    isolates, and one patient can give more than one. Every rate tool still works the figure out (hard rule 2) and
+    says plainly, from the measure's declared unit and description, that it is not a case rate."""
+    isolates = CASES_SEMANTIC.replace(
+        "{name: ytd, column: ytd, kind: running_count}",
+        '{name: ytd, column: ytd, kind: running_count, unit: "isolates", description: "Isolates, not people."}',
+    )
+    reg, eng = _registry(tmp_path, {OTHER: _other(semantic=isolates)}, with_weekly=False)
+    want = (
+        "'Legionellosis' counts isolates, not cases (Isolates, not people), so its rate is isolates per 100,000 "
+        f"people, not a case rate. describe_dataset and list_caveats for {OTHER} say how they relate to cases."
+    )
+    rate = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json")
+    assert rate["notes"].count(want) == 1 and rate["rows"]
+    cmp = analysis.compare_rates(reg, eng, condition="legionellosis", location="Ohio", year=2023,
+                                 other_location="Michigan", fmt="json")  # fmt: skip
+    assert want in cmp["notes"]
+    trend = analysis.get_trend(reg, eng, condition="legionellosis", location="Ohio", fmt="json")
+    assert trend["notes"].count(want) == 1
+
+
+def test_a_case_series_or_one_whose_unit_is_cases_gets_no_isolate_note(tmp_path: Path) -> None:
+    reg, eng = _registry(tmp_path, {})
+    ds = reg.get("toy_weekly")
+    assert [analysis.unit_note(ds, s) for s in ds.semantic.series] == [None, None, None]
+    out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json")
+    assert not any("not a case rate" in n for n in out["notes"])
+    for i, unit in enumerate(("cases", "cases or deaths")):
+        sem = CASES_SEMANTIC.replace(
+            "{name: ytd, column: ytd, kind: running_count}",
+            f'{{name: ytd, column: ytd, kind: running_count, unit: "{unit}"}}',
+        )
+        (tmp_path / str(i)).mkdir()
+        reg_u, _ = _registry(tmp_path / str(i), {OTHER: _other(semantic=sem)}, with_weekly=False)
+        other = reg_u.get(OTHER)
+        assert [analysis.unit_note(other, s) for s in other.semantic.series] == [None, None, None], unit
+    beam = load_registry(Path(__file__).resolve().parents[1]).get("cdc_beam_report")
+    notes = [analysis.unit_note(beam, s) for s in beam.semantic.series]
+    assert all(n and "counts isolates, not cases" in n and "more than one isolate" in n for n in notes)

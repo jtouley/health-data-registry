@@ -492,7 +492,9 @@ def model_layer(contract: Contract) -> str:
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
-# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value). A value is a
+# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value), matches (c,
+# exactly as sent and untrimmed, matches the whole regular expression: stricter than equals, so a value that passes
+# can go into a concat as it is), or {all: [<condition>, ...]} (every one holds). A value is a
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
 # contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
 # catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
@@ -615,6 +617,13 @@ def _value_sql(value: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> 
 
 
 def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
+    if "all" in cond:
+        if set(cond) != {"all"}:
+            raise ValueError(f"a derivedBy all stands alone, with its conditions inside it: {dict(cond)!r}")
+        parts = cond["all"]
+        if not isinstance(parts, list) or len(parts) < 2:
+            raise ValueError(f"a derivedBy all lists two or more conditions: {dict(cond)!r}")
+        return "(" + " and ".join(_condition_sql(c, ds) for c in parts) + ")"
     tests = sorted(set(cond) - {"column"})
     if "column" not in cond or len(tests) != 1:
         raise ValueError(f"a derivedBy condition names its column and one test: {dict(cond)!r}")
@@ -630,7 +639,11 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
         return f"{target} = {_value_sql(value, ds)}"
     if test == "below":
         return f"{col} < {_value_sql(value, ds)}"
-    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below)")
+    if test == "matches":
+        if not isinstance(value, str):
+            raise ValueError(f"a derivedBy matches gives its regular expression as text: {dict(cond)!r}")
+        return f"regexp_full_match(cast({col} as varchar), {_lit(value)})"
+    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below, matches, all)")
 
 
 def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> str:
@@ -651,8 +664,11 @@ def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> st
 
 
 def _filled_when_true(cond: Mapping[str, Any]) -> set[str]:
-    """The columns a condition shows are filled when it holds (filled: true, or equals a value)."""
-    if cond.get("filled") is True or "equals" in cond:
+    """The columns a condition shows are filled when it holds (filled: true, equals or matches a value, or each
+    part of an all)."""
+    if set(cond) == {"all"} and isinstance(cond["all"], list):
+        return set().union(*(_filled_when_true(c) for c in cond["all"] if isinstance(c, Mapping)))
+    if cond.get("filled") is True or "equals" in cond or "matches" in cond:
         return {str(cond.get("column"))}
     return set()
 
