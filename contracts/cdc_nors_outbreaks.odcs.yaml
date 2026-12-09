@@ -164,6 +164,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: illnesses}
           - {property: unit, value: "illnesses"}
+          - property: measureMeaning
+            value:
+              is: "The estimated total number of primary illnesses in reported outbreaks (two or more cases of a similar illness from a common exposure), laboratory-confirmed and probable by each outbreak's own case definition, counted for the whole outbreak and placed by the state where the exposure happened."
+              isNot: "Not every case of the disease and not a rate per population: it counts only illnesses in outbreaks that health departments reported to NORS, so sporadic cases are never in it. An outbreak with two different pathogens is counted under neither, and a multistate outbreak is in no single state's figures."
+            description: "From this column's description (CDC's column description: estimated total primary cases, laboratory-confirmed and probable), the catalog's grain (an outbreak is two or more cases of a similar illness from a common exposure) and its caveats on place and etiology. Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
         quality:
           - id: illnesses_at_least_two
             dimension: conformity

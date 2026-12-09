@@ -27,6 +27,9 @@ licence:
 # 2024-12-20, so the year is 2024. CDC's own documentation suggests "CDC. National Outbreak Reporting System.
 # Atlanta, GA: US Department of Health and Human Services, CDC. Data received on mmddyy."
 citation: "Centers for Disease Control and Prevention. (2024). NORS: National Outbreak Reporting System [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/5xkq-dg7x (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   type: socrata
   host: data.cdc.gov
