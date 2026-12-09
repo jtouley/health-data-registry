@@ -274,6 +274,7 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
     need the browser extra). A run that reads no publisher at all (nothing selected, or every source selected
     skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
+    from health_data_registry.staging import raw_fields
 
     which = f"with hosting: {hosting}" if hosting else "in the catalog"
     datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
@@ -294,7 +295,10 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
             bad += 1
             print(f"FAIL {ds.id}: could not read publisher metadata: {e}", file=sys.stderr)
             continue
-        missing = sorted({c.source_field for c in ds.contract.columns} - served)
+        # The raw fields a load reads: the contract's own, except those a staging extension makes (a pivot's
+        # year), and the fields each extension reads in their place.
+        reads = raw_fields(ds.entry, [c.source_field for c in ds.contract.columns])
+        missing = sorted(set(reads) - served)
         if missing:
             bad += 1
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
