@@ -3306,6 +3306,143 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nors_outbreaks
+    description: 'Raw records of National Outbreak Reporting System (NORS) as the adapter hands them on, every value
+      as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
+      the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nors_outbreaks.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - animal_type
+      - deaths
+      - etiology
+      - etiology_status
+      - food_contaminated_ingredient
+      - food_vehicle
+      - hospitalizations
+      - ifsac_category
+      - illnesses
+      - info_on_deaths
+      - info_on_hospitalizations
+      - month
+      - primary_mode
+      - serotype_or_genotype
+      - setting
+      - state
+      - water_exposure
+      - water_type
+      - year
+    columns:
+    - name: animal_type
+      data_type: varchar
+      description: Publisher field animal_type, as text; read into animal_type (For animal contact outbreaks only,
+        the type of animal involved; several are separated by a semicolon (column description).)
+    - name: deaths
+      data_type: varchar
+      description: Publisher field deaths, as text; read into deaths (Number of primary cases who died (column description).
+        Empty when not reported, never zero.)
+    - name: etiology
+      data_type: varchar
+      description: Publisher field etiology, as text; read into etiology (Genus and species of the identified etiology,
+        as CDC writes it (e.g. 'Norovirus Genogroup II', 'Salmonella enterica', 'Escherichia coli, Shiga toxin-producing');
+        several etiologies are separated by a semicolon (column description). Besides pathogens it can name a toxin
+        or chemical (e.g. 'Scombroid toxin', 'Chlorine') or 'Unknown'. Empty when no etiology was reported.)
+    - name: etiology_status
+      data_type: varchar
+      description: Publisher field etiology_status, as text; read into etiology_status (Whether each identified
+        etiology was laboratory 'Confirmed' or 'Suspected', in the same order as etiology, separated by a semicolon
+        (column description). Empty when no etiology was reported.)
+    - name: food_contaminated_ingredient
+      data_type: varchar
+      description: Publisher field food_contaminated_ingredient, as text; read into food_contaminated_ingredient
+        (For foodborne outbreaks only, the contaminated ingredient; several are separated by a semicolon (column
+        description). Empty when not identified.)
+    - name: food_vehicle
+      data_type: varchar
+      description: Publisher field food_vehicle, as text; read into food_vehicle (For foodborne outbreaks only,
+        the implicated food, as the health department wrote it (free text); several foods are separated by a semicolon
+        (column description). Empty for other modes and when no food was implicated.)
+    - name: hospitalizations
+      data_type: varchar
+      description: Publisher field hospitalizations, as text; read into hospitalizations (Number of primary cases
+        who were hospitalized (column description). Empty when not reported, never zero.)
+    - name: ifsac_category
+      data_type: varchar
+      description: Publisher field ifsac_category, as text; read into ifsac_category (For foodborne outbreaks only,
+        the IFSAC (Interagency Food Safety Analytics Collaboration) food category of the contaminated ingredient,
+        or 'Multiple' when the ingredients fall in more than one category (column description). 'N/A' is also published,
+        with no meaning stated (open question). Empty when not categorised.)
+    - name: illnesses
+      data_type: varchar
+      description: Publisher field illnesses, as text; read into illnesses (Estimated total number of primary cases
+        in the outbreak, laboratory-confirmed and probable, by the outbreak's own case definition (column description).
+        A count for the whole outbreak.)
+    - name: info_on_deaths
+      data_type: varchar
+      description: 'Publisher field info_on_deaths, as text; read into info_on_deaths (Total number of primary cases
+        for whom information on survival is available: the number deaths is counted among (column description).
+        Empty when not reported.)'
+    - name: info_on_hospitalizations
+      data_type: varchar
+      description: 'Publisher field info_on_hospitalizations, as text; read into info_on_hospitalizations (Total
+        number of primary cases for whom information on hospitalization is available: the number hospitalizations
+        is counted among (column description). Empty when not reported.)'
+    - name: month
+      data_type: varchar
+      description: Publisher field month, as text; read into month (Month (1 to 12) of the earliest reported illness
+        onset in the outbreak (column description).)
+    - name: primary_mode
+      data_type: varchar
+      description: 'Publisher field primary_mode, as text; read into primary_mode (Primary mode of transmission
+        (column description), one of the six CDC reports: Food, Water, Person-to-person, Animal contact, Environmental
+        contamination other than food/water, or Indeterminate/unknown. Person-to-person, animal contact, environmental
+        and unknown-mode outbreaks are reported only from 2009 (NORS documentation).)'
+    - name: serotype_or_genotype
+      data_type: varchar
+      description: Publisher field serotype_or_genotype, as text; read into serotype_or_genotype (Serotype or genotype
+        of the identified etiology (e.g. Salmonella serotype 'Enteritidis', STEC 'O157:H7'); several are separated
+        by a semicolon (column description). Empty when none was reported.)
+    - name: setting
+      data_type: varchar
+      description: 'Publisher field setting, as text; read into setting (Setting or settings where exposure occurred;
+        for foodborne outbreaks, where the food was prepared (column description). Several settings are separated
+        by a semicolon. Free categories such as ''Long-term care/nursing home/assisted living facility'', ''Restaurant:
+        Sit-down dining'', ''School/college/university'', ''Other'' and ''Unknown'' are published as written. Empty
+        when not reported.)'
+    - name: state
+      data_type: varchar
+      description: Publisher field state, as text; read into state (The state where the exposure occurred, by its
+        full name; 'Multistate' when exposure was in more than one state (column description). Territories and freely
+        associated states (Guam, Puerto Rico, Virgin Islands, Northern Mariana Islands, Republic of Palau, Republic
+        of the Marshall Islands) and District of Columbia are published too. Where people were exposed, not where
+        they live.)
+    - name: water_exposure
+      data_type: varchar
+      description: 'Publisher field water_exposure, as text; read into water_exposure (For waterborne outbreaks
+        only, the type of water exposure (column description): Drinking water, Recreational water -- treated, Recreational
+        water -- untreated, Other/Environmental water or Undetermined water, several separated by a semicolon.)'
+    - name: water_type
+      data_type: varchar
+      description: Publisher field water_type, as text; read into water_type (For waterborne outbreaks only, the
+        venue (treated or untreated recreational water), the water system (drinking water) or the device or structure
+        (other or unknown, e.g. a cooling tower or ornamental fountain) that carried the exposure (column description).)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Year of the earliest reported illness onset in
+        the outbreak (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nrevss_positivity
     description: 'Raw records of Percent of Tests Positive for Viral Respiratory Pathogens (NREVSS) as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
