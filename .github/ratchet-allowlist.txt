@@ -30,7 +30,7 @@ src/health_data_registry/staging.py :: row = con.execute(f"SELECT count(*) FROM 
 src/health_data_registry/adapters/pdf_tables.py :: except Exception as e:  # noqa: BLE001 - a broken or hostile PDF is a refusal, whatever the library raised
 src/health_data_registry/adapters/xlsx.py :: except Exception as e:  # noqa: BLE001 - defusedxml's and expat's errors, whatever their class: a refusal
 
-# The maintainer's decision of 9 Dec 2026 drops the pre-pr step and the pre-push gate (claude/drop-pre-pr): the
+# The maintainer's decision of 9 Dec 2026 drops the pre-pr step and the pre-push gate (#498): the
 # pre-push hook and its tests, and the tests of the pre-pr verdict reuse, which has nothing left to reuse.
 .pre-commit-config.yaml :: hook pre-push-gate
 tests/test_pre_push_gate.py :: def test_kind
