@@ -7,7 +7,9 @@
 #    the raw source needn't be loaded first.
 # 2. Intermediate: only CDC's nationwide 'Total' area row is a total (an empty grouping is not), and each code gets
 #    its meaning from the contract's flagCodes ('—' is not reported, never a zero; a padded code still matches).
-# 3. The fact (marts): every row is kept, and each count and rate says whether it was published and, if not, why.
+# 3. The fact (marts): every row is kept, each count and rate says whether it was published and, if not, why, and
+#    each row names its place: the nation for CDC's Total, the state on another Area row, the HHS region on an HHS
+#    row, and 'not stated' on a grouping CDC gives no place for.
 version: 2
 unit_tests:
 - name: stg_cdc_heptracker_reads_grouped_counts_and_keeps_codes_beside_an_empty_number
@@ -73,10 +75,12 @@ unit_tests:
     - {condition: Acute Hepatitis C, year: 2022, grouping: MSM, stratum: "Yes", case_or_death: Case, reported_count: 12, count_flag: null, rate: null, rate_flag: null, is_total_row: false, count_flag_meaning: null, rate_flag_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
     - {condition: Acute Hepatitis C, year: 2022, grouping: Area, stratum: Ohio, case_or_death: Case, reported_count: null, count_flag: NA, rate: null, rate_flag: NaN, is_total_row: false, count_flag_meaning: null, rate_flag_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
     - {condition: Acute Hepatitis C, year: 2022, grouping: Area, stratum: Maine, case_or_death: Case, reported_count: null, count_flag: null, rate: 2.0, rate_flag: null, is_total_row: false, count_flag_meaning: null, rate_flag_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {condition: Hepatitis C, year: 2022, grouping: HHS, stratum: '5', case_or_death: Death, reported_count: 1800, count_flag: null, rate: 0.07, rate_flag: null, is_total_row: false, count_flag_meaning: null, rate_flag_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {stratum: Total, reported_count: 4966, count_status: published, rate_status: published, is_total_row: true}
-    - {stratum: Alaska, reported_count: null, count_status: "not published: not reported (CDC's column description) and never a zero", rate_status: "not published: not reported (CDC's Count column description, which the Rate column shares) and never a zero", is_total_row: false}
-    - {stratum: "Yes", reported_count: 12, count_status: published, rate_status: "not published: CDC gives no rate for this row", is_total_row: false}
-    - {stratum: Ohio, reported_count: null, count_status: "not published: CDC wrote 'NA', a code its column description does not list", rate_status: "not published: CDC wrote 'NaN', a code its column description does not list", is_total_row: false}
-    - {stratum: Maine, reported_count: null, count_status: "not published: the publisher's cell is empty", rate_status: published, is_total_row: false}
+    - {stratum: Total, place: United States, place_level: nation, reported_count: 4966, count_status: published, rate_status: published, is_total_row: true}
+    - {stratum: Alaska, place: Alaska, place_level: state, reported_count: null, count_status: "not published: not reported (CDC's column description) and never a zero", rate_status: "not published: not reported (CDC's Count column description, which the Rate column shares) and never a zero", is_total_row: false}
+    - {stratum: "Yes", place: "not stated: CDC names no place for this grouping", place_level: not stated, reported_count: 12, count_status: published, rate_status: "not published: CDC gives no rate for this row", is_total_row: false}
+    - {stratum: Ohio, place: Ohio, place_level: state, reported_count: null, count_status: "not published: CDC wrote 'NA', a code its column description does not list", rate_status: "not published: CDC wrote 'NaN', a code its column description does not list", is_total_row: false}
+    - {stratum: Maine, place: Maine, place_level: state, reported_count: null, count_status: "not published: the publisher's cell is empty", rate_status: published, is_total_row: false}
+    - {stratum: '5', place: HHS Region 5, place_level: HHS region, reported_count: 1800, count_status: published, rate_status: published, is_total_row: false}

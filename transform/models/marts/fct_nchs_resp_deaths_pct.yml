@@ -14,26 +14,66 @@ models:
   meta:
     contract: contracts/models/fct_nchs_resp_deaths_pct.odcs.yaml
     contract_id: fct_nchs_resp_deaths_pct
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - week_end
     - cause
     - group_kind
     - demographic_group
+    conformed_dimensions:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        column: cause
+        keyedBy: label
+      time:
+        column: week_end
+        grain: week
   data_tests:
   - one_row_per_key:
       name: fct_nchs_resp_deaths_pct_one_row_per_week_end_cause_group_kind_demographic_group
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_nchs_resp_deaths_pct_rows_match_int_nchs_resp_deaths_pct
+      arguments:
+        compare_model: ref('int_nchs_resp_deaths_pct')
   columns:
+  - name: place_key
+    data_type: varchar
+    description: 'The conformed place key (dim_place''s grammar, ADR 0020): USA where the publisher''s jurisdiction
+      of residence is ''United States'', as it is on every row the metadata describes (geographic unit: Nation).
+      A row for any other jurisdiction is not keyed: it says ''not keyed'' and names the jurisdiction as sent, never
+      the nation''s key.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: state
+            equals: United States
+          then: USA
+        otherwise:
+          concat:
+          - text: 'not keyed: jurisdiction '
+          - state
+          - text: ' is not the nation'
+    constraints:
+    - type: not_null
   - name: week_end
     data_type: date
     description: The Saturday that ends the week of reporting.
     meta:
       logical_type: date
       physical_type: DATE
-      source_field: week_end
+      source_field: weekending_date
       unit: null
       codes: []
       missing_codes: []
@@ -45,7 +85,7 @@ models:
     meta:
       logical_type: date
       physical_type: DATE
-      source_field: week_start
+      source_field: start_date
       unit: null
       codes: []
       missing_codes: []
@@ -57,7 +97,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: cause
+      source_field: pathogen
       unit: null
       codes: []
       missing_codes: []
@@ -69,7 +109,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: group_kind
+      source_field: demographic_type
       unit: null
       codes: []
       missing_codes: []
@@ -83,7 +123,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: demographic_group
+      source_field: demographic_values
       unit: null
       codes: []
       missing_codes: []
@@ -95,7 +135,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: deaths_involving
+      source_field: deaths
       unit: null
       codes: []
       missing_codes: []
@@ -110,7 +150,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: all_cause_deaths
+      source_field: total_deaths
       unit: null
       codes: []
       missing_codes: []
@@ -123,7 +163,7 @@ models:
     meta:
       logical_type: number
       physical_type: DOUBLE
-      source_field: percent_of_deaths
+      source_field: percent_deaths
       unit: null
       codes: []
       missing_codes: []
@@ -153,7 +193,7 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: suppression_note
+      source_field: suppressed
       unit: null
       codes: []
       missing_codes: []
@@ -178,12 +218,37 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_deaths
+            filled: true
+          then: published
+        - when:
+            column: suppressed
+            filled: true
+          then: suppressed by NCHS (a count from 1 to 9)
+        - when:
+            column: total_deaths
+            equals: 0
+          then: no death recorded in the group
+        otherwise: not published
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_nchs_resp_deaths_pct_value_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''suppressed by NCHS (a count from 1 to 9)'''
+          - '''no death recorded in the group'''
+          - '''not published'''
+          quote: false
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source
