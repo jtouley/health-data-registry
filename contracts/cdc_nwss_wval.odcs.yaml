@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_wval
 name: CDC Wastewater Viral Activity Level for SARS-CoV-2, Influenza A and RSV
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -148,6 +148,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: site_wval}
           - {property: unit, value: "WVAL (standard deviations above the site's baseline)"}
+          - property: measureMeaning
+            value:
+              is: "CDC's wastewater viral activity level: the virus measured in one sampling site's sewage in one week, compared with that site's own usual low level (its baseline), in standard deviations above it."
+              isNot: "Not a case count and not a rate: it counts no people, tested or ill, and is not per population. It is the virus measured in sewage, compared with that site's own past levels, so it is never added or averaged across sites, viruses or weeks."
+            description: "From this column's description (CDC's column description and WVAL methods page, https://www.cdc.gov/wastewater/about/wval.html) and the contract's limitations: a standardised level, not a concentration or a case count. Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
       - name: site_wval_category
         physicalType: VARCHAR
         logicalType: string

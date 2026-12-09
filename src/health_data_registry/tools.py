@@ -463,6 +463,51 @@ def gated_hints(registry: Registry, condition: str, source_id: str | None = None
     return list(dict.fromkeys(out))
 
 
+def meaning_notes(
+    registry: Registry, condition: str, answered: Sequence[tuple[Dataset, Series]]
+) -> list[str]:
+    """What each answered figure is and is not, from its measure column's measureMeaning in the contract, read
+    first. A gated series reached without its words (a bare disease name with source_id) also gets a next step to
+    the sources that count the condition's cases, found in the catalog."""
+    said = set(norm_label(condition).split())
+    out: list[str] = []
+    for ds, s in answered:
+        if (m := ds.meaning(s)) is not None:
+            out += [f"{ds.id}: what this figure is: {m[0]}", f"{ds.id}: what it is not: {m[1]}"]
+        if s.asked_with and not asks_for(s, said):
+            out.append(case_count_pointer(registry, ds, condition))
+    return list(dict.fromkeys(out))
+
+
+def case_count_pointer(registry: Registry, ds: Dataset, condition: str) -> str:
+    """Where the condition's case counts are, when the pinned source ds has none: every other source whose
+    ungated series name the words asked, or a name the pinned source's catalog entry declares for the same label
+    (its conditions.aliases: "COVID-19" for "SARS-CoV-2"). Counts of cases first; else the other measures, each
+    named for what it is. No source is named in code."""
+    names = [condition, *ds.labels_for(condition)]
+    keys = {spelling_key(x) for x in names}
+    names += [a.alias for a in ds.entry.conditions.aliases if spelling_key(a.label) in keys]
+    elsewhere = [(n, d, s) for n in dict.fromkeys(names) for d, s in series_for(registry, n) if d.id != ds.id]
+    cases = [(n, d) for n, d, s in elsewhere if s.measure == "cases"]
+    if cases:
+        # The name that reaches them, and one entry per source by its catalog title (many series, one name).
+        said = " or ".join(f"'{n}'" for n in dict.fromkeys(n for n, _ in cases))
+        sources = list(dict.fromkeys(f"{d.entry.title} ({d.id})" for _, d in cases))
+        return (
+            f"Next step: {ds.id} counts no cases. For counts of cases, ask get_series for {said} without "
+            "source_id, or with one of these sources: " + "; ".join(sources[:8]) + "."
+        )
+    other = list(dict.fromkeys(f"{s.label} ({d.id}, {s.measure})" for _, d, s in elsewhere))
+    if other:
+        return (
+            f"Next step: no source here counts {condition.strip()} cases. These report it as another measure, "
+            "named for what each is: " + "; ".join(other[:6]) + "."
+        )
+    return (
+        f"Next step: no other source here reports {condition.strip()}; describe_dataset on {ds.id} says more."
+    )
+
+
 # Words that join a disease to a word like "deaths" without changing what is asked ("deaths from RSV").
 _CONNECTORS = frozenset({"from", "of", "for", "due", "to", "involving", "with", "by", "in", "and"})
 
@@ -758,11 +803,14 @@ def list_sources(
     fmt: Fmt = "csv",
 ) -> Out:
     rows = []
+    # Asked across every source, never one source at a time: no source is pinned here, so a gated series (a
+    # wastewater level, a vaccination coverage) lists its source only for a question that uses its words.
+    serving = {d.id for d, _ in series_for(registry, condition)} if condition else set()
     for ds in registry:
         e = ds.entry
         if geography_level and geography_level not in e.geography:
             continue
-        if condition and not series_for(registry, condition, None, ds.id):
+        if condition and ds.id not in serving:
             continue
         rows.append(
             [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
@@ -2426,6 +2474,7 @@ def get_series(
             "column): they are different things, so never add them together.",
         )
     notes[0:0] = spelling_notes(labels)
+    notes[0:0] = meaning_notes(registry, condition, answered)
     notes.append(
         "lower and upper are the publisher's own uncertainty bounds, shown only where published; observed counts "
         "have none. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
@@ -2834,10 +2883,13 @@ def list_caveats(
     registry: Registry, *, source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv"
 ) -> Out:
     rows: list[list[Any]] = []
+    # Pinned only when the question names a source (source_id), as get_series is: else a gated series' source is
+    # listed only for a question that uses its words.
+    serving = {d.id for d, _ in series_for(registry, condition, None, source_id)} if condition else set()
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
-        if condition and not series_for(registry, condition, None, ds.id):
+        if condition and ds.id not in serving:
             continue
         rows += [[ds.id, "caveat", c] for c in ds.entry.caveats]
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]

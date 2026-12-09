@@ -157,10 +157,44 @@ def test_a_state_question_is_told_the_table_is_by_sampling_site() -> None:
     )
 
 
-def test_a_virus_alone_never_gets_the_wastewater_level(real: tuple[Registry, Engine, Path, Any]) -> None:
+def test_a_virus_alone_pinned_here_gets_the_level_named_for_what_it_is(
+    real: tuple[Registry, Engine, Path, Any],
+) -> None:
+    """The maintainer's decision of 9 Dec 2026: a clinician who names this source gets its level for a bare virus
+    name, as published, with what it is and what it is not (the contract's measureMeaning on site_wval) and a next
+    step to the sources that count the virus's cases, found in the catalog (its COVID-19 alias)."""
     reg, eng, _, _ = real
     out = tools.get_series(reg, eng, condition="SARS-CoV-2", locations=["ID:2377"], source_id=DS, fmt="json")
+    assert isinstance(out, dict) and "refused" not in out, out
+    at = {c: i for i, c in enumerate(out["columns"])}
+    assert sorted((str(r[at["year"]]), r[at["value"]]) for r in out["rows"]) == [
+        ("2026-11-14", 4.22),
+        ("2026-11-21", 25.78),
+    ]
+    assert {r[at["condition"]] for r in out["rows"]} == {reg.get(DS).semantic.series[0].label}
+    is_, is_not = reg.get(DS).contract.column("site_wval").meaning or ("", "")
+    assert "compared with that site's own usual low level" in is_
+    assert is_not.startswith("Not a case count and not a rate")
+    assert f"{DS}: what this figure is: {is_}" in out["notes"]
+    assert f"{DS}: what it is not: {is_not}" in out["notes"]
+    step = next(n for n in out["notes"] if n.startswith("Next step:"))
+    counted = {ds.id for ds, s in tools.series_for(reg, "COVID-19") if s.measure == "cases"}
+    assert counted and all(f"({sid})" in step for sid in counted), step
+    assert "ask get_series for 'COVID-19' without source_id" in step  # the name those sources answer to
+    assert f"({DS})" not in step
+
+
+def test_a_virus_alone_never_gets_the_wastewater_level_unpinned(
+    real: tuple[Registry, Engine, Path, Any],
+) -> None:
+    """#350's protection, kept for a question that names no source: a bare virus name never gets the level."""
+    reg, eng, _, _ = real
+    out = tools.get_series(reg, eng, condition="SARS-CoV-2", locations=["ID:2377"], fmt="json")
     assert isinstance(out, dict) and out.get("refused") == "unknown_condition", out
+    assert not out.get("rows"), out
+    hint = next(h for h in out["nearest_served"] if DS in h)
+    assert "ask for 'SARS-CoV-2 wastewater' to see it" in hint, out
+    assert all(ds.id != DS for ds, _ in tools.series_for(reg, "COVID-19"))
 
 
 def test_a_published_zero_stays_zero(real: tuple[Registry, Engine, Path, Any]) -> None:

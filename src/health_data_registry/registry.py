@@ -729,6 +729,10 @@ class Column:
     # The property's enum: every value the contract says this column takes, as published (e.g. Detroit's two
     # legend labels). Place matching uses it to skip a source that can't hold the place asked, without reading it.
     enum: tuple[str, ...] = ()
+    # customProperties.measureMeaning on a measure column: (what the figure is, what it is not), in plain words
+    # from the publisher's own definition. get_series shows both with every answer that reads the column, so a
+    # figure named like a disease (a wastewater level, a vaccination coverage) never reads as its cases.
+    meaning: tuple[str, str] | None = None
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -935,6 +939,20 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(k), str(v)) for k, v in value.items())
 
 
+def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
+    """customProperties.measureMeaning: {is, isNot}, both plain words, on a measure column only."""
+    if value is None:
+        return None
+    if role != "measure":
+        raise RegistryError(f"{where}: measureMeaning belongs on a measure column")
+    if not isinstance(value, Mapping) or set(value) != {"is", "isNot"}:
+        raise RegistryError(f"{where}: measureMeaning holds exactly 'is' and 'isNot'")
+    is_, is_not = (str(value[k] or "").strip() for k in ("is", "isNot"))
+    if not is_ or not is_not:
+        raise RegistryError(f"{where}: measureMeaning's 'is' and 'isNot' each need plain words")
+    return is_, is_not
+
+
 def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if doc.get("kind") != "DataContract":
         raise RegistryError(f"{expected_id}: contract kind must be DataContract")
@@ -1051,6 +1069,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 thousands_separator=sep,
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
+                meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
             )
         )
     if not cols:
@@ -1747,6 +1766,12 @@ class Dataset:
             spelling_key(a.label) for a in self.entry.conditions.aliases if spelling_key(a.alias) == key
         }
         return [x for x in labels if spelling_key(x) in targets]
+
+    def meaning(self, s: Series | GenericSeries) -> tuple[str, str] | None:
+        """What the figure a series reads is, and what it is not, from its measure column's measureMeaning in the
+        contract; None when the contract declares none."""
+        column = self.semantic.measure(self.semantic.metric(s.metric).measure).column
+        return self.contract.column(column).meaning if column in self.contract.column_names else None
 
     def not_a_human_case_count(self, label: str) -> str | None:
         """Why this label's counts are not cases in people (so no rate per 100,000 people), or None."""
