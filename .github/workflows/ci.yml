@@ -158,8 +158,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.reused_run == ''
     runs-on: ubuntu-latest
-    # A guard for a hung job, not a time limit: the nightly CI time run (ci-time.yml) flags a job that got slower.
-    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 10 || 3 }}
+    # A backstop for a hung job only, never a time budget: time never decides a CI run (the maintainer's decision of
+    # 2 Dec 2026, #345, recorded in ci/budgets.yml). The nightly CI time run (ci-time.yml) flags a job that got slower.
+    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 45 || 3 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -241,7 +242,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.reused_run == '' && needs.changes.outputs.tests != 'none'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 15 || 3 }}
+    # A backstop for a hung job only, never a time budget (2 Dec 2026, #345; see the Checks job). Tests used to be
+    # cancelled at 15 minutes while the same commit passed on another attempt (#489).
+    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 45 || 3 }}
     strategy:
       fail-fast: false
       matrix:
