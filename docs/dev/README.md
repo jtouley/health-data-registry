@@ -465,13 +465,14 @@ selection offline; `python scripts/ci_probe.py apply NAME` makes one in a checko
 pre-pr branch.
 
 **Routing check.** `.github/workflows/routing.yml` is a separate workflow, not part of "CI result" and not
-required. It runs on a pull request into main when `scripts/ci_impact.py` says the change can affect routing
-(its `routing` output: a module the two tools run, the check itself, or catalog/, semantic/, contracts/,
-control_plane/), and by hand from main. It ranks each question's expected datasets with `search_datasets` and
-`suggest_datasets` on main and on the change, and fails if any question ranks lower. It needs no Claude API key
-and no lake. The DEV set's per-question rows go to the job summary; the sealed set's job, in the `routing`
-environment, reports counts only. It runs on `pull_request_target`, so the pull request's code runs only in
-containers without network or secrets; the workflow's header and
+required. It runs on a pull request into main and on the push to main when it merges, when `scripts/ci_impact.py`
+says the change can affect routing (its `routing` output: a module the two tools run, the check itself, or catalog/,
+semantic/, contracts/, control_plane/), and every night; never by hand. It ranks each question's expected datasets
+with `search_datasets` and `suggest_datasets` on two commits (a pull request's merge commit and main; a push's new
+and earlier tips of main) and fails if any question ranks lower. It needs no Claude API key and no lake. A pull
+request runs the public DEV set only, on the plain `pull_request` trigger; its per-question rows go to the job
+summary. The sealed set runs only on main after merge and at night, in the `eval` environment, and reports totals
+only; a failed run on main comments on the issue "Routing check failures on main". The workflow's header and
 [eval/README.md](../../eval/README.md#the-routing-check) explain why.
 
 **Switching the required checks, and back.** The maintainer changes the `main` ruleset in the same sitting as the
