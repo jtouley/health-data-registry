@@ -501,17 +501,20 @@ whole answers.
 
 A refusal, or a tool that raises, is an empty ranking. For each question and tool, `routing.py` computes recall@5,
 hit@1 and MRR (1 over the rank of the first expected dataset). A question is **worse** when any of the three falls
-by more than 1e-9, even if another rises. The check fails when any question is worse on either tool, or when the
-change's code raised. Ties are broken as the tools break them (search by id, alphabetically), because that is the
+by more than 1e-9, even if another rises. The check fails when any question is worse on either tool, when the
+change's code raised, or when no question could be scored. Ties are broken as the tools break them (search by id, alphabetically), because that is the
 order a client sees: a change to a tie-break that moves an expected dataset down fails the check.
 
 Catalog changes are handled so a stale label fails as stale, not as a routing regression:
 
+- Each side's catalog is the list of `catalog/*.yaml` file names in its checkout, read by main's code
+  (`--base-root`, `--head-root`). If the catalog a ranker reports differs from it (an entry its code skipped
+  without raising, or a rankings file rewritten by code under test), the run is void and the check fails.
 - An expected dataset that is in only one of the two catalogs (removed or renamed) makes the question **stale**.
   It is left out and counted.
 - A dataset the change adds is taken out of the change's ranking before scoring. A question where a new dataset
   ranks above an expected one is counted as **displaced**. Both are reasons to re-audit the labels; neither fails
-  the check.
+  the check, unless every question is stale: a run that scored nothing fails.
 - A change to an expected dataset's own entry (its conditions, aliases or places) is compared as usual: that is
   what the check is for.
 
@@ -539,7 +542,7 @@ uv run --project ../hdr-main python -P eval/routing_rank.py --root ../hdr-main \
   --questions eval/dev/routing_dev.jsonl --out ../routing-main.json
 uv run python -P eval/routing_rank.py --root . --questions eval/dev/routing_dev.jsonl --out ../routing-change.json
 uv run python -m eval.routing compare --labels eval/dev/routing_dev.jsonl --split dev \
-  --base ../routing-main.json --head ../routing-change.json --questions
+  --base ../routing-main.json --head ../routing-change.json --base-root ../hdr-main --head-root . --questions
 ```
 
 `routing_rank.py` imports `health_data_registry` from whichever environment runs it, so `--project` picks the code.
@@ -551,9 +554,13 @@ printed as DEV.
 ### In CI
 
 `.github/workflows/routing.yml` runs on a pull request into main when `scripts/ci_impact.py` sets `routing`
-(tools.py, coverage.py, geo.py, registry.py, the check itself, or catalog/, semantic/, contracts/, control_plane/),
-and by hand with a commit sha. A pull request is compared as GitHub's test merge commit against that commit's first
-parent, main, so the diff is the pull request's alone; a manual run compares the commit with its merge base.
+(a module the two tools run, listed in `ROUTING_MODULES`; the check itself; or catalog/, semantic/, contracts/,
+control_plane/), and by hand with a commit sha, from main only. A pull request is compared as GitHub's test merge
+commit against that commit's first parent, main, so the diff is the pull request's alone. The merge commit is
+fetched from `refs/pull/<n>/merge` and used only when its second parent is the head the run was started for, so a
+run never scores the previous push. A manual run compares the commit with its merge base. No baseline is stored,
+so a change to a module outside `ROUTING_MODULES` that moves a ranking is not caught once merged: start the check by
+hand on such a change.
 
 Scoring a change on held-out questions means the change's code must read them, and the key must reach the run. A
 `pull_request` run gets no secrets, so the workflow runs on `pull_request_target`: GitHub takes the workflow from
@@ -561,18 +568,23 @@ main, and the run's ref is main, so the `routing` environment (main only) lets i
 the workflow handles it this way:
 
 - Every step on the runner runs main's code. The change is fetched by sha as git objects and checked out only for
-  `ci_impact.py` to read as text and for containers to run.
-- The change's dependencies are installed in a container that ends before anything is decrypted. It ranks in a
-  second container with no network, a read-only root and no capabilities, given the questions alone, never the
-  labels (`scripts/routing_container.sh`). Main's code reads the one file it writes as untrusted data, and its
-  output is never printed on the sealed run.
+  `ci_impact.py` to read as text, for `routing.py` to list its catalog file names, and for containers to run. Every
+  checkout of it has links as plain files and Git LFS off.
+- The change's dependencies are installed as wheels only (`uv sync --no-build`: no build code of the project or of
+  any dependency runs) in a container with the runner's uid and no capabilities, which ends before anything is
+  decrypted. It ranks in a second container with no network, a read-only root and no capabilities, given the
+  questions alone, never the labels (`scripts/routing_container.sh`). Main's code reads the one file it writes as
+  untrusted data: a regular file, size-capped, with at most one error per tool call and exactly the labels'
+  questions. Its output is never printed on the sealed run; on DEV it is printed with workflow commands stopped.
 - `EVAL_TEST_KEY` is set only on the decrypt step and `EVAL_HF_TOKEN` only on the fetch step; both run main's
   `sealed_run.py`. The plaintext and everything made from it are deleted at the end.
 - A fork's pull request gets DEV only; a maintainer can run the sealed set by hand on its merge commit.
 
 What remains: the change's code sees the sealed questions, and the run reports pass or fail and counts, so an author
-who pushes many probing commits learns a few bits per run. Add a required reviewer to `routing` if every sealed run
-should wait for approval. `EVAL_TEST_KEY` also unlocks TEST, so the same care covers both. Every run is in the
+who pushes many probing commits learns a few bits per run. Every number in the sealed report is main's own tally of
+the labels, apart from whether the change's code raised, which is printed only as none or some. The plan job reads
+the sealed set only when `routing` has a required reviewer, so every sealed run waits for approval. A new push to
+the pull request cancels a run still waiting. `EVAL_TEST_KEY` also unlocks TEST, so the same care covers both. Every run is in the
 Actions history; there is no separate use log.
 
 To register a sealed set: write it as JSON lines (`id`, `question`, `expected_source_ids`, optional `basis`), check

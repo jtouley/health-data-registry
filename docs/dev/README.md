@@ -465,8 +465,8 @@ pre-pr branch.
 
 **Routing check.** `.github/workflows/routing.yml` is a separate workflow, not part of "CI result" and not
 required. It runs on a pull request into main when `scripts/ci_impact.py` says the change can affect routing
-(its `routing` output: tools.py, coverage.py, geo.py, registry.py, the check itself, or catalog/, semantic/,
-contracts/, control_plane/), and by hand. It ranks each question's expected datasets with `search_datasets` and
+(its `routing` output: a module the two tools run, the check itself, or catalog/, semantic/, contracts/,
+control_plane/), and by hand from main. It ranks each question's expected datasets with `search_datasets` and
 `suggest_datasets` on main and on the change, and fails if any question ranks lower. It needs no Claude API key
 and no lake. The DEV set's per-question rows go to the job summary; the sealed set's job, in the `routing`
 environment, reports counts only. It runs on `pull_request_target`, so the pull request's code runs only in

@@ -115,13 +115,66 @@ def test_the_container_has_no_network_and_reads_the_checkout_read_only() -> None
     for flag in (
         "--network none",
         "--read-only",
-        "--cap-drop ALL",
-        "no-new-privileges",
         '"$checkout:/src:ro"',
     ):
         assert flag in rank, flag
     install = script[script.index("  install)") : script.index("  rank)")]
     assert "--no-install-project" in install and '"$checkout:/src:ro"' in install and "--locked" in install
+    # Wheels only: no build backend of the project or of any dependency runs, and the container is confined.
+    assert "--no-build" in install and '"${confine[@]}"' in install and "--pids-limit" in install
+    assert '"${confine[@]}"' in rank
+    confine = script[script.index("confine=(") : script.index("\n", script.index("confine=("))]
+    for flag in ("--cap-drop ALL", "no-new-privileges", '--user "$(id -u):$(id -g)"'):
+        assert flag in confine, flag
+
+
+def test_dev_output_is_shown_with_workflow_commands_stopped() -> None:
+    script = SCRIPT.read_text(encoding="utf-8")
+    rank = script[script.index("  rank)") :]
+    assert 'echo "::stop-commands::$token"' in rank and 'echo "::$token::"' in rank
+    assert "/dev/urandom" in rank
+
+
+def test_only_main_may_start_the_check() -> None:
+    first = steps("plan")[0]
+    assert first["name"].startswith("Refuse a run from any branch but main")
+    assert '"$GITHUB_REF" != "refs/heads/main"' in first["run"]
+
+
+def test_the_merge_commit_is_the_one_for_the_pushed_head() -> None:
+    s = steps("plan")[step_index("plan", "Fetch the change as data")]
+    assert s["env"]["PR_HEAD"] == "${{ github.event.pull_request.head.sha }}"
+    assert "merge_commit_sha" not in yaml.safe_dump(s)
+    assert "refs/pull/$PR_NUMBER/merge" in s["run"] and '"${merge}^2")" = "$PR_HEAD"' in s["run"]
+
+
+def test_the_sealed_set_needs_a_required_reviewer() -> None:
+    plan = steps("plan")[step_index("plan", "Is a sealed set registered")]
+    assert 'select(.type == "required_reviewers")' in plan["run"]
+
+
+def test_every_checkout_of_the_change_has_links_as_files_and_lfs_off() -> None:
+    adds = 0
+    for name in JOBS:
+        for s in steps(name):
+            run = s.get("run", "")
+            if "worktree add" in run:
+                adds += run.count("worktree add")
+                for flag in (
+                    "core.symlinks=false",
+                    "filter.lfs.smudge=",
+                    "filter.lfs.process=",
+                    "required=false",
+                ):
+                    assert flag in run, (name, flag)
+                assert "git worktree add" not in run, name  # every add carries the flags
+    assert adds == 5
+
+
+def test_the_comparison_reads_each_catalog_from_its_checkout() -> None:
+    for job in ("dev", "sealed"):
+        run = steps(job)[step_index(job, "Compare")]["run"]
+        assert '--base-root "$RUNNER_TEMP/base"' in run and '--head-root "$RUNNER_TEMP/change"' in run, job
 
 
 def test_the_image_is_the_digest_the_space_pins() -> None:

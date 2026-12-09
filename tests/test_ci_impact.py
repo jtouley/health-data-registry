@@ -152,6 +152,11 @@ def test_main_writes_the_step_outputs(
         "src/health_data_registry/geo.py",
         "src/health_data_registry/coverage.py",
         "src/health_data_registry/registry.py",
+        "src/health_data_registry/golive.py",
+        "src/health_data_registry/decisions.py",
+        "src/health_data_registry/source_config.py",
+        "src/health_data_registry/publication.py",  # tools.py imports it lazily, for conference names
+        "src/health_data_registry/paging.py",
         "eval/routing.py",
         "eval/routing_rank.py",
         "eval/dev/routing_dev.jsonl",

@@ -12,7 +12,7 @@ It prints one JSON object and, with --github-output, writes the same keys as ste
   dbt     true when the dbt build on fixtures must run
   kit     true when the Claude Projects kit must be built
   routing true when the routing check (.github/workflows/routing.yml, eval/routing.py) must run: a change to
-          tools.py, coverage.py, geo.py or registry.py (ROUTING_MODULES), to the routing check itself, or to
+          a module the two tools run (ROUTING_MODULES), to the routing check itself, or to
           catalog/, semantic/, contracts/ or control_plane/ (conditions, aliases, places, series); always when
           everything runs
   reason  one line per rule that fired, for the log
@@ -90,16 +90,24 @@ DATA_TOPS = (
 DBT_TOPS = ("contracts/", "control_plane/", "semantic/", "catalog/", "transform/")
 # The modules `make transform` runs: transform_gen --check, and dbt's duckdb plugin (transform/profiles.yml).
 DBT_MODULES = frozenset({"health_data_registry.transform_gen", "health_data_registry.dbt_raw"})
-# The modules whose code decides what search_datasets and suggest_datasets return (tools.py, coverage.py, geo.py,
-# and registry.py, which reads the catalog), and the routing check itself (eval/routing.py). Only these, not what
-# they import: their import closure is nearly every module, which would run the check on almost any change. A
-# change elsewhere that still moves a ranking shows on the next routing run, or by hand (workflow_dispatch).
+# The modules whose code decides what search_datasets and suggest_datasets return: tools.py, coverage.py and geo.py;
+# registry.py, which reads the catalog, and what it loads it with (golive.py, decisions.py, source_config.py);
+# publication.py, which tools.py imports lazily to match conference names; paging.py, which shapes every reply; and
+# the routing check itself (eval/routing.py). Only these, not their whole import closure: that is nearly every
+# module, which would run the check on almost any change. No baseline is stored (both sides are ranked in the same
+# run), so a change elsewhere that moves a ranking is not caught once it is on main; start the check by hand
+# (workflow_dispatch) on a change you think might.
 ROUTING_MODULES = frozenset(
     {
         "health_data_registry.tools",
         "health_data_registry.coverage",
         "health_data_registry.geo",
         "health_data_registry.registry",
+        "health_data_registry.golive",
+        "health_data_registry.decisions",
+        "health_data_registry.source_config",
+        "health_data_registry.publication",
+        "health_data_registry.paging",
         "eval.routing",
         "eval.routing_rank",
     }

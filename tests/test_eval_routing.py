@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import stat
 from pathlib import Path
 from typing import Any
@@ -50,6 +51,15 @@ L1, L2 = label(Q1, "alpha"), label(Q2, "beta", "gamma")
 
 def both(ranking: list[str]) -> dict[str, list[str]]:
     return {S: list(ranking), G: list(ranking)}
+
+
+def checkout(tmp_path: Path, name: str, ids: list[str]) -> Path:
+    """A synthetic checkout whose catalog/ holds one empty entry per id."""
+    root = tmp_path / name
+    (root / "catalog").mkdir(parents=True)
+    for i in ids:
+        (root / "catalog" / f"{i}.yaml").write_text("", encoding="utf-8")
+    return root
 
 
 # --------------------------------------------------------------------------------------------- routing_rank
@@ -302,15 +312,58 @@ def test_parse_run_refuses_a_malformed_run(data: bytes) -> None:
 
 def test_read_run_refuses_a_large_file_or_a_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     p = write(tmp_path, "run.json", run_json({}, CAT))
+    assert r.read_run(p).catalog == frozenset(CAT)
     link = tmp_path / "link.json"
     link.symlink_to(p)
     with pytest.raises(r.RoutingError, match="link"):
         r.read_run(link)
+    with pytest.raises(r.RoutingError, match="missing"):
+        r.read_run(tmp_path / "absent.json")
     monkeypatch.setattr(r, "MAX_RUN_BYTES", 5)
     with pytest.raises(r.RoutingError, match="larger"):
         r.read_run(p)
     with pytest.raises(r.RoutingError, match="larger"):
         r.parse_run(b"x" * 6)
+
+
+def test_read_run_refuses_a_pipe_without_waiting_for_it(tmp_path: Path) -> None:
+    fifo = tmp_path / "rankings.json"
+    os.mkfifo(fifo)  # code under test could leave this in place of the file; reading it would block forever
+    with pytest.raises(r.RoutingError, match="not a regular file"):
+        r.read_run(fifo)
+    folder = tmp_path / "folder.json"
+    folder.mkdir()
+    with pytest.raises(r.RoutingError, match="not a regular file"):
+        r.read_run(folder)
+
+
+@pytest.mark.parametrize("errors", [3, 10**4000])
+def test_parse_run_refuses_more_errors_than_tool_calls(errors: int) -> None:
+    # One ranking is two tool calls: a larger count could only carry something the code under test chose.
+    data = json.dumps(run_json({L1["id"]: both(["alpha"])}, CAT, errors)).encode()
+    with pytest.raises(r.RoutingError, match="count of its tool calls"):
+        r.parse_run(data)
+
+
+def test_catalog_of_reads_the_entry_file_names(tmp_path: Path) -> None:
+    root = checkout(tmp_path, "c", CAT)
+    (root / "catalog" / "notes.txt").write_text("", encoding="utf-8")
+    assert r.catalog_of(root) == frozenset(CAT)
+    with pytest.raises(r.RoutingError, match="no catalog"):
+        r.catalog_of(tmp_path / "missing")
+    linked = tmp_path / "linked"
+    linked.mkdir()
+    (linked / "catalog").symlink_to(root / "catalog")
+    with pytest.raises(r.RoutingError, match="no catalog"):
+        r.catalog_of(linked)
+
+
+@pytest.mark.parametrize("ids", [[], CAT[:-1], [*CAT, "epsilon"]])
+def test_check_catalog_voids_a_run_whose_reported_catalog_differs(ids: list[str]) -> None:
+    run = r.parse_run(json.dumps(run_json({L1["id"]: both(["alpha"])}, CAT)).encode())
+    r.check_catalog(run, frozenset(CAT), "the change")
+    with pytest.raises(r.RoutingError, match="the change's ranker reported a catalog"):
+        r.check_catalog(run, frozenset(ids), "the change")
 
 
 # --------------------------------------------------------------------------------------------- scoring
@@ -372,10 +425,23 @@ def test_compare_passes_when_nothing_got_worse_and_nothing_raised() -> None:
 
 
 def test_a_label_whose_dataset_left_the_catalog_is_stale_not_worse() -> None:
+    base = r.parse_run(
+        json.dumps(run_json({L1["id"]: both(["alpha"]), L2["id"]: both(["beta"])}, CAT)).encode()
+    )
+    head = r.parse_run(
+        json.dumps(run_json({L1["id"]: both([]), L2["id"]: both(["beta"])}, ["beta", "gamma"])).encode()
+    )
+    c = r.compare(labels_of(L1, L2), base, head)
+    assert c.stale == 1 and c.scored == 1 and c.passed
+
+
+def test_a_run_that_scores_no_question_fails() -> None:
+    # Every expected dataset gone from the change's catalog: nothing is compared, and nothing scored is no pass.
     base = r.parse_run(json.dumps(run_json({L1["id"]: both(["alpha"])}, CAT)).encode())
-    head = r.parse_run(json.dumps(run_json({L1["id"]: both([])}, ["beta"])).encode())
+    head = r.parse_run(json.dumps(run_json({L1["id"]: both([])}, [])).encode())
     c = r.compare(labels_of(L1), base, head)
-    assert c.stale == 1 and c.scored == 0 and c.passed
+    assert c.stale == 1 and c.scored == 0 and c.worse == 0 and not c.passed
+    assert "No question could be scored" in r.summary_md(c, "sealed")
 
 
 def test_a_new_dataset_ranked_above_the_expected_one_is_displaced_not_worse() -> None:
@@ -396,6 +462,11 @@ def test_compare_refuses_an_incomplete_run() -> None:
     base = r.parse_run(json.dumps(run_json({}, CAT)).encode())
     with pytest.raises(r.RoutingError, match="incomplete"):
         r.compare(labels_of(L1), base, base)
+    # A question the labels don't hold is refused too, so the rankings file can't grow past the labels.
+    extra = r.parse_run(json.dumps(run_json({L1["id"]: both([]), "a" * 12: both([])}, CAT)).encode())
+    one = r.parse_run(json.dumps(run_json({L1["id"]: both([])}, CAT)).encode())
+    with pytest.raises(r.RoutingError, match="incomplete"):
+        r.compare(labels_of(L1), one, extra)
 
 
 # --------------------------------------------------------------------------------------------- output
@@ -413,6 +484,7 @@ def test_the_summary_holds_counts_and_means_never_a_question_or_id() -> None:
     text = r.summary_md(c, "sealed")
     assert "FAIL" in text and "| search_datasets | 1 | 0 | 0 | 0 | 1.000 → 0.000" in text
     assert Q1 not in text and L1["id"] not in text and "alpha" not in text
+    assert "Tool calls that raised: main none, this change none." in text
     assert "PASS" in r.summary_md(comparison(worse=False)[0], "sealed")
 
 
@@ -425,6 +497,14 @@ def test_per_question_rows_are_for_dev_only() -> None:
             r.per_question_md(c, split, labels)
 
 
+def test_the_sealed_summary_says_only_none_or_some_for_errors() -> None:
+    run = r.parse_run(json.dumps(run_json({L1["id"]: both(["alpha"])}, CAT)).encode())
+    raised = r.parse_run(json.dumps(run_json({L1["id"]: both(["alpha"])}, CAT, errors=2)).encode())
+    c = r.compare(labels_of(L1), run, raised)
+    assert "Tool calls that raised: main none, this change some." in r.summary_md(c, "sealed")
+    assert "Tool calls that raised: main 0, this change 2." in r.summary_md(c, "dev")
+
+
 # --------------------------------------------------------------------------------------------- CLI
 
 
@@ -432,6 +512,16 @@ def runs(tmp_path: Path, worse: bool) -> tuple[Path, Path]:
     base = write(tmp_path, "base.json", run_json({L1["id"]: both(["alpha"])}, CAT))
     head = write(tmp_path, "head.json", run_json({L1["id"]: both(["beta"] if worse else ["alpha"])}, CAT))
     return base, head
+
+
+def roots(tmp_path: Path) -> list[str]:
+    """The --base-root and --head-root arguments: two synthetic checkouts holding CAT."""
+    return [
+        "--base-root",
+        str(checkout(tmp_path, "base-root", CAT)),
+        "--head-root",
+        str(checkout(tmp_path, "head-root", CAT)),
+    ]
 
 
 def test_cli_compare_dev_prints_rows_and_exits_by_verdict(
@@ -442,14 +532,25 @@ def test_cli_compare_dev_prints_rows_and_exits_by_verdict(
     base, head = runs(tmp_path, worse=True)
     out = tmp_path / "report.md"
     args = ["compare", "--labels", str(p), "--split", "dev", "--base", str(base), "--head", str(head)]
-    assert r.main([*args, "--questions", "--out", str(out)]) == 1
+    assert r.main([*args, *roots(tmp_path), "--questions", "--out", str(out)]) == 1
     assert Q1 in capsys.readouterr().out and Q1 in out.read_text()
     (tmp_path / "ok").mkdir()
     base, head = runs(tmp_path / "ok", worse=False)
-    assert (
-        r.main(["compare", "--labels", str(p), "--split", "dev", "--base", str(base), "--head", str(head)])
-        == 0
-    )
+    args = ["compare", "--labels", str(p), "--split", "dev", "--base", str(base), "--head", str(head)]
+    assert r.main([*args, *roots(tmp_path / "ok")]) == 0
+
+
+def test_cli_compare_fails_when_the_change_reports_a_catalog_its_checkout_lacks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The change's ranker says its catalog is empty, so every question would be stale and nothing scored.
+    p = labels_file(tmp_path, L1)
+    monkeypatch.setattr(r, "DEV_SHA256", hashlib.sha256(p.read_bytes()).hexdigest())
+    base = write(tmp_path, "base.json", run_json({L1["id"]: both(["alpha"])}, CAT))
+    head = write(tmp_path, "head.json", run_json({L1["id"]: both([])}, []))
+    args = ["compare", "--labels", str(p), "--split", "dev", "--base", str(base), "--head", str(head)]
+    assert r.main([*args, *roots(tmp_path)]) == 2
+    assert "the change's ranker reported a catalog" in capsys.readouterr().out
 
 
 def test_cli_compare_sealed_refuses_rows_before_reading(
@@ -466,6 +567,10 @@ def test_cli_compare_sealed_refuses_rows_before_reading(
         str(missing),
         "--head",
         str(missing),
+        "--base-root",
+        str(missing),
+        "--head-root",
+        str(missing),
     ]
     assert r.main([*args, "--questions"]) == 2
     assert "DEV split only" in capsys.readouterr().err
@@ -478,9 +583,8 @@ def test_cli_compare_sealed_prints_aggregates_only(
     sha = hashlib.sha256(p.read_bytes()).hexdigest()
     monkeypatch.setattr(r, "SEALED", r.SealedSet("routing/x.age", "c" * 64, sha))
     base, head = runs(tmp_path, worse=True)
-    rc = r.main(
-        ["compare", "--labels", str(p), "--split", "sealed", "--base", str(base), "--head", str(head)]
-    )
+    args = ["compare", "--labels", str(p), "--split", "sealed", "--base", str(base), "--head", str(head)]
+    rc = r.main([*args, *roots(tmp_path)])
     printed = capsys.readouterr().out
     assert rc == 1 and "FAIL" in printed and Q1 not in printed and L1["id"] not in printed
 
@@ -488,7 +592,8 @@ def test_cli_compare_sealed_prints_aggregates_only(
 @pytest.mark.parametrize("split", ["test", "Dev ", ""])
 def test_cli_refuses_an_unknown_split(tmp_path: Path, split: str, capsys: pytest.CaptureFixture[str]) -> None:
     p = labels_file(tmp_path, L1)
-    rc = r.main(["compare", "--labels", str(p), "--split", split, "--base", str(p), "--head", str(p)])
+    args = ["compare", "--labels", str(p), "--split", split, "--base", str(p), "--head", str(p)]
+    rc = r.main([*args, *roots(tmp_path)])
     assert rc == 2 and "the split must be dev or sealed" in capsys.readouterr().out
 
 
@@ -500,7 +605,8 @@ def test_cli_withholds_an_unexpected_failure(
 
     monkeypatch.setattr(r, "load_labels", boom)
     p = labels_file(tmp_path, L1)
-    assert r.main(["compare", "--labels", str(p), "--split", "dev", "--base", str(p), "--head", str(p)]) == 2
+    args = ["compare", "--labels", str(p), "--split", "dev", "--base", str(p), "--head", str(p)]
+    assert r.main([*args, *roots(tmp_path)]) == 2
     printed = capsys.readouterr().out
     assert "ValueError" in printed and Q1 not in printed
 

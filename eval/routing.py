@@ -17,12 +17,18 @@ Two label sets:
 
 What is printed follows `report.py`: per-question rows only for DEV (`require_dev` raises `SealedSplitError` for any
 other split). For the sealed set the output is pass or fail, how many questions got worse, stayed the same or
-improved on each tool, and the mean metrics: never a question, an id, a label or a ranking.
+improved on each tool, and the mean metrics: never a question, an id, a label or a ranking. Every number printed is
+bounded by the number of questions, and whether the change's code raised is printed only as none or some, so the
+code under test can't pass anything out through a count.
 
 Catalog changes, so that a stale label fails as stale and not as a routing regression:
 
+- Each side's catalog is the datasets in its checkout's catalog/ folder, read here by main's code. The ranker also
+  reports the catalog it loaded; when the two differ (an entry the change's code skipped, or a file rewritten by
+  code under test), the run is void and the check fails.
 - An expected dataset missing from either catalog (removed or renamed) makes the question **stale**: it is left
-  out of the comparison and counted, and the output asks for the labels to be re-audited.
+  out of the comparison and counted, and the output asks for the labels to be re-audited. When no question is
+  left to score, the check fails: a check that scored nothing has not passed.
 - A dataset the change adds is taken out of the change's ranking before scoring, so a new dataset ranked above
   an expected one is not a regression among the datasets the labels know. The number of questions where that
   happened is reported as **displaced**: a reason to re-audit the labels, not a failure.
@@ -31,7 +37,7 @@ Catalog changes, so that a stale label fails as stale and not as a routing regre
 
 Usage:
     python -m eval.routing compare --labels L --split dev|sealed --base base.json --head head.json
-        [--questions] [--expect-sha SHA] [--out report.md]
+        --base-root BASE_CHECKOUT --head-root HEAD_CHECKOUT [--questions] [--expect-sha SHA] [--out report.md]
     python -m eval.routing questions --labels L --out questions.jsonl --expect-sha SHA
     python -m eval.routing check-labels --labels L [--root .]
     python -m eval.routing sealed
@@ -44,6 +50,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -169,6 +176,15 @@ def write_questions(labels: Sequence[Label], out: Path) -> int:
     return len(labels)
 
 
+def catalog_of(root: Path) -> frozenset[str]:
+    """The dataset ids in a checkout's catalog/ folder: each entry's file name, which load_registry requires to equal
+    its id. Read as names only, never parsed, so a checkout under test can't steer it."""
+    folder = root / "catalog"
+    if not folder.is_dir() or folder.is_symlink():
+        raise RoutingError("a checkout has no catalog/ folder, so its catalog can't be read; the run is void")
+    return frozenset(p.stem for p in folder.glob("*.yaml"))
+
+
 def unknown_expected(labels: Iterable[Label], catalog: Iterable[str]) -> int:
     """How many labels expect a dataset the catalog doesn't hold."""
     known = set(catalog)
@@ -201,10 +217,15 @@ def parse_run(data: bytes) -> Run:
     cat, errors, rankings = raw.get("catalog_ids"), raw.get("errors"), raw.get("rankings")
     if not isinstance(cat, list) or not all(isinstance(x, str) and SOURCE_ID_RE.fullmatch(x) for x in cat):
         raise RoutingError("a rankings file's catalog_ids is not a list of source ids")
-    if not isinstance(errors, int) or isinstance(errors, bool) or errors < 0:
-        raise RoutingError("a rankings file's errors is not a count")
     if not isinstance(rankings, dict):
         raise RoutingError("a rankings file's rankings is not an object")
+    # At most one error per tool call, so a number the code under test writes can't carry more than that.
+    if (
+        not isinstance(errors, int)
+        or isinstance(errors, bool)
+        or not 0 <= errors <= len(rankings) * len(TOOLS)
+    ):
+        raise RoutingError("a rankings file's errors is not a count of its tool calls")
     out: dict[str, dict[str, tuple[str, ...]]] = {}
     for qid, row in rankings.items():
         if not QID_RE.fullmatch(qid) or not isinstance(row, dict) or set(row) != set(TOOLS):
@@ -226,12 +247,30 @@ def parse_run(data: bytes) -> Run:
 
 def read_run(path: Path) -> Run:
     """A rankings file written inside a container by code under test: never followed through a link, so it can't
-    point the check at a file on the runner."""
-    if path.is_symlink():
-        raise RoutingError("a rankings file is a link, not a file")
-    if path.stat().st_size > MAX_RUN_BYTES:
+    point the check at a file on the runner; opened without blocking and read only if it is a regular file, so a
+    pipe or a device can't hang the check; and read no further than the size limit."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise RoutingError("a rankings file is missing, or is a link and not a file") from None
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise RoutingError("a rankings file is not a regular file")
+    with os.fdopen(fd, "rb") as fh:
+        data = fh.read(MAX_RUN_BYTES + 1)
+    if len(data) > MAX_RUN_BYTES:
         raise RoutingError("a rankings file is larger than the check accepts")
-    return parse_run(path.read_bytes())
+    return parse_run(data)
+
+
+def check_catalog(run: Run, catalog: frozenset[str], side: str) -> None:
+    """The catalog a ranker reports must be the datasets in its checkout's catalog/ folder (`catalog_of`). Otherwise
+    the code under test chose which questions are scored, or skipped an entry without raising: the run is void."""
+    if run.catalog != catalog:
+        raise RoutingError(
+            f"{side}'s ranker reported a catalog that is not the datasets in its catalog/ folder (an entry was "
+            "skipped, or the rankings file was rewritten); the run is void"
+        )
 
 
 # ------------------------------------------------------------------------------------------------ scoring
@@ -300,7 +339,7 @@ class Comparison:
 
     @property
     def passed(self) -> bool:
-        return self.worse == 0 and self.head_errors == 0
+        return self.scored > 0 and self.worse == 0 and self.head_errors == 0
 
 
 def compare(labels: Sequence[Label], base: Run, head: Run) -> Comparison:
@@ -309,12 +348,15 @@ def compare(labels: Sequence[Label], base: Run, head: Run) -> Comparison:
     tools = {t: ToolSummary() for t in TOOLS}
     results: list[QuestionResult] = []
     stale = scored = 0
+    ids = {x.id for x in labels}
+    if set(base.rankings) != ids or set(head.rankings) != ids:
+        raise RoutingError(
+            "a rankings file does not hold exactly the questions the labels hold, so the run is incomplete"
+        )
     for x in labels:
         if not (x.expected <= base.catalog and x.expected <= head.catalog):
             stale += 1
             continue
-        if x.id not in base.rankings or x.id not in head.rankings:
-            raise RoutingError("a rankings file lacks a question the labels hold, so the run is incomplete")
         scored += 1
         for tool in TOOLS:
             b_rank = base.rankings[x.id][tool]
@@ -343,14 +385,23 @@ def _mean(ms: Sequence[Metrics], attr: str) -> str:
     return f"{sum(getattr(m, attr) for m in ms) / len(ms):.3f}" if ms else "-"
 
 
+def _raised(n: int, split: Split) -> str:
+    """How many tool calls raised: the count on DEV, only none or some on the sealed set."""
+    if split == "dev":
+        return str(n)
+    return "some" if n else "none"
+
+
 def summary_md(c: Comparison, split: Split) -> str:
-    """Pass or fail, counts and mean metrics: safe for any split."""
+    """Pass or fail, counts and mean metrics: safe for any split. Every count is main's own tally of the labels; the
+    one number the code under test writes (how many calls raised) is bounded, and on the sealed set only none or
+    some."""
     head = "PASS" if c.passed else "FAIL"
     lines = [
         f"#### Routing check ({split.upper()}): {head}",
         "",
         f"- Questions scored: {c.scored}. Stale (an expected dataset is not in both catalogs): {c.stale}.",
-        f"- Tool calls that raised: main {c.base_errors}, this change {c.head_errors}.",
+        f"- Tool calls that raised: main {_raised(c.base_errors, split)}, this change {_raised(c.head_errors, split)}.",
         "",
         "| tool | worse | same | better | displaced by a new dataset | recall@5 main → change | hit@1 main → change | MRR main → change |",
         "|---|---|---|---|---|---|---|---|",
@@ -367,7 +418,12 @@ def summary_md(c: Comparison, split: Split) -> str:
             f"{c.worse} question-tool pairs rank an expected dataset lower than main does, so the check fails."
         )
     if c.head_errors:
-        lines.append(f"The change's code raised on {c.head_errors} tool calls, so the check fails.")
+        lines.append("The change's code raised on some tool calls, so the check fails.")
+    if not c.scored:
+        lines.append(
+            "No question could be scored (each expects a dataset missing from one of the catalogs), so the check "
+            "fails: the labels need a re-audit before this check can say anything."
+        )
     if c.stale or any(s.displaced for s in c.tools.values()):
         lines.append(
             "Some labels may be stale (an expected dataset left the catalog, or a new dataset ranks above an expected "
@@ -436,7 +492,10 @@ def _run(a: argparse.Namespace) -> int:
             if a.questions:
                 require_dev(split)  # refuse before reading or writing anything
             labels = load_labels(a.labels, split, a.expect_sha)
-            c = compare(labels, read_run(a.base), read_run(a.head))
+            base, head = read_run(a.base), read_run(a.head)
+            check_catalog(base, catalog_of(a.base_root), "main")
+            check_catalog(head, catalog_of(a.head_root), "the change")
+            c = compare(labels, base, head)
             text = summary_md(c, split)
             if a.questions:
                 text += "\n" + per_question_md(c, split, labels)
@@ -467,6 +526,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     co.add_argument("--split", required=True)
     co.add_argument("--base", required=True, type=Path, help="main's rankings (routing_rank.py)")
     co.add_argument("--head", required=True, type=Path, help="the change's rankings")
+    co.add_argument("--base-root", required=True, type=Path, help="main's checkout, whose catalog/ is read")
+    co.add_argument(
+        "--head-root", required=True, type=Path, help="the change's checkout, whose catalog/ is read"
+    )
     co.add_argument("--expect-sha")
     co.add_argument("--questions", action="store_true", help="add per-question rows (DEV only)")
     co.add_argument("--out", type=Path)
