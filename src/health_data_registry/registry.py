@@ -1145,6 +1145,11 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # Count measures (kind count) that may still be added across this non_additive dimension, because each value of
+    # it holds its own, separate events: a week's deaths are deaths in that week only, so weeks add up even though
+    # a percent for one week never adds to the next. A structural fact of the publisher's table, declared here and
+    # read by query_sql only; every other measure, and every other dimension, is still never added across.
+    additive_measures: list[str] = Field(default_factory=list)
     # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
     # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
     # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
@@ -1160,6 +1165,22 @@ class Dimension(_Strict):
             )
         if self.non_additive_reason is not None and not self.non_additive:
             raise ValueError(f"dimension {self.name}: non_additive_reason only goes with non_additive: true")
+        if self.additive_measures and not self.non_additive:
+            raise ValueError(f"dimension {self.name}: additive_measures only goes with non_additive: true")
+        return self
+
+
+class Suppression(_Strict):
+    """The range a publisher suppresses a count in, [low, high] from its codebook, and the column flagging it."""
+
+    low: int
+    high: int
+    flag: str
+
+    @model_validator(mode="after")
+    def _a_range(self) -> Suppression:
+        if not 0 < self.low <= self.high:
+            raise ValueError("suppressed: low and high are whole numbers from 1 up, low no more than high")
         return self
 
 
@@ -1173,6 +1194,18 @@ class Measure(_Strict):
     # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
     # default.
     added_up: str | None = None
+    # A count the publisher leaves empty when it falls in a range its codebook gives, on rows it marks in a flag
+    # column (NCHS: death counts from 1 to 9, the suppressed note). query_sql then sums the column as a lower
+    # bound, with the flagged rows it left out counted beside it (sql_guard.SumRules.lower_bound), instead of
+    # refusing the sum; an empty value without the flag still stops it. validate checks the range against the
+    # contract's unreliableRule and the flag against its columns.
+    suppressed: Suppression | None = None
+
+    @model_validator(mode="after")
+    def _suppressed_on_a_count(self) -> Measure:
+        if self.suppressed is not None and self.kind != "count":
+            raise ValueError(f"measure {self.name}: suppressed goes only on a count measure")
+        return self
 
 
 class Uncertainty(_Strict):
@@ -1392,6 +1425,14 @@ class SemanticModel(_Strict):
                 )
             _check_uncertainty(metric, m, measures)
         dims = {d.name: d for d in self.dimensions}
+        kinds = {m.name: m.kind for m in self.measures}
+        for dim in self.dimensions:
+            for name in dim.additive_measures:
+                if kinds.get(name) != "count":
+                    raise ValueError(
+                        f"dimension {dim.name}: additive_measures names {name}, which is not a count measure; only "
+                        "counts of separate events add up, never a running total, rate, percent or estimate"
+                    )
         # A running total kept within each period (cumulative_latest's order_by) makes that dimension one whose
         # per-period counts never add up to the period (late reports reach only the running total): the model
         # declares it non_additive, and every such metric names the same one (query.within_period reads it).
@@ -1404,6 +1445,11 @@ class SemanticModel(_Strict):
                 f"({', '.join(sorted(within))}); order them all by one"
             )
         for w in within:
+            if dims[w].additive_measures:
+                raise ValueError(
+                    f"dimension {w}: a cumulative_latest metric keeps a running total along it, so late reports "
+                    "reach only the running total and no count adds up across it; it can't list additive_measures"
+                )
             if not dims[w].non_additive:
                 raise ValueError(
                     f"dimension {w}: a cumulative_latest metric keeps a running total along it, so counts never "
@@ -1788,6 +1834,27 @@ def check_predicate(sql: str, columns: frozenset[str], *, where: str) -> None:
                 raise RegistryError(f"{where}: predicate function {name!r} is not allowed")
 
 
+def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
+    """A measure's suppressed range is the contract's own rule, so the two can't drift: the contract declares
+    unreliableRule publisher_suppressed, the range ends just below its threshold, and the flag is a contract
+    column."""
+    sup = m.suppressed
+    if sup is None:
+        return
+    rule = contract.unreliable
+    if rule.kind != "publisher_suppressed" or rule.threshold is None or sup.high != rule.threshold - 1:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} declares suppressed {sup.low} to {sup.high}, but the contract's "
+            f"unreliableRule is {rule.kind}"
+            + (f" with threshold {rule.threshold:g}" if rule.threshold is not None else "")
+            + "; the range must end just below a publisher_suppressed threshold"
+        )
+    if sup.flag not in contract.column_names:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names suppressed flag {sup.flag}, not a contract column"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -1816,6 +1883,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
+        _check_suppressed(entry.id, contract, m)
     loc = entry.gbd.location_column
     if loc is not None and loc not in cols:
         raise RegistryError(f"{entry.id}: gbd.location_column {loc} is not a contract column")
@@ -1848,6 +1916,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
     _check_load_metadata(entry, contract)
+    _check_covariate(entry, semantic)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
@@ -1872,6 +1941,30 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 )
 
 
+# The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
+COVARIATE = "covariate"
+
+
+def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:
+    """A covariate (ADR 0019) is set beside an infectious-disease answer, never answers on its own: no research
+    area but covariate, no conditions, no GBD cause and no series, so get_series, get_rate and the other analysis
+    tools never read it, and its population column is never a denominator."""
+    if COVARIATE not in entry.research_areas:
+        return
+    why = (
+        "a covariate is read beside an infectious-disease answer, never as a topic of its own (hard rule 11, "
+        "ADR 0019)"
+    )
+    if entry.research_areas != [COVARIATE] or entry.id_areas:
+        raise RegistryError(
+            f"{entry.id}: a covariate's only research area is covariate, with no id_areas: {why}"
+        )
+    if entry.conditions.labels or entry.gbd.causes:
+        raise RegistryError(f"{entry.id}: a covariate lists no conditions and no GBD causes: {why}")
+    if semantic.series or semantic.generic_series:
+        raise RegistryError(f"{entry.id}: a covariate's semantic model has no series: {why}")
+
+
 def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
     """A flag reading its number's own publisher field declares inlineCodes, and only such a flag does."""
     by_name = {c.name: c for c in cols}
@@ -1894,8 +1987,9 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles) needs a contract column reading each, typed; and a staging step that adds to the grain
-    (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
+    the source reconciles; an html table's ``row_field`` when the catalog names one) needs a contract column
+    reading each, typed; and a staging step that adds to the grain (wide_to_long's ``key_field``, never the
+    row_field's name) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
     from health_data_registry.adapters.extensions import resolved
@@ -1907,6 +2001,9 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     added = list(t.adds_fields) if t is not None else []
     if getattr(entry.source.config(), "reconcile", None) is not None:
         added.append("failed_checks")
+    row_field = getattr(entry.source.config(), "row_field", None)
+    if row_field is not None:
+        added.append(str(row_field))
     missing = [f for f in added if f not in by_field]
     if missing:
         raise RegistryError(
@@ -1923,6 +2020,11 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     for ext, args in resolved(entry.source.extensions, "staging"):
         reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
         step = ext.run(args, "raw", reads)
+        if row_field is not None and str(row_field).casefold() in {f.casefold() for f in step.key_fields}:
+            raise RegistryError(
+                f"{entry.id}: the html table's row_field {row_field} is also the field staging extension {ext.name} "
+                "makes; give the row_field another name"
+            )
         for f in step.key_fields:
             if not any(c.name in keyed for c in by_field.get(f, [])):
                 raise RegistryError(

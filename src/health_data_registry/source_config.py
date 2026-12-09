@@ -330,6 +330,13 @@ class ListingConfig(Strict):
         return self
 
 
+# Fields an adapter adds to every row itself (adapters.DOCUMENT_FIELDS, and failed_checks when a source reconciles):
+# an html table's row_field can't take one of these names, or the load would refuse for a reason the catalog made.
+ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset(
+    {"document_url", "document_sha256", "document_retrieved_at", "failed_checks"}
+)
+
+
 class HtmlTableConfig(Strict):
     """HTML pages: one ``<table>`` by selector (shape table), or a listing of item pages (shape listing)."""
 
@@ -339,6 +346,9 @@ class HtmlTableConfig(Strict):
     header_separator: str | None = (
         None  # spanning header cells joined by this; unset: a spanning header is refused
     )
+    # Shape table: each body row also carries its 1-based position in the table under this field name, as
+    # metadata (hard rule 15), so rows the publisher printed alike (blank spacer rows) stay apart. Unset: none.
+    row_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,40}$")
     listing: ListingConfig | None = None
 
     @field_validator("table_selector")
@@ -352,6 +362,12 @@ class HtmlTableConfig(Strict):
             raise ValueError("shape table names a table_selector and no listing")
         if self.shape == "listing" and (self.listing is None or self.table_selector is not None):
             raise ValueError("shape listing gives a listing block and no table_selector")
+        if self.shape == "listing" and self.row_field is not None:
+            raise ValueError("row_field applies to shape table only")
+        if self.row_field is not None and self.row_field in ROW_FIELD_RESERVED:
+            raise ValueError(
+                f"row_field {self.row_field} is a field the adapter itself adds to every row; name it something else"
+            )
         return self
 
 

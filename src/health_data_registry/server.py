@@ -127,7 +127,8 @@ def build_server(
     ) -> Out:
         """What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched,
         its licence and whether its contract has been reviewed. geography_level: nation, state, county, country,
-        surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place)."""
+        surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
+        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(
@@ -146,7 +147,9 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line
-        reason. Filters: id_area (infectious_disease), geography level, years."""
+        reason. Filters: id_area (infectious_disease, denominator for population, or covariate for place measures
+        such as social vulnerability, read beside an infectious-disease rate for the same places), geography
+        level, years."""
         return safe(
             "search_datasets",
             lambda: tools.search_datasets(
