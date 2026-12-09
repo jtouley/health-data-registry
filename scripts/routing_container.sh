@@ -4,8 +4,8 @@
 #   scripts/routing_container.sh install <checkout> <venv dir>
 #   scripts/routing_container.sh rank <checkout> <venv dir> <ranker.py> <questions.jsonl> <out dir> [quiet]
 #
-# The checkout may be a pull request's code, and the workflow runs on pull_request_target, so nothing from it runs
-# on the runner itself. Here:
+# The checkout is the code under test: a pull request's on the DEV run, a merged main commit on the sealed run.
+# Nothing from it runs on the runner itself. Here:
 # - install: the checkout's locked dependencies go into <venv dir>, a folder on the runner that the runner's own uid
 #   owns. `uv sync --locked --no-dev --no-install-project --no-build` installs wheels only: the project's own build
 #   backend never runs, and neither does any dependency's (an sdist, git or path dependency is refused, so a pull

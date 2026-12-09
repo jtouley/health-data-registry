@@ -117,9 +117,10 @@ claude mcp add health-data-registry -- uv run --directory "$PWD" health-data-reg
 
 ## The PR gate
 
-A change goes straight to its PR branch, and the PR's own CI is the one full run. The maintainer's decision of
-9 Dec 2026 dropped the earlier pre-pr step: main has no merge queue, so a run on `pre-pr/<branch>` and the PR's run
-both ran everything, and every change ran the full CI twice. The goal is that nothing red merges.
+A change goes straight to its PR branch, and the PR's own CI is the gate. The maintainer's decisions of
+9 Dec 2026 dropped the separate CI run before the PR and the push hook that enforced it: main has no merge queue,
+so that run and the PR's both ran everything, and every change ran the full CI twice. The only local gate is the
+ordinary pre-commit hooks. The goal is that nothing red merges.
 
 0. **Merge `origin/main` into the branch** (`git fetch origin main && git merge origin/main`). A PR's CI tests
    the branch merged with current main (`refs/pull/<n>/merge`), so a branch that already contains main is tested
@@ -153,10 +154,6 @@ both ran everything, and every change ran the full CI twice. The goal is that no
 **What keeps a red PR from merging.** "CI result" is the one required CI check on main's ruleset, so GitHub refuses
 to merge a PR whose head has not passed it. Nothing refuses a push to a PR branch: a red commit there is fixed by
 the next one.
-
-A push to `pre-pr/<branch>` still runs CI, for anyone who wants a run before opening a PR; it is optional. While
-main has a merge queue, a PR whose head SHA already went green there reuses that verdict
-(`scripts/verdict_reuse.py`); without a queue the PR runs everything anyway.
 
 ### What blocks at commit and what in CI
 
@@ -364,15 +361,14 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
 
 | Event | What runs |
 |---|---|
-| Pull request, push to `pre-pr/**`, while main has a merge queue | The changes job maps the changed files to work (`scripts/ci_impact.py`, rules in its docstring); Checks; the test files the change can reach, on Python 3.12 |
-| Pull request, push to `pre-pr/**` (optional), while main has no merge queue | Everything, as below, and no pre-pr verdict is reused: nothing else would run it before the merge |
+| Pull request, while main has a merge queue | The changes job maps the changed files to work (`scripts/ci_impact.py`, rules in its docstring); Checks; the test files the change can reach, on Python 3.12 |
+| Pull request, while main has no merge queue | Everything, as below: nothing else would run it before the merge |
 | Merge queue (`merge_group`), push to `main`, nightly, by hand | Everything: Checks with the kit and dbt, every test on Python 3.12 and 3.13 with the coverage floor |
 
 Mutation tests are in none of these: they run nightly on main ([Nightly mutation tests](#nightly-mutation-tests)).
 
 - **Changes** (seconds): whether main has a merge queue (`scripts/merge_queue.py`: a `merge_queue` rule in effect
-  on main; any doubt answers no), what the change can affect, and on a PR whether a green run of an optional
-  pre-pr push already checked this exact tree (then every other job is skipped).
+  on main; any doubt answers no) and what the change can affect.
 - **Checks**: budgets only tighten, contract versions bumped (`make contract-versions`), generated files current (`make docs`, `make contracts`), then in parallel every
   pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and `dbt build` on the fixtures
   when dbt inputs or the Python dbt imports changed.
@@ -387,8 +383,9 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
 actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
 
-**Job limits.** Checks: 3 minutes on a narrowed run, 10 on a full one. Tests: 3 and 15. Changes: 5. CI result: 3.
-These catch a hung job; they are not time targets.
+**Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 3.
+These catch a hung job; they are not time targets, and time never decides a CI run (#345). The 45 minutes are three
+times the slowest full Tests run seen when Tests were still cancelled at 15 minutes (#489).
 
 **CI time: a nightly regression run, never a limit that fails a CI run.** The maintainer's decision (2 Dec 2026):
 "Why run this in CI at all then? Make it a nightly regression run only." `.github/workflows/ci-time.yml` runs
@@ -420,16 +417,17 @@ maintainer to approve).
 in sql_guard.py and in registry.py, an allowlist constant in sql_guard.py, a new file), each with the jobs it must
 select, whether the nightly mutation run would mutate it, and a time budget. `tests/test_ci_probes.py` checks every
 selection offline; `python scripts/ci_probe.py apply NAME` makes one in a checkout, for a live timing run on a
-pre-pr branch.
+draft PR.
 
 **Routing check.** `.github/workflows/routing.yml` is a separate workflow, not part of "CI result" and not
-required. It runs on a pull request into main when `scripts/ci_impact.py` says the change can affect routing
-(its `routing` output: a module the two tools run, the check itself, or catalog/, semantic/, contracts/,
-control_plane/), and by hand from main. It ranks each question's expected datasets with `search_datasets` and
-`suggest_datasets` on main and on the change, and fails if any question ranks lower. It needs no Claude API key
-and no lake. The DEV set's per-question rows go to the job summary; the sealed set's job, in the `routing`
-environment, reports counts only. It runs on `pull_request_target`, so the pull request's code runs only in
-containers without network or secrets; the workflow's header and
+required. It runs on a pull request into main and on the push to main when it merges, when `scripts/ci_impact.py`
+says the change can affect routing (its `routing` output: a module the two tools run, the check itself, or catalog/,
+semantic/, contracts/, control_plane/), and every night; never by hand. It ranks each question's expected datasets
+with `search_datasets` and `suggest_datasets` on two commits (a pull request's merge commit and main; a push's new
+and earlier tips of main) and fails if any question ranks lower. It needs no Claude API key and no lake. A pull
+request runs the public DEV set only, on the plain `pull_request` trigger; its per-question rows go to the job
+summary. The sealed set runs only on main after merge and at night, in the `eval` environment, and reports totals
+only; a failed run on main comments on the issue "Routing check failures on main". The workflow's header and
 [eval/README.md](../../eval/README.md#the-routing-check) explain why.
 
 **Switching the required checks, and back.** The maintainer changes the `main` ruleset in the same sitting as the

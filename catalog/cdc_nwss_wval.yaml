@@ -27,6 +27,9 @@ licence:
 # publisher (National Wastewater Surveillance System), URL and the retrieval date, since the table changes weekly.
 # CDC's own suggested citation (Socrata metadata) is in the contract's customProperties.
 citation: "Centers for Disease Control and Prevention. (2026). CDC wastewater viral activity level for SARS-CoV-2, influenza A and RSV [Data set]. National Wastewater Surveillance System. Retrieved <retrieved_at>, from https://data.cdc.gov/d/atcp-73re"
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "National Wastewater Surveillance System"
 source:
   type: socrata
   host: data.cdc.gov

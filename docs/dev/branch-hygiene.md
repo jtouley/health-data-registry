@@ -10,6 +10,10 @@ deletes.
 (`tests/test_branch_hygiene.py`) and mutation-tested in CI. Issue #67 is the spec. The workflow is live from its
 first run; there is no trial week.
 
+The `pre-pr/*` rules below clean up the branches left by the pre-PR step, which the maintainer dropped on
+9 Dec 2026: nothing is pushed to `pre-pr/**` any more, and CI no longer runs there. They can go once the sweep has
+archived the last of those branches.
+
 ## When it runs
 
 | Trigger | Job | What it does |

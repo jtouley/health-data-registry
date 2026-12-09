@@ -1,7 +1,7 @@
 """Map the files a change touches to the CI work it can affect (the `changes` job in .github/workflows/ci.yml).
 
 Usage:
-  python scripts/ci_impact.py --base MERGE_BASE [--github-output FILE]   # a pull request or a pre-pr push
+  python scripts/ci_impact.py --base MERGE_BASE [--github-output FILE]   # a pull request
   python scripts/ci_impact.py --full [--github-output FILE]              # main, the merge queue, nightly
   python scripts/ci_impact.py --base MERGE_BASE --root CHECKOUT          # another checkout (routing.yml)
 
