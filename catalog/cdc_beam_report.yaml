@@ -24,6 +24,9 @@ licence:
 # "Suggested Citation") names the dashboard: "Centers for Disease Control and Prevention (CDC). BEAM (Bacteria,
 # Enterics, Amoeba, and Mycotics) Dashboard. Atlanta, Georgia: U.S. Department of Health and Human Services."
 citation: "Centers for Disease Control and Prevention, Division of Foodborne, Waterborne, and Environmental Diseases. (2026). BEAM Dashboard - Report Data [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/jbhn-e8xn (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention, Division of Foodborne, Waterborne, and Environmental Diseases"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   type: socrata
   host: data.cdc.gov
