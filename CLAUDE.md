@@ -60,9 +60,11 @@ Locally, the hooks (`make hooks`, once per checkout) check at commit what CI's C
 and contract versions included, and run the changed modules' tests before a pre-pr push. Pre-pr CI runs all of it
 again and fails on drift, so running `make docs`, `make contracts` or `make contract-versions` yourself only saves
 a red pre-pr run; it helps most after merging main, because a merge commit runs no commit hooks. `make precheck`,
-the full CI run locally, is optional and slow on a 4-core machine. Main has no merge queue, so a PR's CI runs
-everything again. The pre-push hook, CodeQL, and the verdict reuse and narrowed runs that apply only if a merge
-queue returns are in [the pre-PR gate](docs/dev/README.md#the-pre-pr-gate).
+the full CI run locally, is optional and slow on a 4-core machine. The pre-push hook refuses to move a PR branch to
+a commit with no green pre-pr run, but it doesn't run when a branch is created at a commit the remote already has,
+so checking the pre-pr run is still yours. Main has no merge queue, so a PR's CI runs everything again. The
+hook's other gaps, CodeQL, and the verdict reuse and narrowed runs that apply only if a merge queue returns are in
+[the pre-PR gate](docs/dev/README.md#the-pre-pr-gate).
 
 ### Review round
 
@@ -127,8 +129,9 @@ These hold for every change, each for the reason given:
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
-                  eval, pin-build, gate, publication-outlook, and the analysis tools (get-rate, compare-rates, get-trend,
-                  age-adjust, check-signal)
+                  eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer only), context-pack, readiness,
+                  publication-outlook, choose-output-format, and the analysis tools (get-rate, compare-rates,
+                  get-trend, age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
                   every failure as a plain-words refusal
   tools.py        the data tools: sources, datasets, series, GBD alignment, provenance, caveats, prior work,
@@ -269,8 +272,9 @@ values on load.
 These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks one is wrong, whatever its evidence.
 
 1. **Facts that change a number** ([ADR 0007](docs/adr/0007-odcs-contracts-and-semantic-models.md), carried over
-   from ADR017). A fact that changes a number comes only from the publisher's own codebook, an exact structural
-   fact, or a maintainer's reviewed declaration. Anything else is an open question in the contract, never a guess.
+   from the earlier contract work that ADR 0007 calls ADR017, not ADR 0017). A fact that changes a number comes
+   only from the publisher's own codebook, an exact structural fact, or a maintainer's reviewed declaration.
+   Anything else is an open question in the contract, never a guess.
 2. **Show everything; qualify, don't decide** ([ADR 0018](docs/adr/0018-show-everything-qualify-dont-decide.md),
    the maintainer's decision of 27 Nov 2026; it replaces the aggregation rule from ADR 0007). The ADR has the
    examples; the clinician's copy is
@@ -392,7 +396,7 @@ Rules for every skill:
 | Contracts and models | adding-dbt-unit-test (dbt Labs) | Unit tests for metric logic: totals never summed, rates never summed, snapshot changes. Rated 4.5 |
 | Contracts and models | maintaining-dbt-documentation (dbt Labs) | Describe every column in clinical words, never restate its name. Rated 2.5; docs only |
 | Contracts and models | dbt-transformation-patterns ([wshobson/agents](https://github.com/wshobson/agents)) | Layering: sources → staging → marts → metrics. Rated 3.5 |
-| Pipeline | build-data-pipeline, model-data, load-data ([motherduckdb/agent-skills](https://github.com/motherduckdb/agent-skills)) | Adapters, snapshot loading into Parquet, DuckDB modelling, constraints. Rated 4 |
+| Pipeline | build-data-pipeline, model-data, load-data ([motherduckdb/agent-skills](https://github.com/motherduckdb/agent-skills)) | Adapters, snapshot loading into Parquet, DuckDB modelling, constraints; never build-data-pipeline's AI-enrichment step (hard rule 9). Rated 4 |
 | Data quality | gx-configure-expectations (Great Expectations, shipped in the package) | Contract quality rules: only assert what the codebook states; an all-null column passes value checks, so add fill-rate checks; keep a metric error apart from a data failure. Rated 4 |
 | Data quality | SodaCL docs (no public skill) | Freshness and reconciliation rules per source. Rated 3 |
 | Security | sharp-edges ([trailofbits/skills](https://github.com/trailofbits/skills)) | Every change to fetchers, the SQL sandbox, workflows, tokens or the hosted server. Rated 4.5 |

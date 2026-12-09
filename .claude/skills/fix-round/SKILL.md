@@ -26,7 +26,7 @@ review your own fixes as one.
 
 ## While fixing
 
-- Read CLAUDE.md's "How changes land" and the hard rules first; they hold here as everywhere.
+- CLAUDE.md's "How changes land" and hard rules hold here as everywhere.
 - Apply the skills in CLAUDE.md's skills table that match the files you touch, as criteria only; never run their
   scripts. simplify is optional inside this round.
 - Merge the base branch into the PR branch rather than rebasing, and never force-push. Commits go through the
