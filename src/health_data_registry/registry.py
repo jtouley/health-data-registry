@@ -15,7 +15,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -120,6 +120,14 @@ class Licence(_Strict):
     id: str
     redistribution: bool
     terms_url: str
+    # The licence in plain words for a clinician ("no reuse terms stated by the publisher"); answers show it, and
+    # the id where none is given.
+    name: str | None = None
+
+    @property
+    def plain_name(self) -> str:
+        return self.name or self.id
+
     # Required when redistribution is true under an attribution licence (cc-by, cc0): the columns that carry
     # each attribution field on every record.
     attribution: Attribution | None = None
@@ -461,6 +469,10 @@ class GbdCause(_Strict):
 class Gbd(_Strict):
     location_column: str | None = None
     causes: list[GbdCause] = Field(default_factory=list)
+    # Why a condition here has no GBD cause, in plain words with where that was checked (e.g. "GBD 2023 has no Lyme
+    # disease cause: the IHME GBD connector's lookup_term found none on 25 Nov 2026"). get_aligned_with_gbd says it
+    # beside the observed rows; None when no one has checked yet.
+    no_cause: str | None = None
 
 
 Shape = Literal[
@@ -557,6 +569,18 @@ class Conditions(_Strict):
         return self
 
 
+class ApaCitation(_Strict):
+    """What an APA 7th edition data set citation needs that the entry doesn't already declare: the author as an
+    organisation's full name (agency is often an abbreviation), the publisher (left out when it is the author),
+    the year the data set was published (None: it updates, so "n.d." and a retrieval date), and the data set's
+    own URL where landing_url is a dashboard or page about it."""
+
+    author: str
+    publisher: str | None = None
+    year: int | None = None
+    url: str | None = None
+
+
 class DbtModels(_Strict):
     """Why a catalogued source has no staging, intermediate or mart model yet, or never will (docs/dev/README.md,
     Adding a dataset). Every source has all three unless its catalog entry declares this, with its reason;
@@ -599,6 +623,8 @@ class CatalogEntry(_Strict):
     refresh: Literal["daily", "weekly", "monthly", "quarterly", "annual", "irregular"]
     licence: Licence
     citation: str
+    # The APA 7th edition data set citation's parts (tools.apa_citation); validate fails without it.
+    apa: ApaCitation | None = None
     source: Source
     codebook_url: str
     caveats: list[str] = Field(default_factory=list)
@@ -703,6 +729,10 @@ class Column:
     # The property's enum: every value the contract says this column takes, as published (e.g. Detroit's two
     # legend labels). Place matching uses it to skip a source that can't hold the place asked, without reading it.
     enum: tuple[str, ...] = ()
+    # customProperties.measureMeaning on a measure column: (what the figure is, what it is not), in plain words
+    # from the publisher's own definition. get_series shows both with every answer that reads the column, so a
+    # figure named like a disease (a wastewater level, a vaccination coverage) never reads as its cases.
+    meaning: tuple[str, str] | None = None
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -909,6 +939,20 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(k), str(v)) for k, v in value.items())
 
 
+def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
+    """customProperties.measureMeaning: {is, isNot}, both plain words, on a measure column only."""
+    if value is None:
+        return None
+    if role != "measure":
+        raise RegistryError(f"{where}: measureMeaning belongs on a measure column")
+    if not isinstance(value, Mapping) or set(value) != {"is", "isNot"}:
+        raise RegistryError(f"{where}: measureMeaning holds exactly 'is' and 'isNot'")
+    is_, is_not = (str(value[k] or "").strip() for k in ("is", "isNot"))
+    if not is_ or not is_not:
+        raise RegistryError(f"{where}: measureMeaning's 'is' and 'isNot' each need plain words")
+    return is_, is_not
+
+
 def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if doc.get("kind") != "DataContract":
         raise RegistryError(f"{expected_id}: contract kind must be DataContract")
@@ -1025,6 +1069,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 thousands_separator=sep,
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
+                meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
             )
         )
     if not cols:
@@ -1267,6 +1312,7 @@ def _check_asked_with(words: list[str]) -> list[str]:
 
 
 SeriesMeasure = Literal["cases", "deaths", "rate", "percent", "estimate", "population"]
+SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
 
 
 class PublisherAgeAdjusted(_Strict):
@@ -1328,6 +1374,10 @@ class Series(_Strict):
         return [*fixed, *(d for d in grouped if d)]
 
 
+def metrics_by_name(metrics: list[Metric]) -> set[str]:
+    return {m.name for m in metrics}
+
+
 def is_single_value(value: Any) -> bool:
     """A filter value that pins a dimension to exactly one value: a scalar, or a one-item list or tuple."""
     if value is None:
@@ -1352,6 +1402,10 @@ class GenericSeries(_Strict):
     week_dimension: str | None = None
     age_dimension: str | None = None
     asked_with: list[str] = Field(default_factory=list)  # as on Series
+    # How a bound series names itself in answers, with {label} for the publisher's label, e.g. "Kindergarten
+    # {label} vaccination coverage", so a vaccine named like a disease ("Hepatitis B") never reads as the disease.
+    # None: the publisher's label as it is. The condition stays the publisher's label either way.
+    label_template: str | None = None
     publisher_age_adjusted: PublisherAgeAdjusted | None = None  # as on Series
     group_metric: str | None = None  # as on Series
 
@@ -1360,12 +1414,64 @@ class GenericSeries(_Strict):
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
 
+    @field_validator("label_template")
+    @classmethod
+    def _template_names_the_label(cls, v: str | None) -> str | None:
+        if v is not None and "{label}" not in v:
+            raise ValueError(
+                "label_template must hold {label}, the publisher's label, so answers still name it"
+            )
+        return v
+
     def bind(self, label: str, dimension: str | None) -> Series:
         """The series for one publisher label: the template with `dimension` filtered to exactly that label."""
-        fields = self.model_dump()
+        fields = self.model_dump(exclude={"label_template"})
         if dimension is not None:
             fields["filters"] = {**self.filters, dimension: label}
-        return Series(condition=label, label=label, **fields)
+        shown = self.label_template.replace("{label}", label) if self.label_template else label
+        return Series(condition=label, label=shown, **fields)
+
+
+BreakdownKind = Literal["sex", "age_group"]
+BREAKDOWN_KINDS: tuple[str, ...] = get_args(BreakdownKind)
+BREAKDOWN_SEX, BREAKDOWN_AGE_GROUP = BREAKDOWN_KINDS  # get_series' sex and age_group arguments, in this order
+
+
+class Breakdown(_Strict):
+    """A subgroup the publisher splits its figures by (sex, age group), declared once per model so get_series can
+    answer "in women" or "in people 65 and older" from the publisher's own subgroup rows, never by working one out.
+
+    A series answers for one subgroup when its metric is a key of `metrics` (read the subgroup rows through the
+    metric it maps to), or, with no `metrics`, when it pins `dimension` in its filters (the all-groups row). Its
+    filters then pin `dimension` to the subgroup asked, plus `filters` (e.g. the grouping column set to "Sex").
+    A series that places rows along `dimension` never has the breakdown (the subgroup rows sit in place of
+    places). The subgroup's values are the publisher's own, read from the loaded copy."""
+
+    by: BreakdownKind
+    dimension: str
+    filters: dict[str, str] = Field(default_factory=dict)
+    metrics: dict[str, str] = Field(default_factory=dict)
+    # How a subgroup row names itself, with {label} (the series' label), {condition} and {value} (the subgroup).
+    label: str = "{label}, {value}"
+    # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
+    source: str
+
+    def applies_to(self, s: Series) -> bool:
+        if self.dimension in (s.location_dimension, s.time_dimension, s.week_dimension, s.age_dimension):
+            return False
+        return s.metric in self.metrics if self.metrics else self.dimension in s.filters
+
+    def bind(self, s: Series, value: str) -> Series:
+        """Series s for one subgroup: its filters with this dimension (and the declared filters) pinned."""
+        fields = s.model_dump()
+        fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
+        fields["metric"] = self.metrics.get(s.metric, s.metric)
+        fields["label"] = (
+            self.label.replace("{label}", s.label)
+            .replace("{condition}", s.condition)
+            .replace("{value}", value)
+        )
+        return Series(**fields)
 
 
 class SemanticModel(_Strict):
@@ -1377,6 +1483,8 @@ class SemanticModel(_Strict):
     series: list[Series] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
+    # The subgroups (sex, age group) the publisher splits its figures by: what get_series' sex and age_group read.
+    breakdowns: list[Breakdown] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _rules(self) -> SemanticModel:
@@ -1425,6 +1533,17 @@ class SemanticModel(_Strict):
                 )
             _check_uncertainty(metric, m, measures)
         dims = {d.name: d for d in self.dimensions}
+        for b in self.breakdowns:
+            unknown = [d for d in [b.dimension, *b.filters] if d not in dims]
+            if unknown:
+                raise ValueError(f"breakdown by {b.by} names unknown dimension {unknown[0]}")
+            names = [m for pair in b.metrics.items() for m in pair if m not in metrics_by_name(self.metrics)]
+            if names:
+                raise ValueError(f"breakdown by {b.by} names unknown metric {names[0]}")
+            if not any(b.applies_to(s) for s in self.series) and not any(
+                b.applies_to(g.bind("(any catalogued condition)", None)) for g in self.generic_series
+            ):
+                raise ValueError(f"breakdown by {b.by} applies to no series, so it could never be asked for")
         kinds = {m.name: m.kind for m in self.measures}
         for dim in self.dimensions:
             for name in dim.additive_measures:
@@ -1648,6 +1767,12 @@ class Dataset:
         }
         return [x for x in labels if spelling_key(x) in targets]
 
+    def meaning(self, s: Series | GenericSeries) -> tuple[str, str] | None:
+        """What the figure a series reads is, and what it is not, from its measure column's measureMeaning in the
+        contract; None when the contract declares none."""
+        column = self.semantic.measure(self.semantic.metric(s.metric).measure).column
+        return self.contract.column(column).meaning if column in self.contract.column_names else None
+
     def not_a_human_case_count(self, label: str) -> str | None:
         """Why this label's counts are not cases in people (so no rate per 100,000 people), or None."""
         return self.entry.conditions.not_a_human_case_count.get(label)
@@ -1700,6 +1825,11 @@ class Registry:
     # Why the go-live config or run export couldn't be used (golive.py): nothing is live then; `validate` fails.
     golive_problems: tuple[str, ...] = ()
 
+    @property
+    def words(self) -> QuestionWords:
+        """The plain words of a question mapped to declared names (semantic/_question_words.yaml)."""
+        return load_question_words(self.root)
+
     def get(self, dataset_id: str) -> Dataset:
         try:
             return self.datasets[dataset_id]
@@ -1715,6 +1845,66 @@ class Registry:
         """Every source's own publisher host: the allowlist of every fetcher but a DOI harvest's. A doi source's
         enrich_hosts are left out, so they are reachable only from that harvest's fetcher (Source.hosts)."""
         return frozenset(d.entry.source.host for d in self.datasets.values())
+
+
+class ModelledMeasure(_Strict):
+    measure: str  # the IHME GBD connector's own measure name (get_cause_burden's `measure`)
+    words: list[str]
+
+
+class QuestionWords(_Strict):
+    """semantic/_question_words.yaml: plain words of a question mapped to names the semantic models declare."""
+
+    version: str
+    measures: dict[str, list[str]] = Field(default_factory=dict)
+    modelled_measures: list[ModelledMeasure] = Field(default_factory=list)
+    subgroup_words: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
+    question_words: list[str] = Field(default_factory=list)
+    geography_words: dict[str, list[str]] = Field(default_factory=dict)
+    subgroup_value_noise: dict[str, list[str]] = Field(default_factory=dict)
+    gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
+    subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
+    cause_ranking_phrases: list[str] = Field(default_factory=list)
+    cause_ranking_measure: str = ""
+
+    @model_validator(mode="after")
+    def _names_are_declared(self) -> QuestionWords:
+        unknown = [m for m in self.measures if m not in SERIES_MEASURES]
+        if unknown:
+            raise ValueError(
+                f"_question_words.yaml: {unknown[0]} is not a series measure the models can declare"
+            )
+        unknown = [m for m in self.gbd_measure_for_series_measure if m not in SERIES_MEASURES]
+        if unknown:
+            raise ValueError(
+                f"_question_words.yaml: gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
+        kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
+        if kinds:
+            raise ValueError(
+                f"_question_words.yaml: {kinds[0]} is not a breakdown kind the models can declare"
+            )
+        return self
+
+
+QUESTION_WORDS = Path("semantic") / "_question_words.yaml"
+
+
+@functools.cache
+def _read_question_words(path: Path) -> QuestionWords:
+    try:
+        return QuestionWords.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    except (OSError, yaml.YAMLError, ValidationError) as e:
+        raise RegistryError(f"{path}: {e}") from e
+
+
+def load_question_words(root: Path) -> QuestionWords:
+    """The registry's question words; a registry without the file (a test's synthetic one) reads the installed
+    registry's, so every registry routes questions the same way."""
+    path = root / QUESTION_WORDS
+    if not path.is_file():
+        path = default_root() / QUESTION_WORDS
+    return _read_question_words(path.resolve())
 
 
 def default_root() -> Path:

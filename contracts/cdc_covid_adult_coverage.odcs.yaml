@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_adult_coverage
 name: "COVID-19 Vaccination Coverage, Overall and by Selected Demographics and Jurisdiction, Among Adults 18 Years and Older, by Season"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -158,6 +158,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: estimate}
           - {property: unit, value: "%"}
+          - property: measureMeaning
+            value:
+              is: "The percent of adults, weighted to the population, who reported in CDC's telephone survey that they had received this season's COVID-19 vaccine (up to date), or who are in a vaccination and intent category; cumulative through the week."
+              isNot: "Not a count or rate of COVID-19 cases, illness or deaths: it is vaccination, as adults reported it in a survey."
+            description: "From this column's description and the contract's limitations (self-reported vaccination in a telephone survey, weighted). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
         quality:
           - id: estimate_within_0_to_100
             dimension: conformity

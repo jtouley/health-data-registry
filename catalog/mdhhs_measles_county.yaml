@@ -15,9 +15,12 @@ licence:
   # The dashboard and michigan.gov state no terms for reuse of the dashboard's data (checked 2026-11-24 on the
   # dashboard itself). With no terms, nothing is mirrored: read live, never stored or published (ADR 0009).
   id: no-terms-stated
+  name: "no reuse terms stated by the publisher, so it is read live and never copied"
   redistribution: false
   terms_url: https://www.michigan.gov/measles
 citation: "Michigan Department of Health and Human Services. Measles Tracking Dashboard, Case Map. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap (accessed <retrieved_at>)."
+apa:
+  author: "Michigan Department of Health and Human Services"
 source:
   portal: tableau
   host: mdhhstableau-public.michigan.gov
@@ -40,6 +43,7 @@ caveats:
   - "Outbreak-associated cases are a subset of all reported cases in the county, never added to them."
   - "MDHHS states no terms for reuse, so this source is read live from MDHHS and never stored or published."
   - "The dashboard's exposure-site lists (sites with street addresses) are never read; only county counts are."
+  - "Out-Wayne County reports exclude the City of Detroit, which has its own health department."
 gbd:
   location_column: null
   causes:

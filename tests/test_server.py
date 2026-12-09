@@ -74,10 +74,12 @@ def test_instructions_route_every_tool_and_close_on_numbers(registry: Registry, 
     assert not missing, missing
     assert "never calls GBD" in INSTRUCTIONS and "IHME GBD connector" in INSTRUCTIONS
     assert "ONE week" in INSTRUCTIONS and "last resort" in INSTRUCTIONS
-    assert INSTRUCTIONS.rstrip().endswith(
-        "Every number comes from a tool response, with its source and caveats. If no tool returned a number, "
-        "there is no number."
-    )
+    # No arithmetic of the model's own (4 Dec baselines): totals and differences come from a tool.
+    assert "Do no arithmetic of your own" in INSTRUCTIONS and "never add rows" in INSTRUCTIONS
+    flat = " ".join(INSTRUCTIONS.split())
+    assert "when the doctor asks for one, call the tool that works it out" in flat
+    assert "publisher, data set, URL and retrieved date" in flat
+    assert "never put one in a reply, even when asked" in flat
 
 
 def test_publication_outlook_over_mcp(registry: Registry, lake: Path) -> None:
