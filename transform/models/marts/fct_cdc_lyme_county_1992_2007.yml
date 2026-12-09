@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_lyme_county_1992_2007.odcs.yaml
     contract_id: fct_cdc_lyme_county_1992_2007
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - year
@@ -23,11 +23,25 @@ models:
     - case_status
     - sex
     - age_cat_yrs
+    conformed_dimensions:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        column: condition
+        keyedBy: label
+      time:
+        column: year
+        grain: year
   data_tests:
   - one_row_per_key:
       name: fct_cdc_lyme_county_1992_2007_one_row_per_year_state_fips_case_status_sex_age_cat_yrs
       arguments:
         columns: *id001
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: fct_cdc_lyme_county_1992_2007_rows_match_int_cdc_lyme_county_1992_2007
+      arguments:
+        compare_model: ref('int_cdc_lyme_county_1992_2007')
   columns:
   - name: case_definition_era
     data_type: varchar
@@ -38,10 +52,27 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: case_definition_era
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: 1992-2007
+    constraints:
+    - type: not_null
+  - name: condition
+    data_type: varchar
+    description: 'The one condition the table counts, as the catalog names it from CDC''s dataset title: Lyme disease.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        value:
+          catalog: conditions.labels
     constraints:
     - type: not_null
   - name: year
@@ -83,6 +114,31 @@ models:
       unit: null
       codes: []
       missing_codes: []
+    constraints:
+    - type: not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The conformed place key (dim_place''s grammar, ADR 0020): US- and the county''s five-digit FIPS
+      code where fips holds one exactly as sent, for example US-26163. Any other row says ''not keyed'' and why:
+      a suppressed or unknown county is not keyed, even where state names the state, so a figure built on this key
+      counts those rows in no state (state and state_status still say where they belong).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: fips
+            matches: '[0-9]{5}'
+          then:
+            concat:
+            - text: US-
+            - fips
+        otherwise: 'not keyed: fips holds no five-digit county FIPS code (county_status says why)'
     constraints:
     - type: not_null
   - name: case_status
@@ -145,12 +201,27 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: frequency
+            filled: false
+          then: 'not published: the publisher''s cell is empty'
+        otherwise: published
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_lyme_county_1992_2007_value_status_declared
+        arguments:
+          values:
+          - '''not published: the publisher''''s cell is empty'''
+          - '''published'''
+          quote: false
   - name: state_status
     data_type: varchar
     description: 'What the state column holds, in words: ''two-letter state postal code''; ''suppressed by CDC (fewer
@@ -160,12 +231,37 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: state_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: state
+            equals: Suppressed
+          then: suppressed by CDC (fewer than 5 records share the group)
+        - when:
+            column: state
+            equals: Unknown
+          then: not reported (Unknown)
+        - when:
+            column: state
+            matches: '[A-Z]{2}'
+          then: two-letter state postal code
+        otherwise: 'not a two-letter state postal code or a CDC marker: a label to review'
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_lyme_county_1992_2007_state_status_declared
+        arguments:
+          values:
+          - '''suppressed by CDC (fewer than 5 records share the group)'''
+          - '''not reported (Unknown)'''
+          - '''two-letter state postal code'''
+          - '''not a two-letter state postal code or a CDC marker: a label to review'''
+          quote: false
   - name: county_status
     data_type: varchar
     description: 'What the fips column holds, in words: ''five-digit county FIPS code''; ''suppressed by CDC (fewer
@@ -176,12 +272,37 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: county_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: fips
+            equals: Suppressed
+          then: suppressed by CDC (fewer than 5 records share the group)
+        - when:
+            column: fips
+            equals: Unknown
+          then: not reported (Unknown)
+        - when:
+            column: fips
+            matches: '[0-9]{5}'
+          then: five-digit county FIPS code
+        otherwise: 'not a five-digit county FIPS code or a CDC marker: a label to review'
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_lyme_county_1992_2007_county_status_declared
+        arguments:
+          values:
+          - '''suppressed by CDC (fewer than 5 records share the group)'''
+          - '''not reported (Unknown)'''
+          - '''five-digit county FIPS code'''
+          - '''not a five-digit county FIPS code or a CDC marker: a label to review'''
+          quote: false
   - name: is_total_row
     data_type: boolean
     description: True for a row the source contract declares a total of other rows. The contract declares none,

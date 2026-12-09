@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nhanes_id_prevalence
 name: Fact - NHANES infectious disease seroprevalence
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -19,7 +19,33 @@ schema:
       - {property: layer, value: marts}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none.'
+        value:
+          place:
+            column: place_key
+            keyedBy: key
+          condition:
+            column: infection
+            keyedBy: label
+          time:
+            column: time_period
+            grain: survey_cycle
+      - property: source
+        value: cdc_nhanes_id_prevalence
     properties:
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The conformed place key (dim_place's grammar, ADR 0020): USA on every row, because NHANES estimates are national (the catalog's geography). Where NCHS flags an estimate as not nationally representative (its 2019-2020 footnote), estimate_status says so on that row, beside this key."
+        customProperties:
+          - property: role
+            value: dimension
+          - property: derivedBy
+            description: "dim_place's key grammar (geo.NATION_KEY): the catalog declares this source's geography as the nation only."
+            value:
+              value: USA
       - name: infection
         physicalType: VARCHAR
         logicalType: string
@@ -95,7 +121,7 @@ schema:
         logicalType: string
         required: true
         description: "'published'; 'published, flagged: ' and what NCHS's flag means (such as not meeting NCHS standards of reliability), or that NCHS wrote a flag its footnotes do not list; 'not published: ' and what NCHS's flag means, or that NCHS wrote a flag its footnotes do not list; or 'not published: the publisher's cell is empty' when there is neither an estimate nor a flag."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: derivedBy, value: {cases: [{when: {all: [{column: estimate, filled: false}, {column: flag, filled: true}, {column: flag_meaning, filled: true}]}, then: {concat: [text: 'not published: ', flag_meaning]}}, {when: {all: [{column: estimate, filled: false}, {column: flag, filled: true}]}, then: {concat: [text: "not published: NCHS wrote '", flag, text: "', a flag its footnotes do not list"]}}, {when: {column: estimate, filled: false}, then: "not published: the publisher's cell is empty"}, {when: {all: [{column: flag, filled: true}, {column: flag_meaning, filled: true}]}, then: {concat: [text: 'published, flagged: ', flag_meaning]}}, {when: {column: flag, filled: true}, then: {concat: [text: "published, flagged: NCHS wrote '", flag, text: "', a flag its footnotes do not list"]}}], otherwise: published}}]
       - name: footnote_id_list
         physicalType: VARCHAR
         logicalType: string
@@ -113,13 +139,13 @@ schema:
         logicalType: string
         required: true
         description: "The lake load (snapshot id) every value in the row came from (hard rule 8)."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
       - name: raw_sha256
         physicalType: VARCHAR
         logicalType: string
         required: true
         description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent (hard rule 8)."
-        customProperties: [{property: role, value: attribute}]
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "The publisher's own codes and flags are carried on every row (see contracts/cdc_nhanes_id_prevalence.odcs.yaml)."}}
   - property: openQuestions

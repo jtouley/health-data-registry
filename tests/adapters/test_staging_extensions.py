@@ -231,6 +231,17 @@ def test_reshape_and_a_staging_extension_together_are_refused() -> None:
               extensions=[{"name": "wide_to_long", "hook": "staging", "args": ARGS}])  # fmt: skip
 
 
+def test_an_html_table_row_field_the_contract_does_not_read_is_refused(tmp_path: Path) -> None:
+    from health_data_registry.registry import RegistryError
+
+    doc = CATALOG.replace(
+        "  portal: socrata\n",
+        '  type: html_table\n  html_table: {shape: table, table_selector: "table", row_field: table_row}\n',
+    )
+    with pytest.raises(RegistryError, match="document_retrieved_at, table_row to every row"):
+        load_registry(write_registry(tmp_path / "rows", catalog=doc))
+
+
 def test_a_document_type_whose_contract_drops_its_metadata_is_refused(tmp_path: Path) -> None:
     from health_data_registry.registry import RegistryError
 
@@ -407,3 +418,39 @@ def test_the_generated_docs_say_what_staging_extensions_do(wide: Dataset) -> Non
     assert {c["name"]: c.get("meta", {}).get("made_by") for c in model["columns"]}["year"] == "wide_to_long"
     assert "-- Staging steps: wide_to_long (one raw row makes 2 rows" in staging_sql(wide)
     assert all(not d.startswith("Publisher field") for d in ADDED_DOCS.values())
+
+
+def test_the_drift_check_reads_the_columns_a_pivot_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                         capsys: Any) -> None:  # fmt: skip
+    """The publisher serves m12023 and m12024, never the m1 and year the pivot makes: no drift, until a year goes."""
+    from health_data_registry import adapters, cli
+
+    reg = load_registry(write_registry(tmp_path / "wide", catalog=WIDE_CATALOG, contract=WIDE_CONTRACT))
+    served = set(WIDE[0])
+    monkeypatch.setattr(cli, "_fetcher", lambda registry, log=None: None)
+    monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: served)
+    assert cli.check_contracts(reg) == 0
+    monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: served - {"m12024"})
+    assert cli.check_contracts(reg) == 1
+    assert "DRIFT toy_cases: publisher no longer serves m12024" in capsys.readouterr().err
+
+
+def test_an_html_table_row_field_named_like_the_unpivots_key_field_is_refused(tmp_path: Path) -> None:
+    from health_data_registry.registry import RegistryError
+
+    repo = Path(__file__).resolve().parents[2]
+    ds = "cdc_tb_reporting_areas"
+    write_registry(
+        tmp_path / "clash",
+        catalog=(repo / "catalog" / f"{ds}.yaml")
+        .read_text()
+        .replace('key_field: "Year"', 'key_field: "table_row"'),
+        contract=(repo / "contracts" / f"{ds}.odcs.yaml").read_text(),
+        semantic=(repo / "semantic" / f"{ds}.yaml").read_text(),
+    )
+    for d, name in (("catalog", "{}.yaml"), ("contracts", "{}.odcs.yaml"), ("semantic", "{}.yaml")):
+        (tmp_path / "clash" / d / name.format("toy_cases")).rename(tmp_path / "clash" / d / name.format(ds))
+    with pytest.raises(
+        RegistryError, match="row_field table_row is also the field staging extension wide_to_long"
+    ):
+        load_registry(tmp_path / "clash")
