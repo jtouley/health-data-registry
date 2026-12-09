@@ -45,26 +45,31 @@ before it merges. Findings that come later become follow-ups, so no PR gets stuc
 A PR is done when:
 
 1. **Its head commit went green on pre-pr first.** Every check on `pre-pr/<branch>` passed for that exact commit
-   before it reached the PR branch. Here the order matters: merge `origin/main` into the branch, commit through the
-   hooks, push to `pre-pr/<branch>`, wait for green, then push that same commit to the PR branch. A PR's CI tests
+   before it reached the PR branch. In this order: merge `origin/main` into the branch, commit through the hooks,
+   push to `pre-pr/<branch>`, wait for green, then push that same commit to the PR branch. A PR's CI tests
    the branch merged with main and a pre-pr run tests the tip, so the two agree only when the branch already
    contains main. Fix-round commits and merges of main take the same path.
 2. **One review round is posted** on the PR ([below](#review-round)).
 3. **One fix round has answered every posted finding** ([below](#fix-round)).
 
 Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
-own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main.
-Follow-ups get their own PRs on the same cycle.
+own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
+agent that built a PR or ran its fix round never approves or merges it: someone who didn't answer the findings
+checks that they were answered. Follow-ups get their own PRs on the same cycle.
 
-Locally, the hooks (`make hooks`, once per checkout) check at commit what CI's Checks job checks, generated files
-and contract versions included, and run the changed modules' tests before a pre-pr push. Pre-pr CI runs all of it
-again and fails on drift, so running `make docs`, `make contracts` or `make contract-versions` yourself only saves
-a red pre-pr run; it helps most after merging main, because a merge commit runs no commit hooks. `make precheck`,
-the full CI run locally, is optional and slow on a 4-core machine. The pre-push hook refuses to move a PR branch to
-a commit with no green pre-pr run, but it doesn't run when a branch is created at a commit the remote already has,
-so checking the pre-pr run is still yours. Main has no merge queue, so a PR's CI runs everything again. The
-hook's other gaps, CodeQL, and the verdict reuse and narrowed runs that apply only if a merge queue returns are in
-[the pre-PR gate](docs/dev/README.md#the-pre-pr-gate).
+Locally, the hooks (`make hooks`, once per checkout) run the fast steps of CI's Checks job at commit (ruff, mypy,
+the lock file, CI budgets, contract versions and generated files) and the changed modules' tests before a pre-pr
+push. dbt (`make transform`) and the Projects kit (`make kit`) run only on pre-pr CI, so a clean commit can still
+go red there. Pre-pr CI also fails on drift, so running `make docs`, `make contracts` or `make contract-versions`
+yourself only saves a red pre-pr run; it helps most after merging main, because a merge commit runs no commit
+hooks. `make precheck`, the full CI run locally, is optional and slow on a 4-core machine.
+
+The pre-push hook refuses to move a PR branch to a commit with no green pre-pr run, but it doesn't run when a branch
+is created at a commit the remote already has, so checking the pre-pr run is still yours.
+
+While main has no merge queue (CI asks `scripts/merge_queue.py` on every run), a PR's CI runs everything again. [The
+pre-PR gate](docs/dev/README.md#the-pre-pr-gate) covers the rest: the pre-push hook's other gaps, CodeQL, and the
+verdict reuse and narrowed CI runs that apply only while main has a merge queue.
 
 ### Review round
 
@@ -94,7 +99,8 @@ evaluation's sealed question sets (`make eval`) are the functional review. An ag
 
 ### Fix round
 
-Once the reviews are posted, the builder, or whoever owns the PR, answers every finding once, with the criteria in
+Once the reviews are posted, the builder answers every finding once (the maintainer's decision, 9 Dec 2026, after
+an audit against Anthropic's agent-harness guidance; reviews stay with fresh agents), with the criteria in
 [the fix-round skill](.claude/skills/fix-round/SKILL.md): fix it, file it as a follow-up issue, or say why it is
 not a defect, and reply on the PR to each. Its scope is the findings posted when it starts; anything posted later
 becomes a follow-up issue or the next PR, never a second review round. It ends when the PR's head is green by the
@@ -102,7 +108,7 @@ same path as above.
 
 ### Boundaries
 
-These hold for every change, each for the reason given:
+These hold for every change:
 
 - **Every change lands through a PR,** the maintainer's included; nothing is pushed straight to main.
 - **Commits go through the hooks; never `--no-verify`.** The hooks are CI's local twin, and skipping them moves a
@@ -121,8 +127,11 @@ These hold for every change, each for the reason given:
   `control_plane/owner_decisions/` lands in a PR that changes nothing else.
 - **Sealed sets stay sealed** (hard rule 14): no one reads `eval/sealed/` while developing or reviewing.
 - **Branch cleanup.** `wip/*` and `claude/*` branches are deleted once their work is in main, or once an issue or
-  PR comment records them as abandoned. The daily sweep in `branch-hygiene.yml` archives any branch idle for 7
-  days instead; [#135](https://github.com/jtouley/health-data-registry/issues/135) settles which rule applies.
+  PR comment records them as abandoned. The daily sweep in `branch-hygiene.yml` also archives (a tag, then a
+  delete) CI probe branches, `pre-pr/*` and `wip/*` branches whose PRs are all closed, and a branch with no push for
+  7 days, but never an open PR's branch or its `pre-pr/` twin, `dependabot/*` or the keep list
+  ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md));
+  [#135](https://github.com/jtouley/health-data-registry/issues/135) settles how the two rules fit together.
 
 ## Architecture map
 
@@ -130,8 +139,9 @@ These hold for every change, each for the reason given:
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
                   eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer only), context-pack, readiness,
-                  publication-outlook, choose-output-format, and the analysis tools (get-rate, compare-rates,
-                  get-trend, age-adjust, check-signal)
+                  publication-outlook, choose-output-format, and one command per data and analysis tool
+                  (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
+                  age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
                   every failure as a plain-words refusal
   tools.py        the data tools: sources, datasets, series, GBD alignment, provenance, caveats, prior work,
@@ -272,7 +282,8 @@ values on load.
 These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks one is wrong, whatever its evidence.
 
 1. **Facts that change a number** ([ADR 0007](docs/adr/0007-odcs-contracts-and-semantic-models.md), carried over
-   from the earlier contract work that ADR 0007 calls ADR017, not ADR 0017). A fact that changes a number comes
+   from the rules that ADR 0007 lists as "ADR017"; that label is not
+   [ADR 0017](docs/adr/0017-immutable-raw-reproducible-builds.md)). A fact that changes a number comes
    only from the publisher's own codebook, an exact structural fact, or a maintainer's reviewed declaration.
    Anything else is an open question in the contract, never a guess.
 2. **Show everything; qualify, don't decide** ([ADR 0018](docs/adr/0018-show-everything-qualify-dont-decide.md),
@@ -405,7 +416,7 @@ Rules for every skill:
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
 | CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset (github-actions-templates also reviews it; [Review round](#review-round)). Unrated (on trial) |
 | Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, up to three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, data, CI and merge gating, docs), and a second only when the PR spans two areas ([Review round](#review-round)). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
-| Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only, run by the builder or whoever owns the PR once the reviews are posted ([Fix round](#fix-round)) |
+| Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only, run by the builder once the reviews are posted ([Fix round](#fix-round)) |
 | Fix round | simplify (built into Claude Code) | Optional, inside the one fix round only; never a separate round |
 
 Left out: DuckDB's duckdb-skills (rated 1; DuckDB's own docs are more useful), wshobson data-quality-frameworks

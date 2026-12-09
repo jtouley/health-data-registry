@@ -18,7 +18,7 @@
 - [ ] CHANGELOG.md updated under Unreleased, if users would notice
 - [ ] Review round posted to this PR by fresh agents, unedited (`/code-review <PR number>`)
 - [ ] Area reviews posted for the paths touched (security, data, CI and merge gating, docs; see CLAUDE.md), one per skill (`/<skill> <PR number>`)
-- [ ] One fix round by the PR's owner (the fix-round skill), answering every posted finding
+- [ ] One fix round by the builder (the fix-round skill), answering every posted finding
 - [ ] Unfixed findings filed as follow-ups
 
 **Owner steps**

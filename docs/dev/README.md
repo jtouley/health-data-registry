@@ -125,9 +125,10 @@ pre-pr CI runs, and on a 4-core machine it is slow (the maintainer's decision, 2
    the branch merged with current main (`refs/pull/<n>/merge`), while a pre-pr run tests the branch tip alone, so
    the two agree only when the branch already contains main. If main moves after a green pre-pr run, merge it
    again and repeat the steps below.
-1. **The fast checks.** The hooks (`make hooks`, once per checkout) run at commit what CI's Checks job checks,
-   generated files and contract versions included, and ruff, mypy and the tests of the changed modules at a push
-   to `pre-pr/**` ([below](#what-blocks-at-commit-and-what-at-push)). Pre-pr CI runs them all again and fails on
+1. **The fast checks.** The hooks (`make hooks`, once per checkout) run the fast steps of CI's Checks job at
+   commit, generated files and contract versions included, and ruff, mypy and the tests of the changed modules at
+   a push to `pre-pr/**` ([below](#what-blocks-at-commit-and-what-at-push)). dbt (`make transform`) and the Projects
+   kit (`make kit`) are not in the hooks: they run on pre-pr CI. Pre-pr CI runs everything again and fails on
    drift, so running `make docs`, `make contracts` and `make contract-versions` by hand only saves a red pre-pr
    run. That helps most after merging main: a merge commit runs no pre-commit hooks. Mutation tests are not in the
    fast checks, as they are not in CI: they run nightly ([CI](#ci)); `make mutate` runs them locally.
@@ -145,14 +146,14 @@ pre-pr CI runs, and on a 4-core machine it is slow (the maintainer's decision, 2
    `codeload.github.com`; where a session's network blocks either, the step stops there until the packages are
    installed.
 2. **Push to `pre-pr/<branch>`** (`git push origin HEAD:pre-pr/<branch>`). CI and CodeQL run on every push to
-   `pre-pr/**`, against `origin/main`. Main has no merge queue, so this run is everything; with a queue it would
-   be only what the change can affect (see [CI](#ci) below). A newer push to the same pre-pr branch cancels the
-   older run and its queued jobs. CodeQL runs here, and again on the PR.
+   `pre-pr/**`, against `origin/main`. While main has no merge queue (`scripts/merge_queue.py` answers on every
+   run), this run is everything; with a queue it is only what the change can affect (see [CI](#ci) below). A
+   newer push to the same pre-pr branch cancels the older run and its queued jobs. CodeQL runs here, and again on the PR.
 3. **When every check is green**, open the PR from that exact commit, or fast-forward the PR branch to it
    (`git push origin <green sha>:<pr-branch>`).
 
-**Main has no merge queue, so a PR's CI runs everything again.** What follows applies only if a queue returns:
-**the PR would then reuse the whole pre-pr verdict when it tests the same tree.** On a `pull_request` event into
+**While main has no merge queue, a PR's CI runs everything again.** What follows applies only while it has one:
+**the PR then reuses the whole pre-pr verdict when it tests the same tree.** On a `pull_request` event into
 `main`, the changes job runs main's copy of `scripts/verdict_reuse.py`, which asks the Actions API, with the
 run's own read-only `GITHUB_TOKEN` (`actions: read` only here and on "CI result", which reads this run's job
 times), for a CI run that:

@@ -1,11 +1,11 @@
 ---
 name: fix-round
-description: The one fix round on a health-data-registry pull request, run by its builder or owner after the review round is posted. Use as `/fix-round <PR number>`.
+description: The one fix round on a health-data-registry pull request, run by its builder after the review round is posted. Use as `/fix-round <PR number>`.
 ---
 
 # Fix round
 
-The one fix round for a pull request, run by whoever owns it once the review round is posted. The goal: every
+The one fix round for a pull request, run by its builder once the review round is posted. The goal: every
 posted finding gets an answer, and the PR ends green. You probably wrote the change, so read each finding where the
 reviewer posted it, on the PR, and judge it against the code as it is, not as you meant it.
 
@@ -13,8 +13,8 @@ reviewer posted it, on the PR, and judge it against the code as it is, not as yo
 
 - Every finding posted before you started has a reply on the PR: fixed (name the commit), filed as a follow-up
   issue (link it), or not a defect (say why).
-- Each follow-up issue carries a `type: ...`, an `area: ...` and a `priority: ...` label (CONTRIBUTING.md) and
-  links the finding.
+- Each follow-up issue carries a `type: ...`, an `area: ...` and a `priority: ...` label, and a phase label when
+  it belongs to the current plan (CONTRIBUTING.md), and links the finding.
 - The PR's head commit went green on `pre-pr/<branch>` before it reached the PR branch (CLAUDE.md, "How changes
   land").
 
@@ -33,7 +33,7 @@ review your own fixes as one.
   hooks (never `--no-verify`) and carry the trailers.
 - Push each fix to `pre-pr/<branch>` first, and move the PR branch only to a commit that went green there.
 
-The round ends at green. Approving and merging follow CLAUDE.md. If someone asked you for a report, give the PR
+The round ends at green. Don't approve or merge the PR yourself: whoever ran the fix round never does (CLAUDE.md). If someone asked you for a report, give the PR
 number, the final head SHA, the CI status and the follow-up issue numbers.
 
 GitHub comments end with:
