@@ -429,8 +429,9 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
 actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
 
-**Job limits.** Checks: 3 minutes on a narrowed run, 10 on a full one. Tests: 3 and 15. Changes: 5. CI result: 3.
-These catch a hung job; they are not time targets.
+**Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 3.
+These catch a hung job; they are not time targets, and time never decides a CI run (#345). The 45 minutes are three
+times the slowest full Tests run seen when Tests were still cancelled at 15 minutes (#489).
 
 **CI time: a nightly regression run, never a limit that fails a CI run.** The maintainer's decision (2 Dec 2026):
 "Why run this in CI at all then? Make it a nightly regression run only." `.github/workflows/ci-time.yml` runs
