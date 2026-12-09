@@ -29,3 +29,61 @@ src/health_data_registry/staging.py :: row = con.execute(f"SELECT count(*) FROM 
 # exception classes on a broken or hostile file, and each must become a plain refusal, never a traceback.
 src/health_data_registry/adapters/pdf_tables.py :: except Exception as e:  # noqa: BLE001 - a broken or hostile PDF is a refusal, whatever the library raised
 src/health_data_registry/adapters/xlsx.py :: except Exception as e:  # noqa: BLE001 - defusedxml's and expat's errors, whatever their class: a refusal
+
+# The maintainer's decision of 9 Dec 2026 drops the pre-pr step and the pre-push gate (claude/drop-pre-pr): the
+# pre-push hook and its tests, and the tests of the pre-pr verdict reuse, which has nothing left to reuse.
+.pre-commit-config.yaml :: hook pre-push-gate
+tests/test_pre_push_gate.py :: def test_kind
+tests/test_pre_push_gate.py :: def test_repo_from_url
+tests/test_pre_push_gate.py :: def test_repo_from_url_refuses_what_it_cannot_read
+tests/test_pre_push_gate.py :: def test_a_green_pre_pr_run_is_found
+tests/test_pre_push_gate.py :: def test_anything_but_a_green_pre_pr_run_on_this_sha_does_not_count
+tests/test_pre_push_gate.py :: def test_a_later_green_run_counts_after_a_red_one
+tests/test_pre_push_gate.py :: def test_a_short_sha_is_refused
+tests/test_pre_push_gate.py :: def test_runs_are_read_page_by_page_until_a_short_page
+tests/test_pre_push_gate.py :: def test_paging_stops_at_the_page_limit
+tests/test_pre_push_gate.py :: def test_a_run_of_another_repository_does_not_count
+tests/test_pre_push_gate.py :: def test_a_pr_push_of_a_green_commit_passes
+tests/test_pre_push_gate.py :: def test_a_pr_push_without_a_green_run_is_refused
+tests/test_pre_push_gate.py :: def test_a_pr_push_fails_closed_when_github_does_not_answer
+tests/test_pre_push_gate.py :: def test_the_repo_comes_from_the_remote_url
+tests/test_pre_push_gate.py :: def test_deletions_exempt_branches_and_tags_pass
+tests/test_pre_push_gate.py :: def test_a_run_without_a_destination_is_refused
+tests/test_pre_push_gate.py :: def test_a_pre_pr_push_runs_the_fast_checks_on_the_changed_modules
+tests/test_pre_push_gate.py :: def test_dbt_and_the_kit_run_when_ci_would_run_them
+tests/test_pre_push_gate.py :: def test_without_changed_tests_there_is_no_test_run
+tests/test_pre_push_gate.py :: def test_ci_impact_decides_dbt_and_the_kit
+tests/test_pre_push_gate.py :: def test_a_new_pre_pr_branch_compares_with_origin_main
+tests/test_pre_push_gate.py :: def test_a_failing_fast_check_refuses_the_push
+tests/test_pre_push_gate.py :: def test_git_errors_refuse_a_pre_pr_push
+tests/test_pre_push_gate.py :: def test_affected_tests
+tests/test_pre_push_gate.py :: def test_the_hook_is_registered_for_pre_push_only
+tests/test_verdict_reuse.py :: def test_a_green_pre_pr_verdict_for_the_same_sha_is_reused
+tests/test_verdict_reuse.py :: def test_only_a_completed_successful_aggregate_job_counts
+tests/test_verdict_reuse.py :: def test_only_a_push_run_of_this_workflow_on_a_pre_pr_branch_here_counts
+tests/test_verdict_reuse.py :: def test_a_later_green_run_is_found_past_a_red_one
+tests/test_verdict_reuse.py :: def test_runs_and_jobs_are_paged
+tests/test_verdict_reuse.py :: def test_paging_stops_at_the_cap
+tests/test_verdict_reuse.py :: def test_no_runs_means_no_reuse
+tests/test_verdict_reuse.py :: def test_a_pr_not_based_on_main_never_reuses_and_never_asks
+tests/test_verdict_reuse.py :: def test_bad_repo_or_sha_is_refused
+tests/test_verdict_reuse.py :: def test_main_prints_the_run_id_only_when_found
+tests/test_verdict_reuse.py :: def test_an_api_error_means_no_reuse
+tests/test_verdict_reuse.py :: def test_a_missing_token_means_no_reuse
+tests/test_verdict_reuse.py :: def test_an_old_command_line_is_an_argument_error
+tests/test_verdict_reuse.py :: def test_the_api_url_must_be_https
+tests/test_verdict_reuse.py :: def test_the_token_never_follows_a_redirect
+tests/test_verdict_reuse.py :: def test_a_different_tested_tree_never_reuses_and_never_asks
+tests/test_verdict_reuse.py :: def test_main_passes_the_tested_commit_to_the_tree_check
+tests/test_verdict_reuse.py :: def test_a_failing_tree_check_means_no_reuse
+tests/test_verdict_reuse.py :: def test_a_bad_tested_commit_is_refused
+tests/test_verdict_reuse.py :: def test_names_with_dots_that_are_not_dot_segments_are_accepted
+tests/test_verdict_reuse.py :: def test_a_run_path_with_a_ref_suffix_still_matches
+tests/test_verdict_reuse.py :: def test_an_unexpected_workflow_is_an_error
+tests/test_verdict_reuse.py :: def test_git_same_tree_compares_the_tested_merge_with_the_head
+tests/test_verdict_reuse.py :: def test_when_main_moved_the_verdict_is_refused_end_to_end
+tests/test_verdict_reuse.py :: def test_the_workflow_wires_the_lookup_safely
+tests/test_verdict_reuse.py :: def test_the_reuse_step_runs_mains_copy_and_falls_back_to_running_everything
+tests/test_verdict_reuse.py :: def test_with_no_copy_on_main_nothing_is_reused_and_the_lookup_never_runs
+tests/test_verdict_reuse.py :: def test_outside_a_checkout_nothing_is_reused
+tests/test_verdict_reuse.py :: def test_every_action_is_pinned_by_sha
