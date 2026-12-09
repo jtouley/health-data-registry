@@ -204,6 +204,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: coverage_estimate}
           - {property: unit, value: "%"}
+          - property: measureMeaning
+            value:
+              is: "CDC's estimated percent of the group vaccinated against influenza from the start of the season through the month shown (FluVaxView, from the National Immunization Survey-Flu and the Behavioral Risk Factor Surveillance System), as CDC published it."
+              isNot: "Not a count or rate of influenza cases, illness or deaths: it is vaccination coverage, an estimate from surveys, and it is never added across groups, places or months."
+            description: "From this column's description (column 'Estimate (%)': estimated vaccination coverage) and the catalog's publisher (the surveys behind FluVaxView). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
         quality:
           - id: percents_between_0_and_100
             dimension: conformity

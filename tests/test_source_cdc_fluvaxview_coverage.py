@@ -119,8 +119,14 @@ def test_plain_vaccination_words_read_the_seasonal_vaccine(asked: str) -> None:
 
 
 def test_a_plain_influenza_question_never_gets_a_coverage_percent() -> None:
-    assert not tools.series_for(load_registry(ROOT), "influenza", None, DS)
-    assert not tools.series_for(load_registry(ROOT), SEASONAL, None, DS)
+    # Unpinned, a bare disease name never reaches the coverage series. Pinned to this source, it gets only the
+    # gated series, labelled by what the figure is and is not (main's decision of 9 Dec 2026, #424).
+    reg = load_registry(ROOT)
+    for name in ("influenza", SEASONAL):
+        assert all(ds.id != DS for ds, _ in tools.series_for(reg, name))
+        pinned = tools.series_for(reg, name, None, DS)
+        assert all(s.asked_with for _, s in pinned)
+        assert all(reg.get(DS).meaning(s) is not None for _, s in pinned)
 
 
 def test_series_read_the_end_of_season_estimate_by_state_and_season(

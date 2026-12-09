@@ -21,6 +21,9 @@ licence:
 # APA 7 (data set): author, (year of the version read: Socrata rowsUpdatedAt 2026-10-08), title [Data set],
 # publisher, retrieval date and URL. <retrieved_at> is filled from the snapshot's fetch time.
 citation: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. (2026). Influenza vaccination coverage for all ages (6+ months) [Data set]. FluVaxView, U.S. Department of Health and Human Services. Retrieved <retrieved_at>, from https://data.cdc.gov/d/vh55-3he6"
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   type: socrata
   host: data.cdc.gov
