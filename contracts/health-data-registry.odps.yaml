@@ -174,7 +174,7 @@ outputPorts:
   - name: cdc_nwss_wval
     description: NWSS weekly wastewater viral activity level for SARS-CoV-2, influenza A and RSV, by sampling site.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_nwss_wval
     customProperties:
       - {property: hosted, value: true}
@@ -202,21 +202,21 @@ outputPorts:
   - name: cdc_schoolvaxview_kindergarten
     description: SchoolVaxView vaccination coverage and exemptions among kindergartners, by state and school year.
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: cdc_schoolvaxview_kindergarten
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_covid_adult_coverage
     description: NIS-FRVM weekly cumulative COVID-19 vaccination coverage and intent among adults 18 and older, by season, place and demographic group.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_covid_adult_coverage
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_rsv_adult_coverage
     description: NIS-FRVM weekly cumulative RSV vaccination coverage and intent among adults 75 and older and 50-74 with high-risk conditions, national and by HHS region.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_rsv_adult_coverage
     customProperties:
       - {property: hosted, value: true}
@@ -230,7 +230,7 @@ outputPorts:
   - name: nchs_resp_deaths_pct
     description: NCHS provisional weekly percent of all deaths involving COVID-19, influenza and RSV, by age, sex and race and Hispanic origin, United States.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: nchs_resp_deaths_pct
     customProperties:
       - {property: hosted, value: true}

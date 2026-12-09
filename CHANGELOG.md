@@ -47,7 +47,10 @@ All notable changes to this project are documented here. The format follows
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
   Claude API key, and stores no baseline. DEV is the GraphRAG lab's 60 questions (`eval/dev/routing_dev.jsonl`),
-  now public; a held-out set, sealed with age like TEST, is registered in `eval/routing.py` once written.
+  now public; a held-out set, sealed with age like TEST, is registered in `eval/routing.py` once written. A pull
+  request runs DEV only; the sealed set runs only on main, after each merge (the whole push in one comparison)
+  and nightly, in the `eval` environment, never by hand, so no pull request's code sees it before review and no
+  approval is needed. Totals only, for the maintainer; a failed run on main comments on a tracking issue.
 - Every hub release carries `build.json`, the build manifest of the transform build behind it: the snapshot ids
   and raw file hashes it read, the contract and semantic model versions and hashes, the code commit, the dbt and
   DuckDB versions, the dbt settings, and the quality checks it passed. The same inputs always give the same file,
@@ -113,6 +116,45 @@ All notable changes to this project are documented here. The format follows
   measures, literature phrases, the literature connectors it hands off to, and the cities it names in a next step)
   are declared in `routing_vocabulary.yaml` or read from the place list, never written into the code; a missing
   or malformed file is refused when it loads. No answer changes.
+- Routing and answers from the MCP tests of 2 and 4 Dec 2026, read from the declarations rather than keywords
+  (`suggest_datasets` keeps #185's declared coverage):
+  - A question for DALYs, YLLs, YLDs, a ranking of causes or deaths gets the IHME GBD connector call as its first
+    next step (`outside_registry`), then one line on what this registry holds for the condition. Where a catalog
+    entry records that GBD has no cause (`gbd.no_cause`: Lyme disease, vaccination coverage, NCHS percent of
+    deaths), the answer says so and makes up no call; such a note counts only when every source reporting the
+    condition records one and no crosswalk maps it, so COVID-19 deaths keep their GBD call. `get_aligned_with_gbd`
+    returns the observed rows even when no GBD cause is mapped, says why, and carries the publisher's lower and
+    upper bounds. Its suggested call names a GBD measure only where the series measure means one whatever the
+    source (cases: incidence, deaths: deaths); a rate or percent row names its GBD cause and says the matching
+    measure isn't declared. A pathogen hand-off keeps the measure asked (DALYs) and names no empty place list, and
+    a GBD cause named outright ("lower respiratory infections") gets the cause's own call. "Burden" alone is not a
+    DALY word ("burden of disease" is).
+  - "Vaccination coverage" and "died" now reach the coverage and NCHS deaths sources (a series' asked-for words
+    and their synonyms in `semantic/_question_words.yaml` count, with no other word needed). A deaths question
+    marks a source that reports the condition but no deaths as "no" ("holds percent figures, not deaths"). A
+    city a source can't be said to report names the nearest place it does (its state).
+  - `get_series` takes `sex` and `age_group` and reads the publisher's own subgroup rows where a semantic model
+    declares them (`breakdowns`: HepTracker, NHANES, RESP-NET, NCHS deaths). The fixed "no source splits this by
+    sex" refusal is gone. An age band's open end is kept when matching ("18+" never matches "<18 yr"), and
+    `sex="both"` or `"all"` asks for no subgroup.
+  - A plain disease question ("hepatitis B") no longer gets kindergarten vaccination coverage; coverage answers a
+    question that asks about vaccination or coverage, and is labelled "Kindergarten Hepatitis B vaccination
+    coverage". A nationwide series no longer says "nothing is shown for Michigan" under Michigan rows, and a
+    source with no series that reports the condition is named. A broad term naming different conditions
+    ("hepatitis") returns every condition's rows, each labelled, with a note naming the conditions and how to ask
+    for one (hard rule 2); subtypes of one condition ("Q fever, Acute") are all shown, each labelled, and one
+    disease spelled differently by two sources ("Hepatitis A", "Hepatitis, A, acute") is one condition.
+  - Declines carry `refused:` and `next_step:` lines and named fields in CSV too. A decline for one source
+    (`source_id`) names the other sources that report the condition (`served_elsewhere`); an analysis tool's
+    decline keeps to the source asked for. When every source that
+    reports a condition fails, the answer is a decline with each source's reason. "Did you mean: MMR" after MMR is
+    gone: a label served as another kind of figure says so. `list_caveats` lists only the asked source's caveats
+    (the geography notes moved to the catalog entries they concern). Licences show in plain words.
+  - Every source carries a finished APA 7 data set citation (author, year or n.d., title, [Data set], publisher,
+    retrieved date and URL; catalog `apa`), and every answer names its source in plain words. The server's
+    instructions and each answer's presentation rules now forbid arithmetic of the model's own (adding rows,
+    rounding ranges, bounds, lags, fractions, recalled codes): a total or difference comes from a tool, which
+    works it out when asked. Hashes, snapshot ids and versions stay in the tool results, never in a reply.
 - The analysis tools work on the figures a publisher computes itself, not only on case counts
   ([#404](https://github.com/jtouley/health-data-registry/pull/404)). `check_signal` applies CDC's
   historical limits to the 4-week mean of a weekly rate or percent (RESP-NET, NREVSS, NSSP, NCHS), by MMWR week.
@@ -124,7 +166,6 @@ All notable changes to this project are documented here. The format follows
   `age_adjust` returns the publisher's own age-adjusted rate beside its crude one where the semantic model declares
   it (`publisher_age_adjusted`; RESP-NET, semantic model 0.3.0). Each method is chosen from the declared measure,
   unit and interval, and named in the answer; nothing is branched per source.
-
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and

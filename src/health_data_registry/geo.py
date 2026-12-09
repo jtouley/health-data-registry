@@ -48,6 +48,11 @@ for _p in PLACES:
         _BY_KEY[_k.lower()] = _p
 
 
+def names_of(p: Place) -> list[str]:
+    """Every way a question may name this place: its name, and the aliases that mean it."""
+    return [p.name, *(a for a, key in _ALIASES.items() if key == p.postal)]
+
+
 def place(text: str) -> Place | None:
     """The place a publisher's or a clinician's label means, or None if it isn't a US state or the nation."""
     key = " ".join(str(text).strip().lower().replace("_", " ").split())

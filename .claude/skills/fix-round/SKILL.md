@@ -1,28 +1,40 @@
 ---
 name: fix-round
-description: Run the one fix round on a health-data-registry pull request. Invoked as `/fix-round <PR number>` by a fresh agent with no other instructions.
+description: The one fix round on a health-data-registry pull request, run by its builder after the review round is posted. Use as `/fix-round <PR number>`.
 ---
 
 # Fix round
 
-You are the one fix round for the pull request whose number you were given. Your only inputs are that PR and the
-repo's CLAUDE.md. No one has summarized the reviews for you. Don't look for a summary: read the reviews on the
-PR.
+The one fix round for a pull request, run by its builder once the review round is posted. The goal: every
+posted finding gets an answer, and the PR ends green. You probably wrote the change, so read each finding where the
+reviewer posted it, on the PR, and judge it against the code as it is, not as you meant it.
 
-1. Read CLAUDE.md in full and follow it, especially "How changes land" and the hard rules.
-2. Read every review and review comment posted on the PR (`/code-review` and every skill review) before you
-   start. Those posted findings are the whole scope. A review or comment posted after you start goes to a
-   follow-up issue, not this round.
-3. For each finding: fix it, or file a follow-up issue that links it, or reply with why it is not a defect. Reply
-   on the PR to every finding, saying whether you fixed it, filed it as a follow-up (with the issue link) or
-   judged it not a defect, and why.
-4. While fixing, read and apply the skills in the CLAUDE.md skills table that match the files you touch, as review
-   criteria only; never run their scripts. Name in the PR body each skill you used and what it changed.
-5. Merge the base branch into the PR branch (no rebase, no force-push). Run the fast checks CLAUDE.md's item 1
-   names (the merge commit runs no hooks; `make precheck` is optional), push to `pre-pr/<branch>`, wait until
-   every CI check there is green, then push the PR branch to that exact commit.
-   Never push red to the PR branch. Commits go through the hooks (never `--no-verify`) and carry the trailers.
-6. Do not approve or merge. Report the PR number, the final head SHA, CI status, and the follow-up issue numbers.
+## Done means
+
+- Every finding posted before you started has a reply on the PR: fixed (name the commit), filed as a follow-up
+  issue (link it), or not a defect (say why).
+- Each follow-up issue carries a `type: ...`, an `area: ...` and a `priority: ...` label, and a phase label when
+  it belongs to the current plan (CONTRIBUTING.md), and links the finding.
+- The PR's head commit went green on `pre-pr/<branch>` before it reached the PR branch (CLAUDE.md, "How changes
+  land").
+
+## Scope
+
+The findings posted when you start, from `/code-review` and every area review, are the whole scope. A review or
+comment posted later becomes a follow-up issue, not more of this round. There is no second review round, so don't
+review your own fixes as one.
+
+## While fixing
+
+- CLAUDE.md's "How changes land" and hard rules hold here as everywhere.
+- Apply the skills in CLAUDE.md's skills table that match the files you touch, as criteria only; never run their
+  scripts. simplify is optional inside this round.
+- Merge the base branch into the PR branch rather than rebasing, and never force-push. Commits go through the
+  hooks (never `--no-verify`) and carry the trailers.
+- Push each fix to `pre-pr/<branch>` first, and move the PR branch only to a commit that went green there.
+
+The round ends at green. Don't approve or merge the PR yourself: whoever ran the fix round never does (CLAUDE.md). If someone asked you for a report, give the PR
+number, the final head SHA, the CI status and the follow-up issue numbers.
 
 GitHub comments end with:
 

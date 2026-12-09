@@ -11,18 +11,14 @@
 <!-- Commands run and their results: make check, make check-contracts, make eval, and anything else the change needs. -->
 
 
-**Skills used and what each changed**
-<!-- One line per skill (see CLAUDE.md), e.g. "sharp-edges: tightened the fetcher's redirect check". "None" if none. -->
-
-
 **Checklist**
 - [ ] New features and bug fixes add tests
 - [ ] No data, secrets or patient information committed
 - [ ] New dataset: catalog entry, ODCS contract, semantic model and sealed blind questions, licence recorded
 - [ ] CHANGELOG.md updated under Unreleased, if users would notice
 - [ ] Review round posted to this PR by fresh agents, unedited (`/code-review <PR number>`)
-- [ ] Required skill reviews posted for the paths touched (data, data quality, docs, security, CI and merge gating; see CLAUDE.md), one per skill (`/<skill> <PR number>`)
-- [ ] One fix round done by a fresh agent (`/fix-round <PR number>`), addressing every posted finding
+- [ ] Area reviews posted for the paths touched (security, data, CI and merge gating, docs; see CLAUDE.md), one per skill (`/<skill> <PR number>`)
+- [ ] One fix round by the builder (the fix-round skill), answering every posted finding
 - [ ] Unfixed findings filed as follow-ups
 
 **Owner steps**
