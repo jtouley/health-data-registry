@@ -27,7 +27,9 @@ make help      # every target
 ```
 
 `make hooks` installs the commit hooks from `.pre-commit-config.yaml` (a bare `pre-commit install` would need
-pre-commit on your PATH); every commit goes through them, and no commit skips them. Tests marked `network` hit live
+pre-commit on your PATH); every commit goes through them, and no commit skips them. There is no push hook any
+more: a checkout that ran `make hooks` before 9 Dec 2026 removes its old one with
+`uv run pre-commit uninstall -t pre-push`. Tests marked `network` hit live
 publishers and are left out of `make test`; run them with `make test-network`.
 
 The hooks block what CI's Checks job would fail on, each only when what it reads changes:

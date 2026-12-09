@@ -40,7 +40,7 @@ The workflow never deletes these, by any trigger:
 - **A branch that is the base of an open pull request from a fork** is not deleted either. It is listed under
   "Not deleted: needs a maintainer" with the pull request's number, so an outsider's pull request can't keep a
   branch without anyone noticing.
-- **The `pre-pr/<head>` twin** of an open pull request's head.
+- **The `pre-pr/<head>` twin** of an open pull request's head, left from the retired pre-PR step.
 - **`dependabot/*`**, and the `keep` list.
 - **A name outside `A-Z a-z 0-9 . _ / -`.**
 - **Anything pushed to or committed to in the last 24 hours,** the purge list and a closed pull request's twin
@@ -136,9 +136,12 @@ through a pull request's `refs/pull/<n>/head` or GitHub's caches. Removing them 
 
 ## Probe branches
 
-A probe branch tests CI itself, and should live only as long as its run. Prefer one fixed name per probe
-(`pre-pr/ci-fast-ci-probe-code`, say) and push to it again for each experiment. If you need a new name, give it
-one that matches a `probes` pattern: the daily sweep archives any probe with no push or commit for 24 hours.
+A probe branch tests CI itself, and should live only as long as its run. CI runs only on pull requests and main,
+so open a probe as a draft pull request. Prefer one fixed name per probe (`ci/fast-ci-probe-code`, say) and push
+to it again for each experiment. If you need a new name, give it one that matches a `probes` pattern. While its
+draft pull request is open the sweep leaves the branch alone; once it is closed, the sweep archives the probe
+after 24 hours with no push or commit. The `pre-pr/` probe patterns only clean up probes left from the retired
+pre-PR step.
 
 ## Keep, purge or add a probe pattern
 

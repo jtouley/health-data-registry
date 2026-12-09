@@ -229,9 +229,10 @@ All notable changes to this project are documented here. The format follows
   `pre-pr/<branch>` and the PR's run both ran everything, and every change ran the full CI twice. A change now goes
   straight to its PR branch through the commit hooks, the PR's CI is the gate, and a PR merges only on a green
   "CI result". `scripts/pre_push_gate.py` and its `pre-push` hook are gone; `make hooks` installs the commit hooks
-  only. CI, CodeQL and the PR fuzzing no longer run on pushes to `pre-pr/**`, and CI no longer reuses a pre-pr
-  run's verdict (`scripts/verdict_reuse.py` is gone: with nothing pushed there, it had nothing to reuse). The
-  branch sweep still archives the leftover `pre-pr/*` branches.
+  only, and an older checkout removes its push hook with `uv run pre-commit uninstall -t pre-push`. CI, CodeQL and
+  the PR fuzzing no longer run on pushes to `pre-pr/**`, and CI no longer reuses a pre-pr run's verdict
+  (`scripts/verdict_reuse.py` is gone: with nothing pushed there, it had nothing to reuse). CI's Changes job drops
+  `actions: read`. The branch sweep still archives the leftover `pre-pr/*` branches.
 
 - Nightly mutation tests split `registry.py` into shards of about 90 estimated mutants instead of 50. On main,
   `--list --all` lists 215 shards instead of 227. The reason is the coverage model (#290): merged with main it

@@ -38,10 +38,9 @@ jobs:
     name: Changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # actions: read only for the ruleset read (scripts/merge_queue.py); nothing is written.
+    # The ruleset read (scripts/merge_queue.py) needs only the metadata read every token has; nothing is written.
     permissions:
       contents: read
-      actions: read
     outputs:
       full: ${{ steps.impact.outputs.full }}
       tests: ${{ steps.impact.outputs.tests }}
@@ -72,9 +71,8 @@ jobs:
           echo "queue=${queue}" >> "$GITHUB_OUTPUT"
       # A pull request compares with its base branch. With a merge queue on main, only what the change can affect
       # runs; without one, everything. Any other event runs everything; the merge queue also compares with the main
-      # it merges into
-      # (merge_group.base_sha), so checks that read a merge base (budgets, contract versions) run on the merged
-      # tree before it lands. Fail if the base was not fetched (fetch-depth 0 above).
+      # it merges into (merge_group.base_sha), so checks that read a merge base (budgets, contract versions) run on
+      # the merged tree before it lands. Fail if the base was not fetched (fetch-depth 0 above).
       - name: What the change can affect
         id: impact
         env:

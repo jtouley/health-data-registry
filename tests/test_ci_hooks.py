@@ -137,3 +137,13 @@ def test_the_merge_base_hooks_run_on_every_commit(hooks: dict[str, dict[str, Any
     # staged files would miss it. commit_checks.py BRANCH_PATHS decides, from the branch's own diff.
     for name in ("contract-versions", "ci-budgets"):
         assert hooks[name].get("always_run") is True and "files" not in hooks[name], name
+
+
+def test_no_push_hook_can_come_back_unnoticed(hooks: dict[str, dict[str, Any]]) -> None:
+    # The maintainer's decision of 9 Dec 2026: the commit hooks are the only local gate, and there is no push hook.
+    config = yaml.safe_load((SOURCE / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    assert config.get("default_install_hook_types") == ["pre-commit"]
+    staged = {name: h["stages"] for name, h in hooks.items() if h.get("stages")}
+    assert all("pre-push" not in stages for stages in staged.values()), staged
+    makefile = (SOURCE / "Makefile").read_text(encoding="utf-8")
+    assert "pre-commit install --hook-type pre-commit\n" in makefile and "pre-push" not in makefile

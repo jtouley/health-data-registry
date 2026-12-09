@@ -53,7 +53,8 @@ A change goes straight to its PR branch, and the PR's own CI is the gate (the ma
    the same branch.
 5. **One review round is posted** on the PR ([below](#review-round)).
 6. **One fix round answers every posted finding** ([below](#fix-round)).
-7. **Merge only on a green "CI result"** for the PR's head commit.
+7. **Merge only on a green "CI result"** for the PR's head commit. Main's ruleset doesn't require a branch to be
+   up to date, so if main moved since that run, merge main in again and wait for a new green run first.
 
 Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
 own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
@@ -124,9 +125,10 @@ These hold for every change:
 - **Sealed sets stay sealed** (hard rule 14): no one reads `eval/sealed/` while developing or reviewing.
 - **Branch cleanup.** `wip/*` and `claude/*` branches are deleted once their work is in main, or once an issue or
   PR comment records them as abandoned. The daily sweep in `branch-hygiene.yml` also archives (a tag, then a
-  delete) CI probe branches, `wip/*` branches whose PRs are all closed (and the leftover `pre-pr/*` branches of
-  the retired pre-PR step), and a branch with no push for 7 days, but never an open PR's branch, `dependabot/*` or
-  the keep list
+  delete) CI probe branches, `pre-pr/*` and `wip/*` branches whose PRs are all closed, and a branch with no push for
+  7 days, but never an open PR's branch or its `pre-pr/` twin, `dependabot/*` or the keep list. The `pre-pr/` rules
+  only clean up the branches left from the pre-PR step the maintainer dropped on 9 Dec 2026, and stay in the sweep
+  until those branches are gone
   ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md));
   [#135](https://github.com/jtouley/health-data-registry/issues/135) settles how the two rules fit together.
 

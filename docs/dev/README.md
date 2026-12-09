@@ -127,8 +127,9 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
    as it will merge.
 1. **Commit through the pre-commit hooks** (`make hooks`, once per checkout). They run the fast steps of CI's
    Checks job at commit, generated files and contract versions included
-   ([below](#what-blocks-at-commit-and-what-in-ci)). There is no push hook. The tests, dbt (`make transform`) and
-   the Projects kit (`make kit`) run only in CI. A merge commit runs no pre-commit hooks, so after merging main,
+   ([below](#what-blocks-at-commit-and-what-in-ci)). There is no push hook; a checkout that ran `make hooks`
+   before 9 Dec 2026 still has the old one, so remove it with `uv run pre-commit uninstall -t pre-push`. The tests,
+   dbt (`make transform`) and the Projects kit (`make kit`) run only in CI. A merge commit runs no pre-commit hooks, so after merging main,
    running `make docs`, `make contracts` and `make contract-versions` by hand saves a red run. Mutation tests are
    not in CI: they run nightly ([CI](#ci)); `make mutate` runs them locally.
 
@@ -150,6 +151,9 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
 3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
    a PR branch. Fix-round commits and merges of main take the same path.
 4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.
+   Main's ruleset doesn't require a branch to be up to date before it merges, so a PR that went green against an
+   older main can still merge. If main moved since the PR's last green run, merge main in again and wait for a new
+   green "CI result" first. Requiring up-to-date branches (or a merge queue) is the maintainer's setting.
 
 **What keeps a red PR from merging.** "CI result" is the one required CI check on main's ruleset, so GitHub refuses
 to merge a PR whose head has not passed it. Nothing refuses a push to a PR branch: a red commit there is fixed by

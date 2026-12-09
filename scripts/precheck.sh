@@ -5,8 +5,9 @@
 # Before a push, merge origin/main into the branch if it moved, then push the branch and open the PR; the PR's CI
 # is the one full run (CLAUDE.md, "How changes land").
 #
-# Not covered here: CodeQL and the Python 3.13 leg of the test matrix, which run only in CI (on the PR). Mutation tests are not part of CI or precheck: they run nightly on main
-# (.github/workflows/mutation.yml); `make mutate` runs them locally when you want them. Each step prints one
+# Not covered here: CodeQL and the Python 3.13 leg of the test matrix, which run only in CI (on the PR). Mutation
+# tests are not part of CI or precheck: they run nightly on main (.github/workflows/mutation.yml); `make mutate`
+# runs them locally when you want them. Each step prints one
 # PASS/FAIL line; a summary of every step that ran follows at the end.
 #
 # Portable to macOS's bash 3.2: no mapfile, no associative arrays, and no arrays at all, since expanding an empty

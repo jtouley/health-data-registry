@@ -29,7 +29,7 @@ Every action is pinned to a full commit SHA. Every workflow's top-level token is
 (`check-crawl-keys.yml`, `sealed-test.yml`, `branch-hygiene.yml` and `issue-triage.yml` have `permissions: {}`); `issues: write` is granted only to the jobs
 that open, label or comment on an issue (the routing check's notify job: one comment per failed run on main) or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
 only to the deploy's verify job, the sealed TEST workflow's inputs job and the routing check's plan job (to check the
-`eval` environment allows main only), the two fuzzing jobs (to read earlier runs' corpus artifacts), CI's Changes job (the merge-queue rule, [CI](README.md#ci)), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
+`eval` environment allows main only), the two fuzzing jobs (to read earlier runs' corpus artifacts), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
 jobs (with `issues: read`). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
 `v1` tag inside the action, which a workflow can't pin. Every checkout drops its credentials, and no workflow pushes to
 git; only `branch-hygiene.yml` writes refs, through the API (`contents: write` on its sweep and pull-request jobs). Each source has its own concurrency group, and no scheduled workflow's group cancels a running job. The PR
