@@ -299,6 +299,18 @@ All notable changes to this project are documented here. The format follows
   indicator SDGHIV), on the existing WHO GHO adapter. Read live per question, never stored or published, with
   WHO's dataset terms on every answer (hard rule 10). Both sexes is WHO's own estimate and is never built by
   adding females and males.
+- New source, draft (contract not yet reviewed): `cdc_nhsn_hrd`, CDC's NHSN Weekly Hospital Respiratory Data by
+  jurisdiction (data.cdc.gov ua7e-t2fy, the release CDC calls final for each week): new hospital admissions with
+  confirmed COVID-19, influenza and RSV, patients in hospital and ICU, bed use, and the percent of hospitals reporting
+  each figure, for the nation, CDC's ten regions, the states, DC and territories. All 322 of CDC's columns are in
+  the contract, described from CDC's own column codebook; the USA and Region rows are marked as CDC's totals and
+  never summed; an empty cell stays empty. Staging, intermediate and a generated mart (`fct_cdc_nhsn_hrd`, with
+  `release_status` on every row), and synthetic fixtures for CI's dbt build.
+- A Socrata source can declare `socrata: {select: all}` in its catalog entry to fetch every column the publisher
+  serves, for a contract whose column list is too long for one link (the fetcher's 4,096-character limit);
+  staging still reads only the contract's columns. Without it, such a contract is refused before the first page,
+  in plain words naming the setting. The choice is made once per load, and declaring it is part of the source's
+  method digest; existing Socrata sources keep theirs.
 - A contract is shown as reviewed only when a maintainer records the review of its exact text with
   `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
   hosted release built with an earlier contract version is read only when a maintainer's compatibility decision

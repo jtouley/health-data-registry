@@ -1,0 +1,4081 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nhsn_hrd
+name: Fact - NHSN weekly hospital respiratory data
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of CDC's NHSN Weekly Hospital Respiratory Data table (cdc_nhsn_hrd) as one fact per MMWR week and place: new hospital admissions with confirmed COVID-19, influenza and RSV (counts by age group and per 100,000), patients in hospital and in the ICU with each virus, bed capacity and occupancy, CDC's week-over-week changes and the reporting coverage of each figure, with whether each headline figure was published, whether the row is a national or regional total, and which of CDC's releases it comes from."
+  usage: "Read one figure for one place and week, or follow one place over the weeks, always beside its percent of hospitals reporting. Never add the USA or Region rows to the state rows, states to make a region, age groups to make a total, or rates, percents or bed counts across weeks. Built by transform/models/marts/fct_cdc_nhsn_hrd.sql from int_cdc_nhsn_hrd."
+  limitations: "The same limits as the source contract: reporting rules changed over time (RSV voluntary until November 2024), bed and patient counts changed from weekly averages to Wednesday values in October 2024, figures can change in later weeks, and the population behind the rates, the regions' members and the meaning of an empty cell are not in the data."
+  authoritativeDefinitions:
+    - type: businessDefinition
+      url: contracts/cdc_nhsn_hrd.odcs.yaml
+      description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_nhsn_hrd
+  physicalName: fct_cdc_nhsn_hrd
+  physicalType: table
+  logicalType: object
+  description: "One row per MMWR week and place (USA, a region, or a state, the District of Columbia or a territory): every row of int_cdc_nhsn_hrd, none removed, none added. The national and regional rows are CDC's own aggregates and are marked by is_total_row. Where a column says \"see the table description\", the notes are in the source contract's table description (contracts/cdc_nhsn_hrd.odcs.yaml): occupancy figures are a Wednesday value from the week ending 2024-10-12 on and a weekly average before; admissions are weekly totals; reporting coverage qualifies the figure beside it; RSV was voluntary until 2024-11-01."
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none. Place is keyed by name: jurisdiction is CDC's postal code (or USA, or Region 1 to 10), which geo.py reads as a place's name; dim_place (#223) joins on it once it lands."
+    value:
+      place:
+        column: jurisdiction
+        keyedBy: name
+      condition:
+        none: "One column per virus (COVID-19, influenza and RSV): the table has no condition column."
+      time:
+        column: week_end
+        grain: week
+  - property: calendar
+    value:
+      model: mmwr_calendar
+      joinOn:
+        week_end: week_end
+    description: The MMWR calendar gives each row's MMWR year, week and start date, matched on the published Saturday.
+  - property: source
+    value: cdc_nhsn_hrd
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: The Saturday that ends the MMWR week the figures describe, as published.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR year of the week (the MMWR calendar, matched on week_end); empty only where the week is outside
+      the calendar's years.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_year
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR week number (1 to 52, or 53), from the MMWR calendar.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_week
+  - name: period_grain
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What one row''s period is: ''week'', an MMWR week.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: week_end
+            filled: true
+          then: week
+        otherwise: week
+  - name: period_start
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Sunday that starts the MMWR week (the MMWR calendar).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar.week_start
+  - name: period_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The Saturday that ends the MMWR week, as published.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: week_end
+  - name: jurisdiction
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: 'The place exactly as CDC writes it: USA for the nation, Region 1 to Region 10 for CDC''s regions, or a two-letter
+      postal code for a state, the District of Columbia or a territory.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: True on the national (USA) and regional (Region 1 to 10) rows, the source contract's totalRows. They are
+      CDC's own aggregates, never the sum of the state rows, and the state rows are never added to them.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: release_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Which of CDC''s two weekly releases the row comes from, as the source contract declares it (releaseStatus):
+      this table is the one CDC calls final for each reporting week, published each Friday; CDC''s preliminary release (Wednesdays)
+      is a separate table. Final rows can still change in later weeks as hospitals correct and backfill data.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        value:
+          sourceContract: releaseStatus
+  - name: respseason
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: CDC's respiratory virus season the week falls in (MMWR week 40 of one year to week 39 of the next), written
+      as two years such as 2025-2026.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: numinptbeds
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of inpatient beds captured for Wednesday of the reporting week". An occupancy figure (see the
+      table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numinptbedsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult inpatient beds captured for Wednesday of the reporting week". An occupancy figure
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numinptbedsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric inpatient beds captured for Wednesday of the reporting week". An occupancy figure
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numinptbedsocc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of inpatient beds occupied captured for Wednesday of the reporting week". An occupancy figure
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numinptbedsoccadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult inpatient beds occupied captured for Wednesday of the reporting week". An occupancy
+      figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numinptbedsoccped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric inpatient beds occupied captured for Wednesday of the reporting week". An occupancy
+      figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numicubeds
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of ICU beds captured for Wednesday of the reporting week". An occupancy figure (see the table
+      description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numicubedsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult ICU beds captured for Wednesday of the reporting week". An occupancy figure (see the
+      table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numicubedsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric ICU beds captured for Wednesday of the reporting week". An occupancy figure (see
+      the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numicubedsocc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of ICU beds occupied captured for Wednesday of the reporting week". An occupancy figure (see
+      the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numicubedsoccadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult ICU beds occupied captured for Wednesday of the reporting week". An occupancy figure
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numicubedsoccped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric ICU beds occupied captured for Wednesday of the reporting week". An occupancy
+      figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: beds
+  - name: numconfc19hosppatsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult patients hospitalized with confirmed COVID-19 captured for the Wednesday of the reporting
+      week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconfc19hosppatsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric patients hospitalized with confirmed COVID-19 captured for the Wednesday of the
+      reporting week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: totalconfc19hosppats
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of patients hospitalized with confirmed COVID-19 captured for the Wednesday of the reporting
+      week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconffluhosppatsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult patients hospitalized with confirmed influenza captured for the Wednesday of the reporting
+      week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconffluhosppatsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric patients hospitalized with confirmed influenza captured for the Wednesday of the
+      reporting week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: totalconffluhosppats
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of patients hospitalized with confirmed influenza captured for the Wednesday of the reporting
+      week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconfrsvhosppatsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult patients hospitalized with confirmed RSV captured for the Wednesday of the reporting
+      week". An occupancy figure (see the table description). RSV was voluntary until 2024-11-01 (see the table description).
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconfrsvhosppatsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric patients hospitalized with confirmed RSV captured for the Wednesday of the reporting
+      week". An occupancy figure (see the table description). RSV was voluntary until 2024-11-01 (see the table description).
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: totalconfrsvhosppats
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of patients hospitalized with confirmed RSV captured for the Wednesday of the reporting
+      week". An occupancy figure (see the table description). RSV was voluntary until 2024-11-01 (see the table description).
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconfc19icupatsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult patients hospitalized with confirmed COVID-19 in the ICU captured for the Wednesday
+      of the reporting week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconfc19icupatsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric patients hospitalized with confirmed COVID-19 in the ICU captured for the Wednesday
+      of the reporting week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: totalconfc19icupats
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of patients hospitalized with confirmed COVID-19 in the ICU captured for the Wednesday
+      of the reporting week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconffluicupatsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult patients hospitalized with confirmed influenza in the ICU captured for the Wednesday
+      of the reporting week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconffluicupatsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric patients hospitalized with confirmed influenza in the ICU captured for the Wednesday
+      of the reporting week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: totalconffluicupats
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of patients hospitalized with confirmed influenza in the ICU captured for the Wednesday
+      of the reporting week". An occupancy figure (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconfrsvicupatsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of adult patients hospitalized with confirmed RSV in the ICU captured for the Wednesday of
+      the reporting week". An occupancy figure (see the table description). RSV was voluntary until 2024-11-01 (see the table
+      description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconfrsvicupatsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of pediatric patients hospitalized with confirmed RSV in the ICU captured for the Wednesday
+      of the reporting week". An occupancy figure (see the table description). RSV was voluntary until 2024-11-01 (see the
+      table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: totalconfrsvicupats
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of patients hospitalized with confirmed RSV in the ICU captured for the Wednesday of
+      the reporting week". An occupancy figure (see the table description). RSV was voluntary until 2024-11-01 (see the table
+      description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: patients
+  - name: numconfc19newadmped0to4
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed COVID-19
+      captured during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total
+      is CDC''s own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfc19newadmped5to17
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed COVID-19
+      captured during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total
+      is CDC''s own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfc19newadmped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of new hospital admissions of pediatric patients with confirmed COVID-19 captured during
+      the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own,
+      never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfc19newadmadult18to49
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed COVID-19 captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfc19newadmadult50to64
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed COVID-19 captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfc19newadmadult65to74
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed COVID-19 captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfc19newadmadult75plus
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed COVID-19
+      captured during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total
+      is CDC''s own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfc19newadmadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of new hospital admissions of adult patients with confirmed COVID-19 captured during
+      the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own,
+      never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfc19newadmunk
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of patients of unknown age with confirmed COVID-19 captured during
+      the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own,
+      never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfc19newadm
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of new hospital admissions of patients with confirmed COVID-19 captured during the reporting
+      week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own, never its age
+      groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfc19newadm_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether totalconfc19newadm was published: ''published'', or ''not published: the publisher''s cell is empty''.
+      What an empty cell means (no hospital reported, suppressed, or not collected that week) is an open question in the source
+      contract. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: totalconfc19newadm
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: numconfflunewadmped0to4
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed influenza
+      captured during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total
+      is CDC''s own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfflunewadmped5to17
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed influenza
+      captured during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total
+      is CDC''s own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfflunewadmped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of new hospital admissions of pediatric patients with confirmed influenza captured during
+      the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own,
+      never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfflunewadmadult18to49
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed influenza captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfflunewadmadult50to64
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed influenza captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfflunewadmadult65to74
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed influenza captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfflunewadmadult75plus
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed influenza
+      captured during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total
+      is CDC''s own, never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfflunewadmadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of new hospital admissions of adult patients with confirmed influenza captured during
+      the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own,
+      never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfflunewadmunk
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of patients of unknown age with confirmed influenza captured during
+      the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own,
+      never its age groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfflunewadm
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of new hospital admissions of patients with confirmed influenza captured during the reporting
+      week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own, never its age
+      groups added. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfflunewadm_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether totalconfflunewadm was published: ''published'', or ''not published: the publisher''s cell is empty''.
+      What an empty cell means (no hospital reported, suppressed, or not collected that week) is an open question in the source
+      contract. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: totalconfflunewadm
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: numconfrsvnewadmped0to4
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfrsvnewadmped5to17
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfrsvnewadmped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of new hospital admissions of pediatric patients with confirmed RSV captured during the
+      reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own, never
+      its age groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfrsvnewadmadult18to49
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfrsvnewadmadult50to64
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfrsvnewadmadult65to74
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfrsvnewadmadult75plus
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed RSV captured
+      during the reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s
+      own, never its age groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfrsvnewadmadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of new hospital admissions of adult patients with confirmed RSV captured during the reporting
+      week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own, never its age
+      groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a
+      zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: numconfrsvnewadmunk
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of patients of unknown age with confirmed RSV captured during the
+      reporting week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own, never
+      its age groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfrsvnewadm
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of new hospital admissions of patients with confirmed RSV captured during the reporting
+      week (Sunday - Saturday)". A weekly admissions count (see the table description); a total is CDC''s own, never its age
+      groups added. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a
+      zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfrsvnewadm_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether totalconfrsvnewadm was published: ''published'', or ''not published: the publisher''s cell is empty''.
+      What an empty cell means (no hospital reported, suppressed, or not collected that week) is an open question in the source
+      contract. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: totalconfrsvnewadm
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: pctinptbedsocc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of inpatient beds occupied by any patient captured for Wednesday of the reporting week". Read
+      as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19inptbeds
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of inpatient beds occupied by confirmed COVID-19 patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconffluinptbeds
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of inpatient beds occupied by confirmed influenza patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfrsvinptbeds
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of inpatient beds occupied by confirmed RSV patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). RSV was voluntary until 2024-11-01
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pcticubedsocc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of ICU beds occupied by any patient captured for Wednesday of the reporting week". Read as
+      published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19icubeds
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of ICU beds occupied by confirmed COVID-19 patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconffluicubeds
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of ICU beds occupied by confirmed influenza patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfrsvicubeds
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of ICU beds occupied by confirmed RSV patients captured for Wednesday of the reporting week".
+      Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). RSV was voluntary until 2024-11-01
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19newadmadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed COVID-19 captured
+      during the reporting week (Sunday - Saturday) that were adult patients". CDC''s own share, never added across virus
+      or age. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of the virus''s admissions'
+  - name: pctconfc19newadmped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed COVID-19 captured
+      during the reporting week (Sunday - Saturday) that were pediatric patients". CDC''s own share, never added across virus
+      or age. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of the virus''s admissions'
+  - name: pctconfflunewadmadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed influenza captured
+      during the reporting week (Sunday - Saturday) that were adult patients". CDC''s own share, never added across virus
+      or age. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of the virus''s admissions'
+  - name: pctconfflunewadmped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed influenza captured
+      during the reporting week (Sunday - Saturday) that were pediatric patients". CDC''s own share, never added across virus
+      or age. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of the virus''s admissions'
+  - name: pctconfrsvnewadmadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed RSV captured during
+      the reporting week (Sunday - Saturday) that were adult patients". CDC''s own share, never added across virus or age.
+      RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of the virus''s admissions'
+  - name: pctconfrsvnewadmped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed RSV captured during
+      the reporting week (Sunday - Saturday) that were pediatric patients". CDC''s own share, never added across virus or
+      age. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of the virus''s admissions'
+  - name: numinptbedshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of inpatient beds for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: numinptbedsocchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of inpatient beds occupied for Wednesday of
+      the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: numicubedshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of ICU beds for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: numicubedsocchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of ICU beds occupied for Wednesday of the
+      reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfc19hosppatshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of confirmed COVID-19 patients for Wednesday
+      of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconffluhosppatshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of confirmed influenza patients for Wednesday
+      of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfrsvhosppatshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of confirmed RSV patients for Wednesday of
+      the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfc19icupatshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of ICU beds occupied with confirmed COVID-19
+      patients for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconffluicupatshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of ICU beds occupied confirmed influenza patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfrsvicupatshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals that reported data for number of ICU beds occupied confirmed RSV patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfc19newadmpedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting new admissions of pediatric patients with confirmed COVID-19 for
+      Sunday through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfc19newadmadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting new admissions of adult patients with confirmed COVID-19 for Sunday
+      through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfc19newadmhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting new admissions of patients with confirmed COVID-19 for Sunday
+      through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfflunewadmpedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting new admissions of pediatric patients with confirmed influenza
+      for Sunday through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfflunewadmadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting new admissions of adult patients with confirmed influenza for
+      Sunday through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfflunewadmhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting new admissions of patients with confirmed influenza for Sunday
+      through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfrsvnewadmpedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting new admissions of pediatric patients with confirmed RSV for Sunday
+      through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfrsvnewadmadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting new admissions of adult patients with confirmed RSV for Sunday
+      through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: totalconfrsvnewadmhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting new admissions of patients with confirmed RSV for Sunday through
+      Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctinptbedsocchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent inpatient beds occupied for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pcticubedsocchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent ICU beds occupied for Wednesday of the reporting week".
+      Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfc19inptbedshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent inpatient beds occupied by confirmed COVID-19 patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconffluinptbedshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent inpatient beds occupied by confirmed influenza patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfrsvinptbedshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent inpatient beds occupied by confirmed RSV patients for
+      Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfc19icubedshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent ICU beds occupied by confirmed COVID-19 patients for Wednesday
+      of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconffluicubedshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent ICU beds occupied by confirmed influenza patients for
+      Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfrsvicubedshosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent ICU beds occupied by confirmed RSV patients for Wednesday
+      of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: numinptbedsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of inpatient beds for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: numinptbedsoccperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of inpatient beds occupied for Wednesday
+      of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: numicubedsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: numicubedsoccperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds occupied for Wednesday of the
+      reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfc19hosppatsperc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of confirmed COVID-19 patients for Wednesday
+      of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconffluhosppatsperc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of confirmed influenza patients for Wednesday
+      of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfrsvhosppatsperc
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of confirmed RSV patients for Wednesday of
+      the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfc19icupatsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds occupied with confirmed COVID-19
+      patients for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconffluicupatsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds occupied confirmed influenza
+      patients for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfrsvicupatsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds occupied confirmed RSV patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfc19newadmpedper
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting new admissions of pediatric patients with confirmed COVID-19
+      for Sunday through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfc19newadmadultp
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting new admissions of adult patients with confirmed COVID-19 for
+      Sunday through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfc19newadmperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting new admissions of patients with confirmed COVID-19 for Sunday
+      through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfflunewadmpedper
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting new admissions of pediatric patients with confirmed influenza
+      for Sunday through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfflunewadmadultp
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting new admissions of adult patients with confirmed influenza for
+      Sunday through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfflunewadmperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting new admissions of patients with confirmed influenza for Sunday
+      through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfrsvnewadmpedper
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting new admissions of pediatric patients with confirmed RSV for Sunday
+      through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfrsvnewadmadultp
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting new admissions of adult patients with confirmed RSV for Sunday
+      through Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: totalconfrsvnewadmperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting new admissions of patients with confirmed RSV for Sunday through
+      Saturday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctinptbedsoccperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent inpatient beds occupied for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pcticubedsoccperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent ICU beds occupied for Wednesday of the reporting week".
+      Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfc19inptbedsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent inpatient beds occupied by confirmed COVID-19 patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconffluinptbedsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent inpatient beds occupied by confirmed influenza patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfrsvinptbedsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent inpatient beds occupied by confirmed RSV patients for
+      Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfc19icubedsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent ICU beds occupied by confirmed COVID-19 patients for
+      Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconffluicubedsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent ICU beds occupied by confirmed influenza patients for
+      Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfrsvicubedsperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent ICU beds occupied by confirmed RSV patients for Wednesday
+      of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: numinptbedsperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      inpatient beds for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points. Empty
+      where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: numinptbedsoccperchospre
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      inpatient beds occupied for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points.
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: numicubedsperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      ICU beds for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points. Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: numicubedsoccperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      ICU beds occupied for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points.
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfc19hosppatsperc_1
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      confirmed COVID-19 patients for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage
+      points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconffluhosppatsperc_1
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      confirmed influenza patients for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage
+      points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfrsvhosppatsperc_1
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      confirmed RSV patients for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points.
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfc19icupatsperch
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      ICU beds occupied with confirmed COVID-19 patients for Wednesday of the reporting week". CDC''s own change from the
+      prior week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconffluicupatsperch
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      ICU beds occupied confirmed influenza patients for Wednesday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfrsvicupatsperch
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for number of
+      ICU beds occupied confirmed RSV patients for Wednesday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfc19newadmpedper_1
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions of pediatric
+      patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfc19newadmadultp_1
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions of adult
+      patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfc19newadmpercho
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions of patients
+      with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s own change from the prior week, in
+      percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfflunewadmpedper_1
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions of pediatric
+      patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfflunewadmadultp_1
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions of adult
+      patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfflunewadmpercho
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions of patients
+      with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfrsvnewadmpedper_1
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions of pediatric
+      patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfrsvnewadmadultp_1
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions of adult
+      patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfrsvnewadmpercho
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions of patients
+      with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s own change from the prior week, in percentage
+      points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctinptbedsoccperchospre
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent inpatient beds
+      occupied for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points. Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pcticubedsoccperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent ICU beds occupied
+      for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points. Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfc19inptbedspercho
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent inpatient beds
+      occupied by confirmed COVID-19 patients for Wednesday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconffluinptbedspercho
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent inpatient beds
+      occupied by confirmed influenza patients for Wednesday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfrsvinptbedspercho
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent inpatient beds
+      occupied by confirmed RSV patients for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage
+      points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfc19icubedsperchos
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent ICU beds occupied
+      by confirmed COVID-19 patients for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage
+      points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconffluicubedsperchos
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent ICU beds occupied
+      by confirmed influenza patients for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage
+      points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfrsvicubedsperchos
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent ICU beds occupied
+      by confirmed RSV patients for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage
+      points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: numconfc19newadmped0to4per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed COVID-19
+      captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
+      added (population: see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfc19newadmped5to17per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed COVID-19
+      captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
+      added (population: see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfc19newadmpedper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed COVID-19 captured during the
+      reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfc19newadmadult18to49per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed COVID-19 captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfc19newadmadult50to64per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed COVID-19 captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfc19newadmadult65to74per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed COVID-19 captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfc19newadmadult75plusper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed COVID-19
+      captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
+      added (population: see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfc19newadmadultper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients with confirmed COVID-19 captured during the reporting
+      week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfc19newadmper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of patients with confirmed COVID-19 captured during the reporting
+      week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfc19newadmper100k_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether totalconfc19newadmper100k was published: ''published'', or ''not published: the publisher''s cell
+      is empty''. What an empty cell means (no hospital reported, suppressed, or not collected that week) is an open question
+      in the source contract. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: totalconfc19newadmper100k
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: numconfflunewadmped0to4per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed Influenza
+      captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
+      added (population: see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfflunewadmped5to17per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed Influenza
+      captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
+      added (population: see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfflunewadmpedper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed Influenza captured during the
+      reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfflunewadmadult18to49per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed Influenza captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfflunewadmadult50to64per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed Influenza captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfflunewadmadult65to74per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed Influenza captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfflunewadmadult75plusper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed Influenza
+      captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
+      added (population: see openQuestions). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfflunewadmadultper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients with confirmed Influenza captured during the reporting
+      week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfflunewadmper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of patients with confirmed Influenza captured during the reporting
+      week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+      Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfflunewadmper100k_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether totalconfflunewadmper100k was published: ''published'', or ''not published: the publisher''s cell
+      is empty''. What an empty cell means (no hospital reported, suppressed, or not collected that week) is an open question
+      in the source contract. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: totalconfflunewadmper100k
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: numconfrsvnewadmped0to4per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfrsvnewadmped5to17per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfrsvnewadmpedper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed RSV captured during the reporting
+      week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+      RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfrsvnewadmadult18to49per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfrsvnewadmadult50to64per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfrsvnewadmadult65to74per100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed RSV captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: numconfrsvnewadmadult75plusper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed RSV captured
+      during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+      see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfrsvnewadmadultper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of adult patients with confirmed RSV captured during the reporting
+      week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+      RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfrsvnewadmper100k
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Number of new hospital admissions of patients with confirmed RSV captured during the reporting week
+      (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+      RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions per 100,000 population
+  - name: totalconfrsvnewadmper100k_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether totalconfrsvnewadmper100k was published: ''published'', or ''not published: the publisher''s cell
+      is empty''. What an empty cell means (no hospital reported, suppressed, or not collected that week) is an open question
+      in the source contract. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: totalconfrsvnewadmper100k
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: totalconfc19newadmperchosprepabove80pct
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
+      of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0 or
+      1; which value means above is an open question. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: totalconfc19newadmperchosprepabove90pct
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
+      of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0 or
+      1; which value means above is an open question. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: totalconfflunewadmperchosprepabove80pct
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
+      of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0
+      or 1; which value means above is an open question. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: totalconfflunewadmperchosprepabove90pct
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
+      of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0
+      or 1; which value means above is an open question. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: totalconfrsvnewadmperchosprepabove80pct
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
+      of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0 or 1;
+      which value means above is an open question. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: totalconfrsvnewadmperchosprepabove90pct
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
+      of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0 or 1;
+      which value means above is an open question. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: pctinptbedsoccadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of adult inpatient beds occupied by any patient captured for Wednesday of the reporting week".
+      Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctinptbedsoccped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of pediatric inpatient beds occupied by any patient captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pcticubedsoccadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of adult ICU beds occupied by any patient captured for Wednesday of the reporting week". Read
+      as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pcticubedsoccped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of pediatric ICU beds occupied by any patient captured for Wednesday of the reporting week".
+      Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19inptbedsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of adult inpatient beds occupied by confirmed COVID-19 patients captured for Wednesday of
+      the reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19inptbedsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of pediatric inpatient beds occupied by confirmed COVID-19 patients captured for Wednesday
+      of the reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19icubedsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of adult ICU beds occupied by confirmed COVID-19 patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19icubedsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of pediatric ICU beds occupied by confirmed COVID-19 patients captured for Wednesday of the
+      reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconffluinptbedsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of adult inpatient beds occupied by confirmed Influenza patients captured for Wednesday of
+      the reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconffluinptbedsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of pediatric inpatient beds occupied by confirmed Influenza patients captured for Wednesday
+      of the reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconffluicubedsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of adult ICU beds occupied by confirmed Influenza patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconffluicubedsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of pediatric ICU beds occupied by confirmed Influenza patients captured for Wednesday of the
+      reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfrsvinptbedsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of adult inpatient beds occupied by confirmed RSV patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). RSV was voluntary until 2024-11-01
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfrsvinptbedsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of pediatric inpatient beds occupied by confirmed RSV patients captured for Wednesday of the
+      reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). RSV was voluntary
+      until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfrsvicubedsadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of adult ICU beds occupied by confirmed RSV patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). RSV was voluntary until 2024-11-01
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfrsvicubedsped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of pediatric ICU beds occupied by confirmed RSV patients captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). RSV was voluntary until 2024-11-01
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19hosppatsicu
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of hospitalized patients with confirmed COVID-19 in the ICU captured for Wednesday of the
+      reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19hosppatsicuadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of hospitalized adult patients with confirmed COVID-19 in the ICU captured for Wednesday of
+      the reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfc19hosppatsicuped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of hospitalized pediatric patients with confirmed COVID-19 in the ICU captured for Wednesday
+      of the reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconffluhosppatsicu
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of hospitalized patients with confirmed Influenza in the ICU captured for Wednesday of the
+      reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconffluhosppatsicuadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of hospitalized adult patients with confirmed Influenza in the ICU captured for Wednesday
+      of the reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconffluhosppatsicuped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of hospitalized pediatric patients with confirmed Influenza in the ICU captured for Wednesday
+      of the reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfrsvhosppatsicu
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of hospitalized patients with confirmed RSV in the ICU captured for Wednesday of the reporting
+      week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). RSV was voluntary until 2024-11-01
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfrsvhosppatsicuadult
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of hospitalized adult patients with confirmed RSV in the ICU captured for Wednesday of the
+      reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). RSV was voluntary
+      until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: pctconfrsvhosppatsicuped
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of hospitalized pediatric patients with confirmed RSV in the ICU captured for Wednesday of
+      the reporting week". Read as published; CDC''s values can fall outside 0 to 100 (see the quality rules). RSV was voluntary
+      until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: numconfc19newadmped0to4pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients ages
+      0 to 4 years with confirmed COVID-19 captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfc19newadmped5to17pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients ages
+      5 to 17 years with confirmed COVID-19 captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: totalconfc19newadmpedpctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of pediatric patients
+      with confirmed COVID-19 captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from the
+      prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfc19newadmadult18to49pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 18
+      to 49 years with confirmed COVID-19 captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfc19newadmadult50to64pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 50
+      to 64 years with confirmed COVID-19 captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfc19newadmadult65to74pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 65
+      to 74 years with confirmed COVID-19 captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfc19newadmadult75pluspctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 75
+      years and above with confirmed COVID-19 captured during the reporting week (Sunday - Saturday)". CDC''s own percent
+      change from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: totalconfc19newadmadultpctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of adult patients with
+      confirmed COVID-19 captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from the prior
+      week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: totalconfc19newadmpctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of patients with confirmed
+      COVID-19 captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from the prior week. Empty
+      where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfflunewadmped0to4pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients ages
+      0 to 4 years with confirmed Influenza captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfflunewadmped5to17pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients ages
+      5 to 17 years with confirmed Influenza captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: totalconfflunewadmpedpctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of pediatric patients
+      with confirmed Influenza captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from the
+      prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfflunewadmadult18to49pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 18
+      to 49 years with confirmed Influenza captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfflunewadmadult50to64pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 50
+      to 64 years with confirmed Influenza captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfflunewadmadult65to74pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 65
+      to 74 years with confirmed Influenza captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfflunewadmadult75pluspctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 75
+      years and above with confirmed Influenza captured during the reporting week (Sunday - Saturday)". CDC''s own percent
+      change from the prior week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: totalconfflunewadmadultpctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of adult patients with
+      confirmed Influenza captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from the prior
+      week. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: totalconfflunewadmpctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of patients with confirmed
+      Influenza captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from the prior week. Empty
+      where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfrsvnewadmped0to4pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients ages
+      0 to 4 years with confirmed RSV captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from
+      the prior week. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfrsvnewadmped5to17pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients ages
+      5 to 17 years with confirmed RSV captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: totalconfrsvnewadmpedpctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of pediatric patients
+      with confirmed RSV captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from the prior
+      week. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfrsvnewadmadult18to49pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 18
+      to 49 years with confirmed RSV captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from
+      the prior week. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfrsvnewadmadult50to64pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 50
+      to 64 years with confirmed RSV captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from
+      the prior week. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfrsvnewadmadult65to74pctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 65
+      to 74 years with confirmed RSV captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from
+      the prior week. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: numconfrsvnewadmadult75pluspctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients ages 75
+      years and above with confirmed RSV captured during the reporting week (Sunday - Saturday)". CDC''s own percent change
+      from the prior week. RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: totalconfrsvnewadmadultpctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of adult patients with
+      confirmed RSV captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from the prior week.
+      RSV was voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: totalconfrsvnewadmpctchg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of patients with confirmed
+      RSV captured during the reporting week (Sunday - Saturday)". CDC''s own percent change from the prior week. RSV was
+      voluntary until 2024-11-01 (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% change from the prior week'
+  - name: pctinptbedsoccadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent adult inpatient beds occupied for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctinptbedsoccpedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent pediatric inpatient beds occupied for Wednesday of the
+      reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pcticubedsoccadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent adult ICU beds occupied for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pcticubedsoccpedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent pediatric ICU beds occupied for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfc19inptbedsadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent adult inpatient beds occupied by confirmed COVID-19 patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfc19inptbedspedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent pediatric inpatient beds occupied by confirmed COVID-19
+      patients for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfc19icubedsadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent adult ICU beds occupied by confirmed COVID-19 patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfc19icubedspedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent pediatric ICU beds occupied by confirmed COVID-19 patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconffluinptbedsadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent adult inpatient beds occupied by confirmed Influenza patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconffluinptbedspedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent pediatric inpatient beds occupied by confirmed Influenza
+      patients for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconffluicubedsadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent adult ICU beds occupied by confirmed Influenza patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconffluicubedspedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent pediatric ICU beds occupied by confirmed Influenza patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfrsvinptbedsadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent adult inpatient beds occupied by confirmed RSV patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfrsvinptbedspedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent pediatric inpatient beds occupied by confirmed RSV patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfrsvicubedsadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent adult ICU beds occupied by confirmed RSV patients for
+      Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfrsvicubedspedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent pediatric ICU beds occupied by confirmed RSV patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfc19hosppatsicuhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent of hospitalized patients with confirmed COVID-19 in the
+      ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfc19hosppatsicuadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent of hospitalized adult patients with confirmed COVID-19
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfc19hosppatsicupedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent of hospitalized pediatric patients with confirmed COVID-19
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconffluhosppatsicuhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent of hospitalized patients with confirmed Influenza in the
+      ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconffluhosppatsicuadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent of hospitalized adult patients with confirmed Influenza
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconffluhosppatsicupedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent of hospitalized pediatric patients with confirmed Influenza
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfrsvhosppatsicuhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent of hospitalized patients with confirmed RSV in the ICU
+      captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfrsvhosppatsicuadulthosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent of hospitalized adult patients with confirmed RSV in the
+      ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctconfrsvhosppatsicupedhosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Total number of hospitals reporting percent of hospitalized pediatric patients with confirmed RSV
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: hospitals
+  - name: pctinptbedsoccadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent adult inpatient beds occupied for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctinptbedsoccpedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent pediatric inpatient beds occupied for Wednesday of the
+      reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pcticubedsoccadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent adult ICU beds occupied for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pcticubedsoccpedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent pediatric ICU beds occupied for Wednesday of the reporting
+      week". Reporting coverage (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfc19inptbedsadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent adult inpatient beds occupied by confirmed COVID-19 patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfc19inptbedspedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent pediatric inpatient beds occupied by confirmed COVID-19
+      patients for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfc19icubedsadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent adult ICU beds occupied by confirmed COVID-19 patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfc19icubedspedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent pediatric ICU beds occupied by confirmed COVID-19 patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconffluinptbedsadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent adult inpatient beds occupied by confirmed Influenza
+      patients for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconffluinptbedspedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent pediatric inpatient beds occupied by confirmed Influenza
+      patients for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconffluicubedsadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent adult ICU beds occupied by confirmed Influenza patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconffluicubedspedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent pediatric ICU beds occupied by confirmed Influenza patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfrsvinptbedsadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent adult inpatient beds occupied by confirmed RSV patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfrsvinptbedspedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent pediatric inpatient beds occupied by confirmed RSV patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfrsvicubedsadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent adult ICU beds occupied by confirmed RSV patients for
+      Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure, never
+      a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfrsvicubedspedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent pediatric ICU beds occupied by confirmed RSV patients
+      for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no figure,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfc19hosppatsicuperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent of hospitalized patients with confirmed COVID-19 in the
+      ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has
+      no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfc19hosppatsicuadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent of hospitalized adult patients with confirmed COVID-19
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfc19hosppatsicupedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent of hospitalized pediatric patients with confirmed COVID-19
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconffluhosppatsicuperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent of hospitalized patients with confirmed Influenza in
+      the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconffluhosppatsicuadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent of hospitalized adult patients with confirmed Influenza
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconffluhosppatsicupedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent of hospitalized pediatric patients with confirmed Influenza
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfrsvhosppatsicuperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent of hospitalized patients with confirmed RSV in the ICU
+      captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC has no
+      figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfrsvhosppatsicuadultperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent of hospitalized adult patients with confirmed RSV in
+      the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctconfrsvhosppatsicupedperchosprep
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Percent of total hospitals reporting percent of hospitalized pediatric patients with confirmed RSV
+      in the ICU captured for Wednesday of the reporting week". Reporting coverage (see the table description). Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '% of hospitals'
+  - name: pctinptbedsoccadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult inpatient
+      beds occupied for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points. Empty
+      where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctinptbedsoccpedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric inpatient
+      beds occupied for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points. Empty
+      where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pcticubedsoccadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult ICU beds
+      occupied for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points. Empty where
+      CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pcticubedsoccpedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric ICU
+      beds occupied for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage points. Empty
+      where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfc19inptbedsadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult inpatient
+      beds occupied by confirmed COVID-19 patients for Wednesday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfc19inptbedspedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric inpatient
+      beds occupied by confirmed COVID-19 patients for Wednesday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfc19icubedsadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult ICU beds
+      occupied by confirmed COVID-19 patients for Wednesday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfc19icubedspedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric ICU
+      beds occupied by confirmed COVID-19 patients for Wednesday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconffluinptbedsadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult inpatient
+      beds occupied by confirmed Influenza patients for Wednesday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconffluinptbedspedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric inpatient
+      beds occupied by confirmed Influenza patients for Wednesday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconffluicubedsadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult ICU beds
+      occupied by confirmed Influenza patients for Wednesday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconffluicubedspedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric ICU
+      beds occupied by confirmed Influenza patients for Wednesday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfrsvinptbedsadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult inpatient
+      beds occupied by confirmed RSV patients for Wednesday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfrsvinptbedspedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric inpatient
+      beds occupied by confirmed RSV patients for Wednesday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfrsvicubedsadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult ICU beds
+      occupied by confirmed RSV patients for Wednesday of the reporting week". CDC''s own change from the prior week, in percentage
+      points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfrsvicubedspedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric ICU
+      beds occupied by confirmed RSV patients for Wednesday of the reporting week". CDC''s own change from the prior week,
+      in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfc19hosppatsicuperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
+      patients with confirmed COVID-19 in the ICU captured for Wednesday of the reporting week". CDC''s own change from the
+      prior week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfc19hosppatsicuadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
+      adult patients with confirmed COVID-19 in the ICU captured for Wednesday of the reporting week". CDC''s own change from
+      the prior week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfc19hosppatsicupedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
+      pediatric patients with confirmed COVID-19 in the ICU captured for Wednesday of the reporting week". CDC''s own change
+      from the prior week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconffluhosppatsicuperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
+      patients with confirmed Influenza in the ICU captured for Wednesday of the reporting week". CDC''s own change from the
+      prior week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconffluhosppatsicuadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
+      adult patients with confirmed Influenza in the ICU captured for Wednesday of the reporting week". CDC''s own change
+      from the prior week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconffluhosppatsicupedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
+      pediatric patients with confirmed Influenza in the ICU captured for Wednesday of the reporting week". CDC''s own change
+      from the prior week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfrsvhosppatsicuperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
+      patients with confirmed RSV in the ICU captured for Wednesday of the reporting week". CDC''s own change from the prior
+      week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfrsvhosppatsicuadultperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
+      adult patients with confirmed RSV in the ICU captured for Wednesday of the reporting week". CDC''s own change from the
+      prior week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: pctconfrsvhosppatsicupedperchosprepabschg
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
+      pediatric patients with confirmed RSV in the ICU captured for Wednesday of the reporting week". CDC''s own change from
+      the prior week, in percentage points. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: percentage points (change from the prior week)
+  - name: totalconfc19newadmcumulativeseasonalsum
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Cumulative total of new hospital admissions of patients with confirmed COVID-19 during the specified
+      respiratory virus season". A season-to-date running total: read at one week, never added across weeks. Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfflunewadmcumulativeseasonalsum
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Cumulative total of new hospital admissions of patients with confirmed influenza during the specified
+      respiratory virus season". A season-to-date running total: read at one week, never added across weeks. Empty where CDC
+      has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfrsvnewadmcumulativeseasonalsum
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Cumulative total of new hospital admissions of patients with confirmed RSV during the specified respiratory
+      virus season". A season-to-date running total: read at one week, never added across weeks. RSV was voluntary until 2024-11-01
+      (see the table description). Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: totalconfnewadmcumulativeseasonalsum
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC: "Cumulative total of new hospital admissions of patients with confirmed respiratory illness (COVID-19,
+      influenza, and RSV) during the specified respiratory virus season". A season-to-date running total: read at one week,
+      never added across weeks. Empty where CDC has no figure, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: admissions
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address, retrieval
+      time and dataset version (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact
+      bytes the publisher sent (hard rule 8).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: "None with a threshold: CDC's percent of hospitals reporting and its above-80% and above-90% indicators are kept as columns beside each figure and never used to drop or hide a row (see contracts/cdc_nhsn_hrd.odcs.yaml)."
+- property: openQuestions
+  value:
+  - "Every open question of contracts/cdc_nhsn_hrd.odcs.yaml applies here (the meaning of an empty cell, the population behind the rates, the regions' members, the out-of-range percents and negative counts, the revision window): this fact only qualifies and marks the published rows."
+  - "No dim_place model is on main yet; jurisdiction, kept exactly as CDC writes it (USA, Region N or a postal code), is the key to join to dim_place once it lands (#223)."
