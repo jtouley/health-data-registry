@@ -1,0 +1,45 @@
+dataset: cdc_tb_reporting_areas
+version: 0.1.0
+# Every metric reads one printed cell (aggregation none): nothing is added up. The United States row is the total of
+# the 50 states and DC (contract totalRows) and sits beside them; the territories are outside it. Years are separate
+# annual counts (non_additive: false).
+dimensions:
+  - name: reporting_area
+    column: reporting_area
+    type: categorical
+    non_additive: true
+    non_additive_reason: "the United States row is the total of the states, DC, New York State and New York City beside it, and the territories are not in it"
+    description: "The United States (50 states and DC), a state, DC, New York State without New York City, New York City, or a U.S. territory or freely associated state."
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The year the reporting area verified and counted the cases."}
+measures:
+  - {name: tb_cases, column: cases, kind: count, unit: "cases", description: "Verified cases of TB disease counted by the reporting area in the year.", added_up: "never: each area's and the U.S. count is read from its own printed cell; years are added only when asked, then said to be a sum of separately published annual counts"}
+  - {name: tb_rate, column: incidence_rate, kind: rate, unit: "per 100,000 population", description: "CDC's TB incidence rate: cases in the year per 100,000 population, crude, printed to one decimal."}
+metrics:
+  - name: tb_cases_reported
+    description: "Verified TB disease cases counted by one reporting area (or the United States, the 50 states and DC) in one year, read from CDC's printed cell; never added across areas."
+    measure: tb_cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+  - name: tb_incidence_rate
+    description: "CDC's TB incidence rate per 100,000 population for one reporting area (or the United States) in one year, as printed."
+    measure: tb_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+    uncertainty: none
+    # Structural: the contract has no interval column, and neither the table nor the technical notes give one.
+    uncertainty_reason: "CDC's table gives no confidence interval for these rates."
+series:
+  - condition: "Tuberculosis"
+    label: "Tuberculosis disease (verified cases, CDC national surveillance)"
+    metric: tb_cases_reported
+    measure: cases
+    location_dimension: reporting_area
+    time_dimension: year
+  - condition: "Tuberculosis"
+    label: "Tuberculosis disease (verified cases, CDC national surveillance)"
+    metric: tb_incidence_rate
+    measure: rate
+    location_dimension: reporting_area
+    time_dimension: year
