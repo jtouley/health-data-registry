@@ -171,6 +171,13 @@ outputPorts:
     contractId: cdc_nssp_ed_trajectories
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nwss_wval
+    description: NWSS weekly wastewater viral activity level for SARS-CoV-2, influenza A and RSV, by sampling site.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nwss_wval
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables

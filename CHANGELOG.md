@@ -216,6 +216,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_nwss_wval`, CDC's weekly wastewater viral activity level
+  (WVAL) for SARS-CoV-2, influenza A and RSV at each NWSS sampling site, with CDC's category and per-virus
+  cut-offs (data.cdc.gov atcp-73re), on the existing Socrata adapter, with a fact model `fct_cdc_nwss_wval`. Read
+  by sampling site and only for questions about wastewater; no state or national figure is made from the sites.
 - New source, draft (contract not yet reviewed): `cdc_svi_county`, the CDC/ATSDR Social Vulnerability Index 2022
   for every US county, the first covariate under the widened hard rule 11 (ADR 0019). Read from svi.cdc.gov as
   config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never
