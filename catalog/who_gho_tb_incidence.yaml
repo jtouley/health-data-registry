@@ -16,9 +16,12 @@ licence:
   # licence. Use, copy and distribute for public health purposes; no commercial promotion; only minimal
   # style changes without WHO's written authorization; WHO may end the licence. Never mirrored here.
   id: WHO-dataset-terms
+  name: "WHO's Terms and Conditions for datasets"
   redistribution: false
   terms_url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
 citation: "World Health Organization. Global Health Observatory: Incidence of tuberculosis (per 100 000 population per year), indicator MDG_0000000020. https://ghoapi.azureedge.net/api/MDG_0000000020 (accessed <retrieved_at>)."
+apa:
+  author: "World Health Organization"
 source:
   portal: who_gho
   host: ghoapi.azureedge.net
