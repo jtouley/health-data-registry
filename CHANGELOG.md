@@ -47,7 +47,9 @@ All notable changes to this project are documented here. The format follows
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
   Claude API key, and stores no baseline. DEV is the GraphRAG lab's 60 questions (`eval/dev/routing_dev.jsonl`),
-  now public; a held-out set, sealed with age like TEST, is registered in `eval/routing.py` once written.
+  now public; a held-out set, sealed with age like TEST, is registered in `eval/routing.py` once written. A pull
+  request runs DEV only, with no secrets; the sealed set runs only on main after merge, in the `eval` environment,
+  so no pull request's code sees it before review and no approval is needed.
 - Every hub release carries `build.json`, the build manifest of the transform build behind it: the snapshot ids
   and raw file hashes it read, the contract and semantic model versions and hashes, the code commit, the dbt and
   DuckDB versions, the dbt settings, and the quality checks it passed. The same inputs always give the same file,

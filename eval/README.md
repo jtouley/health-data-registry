@@ -555,37 +555,42 @@ printed as DEV.
 
 `.github/workflows/routing.yml` runs on a pull request into main when `scripts/ci_impact.py` sets `routing`
 (a module the two tools run, listed in `ROUTING_MODULES`; the check itself; or catalog/, semantic/, contracts/,
-control_plane/), and by hand with a commit sha, from main only. A pull request is compared as GitHub's test merge
-commit against that commit's first parent, main, so the diff is the pull request's alone. The merge commit is
-fetched from `refs/pull/<n>/merge` and used only when its second parent is the head the run was started for, so a
-run never scores the previous push. A manual run compares the commit with its merge base. No baseline is stored,
-so a change to a module outside `ROUTING_MODULES` that moves a ranking is not caught once merged: start the check by
-hand on such a change.
+control_plane/), again on the push to main when that pull request merges, and by hand from main. Each run compares
+one commit with its first parent:
 
-Scoring a change on held-out questions means the change's code must read them, and the key must reach the run. A
-`pull_request` run gets no secrets, so the workflow runs on `pull_request_target`: GitHub takes the workflow from
-main, and the run's ref is main, so the `routing` environment (main only) lets it in. That is the sharp edge, and
-the workflow handles it this way:
+- A pull request: GitHub's test merge commit against main. It runs the **DEV set only**, on the plain
+  `pull_request` trigger, with no secrets and a read-only token, for forks and branches of this repository alike.
+- A push to main: the new main commit against the commit before it. It runs DEV and, once a sealed set is
+  registered, the **sealed set**.
+- By hand (Actions > Routing check, branch main): a commit on main, or main's latest commit when left blank, against
+  its first parent. DEV and the sealed set. A commit that is not on main is refused.
 
-- Every step on the runner runs main's code. The change is fetched by sha as git objects and checked out only for
-  `ci_impact.py` to read as text, for `routing.py` to list its catalog file names, and for containers to run. Every
-  checkout of it has links as plain files and Git LFS off.
-- The change's dependencies are installed as wheels only (`uv sync --no-build`: no build code of the project or of
-  any dependency runs) in a container with the runner's uid and no capabilities, which ends before anything is
+No baseline is stored, so a change to a module outside `ROUTING_MODULES` that moves a ranking is not caught once
+merged: start the check by hand on its main commit.
+
+Scoring on held-out questions means the code under test must read them, and the key must reach the run. So the
+sealed set runs only after merge: no pull request's code sees the sealed questions before it is reviewed and merged,
+and no approval is needed. It runs in the `eval` environment that the TEST run already uses, whose main-only
+deployment rule keeps `EVAL_TEST_KEY` off any pull request's run, even one that edits the workflow. The plan job
+refuses to read the sealed set unless that rule is set. Beyond that:
+
+- Each commit is checked out with links as plain files and Git LFS off, for `ci_impact.py` to read as text, for
+  `routing.py` to list its catalog file names, and for containers to run.
+- The code under test's dependencies are installed as wheels only (`uv sync --no-build`: no build code of the project
+  or of any dependency runs) in a container with the runner's uid and no capabilities, which ends before anything is
   decrypted. It ranks in a second container with no network, a read-only root and no capabilities, given the
-  questions alone, never the labels (`scripts/routing_container.sh`). Main's code reads the one file it writes as
+  questions alone, never the labels (`scripts/routing_container.sh`). The harness reads the one file it writes as
   untrusted data: a regular file, size-capped, with at most one error per tool call and exactly the labels'
-  questions. Its output is never printed on the sealed run; on DEV it is printed with workflow commands stopped.
+  questions. Its output is never printed on the sealed run; on DEV it is printed with workflow commands stopped. On
+  a pull request the containers are not a security boundary (the pull request can edit the workflow; what protects
+  the key is that the run has none), but DEV runs the same path the sealed run uses, so a break shows before merge.
 - `EVAL_TEST_KEY` is set only on the decrypt step and `EVAL_HF_TOKEN` only on the fetch step; both run main's
   `sealed_run.py`. The plaintext and everything made from it are deleted at the end.
-- A fork's pull request gets DEV only; a maintainer can run the sealed set by hand on its merge commit.
 
-What remains: the change's code sees the sealed questions, and the run reports pass or fail and counts, so an author
-who pushes many probing commits learns a few bits per run. Every number in the sealed report is main's own tally of
-the labels, apart from whether the change's code raised, which is printed only as none or some. The plan job reads
-the sealed set only when `routing` has a required reviewer, so every sealed run waits for approval. A new push to
-the pull request cancels a run still waiting. `EVAL_TEST_KEY` also unlocks TEST, so the same care covers both. Every run is in the
-Actions history; there is no separate use log.
+What the sealed run reports: pass or fail, and counts. Every number in it is the harness's own tally of the labels,
+apart from whether the code under test raised, which is printed only as none or some. If the `eval` environment has
+a required reviewer, each sealed routing run waits for that approval as a TEST run does. `EVAL_TEST_KEY` also
+unlocks TEST, so the same care covers both. Every run is in the Actions history; there is no separate use log.
 
 To register a sealed set: write it as JSON lines (`id`, `question`, `expected_source_ids`, optional `basis`), check
 it with `check-labels`, encrypt it with `age --encrypt --recipient <TEST's recipient>`, upload the ciphertext to the
