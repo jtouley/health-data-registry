@@ -1625,6 +1625,26 @@ def _holds_deaths(registry: Registry, ds: Dataset) -> bool:
     )
 
 
+def _subgroups_declared(registry: Registry, ds: Dataset) -> set[str]:
+    """The subgroup kinds (sex, age group) a source publishes its figures by, from its semantic model's structure
+    only: a breakdown, or a dimension, series filter or filter value named with the kind's question words
+    (_question_words.yaml subgroup_question_words), such as NCHS's series pinned to group_kind "Age Group" or
+    WHO's sex dimension. Free text (descriptions, measureMeaning) is never read: it can say what a figure is not."""
+    kinds: set[str] = {b.by for b in ds.semantic.breakdowns}
+    names = [d.name for d in ds.semantic.dimensions]
+    for s in _all_series(ds):
+        for key, value in s.filters.items():
+            names.append(key)
+            names += [str(v) for v in (value if isinstance(value, list) else [value])]
+    text = " ".join(n.replace("_", " ") for n in names)
+    kinds |= {
+        k
+        for k, ws in registry.words.subgroup_question_words.items()
+        if coverage.phrase_pattern(ws).search(text)
+    }
+    return kinds
+
+
 def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
     """The nearest place a source's declared coverage holds for places it can't be said to report (a city's
     state), as a clause: "; the nearest place it reports is Michigan"; empty when there is none."""
@@ -1692,7 +1712,11 @@ def suggest_datasets(
     asks_cases = (
         coverage.phrase_pattern(registry.words.measures.get("cases", ["cases"])).search(low) is not None
     )
-    specific -= {w.lower() for w in death_words} | {w.lower() for w in registry.words.question_words}
+    said = {w.lower() for w in registry.words.question_words}
+    # How, when or where the figure is wanted ("season", "hospitalization"): never a fit on its own, but a source
+    # whose declared labels also hold these words ranks first among sources that fit as well (the sort below).
+    described = {w for w in topic_words if w in said}
+    specific -= {w.lower() for w in death_words} | said
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
@@ -1755,7 +1779,7 @@ def suggest_datasets(
         if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
             # Every series here answers only a question that uses its words, as get_series does (series_for).
             why_not.append(f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}")
-        kinds = {b.by for b in ds.semantic.breakdowns}
+        kinds = _subgroups_declared(registry, ds)
         for kind, ws in registry.words.subgroup_question_words.items():
             if kind not in kinds and coverage.phrase_pattern(ws).search(low):
                 why_not.append(f"doesn't publish its figures by {kind.replace('_', ' ')}")
@@ -1766,11 +1790,13 @@ def suggest_datasets(
         supports = "; ".join(dict.fromkeys(labels + listed))
         can = "no" if why_not else "unknown" if unknown else "yes"
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
-        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports, (len(unknown), -len(hits)),
-                     *provenance_fields(ds, engine).values()])  # fmt: skip
+        context = len(coverage.condition_hits(described, cov.condition_words))
+        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
+                     (len(unknown), -len(hits), -context), *provenance_fields(ds, engine).values()])  # fmt: skip
     _covariates_beside_disease(registry, rows)
     rank = {"yes": 0, "unknown": 1, "no": 2}
-    rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))  # then fewest unknowns, most condition words matched
+    # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
+    rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))
     notes = [
         f"Read as: condition words {_listed(sorted(specific)) or 'none'}, places {_listed(place_names) or 'none'}, "
         f"years {_year_span(years)}.",

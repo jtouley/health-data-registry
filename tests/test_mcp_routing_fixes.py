@@ -568,3 +568,37 @@ def test_the_close_column_hint_names_only_the_querys_tables() -> None:
 def test_a_plain_varicella_question_gets_the_disease_not_kindergarten_coverage(reg: Registry) -> None:
     assert {ds.id for ds, _ in tools.series_for(reg, "varicella")} == {"cdc_nndss_weekly"}
     assert {ds.id for ds, _ in tools.series_for(reg, "varicella vaccination coverage")} == {VAX}
+
+
+# ------------------------------------------------------------- DEV routing regression after #424: subgroups, ranking
+
+
+def _why(reg: Registry, question: str) -> dict[str, tuple[str, str]]:
+    rows, _ = _table(tools.suggest_datasets(reg, question))
+    return {r["source_id"]: (r["can_answer"], r["why"]) for r in rows}
+
+
+def test_series_pinned_to_age_groups_are_an_age_split(reg: Registry) -> None:
+    # NCHS's series are each pinned to one of its "Age Group" rows: the source publishes by age group.
+    why = _why(reg, "share of deaths involving influenza in the US by age group")
+    assert "by age group" not in why["nchs_resp_deaths_pct"][1]
+
+
+def test_a_sex_dimension_is_a_sex_split(reg: Registry) -> None:
+    # WHO's HIV incidence has a sex dimension (both sexes, female, male): the source publishes by sex.
+    why = _why(reg, "new HIV infections in Kenya, women and men")
+    assert "by sex" not in why["who_gho_hiv_incidence"][1]
+
+
+def test_a_source_with_no_subgroup_declared_still_says_so(reg: Registry) -> None:
+    # NREVSS declares no sex anywhere in its model, so the check still answers no for it.
+    why = _why(reg, "RSV test positivity in women")
+    assert why["cdc_nrevss_positivity"] == ("no", "doesn't publish its figures by sex")
+
+
+def test_the_questions_other_words_rank_sources_that_fit_as_well(reg: Registry) -> None:
+    # "season" never makes a fit, but among sources that match RSV equally, the one whose labels also hold it is
+    # offered first.
+    rows, _ = _table(tools.suggest_datasets(reg, "RSV rates for this season"))
+    unknown = [r["source_id"] for r in rows if r["can_answer"] == "unknown"]
+    assert unknown[0] == "cdc_respnet", unknown
