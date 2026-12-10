@@ -157,6 +157,13 @@ outputPorts:
     contractId: cdc_nhanes_id_prevalence
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nhsn_hrd
+    description: NHSN weekly hospital respiratory data by jurisdiction (final release) - new hospital admissions, patients and bed use for COVID-19, influenza and RSV, with the percent of hospitals reporting each figure.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nhsn_hrd
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
@@ -232,6 +239,13 @@ outputPorts:
     type: tables
     version: 0.2.0
     contractId: nchs_resp_deaths_pct
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_nors_outbreaks
+    description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nors_outbreaks
     customProperties:
       - {property: hosted, value: true}
   - name: census_county_pop
