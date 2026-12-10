@@ -6,9 +6,19 @@ from {{ ref('int_cdc_abcs_pneumococcal') }}
 where "bacteria" is not null and "bacteria" not in ('Streptococcus pneumoniae')
 group by "bacteria"
 union all
+select 'cdc_beam_report' as dataset, "pathogen" as label, count(*) as row_count
+from {{ ref('int_cdc_beam_report') }}
+where "pathogen" is not null and "pathogen" not in ('Salmonella', 'STEC', 'Campylobacter', 'Shigella', 'Vibrio')
+group by "pathogen"
+union all
 select 'cdc_covid_adult_coverage' as dataset, "vaccine" as label, count(*) as row_count
 from {{ ref('int_cdc_covid_adult_coverage') }}
 where "vaccine" is not null and "vaccine" not in ('COVID')
+group by "vaccine"
+union all
+select 'cdc_fluvaxview_coverage' as dataset, "vaccine" as label, count(*) as row_count
+from {{ ref('int_cdc_fluvaxview_coverage') }}
+where "vaccine" is not null and "vaccine" not in ('Seasonal Influenza', 'Influenza A (H1N1) 2009 Monovalent', 'Any Influenza Vaccination, Seasonal or H1N1')
 group by "vaccine"
 union all
 select 'cdc_haicviz_mugsi' as dataset, "organism" as label, count(*) as row_count
@@ -45,6 +55,11 @@ select 'cdc_nssp_lab_positivity' as dataset, "pathogen" as label, count(*) as ro
 from {{ ref('int_cdc_nssp_lab_positivity') }}
 where "pathogen" is not null and "pathogen" not in ('COVID-19', 'Influenza', 'RSV')
 group by "pathogen"
+union all
+select 'cdc_nwss_wval' as dataset, "pathogen_target" as label, count(*) as row_count
+from {{ ref('int_cdc_nwss_wval') }}
+where "pathogen_target" is not null and "pathogen_target" not in ('SARS-CoV-2', 'Influenza A virus', 'RSV')
+group by "pathogen_target"
 union all
 select 'cdc_respnet' as dataset, "surveillance_network" as label, count(*) as row_count
 from {{ ref('int_cdc_respnet') }}

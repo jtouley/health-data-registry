@@ -56,7 +56,7 @@ def test_each_probe_selects_exactly_what_it_expects(probe: ModuleType, name: str
     got = probe.predict(p)
     assert got["full"] is False, f"{name} runs everything; a probe is a small change"
     assert {k: got[k] for k in ("tests", "dbt", "mutation")} == p["expect"]
-    assert 0 < p["budget"] <= 180  # the pre-PR budget: 3 minutes, push to every check done
+    assert 0 < p["budget"] <= 180  # the PR budget: 3 minutes, push to every check done
 
 
 def test_apply_makes_the_change_in_a_copy(probe: ModuleType, tmp_path: Path) -> None:
@@ -82,7 +82,7 @@ def _critical_path_budget(jobs: dict[str, int]) -> int:
     return jobs["Changes"] + max(after) + jobs["CI result"]
 
 
-def test_the_committed_budgets_fit_the_three_minute_pre_pr_target(budget: ModuleType) -> None:
+def test_the_committed_budgets_fit_the_three_minute_pr_target(budget: ModuleType) -> None:
     data = budget.parse_budgets((ROOT / "ci" / "budgets.yml").read_text(encoding="utf-8"))
     assert data["pr"]["run"] <= 180
     for profile in data.values():  # every job on the critical path fitting its budget fits the run's

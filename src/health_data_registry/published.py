@@ -46,7 +46,9 @@ HISTORY_YEARS = 5
 TREND_WEEKS = 2 * WINDOW
 
 # The count analyses' declines that mean "no case-count series matches these words" (analysis.py).
-_NO_COUNT_SERIES = frozenset({"unknown_condition", "no_weekly_series", "no_age_groups"})
+_NO_COUNT_SERIES = frozenset(
+    {"unknown_condition", "served_as_other_measure", "no_weekly_series", "no_age_groups"}
+)
 _SPAN = re.compile(r"^(\d{4})\s*[-–/]\s*(\d{2}|\d{4})$")
 
 
@@ -384,7 +386,18 @@ def either(
         # When no count series matches at all, the count analysis' decline says only that, and the answer below
         # says what the series is; any other decline is kept as a note, in its own words.
         none = out["refused"] in _NO_COUNT_SERIES
-        answer = published([] if none else [f"Case counts for '{condition}': {out['message']}"])
+        # The publisher's own figures by age group (declared breakdowns) that the count decline named stay in the
+        # answer, so it never reads as if no source gives age groups.
+        by_age = (
+            [
+                "The publisher's own figures by age group are read with get_series and age_group: "
+                + "; ".join(out["nearest_served"])
+                + "."
+            ]
+            if out["refused"] == "no_age_groups" and out.get("nearest_served")
+            else []
+        )
+        answer = published(by_age if none else [f"Case counts for '{condition}': {out['message']}"])
         if none or not isinstance(answer, Result) or answer.rows:
             return answer
         # Neither answered: the count analysis' own refusal says what to do next (a source not loaded, say).

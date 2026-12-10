@@ -20,6 +20,11 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention, Active Bacterial Core surveillance. Active Bacterial Core surveillance (ABCs) Streptococcus pneumoniae. https://data.cdc.gov/d/en3s-hzsr (accessed <retrieved_at>)."
+# The landing page is CDC's dashboard; the data set itself is the data.cdc.gov page the citation above names.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+  url: https://data.cdc.gov/d/en3s-hzsr
 source:
   portal: socrata
   host: data.cdc.gov
