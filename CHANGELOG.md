@@ -334,6 +334,19 @@ All notable changes to this project are documented here. The format follows
   needs a version bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for
   metadata; minor or major for rules, terms or schema); every new owner decision is reclassified from git
   history; the export and the class config each change only in a pull request of their own.
+- New source, draft (contract not yet reviewed): `cdc_fluvaxview_coverage`, CDC's FluVaxView influenza vaccination
+  coverage for everyone 6 months and older (data.cdc.gov vh55-3he6), from NIS-Flu (children) and BRFSS (adults),
+  by season since 2009-10, month, place (nation, HHS regions, states, CDC's local areas; counties for adults) and
+  age or race and ethnicity group, on the existing Socrata adapter. The series read each season's estimate through
+  May for everyone 6 months and older, children, adults and adults 65 and older, and answer only a question about
+  vaccination. CDC's code is kept wherever it published no estimate (NR with its footnote mark, NA), never a zero.
+  CDC's 95% interval is kept as the text CDC wrote ('25.0 to 33.4 ‡'); the dbt fact `fct_cdc_fluvaxview_coverage`
+  also carries its two ends as numbers, and get_series will show them once the staging split (#172) lands.
+  CDC publishes the 2023-24 season under other labels for everyone 6 months and older, adults and adults 65 and
+  older, so those series have no 2023-24 row until a maintainer confirms the labels name the same groups (a caveat
+  says so). The fact names its columns as the other facts do (place, place_kind, season, value_status,
+  period_grain) and keys each state and county by its FIPS code (place_key), so two counties of the same name never
+  share a key.
 - New source, draft (contract not yet reviewed): `cdc_nors_outbreaks`, CDC's National Outbreak Reporting System
   foodborne, waterborne and enteric disease outbreaks, one row per outbreak with its etiology, setting, mode of
   transmission and illnesses, hospitalisations and deaths, by state of exposure (data.cdc.gov 5xkq-dg7x), on the
