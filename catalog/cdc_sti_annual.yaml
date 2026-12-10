@@ -18,13 +18,11 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention. Sexually Transmitted Infections Surveillance, 2024 (Provisional). Atlanta: U.S. Department of Health and Human Services; 2025. https://www.cdc.gov/sti-statistics/annual/index.html (accessed <retrieved_at>)."
-# APA 7 (data set): author, the year of this fixed edition (the report and its data files are dated 2025: the zip's
-# path, media/files/2025/09, and the note '2024 data are provisional as of August 14, 2025'), title [Data set],
-# publisher and URL.
+# APA 7 (data set): author, (n.d.), title [Data set], publisher, retrieval date and URL. <retrieved_at> is filled
+# from the snapshot's fetch time. No year is declared, so the citation carries the retrieval date, as every entry's does.
 apa:
   author: "Centers for Disease Control and Prevention"
   publisher: "U.S. Department of Health and Human Services"
-  year: 2025
 source:
   type: https_file
   host: www.cdc.gov
