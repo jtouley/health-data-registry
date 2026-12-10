@@ -20,6 +20,7 @@
 - [ ] Area reviews posted for the paths touched (security, data, CI and merge gating, docs; see CLAUDE.md), one per skill (`/<skill> <PR number>`)
 - [ ] One fix round by the builder (the fix-round skill), answering every posted finding
 - [ ] Unfixed findings filed as follow-ups
+- [ ] "CI result" green on this PR's head commit before merge
 
 **Owner steps**
 <!-- Anything only the maintainer can do (settings, secrets, variables), or "none". -->
