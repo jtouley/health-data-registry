@@ -115,6 +115,37 @@ SEPARATE_SUBAREAS: tuple[tuple[str, str], ...] = tuple(
     for child in ("new york city", "nyc")
     for parent in ("new york", "new york (excluding new york city)")
 )
+# A written date with its year ("November 21, 2026", "Nov 28, 2026", "21 Feb 2026"): its day is part of a date, not
+# a value. tokens() reads it as the ISO date, so only its year is a token; dates() lists it for the date check.
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_MONTH = r"(?P<{g}>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"
+_DAY = r"(?P<{g}>[0-3]?\d)(?:st|nd|rd|th)?"
+DATE_RE = re.compile(
+    rf"(?<![\w.])(?:{_MONTH.format(g='m1')}\s+{_DAY.format(g='d1')},?|{_DAY.format(g='d2')}\s+{_MONTH.format(g='m2')},?)"
+    r"\s+(?P<y>(?:19|20)\d\d)(?!\w)",
+    re.I,
+)
+# A season label ("2025–26", "2025-26"): the two-digit end is part of the label, as with an ASCII hyphen.
+SEASON_RE = re.compile(r"(?<![\w.])((?:19|20)\d\d)\u2013(\d\d)(?![\w\-\u2013/])")
+
+
+def _iso(m: re.Match[str]) -> str | None:
+    month = (m.group("m1") or m.group("m2") or "")[:3].lower()
+    day = int(m.group("d1") or m.group("d2"))
+    if month not in MONTHS or not 1 <= day <= 31:
+        return None
+    return f"{m.group('y')}-{MONTHS.index(month) + 1:02d}-{day:02d}"
+
+
+def dates(text: str) -> list[tuple[str, str]]:
+    """Every written date with its year in `text`, as (the text, its ISO date)."""
+    return [(m.group(0), iso) for m in DATE_RE.finditer(text) if (iso := _iso(m)) is not None]
+
+
+def _plain_dates(text: str) -> str:
+    """Written dates as ISO dates, and season labels with an ASCII hyphen, before tokens() reads the text."""
+    text = DATE_RE.sub(lambda m: _iso(m) or m.group(0), text)
+    return SEASON_RE.sub(r"\1-\2", text)
 
 
 @dataclass(frozen=True)
@@ -143,8 +174,9 @@ def _decimal(text: str) -> Decimal | None:
 
 
 def tokens(text: str) -> list[Token]:
-    """N1-N2: every number in `text`, in order. A four-digit year range ("2022-2023") gives both years."""
-    text = RANGE_RE.sub(r"\1 to \2", YEAR_RANGE_RE.sub(r"\1 to \2", text))
+    """N1-N2: every number in `text`, in order. A four-digit year range ("2022-2023") gives both years; a written
+    date ("Nov 28, 2026") and a season label ("2025–26") give only their year."""
+    text = RANGE_RE.sub(r"\1 to \2", YEAR_RANGE_RE.sub(r"\1 to \2", _plain_dates(text)))
     out: list[Token] = []
     prev_end, prev_kind = -1, ""
     for m in TOKEN_RE.finditer(text):

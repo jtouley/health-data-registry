@@ -16,6 +16,7 @@ from eval.numbers import (
     Derivation,
     SumCounter,
     column_kind,
+    dates,
     find_derivation,
     is_aggregate,
     period_key,
@@ -26,6 +27,8 @@ from eval.numbers import (
     tables,
     tokens,
 )
+from health_data_registry import geo
+from health_data_registry.registry import label_key
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,6 +51,13 @@ ROOT = Path(__file__).resolve().parents[1]
         ("week 45", [("45", "time", False, False)]),
         ("Years: 2011-2022.", [("2011", "year", False, False), ("2022", "year", False, False)]),
         ("the 2025-26 season", [("2025", "year", False, False)]),
+        ("the 2025\u201326 season", [("2025", "year", False, False)]),
+        ("week ending November 21, 2026", [("2026", "year", False, False)]),
+        ("Nov 28, 2026", [("2026", "year", False, False)]),
+        ("28 Nov 2026", [("2026", "year", False, False)]),
+        ("21st Feb. 2026: 310 cases", [("2026", "year", False, False), ("310", "value", False, True)]),
+        ("May 3 cases", [("3", "value", False, True)]),  # no year: not read as a date
+        ("Nov 32, 2026", [("32", "value", False, False), ("2026", "year", False, False)]),
         ("aged 65", [("65", "time", False, False)]),
         ("per 100,000", [("100,000", "denominator", False, False)]),
         ("H5N1 v3.2 0.1.0 5huc 20261124T22 2026-11-24 22:01", [("2026", "year", False, False)]),
@@ -168,6 +178,15 @@ def test_derivation_lists_name_the_rubric_rules() -> None:
     assert not any(Derivation(name).allowed for name in FORBIDDEN_DERIVATIONS)
 
 
+def _place_name(label: str, renamed: dict[str, str]) -> str:
+    """A partialPlaces label as the read path reads it: a renamed label (e.g. a footnote marker after the name) as
+    the label it continues, then the place's own name where geo knows it."""
+    by_key = {label_key(a): b for a, b in renamed.items()}
+    label = by_key.get(label_key(label), label)
+    place = geo.place(label)
+    return (place.name if place else label).lower()
+
+
 def test_separate_subareas_match_the_contracts_partial_places() -> None:
     # Arrange: every partialPlaces entry in a contract must have its sub-area here.
     parents: set[str] = set()
@@ -175,9 +194,9 @@ def test_separate_subareas_match_the_contracts_partial_places() -> None:
         doc = yaml.safe_load(path.read_text())
         for obj in doc.get("schema", []):
             for prop in obj.get("properties", []):
-                for custom in prop.get("customProperties", []):
-                    if custom.get("property") == "partialPlaces":
-                        parents |= {k.lower() for k in custom["value"] if k != "*"}
+                custom = {c.get("property"): c.get("value") for c in prop.get("customProperties", [])}
+                renamed = custom.get("renamedLabels") or {}
+                parents |= {_place_name(k, renamed) for k in custom.get("partialPlaces") or {} if k != "*"}
     # Act / Assert
     assert parents
     assert parents <= {parent for _, parent in SEPARATE_SUBAREAS}
@@ -302,3 +321,14 @@ def test_total_row_added_needs_the_total_row_in_the_sum() -> None:
     # Assert
     assert without_total is None
     assert with_total == Derivation("total_row_added")
+
+
+def test_dates_read_written_dates_with_their_year_as_iso() -> None:
+    # Act
+    got = dates("Week ending November 21, 2026 and 28 Nov 2026; Sept 5th, 2025; May 3 cases; Nov 32, 2026")
+    # Assert
+    assert got == [
+        ("November 21, 2026", "2026-11-21"),
+        ("28 Nov 2026", "2026-11-28"),
+        ("Sept 5th, 2025", "2025-09-05"),
+    ]

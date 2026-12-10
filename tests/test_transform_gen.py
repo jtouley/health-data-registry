@@ -664,6 +664,18 @@ def test_a_full_load_missing_a_declared_field_is_refused_and_a_partial_one_is_no
     assert m.partial and m.row_count == len(RECORDS)
 
 
+def test_a_control_plane_export_is_a_source_only_while_a_model_reads_it(tmp_path: Path) -> None:
+    """dbt-duckdb loads a plugin source only for a node that reads it: an export nothing reads would advertise a pin
+    check and plugin checks that never run in a build (#398's data review)."""
+    assert tg.control_plane_read(REPO) == {"owner_decisions"}
+    doc = yaml.safe_load(tg.control_plane_sources(REPO))
+    assert [t["name"] for t in doc["sources"][0]["tables"]] == ["owner_decisions"]
+    model = tmp_path / "transform" / "models" / "reference" / "x.sql"
+    model.parent.mkdir(parents=True)
+    model.write_text("select * from {{ source( \"control_plane\" , 'readiness_runs' ) }}\n")
+    assert tg.control_plane_read(tmp_path) == {"readiness_runs"}
+
+
 TOY_MART = """\
 apiVersion: v3.2.0
 kind: DataContract
@@ -819,6 +831,58 @@ def test_equals_trims_the_column_when_the_fact_it_reads_is_text(tmp_path: Path) 
         "when trim(cast(\"condition\" as varchar)) = 'Toy notifiable condition cases by state and year'"
         in sql
     )
+
+
+def test_all_and_matches_conditions(tmp_path: Path) -> None:
+    # Two tests on one row (an empty count with a flag) and a code shape, as the status columns of the generated
+    # facts need them; a lone or empty all is refused.
+    text = TOY_MART.replace(
+        "{when: {column: condition, blank: true}, then: no condition}",
+        "{when: {all: [{column: cases, filled: false}, {column: condition, matches: '[A-Z]{2}'}]}, then: no condition}",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "ok", text)))[
+        tg.MODELS_DIR / "marts" / "fct_toy.sql"
+    ]
+    assert (
+        "when (\"cases\" is null and regexp_full_match(cast(\"condition\" as varchar), '[A-Z]{2}')) then 'no condition'"
+    ) in sql
+    lone = TOY_MART.replace(
+        "{when: {column: condition, blank: true}, then: no condition}",
+        "{when: {all: [{column: cases, filled: false}]}, then: no condition}",
+    )
+    with pytest.raises(ValueError, match="lists two or more conditions"):
+        tg.generate(load_registry(_toy_mart(tmp_path / "lone", lone)))
+    # An all mixed with a test of its own, or a matches that isn't text, is refused with its own message (#420's
+    # review), never as an unknown test.
+    mixed = TOY_MART.replace(
+        "{when: {column: condition, blank: true}, then: no condition}",
+        "{when: {column: cases, all: [{column: cases, filled: false}, {column: condition, blank: true}]}, then: x}",
+    )
+    with pytest.raises(ValueError, match="all stands alone"):
+        tg.generate(load_registry(_toy_mart(tmp_path / "mixed", mixed)))
+    number = TOY_MART.replace("{column: condition, equals: X}", "{column: condition, matches: 12345}")
+    with pytest.raises(ValueError, match="gives its regular expression as text"):
+        tg.generate(load_registry(_toy_mart(tmp_path / "number", number)))
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        "{all: [{column: cases, filled: true}, {column: condition, blank: true}]}",
+        "{column: cases, matches: '[0-9]+'}",
+    ],
+)
+def test_a_concat_reads_a_column_an_all_or_matches_branch_has_shown_is_filled(
+    tmp_path: Path, when: str
+) -> None:
+    # Every part of an all holds in its branch, and a column that matches a pattern is not null, so a concat there
+    # may read it (#420's merge with main); `matches` compares the value untrimmed, as the concat writes it.
+    text = TOY_MART.replace(
+        "{when: {column: condition, blank: true}, then: no condition}",
+        f"{{when: {when}, then: {{concat: [{{text: 'n='}}, cases]}}}}",
+    )
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert "then 'n=' || \"cases\"" in sql
 
 
 def test_cases_whose_branches_all_give_one_value_compile_to_that_value(tmp_path: Path) -> None:

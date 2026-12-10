@@ -16,9 +16,13 @@ licence:
   # 2026-11-24 on the dashboard and its Notes/Resources tab). With no terms, nothing is mirrored: read live,
   # never stored or published (ADR 0009).
   id: no-terms-stated
+  name: "no reuse terms stated by the publisher, so it is read live and never copied"
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu
 citation: "City of Detroit Health Department. Epidemiology Dashboard. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu (accessed <retrieved_at>)."
+apa:
+  author: "City of Detroit Health Department"
+  publisher: "City of Detroit"
 source:
   portal: tableau
   host: codtableau.detroitmi.gov

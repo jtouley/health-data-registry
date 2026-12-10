@@ -38,6 +38,7 @@ intermediate, flag and mart models and their schemas are never touched.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -229,14 +230,32 @@ def control_plane_contracts(root: Path) -> list[tuple[Path, Contract]]:
     return out
 
 
+_CONTROL_PLANE_SOURCE = re.compile(r"""source\(\s*['"]control_plane['"]\s*,\s*['"](\w+)['"]\s*\)""")
+
+
+def control_plane_read(root: Path) -> set[str]:
+    """The control-plane exports some dbt model or data test reads (`source('control_plane', '<id>')`). dbt-duckdb
+    loads a plugin source only for a node that reads it, so an export nothing reads is not declared as a source: its
+    pin check and the plugin's checks would never run in a build (the go-live run export today, which golive.py
+    reads and checks for every reader)."""
+    found: set[str] = set()
+    for folder in (root / MODELS_DIR, root / MODELS_DIR.parent / "tests"):
+        for path in sorted(folder.rglob("*.sql")) if folder.is_dir() else ():
+            found.update(_CONTROL_PLANE_SOURCE.findall(path.read_text(encoding="utf-8")))
+    return found
+
+
 def control_plane_sources(root: Path) -> str:
-    """The control_plane source, from each export's ODCS contract: every column with its type, description and
-    code list. No dbt test reads the source itself: each would make the plugin load it again, at the same time as
+    """The control_plane source, from the ODCS contract of each export a model reads (control_plane_read): every
+    column with its type, description and code list. No dbt test reads the source itself: each would make the plugin load it again, at the same time as
     the model, and DuckDB refuses two concurrent loads of one source table. The plugin has already run every check
     the server runs (decisions.validate_export: seq unique and gap-free, required fields, kinds and states) before
     dbt sees a row, and the model's own tests (codes, not null, one row per subject) check what dbt builds."""
     tables = []
+    read = control_plane_read(root)
     for path, contract in control_plane_contracts(root):
+        if contract.id not in read:
+            continue
         pk = set(primary_key(contract))
         columns = []
         for col in _columns(contract, f"src_{contract.id}"):
@@ -473,7 +492,9 @@ def model_layer(contract: Contract) -> str:
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
-# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value). A value is a
+# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value), matches (c,
+# exactly as sent and untrimmed, matches the whole regular expression: stricter than equals, so a value that passes
+# can go into a concat as it is), or {all: [<condition>, ...]} (every one holds). A value is a
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
 # contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
 # catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
@@ -596,6 +617,13 @@ def _value_sql(value: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> 
 
 
 def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
+    if "all" in cond:
+        if set(cond) != {"all"}:
+            raise ValueError(f"a derivedBy all stands alone, with its conditions inside it: {dict(cond)!r}")
+        parts = cond["all"]
+        if not isinstance(parts, list) or len(parts) < 2:
+            raise ValueError(f"a derivedBy all lists two or more conditions: {dict(cond)!r}")
+        return "(" + " and ".join(_condition_sql(c, ds) for c in parts) + ")"
     tests = sorted(set(cond) - {"column"})
     if "column" not in cond or len(tests) != 1:
         raise ValueError(f"a derivedBy condition names its column and one test: {dict(cond)!r}")
@@ -611,7 +639,11 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
         return f"{target} = {_value_sql(value, ds)}"
     if test == "below":
         return f"{col} < {_value_sql(value, ds)}"
-    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below)")
+    if test == "matches":
+        if not isinstance(value, str):
+            raise ValueError(f"a derivedBy matches gives its regular expression as text: {dict(cond)!r}")
+        return f"regexp_full_match(cast({col} as varchar), {_lit(value)})"
+    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below, matches, all)")
 
 
 def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> str:
@@ -632,8 +664,11 @@ def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> st
 
 
 def _filled_when_true(cond: Mapping[str, Any]) -> set[str]:
-    """The columns a condition shows are filled when it holds (filled: true, or equals a value)."""
-    if cond.get("filled") is True or "equals" in cond:
+    """The columns a condition shows are filled when it holds (filled: true, equals or matches a value, or each
+    part of an all)."""
+    if set(cond) == {"all"} and isinstance(cond["all"], list):
+        return set().union(*(_filled_when_true(c) for c in cond["all"] if isinstance(c, Mapping)))
+    if cond.get("filled") is True or "equals" in cond or "matches" in cond:
         return {str(cond.get("column"))}
     return set()
 
@@ -1058,6 +1093,10 @@ def _period_specs(ds: Dataset) -> list[tuple[str, str, str, str | None]]:
     specs: list[tuple[str, str, str, str | None]] = []
     for m in sem.metrics:
         if m.aggregation != "cumulative_latest" or not m.order_by:
+            continue
+        if sem.measure(m.measure).kind != "running_count":
+            # Only a running count (the comment above): a running rate's period (RESP-NET's season) is a labelled
+            # span, not a number whose next period is +1, and when a season has ended is not declared yet (#437).
             continue
         periods = [d.name for d in sem.dimensions if d.type == "time" and d.name != m.order_by]
         if len(periods) != 1:
