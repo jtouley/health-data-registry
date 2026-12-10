@@ -1,0 +1,8 @@
+{"year": "2025", "month": "1", "state": "MI", "source_type": "Human", "source_site": "Stool", "pathogen": "Salmonella", "serotype_species": "Enteritidis", "number_of_isolates": "3", "outbreak_associated_isolates": "1", "new_outbreaks": "1", "percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance": "1.0", "number_of_sequenced_isolates_analyzed_by_narms": "1.0"}
+{"year": "2025", "month": "2", "state": "MI", "source_type": "Human", "source_site": "Blood", "pathogen": "Salmonella", "serotype_species": "Typhimurium", "number_of_isolates": "2"}
+{"year": "2025", "month": "2", "state": "MI", "source_type": "Food", "source_site": "Other", "pathogen": "Salmonella", "serotype_species": "Enteritidis", "number_of_isolates": "7"}
+{"year": "2025", "month": "3", "state": "OH", "source_type": "Human", "source_site": "Stool", "pathogen": "STEC", "serotype_species": "O157:H7", "number_of_isolates": "4", "outbreak_associated_isolates": "2", "new_outbreaks": "1", "new_outbreaks_us": "1"}
+{"year": "2025", "month": "3", "state": "MI", "source_type": "Human", "source_site": "Stool", "pathogen": "Campylobacter", "serotype_species": "jejuni", "number_of_isolates": "5"}
+{"year": "2025", "month": "4", "state": "MI", "source_type": "Human", "source_site": "Stool", "pathogen": "Shigella", "serotype_species": "Shigella sonnei", "number_of_isolates": "1"}
+{"year": "2025", "month": "8", "state": "MI", "source_type": "Human", "source_site": "Blood", "pathogen": "Vibrio", "serotype_species": "vulnificus", "number_of_isolates": "1"}
+{"year": "2024", "month": "8", "state": "US", "source_type": "Human", "source_site": "Stool", "pathogen": "Salmonella", "serotype_species": "Newport", "number_of_isolates": "1"}

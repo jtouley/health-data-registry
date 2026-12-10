@@ -5,6 +5,5 @@
 select
   stg.*,
   false AS "is_total_row",
-  CASE trim("cases_flag") WHEN '<6' THEN 'fewer than 6 cases: the marker the same dashboard''s age charts show for a small count (AGG(Count Suppressed)); the count is suppressed and left empty' ELSE NULL END AS "cases_flag_meaning",
-  false AS "cases_flag_not_reported"
+  CASE trim("cases_flag") WHEN '<6' THEN 'fewer than 6 cases: the marker the same dashboard''s age charts show for a small count (AGG(Count Suppressed)); the count is suppressed and left empty' ELSE NULL END AS "cases_flag_meaning"
 from {{ ref('stg_detroit_dhd_epi_annual') }} as stg

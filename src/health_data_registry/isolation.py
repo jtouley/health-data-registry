@@ -491,7 +491,7 @@ class Isolation:
             (status, a, b), enforced = decode_reply(data)
             answer = ([str(c) for c in a], list(b)) if status == "ok" else None
         except Exception:  # noqa: BLE001 - the child is the untrusted side: any reply it can't decode is refused
-            raise IsolationRefused("query_failed", UNREADABLE) from None
+            raise IsolationRefused("engine_failed", UNREADABLE) from None
         if enforced is not None:
             self._enforced = enforced
         if answer is None:
@@ -504,7 +504,7 @@ class Isolation:
             ctx = self.context()
             reader, writer = ctx.Pipe(duplex=False)
         except Exception:  # noqa: BLE001 - out of descriptors, or no forkserver: one plain refusal
-            raise IsolationRefused("query_failed", NOT_STARTED) from None
+            raise IsolationRefused("engine_failed", NOT_STARTED) from None
         try:
             args = (job, writer, self.memory_mb * MIB, cap)
             proc = ctx.Process(target=child_main, args=args, daemon=True, name="hdr-query")
@@ -512,7 +512,7 @@ class Isolation:
         except Exception:  # noqa: BLE001 - fork refused (EAGAIN, ENOMEM) or the forkserver gone
             reader.close()
             writer.close()
-            raise IsolationRefused("query_failed", NOT_STARTED) from None
+            raise IsolationRefused("engine_failed", NOT_STARTED) from None
         writer.close()  # only the child writes: EOF here once it exits
         return reader, writer, proc
 
@@ -525,7 +525,7 @@ class Isolation:
             # A SIGKILL or SIGABRT the server didn't send: the kernel's out-of-memory kill, or an abort on an
             # allocation RLIMIT_AS refused.
             return "too_much_memory", TOO_MUCH_MEMORY
-        return "query_failed", STOPPED  # a crash (SIGSEGV and the like), an exit without a reply
+        return "engine_failed", STOPPED  # a crash (SIGSEGV and the like), an exit without a reply
 
     def _read(self, reader: Any, target: Any, wait: float, cap: int, killed: threading.Event) -> bytes | None:
         try:

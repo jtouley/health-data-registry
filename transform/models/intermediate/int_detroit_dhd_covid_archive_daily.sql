@@ -5,6 +5,5 @@
 select
   stg.*,
   false AS "is_total_row",
-  CASE trim("cases_flag") WHEN '<16' THEN 'the dashboard''s tooltip shows the day''s count as ''<16'' (its published suppression marker); the count is suppressed and left empty' ELSE NULL END AS "cases_flag_meaning",
-  false AS "cases_flag_not_reported"
+  CASE trim("cases_flag") WHEN '<16' THEN 'the dashboard''s tooltip shows the day''s count as ''<16'' (its published suppression marker); the count is suppressed and left empty' ELSE NULL END AS "cases_flag_meaning"
 from {{ ref('stg_detroit_dhd_covid_archive_daily') }} as stg

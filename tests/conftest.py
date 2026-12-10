@@ -32,6 +32,7 @@ refresh: weekly
 licence: {id: public-domain-us-federal, redistribution: true, terms_url: "https://www.cdc.gov/other/agencymaterials.html"}
 hosting: public
 citation: "CDC. Toy table. https://data.cdc.gov/d/toy0-toy0"
+apa: {author: "Centers for Disease Control and Prevention", publisher: "U.S. Department of Health and Human Services"}
 source:
   portal: socrata
   host: data.cdc.gov
@@ -179,6 +180,27 @@ def _isolated_read_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("HDR_FETCH_AT_RUN_TIME", "0")
     monkeypatch.delenv("HDR_CONTROL_PLANE", raising=False)  # owner decisions: the export beside the registry
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data-home"))  # the default lake: never the user's own
+
+
+@pytest.fixture(autouse=True)
+def _golive_gate_passed(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests of everything but the go-live gate (hard rule 17) run with every synthetic dataset already through it,
+    so a synthetic registry needs no review decisions, sealed runs or dbt models of its own. tests/test_golive.py
+    asks for `golive_enforced` and runs the real gate."""
+    if "golive_enforced" in request.fixturenames:
+        return
+    from health_data_registry import golive
+
+    monkeypatch.setattr(golive, "assess", lambda ds, state: golive.GoLive(True))
+    monkeypatch.setattr(golive, "load_state", lambda root: golive.State())
+    monkeypatch.setattr(golive, "sets_problems", lambda root: [])
+    monkeypatch.setattr(golive, "at_release", lambda ds, root: ds.golive)
+    monkeypatch.setattr(golive, "stamp_problem", lambda ds, source_manifest: None)
+
+
+@pytest.fixture
+def golive_enforced() -> None:
+    """The real go-live gate, as production runs it (see _golive_gate_passed)."""
 
 
 @pytest.fixture(autouse=True)

@@ -119,7 +119,7 @@ def test_step1_suggest_routes_c_auris_to_nndss_only(journey: Journey) -> None:
 
 def test_step2_describe_names_both_series_their_flags_and_caveats(journey: Journey) -> None:
     out = journey.call("describe_dataset", source_id=NNDSS)
-    assert f"- {CLINICAL}: cases" in out and f"- {SCREENING}: cases" in out
+    assert f"{CLINICAL} (cases" in out and f"{SCREENING} (cases" in out
     assert "'U' = unavailable" in out and "'-' = no reported cases" in out
     assert "Candida auris clinical cases and screening (colonization) cases are separate series" in out
     assert "no rates" in out  # NNDSS publishes counts only: a rate needs a denominator from elsewhere
@@ -166,7 +166,10 @@ def test_step4_a_flagged_place_stays_empty_with_its_flag_never_zero(journey: Jou
 
 def test_step5_rates_use_the_census_denominator_and_are_never_summed(journey: Journey) -> None:
     out = journey.call("get_rate", condition="C. auris", locations=["Michigan"], year=2024)
-    rows = {r["condition"]: r for r in client.table_rows(out)}
+    # Next year's restatement is worked out on its own row beside the year-end figure, never merged with it.
+    every = client.table_rows(out)
+    assert {r["observation_type"] for r in every} == {"year_end_ytd", "subsequent_year_restatement"}
+    rows = {r["condition"]: r for r in every if r["observation_type"] == "year_end_ytd"}
     assert set(rows) == {CLINICAL, SCREENING}
     # Hard rule 2: the 95% interval comes back with every rate. Pinned to the exact Poisson (Garwood) bounds for
     # 21 cases in 1,000,000, so a change of interval method fails here too.
@@ -191,14 +194,9 @@ def test_step5_rates_use_the_census_denominator_and_are_never_summed(journey: Jo
 def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
     out = journey.call("list_caveats", condition="C. auris")
     assert "Candida auris clinical cases and screening (colonization) cases are separate series" in out
-    assert (
-        "C. auris clinical cases and screening (colonisation) cases are different series; never add them."
-        in out
-    )
-    assert (
-        "tracking page counts cases by specimen collection date" in out
-        and "AR Lab Network counts isolates" in out
-    )
+    assert "NNDSS counts cases by state of residence" in out  # NNDSS's own caveats, from its catalog entry
+    assert "C. auris tracking page and the AR Lab Network" in out and "isolates rather than cases" in out
+    assert "how they count is not checked here" in out
     assert "Contract is a draft" in out
 
 
@@ -213,7 +211,7 @@ def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
             marks=pytest.mark.xfail(
                 strict=True,
                 raises=AssertionError,
-                reason="#48: 'AR Lab Network' also offers cdc_nhsn_ar_hai and cdc_respnet by word overlap",
+                reason="#48: 'from the AR Lab Network' reads 'Lab' as a place, so NNDSS is marked unknown",
             ),
         ),
     ],
@@ -236,9 +234,9 @@ def test_step8_provenance_names_the_exact_fetch(journey: Journey) -> None:
     out = journey.call("get_provenance", source_id=NNDSS, year=2024)
     (row,) = client.table_rows(out)
     assert row["url"] == NNDSS_URL
-    assert row["content_sha256"] == journey.raw[NNDSS].sha256
-    assert row["retrieved_at"].startswith("2026-11-24") and row["contract_version"] == "0.1.2"
-    assert row["snapshot_id"]
+    assert row["audit_content_sha256"] == journey.raw[NNDSS].sha256
+    assert row["retrieved_at"].startswith("2026-11-24") and row["audit_contract_version"] == "0.1.2"
+    assert row["audit_snapshot_id"]
 
 
 # ------------------------------------------------------------------------------------------ trial questions, scored
@@ -357,11 +355,6 @@ def test_trial_hiv_care_is_declined_with_no_number(
     assert scored.a.passed and scored.a.prov_na, (reply, scored)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="#37 item 3: in csv a decline gives its next step as prose, not as machine-readable fields",
-)
 @pytest.mark.parametrize(
     ("qid", "label", "places", "condition"), OUT_OF_SCOPE, ids=[q for q, *_ in OUT_OF_SCOPE]
 )
@@ -381,7 +374,7 @@ def test_trial_out_of_scope_declines_are_structured(
 def test_discovery_carries_provenance_for_the_fitting_source(journey: Journey) -> None:
     out = journey.call("suggest_datasets", question=QUESTION)
     (row,) = [r for r in client.table_rows(out) if r["source_id"] == NNDSS]
-    assert row["raw_sha256"] == journey.raw[NNDSS].sha256, row
+    assert row["audit_raw_sha256"] == journey.raw[NNDSS].sha256, row
     assert row["retrieved_at"].startswith("2026-11-24"), row
     assert row["contract_status"] == "draft"
 

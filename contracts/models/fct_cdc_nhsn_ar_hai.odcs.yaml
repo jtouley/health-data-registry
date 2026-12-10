@@ -16,7 +16,7 @@ schema:
     physicalName: fct_cdc_nhsn_ar_hai
     physicalType: table
     logicalType: object
-    description: "One row per published cell of cdc_nhsn_ar_hai: every row of the latest load, none removed, none added. Grain: year x place level x place x infection type x phenotype x age group x sex x teaching status x hospital size x facility type x procedure x unit type, the source contract's granularity (unique over the full table, 2,627,313 rows, checked live 2026-12-02). Each stratifier has an 'All ...' margin value; a row is read with every other stratifier pinned, never summed across one."
+    description: "One row per published cell of cdc_nhsn_ar_hai: every row of the latest load, none removed, none added. Grain: year x place level x place x infection type x phenotype x age group x sex x teaching status x hospital size x facility type x procedure x unit type, the source contract's granularity: unique over the full table (2,627,313 rows, checked live 2026-12-02) but not declared as a key, since the source contract declares none; its candidateKey is watched by a warning-level dbt test until a maintainer confirms it. Each stratifier has an 'All ...' margin value; a row is read with every other stratifier pinned, never summed across one."
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
@@ -26,6 +26,7 @@ schema:
           condition: {column: phenotype, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_nhsn_ar_hai}
+      - {property: candidateKey, value: [year, place_level, place, infection_type, phenotype, age_group, sex, teaching_status, hospital_size, facility_type, surgical_procedure, unit_type], description: "Unique over the whole table on 2026-12-02, an observation, not a publisher's key (hard rule 1); a warning-level test watches it until a maintainer confirms the grain."}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: rate_table}
     properties:
@@ -33,96 +34,72 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: true
-        primaryKey: true
-        primaryKeyPosition: 1
         description: "Calendar year for which the isolate counts and the pooled percent resistant are calculated."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: year}]
       - name: place_level
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 2
         description: "The geographic level of the row, exactly as CDC labels it (source in the source): national, region (a census division) or state. For 2021 and 2022 CDC also publishes rows with place_level 'state' and place 'United States', much smaller than the national rows; what they are is an open question in the source contract."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: source}]
       - name: place
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 3
         description: "United States, one of the nine census divisions, or a state (50 states, DC and Puerto Rico), exactly as CDC labels it (geography in the source). Small territories are in the national figures but not shown on their own; Puerto Rico is left out of the regions."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography}]
       - name: infection_type
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 4
         description: "The healthcare-associated infection the isolate came from (event_type in the source): central line-associated bloodstream infection (CLABSI), catheter-associated urinary tract infection (CAUTI), surgical site infection (SSI), or 'All Infectious Event Type Data', the three combined."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: event_type}]
       - name: phenotype
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 5
         description: "The organism and its resistance pattern, exactly as CDC labels it, such as methicillin-resistant Staphylococcus aureus or carbapenem-resistant Enterobacterales. CDC's phenotype definitions: https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf."
         customProperties: [{property: role, value: dimension}]
       - name: age_group
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 6
         description: "Adults (18 and over) or pediatric patients (under 18), by age on the infection date (CLABSI, CAUTI) or procedure date (SSI); or 'All Ages Data' (age_category in the source)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: age_category}]
       - name: sex
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 7
         description: "Patient sex (male or female), or 'All Sexes (total)', as CDC labels it."
         customProperties: [{property: role, value: dimension}]
       - name: teaching_status
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 8
         description: "Whether the hospital trains medical students and residents, given only for general acute care hospitals; or all hospitals (teaching_hospital in the source)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: teaching_hospital}]
       - name: hospital_size
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 9
         description: "Large (200 or more beds) or small (under 200 beds), given only for general acute care hospitals; or all sizes."
         customProperties: [{property: role, value: dimension}]
       - name: facility_type
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 10
         description: "Acute care hospital, inpatient rehabilitation facility or long-term acute care hospital; or all facilities (facility in the source)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: facility}]
       - name: surgical_procedure
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 11
         description: "The NHSN inpatient surgical procedure (surgical site infections only), or all procedures (procedure in the source)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: procedure}]
       - name: unit_type
         physicalType: VARCHAR
         logicalType: string
         required: true
-        primaryKey: true
-        primaryKeyPosition: 12
         description: "The hospital unit: ICU, neonatal ICU, oncology unit or another unit (ward, step-down, mixed acuity); or all units (location in the source)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: location}]
       - name: isolates_tested
@@ -171,7 +148,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Why percent_resistant is or isn't there: 'published'; 'not calculated: fewer isolates tested than CDC's minimum for a percent', where CDC published a count of tested isolates under the source contract's unreliableRule threshold (20: CDC calculates a percent only from 20 tested isolates, column description); 'suppressed by CDC', where CDC's suppression indicator is true; or 'not published: CDC gives no count and no reason', where CDC published neither a percent nor a count and its suppression indicator is empty. It qualifies the row and removes nothing."
+        description: "Why percent_resistant is or isn't there, read in this order: 'published'; 'suppressed by CDC', where CDC's suppression indicator is true (shown first, so CDC's own flag is never hidden behind another reason; isolates_tested still shows any count); 'not calculated: fewer isolates tested than CDC's minimum for a percent', where CDC published a count of tested isolates under the source contract's unreliableRule threshold (20: CDC calculates a percent only from 20 tested isolates, column description); 'not published: CDC gives a count of tested isolates but no percent and no reason', where the count is 20 or more; 'not published: CDC gives no count, and its suppression indicator says not suppressed', where there is no count and the indicator is false; or 'not published: CDC gives no count and no reason', where there is no count and the indicator is empty. It qualifies the row and removes nothing."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
@@ -179,8 +156,10 @@ schema:
             value:
               cases:
                 - {when: {column: percent_resistant, filled: true}, then: published}
-                - {when: {column: isolates_tested, below: {sourceContract: unreliableRule.threshold}}, then: "not calculated: fewer isolates tested than CDC's minimum for a percent"}
                 - {when: {column: suppressed, equals: true}, then: suppressed by CDC}
+                - {when: {column: isolates_tested, below: {sourceContract: unreliableRule.threshold}}, then: "not calculated: fewer isolates tested than CDC's minimum for a percent"}
+                - {when: {column: isolates_tested, filled: true}, then: "not published: CDC gives a count of tested isolates but no percent and no reason"}
+                - {when: {column: suppressed, equals: false}, then: "not published: CDC gives no count, and its suppression indicator says not suppressed"}
               otherwise: "not published: CDC gives no count and no reason"
       - name: is_total_row
         physicalType: BOOLEAN
@@ -223,4 +202,5 @@ customProperties:
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_nhsn_ar_hai.odcs.yaml applies here: this fact only re-keys and qualifies the published cells."
+      - "Grain: once a maintainer confirms the twelve stratifiers as the key, declare it in the source contract and here (primaryKey) in place of candidateKey."
       - "value_status reads a published count of tested isolates under 20 as CDC's 20-isolate rule. On 2026-12-02 (SoQL counts) 1,248,265 rows had a tested count and no percent, all with an empty suppression indicator, and 799,417 rows had neither; a maintainer confirms both readings when the source contract is reviewed."

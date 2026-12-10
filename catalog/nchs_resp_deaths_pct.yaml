@@ -18,6 +18,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "National Center for Health Statistics. Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics. https://data.cdc.gov/d/53g5-jf7x (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -37,6 +40,7 @@ gbd:
   # (contract openQuestions, hard rules 1 and 3).
   location_column: null
   causes: []
+  no_cause: "a percent of all deaths is not a GBD measure, and the cause mapping waits for a maintainer's review"
 conditions:
   dimension: cause
   # Provenance: the column description of pathogen lists [COVID-19, Flu, RSV, Combined]; the table writes
@@ -52,9 +56,3 @@ contract: contracts/nchs_resp_deaths_pct.odcs.yaml
 semantic_model: semantic/nchs_resp_deaths_pct.yaml
 status: draft
 hosting: public
-# Every source gets staging, intermediate and mart models, its mart keyed to the conformed dimensions
-# (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Its mart is hand-written and not yet keyed to the conformed place, condition and time dimensions (conformedDimensions); it moves to a generated mart once dim_place, dim_condition and dim_time land."

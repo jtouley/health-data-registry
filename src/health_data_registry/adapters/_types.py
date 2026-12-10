@@ -17,7 +17,7 @@ def _socrata(read: Read) -> Iterator[Page]:
     from health_data_registry.adapters import socrata
 
     return socrata.pages(read.entry, read.get, max_rows=read.max_rows, fields=read.fields,
-                         page_size=read.config.page_size)  # fmt: skip
+                         page_size=read.config.page_size, select=read.config.select)  # fmt: skip
 
 
 def _odata(read: Read) -> Iterator[Page]:

@@ -87,9 +87,8 @@ def test_the_pin_names_every_input_and_its_id_covers_each(toy: tuple[Registry, P
     assert pinned["semantic"]["toy_cases"]["path"] == "semantic/toy_cases.yaml"
     assert pinned["transform"] == {"transform/dbt_project.yml": bm.sha256_file(reg.root / bm.DBT_PROJECT)}
     assert pinned["vars"] == {"near_zero_ytd_max": 1}
-    assert pinned["control_plane"] == {
-        "owner_decisions": None
-    }  # no owner-decision export beside this registry
+    # No owner-decision export, go-live run export or go-live config beside this registry.
+    assert pinned["control_plane"] == {"owner_decisions": None, "readiness_runs": None, "golive_config": None}
     first = bm.build_id_of(pinned)
     assert bm.BUILD_ID.fullmatch(first) and pin_toy_build(reg, lake) == pinned  # the same inputs, the same id
 
@@ -110,6 +109,11 @@ def test_the_pin_names_every_input_and_its_id_covers_each(toy: tuple[Registry, P
     before = changed()
     path = reg.root / "contracts" / "toy_cases.odcs.yaml"
     path.write_text(path.read_text() + "# edited\n")
+    assert changed() != before
+    # The go-live config decides which sources a release holds (hard rule 17), so it is pinned too.
+    before = changed()
+    (reg.root / "control_plane").mkdir(exist_ok=True)
+    (reg.root / "control_plane" / "golive.yaml").write_text("# edited\n")
     assert changed() != before
     before = changed()
     other = bm.pin(reg, lake, code={**TEST_CODE, "commit": "f" * 40}, engine_versions=TEST_ENGINES)

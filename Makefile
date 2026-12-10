@@ -14,8 +14,8 @@ help: ## Show this help
 install: ## Install the locked environment, dev tools included (uv sync)
 	$(UV) sync
 
-hooks: ## Install the git hooks (pre-commit and pre-push) from .pre-commit-config.yaml
-	$(UV) run pre-commit install --hook-type pre-commit --hook-type pre-push
+hooks: ## Install the git commit hooks from .pre-commit-config.yaml
+	$(UV) run pre-commit install --hook-type pre-commit
 
 lint: ## Lint and check formatting (ruff check, ruff format --check)
 	$(UV) run ruff check src tests eval tools

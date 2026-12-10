@@ -135,12 +135,20 @@ def records_path(dataset_id: str, snapshot_id: str) -> str:
 
 
 def control_plane_files(root: Path) -> dict[str, Any]:
-    """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file); null
-    when there is none."""
+    """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file), and the
+    go-live gate's config (golive.CONFIG_PATH), by its file's sha256, since it decides which sources a release
+    holds (hard rule 17); null when there is none."""
+    from health_data_registry import golive
     from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
 
     found = read_export(export_dir(root))
-    return {EXPORT_ID: str(found[1]["sha256"]) if found else None}
+    runs = golive.read_export(golive.export_dir(root))
+    config = root / golive.CONFIG_PATH
+    return {
+        EXPORT_ID: str(found[1]["sha256"]) if found else None,
+        golive.EXPORT_ID: str(runs[1]["sha256"]) if runs else None,
+        golive.CONFIG_KEY: sha256_file(config) if config.is_file() else None,
+    }
 
 
 # The licence a synthetic fixture load's manifest names (tests/fixtures/transform). A live-only source's load is

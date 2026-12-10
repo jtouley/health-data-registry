@@ -43,8 +43,7 @@ datasets:
         select
           stg.*,
           false AS "is_total_row",
-          CASE trim("cases_flag") WHEN '<16' THEN 'the dashboard''s tooltip shows the day''s count as ''<16'' (its published suppression marker); the count is suppressed and left empty' ELSE NULL END AS "cases_flag_meaning",
-          false AS "cases_flag_not_reported"
+          CASE trim("cases_flag") WHEN '<16' THEN 'the dashboard''s tooltip shows the day''s count as ''<16'' (its published suppression marker); the count is suppressed and left empty' ELSE NULL END AS "cases_flag_meaning"
         from "stg_detroit_dhd_covid_archive_daily" as stg
     - name: fct_detroit_dhd_covid_archive_daily
       dbt_model: transform/models/marts/fct_detroit_dhd_covid_archive_daily.sql
@@ -62,7 +61,6 @@ datasets:
           "cases_flag" as "cases_flag",
           "is_total_row" as "is_total_row",
           "cases_flag_meaning" as "cases_flag_meaning",
-          "cases_flag_not_reported" as "cases_flag_not_reported",
           case when "cases" is not null then 'published' when nullif(trim(cast("cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "cases_flag_meaning" is not null then 'not published: ' || "cases_flag_meaning" else 'not published: the publisher wrote ''' || "cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "cases_status",
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
@@ -108,8 +106,7 @@ datasets:
         select
           stg.*,
           false AS "is_total_row",
-          CASE trim("cases_flag") WHEN '<6' THEN 'fewer than 6 cases: the marker the same dashboard''s age charts show for a small count (AGG(Count Suppressed)); the count is suppressed and left empty' ELSE NULL END AS "cases_flag_meaning",
-          false AS "cases_flag_not_reported"
+          CASE trim("cases_flag") WHEN '<6' THEN 'fewer than 6 cases: the marker the same dashboard''s age charts show for a small count (AGG(Count Suppressed)); the count is suppressed and left empty' ELSE NULL END AS "cases_flag_meaning"
         from "stg_detroit_dhd_epi_annual" as stg
     - name: fct_detroit_dhd_epi_annual
       dbt_model: transform/models/marts/fct_detroit_dhd_epi_annual.sql
@@ -128,7 +125,6 @@ datasets:
           "cases_flag" as "cases_flag",
           "is_total_row" as "is_total_row",
           "cases_flag_meaning" as "cases_flag_meaning",
-          "cases_flag_not_reported" as "cases_flag_not_reported",
           case when "cases" is not null then 'published' when nullif(trim(cast("cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when "cases_flag_meaning" is not null then 'not published: ' || "cases_flag_meaning" else 'not published: the publisher wrote ''' || "cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "cases_status",
           case when "rate" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "rate_status",
           "_snapshot_id" as "snapshot_id",

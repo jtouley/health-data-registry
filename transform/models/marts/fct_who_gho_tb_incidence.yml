@@ -20,11 +20,11 @@ models:
     conformed_dimensions:
       place:
         column: spatial_dim
-        keyedBy: code
+        keyedBy: label
         level: spatial_dim_type
       condition:
         column: indicator_code
-        keyedBy: code
+        keyedBy: label
       time:
         column: time_dim
         grain: year
@@ -241,10 +241,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: numeric_value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: numeric_value
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -262,10 +269,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: low_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: low
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:
@@ -283,10 +297,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: high_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: high
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
     constraints:
     - type: not_null
     data_tests:

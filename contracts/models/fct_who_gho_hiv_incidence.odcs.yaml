@@ -34,11 +34,11 @@ schema:
     value:
       place:
         column: spatial_dim
-        keyedBy: code
+        keyedBy: label
         level: spatial_dim_type
       condition:
         column: indicator_code
-        keyedBy: code
+        keyedBy: label
       time:
         column: time_dim
         grain: year

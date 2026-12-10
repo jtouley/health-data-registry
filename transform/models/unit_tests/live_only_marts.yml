@@ -16,9 +16,9 @@ unit_tests:
   - input: ref('int_detroit_dhd_epi_annual')
     format: sql
     rows: |
-      select 'Epi' as "view", 'Legionellosis' as "worksheet", 'Detroit' as "location_label", cast(2023 as bigint) as "year", cast(null as bigint) as "cases", cast(null as double) as "rate", '<6' as "cases_flag", false as "is_total_row", 'fewer than 6 cases' as "cases_flag_meaning", false as "cases_flag_not_reported", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      select 'Epi' as "view", 'Legionellosis' as "worksheet", 'Detroit' as "location_label", cast(2023 as bigint) as "year", cast(null as bigint) as "cases", cast(null as double) as "rate", '<6' as "cases_flag", false as "is_total_row", 'fewer than 6 cases' as "cases_flag_meaning", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
-      select 'Epi', 'Legionellosis', 'Michigan', cast(2023 as bigint), cast(900 as bigint), cast(9.0 as double), cast(null as varchar), false, cast(null as varchar), false, 's1', 'h1'
+      select 'Epi', 'Legionellosis', 'Michigan', cast(2023 as bigint), cast(900 as bigint), cast(9.0 as double), cast(null as varchar), false, cast(null as varchar), 's1', 'h1'
   expect:
     rows:
     - {location_label: Detroit, cases: null, cases_flag: "<6", cases_status: "not published: fewer than 6 cases", rate_status: "not published: the publisher's cell is empty", snapshot_id: s1, raw_sha256: h1}

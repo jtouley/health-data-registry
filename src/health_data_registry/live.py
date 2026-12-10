@@ -68,16 +68,9 @@ def is_live(ds: Dataset) -> bool:
 def attribution(ds: Dataset) -> str:
     e = ds.entry
     return (
-        f"Data from {e.publisher}, used under {_licence_name(e.licence.id)} ({e.licence.terms_url}); fetched live "
+        f"Data from {e.publisher}, used under {e.licence.plain_name} ({e.licence.terms_url}); fetched live "
         f"from the publisher for this answer and not stored. Cite as: {e.citation}"
     )
-
-
-def _licence_name(licence_id: str) -> str:
-    return {
-        "CC-BY-NC-SA-3.0-IGO": "CC BY-NC-SA 3.0 IGO",
-        "WHO-DATASET-TERMS": "WHO's Terms and Conditions for datasets",
-    }.get(licence_id.upper(), licence_id)
 
 
 @dataclass(frozen=True)
