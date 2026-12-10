@@ -13,6 +13,7 @@ import difflib
 import io
 import re
 from collections.abc import Callable, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple
 
@@ -184,6 +185,11 @@ def _part_text(value: Any) -> str:
     return str(value)
 
 
+# The last decline built in this context, with its code, so the hosted server's counters can tell a decline from an
+# answer without reading either: declined() compares the answer with it by identity, never by its text.
+_LAST_DECLINE: ContextVar[tuple[Out, str] | None] = ContextVar("last_decline", default=None)
+
+
 def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     """A message with no table. A decline (meta `refused`) always carries next_step, plus where they apply
     did_you_mean, nearest_served, served_elsewhere, outside_registry and available; empty parts are left out."""
@@ -191,14 +197,28 @@ def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
         meta["next_step"] = meta.get("next_step") or next_step_for(meta["refused"])
         meta = {k: v for k, v in meta.items() if v not in (None, "", [], {})}
     if fmt == "json":
-        return {"message": text, **meta}
-    if "refused" not in meta:
+        out: Out = {"message": text, **meta}
+    elif "refused" not in meta:
         return text
-    lines = [text, f"refused: {meta['refused']}", f"next_step: {meta['next_step']}"]
-    for k, label in _DECLINE_PARTS.items():
-        if k in meta:
-            lines += [label, f"{k}: {_part_text(meta[k])}"]
-    return "\n".join(lines)
+    else:
+        lines = [text, f"refused: {meta['refused']}", f"next_step: {meta['next_step']}"]
+        for k, label in _DECLINE_PARTS.items():
+            if k in meta:
+                lines += [label, f"{k}: {_part_text(meta[k])}"]
+        out = "\n".join(lines)
+    if "refused" in meta:
+        _LAST_DECLINE.set((out, str(meta["refused"])))
+    return out
+
+
+def declined(out: Out) -> str | None:
+    """The decline code of an answer a tool returned, or None when it answered. Reads no text of the answer: a
+    JSON answer carries its code, and a plain-text decline is the very object the last message() decline built."""
+    if isinstance(out, dict):
+        code = out.get("refused")
+        return code if isinstance(code, str) and code else None
+    last = _LAST_DECLINE.get()
+    return last[1] if last is not None and last[0] is out else None
 
 
 def plain(e: Exception) -> str:
@@ -2991,7 +3011,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
     try:
         out = engine.query_sql(sql)
     except (SqlRefused, QueryRefused) as e:
-        code = getattr(e, "code", "refused")
+        code = e.code
         private = [
             ds
             for ds in engine.registry
@@ -3009,7 +3029,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
                 + _listed([ds.entry.source.landing_url for ds in private], "or")
                 + f". For published papers, {SEARCH_PUBMED}.",
             )
-        # A refusal with a next step of its own (too_large, too_slow, lake_unverified, a sum rule's, ...) keeps
+        # A refusal with a next step of its own (too_large, slow_function, lake_unverified, a sum rule's, ...) keeps
         # it; the others point to the tools that answer most questions without SQL.
         if code in _SUM_RULE_CODES:
             step = next_step_for(code)
