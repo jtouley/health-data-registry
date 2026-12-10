@@ -1204,7 +1204,8 @@ def _named(ids: Sequence[str], most: int = 3) -> str:
 def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> None:
     """A covariate (hard rule 11, ADR 0019) fits only beside an infectious-disease source that fits too and reports
     at one of its geography levels: on its own it answers nothing, and its row says so (rows are [source_id,
-    can_answer, why, supports, (unknowns, -condition hits), ...], changed in place). Its own verdict, from its
+    can_answer, why, supports, (unknowns, -condition hits, -other question words its labels hold), ...], changed
+    in place; partners are ordered by that tuple too). Its own verdict, from its
     places, levels and years, caps the pairing: its own "no" stays "no" with its own reasons first, and its own
     "unknown" is never promoted to "yes". A disease source of unknown fit is a partner only when it matched the
     asked condition; beside one, or beside a source whose years miss the covariate's, the answer is "unknown"."""
@@ -1645,6 +1646,50 @@ def _holds_deaths(registry: Registry, ds: Dataset) -> bool:
     )
 
 
+def _series_split(registry: Registry, ds: Dataset, kind: str) -> list[str]:
+    """The subgroup values a source publishes as separate named series of one kind (sex, age group), from its
+    semantic model's structure only: series of the same condition and metric that differ in one filter, pinned to
+    two or more values that are not a total (Overall, All), where that filter's name or another filter's value is
+    named with the kind's words (_question_words.yaml subgroup_question_words), such as NCHS's series pinned to
+    group_kind "Age Group" and one age band each. get_series returns each such series as its own, but its sex and
+    age_group arguments read only declared breakdowns. A series pinned to one value is not a split. Free text
+    (descriptions, measureMeaning) is never read: it can say what a figure is not."""
+    kind_words = coverage.phrase_pattern(registry.words.subgroup_question_words.get(kind, []))
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for s in _all_series(ds):
+        for key, value in s.filters.items():
+            others = {k: v for k, v in s.filters.items() if k != key}
+            if isinstance(value, list) or norm_label(str(value)) in NO_SUBGROUP:
+                continue
+            if kind_words.search(key.replace("_", " ")) or any(
+                kind_words.search(str(v)) for v in others.values()
+            ):
+                group = (s.condition, s.metric, key, repr(sorted(others.items())))
+                groups.setdefault(group, []).append(str(value))
+    split = [v for vs in groups.values() if len(set(vs)) > 1 for v in vs]
+    return list(dict.fromkeys(split))
+
+
+def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, bool]:
+    """Why a source can or can't answer a question asked by one subgroup kind, as (reason, rules it out); ("",
+    False) when a declared breakdown lets get_series split it. A source that holds the split only as separate
+    series, or only as a dimension no breakdown declares, is never ruled out but never offered as a fit: its
+    reason says what get_series will return."""
+    said = kind.replace("_", " ")
+    if any(b.by == kind for b in ds.semantic.breakdowns):
+        return "", False
+    if values := _series_split(registry, ds, kind):
+        return (
+            f"has a separate series for each {said} ({_listed(values[:6])}), which get_series returns side by "
+            f"side, but its {kind} argument can't pick one yet",
+            False,
+        )
+    kind_words = coverage.phrase_pattern(registry.words.subgroup_question_words.get(kind, []))
+    if any(kind_words.search(d.name.replace("_", " ")) for d in ds.semantic.dimensions):
+        return f"its data holds figures by {said}, but get_series can't split them by {said} yet", False
+    return f"doesn't publish its figures by {said}", True
+
+
 def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
     """The nearest place a source's declared coverage holds for places it can't be said to report (a city's
     state), as a clause: "; the nearest place it reports is Michigan"; empty when there is none."""
@@ -1712,7 +1757,11 @@ def suggest_datasets(
     asks_cases = (
         coverage.phrase_pattern(registry.words.measures.get("cases", ["cases"])).search(low) is not None
     )
-    specific -= {w.lower() for w in death_words} | {w.lower() for w in registry.words.question_words}
+    said = {w.lower() for w in registry.words.question_words}
+    # How, when or where the figure is wanted ("season", "hospitalization"): never a fit on its own, but a source
+    # whose declared labels also hold these words ranks first among sources that fit as well (the sort below).
+    described = {w for w in topic_words if w in said}
+    specific -= {w.lower() for w in death_words} | said
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
@@ -1775,10 +1824,11 @@ def suggest_datasets(
         if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
             # Every series here answers only a question that uses its words, as get_series does (series_for).
             why_not.append(f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}")
-        kinds = {b.by for b in ds.semantic.breakdowns}
         for kind, ws in registry.words.subgroup_question_words.items():
-            if kind not in kinds and coverage.phrase_pattern(ws).search(low):
-                why_not.append(f"doesn't publish its figures by {kind.replace('_', ' ')}")
+            if coverage.phrase_pattern(ws).search(low):
+                split_why, rules_out = _subgroup_reason(registry, ds, kind)
+                if split_why:
+                    (why_not if rules_out else unknown).append(split_why)
         if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
             why_not.append(reason)
         listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
@@ -1786,11 +1836,13 @@ def suggest_datasets(
         supports = "; ".join(dict.fromkeys(labels + listed))
         can = "no" if why_not else "unknown" if unknown else "yes"
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
-        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports, (len(unknown), -len(hits)),
-                     *provenance_fields(ds, engine).values()])  # fmt: skip
+        context = len(described & cov.label_words)
+        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
+                     (len(unknown), -len(hits), -context), *provenance_fields(ds, engine).values()])  # fmt: skip
     _covariates_beside_disease(registry, rows)
     rank = {"yes": 0, "unknown": 1, "no": 2}
-    rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))  # then fewest unknowns, most condition words matched
+    # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
+    rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))
     notes = [
         f"Read as: condition words {_listed(sorted(specific)) or 'none'}, places {_listed(place_names) or 'none'}, "
         f"years {_year_span(years)}.",
