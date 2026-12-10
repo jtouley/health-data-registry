@@ -163,6 +163,10 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_resistant}
           - {property: unit, value: "proportion (0-1)"}
+          - property: measureMeaning
+            value:
+              is: "CDC's share of the C. auris isolates the AR Lab Network tested against one antifungal (or CDC's combined echinocandin or pan-resistant category) in one year and place that were resistant by CDC's tentative breakpoints, as CDC published it: a proportion from 0 to 1 (resistant / tested)."
+              isNot: "Not a count or rate of C. auris cases, infections or colonised people, and not a percent: isolates are a convenience sample of clinical, surveillance and outbreak specimens chosen by each state's priorities. Breakpoints are CDC's tentative ones, not FDA or CLSI breakpoints or clinical trial outcomes. Never added across drugs, places or years."
         quality:
           - id: share_matches_counts
             dimension: accuracy

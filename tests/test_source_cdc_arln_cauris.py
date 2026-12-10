@@ -64,10 +64,16 @@ def _table(out: Any) -> list[dict[str, Any]]:
 
 
 def test_a_plain_c_auris_question_never_gets_a_resistance_share() -> None:
-    """Isolates tested aren't cases: a C. auris question that doesn't ask about resistance gets no series here."""
+    """Isolates tested aren't cases: a C. auris question that doesn't ask about resistance gets no series here,
+    unless it is pinned to this source (the maintainer's decision of 9 Dec 2026), when the answer says what the
+    share is and is not, from the contract's measureMeaning."""
     reg = load_registry(ROOT)
-    assert not tools.series_for(reg, "C. auris", None, DS)
-    assert not tools.series_for(reg, "Candida auris", None, DS)
+    for words in ("C. auris", "Candida auris"):
+        assert not [ds for ds, _ in tools.series_for(reg, words) if ds.id == DS]
+        pinned = tools.series_for(reg, words, None, DS)
+        assert pinned and all(ds.id == DS for ds, _ in pinned)
+        notes = tools.meaning_notes(reg, words, pinned)
+        assert any("not a percent" in n for n in notes), notes
 
 
 def test_a_resistance_question_reads_each_drug_as_its_own_series() -> None:

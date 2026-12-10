@@ -18,6 +18,10 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "CDC. Antimicrobial Resistance & Patient Safety Portal (AR&PSP) AR Lab Network Data: ARPSP C. Auris. Atlanta, Georgia: U.S. Department of Health and Human Services, CDC. https://data.cdc.gov/d/mdwz-ar4b (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.: the table updates), title [Data set], publisher, retrieval date and URL.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   type: socrata
   host: data.cdc.gov

@@ -124,6 +124,35 @@ CASES = [
         match="not a number",
     ),
     Case(
+        "row_field numbers the body rows, blank rows apart",
+        {"shape": "table", "table_selector": "#cases", "row_field": "table_row"},
+        page(
+            '<table id="cases"><thead><tr><th>County</th><th>Cases</th></tr></thead><tbody>'
+            "<tr><td>Wayne</td><td>4</td></tr><tr><td></td><td></td></tr><tr><td>Kent</td><td>2</td></tr>"
+            "<tr><td></td><td></td></tr></tbody></table>"
+        ),
+        [
+            {"County": "Wayne", "Cases": "4", "table_row": "1"},
+            {"County": "", "Cases": "", "table_row": "2"},
+            {"County": "Kent", "Cases": "2", "table_row": "3"},
+            {"County": "", "Cases": "", "table_row": "4"},
+        ],
+    ),
+    Case(
+        "row_field that is also a column refused",
+        {"shape": "table", "table_selector": "table", "row_field": "rank"},
+        page("<table><tr><th>rank</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"),
+        refused=LayoutError,
+        match="row_field",
+    ),
+    Case(
+        "row_field that is a column in another case refused",
+        {"shape": "table", "table_selector": "table", "row_field": "table_row"},
+        page("<table><tr><th>Table_Row</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"),
+        refused=LayoutError,
+        match="row_field",
+    ),
+    Case(
         "row-level table refused by the core guard",
         {"shape": "table", "table_selector": "table"},
         page(
@@ -193,6 +222,9 @@ def test_select_semantics() -> None:
         ({"shape": "table"}, "table_selector"),
         ({"shape": "listing", "table_selector": "t"}, "listing"),
         ({"shape": "table", "table_selector": "t", "extra": 1}, "Extra inputs"),
+        ({"shape": "table", "table_selector": "t", "row_field": "Row #"}, "row_field"),
+        ({"shape": "table", "table_selector": "t", "row_field": "document_url"}, "adapter itself adds"),
+        ({"shape": "table", "table_selector": "t", "row_field": "failed_checks"}, "adapter itself adds"),
     ],
 )
 def test_config_refusals(block: dict[str, Any], match: str) -> None:
@@ -273,3 +305,28 @@ def test_an_item_page_with_none_of_its_fields_is_refused() -> None:
     assert cfg is not None
     with pytest.raises(LayoutError, match="none of the fields the catalog names"):
         item_records(e, cfg, b"<main><h2>Redesigned</h2></main>", item("a"))
+
+
+def test_row_field_is_a_publisher_field_only_when_named() -> None:
+    plain = entry("html_table", {"shape": "table", "table_selector": "#cases"})
+    numbered = entry("html_table", {"shape": "table", "table_selector": "#cases", "row_field": "table_row"})
+    assert "table_row" not in publisher_fields(plain, Site({URL: SIMPLE}))
+    assert publisher_fields(numbered, Site({URL: SIMPLE})) == {
+        "County",
+        "Cases",
+        "table_row",
+        *DOCUMENT_FIELDS,
+    }
+
+
+def test_row_field_is_for_tables_only() -> None:
+    from tests.adapters.test_listing import LISTING
+
+    with pytest.raises(ValidationError, match="shape table only"):
+        HtmlTableConfig.model_validate({"shape": "listing", "row_field": "table_row", "listing": LISTING})
+
+
+def test_row_field_reserves_every_field_the_adapter_adds() -> None:
+    from health_data_registry.source_config import ROW_FIELD_RESERVED
+
+    assert set(DOCUMENT_FIELDS) | {"failed_checks"} == ROW_FIELD_RESERVED

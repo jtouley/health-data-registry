@@ -36,11 +36,11 @@ The same list, as the server itself describes each tool to Claude:
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place). |
+| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
-| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. |
+| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's own subgroup rows where it publishes them. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from case counts or from the publisher's own rates, percents and estimates. |
@@ -62,10 +62,12 @@ The same list, as the server itself describes each tool to Claude:
   lines starting with `#` that say where the numbers came from, how they were read, and what the data can't tell
   you. Claude should repeat those notes in its answer. If it doesn't, ask it to.
 - **Every number is traceable.** Rows carry their `source_id` and `retrieved_at` (when the data was fetched). After
-  the table, one `Provenance for …` line per source gives the publisher's web address, the fetch time, the
-  fingerprint (sha256) of each raw file, the snapshot and contract version, the contract's review status
-  (`contract_status: draft` until a maintainer reviews it), the licence and how to cite it. [`get_provenance`](#get_provenance) gives the exact
-  files.
+  the table, three lines per source: the source's name in plain words, for Claude to use in its answer; the
+  citation (APA 7th edition: author, data set, publisher, the data set's web address and the date it was
+  retrieved), which Claude gives when you ask where the data came from or how to cite it; and the audit record
+  (the fingerprint (sha256) of each raw file, the snapshot and contract version, the contract's review status,
+  the licence), which stays in the record and never goes in an answer. [`get_provenance`](#get_provenance) gives
+  the exact files.
 - **Everything the publisher sent, with notes where a figure may mislead.** Every row comes back with its flag
   and what it means: empty cells, suppressed cells, total rows, catchment areas, screening counts. A figure you ask
   for is worked out, and where the source's contract or a data check says it may mislead, a note says so in plain
@@ -107,9 +109,9 @@ as page 1, or refused.
 
 - **What Claude should do.** Fetch every page, then save all the rows to one CSV file or artifact rather than
   pasting them into the chat, and work from that file. Tool descriptions and the helpers say so.
-- **Every page carries its sources.** Each page repeats the notes, including the `Provenance for …` line for
-  every source the answer read (the same line as above: publisher address, `retrieved_at`, raw-file sha256,
-  snapshot, contract version and review status, hub release, licence and citation), and each row keeps its
+- **Every page carries its sources.** Each page repeats the notes, including the source name, citation and audit
+  record for every source the answer read (the same lines as above, with the hub release in the audit record),
+  and each row keeps its
   `period_status` and, from the analysis tools, its `computed` column.
 - **Pages fit together.** Rows come in a fixed order (`query_sql` adds `ORDER BY ALL` when a query has no
   `ORDER BY`; with your own `ORDER BY`, ties come in no fixed order, so order by enough columns to break them).
@@ -535,7 +537,9 @@ The common ones:
 |---|---|---|
 | "No loaded source reports '…'. Conditions available now: …" | The condition isn't in any loaded source, or is spelt differently | Use one of the listed names, or ask `suggest_datasets` |
 | "… has no rows for: …" | That place isn't in the source (for example, a state in a source that covers EIP sites only) | Check `describe_dataset` for the places it covers |
-| "None of the loaded sources split this by sex yet" | No sex breakdown in these series | Ask again without sex |
+| "No source that reports '…' publishes it for sex '…'" | The publisher gives no figures for that subgroup; the groups it does give are listed | Ask for a listed group, or without `sex` or `age_group` |
+| "'…' names N different conditions here, and the rows of each are below …" | A broad term ("hepatitis") matches several conditions; each one's rows are shown, labelled in the condition column | Read each condition on its own, or ask again with one of the names listed to see only that one |
+| "… are modelled estimates from the Global Burden of Disease study …" | DALYs, YLLs, YLDs and rankings of causes come from GBD, not from surveillance | Run the listed call with the IHME GBD connector |
 | "Rates and estimates can't be added up …" | More than one published rate matches, and rates are never combined (today; this is changing) | Choose the breakdown it names |
 | "… is a running total, so it is read once per …" or "… is read at one …" | A running total asked for the wrong way (today; this is changing) | Ask by year, for one place at a time, or at one week |
 | "'…' matches more than one series …" | `compare_rates` needs the same series on both sides | Use the full name of one series |
