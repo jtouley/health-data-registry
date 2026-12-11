@@ -63,6 +63,22 @@ models:
             an age row names its age group and no site, and only a case-count row has hospitalizations, deaths,
             outbreak- and travel-associated counts. A row breaking this means the layout changed.'
   - odcs_check:
+      name: cdc_foodnet_annual_hospitalized_and_deaths_within_infections
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE summary_table = 'PathogenCaseCounts' AND (hospitalized
+          > cases OR deaths > cases)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: hospitalized_and_deaths_within_infections
+          contract: contracts/cdc_foodnet_annual.odcs.yaml
+          checks: 'The case-count table counts hospitalizations and deaths among the infections it counts (CDC''s
+            table: ''hospitalizations'' and ''deaths'' of the laboratory-diagnosed infections), so neither is above
+            the row''s infections. A row breaking this is still served, with this rule''s caveat; a warning, never
+            a hold.'
+  - odcs_check:
       name: cdc_foodnet_annual_fill_rate_site_fips
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("site_fips" IS NULL OR
@@ -201,6 +217,20 @@ models:
           check: total_matches
           checks: 'The total of cases, summed over every row, is the same in staging and the intermediate model:
             a checksum between layers, not an answer (it adds tables and pathogens together).'
+  - dbt_expectations.expect_table_aggregation_to_equal_other_table:
+      name: cdc_foodnet_annual_total_hospitalized_staging_to_intermediate
+      arguments:
+        expression: sum("hospitalized")
+        compare_model: ref('stg_cdc_foodnet_annual')
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: total_hospitalized_staging_to_intermediate
+          contract: contracts/cdc_foodnet_annual.odcs.yaml
+          check: total_matches
+          checks: 'The total of hospitalized patients, summed over every row, is the same in staging and the intermediate
+            model: a checksum between layers, not an answer (it adds pathogens together).'
   columns:
   - name: summary_table
     data_type: varchar

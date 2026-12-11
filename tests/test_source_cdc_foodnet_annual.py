@@ -98,6 +98,10 @@ def test_incidence_is_read_as_published_for_the_sites_only(real: tuple[Registry,
         "Campylobacter hospitalizations",
         "FoodNet Campylobacter hospitalized",
         "Campylobacter hospitalisations",
+        "Campylobacter hospital admissions",
+        "Campylobacter inpatients",
+        "Salmonella admissions",
+        "Campylobacter admitted to hospital",
     ],
 )
 def test_a_hospitalization_question_reaches_the_hospitalized_series(question: str) -> None:
@@ -126,6 +130,39 @@ def test_every_pathogen_with_deaths_has_its_hospitalizations_beside_them() -> No
         assert s.measure == "cases" and s.filters == deaths[cond].filters, cond
         assert s.place_coverage == deaths[cond].place_coverage and "not a state" in s.place_coverage, cond
         assert "hospitalized patients among laboratory-diagnosed infections" in s.label, s.label
+        # A count of hospitalized patients is a `cases` figure, but never GBD incidence (hard rule 1).
+        assert s.no_gbd_measure and s.gbd_measure({"cases": "incidence"}) is None, cond
+    for s in deaths.values():
+        assert s.no_gbd_measure is None and s.gbd_measure({"deaths": "deaths"}) == "deaths", s.condition
+
+
+def test_a_hospitalization_answer_names_the_gbd_cause_but_suggests_no_incidence_call(
+    real: tuple[Registry, Engine],
+) -> None:
+    reg, eng = real
+    out = tools.get_aligned_with_gbd(reg, eng, condition="Campylobacter hospitalizations", fmt="json")
+    rows = _table(out)
+    assert rows and all(r["gbd_cause"] == "Diarrheal diseases" for r in rows)
+    assert "suggested_gbd_call" not in out and not any(r["suggested_gbd_call"] for r in rows)
+    notes = " ".join(out.get("notes", []))
+    assert "is not GBD incidence" in notes and "suggest no call" in notes
+    assert "measure='incidence'" not in str(out)
+
+
+def test_the_infections_still_get_their_gbd_incidence_call(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = tools.get_aligned_with_gbd(reg, eng, condition="FoodNet Campylobacter", fmt="json")
+    assert "incidence" in " ".join(out.get("suggested_gbd_call", [])), out
+
+
+def test_the_hospitalized_series_dates_the_same_footnote_as_the_infections() -> None:
+    """The caseDefinitions entry for the hospitalized series copies the infections' footnote; they never drift."""
+    from health_data_registry.analysis import case_definition_years
+
+    ds = load_registry(ROOT).get(DS)
+    assert case_definition_years(ds, "Campylobacter hospitalizations (FoodNet)") == case_definition_years(
+        ds, "Campylobacter (FoodNet)"
+    )
 
 
 def test_a_campylobacter_hospitalization_trend_is_split_at_cdcs_2024_change() -> None:
