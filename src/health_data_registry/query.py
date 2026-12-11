@@ -131,6 +131,14 @@ def next_step_for(code: str | None) -> str:
     return NEXT_STEPS.get(code or "", DEFAULT_NEXT_STEP)
 
 
+def place_set_declared(ds: Dataset) -> bool:
+    """Does the source declare a page per place (html_table page places), so a live read can be scoped to some?"""
+    from health_data_registry.source_config import HtmlTableConfig
+
+    cfg = ds.entry.source.config()
+    return isinstance(cfg, HtmlTableConfig) and cfg.pages is not None and cfg.pages.place_set() is not None
+
+
 def place_match_key(text: str) -> str:
     """How a place asked for is compared with a place a source declares: the place geo.py knows it as, else its
     label key (tools._place_key's rule for a column with no renamed labels)."""
@@ -987,13 +995,27 @@ class Engine:
 
         # One access policy per server process: two live sources on one host keep its pace between them.
         get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
+        # Only the pages the question's places need, where the source declares a page per place.
+        scope = page_scope(ds, asked_places(), place_match_key)
         try:
-            # Only the pages the question's places need, where the source declares a page per place.
-            scope = page_scope(ds, asked_places(), place_match_key)
             self._live[ds.id] = fetch_live(ds, get, scope=scope)
         except DeadlineExceeded:
             raise  # the hosted call's budget ran out: its own plain message, not "unreachable"
-        except (LiveReadTooLarge, PageScopeRefused) as e:
+        except LiveReadTooLarge as e:
+            if scope is None and place_set_declared(ds):
+                # The source is read a place at a time and this call named none: "fewer places" can't be followed.
+                raise QueryRefused(
+                    e.code,
+                    f"{ds.entry.title} is read from the publisher one place at a time, and this question names no "
+                    f"place, so it would need all {e.needed} of its pages; one answer has time for "
+                    f"{e.allowed}, so nothing was read.",
+                    "Ask again naming the places you want, for example a county and its state; for where the "
+                    "numbers came from, ask about a place first, then ask where its numbers came from.",
+                ) from e
+            raise QueryRefused(
+                e.code, str(e), e.next_step
+            ) from e  # refused before any request: its own words
+        except PageScopeRefused as e:
             # Refused before any request, for a reason the question can change: its own words and next step.
             raise QueryRefused(e.code, str(e), e.next_step) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
@@ -1063,10 +1085,14 @@ class Engine:
         return records, m
 
     def _live_covers(self, ds: Dataset, live: Any) -> bool:
-        """Does the live read in memory hold every page the current question's places need?"""
+        """Does the live read in memory hold every page the current question's places need? A call that names no
+        place (get_provenance, query_sql, a series for every place) uses the read held, whatever pages it holds:
+        its manifest says which places those are (live.scope_note). Only a question naming places the read lacks
+        reads again."""
         from health_data_registry.live import asked_places, covers, page_scope
 
-        return covers(live.scope, page_scope(ds, asked_places(), place_match_key))
+        places = asked_places()
+        return places is None or covers(live.scope, page_scope(ds, places, place_match_key))
 
     def manifest(self, dataset_id: str) -> Manifest:
         self.connect()

@@ -361,7 +361,9 @@ class PageParameters(Strict):
     # Michigan"), one per value tuple in order: a live read then fetches only the pages for the places a question
     # asks about. A declaration, checked against the page itself by the source's contract.
     places: list[str] | None = None
-    # Places read with every place-scoped live read, for comparison (e.g. the state beside its county).
+    # Places read with every place-scoped live read, for comparison (e.g. the state beside its county). At least one
+    # when places are declared: a question naming none of them then reads these alone, and its answer says which
+    # places the source has, rather than having no page to read.
     always: list[str] = Field(default_factory=list, max_length=4)
 
     @field_validator("fields")
@@ -394,6 +396,18 @@ class PageParameters(Strict):
                 raise ValueError("each of places is a place's name, 1 to 120 characters")
             if len({p.casefold() for p in self.places}) != len(self.places):
                 raise ValueError("places names each place once")
+            if not self.always:
+                raise ValueError("a set that declares places names at least one of them in always")
+            # A live read is scoped, and a held read compared, one field at a time (Read.scope): that names exactly
+            # the chosen tuples only when one field's value alone says which tuple it is, as MDHHS's area code does.
+            # Otherwise (state, county) codes such as (26, 163) and (39, 0) would also reach (26, 0) and (39, 163).
+            if len(self.fields) > 1 and not any(
+                len({r[i] for r in self.values}) == len(self.values) for i in range(len(self.fields))
+            ):
+                raise ValueError(
+                    f"a set that declares places has one field whose value differs on every page; none of "
+                    f"{self.fields} does"
+                )
         if self.always and (self.places is None or not set(self.always) <= set(self.places)):
             raise ValueError("always names places from this set's places")
         return self

@@ -99,7 +99,8 @@ def asked_places() -> tuple[str, ...] | None:
 
 def asks_places[**P, R](*params: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """A tool whose keyword arguments `params` name its question's places (one place, or a list): its body runs
-    inside `asking` them, so a live read fetches only their pages."""
+    inside `asking` them, so a live read fetches only their pages. It goes outside `paging.paged`, so a later page's
+    pin is checked inside the same question (tests/test_live_scope.py checks every tool that takes a place)."""
 
     def wrap(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
@@ -107,13 +108,18 @@ def asks_places[**P, R](*params: str) -> Callable[[Callable[P, R]], Callable[P, 
             places: list[str | None] = []
             for name in params:
                 v = kwargs.get(name)
-                if isinstance(v, list | tuple):
-                    places += [str(x) for x in v]
-                elif isinstance(v, str):
+                if v is None:
+                    continue
+                if isinstance(v, str):
                     places.append(v)
+                elif isinstance(v, list | tuple) and all(x is None or isinstance(x, str) for x in v):
+                    places += list(v)  # asking drops a None or blank member
+                else:
+                    raise TypeError(f"{name} names a place or a list of places, not {type(v).__name__}")
             with asking(places):
                 return fn(*args, **kwargs)
 
+        inner.__dict__["asks_places"] = params  # read by the test that every tool taking a place records it
         return inner
 
     return wrap
@@ -139,6 +145,36 @@ def page_scope(ds: Dataset, places: Iterable[str] | None, key: Any) -> Scope | N
         if key(place) in wanted or place in pset.always
     ]
     return {f: frozenset(r[i] for r in rows) for i, f in enumerate(pset.fields)}
+
+
+def scope_places(ds: Dataset, scope: Scope | None) -> list[str]:
+    """The declared places whose pages a read scoped to `scope` holds, in the catalog's order (none for None)."""
+    from health_data_registry.source_config import HtmlTableConfig
+
+    cfg = ds.entry.source.config()
+    pset = cfg.pages.place_set() if isinstance(cfg, HtmlTableConfig) and cfg.pages is not None else None
+    if scope is None or pset is None or pset.places is None:
+        return []
+    return [
+        place
+        for row, place in zip(pset.values, pset.places, strict=True)
+        if all(row[i] in scope.get(f, frozenset()) for i, f in enumerate(pset.fields))
+    ]
+
+
+SCOPE_NOTE = "This read holds only the publisher's pages for "
+
+
+def scope_note(ds: Dataset, scope: Scope | None) -> list[str]:
+    """What a scoped read's manifest says of itself, so no answer over it reads as the whole source."""
+    held = scope_places(ds, scope)
+    if not held:
+        return []
+    return [
+        f"{SCOPE_NOTE}{', '.join(held)}: the places the question asked about and "
+        f"those always read beside them for comparison. {ds.entry.title} has other places, each read when a "
+        "question names it."
+    ]
 
 
 def covers(held: Scope | None, wanted: Scope | None) -> bool:
@@ -195,7 +231,12 @@ def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
         redistribution=False,
         partial=False,
         origin="publisher",
-        notes=[attribution(ds), kept_note(ds, retrieved.isoformat()), *override_notes(get)],
+        notes=[
+            attribution(ds),
+            kept_note(ds, retrieved.isoformat()),
+            *scope_note(ds, scope),
+            *override_notes(get),
+        ],
         layouts=layouts,
         method={"type": ds.entry.source.kind, "digest": method_digest(ds.entry)},
     )

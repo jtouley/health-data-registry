@@ -58,7 +58,9 @@ All notable changes to this project are documented here. The format follows
   never summed from counties. Questions about other states or the whole country don't read it.
 - A live source whose pages are one place each (html_table `pages` with declared `places`) is read only for the
   places a question names: get_series, get_aligned_with_gbd, get_rate, compare_rates, get_trend, age_adjust and
-  check_signal record their places, and a read in memory is reused only when it holds their pages (#593).
+  check_signal record their places, and a read in memory is reused only when it holds their pages (#593). A later
+  page of the same answer, and a call that names no place (get_provenance, query_sql), use the read already held,
+  and the read's notes name the places it holds.
 - html_table reads text printed once on a page (`page_fields`, e.g. the heading that names the place), and
   wide_to_long names a bare year column's values (`value_names`) and cuts a rate from its printed margin
   (`split`); both are declared in the catalog and change nothing for sources that don't set them.

@@ -1544,8 +1544,8 @@ def _check_signal_counts(
 # publisher computes itself (a rate, a percent or an estimate), published.py answers from the declared measure.
 
 
-@paged("get_rate")
 @asks_places("locations")
+@paged("get_rate")
 def get_rate(
     registry: Registry,
     engine: Engine,
@@ -1585,8 +1585,8 @@ def get_rate(
     )
 
 
-@paged("compare_rates")
 @asks_places("location", "other_location")
+@paged("compare_rates")
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -1624,8 +1624,8 @@ def compare_rates(
     )  # fmt: skip
 
 
-@paged("get_trend")
 @asks_places("location")
+@paged("get_trend")
 def get_trend(
     registry: Registry,
     engine: Engine,
@@ -1657,8 +1657,8 @@ def get_trend(
     )  # fmt: skip
 
 
-@paged("age_adjust")
 @asks_places("location")
+@paged("age_adjust")
 def age_adjust(
     registry: Registry,
     engine: Engine,
@@ -1689,8 +1689,8 @@ def age_adjust(
     )
 
 
-@paged("check_signal")
 @asks_places("location")
+@paged("check_signal")
 def check_signal(
     registry: Registry,
     engine: Engine,
