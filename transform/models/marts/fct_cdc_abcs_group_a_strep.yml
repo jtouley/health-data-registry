@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_abcs_group_a_strep.odcs.yaml
     contract_id: fct_cdc_abcs_group_a_strep
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -192,6 +192,37 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: unit_note
+    data_type: varchar
+    description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is published
+      from 0 to 1, so its scale is open; every other row''s unit is as CDC labels it. It qualifies the row and changes
+      no value (#692).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: units
+            equals: Percent
+          then: 'labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25
+            means 25% is not yet confirmed'
+        otherwise: as CDC labels it
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_abcs_group_a_strep_unit_note_declared
+        arguments:
+          values:
+          - '''labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means
+            25% is not yet confirmed'''
+          - '''as CDC labels it'''
+          quote: false
   - name: place
     data_type: varchar
     description: 'Where the figures come from, the same on every row: the ABCs surveillance areas, CDC''s Emerging
