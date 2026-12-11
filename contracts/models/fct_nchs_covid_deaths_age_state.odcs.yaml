@@ -351,8 +351,10 @@ schema:
     logicalType: string
     required: true
     description: 'What the age group is, from NCHS''s own labels: ''all ages''; ''one of the eleven standard age groups''
-      (they add up to All Ages and are the groups the 2000 US standard population uses); or ''a wider group that overlaps
-      the standard groups'' (never add it to them). It qualifies the row and removes nothing.'
+      (they add up to All Ages and are the groups the 2000 US standard population uses); ''a wider group that overlaps
+      the standard groups'' for NCHS''s five wider groups, 0-17, 18-29, 30-39, 40-49 and 50-64 years (never add it to them);
+      or, for any other label, ''not an age group this fact knows: review its label before reading it''. It qualifies the
+      row and removes nothing.'
     customProperties:
     - property: role
       value: attribute
@@ -407,7 +409,27 @@ schema:
             column: age_group
             equals: 85 years and over
           then: one of the eleven standard age groups
-        otherwise: a wider group that overlaps the standard groups
+        - when:
+            column: age_group
+            equals: 0-17 years
+          then: a wider group that overlaps the standard groups
+        - when:
+            column: age_group
+            equals: 18-29 years
+          then: a wider group that overlaps the standard groups
+        - when:
+            column: age_group
+            equals: 30-39 years
+          then: a wider group that overlaps the standard groups
+        - when:
+            column: age_group
+            equals: 40-49 years
+          then: a wider group that overlaps the standard groups
+        - when:
+            column: age_group
+            equals: 50-64 years
+          then: a wider group that overlaps the standard groups
+        otherwise: 'not an age group this fact knows: review its label before reading it'
   - name: period_kind
     physicalType: VARCHAR
     logicalType: string

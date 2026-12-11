@@ -2206,8 +2206,8 @@ def discontinued_note(ds: Dataset) -> str:
     if d is None:
         return ""
     return (
-        f"{ds.id}: {ds.entry.publisher} stopped updating this table on {d.date:%d %B %Y}, so it has nothing after "
-        f'that and its last figures are incomplete. In its words: "{d.statement.strip()}" ({d.source})'
+        f"{ds.id}: {ds.entry.publisher} stopped updating this table on {d.date:%d %B %Y}. In its words: "
+        f'"{d.statement.strip()}" ({d.source})'
     )
 
 

@@ -115,6 +115,39 @@ models:
           checks: '54 jurisdictions on 2026-12-11: the United States, 50 states, the District of Columbia, New York
             City and Puerto Rico. A new or renamed one is a place to review.'
   - odcs_check:
+      name: nchs_covid_deaths_age_state_jurisdictions_add_up_to_the_united_states
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT sex, age_group, period_group, start_date, end_date, SUM(total_deaths)
+          FILTER (WHERE state NOT IN ('United States', 'Puerto Rico')) AS p0, COUNT(total_deaths) FILTER (WHERE
+          state NOT IN ('United States', 'Puerto Rico')) AS n0, MAX(total_deaths) FILTER (WHERE state = 'United
+          States') AS w0, SUM(covid_19_deaths) FILTER (WHERE state NOT IN ('United States', 'Puerto Rico')) AS p1,
+          COUNT(covid_19_deaths) FILTER (WHERE state NOT IN ('United States', 'Puerto Rico')) AS n1, MAX(covid_19_deaths)
+          FILTER (WHERE state = 'United States') AS w1, SUM(influenza_deaths) FILTER (WHERE state NOT IN ('United
+          States', 'Puerto Rico')) AS p2, COUNT(influenza_deaths) FILTER (WHERE state NOT IN ('United States', 'Puerto
+          Rico')) AS n2, MAX(influenza_deaths) FILTER (WHERE state = 'United States') AS w2, SUM(pneumonia_deaths)
+          FILTER (WHERE state NOT IN ('United States', 'Puerto Rico')) AS p3, COUNT(pneumonia_deaths) FILTER (WHERE
+          state NOT IN ('United States', 'Puerto Rico')) AS n3, MAX(pneumonia_deaths) FILTER (WHERE state = 'United
+          States') AS w3, SUM(pneumonia_and_covid_19_deaths) FILTER (WHERE state NOT IN ('United States', 'Puerto
+          Rico')) AS p4, COUNT(pneumonia_and_covid_19_deaths) FILTER (WHERE state NOT IN ('United States', 'Puerto
+          Rico')) AS n4, MAX(pneumonia_and_covid_19_deaths) FILTER (WHERE state = 'United States') AS w4, SUM(pneumonia_influenza_or_covid)
+          FILTER (WHERE state NOT IN ('United States', 'Puerto Rico')) AS p5, COUNT(pneumonia_influenza_or_covid)
+          FILTER (WHERE state NOT IN ('United States', 'Puerto Rico')) AS n5, MAX(pneumonia_influenza_or_covid)
+          FILTER (WHERE state = 'United States') AS w5 FROM {object} GROUP BY ALL) WHERE (n0 = 52 AND p0 <> w0)
+          OR (n1 = 52 AND p1 <> w1) OR (n2 = 52 AND p2 <> w2) OR (n3 = 52 AND p3 <> w3) OR (n4 = 52 AND p4 <> w4)
+          OR (n5 = 52 AND p5 <> w5)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: jurisdictions_add_up_to_the_united_states
+          contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
+          checks: 'Where none of the 52 jurisdictions is suppressed (50 states, the District of Columbia, New York
+            excluding New York City, and New York City), they add up to the United States row, for deaths from all
+            causes and each cause; Puerto Rico is published but not in it (every such row of the live table on 2026-12-11:
+            1,293 groups for deaths from all causes, none off). A mismatch would mean the United States row covers
+            other places than the place dimension says.'
+  - odcs_check:
       name: nchs_covid_deaths_age_state_sexes
       arguments:
         measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("sex" IS NULL OR trim(CAST("sex" AS VARCHAR))
@@ -130,6 +163,35 @@ models:
           contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
           checks: The three values on 2026-12-11 (45,900 rows each). Every series pins 'All Sexes', so a renamed
             value would leave it empty.
+  - odcs_check:
+      name: nchs_covid_deaths_age_state_female_plus_male_is_all_sexes
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT state, age_group, period_group, start_date, end_date, SUM(total_deaths)
+          FILTER (WHERE sex IN ('Female', 'Male')) AS p0, COUNT(total_deaths) FILTER (WHERE sex IN ('Female', 'Male'))
+          AS n0, MAX(total_deaths) FILTER (WHERE sex = 'All Sexes') AS w0, SUM(covid_19_deaths) FILTER (WHERE sex
+          IN ('Female', 'Male')) AS p1, COUNT(covid_19_deaths) FILTER (WHERE sex IN ('Female', 'Male')) AS n1, MAX(covid_19_deaths)
+          FILTER (WHERE sex = 'All Sexes') AS w1, SUM(influenza_deaths) FILTER (WHERE sex IN ('Female', 'Male'))
+          AS p2, COUNT(influenza_deaths) FILTER (WHERE sex IN ('Female', 'Male')) AS n2, MAX(influenza_deaths) FILTER
+          (WHERE sex = 'All Sexes') AS w2, SUM(pneumonia_deaths) FILTER (WHERE sex IN ('Female', 'Male')) AS p3,
+          COUNT(pneumonia_deaths) FILTER (WHERE sex IN ('Female', 'Male')) AS n3, MAX(pneumonia_deaths) FILTER (WHERE
+          sex = 'All Sexes') AS w3, SUM(pneumonia_and_covid_19_deaths) FILTER (WHERE sex IN ('Female', 'Male'))
+          AS p4, COUNT(pneumonia_and_covid_19_deaths) FILTER (WHERE sex IN ('Female', 'Male')) AS n4, MAX(pneumonia_and_covid_19_deaths)
+          FILTER (WHERE sex = 'All Sexes') AS w4, SUM(pneumonia_influenza_or_covid) FILTER (WHERE sex IN ('Female',
+          'Male')) AS p5, COUNT(pneumonia_influenza_or_covid) FILTER (WHERE sex IN ('Female', 'Male')) AS n5, MAX(pneumonia_influenza_or_covid)
+          FILTER (WHERE sex = 'All Sexes') AS w5 FROM {object} GROUP BY ALL) WHERE (n0 = 2 AND p0 <> w0) OR (n1
+          = 2 AND p1 <> w1) OR (n2 = 2 AND p2 <> w2) OR (n3 = 2 AND p3 <> w3) OR (n4 = 2 AND p4 <> w4) OR (n5 =
+          2 AND p5 <> w5)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: female_plus_male_is_all_sexes
+          contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
+          checks: 'Where neither Female nor Male is suppressed, they add up to All Sexes, for deaths from all causes
+            and each cause (every such row of the live table on 2026-12-11: 36,057 groups for deaths from all causes,
+            none off). A mismatch would mean deaths of another or unknown sex, which the sex breakdown would leave
+            out.'
   - odcs_check:
       name: nchs_covid_deaths_age_state_age_groups
       arguments:
@@ -152,11 +214,22 @@ models:
       name: nchs_covid_deaths_age_state_standard_groups_add_up_to_all_ages
       arguments:
         measure_sql: SELECT COUNT(*) FROM (SELECT state, sex, period_group, start_date, end_date, SUM(total_deaths)
-          FILTER (WHERE age_group <> 'All Ages') AS parts, COUNT(total_deaths) FILTER (WHERE age_group <> 'All Ages')
-          AS n, MAX(total_deaths) FILTER (WHERE age_group = 'All Ages') AS whole FROM {object} WHERE age_group IN
-          ('All Ages', 'Under 1 year', '1-4 years', '5-14 years', '15-24 years', '25-34 years', '35-44 years', '45-54
-          years', '55-64 years', '65-74 years', '75-84 years', '85 years and over') GROUP BY ALL) WHERE n = 11 AND
-          parts <> whole
+          FILTER (WHERE age_group <> 'All Ages') AS p0, COUNT(total_deaths) FILTER (WHERE age_group <> 'All Ages')
+          AS n0, MAX(total_deaths) FILTER (WHERE age_group = 'All Ages') AS w0, SUM(covid_19_deaths) FILTER (WHERE
+          age_group <> 'All Ages') AS p1, COUNT(covid_19_deaths) FILTER (WHERE age_group <> 'All Ages') AS n1, MAX(covid_19_deaths)
+          FILTER (WHERE age_group = 'All Ages') AS w1, SUM(influenza_deaths) FILTER (WHERE age_group <> 'All Ages')
+          AS p2, COUNT(influenza_deaths) FILTER (WHERE age_group <> 'All Ages') AS n2, MAX(influenza_deaths) FILTER
+          (WHERE age_group = 'All Ages') AS w2, SUM(pneumonia_deaths) FILTER (WHERE age_group <> 'All Ages') AS
+          p3, COUNT(pneumonia_deaths) FILTER (WHERE age_group <> 'All Ages') AS n3, MAX(pneumonia_deaths) FILTER
+          (WHERE age_group = 'All Ages') AS w3, SUM(pneumonia_and_covid_19_deaths) FILTER (WHERE age_group <> 'All
+          Ages') AS p4, COUNT(pneumonia_and_covid_19_deaths) FILTER (WHERE age_group <> 'All Ages') AS n4, MAX(pneumonia_and_covid_19_deaths)
+          FILTER (WHERE age_group = 'All Ages') AS w4, SUM(pneumonia_influenza_or_covid) FILTER (WHERE age_group
+          <> 'All Ages') AS p5, COUNT(pneumonia_influenza_or_covid) FILTER (WHERE age_group <> 'All Ages') AS n5,
+          MAX(pneumonia_influenza_or_covid) FILTER (WHERE age_group = 'All Ages') AS w5 FROM {object} WHERE age_group
+          IN ('All Ages', 'Under 1 year', '1-4 years', '5-14 years', '15-24 years', '25-34 years', '35-44 years',
+          '45-54 years', '55-64 years', '65-74 years', '75-84 years', '85 years and over') GROUP BY ALL) WHERE (n0
+          = 11 AND p0 <> w0) OR (n1 = 11 AND p1 <> w1) OR (n2 = 11 AND p2 <> w2) OR (n3 = 11 AND p3 <> w3) OR (n4
+          = 11 AND p4 <> w4) OR (n5 = 11 AND p5 <> w5)
         condition: measured = 0
       config:
         severity: warn
@@ -164,9 +237,10 @@ models:
           dimension: consistency
           rule: standard_groups_add_up_to_all_ages
           contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
-          checks: Where none of the eleven standard groups is suppressed, they add up to All Ages (checked for the
-            2022 United States yearly row). An age-adjusted rate reads them as the whole population's groups, so
-            a mismatch would mean deaths of unknown age or a changed grouping.
+          checks: 'Where none of the eleven standard groups is suppressed, they add up to All Ages, for deaths from
+            all causes and each cause (every such row of the live table on 2026-12-11: 1,495 groups for deaths from
+            all causes and 504 for COVID-19, none off). An age-adjusted rate reads them as the whole population''s
+            groups, so a mismatch would mean deaths of unknown age or a changed grouping.'
   - odcs_check:
       name: nchs_covid_deaths_age_state_small_counts_suppressed_outside_the_nation
       arguments:

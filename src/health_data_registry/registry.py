@@ -17,6 +17,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, get_args
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -616,7 +617,8 @@ class Discontinued(_Strict):
     def _quoted(self) -> Discontinued:
         if not self.statement.strip():
             raise ValueError("discontinued.statement quotes the publisher's own words")
-        if not self.source.startswith("https://"):
+        url = urlsplit(self.source)
+        if url.scheme != "https" or not url.hostname:
             raise ValueError("discontinued.source is the https page that says the table stopped")
         return self
 
@@ -681,6 +683,24 @@ class CatalogEntry(_Strict):
                 f"{self.dbt_models.status}: add its mart model contract (contracts/models/fct_<id>.odcs.yaml) "
                 "and run make contracts"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _discontinued_on_its_own_host(self) -> CatalogEntry:
+        # The page quoted in every answer from the source is on the publisher's own catalogued host, so a wrong
+        # copy-paste can't put another site's page under the publisher's words.
+        d = self.discontinued
+        if d is not None:
+            own = {
+                self.source.host,
+                urlsplit(self.source.landing_url).hostname,
+                urlsplit(self.codebook_url).hostname,
+            }
+            if urlsplit(d.source).hostname not in own:
+                raise ValueError(
+                    f"discontinued.source is on {urlsplit(d.source).hostname}, not the source's own host "
+                    f"({', '.join(sorted(h for h in own if h))})"
+                )
         return self
 
     @model_validator(mode="after")
@@ -785,7 +805,9 @@ class Column:
 
     # customProperties.periodThrough on a year dimension column: the DATE column holding the last day each row's
     # figure covers (NCHS's 'Last date of data period'). A year whose figure stops before 31 December (the year in
-    # progress) says so on every answer row (query.period_through_sql); the figure itself is never changed.
+    # progress) says so on every answer row (query.period_through_sql); the figure itself is never changed. Every
+    # metric that reads the dimension has to read yearly rows only (pin the source's period-kind dimension, e.g.
+    # period_group = 'By Year'): a monthly row would otherwise read as a part year. Not yet checked (#628).
     period_through: str | None = None
 
     def partial_note(self, label: str) -> str | None:
@@ -2149,7 +2171,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
         _check_suppressed(entry.id, contract, m)
-    years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain in (None, "year")}
+    years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain == "year"}
     for c in contract.columns:
         if c.period_through is not None and c.name not in years:
             raise RegistryError(

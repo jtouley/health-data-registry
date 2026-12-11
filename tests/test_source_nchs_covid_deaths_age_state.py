@@ -21,6 +21,7 @@ from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import series_for
 from tests.conftest import raw_fetch
 from tests.smoke.fixtures import CENSUS, CENSUS_URL
+from tests.test_source_nchs_covid_deaths_week_state import RECORDS as WEEK_RECORDS
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "nchs_covid_deaths_age_state"
@@ -119,11 +120,18 @@ def test_the_catalog_quotes_nchs_on_the_end_of_the_table() -> None:
     assert "Discontinued" in _registry().get(DS).entry.caveats[0]
 
 
-def test_a_discontinued_statement_needs_the_publishers_page() -> None:
+@pytest.mark.parametrize("source", ["http://data.cdc.gov/d/9bhg-hcku", "https://", "https:///d/9bhg-hcku"])
+def test_a_discontinued_statement_needs_the_publishers_page(source: str) -> None:
     with pytest.raises(ValueError, match="https"):
-        Discontinued(
-            date=dt.date(2023, 9, 27), statement="no longer updated", source="http://example.invalid"
-        )
+        Discontinued(date=dt.date(2023, 9, 27), statement="no longer updated", source=source)
+
+
+def test_the_discontinued_page_is_on_the_sources_own_host() -> None:
+    entry = _registry().get(DS).entry
+    raw = entry.model_dump(mode="json", exclude_none=True)
+    raw["discontinued"]["source"] = "https://example.org/d/9bhg-hcku"
+    with pytest.raises(ValueError, match="not the source's own host"):
+        type(entry).model_validate(raw)
 
 
 def test_every_answer_says_nchs_stopped_the_table(real: tuple[Registry, Engine]) -> None:
@@ -169,6 +177,19 @@ def test_the_age_series_read_only_the_eleven_standard_groups() -> None:
     assert len(ages) == 1 and ages[0].filters["age"] == STD and ages[0].filters["sex"] == "All Sexes", ages
 
 
+def test_a_part_year_is_never_said_to_change(real: tuple[Registry, Engine]) -> None:
+    """NCHS stopped the table, so its 2023 figure is part of a year but will never change."""
+    reg, eng = real
+    rows = _table(analysis.get_rate(reg, eng, condition="COVID-19 deaths", year=2023, locations=["Michigan"],
+                                    source_id=DS, fmt="json"))  # fmt: skip
+    assert "may change" not in str(rows[0]["flags"]), rows
+    out = analysis.compare_rates(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2023, other_year=2022,
+                                 source_id=DS, fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and "rows" in out, out
+    assert not any("may change" in n for n in out.get("notes", [])), out.get("notes")
+    assert any("covers only part of the year" in n for n in out.get("notes", [])), out.get("notes")
+
+
 def test_a_band_is_never_divided_by_the_whole_state(real: tuple[Registry, Engine]) -> None:
     """get_rate reads the all-ages row only; an age group's count has no rate until a population by age is loaded."""
     reg, eng = real
@@ -187,3 +208,51 @@ def test_a_question_about_this_year_is_not_sent_here() -> None:
     assert isinstance(out, dict)
     mine = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"] if r[0] == DS]
     assert not mine or mine[0]["can_answer"] == "no", mine
+
+
+@pytest.mark.parametrize("group_by", ["zodiac sign", "place", "year"])
+def test_a_group_the_source_does_not_publish_is_not_claimed(
+    real: tuple[Registry, Engine], group_by: str
+) -> None:
+    """The count-only refusal names only a dimension the count series declares; anything else gets the plain
+    'no group dimension' answer, which lists the ones there are, and never repeats the words it was sent as a fact."""
+    reg, eng = real
+    out = analysis.compare_rates(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2022, group_by=group_by,
+                                 group="a", other_group="b", source_id=DS, fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and out.get("refused") != "no_population_by_group", out
+    assert f"published as counts of deaths or cases by {group_by}" not in str(out), out
+
+
+def test_a_group_comparison_without_both_groups_asks_for_them(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = analysis.compare_rates(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2022, group_by="sex",
+                                 source_id=DS, fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and out.get("refused") == "nothing_to_compare", out
+
+
+WEEK = "nchs_covid_deaths_week_state"
+WEEK_URL = "https://data.cdc.gov/resource/r8kw-7aab.json"
+
+
+def test_two_sources_of_one_condition_name_point_to_source_id(
+    real: tuple[Registry, Engine], tmp_path: Path
+) -> None:
+    """The weekly table publishes the same condition names: a comparison across both says to pick one by source_id."""
+    reg, eng = real
+    week = WEEK_RECORDS + [
+        {"data_as_of": "2026-01-07T00:00:00.000", "start_date": f"{y}-01-01T00:00:00.000",
+         "end_date": f"{y}-12-31T00:00:00.000", "group": "By Year", "year": str(y), "state": "Michigan",
+         "covid_19_deaths": "300", "total_deaths": "90000", "pneumonia_deaths": "5000",
+         "pneumonia_and_covid_19_deaths": "120", "influenza_deaths": "250",
+         "pneumonia_influenza_or_covid_19_deaths": "5400", "percent_of_expected_deaths": "100.0"}
+        for y in (2022, 2023)
+    ]  # fmt: skip
+    f = tmp_path / "w.ndjson"
+    write_ndjson(f, week)
+    build_snapshot(eng.lake, reg.get(WEEK), [raw_fetch(WEEK_URL, week)], [f])
+    eng = Engine(registry=reg, lake=eng.lake, hub=None, fetch_at_run_time=False)
+    out = analysis.compare_rates(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2022, other_year=2023,
+                                 fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and out.get("refused") == "ambiguous_condition", out
+    assert DS in str(out.get("next_step")) and WEEK in str(out.get("next_step")), out
+    assert "source_id" in str(out.get("next_step")), out

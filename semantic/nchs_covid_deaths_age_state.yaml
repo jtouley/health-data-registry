@@ -150,5 +150,6 @@ breakdowns:
     source: "the contract's sex column (Female, Male; All Sexes is their sum)"
   - by: age_group
     dimension: age
-    label: "{label}, ages {value}"
+    # From {condition}, not {label}: the plain series' label says "all ages", which a single group is not.
+    label: "{condition}, ages {value}, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
     source: "the contract's age_group column (NCHS's eleven standard groups and its wider groups)"
