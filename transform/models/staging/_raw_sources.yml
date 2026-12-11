@@ -812,6 +812,7 @@ sources:
       - document_sha256
       - document_url
       - summary_table
+      live_only: false
     columns:
     - name: Demographic
       data_type: varchar
@@ -5489,6 +5490,7 @@ sources:
       - total_deaths
       - week_ending_date
       - year
+      live_only: false
     columns:
     - name: covid_19_deaths
       data_type: varchar

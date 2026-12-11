@@ -107,6 +107,226 @@ datasets:
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
         from "int_ahead_ehe_indicators"
+      checks:
+      - id: fct_ahead_ehe_indicators_rows_match_int_ahead_ehe_indicators
+        severity: error
+        test: rows_match
+        compare: int_ahead_ehe_indicators
+      - id: fct_ahead_ehe_indicators_candidate_key_holds
+        severity: warn
+        test: one_row_per_key
+        columns:
+        - state
+        - year
+        - indicator
+      - id: fct_ahead_ehe_indicators_state_not_null
+        severity: error
+        test: not_null
+        column: state
+      - id: fct_ahead_ehe_indicators_place_level_not_null
+        severity: error
+        test: not_null
+        column: place_level
+      - id: fct_ahead_ehe_indicators_place_level_declared
+        severity: error
+        test: accepted_values
+        column: place_level
+        values:
+        - territory
+        - state
+      - id: fct_ahead_ehe_indicators_condition_not_null
+        severity: error
+        test: not_null
+        column: condition
+      - id: fct_ahead_ehe_indicators_year_not_null
+        severity: error
+        test: not_null
+        column: year
+      - id: fct_ahead_ehe_indicators_indicator_not_null
+        severity: error
+        test: not_null
+        column: indicator
+      - id: fct_ahead_ehe_indicators_counted_not_null
+        severity: error
+        test: not_null
+        column: counted
+      - id: fct_ahead_ehe_indicators_count_filled
+        severity: warn
+        test: not_all_empty
+        column: count
+      - id: fct_ahead_ehe_indicators_count_lower_95_filled
+        severity: warn
+        test: not_all_empty
+        column: count_lower_95
+      - id: fct_ahead_ehe_indicators_count_upper_95_filled
+        severity: warn
+        test: not_all_empty
+        column: count_upper_95
+      - id: fct_ahead_ehe_indicators_rate_per_100000_filled
+        severity: warn
+        test: not_all_empty
+        column: rate_per_100000
+      - id: fct_ahead_ehe_indicators_percentage_filled
+        severity: warn
+        test: not_all_empty
+        column: percentage
+      - id: fct_ahead_ehe_indicators_percentage_lower_95_filled
+        severity: warn
+        test: not_all_empty
+        column: percentage_lower_95
+      - id: fct_ahead_ehe_indicators_percentage_upper_95_filled
+        severity: warn
+        test: not_all_empty
+        column: percentage_upper_95
+      - id: fct_ahead_ehe_indicators_relative_standard_error_filled
+        severity: warn
+        test: not_all_empty
+        column: relative_standard_error
+      - id: fct_ahead_ehe_indicators_reliability_not_null
+        severity: error
+        test: not_null
+        column: reliability
+      - id: fct_ahead_ehe_indicators_reliability_declared
+        severity: error
+        test: accepted_values
+        column: reliability
+        values:
+        - no relative standard error published for this row
+        - meets AHEAD's standard of reliability (relative standard error under 30%)
+        - 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)'
+        - 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)'
+      - id: fct_ahead_ehe_indicators_denominator_filled
+        severity: warn
+        test: not_all_empty
+        column: denominator
+      - id: fct_ahead_ehe_indicators_denominator_description_filled
+        severity: warn
+        test: not_all_empty
+        column: denominator_description
+      - id: fct_ahead_ehe_indicators_count_status_not_null
+        severity: error
+        test: not_null
+        column: count_status
+      - id: fct_ahead_ehe_indicators_count_status_declared
+        severity: error
+        test: accepted_values
+        column: count_status
+        values:
+        - published
+        - 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty'
+      - id: fct_ahead_ehe_indicators_rate_status_not_null
+        severity: error
+        test: not_null
+        column: rate_status
+      - id: fct_ahead_ehe_indicators_rate_status_declared
+        severity: error
+        test: accepted_values
+        column: rate_status
+        values:
+        - published
+        - 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty'
+        - 'not an output of this indicator: AHEAD publishes a percentage for it, not a rate'
+        - indicator not declared in the source contract, so this status can't say why the cell is empty
+      - id: fct_ahead_ehe_indicators_percentage_status_not_null
+        severity: error
+        test: not_null
+        column: percentage_status
+      - id: fct_ahead_ehe_indicators_percentage_status_declared
+        severity: error
+        test: accepted_values
+        column: percentage_status
+        values:
+        - published
+        - 'not an output of this indicator: AHEAD gives a count and a rate instead'
+        - 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty'
+        - indicator not declared in the source contract, so this status can't say why the cell is empty
+      - id: fct_ahead_ehe_indicators_count_lower_95_status_not_null
+        severity: error
+        test: not_null
+        column: count_lower_95_status
+      - id: fct_ahead_ehe_indicators_count_lower_95_status_declared
+        severity: error
+        test: accepted_values
+        column: count_lower_95_status
+        values:
+        - published
+        - 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty'
+        - 'not an output of this indicator: AHEAD publishes no interval around this count'
+      - id: fct_ahead_ehe_indicators_count_upper_95_status_not_null
+        severity: error
+        test: not_null
+        column: count_upper_95_status
+      - id: fct_ahead_ehe_indicators_count_upper_95_status_declared
+        severity: error
+        test: accepted_values
+        column: count_upper_95_status
+        values:
+        - published
+        - 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty'
+        - 'not an output of this indicator: AHEAD publishes no interval around this count'
+      - id: fct_ahead_ehe_indicators_percentage_lower_95_status_not_null
+        severity: error
+        test: not_null
+        column: percentage_lower_95_status
+      - id: fct_ahead_ehe_indicators_percentage_lower_95_status_declared
+        severity: error
+        test: accepted_values
+        column: percentage_lower_95_status
+        values:
+        - published
+        - 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty'
+        - 'not an output of this indicator: AHEAD publishes no interval for it'
+      - id: fct_ahead_ehe_indicators_percentage_upper_95_status_not_null
+        severity: error
+        test: not_null
+        column: percentage_upper_95_status
+      - id: fct_ahead_ehe_indicators_percentage_upper_95_status_declared
+        severity: error
+        test: accepted_values
+        column: percentage_upper_95_status
+        values:
+        - published
+        - 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty'
+        - 'not an output of this indicator: AHEAD publishes no interval for it'
+      - id: fct_ahead_ehe_indicators_denominator_status_not_null
+        severity: error
+        test: not_null
+        column: denominator_status
+      - id: fct_ahead_ehe_indicators_denominator_status_declared
+        severity: error
+        test: accepted_values
+        column: denominator_status
+        values:
+        - published
+        - 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty'
+      - id: fct_ahead_ehe_indicators_period_grain_not_null
+        severity: error
+        test: not_null
+        column: period_grain
+      - id: fct_ahead_ehe_indicators_coverage_note_not_null
+        severity: error
+        test: not_null
+        column: coverage_note
+      - id: fct_ahead_ehe_indicators_document_url_not_null
+        severity: error
+        test: not_null
+        column: document_url
+      - id: fct_ahead_ehe_indicators_document_sha256_not_null
+        severity: error
+        test: not_null
+        column: document_sha256
+      - id: fct_ahead_ehe_indicators_document_retrieved_at_not_null
+        severity: error
+        test: not_null
+        column: document_retrieved_at
+      - id: fct_ahead_ehe_indicators_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_ahead_ehe_indicators_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
     contract_version: 0.1.0
