@@ -435,7 +435,7 @@ def fetcher(
     """
     from health_data_registry import deadline
     from health_data_registry.access import redact_url
-    from health_data_registry.fetch import MAX_REDIRECTS, FetchRefused, fetch
+    from health_data_registry.fetch import FetchRefused, fetch
 
     hosts = registry.hosts if hosts is None else hosts
     policy = policy_for(registry, sleep=sleep) if robots is True else robots or None
@@ -470,14 +470,11 @@ def fetcher(
                 content_type=content_type,
             )
         if src is None or not src.browser:
+            accept = {"Accept": kind.accept if kind is not None else "application/json"}
+            if kind is None or kind.follows_redirects:
+                return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout)
             # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
-            return fetch(
-                url,
-                allowed_hosts=reach,
-                headers={"Accept": kind.accept if kind is not None else "application/json"},
-                timeout=timeout,
-                max_redirects=MAX_REDIRECTS if kind is None or kind.follows_redirects else 0,
-            )
+            return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0)
         from health_data_registry.browser_fetch import browser_fetch
 
         capture = list(kind.browser_capture) if kind is not None else []

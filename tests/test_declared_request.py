@@ -277,7 +277,7 @@ def test_a_get_source_is_fetched_and_logged_exactly_as_before(tmp_path: Path, se
     e = entry("https_file", {"format": "csv"})
     got = getter(tmp_path, e).for_source(e.source)(API)
     (call,) = sent.calls
-    assert set(call) == {"url", "allowed_hosts", "headers", "timeout", "max_redirects"}
+    assert set(call) == {"url", "allowed_hosts", "headers", "timeout"}  # the call a GET always made
     assert got.method == "GET" and got.request_sha256 is None
     (row,) = read_fetch_log(tmp_path, "toy_source")
     assert "method" not in row and "request_sha256" not in row
