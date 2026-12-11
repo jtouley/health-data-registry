@@ -14,6 +14,7 @@ import duckdb
 import pytest
 
 from health_data_registry import crawl, hub, quality
+from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine, QueryRefused
@@ -342,6 +343,27 @@ def test_publisher_failure_is_a_plain_refusal(tmp_path: Path, reg: Registry) -> 
     with pytest.raises(QueryRefused) as e:
         eng.manifest("toy_listed")
     assert e.value.code == "publisher_unreachable" and "503" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "err",
+    [
+        LiveReadTooLarge(12, 4, 15.0),
+        PageScopeRefused("This source has no page for '83'; the catalog lists every page it reads."),
+    ],
+)
+def test_a_live_read_refused_before_any_request_keeps_its_own_words(
+    tmp_path: Path, reg: Registry, monkeypatch: Any, err: LiveReadTooLarge | PageScopeRefused
+) -> None:
+    def refused(_ds: Any, _get: Any) -> Any:
+        raise err
+
+    monkeypatch.setattr("health_data_registry.live.fetch_live", refused)
+    eng = engine(reg, tmp_path, None, fetch_at_run_time=True, getter=lambda _u: None)
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest("toy_listed")
+    assert e.value.code == err.code and str(e.value) == str(err)
+    assert e.value.next_step == err.next_step and "could not be reached" not in str(e.value)
 
 
 def test_env_defaults(tmp_path: Path, monkeypatch: Any, reg: Registry) -> None:
