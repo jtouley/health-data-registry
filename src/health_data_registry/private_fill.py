@@ -1,0 +1,168 @@
+"""The batch fill of a private-store source whose models run in memory (CatalogEntry.models_in_memory).
+
+The maintainer's decision of 11 Dec 2026 (#549) keeps MDHHS's STI tables in their own private store, never in the
+public lake, a public release or git. This module reads the source's declared pages and stores them a partition at a
+time, the "streaming batch": each partition is written as soon as its pages are read, so a run that stops (the
+publisher fails, the job's time runs out) keeps every partition it finished, and the next run reads them again.
+
+- **Partitions.** A source whose html_table pages declare a place set (``PageParameters.places``) gets one partition
+  per place, named from that place's parameter values (``s-0``, ``c-82``), holding that place's pages. Any other
+  source is one partition, ``all``.
+- **Pace.** One crawler per host for this user (``access.HostLock``), and every request at the source's pace, at
+  least crawl.MIN_INTERVAL_S, with the time of each request written to the lake before it is sent
+  (``access.PaceStore``), so a restart can't send two requests closer than the pace. The getter under it is the
+  polite getter every read uses (robots.txt, the same pace in memory, a block stops the run).
+- **What is stored.** The publisher's records as read (private.write_records): never a computed value, never a field
+  the contract doesn't read. The models run over them in memory on each question, as for a live read.
+
+Never on a clinician's question: the fill is the maintainer's command (``fill-private``) and its workflow.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from health_data_registry.access import HostLock, PaceState, PaceStore
+from health_data_registry.registry import Dataset
+from health_data_registry.store import RawFetch
+
+ALL = "all"  # the one partition of a source without a place set
+_UNSAFE = re.compile(r"[^a-z0-9_.=-]+")
+
+
+@dataclass(frozen=True)
+class Part:
+    """One partition: its name, the pages it holds (a Read.scope, None for every page) and the place it is."""
+
+    name: str
+    scope: dict[str, frozenset[str]] | None
+    place: str | None = None
+
+
+def parts(ds: Dataset) -> list[Part]:
+    """The source's partitions, in the catalog's order. Two places whose names would collide are refused."""
+    from health_data_registry.source_config import HtmlTableConfig
+
+    cfg = ds.entry.source.config()
+    pset = cfg.pages.place_set() if isinstance(cfg, HtmlTableConfig) and cfg.pages is not None else None
+    if pset is None or pset.places is None:
+        return [Part(ALL, None)]
+    out: list[Part] = []
+    seen: dict[str, str] = {}
+    for row, place in zip(pset.values, pset.places, strict=True):
+        name = _UNSAFE.sub("_", "-".join(v.lower() for v in row)).strip("-_.=")[:64] or "_"
+        if not name[0].isalnum():
+            name = f"p{name}"[:64]
+        if name in seen:
+            raise ValueError(
+                f"{ds.id}: the places {seen[name]!r} and {place!r} would share partition {name!r}"
+            )
+        seen[name] = place
+        out.append(Part(name, {f: frozenset({v}) for f, v in zip(pset.fields, row, strict=True)}, place))
+    return out
+
+
+def missing_places(ds: Dataset, stored: Iterable[str]) -> list[str]:
+    """The declared places whose partition the store doesn't hold, in the catalog's order."""
+    have = set(stored)
+    return [p.place or p.name for p in parts(ds) if p.name not in have]
+
+
+class PersistedPace:
+    """Each request at least ``seconds`` after the last one to its host, by the time saved in the lake before the
+    request is sent, so a fill that restarts keeps the pace. Wraps the polite getter, which paces in memory too."""
+
+    def __init__(
+        self,
+        get: Callable[..., RawFetch],
+        lake: Path,
+        seconds: float,
+        *,
+        clock: Callable[[], float] = time.time,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.get, self.seconds, self.clock, self.sleep = get, seconds, clock, sleep
+        self.store = PaceStore(lake, clock=clock)
+
+    def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
+        host = url.split("/")[2].lower()
+        state = self.store.load(host)
+        if state.last_request_at is not None:
+            while (left := state.last_request_at + self.seconds - self.clock()) > 0:
+                self.sleep(left)
+        self.store.save(
+            PaceState(host=host, last_request_at=self.clock(), pace_s=self.seconds)
+        )  # before sending
+        return self.get(url, *args, **kwargs)
+
+    def __getattr__(self, name: str) -> Any:  # the polite getter's other attributes (its log, its policy)
+        return getattr(self.get, name)
+
+
+@dataclass
+class FillSummary:
+    source: str
+    written: list[str] = field(default_factory=list)  # partitions stored by this run, in order
+    rows: int = 0
+    failed: str | None = None  # the partition that stopped the run, if one did
+    reason: str | None = None
+
+
+def fill(
+    lake: Path,
+    ds: Dataset,
+    get: Callable[..., RawFetch],
+    *,
+    only: Iterable[str] | None = None,
+    hold_host: bool = True,
+    clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
+) -> FillSummary:
+    """Read and store the source's partitions in order (only those named in `only`, when given). Stops at the first
+    partition that can't be read: the ones before it stay stored, and the summary names it and why."""
+    from health_data_registry import private
+    from health_data_registry.adapters import pages
+    from health_data_registry.crawl import MIN_INTERVAL_S
+
+    private.require_private(ds)
+    if not ds.entry.models_in_memory:
+        raise private.PrivateRefused(
+            "not_modelled", f"{ds.id} has no models that run in memory, so it isn't filled page by page"
+        )
+    wanted = set(only) if only is not None else None
+    todo = [p for p in parts(ds) if wanted is None or p.name in wanted]
+    if wanted is not None and (unknown := sorted(wanted - {p.name for p in todo})):
+        raise ValueError(f"{ds.id} has no partition {', '.join(unknown)}")
+    seconds = max(MIN_INTERVAL_S, ds.entry.source.min_interval_s or 0.0)
+    paced = PersistedPace(get, lake, seconds, clock=clock, sleep=sleep)
+    fields = sorted({c.source_field for c in ds.contract.columns})
+    summary = FillSummary(ds.id)
+    with HostLock(ds.entry.source.host) if hold_host else _Nothing():
+        for part in todo:
+            records: list[dict[str, Any]] = []
+            fetches: list[RawFetch] = []
+            try:
+                for page in pages(ds.entry, paced, fields=fields, scope=part.scope):
+                    fetches.append(page.fetch)
+                    records += [
+                        {k: (None if v is None else str(v)) for k, v in r.items()} for r in page.records
+                    ]
+            except Exception as e:  # noqa: BLE001 - the parts already stored stay; the summary says where it stopped
+                summary.failed, summary.reason = part.name, str(e) or type(e).__name__
+                return summary
+            summary.rows += private.write_records(lake, ds, part.name, records, fetches)
+            summary.written.append(part.name)
+    return summary
+
+
+class _Nothing:
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(self, *exc: object) -> None:
+        return None

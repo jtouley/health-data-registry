@@ -766,8 +766,9 @@ class Engine:
                 held = self._private.get(ds.id)
                 if held is None:
                     continue  # read from its private store (private.read_rows) when first asked
-                try:
-                    staged = load_live(con, ds, held[0])  # in memory only, like a live table
+                try:  # in memory only, like a live table; a store with models runs them as a live read does
+                    prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
+                    staged = load_live(con, ds, held[0], provenance=prov)
                 except Exception:  # noqa: BLE001 - one bad store must not break the other sources
                     del self._private[ds.id]
                     continue
@@ -1032,23 +1033,34 @@ class Engine:
         from health_data_registry import private
 
         e = ds.entry
+        # A store of the publisher's own tables (its models run in memory) has no abstracts or papers to point to.
+        step = (
+            f"Open the tables on {e.publisher}'s page named above, and tell the maintainer so the private copy can "
+            "be filled or reconnected."
+            if e.models_in_memory
+            else None
+        )
         try:
             got = private.read_rows(self.lake, ds)
         except private.PrivateRefused as err:
             raise QueryRefused(
                 "private_store_refused",
                 f"{e.title} is kept in a private store, and that store isn't set up safely right now, so "
-                f"nothing was read from it. Open the abstracts on {e.source.landing_url} instead, and tell the "
-                "maintainer so they can fix the store's settings.",
+                f"nothing was read from it. Open {e.publisher}'s own page, {e.source.landing_url}, instead, and "
+                "tell the maintainer so they can fix the store's settings.",
+                step,
             ) from err
         if got is None:
             raise QueryRefused(
                 "private_store_unavailable",
                 f"{e.title} is kept in a private store because its terms don't allow a public copy, and this "
-                f"setup can't reach that store, so no rows are shown. Open the abstracts on {e.source.landing_url} "
-                "instead, or ask the maintainer to connect the private store.",
+                f"setup can't reach that store, so no rows are shown. Open {e.publisher}'s own page, "
+                f"{e.source.landing_url}, instead, or ask the maintainer to connect the private store.",
+                step,
             )
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
+        if e.models_in_memory:
+            return records, self._private_pages_manifest(ds, got)
         urls: list[str] = []
         shas: list[str] = []
         cols = [("source_url", "raw_sha256")] + [
@@ -1083,6 +1095,42 @@ class Engine:
             notes=notes,
         )
         return records, m
+
+    def _private_pages_manifest(self, ds: Dataset, got: Any) -> Manifest:
+        """The manifest of a private store of the publisher's pages (private.write_records): every stored page's
+        URL and sha256 (hard rule 8), the latest fetch time, and which declared places the store doesn't hold yet."""
+        from health_data_registry import private
+        from health_data_registry.private_fill import missing_places
+
+        e = ds.entry
+        stored = [pg for m in got.manifests for pg in (m.get("pages") or []) if isinstance(pg, dict)]
+        when = max((str(pg.get("retrieved_at") or "") for pg in stored), default="")
+        notes = private.notes(ds)
+        missing = missing_places(ds, [str(m.get("partition")) for m in got.manifests])
+        if missing:
+            shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+            notes.insert(
+                0,
+                f"The private copy doesn't hold every place yet: {shown} not yet read from {e.publisher}, so "
+                "those places have no rows here.",
+            )
+        return Manifest(
+            dataset=ds.id,
+            snapshot_id=f"private-{got.version}",
+            contract_version=ds.contract.version,
+            semantic_version=ds.semantic.version,
+            catalog_status=e.status,
+            retrieved_at=when,
+            source_urls=[str(pg.get("url")) for pg in stored],
+            raw_sha256=[str(pg.get("sha256")) for pg in stored],
+            row_count=len(got.rows),
+            licence=e.licence.id,
+            redistribution=False,
+            partial=bool(missing) or not got.complete,
+            origin="private",
+            release_ref=got.revision,
+            notes=notes,
+        )
 
     def _live_covers(self, ds: Dataset, live: Any) -> bool:
         """Does the live read in memory hold every page the current question's places need? A call that names no

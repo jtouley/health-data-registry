@@ -48,6 +48,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `mdhhs_sti_county` is kept in its own private store, by the maintainer's decision of 11 Dec 2026 (#549):
+  michigan.gov's terms forbid copying, and the maintainer, told so, decided to keep a private copy anyway. Never in
+  a public release, the public lake or git; the terms are on every answer. `fill-private` and
+  `.github/workflows/fill-private.yml` read MDHHS's pages a place at a time, 10 s a page, storing each place as soon
+  as it is read, and upload the store to the source's private dataset. Every tool reads the store, locally or
+  hosted, and runs the source's models over it in memory; an answer names any place the store doesn't hold yet, and
+  says so in plain words, with MDHHS's own page as the next step, when the store can't be reached. Contract 0.2.0.
 - `mdhhs_sti_county`: MDHHS's chlamydia, gonorrhea, primary and secondary syphilis and all-syphilis cases and rates
   per 100,000, by sex, for Michigan and each of its 83 counties, 2001-2024 (#549). michigan.gov's terms forbid
   copying, so it is read live for each question, 10 s a page, never stored, with the terms on every answer. A

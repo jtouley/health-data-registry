@@ -125,18 +125,19 @@ def stored(registry: Registry) -> list[Dataset]:
 
 
 def live_only(registry: Registry) -> list[Dataset]:
-    """The sources read live from the publisher on each question and never stored (ADR 0009): their models run in
-    memory on each live read, and in dbt only on CI's synthetic fixture lake."""
-    return [ds for ds in registry if ds.entry.tier == "live"]
+    """The sources whose models run in memory on each read (CatalogEntry.models_in_memory): those read live from the
+    publisher on each question and never stored (ADR 0009), and private-store sources with models, read from their
+    own private store (private.py). dbt runs their models only on CI's synthetic fixture lake."""
+    return [ds for ds in registry if ds.entry.models_in_memory]
 
 
 def modelled(registry: Registry) -> list[Dataset]:
     """Every source with generated dbt models, stored or live-only, in registry order."""
-    return [ds for ds in registry if ds.entry.licence.redistribution or ds.entry.tier == "live"]
+    return [ds for ds in registry if ds.entry.licence.redistribution or ds.entry.models_in_memory]
 
 
 def is_live_only(ds: Dataset) -> bool:
-    return ds.entry.tier == "live"
+    return ds.entry.models_in_memory
 
 
 def live_model_names(registry: Registry) -> set[str]:

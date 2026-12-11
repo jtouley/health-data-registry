@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/mdhhs_sti_county.odcs.yaml
     contract_id: mdhhs_sti_county
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - area_type

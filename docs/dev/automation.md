@@ -9,6 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job; when every source passes, publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; optional private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
+| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 04:47 | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI | Space `jtouley/health-data-registry-mcp` |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
@@ -158,6 +159,21 @@ uploads the `*.jsonl` files there. Nothing reaches the public release.
 
 `scripts/crawl_doi.py` comes with the DOI harvester (`feat/doi-harvest`) and **isn't on main yet**; until it is,
 each job skips with a notice.
+
+### Private-store fill (`fill-private.yml`)
+
+A private-store source whose models run in memory keeps the publisher's records, as read, in its own private
+dataset. Today that is `mdhhs_sti_county`: michigan.gov's terms forbid copying, and the maintainer decided on
+11 Dec 2026 (#549), knowing that, to keep a private copy anyway, never published. One job per source
+(`fail-fast: false`, 60-minute timeout, its own concurrency group) runs
+`health-data-registry fill-private <source>`, which stores one partition per declared place
+(`$HDR_LAKE/private/<source>/<partition>.jsonl` and its manifest), each written as soon as its pages are read, at
+least 10 s between pages with the time saved before each request. A run that stops part-way keeps and uploads the
+places it finished, then fails so the maintainer sees it; the next run reads every place again. The upload step
+accepts only the name `naming.py` gives for that source and sends the partitions and their manifests, never the
+raw pages. The server reads the store (local first, then the private dataset) and runs the source's models over
+it in memory on each question; when it can't reach the store, the answer says so and points to the publisher's
+own tables.
 
 ### Sitemap snapshots (`sitemaps.yml`)
 
@@ -372,7 +388,7 @@ secrets can override it for one use each, if the maintainer later wants narrower
 |---|---|---|
 | `HF_TOKEN` | Every workflow below | Write to the public dataset, the Space, and the private and ops datasets in [naming.md](naming.md) |
 | `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish | Write to `jtouley/health-data-registry` |
-| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `sitemaps.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
+| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `sitemaps.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
 | `HF_SPACE_TOKEN` (optional) | Overrides `HF_TOKEN` in `deploy-space.yml` | Write to the Space `jtouley/health-data-registry-mcp` |
 
 | Variable | Default | Meaning |

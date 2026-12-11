@@ -218,6 +218,75 @@ def write_raw_private(lake: Path, ds: Dataset, fetches: Iterable[RawFetch]) -> N
             tmp.replace(target)
 
 
+def write_records(
+    lake: Path,
+    ds: Dataset,
+    partition: str,
+    records: Iterable[Mapping[str, Any]],
+    fetches: list[RawFetch],
+) -> int:
+    """Store one partition of a private-store source whose models run in memory (CatalogEntry.models_in_memory):
+    the publisher's records exactly as read (text or null, hard rule 15), keyed by the source's raw fields, replacing
+    the partition whole. The raw pages go to the source's owner-only raw area first, and the manifest, written last,
+    names every page's URL, sha256 and fetch time (hard rule 8), so a read from the store cites what was fetched.
+
+    A field the source doesn't read is refused, never stored, as is a value that isn't text (the raw layer keeps
+    what the publisher sent, as sent). Returns the number of records."""
+    from health_data_registry.staging import raw_fields
+
+    require_private(ds)
+    if not ds.entry.models_in_memory:
+        raise PrivateRefused(
+            "not_modelled",
+            f"{ds.id} has no models that run in memory, so its rows are stored by contract column (write_rows)",
+        )
+    if not _PARTITION.fullmatch(partition):
+        raise PrivateRefused("bad_partition", f"{partition!r} is not a partition name")
+    if not fetches:
+        raise PrivateRefused(
+            "no_pages", f"{ds.id}: a partition is stored only with the pages it was read from"
+        )
+    allowed = set(raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns})))
+    kept: list[dict[str, Any]] = []
+    for r in records:
+        extra = sorted(set(r) - allowed)
+        if extra:
+            raise PrivateRefused(
+                "undeclared_field",
+                f"{ds.id}: {', '.join(extra)} is not a field this source reads, so it is never stored",
+            )
+        if any(v is not None and not isinstance(v, str) for v in r.values()):
+            raise PrivateRefused(
+                "not_as_sent", f"{ds.id}: a record holds a value that isn't text, so nothing was stored"
+            )
+        kept.append({k: r.get(k) for k in sorted(allowed)})
+    write_raw_private(lake, ds, fetches)
+    folder = _private_dir(area(lake, ds.id))
+    body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in kept)
+    manifest = {
+        "partition": partition,
+        "rows": len(kept),
+        "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+        "complete": True,
+        "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "contract_version": ds.contract.version,
+        "harvester_version": __version__,
+        "pages": [
+            {"url": f.url, "sha256": f.sha256, "retrieved_at": f.retrieved_at.astimezone(UTC).isoformat()}
+            for f in fetches
+        ],
+    }
+    tmp = folder / f".{partition}.jsonl.tmp"
+    tmp.write_text(body, encoding="utf-8")
+    tmp.chmod(0o600)
+    mtmp = folder / f".{partition}{MANIFEST_SUFFIX}.tmp"
+    mtmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    mtmp.chmod(0o600)
+    tmp.replace(folder / f"{partition}.jsonl")
+    mtmp.replace(_manifest_path(folder, partition))
+    return len(kept)
+
+
 def write_rows(
     lake: Path,
     ds: Dataset,
@@ -237,6 +306,11 @@ def write_rows(
     contract and harvester versions: its sha256 is the partition's version.
     """
     require_private(ds)
+    if ds.entry.models_in_memory:
+        raise PrivateRefused(
+            "records_only",
+            f"{ds.id}'s models run in memory over the publisher's records, so it stores records (write_records)",
+        )
     if not _PARTITION.fullmatch(partition):
         raise PrivateRefused("bad_partition", f"{partition!r} is not a partition name")
     keys = primary_key(ds)

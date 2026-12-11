@@ -1,0 +1,100 @@
+# Private-store fill: read a private-store source's pages, a place at a time, into its own PRIVATE Hugging Face
+# dataset (the maintainer's decision of 11 Dec 2026 for mdhhs_sti_county, #549). michigan.gov's terms forbid
+# copying; the maintainer decided to keep a private copy anyway, so nothing from this workflow reaches a public
+# release, the public lake or git.
+#
+# `health-data-registry fill-private` stores the source's records into $HDR_LAKE/private/<source>/, one partition per
+# place, each written as soon as its pages are read (the streaming batch), at the government-host pace (10 s between
+# pages, saved before each request; one crawler per host on the runner). The upload step sends only the partitions
+# and their manifests (*.jsonl, *.manifest.json), never the raw pages, to the governed private name.
+#
+# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it with a token limited to the private datasets). It is set
+# only on the upload step, never while the fill reads the publisher.
+name: Private-store fill
+
+on:
+  schedule:
+    # The 17th of each month, 04:47 UTC: MDHHS updates its tables yearly; off the hour, away from the other crawls.
+    - cron: "47 4 17 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fill:
+    name: Fill ${{ matrix.source }}
+    runs-on: ubuntu-latest
+    # 168 pages at 10 s is 28 minutes; the rest is the runner's set-up and the upload.
+    timeout-minutes: 60
+    concurrency:
+      group: fill-private-${{ matrix.source }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [mdhhs_sti_county]
+    env:
+      HDR_LAKE: ${{ github.workspace }}/lake
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+      SOURCE: ${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the token
+        id: gate
+        env:
+          HAS_TOKEN: ${{ (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::notice::No HF_TOKEN secret: the fill could not be kept, so nothing is read for $SOURCE."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: steps.gate.outputs.go == 'true'
+        with:
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Install dependencies (locked)
+        if: steps.gate.outputs.go == 'true'
+        run: uv sync --locked --no-dev
+
+      # A run that stops part-way still uploads the places it finished; the step's failure is kept for the end.
+      - name: Fill ${{ matrix.source }}
+        id: fill
+        if: steps.gate.outputs.go == 'true'
+        continue-on-error: true
+        run: uv run --no-sync health-data-registry fill-private "$SOURCE"
+
+      # Only the governed private name is accepted, so a wrong owner or a changed command can't send the rows to a
+      # public or unrelated repository.
+      - name: Upload to the source's private dataset
+        if: steps.gate.outputs.go == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          repo=$(uv run --no-sync python -m health_data_registry.naming private "$SOURCE") \
+            || { echo "::error::$SOURCE is not a catalog source id"; exit 1; }
+          folder="$HDR_LAKE/private/$SOURCE"
+          if [ ! -d "$folder" ] || ! ls "$folder"/*.jsonl > /dev/null 2>&1; then
+            echo "::notice::Nothing stored for $SOURCE; nothing uploaded."
+            exit 0
+          fi
+          # `hf upload --private` is ignored for an existing repo: refuse unless Hugging Face reports it private.
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf upload "$repo" "$folder" . --repo-type dataset --private \
+            --include "*.jsonl" --include "*.manifest.json" --exclude "raw/*" \
+            --commit-message "Private fill ${SOURCE}, run ${GITHUB_RUN_ID}"
+
+      - name: Report a fill that stopped part-way
+        if: steps.gate.outputs.go == 'true' && steps.fill.outcome == 'failure'
+        run: |
+          echo "::error::The fill of $SOURCE stopped before every place was read; the places it finished were uploaded, and the next run reads the rest again."
+          exit 1
