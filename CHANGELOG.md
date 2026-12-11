@@ -336,6 +336,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_foodnet_annual`, CDC FoodNet's laboratory-diagnosed infections
+  and incidence per 100,000 for Campylobacter, Cryptosporidium (to 2017), Cyclospora, Listeria, Salmonella, Shigella,
+  STEC, Vibrio and Yersinia, 1996-2024, for all FoodNet sites, by site and by age group, from FoodNet Fast's annual
+  summaries (wwwn.cdc.gov, one JSON document per year). Every answer names the FoodNet surveillance sites and says
+  they are never a state or the nation. Its series are gated (incidence, rate, FoodNet, active surveillance), so a
+  plain pathogen question still goes to NNDSS, BEAM and NORS. CDC's 2024 Campylobacter change (culture-diagnosed
+  only, not comparable with earlier years) is the first dated `caseDefinitions` entry, and get_trend now splits a
+  publisher's own rates at such a change, as it already did for counts. The `https_file` type gains a `json` format
+  (named arrays of flat records, every number kept as the document's text) and `query_years` (one document per
+  year, each checked to state the year asked); a repeated or blank key, an empty named array, or more than
+  `max_rows` records across all the years together is refused. compare_rates across two years of a publisher's own
+  rates now says when a dated case-definition change falls between them. Mart `fct_cdc_foodnet_annual`, generated
+  from its model contract, with each row's own yearly document address and sha256. The new defaulted `https_file`
+  config fields change the method digest of `cdc_sti_annual` and `cdc_svi_county`, so their next refresh builds a
+  new snapshot with the same values (#603).
 - New source, draft (contract not yet reviewed): `cdc_arbonet_wnv`, human West Nile virus disease cases reported to
   CDC's ArboNET by state of residence and year (probably of illness onset), 1999-2025, for all disease cases and for
   neuroinvasive disease cases, from the CSV behind the state map of CDC's West Nile virus historic data page, read
