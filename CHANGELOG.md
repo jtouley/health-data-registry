@@ -43,6 +43,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The vector-borne and zoonotic product's first port: `lyme_county_cases` ("West Nile, Lyme, ehrlichiosis by place
+  and season?"). A dbt view over CDC's Lyme disease county fact for 2022 onward that keeps every row, suppressed and
+  unknown counties included with their statuses in words, and names the source on each row. Nothing is summed; the
+  earlier case-definition eras and NNDSS arboviral rows are later ports, never one trend with this one. No tool reads
+  it yet.
+
 - The first data product port: `respnet_hospitalization_rates`, the respiratory viruses product's first port ("How
   busy are COVID-19, flu and RSV, nationally and in Detroit?"). A dbt view over the RESP-NET fact that keeps its
   hospitalization-rate rows (rates per 100,000; the clinical-outcome percents stay in the fact), names each network's

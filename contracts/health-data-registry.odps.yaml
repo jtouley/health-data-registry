@@ -347,6 +347,14 @@ outputPorts:
     customProperties:
       - {property: dataProduct, value: respiratory_viruses}
       - {property: hosted, value: false}
+  - name: lyme_county_cases
+    description: Vector-borne and zoonotic, first port. CDC's Lyme disease cases by county of residence, 2022 onward, by year, state, case status, sex and age group, with CDC's suppression and unknown markers kept and stated on every row.
+    type: tables
+    version: 0.1.0
+    contractId: lyme_county_cases
+    customProperties:
+      - {property: dataProduct, value: vector_borne_zoonotic}
+      - {property: hosted, value: false}
 customProperties:
   - property: dataProducts
     description: >-
@@ -357,6 +365,9 @@ customProperties:
       - id: respiratory_viruses
         name: Respiratory viruses
         question: How busy are COVID-19, flu and RSV, nationally and in Detroit?
+      - id: vector_borne_zoonotic
+        name: Vector-borne and zoonotic
+        question: West Nile, Lyme, ehrlichiosis by place and season?
   - property: hub
     value: One Hugging Face dataset; each source in its own folder (<source>/data/<source>.parquet) with its card.
   - property: releases

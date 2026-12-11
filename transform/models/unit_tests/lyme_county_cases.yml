@@ -1,0 +1,19 @@
+# Hand-written dbt unit test of lyme_county_cases, the first output port of the vector-borne and zoonotic data product
+# (contracts/models/lyme_county_cases.odcs.yaml). The port keeps every row of the Lyme fact: a suppressed county, an
+# unknown state and an unpublished count stay, each with its status in words, so CDC's suppression is never hidden.
+# Nothing is summed, the source is named on every row, and the provenance columns keep their values.
+version: 2
+unit_tests:
+- name: lyme_county_cases_keeps_every_row_with_its_status_and_names_the_source
+  model: lyme_county_cases
+  given:
+  - input: ref('fct_cdc_lyme_county')
+    rows:
+    - {condition: Lyme disease, year: 2023, state: MI, fips: '26163', place_key: US-26163, case_status: Confirmed, frequency: 12, value_status: published, state_status: two-letter state postal code, county_status: five-digit county FIPS code, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {condition: Lyme disease, year: 2023, state: MI, fips: Suppressed, place_key: 'not keyed: fips holds no five-digit county FIPS code (county_status says why)', case_status: Probable, frequency: 3, value_status: published, state_status: two-letter state postal code, county_status: suppressed by CDC (fewer than 5 records share the group), is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {condition: Lyme disease, year: 2023, state: Unknown, fips: Unknown, place_key: 'not keyed: fips holds no five-digit county FIPS code (county_status says why)', case_status: Confirmed, frequency: null, value_status: 'not published: the publisher''s cell is empty', state_status: not reported (Unknown), county_status: not reported (Unknown), is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {source_id: cdc_lyme_county, fips: '26163', place_key: US-26163, frequency: 12, county_status: five-digit county FIPS code, snapshot_id: s1, raw_sha256: h1}
+    - {source_id: cdc_lyme_county, fips: Suppressed, place_key: 'not keyed: fips holds no five-digit county FIPS code (county_status says why)', frequency: 3, county_status: suppressed by CDC (fewer than 5 records share the group), snapshot_id: s1, raw_sha256: h1}
+    - {source_id: cdc_lyme_county, fips: Unknown, place_key: 'not keyed: fips holds no five-digit county FIPS code (county_status says why)', frequency: null, county_status: not reported (Unknown), snapshot_id: s1, raw_sha256: h1}
