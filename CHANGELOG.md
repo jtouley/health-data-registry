@@ -66,6 +66,18 @@ All notable changes to this project are documented here. The format follows
   by that group (a dimension its count series declares): a group's rate needs its own population, and a group's
   count is never divided by everyone's. A comparison whose condition two sources publish under the same name says
   to ask again with source_id.
+- Source `ahead_ehe_indicators`: AHEAD's six Ending the HIV Epidemic indicators (new diagnoses, estimated
+  incidence, knowledge of status, linkage to care, viral suppression and PrEP coverage) for every state, DC and
+  Puerto Rico from 2017, read from the "State totals" sheet of AHEAD's "Download All Data" workbook on
+  ahead-files.hiv.gov through the generic `https_file` type (config only). Every published figure comes with its
+  denominator, its 95% interval and relative standard error where AHEAD gives them, and AHEAD's notes as caveats:
+  2025 and 2026 preliminary, empty cells never zero, and CDC's advice not to cite specific PrEP coverage points.
+  These are the EHE initiative's monitoring indicators from CDC's surveillance, not clinic or Ryan White data.
+  AHEAD declares CC0, but its PrEP numerators come from IQVIA pharmacy data whose reuse terms aren't
+  confirmed, so the source is read live from AHEAD for each answer and never stored or published until the
+  maintainer decides. A completeness rule catches a change in the length of
+  AHEAD's notes under the data. Fact model `fct_ahead_ehe_indicators`, dbt unit tests, synthetic fixtures and a
+  network check. Contract 0.1.0, draft.
 - Source `nchs_covid_deaths_week_state`: NCHS's Provisional COVID-19 Death Counts by Week Ending Date and State
   (data.cdc.gov r8kw-7aab, updated weekly). Deaths involving COVID-19, pneumonia and influenza, and deaths from all
   causes, for each state, the District of Columbia, New York City, Puerto Rico and the United States, by week, month,
@@ -92,6 +104,14 @@ All notable changes to this project are documented here. The format follows
   Routing comes from each layer's declared question kinds. Sources a session finds that we don't hold are logged,
   and an agent session drafts their pull requests through the factory (#285). Its context section describes
   `main` as of 11 Dec 2026. No code changes (#283).
+- The mart `fct_cdc_abcs_pneumococcal` for CDC's ABCs invasive pneumococcal disease table (#283), generated from
+  its model contract: every published cell (case and death rates by age and race, rates by vaccine serotype group
+  and age, counts, syndromes and antibiotic resistance) with whether it was published, CDC's labelled totals
+  flagged and never added, and on every row the place (the ABCs surveillance areas, pooled surveillance sites,
+  never a state or the nation), the year grain, that CDC gives no interval, and CDC's 2010 change in how missing
+  data are handled (to multiple imputation). The catalog's geography is now `surveillance_sites`, the level
+  `list_sources`' `geography_level` filter takes, so the filter finds it and `suggest_datasets` describes it as
+  pooled surveillance sites, as it does the other Emerging Infections Program source.
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
@@ -104,9 +124,25 @@ All notable changes to this project are documented here. The format follows
   and raw file hashes it read, the contract and semantic model versions and hashes, the code commit, the dbt and
   DuckDB versions, the dbt settings, and the quality checks it passed. The same inputs always give the same file,
   byte for byte. `get_provenance` names the build and the file's fingerprint (ADR 0017).
+- RESP-NET clinical percents far from their other seasons are named: FluSurv-NET's 2025-26 percent admitted to
+  intensive care (72.8, against 13 to 18 in every other season) and on mechanical ventilation (50.2) now carry a
+  warning check, `overall_clinical_percent_far_from_other_seasons`, which compares each figure only with the same
+  network, site and kind of period in other seasons. Answers qualify them and never drop or change them; why is an
+  open question for CDC's notes. The 0.0 clinical percents of the season under way get an open question too: a
+  real zero, too few patients, or not yet reported? Contract 0.2.0, a rules change: hosted RESP-NET answers stop
+  until a rebuilt release passes the release gate and the go-live runs (hard rule 17); no re-pull is needed.
 
 ### Fixed
 
+- NHSN antimicrobial resistance could not be loaded. CDC leaves the upper 95% bound empty on its rows at 100%
+  resistant (66 of 2,627,313 rows on 2 Dec 2026), and the error-severity rule `interval_filled_where_percent`
+  then held back the whole copy, so a fresh lake had no NHSN. CDC's column descriptions and methodology say the
+  bounds come only with a calculated percent, never that every calculated percent has both, so the rule is now a
+  warning: the copy is written, and answers carry the count as a caveat. A bound column that comes in empty on
+  every row with a percent still holds back the copy, through a new error rule,
+  `interval_column_not_empty_where_percent`. Contract 0.2.0, a rules change: the raw layer is unchanged, and
+  hosted NHSN answers stop until a release rebuilt under 0.2.0 passes the release gate and the go-live runs (hard
+  rule 17).
 - A stored raw file is never trusted for its name (#269). Whenever a refresh reuses `raw/<sha256>`, streamed
   pages included, the file is hashed again, and one that no longer matches, is a link or is missing is refused in
   plain words with a next step; the private raw area does the same. The build pin and the transform don't re-hash
@@ -336,6 +372,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_foodnet_annual`, CDC FoodNet's laboratory-diagnosed infections
+  and incidence per 100,000 for Campylobacter, Cryptosporidium (to 2017), Cyclospora, Listeria, Salmonella, Shigella,
+  STEC, Vibrio and Yersinia, 1996-2024, for all FoodNet sites, by site and by age group, from FoodNet Fast's annual
+  summaries (wwwn.cdc.gov, one JSON document per year). Every answer names the FoodNet surveillance sites and says
+  they are never a state or the nation. Its series are gated (incidence, rate, FoodNet, active surveillance), so a
+  plain pathogen question still goes to NNDSS, BEAM and NORS. CDC's 2024 Campylobacter change (culture-diagnosed
+  only, not comparable with earlier years) is the first dated `caseDefinitions` entry, and get_trend now splits a
+  publisher's own rates at such a change, as it already did for counts. The `https_file` type gains a `json` format
+  (named arrays of flat records, every number kept as the document's text) and `query_years` (one document per
+  year, each checked to state the year asked); a repeated or blank key, an empty named array, or more than
+  `max_rows` records across all the years together is refused. compare_rates across two years of a publisher's own
+  rates now says when a dated case-definition change falls between them. Mart `fct_cdc_foodnet_annual`, generated
+  from its model contract, with each row's own yearly document address and sha256. The new defaulted `https_file`
+  config fields change the method digest of `cdc_sti_annual` and `cdc_svi_county`, so their next refresh builds a
+  new snapshot with the same values (#603).
 - New source, draft (contract not yet reviewed): `cdc_arbonet_wnv`, human West Nile virus disease cases reported to
   CDC's ArboNET by state of residence and year (probably of illness onset), 1999-2025, for all disease cases and for
   neuroinvasive disease cases, from the CSV behind the state map of CDC's West Nile virus historic data page, read

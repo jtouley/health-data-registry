@@ -180,6 +180,66 @@ def _member_path(v: str) -> str:
     return v
 
 
+_JSON_KEY: Final = r"^[A-Za-z][A-Za-z0-9_]{0,63}$"
+
+
+class JsonRecords(Strict):
+    """Where the records sit in a JSON document (https_file, format json): named top-level arrays of flat objects.
+
+    Each array's objects are read as records keyed by the publisher's own field names, every number as the exact
+    text the document holds (never re-rounded through a float). ``array_field`` is the field the adapter adds to
+    every record, naming the array it came from (metadata, hard rule 15). ``document_fields`` are top-level scalar
+    values the document prints once for all its arrays (a summary's year), copied onto each record under their own
+    names, as pdf_table's parse hook copies facts a document prints once.
+    """
+
+    arrays: list[str] = Field(min_length=1, max_length=20)
+    array_field: str = Field(pattern=r"^[a-z][a-z0-9_]{1,40}$")
+    document_fields: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("arrays", "document_fields")
+    @classmethod
+    def _keys(cls, v: list[str]) -> list[str]:
+        for k in v:
+            if not re.fullmatch(_JSON_KEY, k):
+                raise ValueError(
+                    f"{k!r} is not a plain top-level JSON key (a letter, then letters, digits or _)"
+                )
+        if len(set(v)) != len(v):
+            raise ValueError("a JSON key is listed twice")
+        return v
+
+    @model_validator(mode="after")
+    def _apart(self) -> JsonRecords:
+        if set(self.arrays) & set(self.document_fields):
+            raise ValueError("a top-level key is either an array of records or a document field, not both")
+        if self.array_field in self.document_fields:
+            raise ValueError(
+                "array_field names a field the adapter adds, so it can't also be a document field"
+            )
+        return self
+
+
+class QueryYears(Strict):
+    """One request per year: the catalogued ``api_url`` with ``?<param>=<year>`` for each year first..last.
+
+    Each year's document is its own raw fetch. ``echo_field`` is the top-level field in which the document states
+    the year it holds: a document whose value there is not the year asked for is refused, so a publisher that
+    answers an unknown year with a default year is never read as that year.
+    """
+
+    param: str = Field(pattern=r"^[a-z][a-z0-9_]{0,30}$")
+    first: int = Field(ge=1900, le=2100)
+    last: int = Field(ge=1900, le=2100)
+    echo_field: str = Field(pattern=_JSON_KEY)
+
+    @model_validator(mode="after")
+    def _order(self) -> QueryYears:
+        if not 0 <= self.last - self.first <= 60:
+            raise ValueError("query years run from first to last, at most 60 years")
+        return self
+
+
 # ------------------------------------------------------------------------------------ declared POST requests
 # ADR 0021: a publisher read endpoint that serves its data only to a POST is declared here, as data. The ceilings
 # are bounds of this schema (ADR 0021 section 2): they limit what a catalog entry may ask the core to send, and
@@ -334,14 +394,16 @@ class PostRequest(Strict):
 
 
 class HttpsFileConfig(Strict):
-    """One file over HTTPS: csv or xlsx, alone or as one named member of a zip archive.
+    """One file over HTTPS: csv or xlsx, alone or as one named member of a zip archive; or a JSON document whose
+    named arrays hold the records, alone or once per year (``query_years``).
 
     Records are keyed by the header row's labels, every value as stored: CSV text as written; for xlsx the cell's
     stored value (a number as stored, never the rounded or percent display) with its number format beside it,
-    a formula's cached value, never a recalculation.
+    a formula's cached value, never a recalculation; for JSON each object's own field names, every number as the
+    text the document holds.
     """
 
-    format: Literal["csv", "xlsx"]
+    format: Literal["csv", "xlsx", "json"]
     encoding: str = "utf-8"  # csv only, from the publisher's documentation
     zip_member: str | None = None  # the one member read from a .zip, by exact path
     sheet: str | None = None  # xlsx only, and required: by name, never by position
@@ -353,6 +415,11 @@ class HttpsFileConfig(Strict):
     max_ratio: int = cap(100, ceiling=1_000)
     max_members: int = cap(1_000, ceiling=10_000)
     max_rows: int = cap(1_000_000, ceiling=5_000_000)
+    json_records: JsonRecords | None = None  # format json only, and required there
+    query_years: QueryYears | None = None  # format json only: one document per year
+    # format json: a larger document is refused; the ceiling is the fetcher's own cap on any body (fetch.get)
+    max_document_bytes: int = cap(20_000_000, ceiling=50_000_000)
+
     # A declared POST (ADR 0021), for a publisher whose download answers only a POST; absent: a GET, as before.
     request: PostRequest | None = None
 
@@ -390,6 +457,33 @@ class HttpsFileConfig(Strict):
             raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
+        if (self.format == "json") != (self.json_records is not None):
+            raise ValueError(
+                "a json document names its record arrays (json_records:), and only a json document does"
+            )
+        if self.format == "json":
+            grid = {"header_row": 1, "skip_footer_rows": 0, "zip_member": None, "encoding": "utf-8"}
+            if any(getattr(self, k) != v for k, v in grid.items()):
+                raise ValueError(
+                    "header_row, skip_footer_rows, zip_member and encoding apply to csv and xlsx only"
+                )
+        if self.format == "json" and self.request is not None:
+            raise ValueError(
+                "a json document is read with GET (once, or once per query_years year); a declared POST request "
+                "applies to csv and xlsx files only"
+            )
+        if self.query_years is not None:
+            if self.format != "json":
+                raise ValueError("query_years applies to a json document only")
+            if self.expected_sha256 is not None:
+                raise ValueError("expected_sha256 pins one file; a document per year can't share one pin")
+            if (
+                self.json_records is not None
+                and self.query_years.echo_field not in self.json_records.document_fields
+            ):
+                raise ValueError(
+                    "query_years.echo_field is one of json_records.document_fields, so every row keeps it"
+                )
         return self
 
 
