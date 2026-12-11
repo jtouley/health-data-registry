@@ -26,7 +26,7 @@ schema:
           condition: {column: sti, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_sti_annual}
-      - {property: candidateKey, value: [sti, year], description: "One row per infection and year, the source contract's error-level rule one_row_per_sti_and_year."}
+      - {property: candidateKey, value: [sti, year], description: "One row per infection and year. The error-level check is upstream: the source contract's rule one_row_per_sti_and_year fails the build on int_cdc_sti_annual, and this fact only renames and qualifies those rows, so the warning-level key test here is a second look, not the only guard."}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: surveillance_series}
     properties:
@@ -50,7 +50,7 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "The file's footnote: '* 2024 data are provisional as of August 14, 2025.' The source contract's rule read_from_the_2024_provisional_data_files fails any load read from another edition's file, so this mark is never read with another edition's footnote."
+            description: "The file's footnote: '* 2024 data are provisional as of August 14, 2025.', the same footnote the source contract's year column declares in periodMarks (the read path's status for '2024*'; a test keeps the two in step). The source contract's rule read_from_the_2024_provisional_data_files fails any load read from another address or from changed bytes, so this mark is never read with another edition's footnote."
             value:
               cases: [{when: {column: year, equals: "2024*"}, then: "provisional as of August 14, 2025"}]
               otherwise: "as published"

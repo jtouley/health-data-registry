@@ -45,7 +45,8 @@ models:
   - odcs_check:
       name: cdc_sti_annual_read_from_the_2024_provisional_data_files
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE document_url IS NULL OR document_url NOT LIKE '%STI-Surveillance-Report-2024-Provisional_data-files.zip'
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE document_url IS NULL OR document_url <> 'https://www.cdc.gov/sti-statistics/media/files/2025/09/STI-Surveillance-Report-2024-Provisional_data-files.zip'
+          OR document_sha256 IS NULL OR document_sha256 <> 'b02c137cd63cd25a49a896a7cbf0fcf0ca614b58e4ec09b86969b3fc65f82439'
         condition: measured = 0
       config:
         severity: error
@@ -53,10 +54,12 @@ models:
           dimension: consistency
           rule: read_from_the_2024_provisional_data_files
           contract: contracts/cdc_sti_annual.odcs.yaml
-          checks: 'Structural fact: this contract, and the provisional label fct_cdc_sti_annual gives the year ''2024*'',
-            describe the 2024 (provisional) data files, whose address names them (...STI-Surveillance-Report-2024-Provisional_data-files.zip).
-            A load read from any other file fails here, so a later edition''s marks can''t be read with this one''s
-            footnote: its api_url, this rule and the mart''s derivedBy change together, in a reviewed contract change.'
+          checks: 'Structural fact: this contract, the year column''s periodMarks and the provisional label fct_cdc_sti_annual
+            gives the year ''2024*'' describe one file, the 2024 (provisional) data files as fetched on 2026-12-11
+            (this address, sha256 b02c137c...). A load read from any other address, or from changed bytes at this
+            address (CDC finalising the 2024 counts in place), fails here, so another edition''s marks are never
+            read with this one''s footnote: the catalog''s api_url and expected_sha256, this rule, periodMarks and
+            the mart''s derivedBy change together, in a reviewed contract change.'
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: cdc_sti_annual_rows_staging_to_intermediate
       arguments:

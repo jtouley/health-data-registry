@@ -1,7 +1,9 @@
 dataset: cdc_sti_annual
 # 0.1.0: first draft. One national count per infection and year, read from its one published cell and never
 # added across infections. The year is CDC's text ('2024*' marks the provisional year), so the time dimension is
-# the year as written.
+# the year as written; the contract's periodMarks gives '2024*' its provisional status and lets the analyses read it as
+# 2024. No series sets place_coverage: each covers the whole nation the catalog declares (geography: [nation]), so its
+# place is the United States (50 states and DC, the contract's geographyBasis) and the Census denominator applies.
 version: 0.1.0
 dimensions:
   - {name: sti, column: sti, type: categorical, non_additive: true, non_additive_reason: "chlamydia, gonorrhea and total syphilis are different infections; one person can have more than one", description: "Chlamydia, Gonorrhea or Total syphilis."}
@@ -23,23 +25,19 @@ series:
     measure: cases
     filters: {sti: "Chlamydia"}
     time_dimension: year
-    place_coverage: "the United States (50 states and DC, not the territories)"
   - condition: "Gonorrhea"
     label: "Gonorrhea, reported cases, United States (CDC STI Surveillance; 2024 provisional)"
     metric: annual_cases
     measure: cases
     filters: {sti: "Gonorrhea"}
     time_dimension: year
-    place_coverage: "the United States (50 states and DC, not the territories)"
   - condition: "Total syphilis"
     label: "Syphilis, all stages and congenital, reported cases, United States (CDC STI Surveillance; 2024 provisional)"
     metric: annual_cases
     measure: cases
     filters: {sti: "Total syphilis"}
     time_dimension: year
-    place_coverage: "the United States (50 states and DC, not the territories)"
 generic_series:
   - metric: annual_cases
     measure: cases
-    place_coverage: "the United States (50 states and DC, not the territories)"
     time_dimension: year

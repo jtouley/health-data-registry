@@ -733,6 +733,22 @@ class Column:
     # from the publisher's own definition. get_series shows both with every answer that reads the column, so a
     # figure named like a disease (a wastewater level, a vaccination coverage) never reads as its cases.
     meaning: tuple[str, str] | None = None
+    # customProperties.periodMarks on a text time column: the mark the publisher writes after a period and what
+    # its footnote says the mark means (STI Surveillance: '2024*', "* 2024 data are provisional as of August 14,
+    # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
+    # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
+    period_marks: tuple[tuple[str, str], ...] = ()
+
+    def period_mark(self, value: object) -> tuple[str, str] | None:
+        """The declared mark a period value ends with and what it means, or None."""
+        text = str(value).strip()
+        return next(((m, why) for m, why in self.period_marks if text.endswith(m) and text != m), None)
+
+    def period_value(self, value: object) -> str:
+        """A period as published without its declared mark ('2024*' reads as '2024'); else as published."""
+        text = str(value).strip()
+        mark = self.period_mark(text)
+        return text[: -len(mark[0])] if mark else text
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -1035,6 +1051,12 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 "(flagFor)"
             )
         pairs = {k: _pairs(cp.get(k), f"{expected_id}.{name}.{k}") for k in _PAIR_PROPS}
+        marks = _pairs(cp.get("periodMarks"), f"{expected_id}.{name}.periodMarks")
+        if marks and (ptype != "VARCHAR" or role != "dimension" or any(not m.strip() for m, _ in marks)):
+            raise RegistryError(
+                f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
+                "mark the publisher writes after a period to its footnote's words"
+            )
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
             raise RegistryError(
@@ -1070,6 +1092,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
+                period_marks=marks,
             )
         )
     if not cols:

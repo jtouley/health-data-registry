@@ -36,7 +36,7 @@ schema:
           organismResistance: null
           period: Year
           provisionalFlag: Year
-        description: "Condition is the STI column. CDC's case definitions are not in the file (see openQuestions). Period is the year, whose '*' marks a provisional year (the file's footnote)."
+        description: "Condition is the STI column. CDC's case definitions are not in the file (see openQuestions). Period is the year, whose '*' marks a provisional year (the file's footnote): the year column's periodMarks declares it, and the read path gives every '2024*' row that status."
     quality:
       - id: rows_raw_to_staging
         type: custom
@@ -85,6 +85,9 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: Year}
+          - property: periodMarks
+            value: {"*": "2024 data are provisional as of August 14, 2025."}
+            description: "The file's footnote, quoted: '* 2024 data are provisional as of August 14, 2025.' The year stays as written; every answer row for '2024*' says what the mark means, and the rate, trend and comparison tools read it as 2024. The rule read_from_the_2024_provisional_data_files keeps this footnote to this edition's file."
       - name: cases
         physicalType: BIGINT
         logicalType: integer
@@ -122,8 +125,8 @@ schema:
             dimension: consistency
             severity: error
             type: sql
-            description: "Structural fact: this contract, and the provisional label fct_cdc_sti_annual gives the year '2024*', describe the 2024 (provisional) data files, whose address names them (...STI-Surveillance-Report-2024-Provisional_data-files.zip). A load read from any other file fails here, so a later edition's marks can't be read with this one's footnote: its api_url, this rule and the mart's derivedBy change together, in a reviewed contract change."
-            query: "SELECT COUNT(*) FROM {object} WHERE document_url IS NULL OR document_url NOT LIKE '%STI-Surveillance-Report-2024-Provisional_data-files.zip'"
+            description: "Structural fact: this contract, the year column's periodMarks and the provisional label fct_cdc_sti_annual gives the year '2024*' describe one file, the 2024 (provisional) data files as fetched on 2026-12-11 (this address, sha256 b02c137c...). A load read from any other address, or from changed bytes at this address (CDC finalising the 2024 counts in place), fails here, so another edition's marks are never read with this one's footnote: the catalog's api_url and expected_sha256, this rule, periodMarks and the mart's derivedBy change together, in a reviewed contract change."
+            query: "SELECT COUNT(*) FROM {object} WHERE document_url IS NULL OR document_url <> 'https://www.cdc.gov/sti-statistics/media/files/2025/09/STI-Surveillance-Report-2024-Provisional_data-files.zip' OR document_sha256 IS NULL OR document_sha256 <> 'b02c137cd63cd25a49a896a7cbf0fcf0ca614b58e4ec09b86969b3fc65f82439'"
             mustBe: 0
       - name: document_sha256
         physicalType: VARCHAR

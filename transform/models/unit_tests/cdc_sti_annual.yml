@@ -10,9 +10,9 @@ unit_tests:
   - input: source('raw', 'cdc_sti_annual')
     format: sql
     rows: |
-      select 'Chlamydia' as "STI", '2023' as "Year", '1648568' as "Cases", 'General' as "STI (number format)", 'General' as "Year (number format)", 'General' as "Cases (number format)", 'u' as "document_url", 'd' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      select 'Chlamydia' as "STI", '2023' as "Year", '1648568' as "Cases", 'u' as "document_url", 'd' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
-      select 'Total syphilis', '2024*', '190242', 'General', 'General', 'General', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      select 'Total syphilis', '2024*', '190242', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
   expect:
     rows:
     - {sti: Chlamydia, year: "2023", cases: 1648568}

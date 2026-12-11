@@ -38,6 +38,9 @@ source:
     # The sheet ends with a blank row and CDC's note '* 2024 data are provisional as of August 14, 2025.' (read
     # 2026-12-05): two footer rows, not data. The note's fact is in the contract (the year column's '*').
     skip_footer_rows: 2
+    # The bytes read on 2026-12-11. The 2024 footnote ('2024 data are provisional as of August 14, 2025') is read
+    # only with this file: a changed file at the same address is refused until a maintainer reviews it.
+    expected_sha256: b02c137cd63cd25a49a896a7cbf0fcf0ca614b58e4ec09b86969b3fc65f82439
 codebook_url: https://www.cdc.gov/sti-statistics/annual/index.html
 caveats:
   - "National figures only, the 50 states and DC (CDC: 'Cases and rates shown in this table include District of Columbia but exclude US territories'). No state, county or demographic rows: CDC postponed publishing 2024 NNDSS case data during its move to the One CDC Data Platform and published some national STI data as provisional."
