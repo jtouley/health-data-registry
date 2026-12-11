@@ -5552,6 +5552,160 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cms_hai_national
+    description: 'Raw records of Healthcare Associated Infections - National (CMS Care Compare): national standardized
+      infection ratios as the adapter hands them on, every value as text: the publisher''s own fields, or for a
+      wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
+      LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cms_hai_national.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - End Date
+      - Footnote
+      - Measure ID
+      - Measure Name
+      - Score
+      - Start Date
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+    columns:
+    - name: End Date
+      data_type: varchar
+      description: Publisher field End Date, as text; read into end_date (Last day of CMS's 12-month reporting period,
+        read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text). The period is named by it.)
+    - name: Footnote
+      data_type: varchar
+      description: 'Publisher field Footnote, as text; read into footnote (CMS''s footnote code for the row, kept
+        as published (empty for none): it says why a value is missing or how to read it. The meanings are quoted
+        from CMS''s Footnote Crosswalk.)'
+    - name: Measure ID
+      data_type: varchar
+      description: 'Publisher field Measure ID, as text; read into measure_id (CMS''s code for the measure: HAI_1
+        CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal hysterectomy, HAI_5 MRSA bacteremia,
+        HAI_6 C. difficile (CMS''s data dictionary); SIR is the standardized infection ratio.)'
+    - name: Measure Name
+      data_type: varchar
+      description: Publisher field Measure Name, as text; read into measure_name (CMS's name for the measure, exactly
+        as published (e.g. 'Clostridium Difficile (C.Diff)'). CLABSI and CAUTI cover ICUs and select wards.)
+    - name: Score
+      data_type: varchar
+      description: Publisher field Score, as text; read into score (The national standardized infection ratio for
+        the measure, as CMS sent it (written '1' for every measure on 2026-12-11). Unitless. Empty where CMS writes
+        'Not Available', never a zero.)
+    - name: Start Date
+      data_type: varchar
+      description: Publisher field Start Date, as text; read into start_date (First day of CMS's 12-month reporting
+        period, read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text).)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CMS: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CMS: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CMS: the address of the file this row was
+        read from (the link CMS''s metadata named at the time).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cms_hai_state
+    description: 'Raw records of Healthcare Associated Infections - State (CMS Care Compare): standardized infection
+      ratios by state as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide
+      table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
+      LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cms_hai_state.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - End Date
+      - Footnote
+      - Measure ID
+      - Measure Name
+      - Score
+      - Start Date
+      - State
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+    columns:
+    - name: End Date
+      data_type: varchar
+      description: Publisher field End Date, as text; read into end_date (Last day of CMS's 12-month reporting period,
+        read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text). The period is named by it.)
+    - name: Footnote
+      data_type: varchar
+      description: 'Publisher field Footnote, as text; read into footnote (CMS''s footnote code for the row, kept
+        as published (empty for none): it says why a value is missing or how to read it. The meanings are quoted
+        from CMS''s Footnote Crosswalk.)'
+    - name: Measure ID
+      data_type: varchar
+      description: 'Publisher field Measure ID, as text; read into measure_id (CMS''s code for the measure and statistic:
+        HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal hysterectomy, HAI_5
+        MRSA bacteremia, HAI_6 C. difficile (CMS''s data dictionary), then SIR (the standardized infection ratio),
+        CILOWER (its lower confidence limit) or CIUPPER (its upper confidence limit).)'
+    - name: Measure Name
+      data_type: varchar
+      description: 'Publisher field Measure Name, as text; read into measure_name (CMS''s name for the measure and
+        statistic, exactly as published: the bare infection name is the SIR (e.g. ''Clostridium Difficile (C.Diff)'');
+        a name ending '': Lower Confidence Limit'' or '': Upper Confidence Limit'' is that SIR''s limit. CLABSI
+        and CAUTI cover ICUs and select wards.)'
+    - name: Score
+      data_type: varchar
+      description: 'Publisher field Score, as text; read into score (The published value of the row''s statistic,
+        as CMS sent it: the standardized infection ratio (observed infections / predicted infections) on a SIR row,
+        or its lower or upper confidence limit on a CILOWER or CIUPPER row. Unitless. Empty where CMS wrote ''Not
+        Available'' (the footnote says why), never a zero.)'
+    - name: Start Date
+      data_type: varchar
+      description: Publisher field Start Date, as text; read into start_date (First day of CMS's 12-month reporting
+        period, read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text).)
+    - name: State
+      data_type: varchar
+      description: Publisher field State, as text; read into state (The state, DC or territory, by its two-letter
+        postal code as CMS writes it (PR, GU, VI, AS and MP are territories). The figure pools that place's reporting
+        hospitals; whose state a hospital is counted in is an open question.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CMS: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CMS: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CMS: the address of the file this row was
+        read from (the link CMS''s metadata named at the time).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: detroit_dhd_covid_archive_daily
     description: 'Raw records of Daily COVID-19 cases in Detroit by date of illness, March 2020 to May 2026 (Detroit
       Health Department COVID-19 Archived Dashboard) as the adapter hands them on, every value as text: the publisher''s
