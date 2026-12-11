@@ -345,7 +345,7 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
   `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 5 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
+  its mutant numbers, to about 5 to 6 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
   for `registry.py`; a shard's job limit is 60 minutes). The split comes from the module's source and the changed functions alone, read with the
   same Python 3.12 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong

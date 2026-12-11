@@ -88,7 +88,8 @@ NO_COVER = re.compile(r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)")
 SEP = "ǁ"
 
 # Shard sizes, in estimated mutants (estimate_mutants comes within about 0.7 to 1.3 times mutmut's count), for
-# about 5 minutes of mutants per shard at the slowest ordinary rate (the history below; 280 is about 5.2). Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
+# about 5 to 6 minutes of mutants per shard at the slowest ordinary rate (the history below; 320 is about 5.9).
+# Measured 25 Nov 2026 on GitHub's runners (PR #49, CI run 45536523615):
 # mutants ran at 54 to 145 a minute, except registry.py's at 13 a minute (most tests load the registry, so each of
 # its mutants runs most of the suite). 150 is under 3 minutes at the slowest ordinary rate, as 40 was for
 # registry.py (90 now). Setup comes on top (3.5 to 6.5 minutes then). With mutmut_scope (CI run 45643738512, 25 Nov
@@ -109,8 +110,9 @@ SEP = "ǁ"
 # to about 18 minutes, still well inside 60. It went from 250 to 280 when the go-live gate (#398) met main: that
 # branch came to 243 shards at 250, past the headroom, and is 224 at 280 (main alone 212). 280 mutants take about
 # 5.2 minutes at the slowest ordinary rate (280 / 54), and crawl.py's slowest shard scales to about 20 minutes, still well
-# inside 60. It went from 280 to 320 when cdc_nndss_annual_tables (#374) met main: main alone came to 239 shards
-# at 280, one under the headroom, and that branch to 242, past it; at 320 main is 221 and the branch 224. 320
+# inside 60. It went from 280 to 320 when cdc_nndss_annual_tables (#374) met main: on main at b6eeb3b (#477)
+# `--list --all` came to 240 shards at 280, exactly at the headroom, and #374's head af2f7b8 merged with it to 243,
+# past it; at 320 main is 223 and the branch 226. 320
 # mutants take about 5.9 minutes at the slowest ordinary rate (320 / 54), and crawl.py's slowest shard scales to
 # about 23 minutes, still well inside 60. Every mutant still runs; only the shards are fewer. Add a module here
 # when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears MAX_SHARDS.
