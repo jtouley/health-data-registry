@@ -1062,6 +1062,7 @@ class Engine:
             return True
         if not self.fetch_at_run_time:
             return False
+        from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
         from health_data_registry.crawl import fetcher, shared_robots
         from health_data_registry.live import fetch_live
 
@@ -1071,6 +1072,9 @@ class Engine:
             self._live[ds.id] = fetch_live(ds, get)
         except DeadlineExceeded:
             raise  # the hosted call's budget ran out: its own plain message, not "unreachable"
+        except (LiveReadTooLarge, PageScopeRefused) as e:
+            # Refused before any request, for a reason the question can change: its own words and next step.
+            raise QueryRefused(e.code, str(e), e.next_step) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             raise QueryRefused(
                 "publisher_unreachable",
