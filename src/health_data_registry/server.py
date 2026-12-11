@@ -20,6 +20,36 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import lake_root
 
 READ_ONLY = types.ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
+
+# The short name Claude shows for each tool, in plain words (the Connectors Directory requires a title on every
+# tool: https://claude.com/docs/connectors/building/review-criteria.md#provide-tool-annotations). A tool without one
+# fails at registration, and a test checks every registered tool carries its title and readOnlyHint.
+TITLES: dict[str, str] = {
+    "list_sources": "List the loaded sources",
+    "search_datasets": "Search datasets by topic",
+    "describe_dataset": "Describe a dataset",
+    "suggest_datasets": "Suggest datasets for a question",
+    "get_series": "Get yearly figures",
+    "get_aligned_with_gbd": "Get figures keyed to GBD names",
+    "get_rate": "Get a rate per 100,000",
+    "compare_rates": "Compare two rates",
+    "get_trend": "Get the trend over time",
+    "age_adjust": "Age-adjust a rate",
+    "check_signal": "Check for an unusual week",
+    "get_provenance": "Show where the numbers came from",
+    "list_caveats": "List what the data can't tell you",
+    "find_prior_work": "Find prior work",
+    "get_publication_outlook": "Get a conference's publication outlook",
+    "choose_output_format": "Choose an output format",
+    "query_sql": "Run a read-only SQL query",
+}
+
+
+def _annotations(name: str) -> types.ToolAnnotations:
+    """READ_ONLY with the tool's title; a KeyError here means a new tool has no title in TITLES yet."""
+    return READ_ONLY.model_copy(update={"title": TITLES[name]})
+
+
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
 
@@ -134,9 +164,19 @@ def build_server(
     def paged_tool(fn: Callable[..., Out]) -> Callable[..., Out]:
         """A tool that returns rows: its description says how long answers come in pages."""
         doc = inspect.cleandoc(fn.__doc__ or "")
-        return mcp.tool(annotations=READ_ONLY, description=f"{doc}\n\n{PAGE_ARGS} {helpers.TOOL_PAGING}")(fn)
+        name = fn.__name__
+        return mcp.tool(
+            title=TITLES[name],
+            annotations=_annotations(name),
+            description=f"{doc}\n\n{PAGE_ARGS} {helpers.TOOL_PAGING}",
+        )(fn)
 
-    @mcp.tool(annotations=READ_ONLY)
+    def tool(fn: Callable[..., Out]) -> Callable[..., Out]:
+        """A read-only tool with its plain-words title."""
+        name = fn.__name__
+        return mcp.tool(title=TITLES[name], annotations=_annotations(name))(fn)
+
+    @tool
     def list_sources(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
@@ -152,7 +192,7 @@ def build_server(
             fmt,
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def search_datasets(
         topic: str = "",
         id_area: str | None = None,
@@ -174,13 +214,13 @@ def build_server(
             fmt,
         )  # fmt: skip
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def describe_dataset(source_id: str, fmt: Fmt = "csv") -> Out:
         """A source explained in clinical words: what one row is, the conditions and case definitions, what each
         column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it."""
         return safe("describe_dataset", lambda: tools.describe_dataset(reg, source_id, eng, fmt=fmt), fmt)
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def suggest_datasets(question: str, fmt: Fmt = "csv") -> Out:
         """For a research question in plain words: which sources can answer it, which can't and why."""
         return safe(
@@ -427,7 +467,7 @@ def build_server(
             fmt,
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def list_caveats(source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv") -> Out:
         """What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts
         and facts not yet confirmed with the publisher."""
@@ -437,7 +477,7 @@ def build_server(
             fmt,
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def find_prior_work(
         condition: str,
         geography: str | None = None,
@@ -454,7 +494,7 @@ def build_server(
             fmt,
         )  # fmt: skip
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def get_publication_outlook(
         conference: str | None = None,
         design: str | None = None,
@@ -477,7 +517,7 @@ def build_server(
             fmt,
         )  # fmt: skip
 
-    @mcp.tool(annotations=READ_ONLY)
+    @tool
     def choose_output_format(
         contribution: Contribution,
         data_maturity: DataMaturity,
@@ -515,7 +555,8 @@ def build_server(
     @paged_tool
     def query_sql(sql: str, page: int | None = None, pin: str | None = None, fmt: Fmt = "csv") -> Out:
         """Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources
-        (tables are named by source_id). Writes, file reads and undeclared joins are refused; results are capped."""
+        (tables are named by source_id). Writes, file reads and undeclared joins are refused; results are capped.
+        The SQL is DuckDB's dialect: https://duckdb.org/docs/stable/sql/introduction"""
         return safe("query_sql", lambda: tools.query_sql(eng, sql, page=page, pin=pin, fmt=fmt), fmt)
 
     for h in helpers.PROMPTS:

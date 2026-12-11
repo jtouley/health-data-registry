@@ -44,16 +44,18 @@ def write_docs() -> None:
         path = root / rel
         if new != path.read_text(encoding="utf-8"):
             path.write_text(new, encoding="utf-8")
-            print(f"wrote the tool list in {rel}")
+            print(f"wrote the generated blocks in {rel}")
 
 
 def tool_lists() -> dict[str, str]:
-    """Each file that carries the generated tool list, as `make docs` would leave it."""
+    """Each file that carries the generated tool list or install steps, as `make docs` would leave it."""
     table = distribution.tool_table()
-    return {
-        rel: distribution.with_tool_table((root / rel).read_text(encoding="utf-8"), table)
-        for rel in distribution.TOOL_LIST_FILES
-    }
+    steps = distribution.install_steps(distribution.settings(root))
+    out: dict[str, str] = {}
+    for rel in dict.fromkeys((*distribution.TOOL_LIST_FILES, *distribution.INSTALL_FILES)):
+        text = distribution.with_tool_table((root / rel).read_text(encoding="utf-8"), table)
+        out[rel] = distribution.with_block(text, distribution.INSTALL_START, distribution.INSTALL_END, steps)
+    return out
 
 
 def stale_skill_dirs() -> list[Path]:

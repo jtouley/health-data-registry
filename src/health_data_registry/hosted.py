@@ -729,6 +729,23 @@ class HostedMiddleware:
         await self.app(scope, replay, send)
 
 
+UNEXPECTED_FAILURE = (
+    "Something went wrong on the hosted server, so this question wasn't answered. Nothing about it was kept. Ask "
+    "it again in a minute; if it fails again, the server may be restarting: wait a few minutes and start a new chat."
+)
+
+
+async def _unexpected_failure(_: Request, exc: Exception) -> Response:
+    """A plain-words answer in place of Starlette's bare "Internal Server Error", for a failure nothing else caught.
+
+    Tool bodies never raise (server._safe and CallGuard word every failure), so this is the last net for the
+    transport itself. Only the exception's type is logged, never its text, which can quote the request.
+    """
+    log.warning("unexpected failure outside a tool: %s", type(exc).__name__)
+    body = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": UNEXPECTED_FAILURE}}
+    return JSONResponse(body, status_code=500)
+
+
 def _request_too_large() -> Response:
     body = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": TOO_LARGE_REQUEST}}
     return JSONResponse(body, status_code=413)
@@ -912,6 +929,7 @@ def build_hosted(
         host=host,
         transport_security=transport_security(host),
     )
+    app.add_exception_handler(Exception, _unexpected_failure)  # never a bare "Internal Server Error"
     app.add_route("/healthz", healthz, methods=["GET"])
     app.add_route("/", index, methods=["GET"])
     names = {t.name for t in mcp._tool_manager.list_tools()}

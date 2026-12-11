@@ -230,6 +230,25 @@ def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
     assert "engine poisoned: a tool call is still running past its deadline" in log_stream.getvalue()
 
 
+def test_an_unexpected_failure_is_worded_never_a_bare_internal_server_error(
+    tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
+) -> None:
+    from health_data_registry.hosted import UNEXPECTED_FAILURE
+
+    app, _ = build_hosted(cfg(tmp_path), reg, hub_engine)
+
+    async def boom(_: object) -> None:
+        raise RuntimeError(f"failed while reading {SECRET}")
+
+    app.app.add_route("/boom", boom, methods=["GET"])
+    with Running(app) as srv:
+        r = httpx2.get(srv.url + "/boom")
+    assert r.status_code == 500 and "Internal Server Error" not in r.text
+    assert r.json()["error"]["message"] == UNEXPECTED_FAILURE
+    assert SECRET not in r.text and SECRET not in log_stream.getvalue()  # the exception's text is never shown
+    assert "unexpected failure outside a tool: RuntimeError" in log_stream.getvalue()
+
+
 def test_initialize_gets_an_opaque_session_id_and_rate_limits_answer_429(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:

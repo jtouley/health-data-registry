@@ -8,7 +8,7 @@ import pytest
 from health_data_registry import helpers, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
-from health_data_registry.server import build_server
+from health_data_registry.server import TITLES, build_server
 
 SPEC_TOOLS = {
     "list_sources", "search_datasets", "describe_dataset", "suggest_datasets", "get_series",
@@ -27,6 +27,22 @@ def test_tool_and_helper_surface_matches_spec(registry: Registry, lake: Path) ->
     assert {t.name for t in listed} == SPEC_TOOLS
     assert all(t.annotations and t.annotations.read_only_hint for t in listed)
     assert {p.name for p in asyncio.run(s.list_prompts())} == SPEC_HELPERS
+
+
+def test_every_tool_meets_the_directory_annotation_rules(registry: Registry, lake: Path) -> None:
+    """The Connectors Directory's review criteria: a title, readOnlyHint and a name of 64 characters or fewer."""
+    s = build_server(registry, Engine(registry=registry, lake=lake))
+    listed = asyncio.run(s.list_tools())
+    assert set(TITLES) == {t.name for t in listed}
+    for t in listed:
+        assert len(t.name) <= 64, t.name
+        assert t.title and t.title == TITLES[t.name], t.name
+        assert t.annotations is not None, t.name
+        assert t.annotations.title == t.title, t.name
+        assert t.annotations.read_only_hint is True, t.name
+        assert t.annotations.destructive_hint is False, t.name
+    titles = [t.title for t in listed]
+    assert len(set(titles)) == len(titles)  # two tools never share a title
 
 
 def test_helper_prompt_fills_arguments(registry: Registry, lake: Path) -> None:

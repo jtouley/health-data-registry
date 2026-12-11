@@ -42,7 +42,7 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 | `make docs` | Regenerate `docs/helpers.md` from `src/health_data_registry/helpers.py` |
 | `make refresh` | `health-data-registry refresh --all` into the local lake |
 | `make serve` | Run the MCP server on stdio |
-| `make serve-http` | The hosted read-only server over Streamable HTTP on port 7860 ([hosting.md](hosting.md)) |
+| `make serve-http` | The hosted read-only server over Streamable HTTP on port 7860 ([hosting.md](hosting.md); submitting it to Claude's Connectors Directory: [directory-submission.md](directory-submission.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs, and that new owner decisions match git history ([below](#contract-versions-and-owner-decisions)) |
 | `make eval` | Verify the sealed blind sets; with `--run`, score a client run against them |
