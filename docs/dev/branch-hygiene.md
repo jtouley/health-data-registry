@@ -85,7 +85,10 @@ The job stops at the first step that fails:
    the last commit, its author and date, and the reason. If the tag already exists at that commit, it is reused.
    If it holds another commit (a branch name used again, or a restored branch archived again the same day), the
    tag is `archive/<branch>/<YYYY-MM-DD>-<first 12 characters of the commit id>`. A tag is never moved.
-2. Read the tag back and check that it resolves to the branch head.
+2. Read the tag back and check that it resolves to the branch head. GitHub's API can answer "not found" for a
+   tag it created a moment ago, so a tag the run created, or found created meanwhile, is read again after waits
+   of 1, 2, 4 and 8 seconds (15 seconds in all; `READ_BACK_WAITS` in the script) before it counts as missing.
+   Its report then says the tag was created but not found, or which refusal GitHub gave for it.
 3. Read the branch again: it must still point at that commit and must not be protected, no ruleset may forbid
    deleting it, and no open pull request may use it. This narrows the race with a push but doesn't close it (see
    [Known limits](#known-limits)).
