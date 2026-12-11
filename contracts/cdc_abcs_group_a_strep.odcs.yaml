@@ -1,0 +1,228 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_abcs_group_a_strep
+name: Active Bacterial Core surveillance (ABCs) Group A Streptococcus
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Annual figures for invasive group A Streptococcus disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates, syndrome rates, numbers of cases and deaths, emm type shares and antibiotic resistance (dataset description, https://data.cdc.gov/api/views/9y49-tura.json)."
+  usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups, sex groups, emm types, syndromes or antibiotics, and never add rates. Name the place of the rates and shares as the ABCs surveillance areas, never the United States; whether the counts of cases and deaths are for the areas or estimates for the United States is not stated."
+  limitations: "A surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates are crude or projected, whether the rounded counts are projected to the United States, the denominator population, the scale of the rows labelled Percent (their values are between 0 and 1) and what the numbers beside each emm type mean are not in the data."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/9y49-tura", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/9y49-tura.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html", description: "ABCs methodology, linked from the dataset description (not fetched; see openQuestions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (not fetched; see openQuestions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/reports/index.html", description: "ABCs reports with the case definition and the methods for rates and estimated numbers in the United States by year, linked from the dataset description (not fetched)"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/9y49-tura.json
+schema:
+  - name: cdc_abcs_group_a_strep
+    physicalName: cdc_abcs_group_a_strep
+    physicalType: table
+    logicalType: object
+    description: "Long table: one published ABCs figure for invasive group A Streptococcus disease (the table has no place column; rates and shares are for the ABCs surveillance areas, a catchment of selected counties) per year x topic x view x stratum, with its unit."
+    dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from topic and viewby (inside Antibiotic resistance, Number of isolates is Counts and every antibiotic is Percent), so it is not part of the key."
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/9y49-tura.json"}
+    customProperties:
+      - property: totalRows
+        value: "viewby = 'Overall' OR viewby2 IN ('Overall', 'Total cases')"
+        description: "Rows that sum or contain the rows beside them, labelled so by CDC (every distinct topic, viewby and viewby2 checked on the full table, 1,703 rows, 2026-12-11): viewby 'Overall' (all ages, races and sexes), viewby2 'Overall' inside the Age, Race and Sex views, and 'Total cases' beside 'Number of deaths' and 'Number of survivals'. The emm types and 'Other' are shares of typed isolates, none of them a total. Nothing here is ever added."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: bacteria
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "One bacterium (group A Streptococcus) in the bacteria column, written two ways (Group A Streptococcus in 2019 to 2022 on some topics, group A Streptococcus otherwise). The emm types sit in topic (emm 1, emm 89, Other). No column holds only a resistance phenotype: the antibiotic sits in viewby, but only under topic Antibiotic resistance; elsewhere viewby holds Overall, Age, Race, Sex, ALL, a syndrome, or a whole number beside an emm type. The ABCs case definition is in the ABCs reports, not the data. No case status or provisional column."
+    properties:
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Surveillance year (1997 to 2024 on 2026-12-11; syndrome rows from 2001, the number of isolates tested from 2006)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+      - name: bacteria
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The bacterium: group A Streptococcus, written 'group A Streptococcus' or (on 168 rows of 2019 to 2022) 'Group A Streptococcus'; one bacterium either way."
+        enum: [{value: group A Streptococcus}, {value: Group A Streptococcus}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: bacteria}
+        quality:
+          - id: bacteria_is_group_a_strep
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["group A Streptococcus", "Group A Streptococcus"]}
+            mustBe: 0
+            description: "The dataset's title names one bacterium, group A Streptococcus (the two spellings are every distinct value on the full table, 2026-12-11); a row for another would belong to a different ABCs table."
+      - name: topic
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the figure measures: Case rates, Death rates or Syndromes (rates per 100,000), Number of cases and deaths (counts), an emm type (emm 1 to emm 92) or Other (the share of typed isolates of that emm type, or of all other types), or Antibiotic resistance (the share of isolates not susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not yet confirmed; or the number of isolates)."
+        enum: [{value: Case rates}, {value: Death rates}, {value: Syndromes}, {value: Number of cases and deaths}, {value: Antibiotic resistance}, {value: emm 1}, {value: emm 2}, {value: emm 3}, {value: emm 4}, {value: emm 6}, {value: emm 11}, {value: emm 12}, {value: emm 28}, {value: emm 43}, {value: emm 49}, {value: emm 59}, {value: emm 60}, {value: emm 75}, {value: emm 77}, {value: emm 81}, {value: emm 82}, {value: emm 83}, {value: emm 89}, {value: emm 91}, {value: emm 92}, {value: Other}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: topic}
+        quality:
+          - id: topic_is_a_known_topic
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Case rates", "Death rates", "Syndromes", "Number of cases and deaths", "Antibiotic resistance", "emm 1", "emm 2", "emm 3", "emm 4", "emm 6", "emm 11", "emm 12", "emm 28", "emm 43", "emm 49", "emm 59", "emm 60", "emm 75", "emm 77", "emm 81", "emm 82", "emm 83", "emm 89", "emm 91", "emm 92", "Other"]}
+            mustBe: 0
+            description: "Topic is one of the 26 labels on the full table (every distinct value, 1,703 rows, 2026-12-11; observed, not a published list). Every metric filters on these exact labels, so a new or relabelled topic (CDC adding an emm type, say) would make a metric return nothing without this check."
+      - name: viewby
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ALL for counts; the syndrome for Syndromes; the antibiotic (as CDC writes it, e.g. Clindamycin**, with a footnote mark whose meaning is not in the data) or Number of isolates for Antibiotic resistance; and for an emm type or Other, a whole number whose meaning is not stated (see openQuestions)."
+        examples: ["Overall", "Age", "Race", "Sex", "ALL", "Necrotizing fasciitis", "Clindamycin**", "Number of isolates", "632"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: viewby}
+      - name: viewby2
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The second breakdown: the age group, race or sex (or Overall) for case and death rates, or Total cases, Number of deaths or Number of survivals (written 'Number of Survivals' in 2023 and 2024) for counts. Empty where there is no second breakdown."
+        examples: ["≥65 years old", "1 year old", "Overall", "Black", "Female", "Total cases", "Number of deaths"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: viewby2}
+      - name: units
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The unit of the figure as CDC labels it: Per 100,000 population, Percent (whose values here lie between 0 and 1, see openQuestions), or Counts."
+        enum: [{value: "Per 100,000 population"}, {value: Percent}, {value: Counts}]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: units}
+        quality:
+          - id: units_is_a_known_unit
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Per 100,000 population", "Percent", "Counts"]}
+            mustBe: 0
+            description: "Units is one of the three labels on the full table (every distinct value, 1,703 rows, 2026-12-11; observed, not a published list). The range and whole-number checks on value select rows by these exact labels, so a relabelled unit would let them pass on no rows without this check."
+      - name: value
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The published figure, in the row's unit, never rescaled: a rate per 100,000 population, a value CDC labels Percent (between 0 and 1 on every such row on 2026-12-11), or a count. Every row had a value on 2026-12-11; an empty one would be kept, never read as zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: value}
+          - {property: unit, value: "see units: /100000, Percent (a value between 0 and 1) or count"}
+        quality:
+          - id: percents_between_0_and_100
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A value the publisher's units column gives as Percent (an emm type's share, or the share of isolates not susceptible to an antibiotic) lies between 0 and 100. Every such value was between 0 and 1 on 2026-12-11; this rule asserts only what the unit label implies, not the narrower range, which is an open question."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
+            mustBe: 0
+          - id: percents_still_published_0_to_1
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every value the publisher's units column gives as Percent lay between 0 and 1 on 2026-12-11 (an exact structural fact of the full table), and the notes, descriptions and open questions on its scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either way."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1"
+            mustBe: 0
+          - id: rates_and_counts_not_negative
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A value the publisher's units column gives as Per 100,000 population or Counts is a rate or a count, so it is never negative."
+            query: "SELECT COUNT(*) FROM {object} WHERE units IN ('Per 100,000 population', 'Counts') AND value < 0"
+            mustBe: 0
+          - id: counts_are_whole_numbers
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a whole number: a count, or a count rounded to 5, 10 or 100 (every one was on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Counts' AND value <> floor(value)"
+            mustBe: 0
+          - id: percent_values_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate for the Percent rows: percents_between_0_and_100 passes when every Percent value is empty, so at least one must carry a value (all 737 did on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value IS NOT NULL"
+            mustBeGreaterThan: 0
+          - id: count_values_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate for the Counts rows: rates_and_counts_not_negative and counts_are_whole_numbers pass when every Counts value is empty, so at least one must carry a value (all 103 did on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Counts' AND value IS NOT NULL"
+            mustBeGreaterThan: 0
+          - id: rate_values_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate for the Per 100,000 population rows: rates_and_counts_not_negative passes when every rate is empty, so at least one must carry a value (all 863 did on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Per 100,000 population' AND value IS NOT NULL"
+            mustBeGreaterThan: 0
+          - id: overall_case_rate_present
+            dimension: completeness
+            severity: warn
+            type: sql
+            description: "Fill rate for the headline series: the overall case rate (topic Case rates, viewby Overall) has a value in at least one year (every year 1997 to 2024 did on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE topic = 'Case rates' AND viewby = 'Overall' AND value IS NOT NULL"
+            mustBeGreaterThan: 0
+    quality:
+      - id: one_row_per_year_and_stratum
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one published figure per year, topic, view and stratum (an exact structural fact of the full table, 1,703 rows, on 2026-12-11). The unit is left out of the key, so two figures for one cell in different units are caught too. A repeat would mean two figures for one cell."
+        query: "SELECT COUNT(*) FROM (SELECT year, topic, viewby, viewby2 FROM {object} GROUP BY year, topic, viewby, viewby2 HAVING COUNT(*) > 1)"
+        mustBe: 0
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-12-11); attribution CDC, https://www.cdc.gov/abcs/bact-facts/data-dashboard.html. A CDC work on data.cdc.gov, a US federal work under 17 USC 105. A maintainer confirms the wording (see openQuestions)."}
+  - {property: citation, value: "Centers for Disease Control and Prevention, Active Bacterial Core surveillance. Active Bacterial Core surveillance (ABCs) Group A Streptococcus. https://data.cdc.gov/d/9y49-tura. Accessed on <date>."}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
+  - {property: geographyBasis, value: "ABCs surveillance areas for the rates and shares: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location; which counties, and when they changed, is not in the data. Whether the rounded counts of cases, deaths and survivals are for the areas or estimates for the United States is not stated (see openQuestions)"}
+  - {property: rateDenominator, value: "unresolved: per 100,000 population (units column), but which population (the surveillance-area population, or a projection to the United States) and which census estimates are not stated in the data (see openQuestions)"}
+  - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
+  - property: openQuestions
+    value:
+      - "Scale of the rows labelled Percent: every such value (the emm type shares, Other, and the antibiotic resistance shares) lay between 0 and 1 on 2026-12-11, and the emm types with Other add to 1 (within rounding) in each year, so they read as fractions of 1 rather than percents. Does CDC mean 0.25 as 25%? Until confirmed, no value is rescaled and each is shown as CDC sent it, with its unit label and this note."
+      - "The whole number in viewby beside each emm type and Other (e.g. 632 beside emm 1 in 2024): it divides by the year's sum of these numbers to give the value (an exact structural fact on 2026-12-11), so it reads as the number of typed isolates of that emm type, but that is not stated. Confirm before any answer calls it a count."
+      - "The numbers of cases, deaths and survivals (topic Number of cases and deaths) are rounded, every one a multiple of 5 and 39 of 84 a multiple of 100 (e.g. 41,400 cases in 2024), while the numbers of isolates tested are not. CDC's dataset description says the ABCs reports describe the methods for 'estimated numbers in the United States', so these may be national estimates, not counts in the surveillance areas. Which are they? Until confirmed, no answer calls them the surveillance areas' counts or the nation's."
+      - "One table mixes rates, counts and shares (topic and units). Each topic is its own measure and is never added. Does 'Antibiotic resistance' mean resistant or nonsusceptible isolates? Until confirmed, every description says 'not susceptible as CDC reports it'."
+      - "The viewby/viewby2 strata and their total rows: do the age, race and sex groups add up to Overall, and do the emm types with Other cover every typed isolate? The Age view's Overall equals the Overall row in every year, and Number of deaths plus Number of survivals equals Total cases in every year (exact structural facts on 2026-12-11), but the rest is not stated; totalRows marks the labelled totals and nothing is added."
+      - "Which ABCs sites and counties make up the surveillance areas each year, and when did they change? Must come from the ABCs methods (surveillance areas and populations page), not inferred."
+      - "Are the rates crude rates for the surveillance areas, or projected to the United States? ABCs reports publish both kinds. Which one is this table? Until confirmed, nothing here is called a national rate."
+      - "Is the denominator the bridged-race or a Vintage Census population, and which vintage for each year?"
+      - "The revision policy for recent years: are the latest years revised in later releases (rowsUpdatedAt 2026-04-22)?"
+      - "The antibiotic label Clindamycin** carries a footnote mark whose meaning (inducible resistance, breakpoints) is not in the data. Needed before the clindamycin figure is explained."
+      - "Labels written two ways: bacteria ('Group A Streptococcus' on 168 rows of 2019 to 2022, 'group A Streptococcus' otherwise), the one-year age group ('1 years old' to 2018, '1 year old' from 2019) and survivals ('Number of survivals' to 2022, 'Number of Survivals' in 2023 and 2024). Each is kept as sent; the same group read across those years needs both spellings."
+      - "The topic and units value lists (quality rules topic_is_a_known_topic and units_is_a_known_unit) are every distinct value on the full table on 2026-12-11, not a list the publisher publishes. A maintainer confirms they are the intended sets."
+      - "Case definition: invasive group A Streptococcus disease as ABCs defines it and its effective years are in the ABCs reports, not the data; add as caseDefinitions after a maintainer reads them."
+      - "Licence: the Socrata metadata has no licence field (2026-12-11). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
+      - "GBD keys: none yet (catalog gbd.causes is empty). Invasive group A streptococcal disease spans GBD causes (cellulitis, lower respiratory infections among others) and syndromes that are not one GBD cause (bacteremia without focus, streptococcal toxic shock, necrotizing fasciitis), so no one GBD cause covers a figure here. Proposed for review: pathogen group A Streptococcus, keyed per syndrome (Syndromes topic) if at all. No GBD location: the ABCs surveillance areas are a catchment, never 'United States of America'. A maintainer reviews the mapping."

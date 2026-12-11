@@ -1,0 +1,12 @@
+{"year": "2020", "value": "1.5", "units": "Per 100,000 population", "bacteria": "Haemophilus influenzae", "topic": "Case rates", "viewby": "Overall"}
+{"year": "2020", "value": "1.4", "units": "Per 100,000 population", "bacteria": "Haemophilus influenzae", "topic": "Case rates", "viewby": "Sex", "viewby2": "Overall"}
+{"year": "2020", "value": "1.3", "units": "Per 100,000 population", "bacteria": "Haemophilus influenzae", "topic": "Case rates", "viewby": "Sex", "viewby2": "Female"}
+{"year": "2020", "value": "5.0", "units": "Per 100,000 population", "bacteria": "Haemophilus influenzae", "topic": "Case rates", "viewby": "Age", "viewby2": ">=65 years old"}
+{"year": "2020", "value": "0.2", "units": "Per 100,000 population", "bacteria": "Haemophilus influenzae", "topic": "Death rates", "viewby": "Overall"}
+{"year": "2020", "value": "0.1", "units": "Per 100,000 population", "bacteria": "Haemophilus influenzae", "topic": "Serotypes", "viewby": "a through f", "viewby2": "Hib"}
+{"year": "2020", "value": "0.1", "units": "Per 100,000 population", "bacteria": "Haemophilus influenzae", "topic": "Serotypes", "viewby": "Overall", "viewby2": "Hib"}
+{"year": "2020", "value": "0.9", "units": "Per 100,000 population", "bacteria": "Haemophilus influenzae", "topic": "Serotypes", "viewby": "Overall", "viewby2": "Non-typeable"}
+{"year": "2020", "value": "0.0", "units": "Per 100,000 population", "bacteria": "Haemophilus influenzae", "topic": "Age and Serotypes", "viewby": "<1 year old", "viewby2": "Hic"}
+{"year": "2020", "value": "4000", "units": "Counts", "bacteria": "Haemophilus influenzae", "topic": "Number of cases and deaths", "viewby": "ALL", "viewby2": "Total cases"}
+{"year": "2020", "value": "500", "units": "Counts", "bacteria": "Haemophilus influenzae", "topic": "Number of cases and deaths", "viewby": "ALL", "viewby2": "Number of deaths"}
+{"year": "2020", "value": "0.1", "units": "Percent", "bacteria": "Haemophilus influenzae", "topic": "Syndromes", "viewby": "ALL", "viewby2": "Meningitis"}

@@ -1,0 +1,32 @@
+# Hand-written dbt unit test of the generated stg_cdc_abcs_haemophilus_influenzae typing (staging.typed_select): year
+# becomes a whole number, value a number as sent (a rate, a count, or a syndrome share as the proportion CDC sends
+# though labelled Percent, never rescaled), an empty value stays empty (whether blank or absent) rather than reading
+# as zero, a published zero stays zero, and the provenance columns pass through (hard rule 8). Inputs are SQL so the
+# raw source needn't be loaded first.
+version: 2
+unit_tests:
+- name: stg_cdc_abcs_haemophilus_influenzae_types_year_and_value_and_keeps_an_empty_value_empty
+  model: stg_cdc_abcs_haemophilus_influenzae
+  given:
+  - input: source('raw', 'cdc_abcs_haemophilus_influenzae')
+    format: sql
+    rows: |
+      select 'Haemophilus influenzae' as "bacteria", 'Case rates' as "topic", 'Per 100,000 population' as "units", '2.4' as "value", 'Age' as "viewby", '>=65 years old' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Haemophilus influenzae' as "bacteria", 'Syndromes' as "topic", 'Percent' as "units", '0.431' as "value", 'ALL' as "viewby", 'Bacteremia with pneumonia' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Haemophilus influenzae' as "bacteria", 'Serotypes' as "topic", 'Per 100,000 population' as "units", ' ' as "value", 'a through f' as "viewby", 'Hid' as "viewby2", '1998' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Haemophilus influenzae' as "bacteria", 'Serotypes' as "topic", 'Per 100,000 population' as "units", cast(null as varchar) as "value", 'a through f' as "viewby", 'Hic' as "viewby2", '1998' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Haemophilus influenzae' as "bacteria", 'Age and Serotypes' as "topic", 'Per 100,000 population' as "units", '0' as "value", '<1 year old' as "viewby", 'Hic' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Haemophilus influenzae' as "bacteria", 'Number of cases and deaths' as "topic", 'Counts' as "units", '8170' as "value", 'ALL' as "viewby", 'Total cases' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {year: 2024, topic: Case rates, viewby: Age, viewby2: ">=65 years old", value: 2.4, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2024, topic: Syndromes, viewby: ALL, viewby2: Bacteremia with pneumonia, value: 0.431, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 1998, topic: Serotypes, viewby: a through f, viewby2: Hid, value: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 1998, topic: Serotypes, viewby: a through f, viewby2: Hic, value: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2024, topic: Age and Serotypes, viewby: <1 year old, viewby2: Hic, value: 0.0, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2024, topic: Number of cases and deaths, viewby: ALL, viewby2: Total cases, value: 8170.0, _snapshot_id: s1, _raw_sha256: h1}

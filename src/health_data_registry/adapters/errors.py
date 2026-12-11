@@ -24,12 +24,12 @@ class LiveReadTooLarge(ValueError):
     """A live read would need more of the publisher's pages than one answer has time for; nothing was fetched.
 
     The publisher's pages are read one at a time at the host's pace (crawl.Robots: ten seconds or more), and one
-    answer has a fixed time on the hosted server, so a question about many places or years is refused before the
+    answer has a fixed time on the hosted server, so a question about many places is refused before the
     first request, never cut short.
     """
 
     code = "too_many_pages"
-    next_step = "Ask about fewer places or fewer years in one question, then ask again for the rest."
+    next_step = "Ask about fewer places in one question, then ask again for the rest."
 
     def __init__(self, needed: int, allowed: int, seconds_per_page: float) -> None:
         self.needed, self.allowed, self.seconds_per_page = needed, allowed, seconds_per_page
@@ -37,7 +37,7 @@ class LiveReadTooLarge(ValueError):
         super().__init__(
             f"This question needs {needed} pages from the publisher, read one at a time about "
             f"{round(seconds_per_page)} seconds apart, and one answer {has_time}, so nothing was read. Ask about "
-            "fewer places or fewer years in one question, then ask again for the rest."
+            "fewer places in one question, then ask again for the rest."
         )
 
 
