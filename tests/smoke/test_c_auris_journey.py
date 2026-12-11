@@ -35,6 +35,7 @@ from eval.scorer import (
     score_question,
     structured_fields,
 )
+from health_data_registry.query import DRAFT_NOTE
 from tests.smoke import client
 from tests.smoke.conftest import NetworkBlocked
 from tests.smoke.fixtures import (
@@ -198,7 +199,7 @@ def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
     assert "NNDSS counts cases by state of residence" in out  # NNDSS's own caveats, from its catalog entry
     assert "C. auris tracking page and the AR Lab Network" in out and "isolates rather than cases" in out
     assert "how they count is not checked here" in out
-    assert "Contract is a draft" in out
+    assert DRAFT_NOTE in out
 
 
 @pytest.mark.parametrize(

@@ -41,7 +41,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -498,7 +498,7 @@ class GoLive:
             return "live"
         why = "; ".join(self.missing)
         if self.grandfathered is not None:
-            return f"live, not yet passed the gate (kept from {self.grandfathered_from}): {why}"
+            return f"live, not yet passed the gate (kept from {copy_words(self.grandfathered_from)}): {why}"
         return "not yet live: " + why
 
 
@@ -791,25 +791,27 @@ def sets_problems(root: Path) -> list[str]:
     return out
 
 
+def copy_words(ref: str | None) -> str:
+    """A kept release named for a physician by its date ("the copy published on 25 Nov 2026"), never by its tag or
+    URL (hard rule 17); a ref with no valid date is "an earlier published copy"."""
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", (ref or "").rpartition("@")[2])
+    try:
+        day = date(int(m[1]), int(m[2]), int(m[3])) if m else None
+    except ValueError:
+        day = None
+    return f"the copy published on {day.day} {day:%b %Y}" if day else "an earlier published copy"
+
+
 def kept_note(ds: Dataset) -> str:
     """The note every answer from a grandfathered source carries, in a physician's words: the copy's date, never a
     release tag or a contract version (hard rule 17; both stay in the provenance line, which is never quoted)."""
-    tag = (ds.golive.grandfathered_from or "").rpartition("@")[2]
-    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", tag)
-    copy = (
-        f"the copy published on {int(m[3])} {_MONTHS[int(m[2]) - 1]} {m[1]}"
-        if m and 1 <= int(m[2]) <= 12
-        else "an earlier published copy"
-    )
+    copy = copy_words(ds.golive.grandfathered_from)
     if ds.golive.ready:
         return (
-            f"These numbers are served from {copy}, read the way they were read then; the next update reads them "
-            "the current way."
+            f"Passed the project's question-set checks for going live; these numbers are still served from {copy}, "
+            "read the way they were read then, until the next update reads them the current way."
         )
     return (
         f"These numbers are served from {copy}, read the way they were read then, and this source hasn't yet "
         "passed the project's question-set checks for going live."
     )
-
-
-_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

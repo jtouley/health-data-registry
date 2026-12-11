@@ -17,7 +17,7 @@ from health_data_registry import crawl, hub, quality
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.publish import export_public
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import DRAFT_NOTE, Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.sql_guard import SqlRefused
 from health_data_registry.store import (
@@ -825,7 +825,7 @@ def test_query_sql_across_sources_keeps_every_source(tmp_path: Path, reg: Regist
     assert cites and all(
         "[Data set]" in c and "sha256" not in c for c in cites
     )  # one line per distinct citation
-    assert any(n.startswith("toy_cases: this dataset's contract is a draft") for n in out["notes"])
+    assert f"toy_cases: {DRAFT_NOTE}" in out["notes"]
 
 
 def test_latest_pointer_is_swapped_in_one_step(tmp_path: Path, reg: Registry, monkeypatch: Any) -> None:

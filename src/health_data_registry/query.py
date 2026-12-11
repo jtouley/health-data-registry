@@ -135,7 +135,7 @@ def next_step_for(code: str | None) -> str:
 # no "contract", no version (hard rule 17). The structured contract_status column still says "draft".
 DRAFT_NOTE = (
     "Not yet reviewed: the project's maintainer hasn't yet checked how this source's figures are read from the "
-    "publisher's files. The figures are the publisher's own; say in plain words that this reading is unreviewed."
+    "publisher's files; the figures themselves are the publisher's own."
 )
 
 

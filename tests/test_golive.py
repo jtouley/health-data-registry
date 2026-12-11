@@ -448,9 +448,12 @@ def test_a_kept_dataset_stays_kept_after_it_passes_until_its_entry_is_removed(tm
     assert golive.grandfathered_match(ds, sm, files)
     note = golive.kept_note(ds)
     assert (
-        note.startswith("These numbers are served from the copy published on 25 Nov 2026")
-        and "current way" in note
+        note.startswith("Passed the project's question-set checks")
+        and "copy published on 25 Nov 2026" in note
     )
+    assert golive.copy_words("hf://x@release-2026-02-30") == "an earlier published copy"  # no such day
+    assert golive.copy_words("hf://x@release-2026-11-25.2") == "the copy published on 25 Nov 2026"
+    assert golive.copy_words(None) == "an earlier published copy"
     # Hard rule 17: a physician's reply never names a release tag or a contract version.
     assert "release" not in note and "version" not in note and "contract" not in note
     # A release that names another contract text for it is not the kept copy.

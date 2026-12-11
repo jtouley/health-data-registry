@@ -217,7 +217,7 @@ def test_dataset_card_contents(tmp_path: Path, hub_registry: Registry, hub_lake:
         "never filled in, back-calculated or set to zero",
         "`cases`: the publisher's codes '-', 'N' read as empty",
         "- Counts for the latest year are provisional.",
-        "contract is a draft",
+        "Not yet reviewed: the project's maintainer hasn't yet checked how this source's figures",
         "Not yet confirmed: Is 'N' a true zero or not notifiable?",
         "Cite as: CDC. Toy table. https://data.cdc.gov/d/toy0-toy0",
         "Licence: public-domain-us-federal",

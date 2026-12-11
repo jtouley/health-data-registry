@@ -141,8 +141,7 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   f"snapshot {_snapshot_id(lake)}; contract 0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
-                  "read from the publisher's files; tell a physician that in plain words, never as a contract or a "
-                  "version.",
+                  "read from the publisher's files.",
                   "live says whether the source has passed the go-live checks (three runs of new physicians' "
                   "questions, which are its review): 'live', 'live, not yet passed the gate' (served as it was until "
                   "it passes), or 'not yet live' with what it still needs. The hosted server serves only the first "
