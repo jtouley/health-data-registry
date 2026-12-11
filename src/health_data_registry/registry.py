@@ -7,6 +7,7 @@ that a metric would sum is a load error, not a warning, so a bad file can't reac
 
 from __future__ import annotations
 
+import datetime as dt
 import functools
 import hashlib
 import logging
@@ -16,6 +17,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import IO, Any, Final, Literal, get_args
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -377,6 +379,12 @@ class Source(_Strict):
         """The hosts this one source is fetched from: its publisher host and, for a doi source, its enrich hosts."""
         return frozenset((self.host, *self.enrich_hosts))
 
+    @property
+    def resolves_link(self) -> bool:
+        """The file's link comes from publisher metadata (a resolve extension), so every hop to it is checked
+        against ``scope_paths`` alone by the type, and the getter follows no redirect for this source itself."""
+        return any(u.hook == "resolve" for u in self.extensions)
+
     @field_validator("enrich_hosts")
     @classmethod
     def _lower_hosts(cls, v: list[str]) -> list[str]:
@@ -457,6 +465,25 @@ class Source(_Strict):
         from health_data_registry.adapters.extensions import check_uses
 
         check_uses(kind, self.extensions)
+        if self.resolves_link and not self.scope_paths:
+            # A resolved link (and every redirect from it) must match one of scope_paths whole; the paths under
+            # api_url and landing_url don't count for it (https_file). Without them every resolved link would be
+            # refused at fetch time, so say so at load instead.
+            raise ValueError(
+                "a source that resolves its file's link (a resolve extension) declares the paths that link may "
+                "take (scope_paths)"
+            )
+        if self.resolves_link and getattr(self.config(), "request", None) is not None:
+            # Two ways of choosing the file: the link a resolve extension reads from metadata, or the answers to a
+            # declared request (ADR 0021). A source takes one.
+            raise ValueError(
+                "a source finds its file one way: a resolve extension or a declared request (request), not both"
+            )
+        if self.resolves_link and getattr(self.config(), "format", None) == "json":
+            # A JSON source reads its own api_url, or one URL per year (query_years); a resolver would be ignored.
+            raise ValueError(
+                "a resolve extension names one csv or xlsx file; a json source reads its own api_url"
+            )
         if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
             raise ValueError(
                 "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"
@@ -610,6 +637,25 @@ class DbtModels(_Strict):
         return self
 
 
+class Discontinued(_Strict):
+    """A publisher's own statement that it stopped updating a table: the date, its words, and the https page that
+    says so (hard rule 1). Every answer from the source carries it (tools.provenance_notes), so a figure from a
+    table that ended is never read as current."""
+
+    date: dt.date
+    statement: str
+    source: str
+
+    @model_validator(mode="after")
+    def _quoted(self) -> Discontinued:
+        if not self.statement.strip():
+            raise ValueError("discontinued.statement quotes the publisher's own words")
+        url = urlsplit(self.source)
+        if url.scheme != "https" or not url.hostname:
+            raise ValueError("discontinued.source is the https page that says the table stopped")
+        return self
+
+
 # Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
 # `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
 Hosting = Literal["public", "private"]
@@ -650,6 +696,8 @@ class CatalogEntry(_Strict):
     private_store: bool = False
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
+    # Set when the publisher has stopped updating the table (Discontinued); every answer then says so.
+    discontinued: Discontinued | None = None
 
     @property
     def tier(self) -> Tier:
@@ -685,6 +733,24 @@ class CatalogEntry(_Strict):
                 f"{self.dbt_models.status}: add its mart model contract (contracts/models/fct_<id>.odcs.yaml) "
                 "and run make contracts"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _discontinued_on_its_own_host(self) -> CatalogEntry:
+        # The page quoted in every answer from the source is on the publisher's own catalogued host, so a wrong
+        # copy-paste can't put another site's page under the publisher's words.
+        d = self.discontinued
+        if d is not None:
+            own = {
+                self.source.host,
+                urlsplit(self.source.landing_url).hostname,
+                urlsplit(self.codebook_url).hostname,
+            }
+            if urlsplit(d.source).hostname not in own:
+                raise ValueError(
+                    f"discontinued.source is on {urlsplit(d.source).hostname}, not the source's own host "
+                    f"({', '.join(sorted(h for h in own if h))})"
+                )
         return self
 
     @model_validator(mode="after")
@@ -775,6 +841,12 @@ class Column:
     # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
     # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
     period_marks: tuple[tuple[str, str], ...] = ()
+    # customProperties.printedUnder on a place column: the publisher prints each row under a heading row of the
+    # same table (NNDSS: each state under its census division, each territory under 'US TERRITORIES'), an exact
+    # structural fact of the table's printed order. (heading column, order column, columns one printed table is
+    # within): the heading a row is printed under is the nearest row at or before it, in that order and within
+    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under.
+    printed_under: tuple[str, str, tuple[str, ...]] | None = None
 
     def period_mark(self, value: object) -> tuple[str, str] | None:
         """The declared mark a period value ends with and what it means, or None."""
@@ -789,7 +861,9 @@ class Column:
 
     # customProperties.periodThrough on a year dimension column: the DATE column holding the last day each row's
     # figure covers (NCHS's 'Last date of data period'). A year whose figure stops before 31 December (the year in
-    # progress) says so on every answer row (query.period_through_sql); the figure itself is never changed.
+    # progress) says so on every answer row (query.period_through_sql); the figure itself is never changed. Every
+    # metric that reads the dimension has to read yearly rows only (pin the source's period-kind dimension, e.g.
+    # period_group = 'By Year'): a monthly row would otherwise read as a part year. Not yet checked (#628).
     period_through: str | None = None
 
     def partial_note(self, label: str) -> str | None:
@@ -997,6 +1071,42 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(k), str(v)) for k, v in value.items())
 
 
+def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, str, tuple[str, ...]] | None:
+    """customProperties.printedUnder: {heading, orderBy, within}, on a text dimension (a place column)."""
+    if value is None:
+        return None
+    if ptype != "VARCHAR" or role != "dimension":
+        raise RegistryError(f"{where}: printedUnder belongs on a text (VARCHAR) dimension column")
+    if not isinstance(value, Mapping) or set(value) != {"heading", "orderBy", "within"}:
+        raise RegistryError(f"{where}: printedUnder holds exactly heading, orderBy and within")
+    heading, order_by, within = value["heading"], value["orderBy"], value["within"]
+    if (
+        not isinstance(heading, str)
+        or not isinstance(order_by, str)
+        or not isinstance(within, list)
+        or not within
+        or not all(isinstance(w, str) for w in within)
+    ):
+        raise RegistryError(
+            f"{where}: printedUnder names its heading column and order column, and lists the columns one printed "
+            "table is within"
+        )
+    return heading, order_by, tuple(within)
+
+
+def _check_printed_under(contract_id: str, cols: list[Column]) -> None:
+    names = {c.name for c in cols}
+    for c in cols:
+        if c.printed_under is None:
+            continue
+        heading, order_by, within = c.printed_under
+        unknown = [n for n in (heading, order_by, *within) if n not in names]
+        if unknown:
+            raise RegistryError(
+                f"{contract_id}.{c.name}: printedUnder names {unknown[0]}, which is not a column"
+            )
+
+
 def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
     """customProperties.measureMeaning: {is, isNot}, both plain words, on a measure column only."""
     if value is None:
@@ -1099,6 +1209,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
                 "mark the publisher writes after a period to its footnote's words"
             )
+        printed = _printed_under(cp.get("printedUnder"), ptype, role, f"{expected_id}.{name}")
         through = cp.get("periodThrough")
         if through is not None and (not isinstance(through, str) or role != "dimension" or marks):
             raise RegistryError(
@@ -1141,12 +1252,14 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
+                printed_under=printed,
                 period_through=through,
             )
         )
     if not cols:
         raise RegistryError(f"{expected_id}: contract declares no properties")
     _check_inline_codes(expected_id, cols)
+    _check_printed_under(expected_id, cols)
     dates = {c.name for c in cols if c.physical_type == "DATE"}
     for c in cols:
         if c.period_through is not None and c.period_through not in dates:
@@ -2178,7 +2291,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
         _check_suppressed(entry.id, contract, m)
-    years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain in (None, "year")}
+    years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain == "year"}
     for c in contract.columns:
         if c.period_through is not None and c.name not in years:
             raise RegistryError(

@@ -256,7 +256,7 @@ TOOL_KINDS = frozenset({
     "empty", "empty_filter", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
     "hub_not_private", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
     "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_pages",
-    "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
+    "no_population_by_group", "no_primary_key", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
     "not_hardened",
     "not_as_sent", "not_live", "not_modelled", "not_private_tier", "not_select", "out_of_scope", "page_not_declared", "parameter", "parse_error",
     "place_not_covered",

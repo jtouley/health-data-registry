@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.1.3
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -103,6 +103,23 @@ models:
             an empty count with no flag is a read failure, not a gap the publisher left. Checked against the live
             data on 2026-11-25: no such row (warn until the synthetic test fixtures carry flags; then error). The
             converse doesn''t hold: through 2024 a ''-'' flag also sits beside a number.'
+  - odcs_check:
+      name: cdc_nndss_weekly_sort_order_eleven_digits
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE sort_order IS NULL OR NOT regexp_full_match(sort_order,
+          '[0-9]{11}')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: sort_order_eleven_digits
+          contract: contracts/cdc_nndss_weekly.odcs.yaml
+          checks: Every row's sort_order is filled and 11 digits, as it was in the live data on 2026-12-11 (Legionellosis
+            2024 week 52 and 2025 week 10). The states printedUnder declaration reads each row's heading in sort_order's
+            text order, which is the printed order only while every value has the same 11 digits; an empty or differently
+            sized sort_order would put a row under the wrong heading and so give it the wrong place level, so this
+            warns on every load instead (#563's review).
   - odcs_check:
       name: cdc_nndss_weekly_fill_rate_m1
       arguments:
@@ -476,6 +493,13 @@ models:
     data_type: varchar
     description: Why the states label covers only part of the place it is named after (the contract's partialPlaces);
       empty for a whole place.
+    meta:
+      derived_from_contract: true
+  - name: states_printed_under
+    data_type: varchar
+    description: 'The heading row the publisher printed this states row under, as a key (the contract''s printedUnder):
+      the nearest row at or before it in sort_order order, within one year, week, label, whose location2 is filled;
+      a heading row is under itself. Empty when no heading row comes before it.'
     meta:
       derived_from_contract: true
   - name: m1_flag_meaning

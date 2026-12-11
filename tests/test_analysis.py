@@ -7,6 +7,7 @@ numbers are worked out here from the generated records, independently of the too
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 import textwrap
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import analysis, stats, tools
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import PART_YEAR, Engine, QueryRefused
 from health_data_registry.registry import LOGICAL_TYPES, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -577,6 +578,27 @@ def test_age_adjust_two_ways(env: tuple[Registry, Engine]) -> None:
     assert row["crude_rate_per_100k"] == pytest.approx(sum(AGE_CASES) / sum(AGE_POPS) * 1e5, rel=1e-3)
     assert "11 age groups" in row["standard"]
     assert any("Never compare this with GBD" in n for n in out["notes"])
+
+
+def test_age_adjust_says_a_part_year_is_part_of_a_year(
+    env: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Counts for only part of a year (a contract's periodThrough) set against the whole year's population: the rate
+    is still worked out, and the answer says it is not comparable with a whole year's (ADR 0018)."""
+    reg, eng = env
+    real = analysis.read_series
+
+    def part_year(engine: Engine, ds: Any, s: Any, *args: Any, **kwargs: Any) -> Any:
+        rows, missing = real(engine, ds, s, *args, **kwargs)
+        if s.measure == "population":
+            return rows, missing
+        through = f"{PART_YEAR} 2023-09-23, not the whole year"
+        return [dataclasses.replace(o, status=through) for o in rows], missing
+
+    monkeypatch.setattr(analysis, "read_series", part_year)
+    out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2023, fmt="json")
+    assert isinstance(out, dict) and out.get("rows"), out
+    assert any("covers only part of the year" in n and "2023-09-23" in n for n in out["notes"]), out["notes"]
 
 
 def test_age_adjust_refuses_plainly(tmp_path: Path, env: tuple[Registry, Engine]) -> None:
