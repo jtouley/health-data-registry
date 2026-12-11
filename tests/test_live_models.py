@@ -308,12 +308,13 @@ def test_a_refused_live_read_leaves_nothing_behind(reg: Registry, dataset_id: st
 
 def test_a_row_duckdb_cannot_bind_leaves_no_raw_table(reg: Registry) -> None:
     """The insert runs inside the try whose finally drops the raw table, so a failed insert leaves none of the
-    publisher's rows in the shared in-memory connection."""
+    publisher's rows in the shared in-memory connection. A value that isn't text or NULL is refused by the insert
+    itself (live._insert), after the raw table exists, before a VARCHAR list could recast it."""
     ds = reg.get(LIVE[0])
     records = _records(ds.id)
     con = duckdb.connect(":memory:")
     field = next(iter(records[0]))
-    with pytest.raises(duckdb.Error):
+    with pytest.raises(ValueError, match="text or NULL"):
         load_live(con, ds, [*records, {**records[0], field: object()}], provenance=("live-x", "a" * 64))
     assert _relations(con) == set()
 
