@@ -581,7 +581,8 @@ def model_layer(contract: Contract) -> str:
 # catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
 # `otherwiseWarns: true` says the otherwise value is a fallback the publisher's labels should never reach (a Measure
 # ID with a suffix the contract doesn't list): its literal text then gets a warning test that no row takes it, so
-# a new label shows up instead of passing as a declared value. The row is kept, with its fallback (hard rule 2).
+# a new label shows up instead of passing as a declared value. Every case and the otherwise must then be literal
+# text, with no case giving the otherwise's text. The row is kept, with its fallback (hard rule 2).
 #
 # The mart also declares how it will key to the conformed dimensions (ADR 0020): `conformedDimensions` names, for
 # each of place, condition and time, the mart column that holds it, or {none: <reason>} where the source has none.
@@ -799,18 +800,26 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
 
 
 def _check_otherwise_warns(spec: Mapping[str, Any]) -> None:
-    """otherwiseWarns is true, on an otherwise that is text no branch gives (else the warning would fire on a
-    declared value, or its test could not name the value)."""
+    """Refuse an otherwiseWarns whose warning test could misfire or could not name the value: it must be true, on a
+    cases derivation with an otherwise, every outcome literal text (so the declared-values test reads the same list
+    and no case resolves later to the otherwise's text), and an otherwise no case gives."""
     if OTHERWISE_WARNS not in spec:
         return
-    thens = [c["then"] for c in spec["cases"]]
-    if (
-        spec[OTHERWISE_WARNS] is not True
-        or not isinstance(spec["otherwise"], str)
-        or spec["otherwise"] in thens
-    ):
+    if set(spec) != {"cases", "otherwise", OTHERWISE_WARNS}:
         raise ValueError(
-            f"a derivedBy {OTHERWISE_WARNS} is true, on an otherwise that is text no case gives: {dict(spec)!r}"
+            f"a derivedBy's {OTHERWISE_WARNS} goes only on cases with an otherwise: {dict(spec)!r}"
+        )
+    if spec[OTHERWISE_WARNS] is not True:
+        raise ValueError(
+            f"a derivedBy's {OTHERWISE_WARNS} must be true (leave it out for no warning): {dict(spec)!r}"
+        )
+    cases = spec["cases"]
+    if not isinstance(cases, list) or not all(isinstance(c, Mapping) and "then" in c for c in cases):
+        raise ValueError(f"a derivedBy's cases are a list of {{when, then}}: {dict(spec)!r}")
+    if _labels(spec) is None or spec["otherwise"] in [c["then"] for c in cases]:
+        raise ValueError(
+            f"a derivedBy with {OTHERWISE_WARNS} gives literal text in every case and its otherwise, and an "
+            f"otherwise that no case gives: {dict(spec)!r}"
         )
 
 
@@ -924,6 +933,9 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
     column_tests: dict[str, list[dict[str, Any]]] = {}
     for prop in _mart_properties(contract):
         spec = _custom_props(prop).get(DERIVED_BY) or {}
+        if not isinstance(spec, Mapping):
+            raise ValueError(f"{model}.{prop['name']}: a derivedBy is a mapping: {spec!r}")
+        _check_otherwise_warns(spec)
         labels = _labels(spec)
         if labels:
             column_tests[str(prop["name"])] = [
@@ -936,7 +948,6 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
                 }
             ]
         if OTHERWISE_WARNS in spec:
-            _check_otherwise_warns(spec)
             # The fallback passes the declared-values test above, so a label the contract never listed would pass
             # every test: warn when any row takes it (#643). Nothing is removed; the row keeps its fallback.
             column_tests.setdefault(str(prop["name"]), []).append(

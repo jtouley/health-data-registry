@@ -1285,22 +1285,63 @@ def test_otherwise_warns_adds_a_warning_that_no_row_takes_the_fallback(tmp_path:
     assert "never_otherwise" not in str(plain)
 
 
+_OTHERWISE = "              otherwise: other\n"
+_SMALL = "then: small}\n"
+
+
 @pytest.mark.parametrize(
-    ("otherwise", "warns", "problem"),
+    ("old", "new", "message"),
     [
-        ("other", "often", "not true"),
-        ("small", "true", "a fallback a case also gives"),
-        ("{concat: [{text: x}, reporting_area]}", "true", "not literal text"),
+        # Not true: false is refused too, since leaving the key out already means no warning.
+        (_OTHERWISE, _OTHERWISE + "              otherwiseWarns: false\n", "otherwiseWarns must be true"),
+        (_OTHERWISE, _OTHERWISE + "              otherwiseWarns: often\n", "otherwiseWarns must be true"),
+        # A fallback a case also gives: the warning would fire on a declared value.
+        (_OTHERWISE, "              otherwise: small\n              otherwiseWarns: true\n", "no case gives"),
+        # A fallback that isn't literal text: the test could not name it.
+        (
+            _OTHERWISE,
+            "              otherwise: {concat: [{text: x}, reporting_area]}\n              otherwiseWarns: true\n",
+            "literal text in every case",
+        ),
+        # A case resolved later (here from the source contract) could resolve to the otherwise's text.
+        (
+            _SMALL,
+            "then: {sourceContract: unreliableRule.threshold}}\n",
+            "literal text in every case",
+        ),
     ],
 )
 def test_otherwise_warns_is_refused_where_its_warning_could_not_name_an_unexpected_value(
-    tmp_path: Path, otherwise: str, warns: str, problem: str
+    tmp_path: Path, old: str, new: str, message: str
 ) -> None:
-    text = TOY_MART.replace(
-        "              otherwise: other\n",
-        f"              otherwise: {otherwise}\n              otherwiseWarns: {warns}\n",
-    )
-    with pytest.raises(
-        ValueError, match="otherwiseWarns is true, on an otherwise that is text no case gives"
-    ):
+    text = TOY_MART
+    if old == _SMALL:
+        text = text.replace(_OTHERWISE, _OTHERWISE + "              otherwiseWarns: true\n")
+    assert old in text
+    with pytest.raises(ValueError, match=message):
+        tg.generate(load_registry(_toy_mart(tmp_path, text.replace(old, new))))
+
+
+@pytest.mark.parametrize(
+    "derived_by",
+    [
+        "{value: x, otherwiseWarns: true}",
+        "{cases: [{when: {column: cases, filled: false}, then: a}], otherwiseWarns: true}",
+    ],
+)
+def test_otherwise_warns_outside_cases_with_an_otherwise_is_a_contract_error_not_a_key_error(
+    tmp_path: Path, derived_by: str
+) -> None:
+    # mart_tests runs before mart_sql has checked the derivation's shape, so the check names the declaration itself.
+    old = "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}"
+    assert old in TOY_MART
+    text = TOY_MART.replace(old, "{property: derivedBy, value: " + derived_by + "}")
+    with pytest.raises(ValueError, match="otherwiseWarns goes only on cases with an otherwise"):
+        tg.generate(load_registry(_toy_mart(tmp_path, text)))
+
+
+def test_a_derived_by_that_is_not_a_mapping_is_a_contract_error(tmp_path: Path) -> None:
+    old = "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}"
+    text = TOY_MART.replace(old, '{property: derivedBy, value: "otherwiseWarns cases"}')
+    with pytest.raises(ValueError, match="a derivedBy is a mapping"):
         tg.generate(load_registry(_toy_mart(tmp_path, text)))

@@ -100,7 +100,8 @@ models:
   - name: statistic
     data_type: varchar
     description: 'Which statistic the row''s value is, read from the end of CMS''s Measure ID: ''standardized infection
-      ratio'' (SIR) on every national row. It qualifies the row and removes nothing.'
+      ratio'' (SIR) on every national row, or ''not stated'' where the Measure ID ends in a suffix the contract
+      doesn''t list (a warning test flags any such row). It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
