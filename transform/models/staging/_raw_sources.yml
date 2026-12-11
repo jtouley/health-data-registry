@@ -4928,6 +4928,362 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_sti_county
+    description: 'Raw records of Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties,
+      2001-2024 (MDHHS) as the adapter hands them on, every value as text: the file exactly as the publisher laid
+      it out; staging reshapes it (wide_to_long). Live-only (ADR 0009): never in the lake. The server reads it from
+      the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
+      lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_sti_county.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - '2001'
+      - '2002'
+      - '2003'
+      - '2004'
+      - '2005'
+      - '2006'
+      - '2007'
+      - '2008'
+      - '2009'
+      - '2010'
+      - '2011'
+      - '2012'
+      - '2013'
+      - '2014'
+      - '2015'
+      - '2016'
+      - '2017'
+      - '2018'
+      - '2019'
+      - '2020'
+      - '2021'
+      - '2022'
+      - '2023'
+      - '2024'
+      - Gender
+      - area_code
+      - area_heading
+      - area_name
+      - area_type
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - section
+      - statistic
+      - table_row
+      live_only: true
+    columns:
+    - name: '2001'
+      data_type: varchar
+      description: 'Publisher field 2001, as text: the value of  for Year = 2001, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2002'
+      data_type: varchar
+      description: 'Publisher field 2002, as text: the value of  for Year = 2002, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2003'
+      data_type: varchar
+      description: 'Publisher field 2003, as text: the value of  for Year = 2003, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2004'
+      data_type: varchar
+      description: 'Publisher field 2004, as text: the value of  for Year = 2004, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2005'
+      data_type: varchar
+      description: 'Publisher field 2005, as text: the value of  for Year = 2005, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2006'
+      data_type: varchar
+      description: 'Publisher field 2006, as text: the value of  for Year = 2006, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2007'
+      data_type: varchar
+      description: 'Publisher field 2007, as text: the value of  for Year = 2007, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2008'
+      data_type: varchar
+      description: 'Publisher field 2008, as text: the value of  for Year = 2008, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2009'
+      data_type: varchar
+      description: 'Publisher field 2009, as text: the value of  for Year = 2009, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2010'
+      data_type: varchar
+      description: 'Publisher field 2010, as text: the value of  for Year = 2010, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2011'
+      data_type: varchar
+      description: 'Publisher field 2011, as text: the value of  for Year = 2011, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2012'
+      data_type: varchar
+      description: 'Publisher field 2012, as text: the value of  for Year = 2012, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2013'
+      data_type: varchar
+      description: 'Publisher field 2013, as text: the value of  for Year = 2013, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2014'
+      data_type: varchar
+      description: 'Publisher field 2014, as text: the value of  for Year = 2014, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2015'
+      data_type: varchar
+      description: 'Publisher field 2015, as text: the value of  for Year = 2015, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2016'
+      data_type: varchar
+      description: 'Publisher field 2016, as text: the value of  for Year = 2016, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2017'
+      data_type: varchar
+      description: 'Publisher field 2017, as text: the value of  for Year = 2017, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2018'
+      data_type: varchar
+      description: 'Publisher field 2018, as text: the value of  for Year = 2018, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2019'
+      data_type: varchar
+      description: 'Publisher field 2019, as text: the value of  for Year = 2019, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2020'
+      data_type: varchar
+      description: 'Publisher field 2020, as text: the value of  for Year = 2020, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2021'
+      data_type: varchar
+      description: 'Publisher field 2021, as text: the value of  for Year = 2021, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2022'
+      data_type: varchar
+      description: 'Publisher field 2022, as text: the value of  for Year = 2022, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2023'
+      data_type: varchar
+      description: 'Publisher field 2023, as text: the value of  for Year = 2023, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2024'
+      data_type: varchar
+      description: 'Publisher field 2024, as text: the value of  for Year = 2024, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: Gender
+      data_type: varchar
+      description: 'Publisher field Gender, as text; read into sex (The sex group as MDHHS prints it in the row''s
+        first cell: Total (both sexes, including unknown sex, per MDHHS''s notes), Male, Female, or, on the case
+        pages only, Female/Male Ratio (the number of female cases per male case). Empty only on the table''s blank
+        footer row.)'
+    - name: area_code
+      data_type: varchar
+      description: 'Publisher field area_code, as text; read into area_code (MDHHS''s code for the place in the
+        page''s address: 0 for Michigan, 1 to 83 for a county in alphabetical order (metadata the adapter adds).
+        The place itself is read from the page''s own heading (area_heading), never from this code; the rule area_heading_names_the_listed_place
+        checks the two agree.)'
+    - name: area_heading
+      data_type: varchar
+      description: 'Publisher field area_heading, as text; read into area_heading (The page''s heading as printed,
+        naming the statistic and the place: e.g. ''Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne
+        County, Michigan Residents, 2001-2024'' (metadata the adapter adds from the page''s one h2).)'
+    - name: area_name
+      data_type: varchar
+      description: 'Publisher field area_name, as text; read into place (The place, as the page''s heading prints
+        it before '' Residents'': ''Michigan'', or ''<name> County, Michigan'' (e.g. ''Wayne County, Michigan'').
+        Metadata the adapter adds: the part of the heading the catalog''s pattern keeps, exactly as printed; a heading
+        that doesn''t match stops the read.)'
+    - name: area_type
+      data_type: varchar
+      description: 'Publisher field area_type, as text; read into area_type (The kind of place the page is for,
+        as MDHHS''s address names it: S for the State of Michigan, C for a county (metadata the html_table adapter
+        adds from the page''s address parameters, not a value printed in the table).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the page was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the page''s bytes as MDHHS sent them, held
+        in memory only (metadata the adapter adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the page the row was read from (metadata the adapter adds).)'
+    - name: section
+      data_type: varchar
+      description: 'Publisher field section, as text; read into section (The infection and statistic block the row
+        sits under, as printed in the spanning row above it: e.g. ''Number of Chlamydia Cases (Numbers by Age )''
+        or ''Rate of Primary & Secondary Syphilis Cases (Rates by Age )'' (metadata the adapter adds; the ''(...
+        by Age )'' text is the label of a link to MDHHS''s age table).)'
+    - name: statistic
+      data_type: varchar
+      description: 'Publisher field statistic, as text; read into statistic (Which page the row was read from, as
+        MDHHS''s address names it: N for the number of cases, R for the rate per 100,000 (metadata the adapter adds).)'
+    - name: table_row
+      data_type: varchar
+      description: Publisher field table_row, as text; read into table_row (The row's position among the table's
+        body rows on its page, 1 for the first row under the first section (metadata the adapter adds). It keeps
+        apart rows MDHHS printed alike (the blank footer row) and keeps the printed order; compare reads on place,
+        statistic, section, sex and year, never on table_row.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: nchs_resp_deaths_pct
     description: 'Raw records of Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
       as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s

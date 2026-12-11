@@ -149,6 +149,7 @@ def read_table(
             raise LayoutError(
                 f"{entry.id}: the table's caption is {caps[0] if caps else 'missing'!r}, not {cfg.caption!r}"
             )
+    page = _page_values(entry, cfg, doc)
     rows = _rows(table)
     head = [tr for tr in rows if tr.parent is not None and tr.parent.tag == "thead"] or rows[:1]
     labels = _header(entry, cfg, head)
@@ -186,8 +187,30 @@ def read_table(
             if section is None:
                 raise LayoutError(f"{entry.id}: a body row of the table comes before the first section row")
             rec[sections.field] = section
-        records.append(rec)
+        records.append({**rec, **page})
     return labels, records
+
+
+def _page_values(entry: CatalogEntry, cfg: HtmlTableConfig, doc: Element) -> dict[str, str]:
+    """Each declared page field's text: the one element its selector matches on the page (none or two refused), or
+    the part of it the field's pattern keeps."""
+    out = {}
+    for name, field in (cfg.page_fields or {}).items():
+        hits = select(doc, field.selector)
+        if len(hits) != 1:
+            raise LayoutError(
+                f"{entry.id}: the page has {len(hits)} elements for {name} ({field.selector!r}), not one"
+            )
+        text = hits[0].text()
+        if field.pattern is not None:
+            m = match_whole(field.pattern, text)
+            if m is None:
+                raise LayoutError(
+                    f"{entry.id}: the page's {name} reads {text[:200]!r}, not as the catalog describes"
+                )
+            text = m.group(1)
+        out[name] = text
+    return out
 
 
 def _section_label(cells: list[Element], width: int) -> str | None:
