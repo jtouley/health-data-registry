@@ -1,0 +1,27 @@
+# Hand-written dbt unit tests of the derived columns in fct_cdc_outpatient_antibiotic_rx (its model contract's
+# derivedBy): place_level reads CDC's 'National' as the nation and anything else as a state; rate_status says
+# 'published' for every published rate, a 0 included, and qualifies an empty rate without filling it.
+version: 2
+unit_tests:
+- name: fct_cdc_outpatient_antibiotic_rx_reads_the_nation_and_the_states
+  model: fct_cdc_outpatient_antibiotic_rx
+  given:
+  - input: ref('int_cdc_outpatient_antibiotic_rx')
+    rows:
+    - {antibiotic_class: All classes, year: 2023, location: National, age: All ages, sex: All Sexes (total), rate: 750.0, is_total_row: true}
+    - {antibiotic_class: All classes, year: 2023, location: District Of Columbia, age: All ages, sex: All Sexes (total), rate: 702.0, is_total_row: true}
+  expect:
+    rows:
+    - {location: National, place_level: nation}
+    - {location: District Of Columbia, place_level: state}
+- name: fct_cdc_outpatient_antibiotic_rx_keeps_a_zero_and_an_empty_rate_apart
+  model: fct_cdc_outpatient_antibiotic_rx
+  given:
+  - input: ref('int_cdc_outpatient_antibiotic_rx')
+    rows:
+    - {antibiotic_class: Other, year: 2023, location: National, age: 0-19, sex: All Sexes (total), rate: 0.0, is_total_row: true}
+    - {antibiotic_class: All classes, year: 2024, location: National, age: 0-19, sex: Male, rate: null, is_total_row: true}
+  expect:
+    rows:
+    - {year: 2023, rate: 0.0, rate_status: published}
+    - {year: 2024, rate: null, rate_status: "not published: CDC gives no rate and no reason for this row"}

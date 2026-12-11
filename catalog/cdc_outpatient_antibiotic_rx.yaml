@@ -1,0 +1,65 @@
+id: cdc_outpatient_antibiotic_rx
+title: "ARPSP IQVIA Antibiotic Use (outpatient antibiotic prescriptions dispensed per 1,000 population, by state and year)"
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion (Antimicrobial Resistance & Patient Safety Portal), from IQVIA Xponent data"
+level: federal
+country: US
+# A covariate that explains infectious-disease rates (hard rule 11, ADR 0019): never a topic of its own, never a
+# denominator, no conditions and no series. It is read by state beside an infectious-disease answer (C. difficile,
+# resistant infections) for the same places and years.
+research_areas: [covariate]
+# Years 2019-2024 in the data on 2026-12-11 (SoQL group-by on year). The methods PDF: "only revised data are
+# available for 2019 onward"; IQVIA's 2017 methodology change makes earlier years not comparable.
+years: {start: 2019, end: null}
+# The 50 states and DC by name, and the nation ('National'); no territories (every distinct location, 2026-12-11).
+geography: [nation, state]
+shape: rate_table
+grain: "One row is one antibiotic class (or all classes), one year, one place (a state, DC or the nation), one age group and one sex, giving CDC's rate of outpatient oral antibiotic prescriptions dispensed in retail pharmacies per 1,000 population. States have all classes and four single classes for all ages and both sexes together; age groups, sexes and the other six classes are national only. A covariate, read beside an infectious-disease rate for the same places, never an answer or a denominator itself."
+refresh: annual
+licence:
+  # Neither the dataset's Socrata metadata (https://data.cdc.gov/api/views/533q-q3rp.json: no licence, attribution
+  # or description) nor CDC's methods PDF states terms for these data (checked 2026-12-11). The data come from
+  # IQVIA's Xponent database, a commercial dataset, and CDC's "Use of Agency Materials" page says material
+  # "licensed by a third party" is restricted in its use, an exception to CDC's public domain. With no terms that
+  # allow a copy, nothing is mirrored: read live, never stored or published (ADR 0009). A maintainer confirms
+  # (contract openQuestions).
+  id: cdc-third-party-licensed
+  name: "CDC figures built from IQVIA's commercial prescription data, with no reuse terms stated, so they are read live from CDC and never copied"
+  redistribution: false
+  terms_url: https://www.cdc.gov/other/agencymaterials.html
+citation: "Centers for Disease Control and Prevention. ARPSP IQVIA Antibiotic Use [Data set]. Antimicrobial Resistance & Patient Safety Portal. Data source: IQVIA Xponent. https://data.cdc.gov/d/533q-q3rp (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.: the table updates), title [Data set], publisher, retrieval date and URL.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 533q-q3rp
+  landing_url: https://data.cdc.gov/d/533q-q3rp
+  api_url: https://data.cdc.gov/resource/533q-q3rp.json
+codebook_url: https://arpsp.cdc.gov/resources/OAU-Data-Methods-2022.pdf
+caveats:
+  - "A covariate, not a disease measure: it describes how many antibiotic prescriptions were dispensed in a place, and is read beside an infectious-disease rate for the same state and year (for example C. difficile or resistant infections), never as an answer of its own and never as the denominator of a rate."
+  - "Prescriptions, not people: CDC's methods say individuals can't be followed over time and one person may fill several prescriptions. A rate of 800 per 1,000 is not 80% of people treated."
+  - "Outpatient oral antibiotics dispensed in U.S. retail pharmacies only (IQVIA Xponent, projected by IQVIA to all retail prescriptions); not hospital, clinic-dispensed, mail-order or long-term care use, and not intravenous antibiotics."
+  - "The place is the state of the prescribing clinician, not where the patient lives (CDC's methods), so a border state's rate can include patients from next door."
+  - "No diagnoses: the data can't say whether a prescription was appropriate or what it was for."
+  - "States have all classes and four single classes (penicillins, macrolides, cephalosporins, fluoroquinolones), which do not add up to all classes. The other six classes, age groups (0-19 and 20 and older) and sexes are published for the nation only."
+  - "Prescriptions with a missing age or sex count in all ages and both sexes but in no age group or sex, so the groups need not add up to the total; rates are never added in any case."
+  - "Rates are per 1,000 population, from Census population by age group and sex, not per 100,000, and CDC publishes them as whole numbers with no interval."
+  - "CDC's portal page shows a later year (2025) than this data file (2019-2024 on 11 Dec 2026); the file is what this server reads."
+  - "These figures are built from IQVIA's commercial data. No reuse terms are stated, so they are read live from CDC for each answer and never stored or republished."
+gbd:
+  # A covariate has no GBD cause. States are keyed by name to GBD's US states.
+  location_column: location
+  causes: []
+conditions:
+  dimension: null
+  source: "A covariate: this source has no conditions and answers no disease question on its own (ADR 0019)."
+  labels: []
+  aliases: []
+contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
+semantic_model: semantic/cdc_outpatient_antibiotic_rx.yaml
+status: draft
+hosting: private

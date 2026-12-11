@@ -43,6 +43,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Source `cdc_outpatient_antibiotic_rx`: CDC's outpatient antibiotic prescriptions dispensed in retail pharmacies
+  per 1,000 population, by state and year (2019 on), from the Antimicrobial Resistance & Patient Safety Portal's
+  IQVIA data on data.cdc.gov (`533q-q3rp`). States have all classes and four single classes; the nation also has
+  six more classes, two age groups and each sex. A covariate (ADR 0019): read beside an infectious-disease answer
+  for the same state and year, such as resistant healthcare-associated infections, never on its own and never as
+  a denominator. The data come from IQVIA's commercial data with no reuse terms stated, so they are read live from
+  CDC for each answer and never stored or published (ADR 0009), with the terms on every result. Live-only staging,
+  intermediate and fact models (`fct_cdc_outpatient_antibiotic_rx`), dbt unit tests, synthetic fixtures and a
+  network check. Contract 0.1.0, draft.
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no

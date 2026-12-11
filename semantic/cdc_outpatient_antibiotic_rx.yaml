@@ -1,0 +1,48 @@
+dataset: cdc_outpatient_antibiotic_rx
+version: 0.1.0
+# A covariate (hard rule 11, ADR 0019): no series, so get_series, get_rate and the other analysis tools never
+# answer from it. Its rates are read as published, by state and year, beside an infectious-disease rate. They are
+# never added (aggregation: none) and never a denominator. Every metric sets exclude_total_rows: false: the
+# contract's totalRows marks all classes, and the nation's all-ages and both-sexes rows, so the default (true)
+# would leave out every state's all-classes rate, the figure this covariate is read for, without a word.
+dimensions:
+  - {name: place, column: location, type: categorical, non_additive: true, non_additive_reason: "the nation sits beside the states, and rates are never added", description: "State of the prescribing clinician (50 states and DC), or National."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Calendar year the prescription was dispensed."}
+  - {name: antibiotic_class, column: antibiotic_class, type: categorical, non_additive: true, non_additive_reason: "all classes sits beside each class, the four state classes don't add up to it, and rates are never added", description: "All classes, or one class such as penicillins or fluoroquinolones (states: four classes)."}
+  - {name: age_group, column: age, type: categorical, non_additive: true, non_additive_reason: "all ages sits beside each age group and counts prescriptions with no age, and rates are never added", description: "All ages, 0-19 or 20+ (nation only for the groups)."}
+  - {name: sex, column: sex, type: categorical, non_additive: true, non_additive_reason: "both sexes sits beside each sex and counts prescriptions with no sex, and rates are never added", description: "All Sexes (total), Female or Male (nation only for each sex)."}
+measures:
+  - {name: rx_rate, column: rate, kind: rate, unit: "prescriptions per 1,000 population per year", description: "Outpatient oral antibiotic prescriptions dispensed in retail pharmacies per 1,000 population, as CDC published it (whole number, no interval)."}
+metrics:
+  - name: outpatient_antibiotic_rx_rate
+    description: "A state's (or the nation's) outpatient antibiotic prescriptions per 1,000 population in a year, all antibiotic classes, all ages and both sexes, read as published (never added or averaged as an amount)."
+    measure: rx_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters:
+      - "antibiotic_class = 'All classes'"
+      - "age = 'All ages'"
+      - "sex = 'All Sexes (total)'"
+    uncertainty: none
+    uncertainty_reason: "CDC publishes the rate as a whole number with no interval."
+  - name: outpatient_antibiotic_rx_rate_by_class
+    description: "Outpatient prescriptions per 1,000 population for one antibiotic class (states: penicillins, macrolides, cephalosporins or fluoroquinolones; the nation: ten classes), all ages and both sexes, read as published; classes are never added to make all classes."
+    measure: rx_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters:
+      - "antibiotic_class <> 'All classes'"
+      - "age = 'All ages'"
+      - "sex = 'All Sexes (total)'"
+    uncertainty: none
+    uncertainty_reason: "CDC publishes the rate as a whole number with no interval."
+  - name: outpatient_antibiotic_rx_rate_national_by_age_or_sex
+    description: "The nation's outpatient prescriptions per 1,000 population for one age group (0-19 or 20+) or one sex, read as published; never added to make all ages or both sexes, which also count prescriptions with no age or sex."
+    measure: rx_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters:
+      - "location = 'National'"
+      - "(age <> 'All ages' OR sex <> 'All Sexes (total)')"
+    uncertainty: none
+    uncertainty_reason: "CDC publishes the rate as a whole number with no interval."

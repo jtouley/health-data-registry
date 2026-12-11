@@ -283,6 +283,13 @@ outputPorts:
     contractId: cdc_svi_county
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_outpatient_antibiotic_rx
+    description: CDC outpatient antibiotic prescriptions dispensed per 1,000 population by state and year (IQVIA data), a covariate read beside an infectious-disease rate (never a denominator). Listed, not hosted (third-party licensed data, no reuse terms stated).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_outpatient_antibiotic_rx
+    customProperties:
+      - {property: hosted, value: false}
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables

@@ -1,0 +1,207 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_outpatient_antibiotic_rx
+name: ARPSP IQVIA Antibiotic Use (outpatient antibiotic prescriptions per 1,000 population)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "CDC's rates of outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies per 1,000 population, by state (or the nation), year, antibiotic class, and, for the nation only, age group and sex: a covariate read beside an infectious-disease answer for the same places (hard rule 11, ADR 0019)."
+  usage: "Read one rate for one place, year and class, with age group and sex pinned (all ages and both sexes for a state), beside an infectious-disease rate for the same state and year. Never add rates across classes, places, age groups, sexes or years, and never use a rate as a denominator."
+  limitations: "Prescriptions dispensed, not people treated; retail pharmacies only; the place is the prescriber's state; no diagnoses; states have only all classes and four single classes; age group and sex are national only; whole-number rates with no interval. Built from IQVIA's commercial data: read live, never stored or published."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/533q-q3rp", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/533q-q3rp.json", description: "Socrata metadata: column names and types, no descriptions"}
+    - {type: businessDefinition, url: "https://arpsp.cdc.gov/resources/OAU-Data-Methods-2022.pdf", description: "CDC's data methodology and data dictionary for the portal's outpatient antibiotic prescription data (the codebook)"}
+    - {type: businessDefinition, url: "https://arpsp.cdc.gov/resources/OAU-Antibiotic-Class-Definitions.pdf", description: "The antibiotic agents in each class"}
+    - {type: businessDefinition, url: "https://arpsp.cdc.gov/psp/listing/antibiotic-use/profile/outpatient-retail", description: "The portal page these data feed, which links both PDFs"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/533q-q3rp.json
+    description: "SODA 2.x JSON. A row whose rate CDC left empty comes without the rate key at all; staging reads it as empty, never as zero."
+schema:
+  - name: cdc_outpatient_antibiotic_rx
+    physicalName: cdc_outpatient_antibiotic_rx
+    physicalType: table
+    logicalType: object
+    description: "One row per antibiotic class x year x place x age group x sex. Age group and sex each include an 'all' value; states carry only all ages and both sexes."
+    dataGranularityDescription: "antibiotic class x year x location x age group x sex"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://arpsp.cdc.gov/resources/OAU-Data-Methods-2022.pdf"}
+    customProperties:
+      - property: totalRows
+        value: "antibiotic_class = 'All classes' OR (location = 'National' AND (age = 'All ages' OR sex = 'All Sexes (total)'))"
+        description: "Rows that cover other rows in this table: all classes (beside each class, for the nation and every state), and a national row for all ages or both sexes (beside the national age groups and sexes, and beside the states). States are published for all ages and both sexes only, so there those values cover no other row and don't make a state row a total. Values from the codebook's data dictionary and the data (SoQL group-by, 2026-12-11). Rates are never added, so this marks rows and removes none."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "A covariate (ADR 0019): no disease, case definition, case status or organism. Antibiotic class is a dimension of the prescriptions, not a resistance pattern. Period is the calendar year the prescription was dispensed (codebook). No provisional flag is published."
+    quality:
+      - id: one_row_per_class_year_place_age_and_sex
+        dimension: uniqueness
+        severity: warn
+        type: sql
+        description: "Grain: one rate per antibiotic class, year, place, age group and sex, unique over the full table (1,864 rows, 2026-12-11). An observation, not a key the publisher declares (hard rule 1), so a repeat is a warning to review, never a reason to refuse the source."
+        query: "SELECT COUNT(*) FROM (SELECT antibiotic_class, year, location, age, sex FROM {object} GROUP BY antibiotic_class, year, location, age, sex HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: state_rows_only_four_classes_and_all
+        dimension: conformity
+        severity: error
+        type: sql
+        description: "Codebook (data dictionary, Antibiotic Class): 'For state data, only 4 classes allowed plus all classes': all classes, penicillins, macrolides, cephalosporins and fluoroquinolones. A state row for another class would be a change in what CDC publishes, for a maintainer to read before it is served."
+        query: "SELECT COUNT(*) FROM {object} WHERE location <> 'National' AND antibiotic_class NOT IN ('All classes', 'Penicillins', 'Macrolides', 'Cephalosporins', 'Fluoroquinolones')"
+        mustBe: 0
+      - id: national_classes_add_up_to_all_classes
+        dimension: accuracy
+        severity: warn
+        type: sql
+        description: "Codebook (data dictionary): 'Individual classes sum to all classes for national data.' CDC publishes every rate as a whole number, so the ten class rates can differ from the all-classes rate by rounding alone: at most 11 x 0.5 = 5.5, so the check allows 6. Checked only where all ten classes and all classes are published for the same year, age group and sex. Largest gap on 2026-12-11: 2. A warning, since the tolerance is our reading of the rounding, not CDC's."
+        query: "SELECT COUNT(*) FROM (SELECT year, age, sex FROM {object} WHERE location = 'National' AND rate IS NOT NULL GROUP BY year, age, sex HAVING COUNT(*) FILTER (WHERE antibiotic_class <> 'All classes') = 10 AND COUNT(*) FILTER (WHERE antibiotic_class = 'All classes') = 1 AND abs(SUM(rate) FILTER (WHERE antibiotic_class <> 'All classes') - SUM(rate) FILTER (WHERE antibiotic_class = 'All classes')) > 6)"
+        mustBe: 0
+      - id: state_four_classes_within_all_classes
+        dimension: accuracy
+        severity: warn
+        type: sql
+        description: "Codebook (data dictionary): at state level 'the sum of penicillins, macrolides, fluoroquinolones, and cephalosporins does not total to all classes due to exclusion of additional antibiotic classes', so the four never exceed all classes beyond rounding of whole numbers (at most 5 x 0.5 = 2.5; the check allows 3). A warning, since the tolerance is our reading of the rounding."
+        query: "SELECT COUNT(*) FROM (SELECT year, location, age, sex FROM {object} WHERE location <> 'National' AND rate IS NOT NULL GROUP BY year, location, age, sex HAVING COUNT(*) FILTER (WHERE antibiotic_class = 'All classes') = 1 AND SUM(rate) FILTER (WHERE antibiotic_class <> 'All classes') > SUM(rate) FILTER (WHERE antibiotic_class = 'All classes') + 3)"
+        mustBe: 0
+    properties:
+      - name: antibiotic_class
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The class of the oral antibiotic dispensed, by mechanism of action in IQVIA's Uniform System of Classification (codebook), exactly as CDC labels it: All classes (every antibiotic, whatever its class), Penicillins (e.g. amoxicillin), Macrolides (e.g. azithromycin), Cephalosporins (e.g. cephalexin, cefdinir), Fluoroquinolones (e.g. ciprofloxacin, levofloxacin), and, for the nation only, B-lactams increased activity (amoxicillin-clavulanate), Tetracycline (e.g. doxycycline), Trimethoprim-sulfamethoxazole, Urinary anti-infectives (e.g. nitrofurantoin), Lincosamides (clindamycin; CDC's class list also puts fidaxomicin here) and Other (e.g. linezolid, oral vancomycin). The agents in each class: https://arpsp.cdc.gov/resources/OAU-Antibiotic-Class-Definitions.pdf."
+        enum:
+          - {value: "All classes"}
+          - {value: "Penicillins"}
+          - {value: "Macrolides"}
+          - {value: "Cephalosporins"}
+          - {value: "Fluoroquinolones"}
+          - {value: "B-lactams increased activity"}
+          - {value: "Tetracycline"}
+          - {value: "Trimethoprim-sulfamethoxazole"}
+          - {value: "Urinary anti-infectives"}
+          - {value: "Lincosamides"}
+          - {value: "Other"}
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: antibiotic_class}
+        quality:
+          - id: class_is_one_cdc_publishes
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["All classes", "Penicillins", "Macrolides", "Cephalosporins", "Fluoroquinolones", "B-lactams increased activity", "Tetracycline", "Trimethoprim-sulfamethoxazole", "Urinary anti-infectives", "Lincosamides", "Other"]}
+            mustBe: 0
+            description: "The codebook's all classes and ten classes, as the data spell them (2026-12-11). A new label is shown as published and flagged for review, never refused."
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "The year the prescription was dispensed (codebook: 'Year prescription dispensed'). 2019 to 2024 on 2026-12-11; CDC's methods say only data on IQVIA's revised methodology are available from 2019, and earlier years are not comparable."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+      - name: location
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The state of the prescribing clinician, or 'National' for the United States (codebook: 'Prescriber location: State of prescriber or National for national data'). Not where the patient lives. The 50 states and DC, which CDC writes 'District Of Columbia'; no territories (2026-12-11)."
+        examples: ["Michigan", "District Of Columbia", "National"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: location}
+      - name: age
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Age group in years of the patient who received the prescription: 0-19, 20+ (20 and older) or All ages (codebook). Prescriptions with a missing age count in all ages but in neither group. States carry all ages only (2026-12-11)."
+        enum: [{value: "All ages"}, {value: "0-19"}, {value: "20+"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: age}
+      - name: sex
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Sex of the patient who received the prescription: Male, Female or both together, which CDC writes 'All Sexes (total)' (the codebook calls it 'All sexes'). Prescriptions with a missing sex count in both sexes but in neither sex. States carry both sexes only (2026-12-11)."
+        enum: [{value: "All Sexes (total)"}, {value: "Female"}, {value: "Male"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: sex}
+      - name: rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies per 1,000 population in the year (codebook: 'Rate of antibiotic prescriptions dispensed per 1,000 population'), using Census population by age group and sex, as CDC published it: a whole number with no interval (every value on 2026-12-11). A published 0 is CDC's own figure (class Other, ages 0-19, 2019-2023). Empty where CDC published no rate, with no reason given (5 national 2024 rows on 2026-12-11), never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: rate}
+          - {property: unit, value: "prescriptions per 1,000 population per year"}
+          - property: measureMeaning
+            value:
+              is: "CDC's rate of outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies per 1,000 population in one year, for one antibiotic class (or all classes), in the state of the prescribing clinician (or the nation), for one age group and sex, as CDC published it from IQVIA's projected prescription counts and Census population."
+              isNot: "Not people treated (one person can fill several prescriptions), not a rate of any infection, and not hospital, mail-order or intravenous use. Not by the patient's home state. Says nothing about whether a prescription was appropriate. Not per 100,000, not age-adjusted, never a denominator, and never added across classes, places, age groups, sexes or years."
+        quality:
+          - id: rate_not_negative
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Prescriptions per 1,000 population is a count over a population, so it is never negative (an exact structural fact of the codebook's definition)."
+            query: "SELECT COUNT(*) FROM {object} WHERE rate < 0"
+            mustBe: 0
+          - id: some_rates_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate at error level: an all-empty rate column passes every value check on it (1,859 of 1,864 rows had one on 2026-12-11). The generated fill-rate check says the same at warn level."
+            query: "SELECT COUNT(*) FROM {object} WHERE rate IS NOT NULL"
+            mustBeGreaterThan: 0
+          - id: state_rates_present
+            dimension: completeness
+            severity: warn
+            type: sql
+            description: "Fill rate on the rows this covariate is read from: every state row had a rate on 2026-12-11 (all 5 empty rates were national 2024 age-by-sex or class rows). An empty state rate is kept and shown as unpublished; this warns so a maintainer sees it."
+            query: "SELECT COUNT(*) FROM {object} WHERE location <> 'National' AND rate IS NULL"
+            mustBe: 0
+customProperties:
+  - {property: licence, value: cdc-third-party-licensed}
+  - {property: redistribution, value: false}
+  - {property: citation, value: "Centers for Disease Control and Prevention. ARPSP IQVIA Antibiotic Use [Data set]. Antimicrobial Resistance & Patient Safety Portal. Data source: IQVIA Xponent. https://data.cdc.gov/d/533q-q3rp"}
+  - {property: refresh, value: annual}
+  - {property: rateDenominator, value: "Census population of the place by age group and sex, per 1,000 (codebook: 'Rates of antibiotic prescriptions per 1,000 population are calculated using population data obtained from the U.S. Census files by age group and sex'); which Census estimate vintage is not stated"}
+  - {property: geographyBasis, value: "the state of the prescribing clinician (codebook: 'Location is defined by the state of the prescribing provider'), not the patient's residence: set it beside residence-based disease rates with care"}
+  - {property: unreliableRule, value: {kind: none, description: "None: CDC marks no rate as unreliable or suppressed, and publishes no interval. Five national 2024 rows have no rate and no stated reason."}}
+  - property: openQuestions
+    value:
+      - "Licence: neither the Socrata metadata nor the methods PDF states reuse terms, and the data come from IQVIA's commercial Xponent database. CDC's 'Use of Agency Materials' page makes material 'licensed by a third party' an exception to its public domain. Read live and never stored until a maintainer confirms whether CDC's published rates may be republished (and under what attribution)."
+      - "Why do five national 2024 rows have no rate (Other, ages 0-19; and all classes for ages 0-19 and 20+ by sex)? No reason is published; they are kept and shown as not published, never filled."
+      - "The portal page shows 2025 rates; this file had 2019-2024 on 2026-12-11. Does CDC update the file on a fixed schedule, or does the portal read another source?"
+      - "The methods PDF (dated 28 Nov 2023) lists years 2019-2022 and IQVIA's capture through 2022. Is there a newer version covering 2023 and 2024? Not linked from the portal on 2026-12-11."
+      - "Which Census population estimates (vintage, July 1 or other) are the denominators? Not stated, so rates can't be rebuilt from counts here."
+      - "Are any years provisional, or revised when IQVIA re-projects? No flag is published."
+      - "The 0.0 rates for class Other, ages 0-19, 2019-2023: CDC's rounding of a small rate to a whole number, or no prescriptions? Shown as published."
+      - "GBD location crosswalk: states by name ('District Of Columbia' as CDC capitalises it); 'National' is the United States. Maintainer to confirm."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-11"
+        url: https://arpsp.cdc.gov/resources/OAU-Data-Methods-2022.pdf
+        document_date: "November 28, 2023 (CS345629-A, page header)"
+        raw_sha256: 1374a07137e3b8a6f8d2ae1c0835e5d18012d6736584ee457fd08c3b895e62d1
+        settles: "The codebook: data dictionary (location is the prescriber's state or National; year dispensed; age groups 0-19, 20+ and all ages; sexes; antibiotic classes, ten for the nation and four for states; rate per 1,000 population), the missing age and sex rule, IQVIA Xponent as the source and its limits. It states no reuse terms."
+      - retrieved_at: "2026-12-11"
+        url: https://arpsp.cdc.gov/resources/OAU-Antibiotic-Class-Definitions.pdf
+        raw_sha256: 9521d03247f3b8bf6a13f580fac70fa7b2dec6b20f996d3b08d1185b94b3b661
+        settles: "The antibiotic agents in each class (e.g. clindamycin and fidaxomicin under lincosamides; linezolid and oral vancomycin under other)."
+      - retrieved_at: "2026-12-11"
+        url: https://data.cdc.gov/api/views/533q-q3rp.json
+        settles: "Six columns (antibiotic_class, year, location, age, sex, rate) with no descriptions, licence or attribution; published 2025-08-12, 1,864 rows, 5 empty rates."

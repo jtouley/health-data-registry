@@ -1,0 +1,136 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_outpatient_antibiotic_rx
+name: Fact - Outpatient antibiotic prescriptions dispensed per 1,000 population (covariate)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of cdc_outpatient_antibiotic_rx (CDC's outpatient antibiotic prescriptions dispensed per 1,000 population, from IQVIA data) as CDC sent it, each with what kind of place it is, whether it is a total row, a status saying whether its rate was published, and its provenance. A covariate (hard rule 11, ADR 0019): read beside an infectious-disease rate for the same state and year, never on its own and never as a denominator."
+  usage: "The table every answer about cdc_outpatient_antibiotic_rx reads. The source is read live and never stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds it from int_cdc_outpatient_antibiotic_rx only on CI's synthetic fixtures. Every source column keeps its name, so the semantic model reads the fact unchanged. Never add rates across classes, places, age groups, sexes or years."
+  limitations: "The same limits as the source contract (contracts/cdc_outpatient_antibiotic_rx.odcs.yaml), which holds every fact about the numbers: prescriptions, not people; retail pharmacies only; the prescriber's state; no diagnoses; no interval."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_outpatient_antibiotic_rx.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
+schema:
+  - name: fct_cdc_outpatient_antibiotic_rx
+    physicalName: fct_cdc_outpatient_antibiotic_rx
+    physicalType: table
+    logicalType: object
+    description: "One row per row CDC sent for cdc_outpatient_antibiotic_rx: every row of int_cdc_outpatient_antibiotic_rx, none removed, added up or filled. Grain: antibiotic class x year x place x age group x sex, the source's granularity (unique over the full table, 1,864 rows, on 2026-12-11, but not a key CDC states); a warning-level test watches it as a candidate key."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: location, keyedBy: name, level: place_level}
+          condition: {none: "A covariate: it describes prescribing in places, not a disease, and lists no condition (hard rule 11, ADR 0019). The antibiotic class is a dimension of the prescriptions, not a condition."}
+          time: {column: year, grain: year}
+      - {property: source, value: cdc_outpatient_antibiotic_rx}
+      - {property: candidateKey, value: [antibiotic_class, year, location, age, sex], description: "Unique over the whole table on 2026-12-11, an observation, not a publisher's key (hard rule 1); a warning-level test watches it until a maintainer confirms the grain."}
+      - {property: totalRows, value: is_total_row}
+      - {property: tableShape, value: rate_table}
+    properties:
+      - name: antibiotic_class
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The class of the oral antibiotic dispensed, exactly as CDC labels it: All classes, or one class such as Penicillins, Macrolides, Cephalosporins or Fluoroquinolones (states have only these four and all classes; the nation also has six more). The agents in each class: https://arpsp.cdc.gov/resources/OAU-Antibiotic-Class-Definitions.pdf. Classes are never added: at state level the four don't make up all classes."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: antibiotic_class}]
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "The year the prescriptions were dispensed."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: year}]
+      - name: location
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The state of the prescribing clinician (50 states and DC, which CDC writes 'District Of Columbia'), or 'National' for the United States, exactly as CDC writes it. Not where the patient lives. The key to the place dimension, read by name."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: location}]
+      - name: place_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What kind of place the row is: 'nation' for CDC's National row, 'state' for a state or DC. Read from CDC's location label; it qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "CDC's codebook: location is the 'State of prescriber or National for national data'."
+            value:
+              cases:
+                - {when: {column: location, equals: National}, then: nation}
+              otherwise: state
+      - name: age
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Age group of the patients: 0-19, 20+ (20 and older) or All ages, as CDC writes it. All ages also counts prescriptions with no recorded age, so the two groups need not make it up. States have all ages only."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: age}]
+      - name: sex
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Sex of the patients: Female, Male, or 'All Sexes (total)' for both, as CDC writes it. Both sexes also counts prescriptions with no recorded sex. States have both sexes only."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: sex}]
+      - name: rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Outpatient oral antibiotic prescriptions dispensed in retail pharmacies per 1,000 population in the year, as CDC published it: a whole number with no interval. Prescriptions, not people. A published 0 is CDC's own figure; empty where CDC published no rate (rate_status says so), never a zero."
+        customProperties: [{property: role, value: measure}, {property: sourceField, value: rate}, {property: unit, value: "prescriptions per 1,000 population per year"}]
+      - name: rate_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether CDC published the rate in this row: 'published', or 'not published: CDC gives no rate and no reason for this row' (five national 2024 rows on 2026-12-11). Every row is kept and qualified, never dropped or filled with a zero."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "CDC publishes no flag or missing code for these data (codebook); an empty rate is the only sign."
+            value:
+              cases:
+                - {when: {column: rate, filled: true}, then: published}
+              otherwise: "not published: CDC gives no rate and no reason for this row"
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True on a row that covers other rows in this table: all classes (beside each class), or a national row for all ages or both sexes (beside the national age groups and sexes, and beside the states); the source contract's total-row rule. A state's row for one class is not a total; its all-classes row is. Rates are never added, so this marks rows and removes none."
+        customProperties: [{property: role, value: attribute}]
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The time grain of the row: 'year', a calendar year."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: year}}
+      - name: coverage_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the figures cover, on every row so no answer leaves it out: the source contract's geographyBasis (the prescriber's state, not the patient's) and the codebook's scope (outpatient oral antibiotics dispensed in retail pharmacies; prescriptions, not people; no interval)."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "The source contract's geographyBasis and the codebook's methods (IQVIA Xponent; retail pharmacies; individuals can't be followed), in ADR 0018's wording: a qualifier, never a block."
+            value: {value: "Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies (IQVIA data), counted by the prescribing clinician's state, not the patient's; prescriptions, not people; CDC gives no interval"}
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The live read this row came from: 'live-' with the read's time and fingerprint. The answer's provenance gives the publisher's addresses, the retrieval time and the dataset version for it."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch order: the exact bytes CDC sent, held in memory only."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: CDC marks no rate as unreliable or suppressed; rate_status names the rows with no rate."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_outpatient_antibiotic_rx.odcs.yaml applies here: this fact only qualifies the published cells."
+      - "Grain: once a maintainer confirms class, year, place, age group and sex as the key, declare it in the source contract and here (primaryKey) in place of candidateKey."

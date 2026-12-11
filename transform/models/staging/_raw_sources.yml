@@ -4012,6 +4012,75 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_outpatient_antibiotic_rx
+    description: 'Raw records of ARPSP IQVIA Antibiotic Use (outpatient antibiotic prescriptions dispensed per 1,000
+      population, by state and year) as the adapter hands them on, every value as text: the publisher''s own fields,
+      or for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009):
+      never in the lake. The server reads it from the publisher on each question and runs these models in memory;
+      dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age
+      - antibiotic_class
+      - location
+      - rate
+      - sex
+      - year
+      live_only: true
+    columns:
+    - name: age
+      data_type: varchar
+      description: 'Publisher field age, as text; read into age (Age group in years of the patient who received
+        the prescription: 0-19, 20+ (20 and older) or All ages (codebook). Prescriptions with a missing age count
+        in all ages but in neither group. States carry all ages only (2026-12-11).)'
+    - name: antibiotic_class
+      data_type: varchar
+      description: 'Publisher field antibiotic_class, as text; read into antibiotic_class (The class of the oral
+        antibiotic dispensed, by mechanism of action in IQVIA''s Uniform System of Classification (codebook), exactly
+        as CDC labels it: All classes (every antibiotic, whatever its class), Penicillins (e.g. amoxicillin), Macrolides
+        (e.g. azithromycin), Cephalosporins (e.g. cephalexin, cefdinir), Fluoroquinolones (e.g. ciprofloxacin, levofloxacin),
+        and, for the nation only, B-lactams increased activity (amoxicillin-clavulanate), Tetracycline (e.g. doxycycline),
+        Trimethoprim-sulfamethoxazole, Urinary anti-infectives (e.g. nitrofurantoin), Lincosamides (clindamycin;
+        CDC''s class list also puts fidaxomicin here) and Other (e.g. linezolid, oral vancomycin). The agents in
+        each class: https://arpsp.cdc.gov/resources/OAU-Antibiotic-Class-Definitions.pdf.)'
+    - name: location
+      data_type: varchar
+      description: 'Publisher field location, as text; read into location (The state of the prescribing clinician,
+        or ''National'' for the United States (codebook: ''Prescriber location: State of prescriber or National
+        for national data''). Not where the patient lives. The 50 states and DC, which CDC writes ''District Of
+        Columbia''; no territories (2026-12-11).)'
+    - name: rate
+      data_type: varchar
+      description: 'Publisher field rate, as text; read into rate (Outpatient oral antibiotic prescriptions dispensed
+        in U.S. retail pharmacies per 1,000 population in the year (codebook: ''Rate of antibiotic prescriptions
+        dispensed per 1,000 population''), using Census population by age group and sex, as CDC published it: a
+        whole number with no interval (every value on 2026-12-11). A published 0 is CDC''s own figure (class Other,
+        ages 0-19, 2019-2023). Empty where CDC published no rate, with no reason given (5 national 2024 rows on
+        2026-12-11), never a zero.)'
+    - name: sex
+      data_type: varchar
+      description: 'Publisher field sex, as text; read into sex (Sex of the patient who received the prescription:
+        Male, Female or both together, which CDC writes ''All Sexes (total)'' (the codebook calls it ''All sexes'').
+        Prescriptions with a missing sex count in both sexes but in neither sex. States carry both sexes only (2026-12-11).)'
+    - name: year
+      data_type: varchar
+      description: 'Publisher field year, as text; read into year (The year the prescription was dispensed (codebook:
+        ''Year prescription dispensed''). 2019 to 2024 on 2026-12-11; CDC''s methods say only data on IQVIA''s revised
+        methodology are available from 2019, and earlier years are not comparable.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_respnet
     description: 'Raw records of RESP-NET Rates and Clinical Data as the adapter hands them on, every value as text:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging

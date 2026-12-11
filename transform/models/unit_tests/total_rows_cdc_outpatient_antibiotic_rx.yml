@@ -1,0 +1,25 @@
+# Hand-written dbt unit test of the generated is_total_row in int_cdc_outpatient_antibiotic_rx (the contract's
+# totalRows). A row is a total when it covers other rows in the table: all classes (beside each class), or a
+# national row for all ages or both sexes (beside the age groups, the sexes and the states). A state's row for one
+# class is not a total, though it is for all ages and both sexes: states have no age or sex rows for it to cover.
+version: 2
+unit_tests:
+- name: int_cdc_outpatient_antibiotic_rx_marks_only_rows_that_cover_others_as_totals
+  model: int_cdc_outpatient_antibiotic_rx
+  given:
+  - input: ref('stg_cdc_outpatient_antibiotic_rx')
+    rows:
+    - {antibiotic_class: Penicillins, year: 2023, location: Michigan, age: All ages, sex: All Sexes (total), rate: 190.0}
+    - {antibiotic_class: All classes, year: 2023, location: Michigan, age: All ages, sex: All Sexes (total), rate: 801.0}
+    - {antibiotic_class: Penicillins, year: 2023, location: National, age: All ages, sex: All Sexes (total), rate: 200.0}
+    - {antibiotic_class: Other, year: 2023, location: National, age: 0-19, sex: All Sexes (total), rate: 0.0}
+    - {antibiotic_class: Macrolides, year: 2023, location: National, age: All ages, sex: Female, rate: 150.0}
+    - {antibiotic_class: Macrolides, year: 2023, location: National, age: 20+, sex: Male, rate: null}
+  expect:
+    rows:
+    - {antibiotic_class: Penicillins, location: Michigan, age: All ages, sex: All Sexes (total), is_total_row: false}
+    - {antibiotic_class: All classes, location: Michigan, age: All ages, sex: All Sexes (total), is_total_row: true}
+    - {antibiotic_class: Penicillins, location: National, age: All ages, sex: All Sexes (total), is_total_row: true}
+    - {antibiotic_class: Other, location: National, age: 0-19, sex: All Sexes (total), is_total_row: true}
+    - {antibiotic_class: Macrolides, location: National, age: All ages, sex: Female, is_total_row: true}
+    - {antibiotic_class: Macrolides, location: National, age: 20+, sex: Male, is_total_row: false}
