@@ -15,7 +15,10 @@
 #            codeload.github.com, outside PyPI and uv.lock (pinned in transform/package-lock.yml and checked
 #            against the reviewed sha256s in transform/package-digests.yml before the build). Its only output is
 #            the pin and dbt's run record (build-pin.json, run_results.json, manifest.json), as an artifact.
-#   publish  runs only when every fetch job passed: it checks each planned source has a snapshot, merges the
+#   verify   the run's commit is on main and passed CI (verify-main-ci.yml, shared with the release and the Space
+#            deploy), so the publish never runs code CI never passed; a refused commit skips the publish and
+#            report-failure opens an issue. Re-run it once CI on main is green.
+#   publish  runs only when every fetch job and verify passed: it checks each planned source has a snapshot, merges the
 #            per-source lakes, re-checks every contract, runs the release gate on the transform job's run record
 #            and pin (it holds unless the pin matches this job's own checkout, lake and installed engines, and on a
 #            pass writes the build manifest, builds/<build id>/build.json), then `export-public` publishes, with
@@ -264,10 +267,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  verify:
+    name: Commit on main that passed CI
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.source }}
+    permissions:
+      actions: read # read CI's runs for this commit
+      contents: read # compare the commit with main
+    uses: ./.github/workflows/verify-main-ci.yml
+    with:
+      tag: false
+      outcome: Nothing is published or tagged.
 
   publish:
     name: Check and publish the release
-    needs: [plan, fetch, transform]
+    needs: [plan, fetch, transform, verify]
     # Only a full refresh on main publishes, and only when every fetch passed (success() is explicit so the
     # rule can't be lost by a later edit); a single-source run never does.
     if: ${{ success() && github.ref == 'refs/heads/main' && !inputs.source }}
@@ -420,7 +433,7 @@ jobs:
 
   report-failure:
     name: Open or update the failure issue
-    needs: [plan, fetch, raw, transform, publish]
+    needs: [plan, fetch, raw, transform, verify, publish]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

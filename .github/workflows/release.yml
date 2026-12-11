@@ -1,6 +1,8 @@
 # Tagged release: vX.Y.Z on a commit of main, with a "## [X.Y.Z]" section in CHANGELOG.md.
 #
-#   verify      the tag is vX.Y.Z on a commit of main that passed CI (as deploy-space.yml checks)
+#   verify      the tag is vX.Y.Z on a commit of main that passed CI (verify-main-ci.yml, shared with the Space
+#               deploy and the hub publish). A tag pushed before CI on main has passed for its commit fails here:
+#               once CI is green, re-run the failed jobs of this run (Actions tab); nothing was built or released.
 #   build       sdist + wheel (uv build), a CycloneDX SBOM of the locked runtime environment, and the
 #               Claude Projects kit (make kit), zipped for the release
 #   provenance  SLSA v1.0 build provenance (*.intoto.jsonl) for every built file
@@ -26,34 +28,13 @@ jobs:
   verify:
     name: Release tag on main that passed CI
     if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       actions: read # read CI's runs for this commit
       contents: read # compare the tagged commit with main
-    steps:
-      - name: Check the tag, main and CI
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::$TAG is not a release tag (vX.Y.Z). Nothing released."
-            exit 1
-          fi
-          # "identical" or "behind": the tagged commit is main's head or one of its ancestors.
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
-          case "$status" in
-            identical|behind) ;;
-            *) echo "::error::$TAG ($GITHUB_SHA) is not on main (compare: $status). Nothing released."; exit 1 ;;
-          esac
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" \
-            --jq .total_count)
-          if [ "${passed:-0}" -lt 1 ]; then
-            echo "::error::CI has not passed on main for $GITHUB_SHA. Nothing released."
-            exit 1
-          fi
-          echo "$TAG ($GITHUB_SHA) is on main and passed CI."
+    uses: ./.github/workflows/verify-main-ci.yml
+    with:
+      tag: true
+      outcome: Nothing released.
 
   build:
     name: Build dists and SBOM

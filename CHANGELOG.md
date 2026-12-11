@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Mutation tests block nothing (hard rule 13): the v-tag release, the Space deploy and the weekly hub publish no
+  longer wait for a nightly mutation run. Instead each waits for one shared check
+  (`.github/workflows/verify-main-ci.yml`): its commit is on main and CI passed on it, and, for the release and the
+  deploy, the ref is a `vX.Y.Z` tag. The v-tag release had no such check before, and the hub publish now has one
+  too.
 - `query_sql` counts rows in more ways and adds up the counts a source says add up, and nothing else (sql_guard
   stays one read-only SELECT with allowlisted functions). A sum whose every row gives only 0 or 1, such as
   `SUM(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END)` or `SUM((x)::INT)`, counts rows like `COUNT(*)`, so it may

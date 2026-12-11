@@ -1,8 +1,9 @@
 # Deploy the hosted MCP server: sync space/ to the Hugging Face Space (free CPU hardware).
 #
 # Deploys ONLY from a release tag (vX.Y.Z) whose commit is on main and passed CI on main. Never on a push to a
-# branch, never from a pull request. The `verify` job checks both through the GitHub API before the deploy
-# job, which alone holds the Hugging Face token, starts. Mutation tests never block a deploy (hard rule 13).
+# branch, never from a pull request. The `verify` job (verify-main-ci.yml, shared with the release and the hub
+# publish) checks both through the GitHub API before the deploy job, which alone holds the Hugging Face token,
+# starts. Mutation tests never block a deploy (hard rule 13).
 # Re-deploying a tag: run this workflow by hand with "Use workflow from" set to that tag; any other ref is refused.
 #
 # space/Dockerfile builds the server from one release: its HDR_TAG and HDR_COMMIT are empty in git (a build without
@@ -35,35 +36,13 @@ jobs:
   verify:
     name: Release tag on main that passed CI
     if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       actions: read # read CI's runs for this commit
       contents: read # compare the tagged commit with main
-    steps:
-      - name: Check the tag, main and CI
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::$TAG is not a release tag (vX.Y.Z). Nothing deployed."
-            exit 1
-          fi
-          # "identical" or "behind": the tagged commit is main's head or one of its ancestors.
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
-          case "$status" in
-            identical|behind) ;;
-            *) echo "::error::$TAG ($GITHUB_SHA) is not on main (compare: $status). Nothing deployed."; exit 1 ;;
-          esac
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" \
-            --jq .total_count)
-          if [ "${passed:-0}" -lt 1 ]; then
-            echo "::error::CI has not passed on main for $GITHUB_SHA. Nothing deployed."
-            exit 1
-          fi
-          echo "$TAG ($GITHUB_SHA) is on main and passed CI."
-
+    uses: ./.github/workflows/verify-main-ci.yml
+    with:
+      tag: true
+      outcome: Nothing deployed.
 
   deploy:
     name: Sync space/ to the Space
