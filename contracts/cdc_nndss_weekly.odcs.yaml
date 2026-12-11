@@ -58,7 +58,7 @@ schema:
         implementation: {check: row_count_matches, model: intermediate, compare: staging}
         dimension: consistency
         severity: error
-        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data; it becomes a reconciliation of the data once a mart can change the grain."
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
       - id: load_within_refresh
         type: custom
         engine: dbt-expectations
@@ -142,7 +142,7 @@ schema:
             implementation: {check: total_matches, model: intermediate, compare: staging}
             dimension: consistency
             severity: error
-            description: "The total of this week's reported cases (m1), summed over every row, the publisher's total-area rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data; it becomes a reconciliation of the data once a mart can change the grain."
+            description: "The total of this week's reported cases (m1), summed over every row, the publisher's total-area rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
           - id: m1_empty_only_where_flagged
             dimension: consistency
             severity: warn
@@ -291,7 +291,7 @@ customProperties:
       - "Licence: the Socrata metadata has no licence field for this dataset; public-domain-us-federal is assumed from its being a CDC work. Maintainer to confirm."
       - "The provisional footnote names reporting years 2024 and 2025; the provisional status of 2026 and the finalization date of earlier years are not stated in the dataset metadata."
       - "Should the adapter normalize the 2025+ title-case reporting-area names to the 2022-2024 upper-case form, or the reverse? Filters on states are case-sensitive today."
-      - "Mapping Candida auris screening (colonization) to GBD Candida spp. / Other infectious diseases is a coarse pairing; colonization is not disease. Keep, or map screening to no GBD cause?"
+      - "Mapping Candida auris screening (colonisation) to GBD Candida spp. / Other infectious diseases is a coarse pairing; colonisation is not disease. Keep, or map screening to no GBD cause?"
       - "Three conditions are published under two spellings ('Salmonella Paratyphi infection' / 'SalmonellaParatyphi infection'; 'Hepatitis B, acute' / 'Hepatitis, B, acute'; 'Coccidioidomycosis, total' / 'Coccidioidomycosis, Total'), apparently in different years. Is each pair one condition, so the spellings can be read as one series? Until a maintainer declares it, every spelling is returned as its own series with a note naming the others, and they are never added."
       - "Earlier NNDSS weekly years (before 2022) sit in separate per-table Socrata datasets; not covered by this contract."
       - "Case definitions: which CSTE position statement and effective year applies to each condition and MMWR year (e.g. Candida auris clinical vs screening, Legionellosis, syphilis stages, TB)? Not in the data; list them as a caseDefinitions customProperty from https://ndc.services.cdc.gov/ after a maintainer reads it."

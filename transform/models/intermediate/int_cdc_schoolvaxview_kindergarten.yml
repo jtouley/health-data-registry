@@ -212,8 +212,8 @@ models:
           check: row_count_matches
           checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
             staging row (an exact structural fact). It guards the generated intermediate model, which today is a
-            view with no join, filter or aggregation, so it checks our code, not the publisher''s data; it becomes
-            a reconciliation of the data once a mart can change the grain.'
+            view with no join, filter or aggregation, so it checks our code, not the publisher''s data. The marts
+            keep every row too, and each mart has its own row-count test against the intermediate model.'
   - dbt_expectations.expect_table_aggregation_to_equal_other_table:
       name: cdc_schoolvaxview_kindergarten_total_number_of_exemptions_staging_to_intermediate
       arguments:
@@ -230,7 +230,8 @@ models:
             row, any total rows included, is the same in staging and the intermediate model: a checksum between
             layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate
             model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher''s
-            data; it becomes a reconciliation of the data once a mart can change the grain.'
+            data. The marts keep every row too, and each mart has its own row-count test against the intermediate
+            model.'
   columns:
   - name: vaccine
     data_type: varchar

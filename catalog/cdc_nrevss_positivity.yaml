@@ -34,9 +34,8 @@ caveats:
   - "One figure for the whole United States each week: this table has no state, HHS region or laboratory breakdown (dataset description and its columns)."
   - "A percent of laboratory tests, not of people: one person tested twice counts twice (dataset description)."
   - "Each virus comes from its own set of tests. RSV and COVID-19 are nucleic acid amplification (PCR) tests reported by NREVSS laboratories; influenza results are clinical laboratory results from NREVSS and influenza collaborating laboratories (dataset description). The three percents are never added or pooled."
-  - "The number of tests behind each percent is not in this table, so weeks or viruses can't be weighted or combined (no test-count column in the Socrata metadata)."
+  - "The number of tests behind each percent is not in this table (no test-count column in the Socrata metadata), so percents are never added, weighted or combined, across viruses or across weeks."
   - "CDC says all data are provisional and subject to change; a later load can revise earlier weeks."
-  - "Percents are never added, across viruses or across weeks: each virus has its own tests (dataset description), and no counts are published to weight them."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): a test positivity percent is not a GBD measure, so these
   # key a row to a cause only. No location column: every row is national. A maintainer confirms them on review.

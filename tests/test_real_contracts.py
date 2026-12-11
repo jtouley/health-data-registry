@@ -174,9 +174,26 @@ PRE_174_CASE_STATUS_QUESTION = (
 )
 
 
+# 0.1.3's metadata edits, each as (0.1.3 text, 0.1.0 text, times it occurs): the end of two quality-rule
+# descriptions, and the spelling of colonisation in one open question.
+PRE_0_1_3 = [
+    (
+        ". The marts keep every row too, and each mart has its own row-count test against the intermediate model.",
+        "; it becomes a reconciliation of the data once a mart can change the grain (#131).",
+        2,
+    ),
+    ("screening (colonisation) to GBD", "screening (colonization) to GBD", 1),
+    ("coarse pairing; colonisation is not disease", "coarse pairing; colonization is not disease", 1),
+]
+
+
 def _pre_174(text: str) -> str:
     """The 0.1.0 contract rebuilt from the current text: the version and every #174 edit put back, so `decide`
-    classifies the real change rather than a version line alone."""
+    classifies the real change rather than a version line alone. 0.1.3's edits are put back too, so `decide` also
+    classifies those paths."""
+    for new, old, times in PRE_0_1_3:
+        assert text.count(new) == times, new
+        text = text.replace(new, old)
     doc = yaml.safe_load(text)
     doc["version"] = "0.1.0"
     table = doc["schema"][0]
@@ -196,10 +213,11 @@ def _pre_174(text: str) -> str:
 def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2; 0.1.3 drops a
-    stale issue pointer, metadata too). The hosted server reads the NNDSS release built with 0.1.0 only once the maintainer records that with `decide`, in a pull
-    request of its own after this one. The decision here is a synthetic fixture in a copy of the registry, and the
-    0.1.0 text is the pre-#174 contract, so `decide` classifies every path this change touches."""
+    """#174: the case-status text is a metadata-only change, so the contract is bumped (0.1.0 -> 0.1.2), and 0.1.3
+    rewords two quality-rule descriptions and an open question, metadata too. The hosted server reads the NNDSS
+    release built with 0.1.0 only once the maintainer records that with `decide`, in a pull request of its own. The
+    decision here is a synthetic fixture in a copy of the registry, and the 0.1.0 text is the pre-#174 contract with
+    0.1.3's wording put back, so `decide` classifies every path from 0.1.0 to 0.1.3."""
     import hashlib
 
     from health_data_registry.hub import Hub, HubError
@@ -220,7 +238,9 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     with pytest.raises(HubError) as refused:  # before the maintainer's decision: fail closed
         Hub(url=str(released), cache=tmp_path / "c1").snapshot(load_registry(root).get("cdc_nndss_weekly"))
     assert refused.value.code == "contract_mismatch"
-    reason = "Case-status wording and open questions only (#174); the stored rows are the same."
+    reason = (
+        "Case-status wording, open questions (#174) and quality-rule wording; the stored rows are the same."
+    )
     args = ["compatibility", "cdc_nndss_weekly", "--from", "0.1.0", "--to", "0.1.3", "--class", "metadata"]
     assert _decide(root, monkeypatch, *args, "--by", "maintainer", "--reason", reason) == 0
     _, m = Hub(url=str(released), cache=tmp_path / "c2").snapshot(load_registry(root).get("cdc_nndss_weekly"))

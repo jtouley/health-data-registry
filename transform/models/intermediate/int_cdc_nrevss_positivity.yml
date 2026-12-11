@@ -128,8 +128,8 @@ models:
           check: row_count_matches
           checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
             staging row (an exact structural fact). It guards the generated intermediate model, which today is a
-            view with no join, filter or aggregation, so it checks our code, not the publisher''s data; it becomes
-            a reconciliation of the data once a mart can change the grain.'
+            view with no join, filter or aggregation, so it checks our code, not the publisher''s data. The marts
+            keep every row too, and each mart has its own row-count test against the intermediate model.'
   columns:
   - name: week_end
     data_type: date
