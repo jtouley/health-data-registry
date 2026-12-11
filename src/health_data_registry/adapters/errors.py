@@ -23,24 +23,28 @@ class LayoutError(ValueError):
 class LiveReadTooLarge(ValueError):
     """A live read would need more of the publisher's pages than one answer has time for; nothing was fetched.
 
-    The publisher's pages are read at least ten seconds apart (crawl.Robots), and one answer has a fixed time on the
-    hosted server, so a question about many places or years is refused before the first request, never cut short.
+    The publisher's pages are read one at a time at the host's pace (crawl.Robots: ten seconds or more), and one
+    answer has a fixed time on the hosted server, so a question about many places or years is refused before the
+    first request, never cut short.
     """
 
     code = "too_many_pages"
     next_step = "Ask about fewer places or fewer years in one question, then ask again for the rest."
 
-    def __init__(self, needed: int, allowed: int) -> None:
-        self.needed, self.allowed = needed, allowed
+    def __init__(self, needed: int, allowed: int, seconds_per_page: float) -> None:
+        self.needed, self.allowed, self.seconds_per_page = needed, allowed, seconds_per_page
+        has_time = f"has time for {allowed}" if allowed > 0 else "has no time left for any"
         super().__init__(
-            f"This question needs {needed} pages from the publisher, read one at a time at least ten seconds "
-            f"apart, and one answer has time for {allowed}, so nothing was read. Ask about fewer places or fewer "
-            "years in one question, then ask again for the rest."
+            f"This question needs {needed} pages from the publisher, read one at a time about "
+            f"{round(seconds_per_page)} seconds apart, and one answer {has_time}, so nothing was read. Ask about "
+            "fewer places or fewer years in one question, then ask again for the rest."
         )
 
 
 class PageScopeRefused(ValueError):
-    """A read scoped to page parameters the catalog doesn't declare, or to values it doesn't list."""
+    """A read scoped to page parameters the catalog doesn't declare, or to values it doesn't list.
+
+    Its message is in plain words for a clinician (hard rule 12): no source id and no parameter field names."""
 
     code = "page_not_declared"
     next_step = "Ask for a place, condition or year this source lists; describe_dataset shows what it covers."

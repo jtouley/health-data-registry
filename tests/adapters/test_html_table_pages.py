@@ -95,7 +95,11 @@ def test_every_page_the_template_names_is_read_in_the_catalogs_order() -> None:
 
 def test_a_scoped_read_fetches_only_the_pages_asked_for() -> None:
     s = site()
-    scope = {"area_code": frozenset({"82", "0"}), "stat": frozenset({"R"})}
+    scope = {
+        "area_type": frozenset({"S", "C"}),
+        "area_code": frozenset({"82", "0"}),
+        "stat": frozenset({"R"}),
+    }
     got = list(pages(entry("html_table", block()), s, scope=scope))
     assert s.calls == [url("S", "0", "R"), url("C", "82", "R")]
     assert {r["area_code"] for p in got for r in published(p)} == {"0", "82"}
@@ -104,24 +108,29 @@ def test_a_scoped_read_fetches_only_the_pages_asked_for() -> None:
 @pytest.mark.parametrize(
     ("scope", "match"),
     [
-        ({"county": frozenset({"82"})}, "not chosen by county"),
-        ({"area_code": frozenset({"83"})}, "no page for area_code '83'"),
-        ({"area_code": frozenset({"82/../../admin"})}, "no page for area_code"),
+        ({"county": frozenset({"82"})}, "can't be chosen that way"),
+        ({}, "can't be chosen that way"),  # only None reads every page
+        ({"area_code": frozenset({"82"})}, "a whole place"),  # a code without its type: a set named in part
+        ({"area_type": frozenset({"C"}), "area_code": frozenset({"83"})}, "no page for '83'"),
+        ({"area_type": frozenset({"C"}), "area_code": frozenset({"82/../../admin"})}, "no page for"),
+        ({"area_type": frozenset({"S"}), "area_code": frozenset({"82"})}, "everything asked for together"),
     ],
 )
 def test_a_scope_off_the_catalogs_list_is_refused_before_any_request(
     scope: dict[str, frozenset[str]], match: str
 ) -> None:
     s = site()
-    with pytest.raises(PageScopeRefused, match=match):
+    with pytest.raises(PageScopeRefused, match=match) as e:
         list(pages(entry("html_table", block()), s, scope=scope))
     assert s.calls == []
+    # Plain words for a clinician: no source id and no parameter field names (hard rule 12).
+    assert "toy_source" not in str(e.value) and "area_" not in str(e.value)
 
 
 def test_a_scope_on_a_source_that_declares_no_pages_is_refused() -> None:
     one = entry("html_table", {"shape": "table", "table_selector": "#TC"})
     s = Site({})
-    with pytest.raises(PageScopeRefused, match="can't be scoped"):
+    with pytest.raises(PageScopeRefused, match="one page, read whole"):
         list(pages(one, s, scope={"area_code": frozenset({"82"})}))
     assert s.calls == []
 
@@ -132,17 +141,62 @@ def test_a_live_read_over_its_page_budget_is_refused_before_any_request() -> Non
         list(pages(entry("html_table", block()), s, live=True))
     assert s.calls == [] and e.value.allowed == 4 and e.value.code == "too_many_pages"
     assert "fewer places or fewer years" in str(e.value) and "Ask about fewer" in e.value.next_step
+    assert "about 15 seconds apart" in str(
+        e.value
+    )  # the default pace (10 s) plus live_seconds_per_page (5 s)
 
 
 def test_the_live_budget_follows_the_hosted_deadline_and_the_hosts_pace() -> None:
     s = PacedSite(site().pages)
-    scope = {"area_code": frozenset({"82", "0"})}  # four pages
+    scope = {"area_type": frozenset({"S", "C"}), "area_code": frozenset({"82", "0"})}  # four pages
     with deadline.call_deadline(31.0), pytest.raises(LiveReadTooLarge, match="has time for 2"):
         list(pages(entry("html_table", block()), s, live=True, scope=scope))
     assert s.calls == []
     with deadline.call_deadline(61.0):
         got = list(pages(entry("html_table", block()), s, live=True, scope=scope))
     assert len(got) == 4
+
+
+def test_a_one_page_live_read_with_less_than_a_pages_time_left_is_refused_before_its_request() -> None:
+    s = PacedSite(site().pages)
+    scope = {"area_type": frozenset({"S"}), "area_code": frozenset({"0"}), "stat": frozenset({"N"})}
+    with deadline.call_deadline(3.0), pytest.raises(LiveReadTooLarge, match="has no time left") as e:
+        list(pages(entry("html_table", block()), s, live=True, scope=scope))
+    assert s.calls == [] and e.value.allowed == 0
+
+
+def test_the_live_seconds_per_page_come_from_the_catalog() -> None:
+    s = PacedSite(site().pages)
+    tpl = {"url_template": TEMPLATE, "parameters": [AREAS, STATS], "max_pages": 6, "live_max_pages": 4}
+    slow = entry("html_table", block(pages={**tpl, "live_seconds_per_page": 20.0}))
+    scope = {"area_type": frozenset({"S", "C"}), "area_code": frozenset({"82", "0"})}  # four pages
+    with (
+        deadline.call_deadline(61.0),
+        pytest.raises(LiveReadTooLarge, match="about 30 seconds apart, .* time for 2"),
+    ):
+        list(pages(slow, s, live=True, scope=scope))
+    assert s.calls == []
+
+
+def test_a_live_templated_read_follows_no_redirect() -> None:
+    from health_data_registry.fetch import FetchRefused
+
+    moved = FetchRefused("too_many_redirects", "moved", location=url("S", "0", "R"))
+    s = Site({url("S", "0", "N"): moved})
+    scope = {"area_type": frozenset({"S"}), "area_code": frozenset({"0"}), "stat": frozenset({"N"})}
+    with pytest.raises(LayoutError, match="follows none"):
+        list(pages(entry("html_table", block()), s, live=True, scope=scope))
+    assert s.calls == [url("S", "0", "N")]
+
+
+def test_a_column_renamed_on_a_later_page_is_a_layout_change() -> None:
+    s = site()
+    last = url("C", "50", "R")
+    page = s.pages[last]
+    assert isinstance(page, bytes)
+    s.pages[last] = page.replace(b"<th> 2024 </th>", b"<th> 2025 </th>")
+    with pytest.raises(LayoutError, match="not the .* of the first page"):
+        list(pages(entry("html_table", block()), s))
 
 
 def test_max_rows_stops_across_pages() -> None:
@@ -235,6 +289,26 @@ def test_the_parameter_values_are_url_encoded_and_publisher_fields_name_them() -
         ),
         ({"url_template": TEMPLATE, "parameters": [AREAS, {"fields": ["stat"], "values": []}]}, "at least 1"),
         ({"url_template": TEMPLATE, "parameters": [AREAS, STATS], "extra": 1}, "Extra inputs"),
+        (
+            {"url_template": TEMPLATE, "parameters": [AREAS, {"fields": ["stat"], "values": [[".."]]}]},
+            "dots alone",
+        ),
+        (
+            {"url_template": TEMPLATE, "parameters": [AREAS, {"fields": ["stat"], "values": [["."]]}]},
+            "dots alone",
+        ),
+        (
+            {"url_template": TEMPLATE.replace("trends.asp", "a}b"), "parameters": [AREAS, STATS]},
+            "unbalanced",
+        ),
+        (
+            {"url_template": TEMPLATE + "&a{", "parameters": [AREAS, STATS]},
+            "unbalanced",
+        ),
+        (
+            {"url_template": TEMPLATE, "parameters": [AREAS, STATS], "live_seconds_per_page": 0.5},
+            "greater than or equal",
+        ),
     ],
 )
 def test_page_template_refusals_at_catalog_load(pages_block: dict[str, Any], match: str) -> None:
@@ -312,17 +386,17 @@ def test_a_section_row_spanning_the_whole_width_and_blank_rows_after_it() -> Non
             "Gender": "Total",
             "2023": "1.2",
             "2024": "*",
-            "table_row": "1",
+            "table_row": "2",  # the section row above it is the table's first body row
             "section": "Rate of Syphilis Cases",
         },
         {
             "Gender": "Total",
             "2023": "4",
             "2024": "5",
-            "table_row": "2",
+            "table_row": "4",
             "section": "Number of Syphilis Cases",
         },
-        {"Gender": "", "2023": "", "2024": "", "table_row": "3", "section": "Number of Syphilis Cases"},
+        {"Gender": "", "2023": "", "2024": "", "table_row": "5", "section": "Number of Syphilis Cases"},
     ]
 
 
@@ -341,3 +415,21 @@ def test_a_source_without_the_new_settings_keeps_its_method_digest() -> None:
     dumped = plain.source.config().model_dump(mode="json")
     assert "pages" not in dumped and "section_rows" not in dumped
     assert method_digest(plain) != method_digest(entry("html_table", block()))
+
+
+@pytest.mark.parametrize(
+    "err",
+    [
+        LiveReadTooLarge(12, 4, 15.0),
+        PageScopeRefused("This source has no page for '83', so nothing was read."),
+    ],
+)
+def test_a_tool_refusal_keeps_the_pages_own_words_and_next_step(
+    err: LiveReadTooLarge | PageScopeRefused,
+) -> None:
+    from health_data_registry.tools import refusal
+
+    out = refusal(err, "json")
+    assert isinstance(out, dict)
+    assert out["refused"] == err.code and out["message"] == str(err) and out["next_step"] == err.next_step
+    assert "Try again" not in out["message"]

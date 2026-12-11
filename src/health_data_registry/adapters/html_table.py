@@ -54,13 +54,12 @@ from health_data_registry.store import RawFetch
 
 MAX_SPAN = 100
 MAX_HOPS = 3  # redirects followed for one table page, each a request of its own and each checked for scope
-# What one templated page costs a live read besides the host's pace: the request itself and reading the table.
-LIVE_SECONDS_PER_PAGE = 5.0
 
 
-def get_following(entry: CatalogEntry, get: Fetcher, url: str) -> RawFetch:
-    """``url``, following a redirect only into the source's own scope (the scoped getter checks each hop)."""
-    for _hop in range(MAX_HOPS + 1):
+def get_following(entry: CatalogEntry, get: Fetcher, url: str, max_hops: int = MAX_HOPS) -> RawFetch:
+    """``url``, following up to ``max_hops`` redirects, each only into the source's own scope (the scoped getter
+    checks each hop). A live templated read follows none: its page budget counts one request a page."""
+    for _hop in range(max_hops + 1):
         try:
             return get(url)
         except FetchRefused as e:
@@ -71,7 +70,9 @@ def get_following(entry: CatalogEntry, get: Fetcher, url: str) -> RawFetch:
             raise LayoutError(
                 f"{entry.id}: the page redirects to {redact_url(url)}, outside this source's pages"
             ) from e
-    raise LayoutError(f"{entry.id}: the page redirected more than {MAX_HOPS} times")
+    if max_hops == 0:
+        raise LayoutError(f"{entry.id}: the page redirects, and a live read of a templated page follows none")
+    raise LayoutError(f"{entry.id}: the page redirected more than {max_hops} times")
 
 
 def _closest_table(el: Element) -> Element | None:
@@ -164,9 +165,11 @@ def read_table(
     sections = cfg.section_rows
     section: str | None = None
     records: list[dict[str, str]] = []
+    position = 0  # the row's place among the table's body rows, section rows included
     for tr in rows:
         if tr in head:
             continue
+        position += 1
         cells = _cells(tr)
         if sections is not None and (label := _section_label(cells, len(labels))) is not None:
             if match_whole(sections.pattern, label) is None:
@@ -182,7 +185,7 @@ def read_table(
             raise LayoutError(f"{entry.id}: a body row has {len(cells)} cells for {len(labels)} columns")
         rec = {label: cell.text() for label, cell in zip(labels, cells, strict=True)}
         if cfg.row_field is not None:
-            rec[cfg.row_field] = str(len(records) + 1)
+            rec[cfg.row_field] = str(position)
         if sections is not None:
             if section is None:
                 raise LayoutError(f"{entry.id}: a body row of the table comes before the first section row")
@@ -228,20 +231,27 @@ def template_pages(
     entry: CatalogEntry, tpl: PageTemplate, scope: Mapping[str, frozenset[str]] | None = None
 ) -> list[tuple[str, dict[str, str]]]:
     """Each page the template names, as (URL, its parameter values), in the catalog's order; with ``scope``, only
-    the pages whose values are all among those asked for. A scope naming a field the template doesn't declare, or a
-    value no set lists, is refused: a read never reaches a page the catalog doesn't name."""
+    the pages whose values are all among those asked for. A scope naming a field the template doesn't declare,
+    naming some but not all of one set's fields (a place's code without its type), naming no field at all, or
+    asking for a value no set lists, is refused: a read never reaches a page the catalog doesn't name, and only
+    ``scope=None`` reads every page."""
     sets = [[dict(zip(p.fields, row, strict=True)) for row in p.values] for p in tpl.parameters]
     if scope is not None:
-        unknown = sorted(set(scope) - set(tpl.fields()))
-        if unknown:
-            raise PageScopeRefused(f"{entry.id}: its pages are not chosen by {', '.join(unknown)}")
+        named = set(scope)
+        if not named or named - set(tpl.fields()):
+            raise PageScopeRefused("This source's pages can't be chosen that way, so nothing was read.")
+        if any(named & set(p.fields) and not set(p.fields) <= named for p in tpl.parameters):
+            raise PageScopeRefused(
+                "This source's pages are chosen by a whole place (its kind and its code together), so nothing "
+                "was read."
+            )
         for name, wanted in scope.items():
             listed = {v[name] for s in sets for v in s if name in v}
             missing = sorted(set(wanted) - listed)
             if missing:
                 raise PageScopeRefused(
-                    f"{entry.id} has no page for {name} {', '.join(repr(m) for m in missing)}; the catalog lists "
-                    "every page it reads"
+                    f"This source has no page for {', '.join(repr(m) for m in missing)}; the catalog lists every "
+                    "page it reads, so nothing was read."
                 )
         sets = [[v for v in s if all(v[k] in scope[k] for k in v if k in scope)] for s in sets]
     out = []
@@ -252,32 +262,42 @@ def template_pages(
     return out
 
 
-def live_budget(read: Read, needed: int) -> int:
-    """How many templated pages a live read may fetch: the catalog's live_max_pages, cut to what the hosted call's
-    deadline leaves time for at the host's pace."""
-    from health_data_registry.access import clamp_live
+def live_budget(read: Read, needed: int) -> tuple[int, float]:
+    """How many templated pages a live read may fetch, and the seconds budgeted for each: the catalog's
+    live_max_pages, cut to what the hosted call's deadline leaves time for at the host's pace plus the catalog's
+    live_seconds_per_page. Unlike access.clamp_live there is no floor of one page: with less than one page's time
+    left the answer is 0, so the read is refused before its first request rather than cut short."""
+    from health_data_registry import deadline
     from health_data_registry.crawl import MIN_INTERVAL_S
 
     cfg: HtmlTableConfig = read.config
     if cfg.pages is None:  # only called for a templated source
         raise ValueError(f"{read.entry.id} has no page template")
     pace = read.pace_for(read.entry.source.host) if read.pace_for is not None else MIN_INTERVAL_S
+    per_page = max(pace, 0.0) + cfg.pages.live_seconds_per_page
     allowed = min(cfg.pages.live_max_pages, needed)
-    return clamp_live(allowed, max(pace, 0.0) + LIVE_SECONDS_PER_PAGE)
+    left = deadline.remaining()
+    if left is not None:
+        allowed = min(allowed, max(0, int(left // per_page)))
+    return allowed, per_page
 
 
 def pages(read: Read) -> Iterator[Page]:
     cfg: HtmlTableConfig = read.config
     if cfg.shape == "listing":
         if read.scope is not None:
-            raise PageScopeRefused(f"{read.entry.id}: a listing is read whole")
+            raise PageScopeRefused(
+                "This source is read whole: its pages can't be chosen by place, condition or year."
+            )
         from health_data_registry.listing import crawl_pages
 
         yield from crawl_pages(read)
         return
     if cfg.pages is None:
         if read.scope is not None:
-            raise PageScopeRefused(f"{read.entry.id} reads one page, which can't be scoped")
+            raise PageScopeRefused(
+                "This source is one page, read whole: it can't be chosen by place, condition or year."
+            )
         raw = get_following(read.entry, read.get, read.entry.source.api_url)
         _labels, recs = read_table(read.entry, cfg, raw.content)
         if read.max_rows is not None:
@@ -286,13 +306,25 @@ def pages(read: Read) -> Iterator[Page]:
         return
     todo = template_pages(read.entry, cfg.pages, read.scope)
     if not todo:
-        raise PageScopeRefused(f"{read.entry.id} has no page for every value asked for together")
-    if read.live and len(todo) > (allowed := live_budget(read, len(todo))):
-        raise LiveReadTooLarge(len(todo), allowed)  # before any request: a read is never cut short
+        raise PageScopeRefused(
+            "This source has no page for everything asked for together, so nothing was read."
+        )
+    if read.live:
+        allowed, per_page = live_budget(read, len(todo))
+        if len(todo) > allowed:
+            raise LiveReadTooLarge(len(todo), allowed, per_page)  # before any request: never cut short
+    hops = 0 if read.live else MAX_HOPS
     left = read.max_rows
+    first: list[str] | None = None
     for url, values in todo:
-        raw = get_following(read.entry, read.get, url)
-        _labels, recs = read_table(read.entry, cfg, raw.content)
+        raw = get_following(read.entry, read.get, url, hops)
+        labels, recs = read_table(read.entry, cfg, raw.content)
+        if first is None:
+            first = labels
+        elif labels != first:  # every page is the same table: a column renamed on one page is a layout change
+            raise LayoutError(
+                f"{read.entry.id}: the page {redact_url(url)} has columns {labels}, not the {first} of the first page"
+            )
         if left is not None:
             recs, left = recs[: max(0, left)], max(0, left - len(recs))
         yield Page(fetch=raw, records=with_document([{**r, **values} for r in recs], raw))

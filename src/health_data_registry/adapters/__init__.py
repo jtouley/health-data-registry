@@ -220,7 +220,7 @@ def pages(
         from health_data_registry.adapters.errors import PageScopeRefused
 
         raise PageScopeRefused(
-            f"{entry.id} is read whole: its pages can't be chosen by place, condition or year"
+            "This source is read whole: its pages can't be chosen by place, condition or year."
         )
     read = Read(
         entry=entry,
