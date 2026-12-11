@@ -121,3 +121,35 @@ def test_a_broken_rubric_never_stops_the_server(
             "needs_methods_section": False}  # fmt: skip
     words = _text(asyncio.run(s.call_tool("choose_output_format", args)))
     assert "has no basis" in words and "maintainer" in words and "Traceback" not in words
+
+
+def _reply(registry: Registry, lake: Path, tool: str, args: dict[str, object]) -> tuple[bool, str]:
+    from mcp import types
+
+    s = build_server(registry, Engine(registry=registry, lake=lake))
+    out = asyncio.run(s.call_tool(tool, args))
+    assert isinstance(out, types.CallToolResult) and isinstance(out.content[0], types.TextContent)
+    return bool(out.is_error), out.content[0].text
+
+
+def test_a_misnamed_argument_is_named_never_dropped(registry: Registry, lake: Path) -> None:
+    """Hosted, 11 Dec 2026: get_rate with "location" (for "locations") gave only "Something went wrong"; main
+    silently dropped it and answered for every place. Now the reply names it and the nearest name the tool takes."""
+    err, text = _reply(
+        registry, lake, "get_rate", {"condition": "syphilis", "year": 2023, "location": "Michigan"}
+    )
+    assert err and "has no argument 'location' (did you mean 'locations'?)" in text
+    assert "get_rate takes: condition, year, locations" in text and "refused: bad_argument" in text
+    assert "Michigan" not in text  # the caller's values are never repeated back
+
+
+def test_a_missing_or_unreadable_argument_is_plain_words(registry: Registry, lake: Path) -> None:
+    err, text = _reply(registry, lake, "get_rate", {"condition": "syphilis"})
+    assert (
+        err and "get_rate needs 'year'" in text and "validation error" not in text and "pydantic" not in text
+    )
+    err, text = _reply(registry, lake, "get_rate", {"condition": "syphilis", "year": "last year"})
+    assert err and "get_rate couldn't read 'year'" in text and "last year" not in text
+    assert "pydantic" not in text and "errors.pydantic.dev" not in text
+    err, text = _reply(registry, lake, "get_series", {"condition": "syphilis", "locations": ["Michigan"]})
+    assert not err  # right names and values answer as before
