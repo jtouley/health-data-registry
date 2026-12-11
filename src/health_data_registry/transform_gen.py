@@ -1086,18 +1086,74 @@ def view_mart(
             f"{contract.id}: a {VIEW} keeps every column of {mart.id}, its flags, statuses and provenance "
             f"included; it leaves out {', '.join(left_out)}"
         )
-    if conformed_dimensions(contract) is None:
+    view_dims = conformed_dimensions(contract)
+    if view_dims is None:
         raise ValueError(f"{contract.id}: a {VIEW} declares its conformedDimensions")
+    named = _view_names(contract)
+    mart_dims = conformed_dimensions(mart)
+    if mart_dims is not None:
+        expected = {
+            dim: ({**b, "column": named[str(b["column"])]} if "column" in b else dict(b))
+            for dim, b in mart_dims.items()
+        }
+        if view_dims != expected:
+            raise ValueError(
+                f"{contract.id}: a {VIEW} declares {mart.id}'s conformedDimensions, with its own column names"
+            )
+    _view_candidate_key(contract, mart)
+    mart_limits = _limitations(mart)
+    if mart_limits and mart_limits not in _limitations(contract):
+        raise ValueError(
+            f"{contract.id}: a {VIEW}'s limitations carry {mart.id}'s word for word, open questions included"
+        )
     return mart, ds
+
+
+def _limitations(contract: Contract) -> str:
+    """A contract's description.limitations, with runs of whitespace made one space."""
+    description = contract.raw.get("description")
+    text = description.get("limitations") if isinstance(description, Mapping) else None
+    return " ".join(str(text or "").split())
+
+
+def _view_names(contract: Contract) -> dict[str, str]:
+    """Each mart column a view selects (by sourceField, or by name) and the name the view gives it."""
+    return {
+        str(_custom_props(p).get("sourceField") or p["name"]): str(p["name"])
+        for p in _mart_properties(contract)
+        if DERIVED_BY not in _custom_props(p)
+    }
 
 
 def _view_read(contract: Contract) -> set[str]:
     """The mart columns a view selects (by sourceField, or by name)."""
-    return {
-        str(_custom_props(p).get("sourceField") or p["name"])
-        for p in _mart_properties(contract)
-        if DERIVED_BY not in _custom_props(p)
-    }
+    return set(_view_names(contract))
+
+
+def _view_candidate_key(contract: Contract, mart: Contract) -> list[str] | None:
+    """The key a view's warn test watches: its own candidateKey, which must be its mart's (with the view's column
+    names) when the mart declares one, else the mart's key; None when neither declares one."""
+    named = _view_names(contract)
+    mart_key = _custom_props((mart.raw.get("schema") or [{}])[0]).get(CANDIDATE_KEY)
+    carried = (
+        [named[str(c)] for c in mart_key] if mart_key and all(str(c) in named for c in mart_key) else None
+    )
+    own = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CANDIDATE_KEY)
+    if own is None:
+        return carried
+    names = {str(p["name"]) for p in _mart_properties(contract)}
+    if (
+        not isinstance(own, list)
+        or not own
+        or not all(isinstance(c, str) and c in names for c in own)
+        or len(set(own)) != len(own)
+    ):
+        raise ValueError(f"{contract.id}: a {VIEW} candidateKey lists distinct columns of the view")
+    if mart_key and own != carried:
+        raise ValueError(
+            f"{contract.id}: a {VIEW} candidateKey is {mart.id}'s, with its own column names: {carried}"
+        )
+    return [str(c) for c in own]
 
 
 def _view_column_differs(view: Mapping[str, Any], mart: Mapping[str, Any], *, describe: bool) -> str | None:
@@ -1129,8 +1185,8 @@ def view_sql(contract: Contract, contract_path: str, mart: Contract, ds: Dataset
     where = _view_where_sql(_view_where(contract, mart_view(contract) or {}))
     return (
         f"-- {HEADER.format(src=contract_path)}\n"
-        f"-- A data product view: the rows of {mart.id} "
-        + ("its where keeps" if where else "all of them")
+        "-- A data product view: "
+        + (f"the rows of {mart.id} its where keeps" if where else f"every row of {mart.id}")
         + ", none changed, added or summed; each column is\n"
         "-- selected from the mart as its contract's sourceField says, or one declared value on every row.\n"
         "select\n" + ",\n".join(columns) + f"\nfrom {_ref(mart.id)}\n" + (f"where {where}\n" if where else "")
@@ -1141,10 +1197,13 @@ def view_tests(
     contract: Contract, mart: Contract
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """A view's product tests. Errors: its row count equals the mart's rows that its where keeps, and its where
-    column holds only the declared values. Warnings, which block nothing: the mart's candidate key holds on the
-    view; each declared value is in the data, so a label the publisher drops or renames shows as a port that lost a
-    series; and no mart row is left out whose value matches a declared one once case and outer spaces are ignored,
-    so a respelt label shows rather than vanishing from the port."""
+    column holds only the declared values (it can't fail while the where stands; it guards the SQL against a later
+    edit). Warnings, which block nothing: the view's candidate key (its own, or its mart's) holds on the view; each
+    declared value is in the data, so a label the publisher drops or renames shows as a port that lost a series; and
+    no mart row is left out whose value matches a declared one once case and outer spaces are ignored, so a respelt
+    label shows rather than vanishing from the port. That last test catches case and spacing only: a reworded label
+    (say, "Candida auris, clinical cases") is caught by the source contract's own label rules and by the
+    each-declared-present warning, not here."""
     view = mart_view(contract) or {}
     where = _view_where(contract, view)
     arguments: dict[str, Any] = {"compare_model": f"ref('{view['model']}')"}
@@ -1158,18 +1217,14 @@ def view_tests(
             }
         }
     ]
-    named = {
-        str(_custom_props(p).get("sourceField") or p["name"]): str(p["name"])
-        for p in _mart_properties(contract)
-        if DERIVED_BY not in _custom_props(p)
-    }
-    candidate = _custom_props((mart.raw.get("schema") or [{}])[0]).get(CANDIDATE_KEY)
-    if candidate and all(str(c) in named for c in candidate):
+    named = _view_names(contract)
+    candidate = _view_candidate_key(contract, mart)
+    if candidate:
         tests.append(
             {
                 "one_row_per_key": {
                     "name": f"{contract.id}_candidate_key_holds",
-                    "arguments": {"columns": [named[str(c)] for c in candidate]},
+                    "arguments": {"columns": candidate},
                     "config": {"severity": "warn"},
                 }
             }
