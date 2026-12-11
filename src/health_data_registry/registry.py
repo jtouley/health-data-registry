@@ -1567,6 +1567,11 @@ class Series(_Strict):
     # The metric that reads this series' figure for each published group (age, sex, onset), where the series'
     # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
     group_metric: str | None = None
+    # Why no GBD measure counts what this series counts, in plain words, where its series measure alone would
+    # suggest one (a count of hospitalized patients is a `cases` figure, but not GBD incidence).
+    # get_aligned_with_gbd then names the GBD cause but suggests no call, and says this. None: the measure's
+    # declared GBD measure (_question_words.yaml gbd_measure_for_series_measure) applies.
+    no_gbd_measure: str | None = None
     # The metric whose figure this series is a published confidence limit of, where the publisher writes each limit
     # as a row of its own (CMS's CILOWER and CIUPPER rows) rather than beside the figure. get_series and get_rate
     # return it beside its figure; compare_rates, get_trend and check_signal leave it out, since a ratio, trend or
@@ -1577,6 +1582,18 @@ class Series(_Strict):
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @field_validator("no_gbd_measure")
+    @classmethod
+    def _no_gbd_measure_says_why(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("no_gbd_measure must say why no GBD measure matches, or be left out")
+        return v
+
+    def gbd_measure(self, declared: Mapping[str, str]) -> str | None:
+        """The GBD measure that counts what this series counts: the one declared for its series measure, unless
+        the series says why none does (no_gbd_measure)."""
+        return None if self.no_gbd_measure else declared.get(self.measure)
 
     def held_dimensions(self) -> list[str]:
         """The dimensions each answer row of this series holds at one value: filtered to one value

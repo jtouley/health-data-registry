@@ -2844,13 +2844,19 @@ def get_aligned_with_gbd(
             and geo.place(r.place)
             and not blocked
         }
-        gbd_measure = registry.words.gbd_measure_for_series_measure.get(s.measure)
+        gbd_measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
         call = (
             gbd_call(xw.cause, xw.pathogen, sorted(keyed), year_start, year_end, gbd_measure)
             if keyed and xw is not None and gbd_measure
             else ""
         )
-        if keyed and xw is not None and not gbd_measure:
+        if xw is not None and s.no_gbd_measure and got:
+            # The series says why its measure has no GBD match (a hospitalized-patient count is not incidence).
+            notes.append(
+                f"{ds.id}: '{s.label}': {s.no_gbd_measure} Its rows name the GBD cause ({xw.cause}) but suggest no "
+                "call. Choose the GBD measure that counts what this figure counts before you compare."
+            )
+        elif keyed and xw is not None and not gbd_measure:
             # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
             # positivity, a share of isolates resistant); nothing declares it, so no call is made up (hard rule 1).
             notes.append(
@@ -2908,7 +2914,7 @@ def get_aligned_with_gbd(
         why_none = [] if causes else no_gbd_cause(registry, condition)
         topic = causes or _gbd_cause_names(registry, condition) or ([] if why_none else [condition])
         gbd_measures = sorted(
-            {g for _, s in matches if (g := registry.words.gbd_measure_for_series_measure.get(s.measure))}
+            {g for _, s in matches if (g := s.gbd_measure(registry.words.gbd_measure_for_series_measure))}
         )
         calls = list(
             dict.fromkeys(
@@ -2927,10 +2933,16 @@ def get_aligned_with_gbd(
             # The catalog records that GBD has no cause for this condition: no call is made up.
             notes += why_none
         elif topic:
+            undeclared = sorted({s.measure for _, s in matches if not s.no_gbd_measure})
+            why = (
+                f"the figures here are {_listed(undeclared)} figures, and which GBD measure matches them isn't "
+                "declared"
+                if undeclared
+                else "no GBD measure counts what these figures count (the note above says why)"
+            )
             notes.append(
-                f"No suggested_gbd_call: the figures here are {_listed(sorted({s.measure for _, s in matches}))} figures, "
-                f"and which GBD measure matches them isn't declared. Ask the IHME GBD connector "
-                f"about {_listed(topic)} in the measure that counts what these figures count."
+                f"No suggested_gbd_call: {why}. Ask the IHME GBD connector about {_listed(topic)} in the measure "
+                "that counts what these figures count."
             )
     return Result(columns, rows, notes, extra=extra)
 
