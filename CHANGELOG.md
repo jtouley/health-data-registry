@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Probe line B (throwaway test of merge=union; never merged).
+
 ### Security
 
 - Mutation tests block nothing (hard rule 13): the v-tag release, the Space deploy and the weekly hub publish no
