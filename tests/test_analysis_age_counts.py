@@ -67,5 +67,5 @@ def test_a_year_before_the_census_estimates_says_which_years_they_cover(
     # Each computed row names its denominator and its interval method.
     rows = _rows(analysis.get_rate(reg, eng, condition="Lyme disease", locations=["Michigan"], year=2023))
     assert rows and all(
-        "cases / Census July 1 population" in r["computed"] and "Garwood" in r["computed"] for r in rows
+        "count / Census July 1 population" in r["computed"] and "Garwood" in r["computed"] for r in rows
     )

@@ -527,9 +527,7 @@ def test_trend_never_falls_back_from_rates_to_counts(env: tuple[Registry, Engine
     out = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2020,
                              include_provisional=True, fit_on="counts", fmt="json")  # fmt: skip
     (row,) = fits(out)
-    assert row["years"] == "2020-2023" and row["fit_on"].startswith(
-        "case counts"
-    )  # 2024 is still in progress
+    assert row["years"] == "2020-2023" and row["fit_on"].startswith("counts")  # 2024 is still in progress
     years = list(range(2020, 2024))
     fit = stats.poisson_trend(years, [annual("MICHIGAN", y) for y in years])
     assert row["annual_percent_change"] == pytest.approx(fit.apc, rel=1e-3)

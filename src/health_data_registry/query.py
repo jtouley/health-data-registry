@@ -33,11 +33,13 @@ from health_data_registry.registry import label_key_sql as registry_label_key_sq
 from health_data_registry.sql_guard import (
     GuardedQuery,
     SumRules,
+    Suppressed,
     guard_sql,
     harden,
     run_guarded,
     weekly_sum_message,
 )
+from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
 
 MAX_ROWS = 5000
@@ -56,7 +58,6 @@ NEXT_STEPS: dict[str, str] = {
     "no_snapshot": "Run the Something's wrong helper, which walks you through loading this source again.",
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
-    "no_sex_split": "Ask again without sex.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
@@ -90,14 +91,38 @@ NEXT_STEPS: dict[str, str] = {
     "with refresh, or remove that source's folder from the local lake so the published release is read "
     "instead.",
     "too_much_memory": "Ask again for fewer columns, fewer groups or a shorter span of years.",
+    "contract_mismatch": "Ask suggest_datasets which other sources answer the question, or run the server on your "
+    "own computer, which reads the source from the publisher; the maintainer rebuilds the release.",
+    "no_release": "Run the server on your own computer (see the setup guide), which can load the sources itself.",
+    "hub_unreachable": "Try again in a few minutes; the open data release could not be reached.",
+    "hub_missing_file": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "hub_hash_mismatch": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "hub_bad_manifest": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "no_rows": "Use describe_dataset to see the years, places and conditions the source holds, and ask for one of them.",
+    "unknown_column": "Use describe_dataset to see the source's columns, and ask again with one of them.",
+    "unknown_dimension": "Use describe_dataset to see the values you can filter on, and ask again with one of them.",
+    "unknown_metric": "Use describe_dataset to see the figures the source gives, and ask again with one of them.",
+    "unknown_table": "Use search_datasets to find the source_id, and query that table by its source_id.",
+    "empty_filter": "Ask again with at least one value to filter on, or without that filter.",
+    "publisher_layout_changed": "Read the figures on the publisher's own page for now (get_provenance gives the "
+    "link), and run the Something's wrong helper so the maintainer hears of it.",
+    "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
+    "(see the setup guide), which can load this source.",
+    "modelled_measure": "Run the outside_registry call with the IHME GBD connector. For observed counts here, ask "
+    "get_series for the condition without the modelled measure.",
+    "served_as_other_measure": "Use get_series to read the figures as the publisher gives them.",
+    "no_breakdown": "Ask again without that subgroup, or for one of the groups listed as available.",
+    "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
+    "the published papers.",
+    "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
 
-# query_sql's own refusals (sql_guard.SqlRefused) reuse the codes too_large and too_slow for a different cause than
-# the hosted call limits above, so they have their own next steps.
+# query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
+# the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
 SQL_NEXT_STEPS: dict[str, str] = {
     "too_large": "Ask for fewer values joined together, or split the question into smaller ones that return the "
     "parts as separate rows or columns.",
-    "too_slow": "Compare the values with =, LIKE or ILIKE instead.",
+    "slow_function": "Compare the values with =, LIKE or ILIKE instead.",
 }
 SQL_NEXT_STEP = "Use get_series, get_rate or describe_dataset, which answer most questions without SQL."
 
@@ -285,6 +310,13 @@ def compile_metric(
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
         )
+    # A period the publisher marks (STI Surveillance's '2024*') says what its footnote says the mark means.
+    marked = [
+        (g, ds.contract.column(dims[g].column))
+        for g in group_by
+        if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_marks
+    ]
+    mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
     where = where + period_where
     params = params + period_params
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
@@ -309,6 +341,9 @@ def compile_metric(
             sel.append(
                 f"string_agg(DISTINCT {f_col}, ', ' ORDER BY {f_col}) FILTER (WHERE {is_empty}) AS flag"
             )
+        if mark_sel:
+            sel += mark_sel
+            out_cols = [*out_cols, "period_mark"]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
@@ -339,6 +374,9 @@ def compile_metric(
         # beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
+        if mark_sel:
+            sel += mark_sel
+            out_cols = [*out_cols, "period_mark"]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " ORDER BY ALL"
@@ -358,13 +396,34 @@ def compile_metric(
 def non_additive_columns(ds: Dataset) -> frozenset[str]:
     """Columns a sum in query_sql must filter to one value or group by: the semantic model's non_additive
     dimensions, and every categorical dimension a model leaves undeclared (fail closed). The period a running
-    total is kept along (within_period) is left to sum_rules, whose refusal says why weeks never add up."""
-    within = within_period(ds.semantic)
+    total is kept along (within_period) is left to sum_rules, whose refusal says why weeks never add up, but only
+    where that running total is a count: sum_rules guards counts only, so a source whose running figure is a rate
+    (RESP-NET's cumulative rate) keeps the period non-additive, and a sum of its weekly rates is refused."""
+    sem = ds.semantic
+    within = within_period(sem)
+    if within and any(
+        sem.measure(m.measure).kind != "running_count"
+        for m in sem.metrics
+        if m.aggregation == "cumulative_latest"
+    ):
+        within = None
     return frozenset(
         d.column
         for d in ds.semantic.dimensions
         if (d.non_additive or (d.non_additive is None and d.type == "categorical")) and d.column != within
     )
+
+
+def additive_across(ds: Dataset) -> dict[str, frozenset[str]]:
+    """For each non_additive column: the count columns the semantic model says may still be added across it
+    (Dimension.additive_measures), so query_sql lets a sum of only those columns leave it unpinned."""
+    sem = ds.semantic
+    columns = {m.name: m.column.casefold() for m in sem.measures}
+    return {
+        d.column.casefold(): frozenset(columns[m] for m in d.additive_measures)
+        for d in sem.dimensions
+        if d.additive_measures
+    }
 
 
 def sum_rules(ds: Dataset) -> SumRules:
@@ -387,6 +446,11 @@ def sum_rules(ds: Dataset) -> SumRules:
             m.column.casefold() for m in sem.measures if within and m.kind in ("count", "running_count")
         ),
         within=within.casefold() if within else None,
+        lower_bound={
+            m.column.casefold(): Suppressed(m.suppressed.low, m.suppressed.high, m.suppressed.flag.casefold())
+            for m in sem.measures
+            if m.suppressed is not None
+        },
     )
 
 
@@ -403,12 +467,30 @@ def label_key_sql(expr: str, renamed: Sequence[tuple[str, str]] = ()) -> str:
     return f"CASE {key} {whens} ELSE {key} END"
 
 
+def period_mark_sql(column: Column, expr: str) -> str:
+    """SQL for what a marked period's mark means, from the contract's periodMarks: "'*' = <the publisher's
+    footnote>" when the period ends with a declared mark, else NULL. The period itself is never changed."""
+    whens = " ".join(
+        f"WHEN ends_with(CAST({expr} AS VARCHAR), {_lit(m)}) AND CAST({expr} AS VARCHAR) <> {_lit(m)} "
+        f"THEN {_lit(f"'{m}' = {why} (the publisher's footnote)")}"
+        for m, why in column.period_marks
+    )
+    return f"CASE {whens} END" if whens else "NULL"
+
+
 def _flag_text(flag: Column | None, code_sql: str) -> str:
     """SQL text for a publisher flag: its code and, where the contract quotes the codebook, what it means."""
     if flag is None or not flag.flag_codes:
         return f"'''' || {code_sql} || ''''"
     whens = " ".join(f"WHEN {_lit(c)} THEN {_lit(f"'{c}' = {m}")}" for c, m in flag.flag_codes)
     return f"CASE {code_sql} {whens} ELSE '''' || {code_sql} || '''' END"
+
+
+# The status of a running figure read at its last week with no sign that its period has ended (no restatement):
+# a running count, or a cumulative rate. Every analysis treats either as a period still in progress
+# (published.incomplete_period, analysis._in_progress).
+RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
+RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
 
 
 def _compile_cumulative(
@@ -429,6 +511,9 @@ def _compile_cumulative(
     differ widely. Each value says the week it comes from; neither is called final.
     """
     sem = ds.semantic
+    # A running rate (RESP-NET's cumulative rate) is described as a rate, never as a count of cases.
+    is_rate = sem.measure(metric.measure).kind == "running_rate"
+    total = "cumulative rate" if is_rate else "running total"
     time_dims = [d.name for d in sem.dimensions if d.type == "time" and d.name != metric.order_by]
     tname = period_col or (time_dims[0] if time_dims else None)
     if tname is None or tname not in group_by:
@@ -455,7 +540,7 @@ def _compile_cumulative(
     if loose:
         raise QueryRefused(
             "needs_grouping",
-            f"{metric.name} is a running total kept separately for each {', '.join(loose)}, so it can't be read "
+            f"{metric.name} is a {total} kept separately for each {', '.join(loose)}, so it can't be read "
             f"for several at once: group by {', '.join(loose)} or filter each to one value.",
         )
     order_by = str(metric.order_by)
@@ -463,6 +548,7 @@ def _compile_cumulative(
     ob = _q(col[order_by])
     unit = "week" if "week" in order_by else order_by.replace("_", " ")
     span = sem.dimension(tname).grain or ("year" if "year" in tname else "period")
+    final_words = f"; the publisher gives no sign the {span} is final" if is_rate else ""
     others = [g for g in group_by if g != tname]
     # Publishers re-case and rename labels between years (NNDSS: MICHIGAN in 2024, Michigan from 2025), so a
     # period and its restatement are matched on the label key, with the contract's renamed labels mapped back.
@@ -503,10 +589,11 @@ def _compile_cumulative(
         f"CASE WHEN c.v IS NULL THEN 'no number published through {unit} ' || c.last_at"
         f" || CASE WHEN c.last_flag <> '' THEN ' (flag: ' || {_flag_text(m_flag, 'c.last_flag')} || ')' ELSE '' END"
         f"{not_zero}"
-        f" WHEN c.v_at < c.last_at THEN 'incomplete: running total last published at {unit} ' || c.v_at"
+        f" WHEN c.v_at < c.last_at THEN 'incomplete: {total} last published at {unit} ' || c.v_at"
         f" || ' of ' || c.last_at || {gap} || ', so this is not the {span} total'"
         f" WHEN {{ended}} THEN 'provisional: as published at {span} end (through {unit} ' || c.v_at || ')'"
-        f" ELSE 'provisional: running total so far (through {unit} ' || c.v_at || ')' END"
+        f" ELSE '{RUNNING_RATE_AS_PUBLISHED if is_rate else RUNNING_TOTAL_SO_FAR} (through {unit} ' || c.v_at || ')"
+        f"{final_words}' END"
     )
     flag_out = "CASE WHEN c.v_at IS DISTINCT FROM c.last_at THEN nullif(c.last_flag, '') END"
     ctes = f"WITH base AS (SELECT * FROM {_q(ds.id)}{where_sql}), cur AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
@@ -546,7 +633,7 @@ def _compile_cumulative(
         sql += " WHERE " + " AND ".join(outer_where)
     sql += " ORDER BY ALL"
     method = (
-        f"Running total ({sem.measure(metric.measure).name}) read at the last {unit} of each {span} that has a "
+        f"{total.capitalize()} ({sem.measure(metric.measure).name}) read at the last {unit} of each {span} that has a "
         f"number, labelled with that {unit}"
         + (
             f"; next {span}'s table's figure for the same {span} "
@@ -557,7 +644,11 @@ def _compile_cumulative(
             else ""
         )
         + ("; publisher total rows excluded" if metric.exclude_total_rows and ds.contract.total_rows else "")
-        + ". Weekly counts are never added up, because late reports land in the running total, not the week."
+        + (
+            f". Weekly rates are never added up into a {span} rate: the publisher's own cumulative rate is read."
+            if is_rate
+            else ". Weekly counts are never added up, because late reports land in the running total, not the week."
+        )
     )
     return CompiledMetric(sql=sql, params=[*params, *period_params], columns=columns, method=method)
 
@@ -606,6 +697,7 @@ class Engine:
     _hub_files: dict[str, tuple[Path, Manifest]] = field(default_factory=dict)
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
+    _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
     )  # lake snapshots that failed their checks
@@ -622,6 +714,10 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
+    # The hosted server (hard rule 17): serve only datasets that passed the go-live gate, or that a maintainer kept
+    # live until they pass (golive.py); refuse every other one in plain words. The stdio server and the CLI read
+    # them all, and list_sources marks each one that isn't live. An engine at() builds for a later page inherits it.
+    require_live: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct place values by (dataset, column, snapshot, release), kept while the connection is (distinct_values).
@@ -640,7 +736,7 @@ class Engine:
         if self._con is not None:
             return self._con
         from health_data_registry.isolation import Source
-        from health_data_registry.live import load_live
+        from health_data_registry.live import live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         con = duckdb.connect(":memory:")
@@ -678,7 +774,13 @@ class Engine:
                 if table is None:
                     continue  # restricted sources are never read from disk, even a maintainer's lake
                 try:
-                    report = load_live(con, ds, table.records)
+                    report = load_live(con, ds, table.records, provenance=live_provenance(table.manifest))
+                except ContractLayoutRefused:  # the publisher's fields changed: trying again won't help
+                    del self._live[ds.id]
+                    self._live_failed.add(ds.id)
+                    self._live_layout.add(ds.id)
+                    self._unchecked.pop(ds.id, None)
+                    continue
                 except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
                     del self._live[ds.id]
                     self._live_failed.add(ds.id)
@@ -701,7 +803,15 @@ class Engine:
                     silver=report.staging.as_dict(),
                     quality=report.quality.as_dict(),
                 )
-                sources.append(Source("live", ds.id, ds=ds, records=table.records))
+                sources.append(
+                    Source(
+                        "live",
+                        ds.id,
+                        ds=ds,
+                        records=table.records,
+                        provenance=live_provenance(table.manifest),
+                    )
+                )
             elif (found := self._lake_snapshot(ds)) is not None:
                 path, manifest = found
                 if not self._attach_lake(con, ds, path, manifest):
@@ -843,6 +953,11 @@ class Engine:
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.hub import HubError
 
+        if self.require_live and not ds.golive.served_hosted:
+            from health_data_registry.golive import not_live_message
+
+            raise QueryRefused("not_live", not_live_message(ds.entry.title, "; ".join(ds.golive.missing)))
+
         if ds.entry.tier == "private":
             self._private[ds.id] = self._read_private(ds)
             return True
@@ -948,6 +1063,14 @@ class Engine:
             raise QueryRefused("quality_not_run", why)  # the next question reads the table afresh
         if m is None and dataset_id in self._live_failed:
             self._live_failed.discard(dataset_id)  # the next question reads the publisher afresh
+            if dataset_id in self._live_layout:
+                self._live_layout.discard(dataset_id)
+                raise QueryRefused(
+                    "publisher_layout_changed",
+                    f"{ds.entry.publisher if ds else 'The publisher'} no longer sends every field the contract for "
+                    f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
+                    "again won't help until a maintainer updates the contract; other sources are not affected.",
+                )
             raise QueryRefused(
                 "publisher_bad_table",
                 f"{ds.entry.publisher if ds else 'The publisher'} sent a table for {dataset_id} that could not be "
@@ -1012,7 +1135,8 @@ class Engine:
             if hub is None and any(r for _, r in pins.values()):
                 return None
             alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
-                         getter=self.getter, isolation=self.isolation, lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
+                         getter=self.getter, isolation=self.isolation, require_live=self.require_live,
+                         lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):
                 alt.close(release_hub=alt.hub is not self.hub)
                 return None
@@ -1038,6 +1162,39 @@ class Engine:
             self._con = None
         if release_hub and hasattr(self.hub, "release_files"):
             self.hub.release_files()
+
+    def not_served_reason(self, dataset_id: str) -> str | None:
+        """Why this server can't read a source at all, in plain words, or None when it can (or it can't tell
+        without reading the publisher). Never downloads data: at most the hub release's manifest, which a hosted
+        server reads anyway."""
+        ds = self.registry.get(dataset_id)
+        try:
+            self.connect()
+        except (duckdb.Error, OSError, QueryRefused):
+            return None
+        if dataset_id in self.manifests or ds.entry.tier == "private":
+            return None
+        if not ds.entry.licence.redistribution:
+            return (
+                None
+                if self.fetch_at_run_time
+                else "isn't served by this server (reading it live is turned off)"
+            )
+        if self.hub is None:
+            return "isn't served by this server (no local copy and no open data release is set up)"
+        from health_data_registry.hub import HubError
+
+        try:
+            sm = (self.hub.release().get("sources") or {}).get(dataset_id) or {}
+        except (
+            HubError,
+            OSError,
+            ValueError,
+        ):  # an unreadable release is told when a figure is asked, not here
+            return None
+        if not sm.get("hosted"):
+            return "isn't served by this server (it isn't in the open data release this server reads)"
+        return None
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
         """Where a source's numbers come from, without downloading anything: origin, contract, product, release."""
@@ -1191,6 +1348,7 @@ class Engine:
             max_rows=MAX_ROWS,
             ordered=True,
             non_additive={ds.id: non_additive_columns(ds) for ds in self.registry},
+            additive={ds.id: additive_across(ds) for ds in self.registry},
             sum_rules=self.sum_rules(),
         )
         for t in sorted(q.tables):

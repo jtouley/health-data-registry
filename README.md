@@ -161,15 +161,15 @@ The server is a read-only MCP server. Claude picks the tools; nobody calls them 
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country. |
+| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
-| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. |
+| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's own subgroup rows where it publishes them. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
-| `get_rate` | How common is it here? Crude rate per 100,000 (cases / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
-| `compare_rates` | Is it higher here than there, or now than then? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location) or one place in two years (other_year). |
-| `get_trend` | Is it rising? Annual percent change with a 95% interval: a Poisson regression on year for case counts, or a least-squares line through a publisher's own weekly or yearly rates (percent change) and percents (percentage-point change), the method named in the answer. |
+| `get_rate` | How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
+| `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from case counts or from the publisher's own rates, percents and estimates. |
+| `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for case counts, or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
 | `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when case counts and populations exist for the same age groups. |
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case definitions and how to cite them. |
@@ -189,4 +189,7 @@ The server is a read-only MCP server. Claude picks the tools; nobody calls them 
   [CITATION.cff](CITATION.cff) and the version you used. Check your journal's rules on AI tools.
 - **Code:** [Apache-2.0](LICENSE). **Data** keeps each publisher's terms, shown with every result. No data is
   stored in this repository.
+- **Privacy:** the hosted connector never logs your questions or what a tool was asked for. It counts only
+  which tool was used, whether it answered, refused or failed, and roughly how long it took, and those counts
+  never leave the server ([what it keeps](space/PRIVACY.md)).
 - **Security:** report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes.

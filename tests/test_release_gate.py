@@ -242,6 +242,32 @@ def test_a_run_that_is_not_the_pinned_build_is_held(tmp_path: Path) -> None:
     assert told.reason() == "the pin differs" and not told.servable
 
 
+def test_a_run_with_live_only_models_is_held_however_they_were_turned_on(tmp_path: Path) -> None:
+    """A lake build never has a live-only source's models (ADR 0009). The var may be set where the gate can't see it
+    (transform/dbt_project.yml, before the pin), so the gate also reads the run's own manifest for their tag."""
+    from health_data_registry import transform_gen as tg
+
+    assert (rg.LIVE_TAG, rg.LIVE_VAR) == (tg.LIVE_TAG, tg.LIVE_VAR)
+    pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
+    t = target(tmp_path, GOOD, pinned=pinned)
+    doc = json.loads((t / "manifest.json").read_text())
+    doc["nodes"]["model.p.fct_who"] = {
+        "name": "fct_who",
+        "resource_type": "model",
+        "config": {"tags": ["live_only"]},
+    }
+    (t / "manifest.json").write_text(json.dumps(doc))
+    held = rg.read_build(t, expected=TOY, inputs=pinned)
+    assert not held.servable and "sources read live and never stored (fct_who)" in held.reason()
+    on = {**pinned, "vars": {"live_only_models": True}}
+    by_var = rg.read_build(target(tmp_path, GOOD, invocation="var", pinned=on), expected=TOY, inputs=on)
+    assert not by_var.servable and "pins the dbt var live_only_models on" in by_var.reason()
+    off = {**pinned, "vars": {"live_only_models": False}}
+    assert rg.read_build(
+        target(tmp_path, GOOD, invocation="off", pinned=off), expected=TOY, inputs=off
+    ).servable
+
+
 def test_a_run_that_did_not_read_the_pin_is_held(tmp_path: Path) -> None:
     """dbt writes the pin's build id into its run record (metadata.env); a run record with none, or another, may
     have read LATEST instead of the pin, and is held."""

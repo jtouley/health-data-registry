@@ -373,6 +373,11 @@ def poisson_trend(
 
     Without populations the offset is zero (a trend in counts). The interval is Wald on b, with the standard
     error multiplied by sqrt(dispersion) when the Pearson dispersion exceeds 1 (quasi-Poisson).
+
+    The interval is not continuous in the dispersion, by design: at or below 1 the Poisson variance is taken as
+    known (normal quantile); above 1 it is estimated from n - 2 residual degrees of freedom (Student's t). With
+    few points the half-width can jump several-fold as the dispersion crosses 1 (with n = 3, from 1.96 to about
+    12.7 standard errors), which get_trend's method note says.
     """
     n = len(years)
     if n != len(counts) or (populations is not None and len(populations) != n):

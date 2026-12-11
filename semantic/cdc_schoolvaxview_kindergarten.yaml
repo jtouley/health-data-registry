@@ -1,6 +1,8 @@
 dataset: cdc_schoolvaxview_kindergarten
 # 0.2.0: the time dimension declares its grain (school_year), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: vaccination coverage named like a disease (hepatitis B, polio, varicella) answers only a question that asks
+# about vaccination or coverage, and is labelled "Kindergarten <vaccine> vaccination coverage".
+version: 0.3.0
 # Every metric reads one published percent or count (aggregation none): nothing is added up. School years are
 # separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
@@ -51,13 +53,14 @@ series:
     filters: {vaccine: "DTP, DTaP, or DT"}
     location_dimension: place
     time_dimension: school_year
-  - condition: "Varicella"
+  - condition: "Varicella vaccination coverage"
     label: "Kindergarten varicella coverage, two doses (or disease history)"
     metric: kindergarten_coverage
     measure: percent
     filters: {vaccine: "Varicella", dose: "2 Doses (or disease history)"}
     location_dimension: place
     time_dimension: school_year
+    asked_with: ["vaccination", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "immunisation", "kindergarten", "kindergartners", "dose", "doses"]
   - condition: "Exemption"
     label: "Kindergartners with any exemption"
     metric: exemption_percent
@@ -74,8 +77,13 @@ series:
     time_dimension: school_year
 # Any vaccine label: kindergarten coverage, the vaccine pinned to the asked label; each dose is its own row.
 # Exemption rows read through their named series (exemption_percent): kindergarten_coverage excludes them.
+# The varicella series and the generic series are vaccination coverage of a vaccine whose name is also a disease's
+# (hepatitis B, polio, varicella), so they answer only a question that asks about vaccination or coverage
+# (asked_with); a plain "hepatitis B" question gets the disease, never kindergarten coverage unasked.
 generic_series:
   - metric: kindergarten_coverage
     measure: percent
+    label_template: "Kindergarten {label} vaccination coverage"
     location_dimension: place
     time_dimension: school_year
+    asked_with: ["vaccination", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "immunisation", "kindergarten", "kindergartners", "dose", "doses"]

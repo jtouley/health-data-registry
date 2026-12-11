@@ -111,7 +111,7 @@ def test_one_unreadable_source_never_sinks_a_rate(one_unreadable: tuple[Registry
     assert "refused" not in out
     mi = rows_by(out, "location")["Michigan"]
     assert mi["cases"] == annual("MICHIGAN", 2023) and mi["case_source"] == "toy_weekly"
-    unread = [n for n in out["notes"] if n.startswith("Not in this answer")]
+    unread = [n for n in out["notes"] if "was left out of this answer" in n]
     assert len(unread) == 1 and OTHER in unread[0] and "could not be reached" in unread[0]
 
 
@@ -121,7 +121,7 @@ def test_one_unreadable_source_never_sinks_a_comparison(one_unreadable: tuple[Re
     out = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2023,
                                  other_location="Ohio", fmt="json")  # fmt: skip
     assert "refused" not in out and any(r[0].startswith("rate ratio") for r in out["rows"])
-    assert any(n.startswith("Not in this answer") and OTHER in n for n in out["notes"])
+    assert any("was left out of this answer" in n and OTHER in n for n in out["notes"])
 
 
 def test_one_unreadable_source_never_sinks_a_trend(one_unreadable: tuple[Registry, Engine]) -> None:
@@ -130,7 +130,7 @@ def test_one_unreadable_source_never_sinks_a_trend(one_unreadable: tuple[Registr
     out = analysis.get_trend(reg, eng, condition="legionellosis", location="Ohio", fmt="json")
     at = out["columns"].index("source_id")
     assert "refused" not in out and {r[at] for r in out["rows"]} == {"toy_weekly"}
-    assert any(n.startswith("Not in this answer") and OTHER in n for n in out["notes"])
+    assert any("was left out of this answer" in n and OTHER in n for n in out["notes"])
 
 
 def test_when_no_source_can_be_read_the_refusal_says_why(
@@ -161,18 +161,36 @@ def test_when_no_source_can_be_read_the_refusal_says_why(
         assert out["refused"] == "publisher_unreachable" and "could not be reached" in out["message"]
 
 
-def test_a_source_that_lists_its_places_is_never_read_for_another(
+LISTED = CASES_CONTRACT.replace(
+    "customProperties: [{property: role, value: dimension},",
+    'enum: [{value: "Detroit Case Rate"}, {value: "Michigan Case Rate"}],\n'
+    "         customProperties: [{property: role, value: dimension},",
+)
+
+
+def _live(monkeypatch: pytest.MonkeyPatch, dataset_id: str) -> None:
+    """Make one toy source read live from the publisher (catalog tier live), as the Detroit dashboard is."""
+    from health_data_registry.registry import CatalogEntry
+
+    real = CatalogEntry.__dict__["tier"]
+    monkeypatch.setattr(
+        CatalogEntry, "tier", property(lambda self: "live" if self.id == dataset_id else real.fget(self))
+    )
+
+
+def test_a_live_source_that_lists_its_places_is_never_fetched_for_another(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """hepvax F3: the Detroit dashboard (places 'Detroit Case Rate', 'Michigan Case Rate', read live) was fetched
-    for a West Virginia question. Its contract lists every place it holds, so it is never read for another."""
-    listed = CASES_CONTRACT.replace(
-        "customProperties: [{property: role, value: dimension},",
-        'enum: [{value: "Detroit Case Rate"}, {value: "Michigan Case Rate"}],\n'
-        "         customProperties: [{property: role, value: dimension},",
+    for a West Virginia question. Its contract lists every place it holds, so it is never fetched for another."""
+    assert LISTED != CASES_CONTRACT
+    reg, eng = _registry(tmp_path, {OTHER: _other(LISTED)})
+    _live(monkeypatch, OTHER)
+    s = reg.get(OTHER).semantic.series[0]
+    assert not tools.may_hold_places(reg.get(OTHER), s, ["Ohio"])  # from the contract alone, nothing read
+    assert tools.may_hold_places(reg.get(OTHER), s, ["Ohio", "Detroit Case Rate"]) and tools.may_hold_places(
+        reg.get(OTHER), s, []
     )
-    assert listed != CASES_CONTRACT
-    reg, eng = _registry(tmp_path, {OTHER: _other(listed)})
     read: list[str] = []
     real = Engine.manifest
 
@@ -181,19 +199,19 @@ def test_a_source_that_lists_its_places_is_never_read_for_another(
         return real(self, dataset_id)
 
     monkeypatch.setattr(Engine, "manifest", manifest)
-    out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json")
-    assert rows_by(out, "location")["Ohio"]["case_source"] == "toy_weekly"
-    assert OTHER not in read
-    s = reg.get(OTHER).semantic.series[0]
-    assert not tools.can_answer(reg.get(OTHER), s, ["Ohio"])  # from the contract alone, nothing read
-    assert tools.can_answer(reg.get(OTHER), s, ["Ohio", "Detroit Case Rate"]) and tools.can_answer(
-        reg.get(OTHER), s, []
-    )
     assert tools._match_places(eng, reg.get(OTHER), s, ["Ohio"]) == ({}, ["Ohio"])
     assert OTHER not in read
     # Without places asked, the source is read as before (its enum never hides its rows).
     tools._match_places(eng, reg.get(OTHER), s, [])
     assert OTHER in read
+
+
+def test_a_stored_source_is_read_whatever_its_enum_says(tmp_path: Path) -> None:
+    """using-dbt review on #400: nothing tests a contract enum against the data, so a stored copy is always read;
+    a place the publisher added after the contract was written is never hidden."""
+    reg, eng = _registry(tmp_path, {OTHER: _other(LISTED)})
+    out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json")
+    assert {r[out["columns"].index("case_source")] for r in out["rows"]} == {"toy_weekly", OTHER}
 
 
 def test_no_rows_names_only_the_places_no_series_matched(tmp_path: Path) -> None:
@@ -218,6 +236,59 @@ def test_the_nation_asked_of_a_whole_area_series_says_why_it_is_not_used(tmp_pat
     assert out["refused"] == "too_few_points"
     assert "published as one figure for the publisher's nationwide row" in out["message"]
     assert "doesn't yet treat as United States" in out["message"]
+
+
+def test_a_nation_only_source_covering_part_of_the_nation_is_never_its_rate(tmp_path: Path) -> None:
+    """code-review and using-dbt review on #400: CDC's EIP C. difficile count covers the EIP sites only, though its
+    catalog's geography is [nation]. Its figure is never keyed to the United States or divided by its population;
+    a whole-area series that declares no narrower coverage is."""
+    from tests.test_analysis import catalog as toy_catalog
+
+    sites = NATIONWIDE.replace(
+        "the publisher's nationwide row", "the surveillance sites combined, not by state"
+    )
+    for semantic, nation in (
+        (sites, False),
+        (NATIONWIDE.replace(',\n     place_coverage: "the publisher\'s nationwide row"', ""), True),
+    ):
+        root = tmp_path / str(nation)
+        root.mkdir()
+        assert semantic != NATIONWIDE
+        only = CASES_SEMANTIC.split("series:\n")[0] + "series:\n" + semantic
+        reg, eng = _registry(root, {OTHER: _other(semantic=only)}, with_weekly=False)
+        (root / "reg" / "catalog" / f"{OTHER}.yaml").write_text(toy_catalog(OTHER, geography="[nation]"))
+        reg = load_registry(root / "reg")
+        eng = Engine(registry=reg, lake=root / "lake")
+        ds = reg.get(OTHER)
+        assert (analysis._unlocated_place(ds, ds.semantic.series[0]) == "United States") is nation
+        if not nation:
+            out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["United States"],
+                                    fmt="json")  # fmt: skip
+            assert not out["rows"] and "No rows for: United States." in out["notes"]
+            assert any("the surveillance sites combined" in n for n in out["notes"])
+
+
+def test_only_a_source_that_cant_be_read_just_now_is_left_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """code-review on #400: too many rows is about the question, so it is the answer's own refusal with its own
+    next step, never "couldn't be read just now"."""
+    reg, eng = _registry(tmp_path, {OTHER: _other()})
+    real = Engine.manifest
+
+    def manifest(self: Engine, dataset_id: str) -> Any:
+        if dataset_id == OTHER:
+            raise QueryRefused("too_many_rows", "Too many rows (toy).")
+        return real(self, dataset_id)
+
+    monkeypatch.setattr(Engine, "manifest", manifest)
+    for out in (
+        analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json"),
+        analysis.get_trend(reg, eng, condition="legionellosis", location="Ohio", fmt="json"),
+        analysis.check_signal(reg, eng, condition="legionellosis", location="Ohio", year=2023, week=30, source_id=OTHER,
+                              fmt="json"),
+    ):  # fmt: skip
+        assert out["refused"] == "too_many_rows" and "fewer places" in out["next_step"]
 
 
 OPEN_DEFINITION = (
@@ -246,6 +317,9 @@ def test_a_trend_says_when_the_contract_leaves_a_definition_change_unconfirmed(t
     cmp = analysis.compare_rates(reg, eng, condition="legionellosis", location="Ohio", year=2023, other_year=2016,
                                  fmt="json")  # fmt: skip
     assert "refused" not in cmp and "may span a change of case definition" in cmp["notes"][0]
+    assert analysis._open_definition_notes(reg.get("toy_weekly"), [2016, 2023]) == [cmp["notes"][0]]
+    plain_reg, _ = build(tmp_path / "plain")
+    assert analysis._open_definition_notes(plain_reg.get("toy_weekly"), [2016, 2023]) == []
 
 
 def test_a_year_in_progress_is_never_fitted_and_is_shown_as_its_own_row(
@@ -284,6 +358,7 @@ def test_open_questions_and_enum_are_read_strictly(tmp_path: Path) -> None:
     for bad, match in (
         (OPEN_DEFINITION.replace("        question:", "        text:"), "openQuestions"),
         (CASES_RULES + "  - {property: openQuestions, value: {about: caseDefinitions}}\n", "openQuestions"),
+        (OPEN_DEFINITION.replace("about: caseDefinitions", "about: caseDefinition"), "caseDefinitions, not"),
     ):
         with pytest.raises(RegistryError, match=match):
             build(tmp_path / str(abs(hash(bad))), rules=bad)
@@ -325,7 +400,7 @@ def test_a_rate_shows_next_years_restatement_beside_the_year_end_figure(
     assert end["cases"] == restated["cases"] == annual("MICHIGAN", 2023)  # the toy's late reports are none
     assert restated["rate_per_100k"] == end["rate_per_100k"] and restated["lower_95"] is not None
     assert restated["period_status"].startswith("unverified_restatement")
-    assert any("reporting lag" in n and "never merged" in n for n in out["notes"])
+    assert any("late reports" in n and "never merged" in n for n in out["notes"])
     # 2024 has no next-year table: one figure only, never an empty restatement row.
     later = analysis.get_rate(
         reg, eng, condition="legionellosis", year=2024, locations=["Michigan"], fmt="json"
@@ -362,9 +437,22 @@ def test_a_signal_uses_the_years_the_data_holds_and_says_so(env_counts: tuple[Re
     assert "refused" not in out, out
     (note,) = [n for n in out["notes"] if n.startswith("Baseline:")]
     assert "2 past years (2015, 2016)" in note and "6 historical 4-week totals" in note and "CDC's 15" in note
+    method = out["notes"][0]
+    assert "mean of 6 historical 4-week totals" in method and "each past year the data holds" in method
     none = analysis.check_signal(reg, eng, condition="legionellosis", location="Michigan", year=2015, week=30,
                                  fmt="json")  # fmt: skip
     assert none["refused"] == "incomplete_history" and "no year before 2015" in none["message"]
+
+
+def test_a_signal_never_skips_a_year_missing_inside_its_baseline(tmp_path: Path) -> None:
+    """code-review on #400: with 2018 missing between 2016 and 2019, the baseline is never quietly 3 years."""
+    gap = [r for r in case_records() if r["year"] != 2018]
+    assert len(gap) < len(case_records())
+    reg, eng = _registry(tmp_path, {OTHER: (*_other()[:2], gap)}, with_weekly=False)
+    out = analysis.check_signal(reg, eng, condition="legionellosis", location="Michigan", year=2020, week=30,
+                                fmt="json")  # fmt: skip
+    assert out["refused"] == "incomplete_history" and "2018 weeks" in out["message"]
+    assert "Use get_series for what is there" not in out["message"]
 
 
 US_WEEKLY = CASES_SEMANTIC.replace(
@@ -396,7 +484,7 @@ def test_an_analysis_can_be_steered_to_one_source(one_unreadable: tuple[Registry
     reg, eng = one_unreadable
     out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"],
                             source_id="toy_weekly", fmt="json")  # fmt: skip
-    assert not any(n.startswith("Not in this answer") for n in out["notes"])
+    assert not any("was left out of this answer" in n for n in out["notes"])
     only = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], source_id=OTHER,
                              fmt="json")  # fmt: skip
     assert only["refused"] == "publisher_unreachable"
@@ -410,7 +498,7 @@ def test_an_analysis_can_be_steered_to_one_source(one_unreadable: tuple[Registry
         lambda: analysis.age_adjust(reg, eng, condition="legionellosis", location="Ohio", year=2023,
                                     source_id="toy_weekly", fmt="json"),
     ):  # fmt: skip
-        assert not any(str(n).startswith("Not in this answer") for n in call().get("notes", []))
+        assert not any("was left out of this answer" in str(n) for n in call().get("notes", []))
 
 
 @pytest.mark.parametrize(
@@ -445,3 +533,89 @@ def test_a_rate_over_a_range_of_years(env_counts: tuple[Registry, Engine]) -> No
     own = [r for r in out["rows"] if r[cols.index("observation_type")] == "year_end_ytd"]
     assert [r[cols.index("year")] for r in own] == [2021, 2022, 2023]
     assert [r[cols.index("cases")] for r in own] == [annual("MICHIGAN", y) for y in (2021, 2022, 2023)]
+
+
+def test_a_deaths_series_is_named_as_deaths_beside_cases(tmp_path: Path) -> None:
+    """code-review, using-dbt and better-writing reviews on #400: count_series chooses deaths too (HepTracker's
+    NVSS deaths), so each row says what it counts and a death rate is never read as a case rate."""
+    deaths = CASES_SEMANTIC.replace("label: Legionellosis,", "label: Legionellosis deaths,").replace(
+        "measure: cases,", "measure: deaths,"
+    )
+    assert deaths.count("measure: deaths,") == 3
+    reg, eng = _registry(tmp_path, {OTHER: _other(semantic=deaths)})
+    out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json")
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert {(r["condition"], r["measure"]) for r in rows} == {
+        ("Legionellosis", "cases"),
+        ("Legionellosis deaths", "deaths"),
+    }
+    assert any(n.startswith("'Legionellosis deaths' counts deaths, not cases") for n in out["notes"])
+    assert not any("No case counts" in n for n in out["notes"])
+    cmp = analysis.compare_rates(reg, eng, condition="legionellosis", location="Ohio", year=2023,
+                                 other_location="Michigan", fmt="json")  # fmt: skip
+    assert cmp["refused"] == "ambiguous_condition" and f"Legionellosis deaths from {OTHER}" in cmp["message"]
+
+
+def test_a_comparison_of_two_kinds_of_figure_blames_neither_side(
+    env_counts: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """code-review on #400: one year has a rate only as a restatement and the other only as a year-end figure.
+    Neither side lacks a rate, so the refusal says the kinds differ, never that one side's rate can't be worked out."""
+    reg, eng = env_counts
+    real = analysis._rate_rows
+
+    def rate_rows(*args: Any, **kwargs: Any) -> Any:
+        rows, missing, used = real(*args, **kwargs)
+        year = args[4]
+        keep = analysis.RESTATEMENT if year == 2022 else analysis.YEAR_END
+        return [r for r in rows if r.observation == keep], missing, used
+
+    monkeypatch.setattr(analysis, "_rate_rows", rate_rows)
+    out = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2022,
+                                 other_year=2023, fmt="json")  # fmt: skip
+    assert out["refused"] == "no_rate"
+    assert "Michigan in 2022 has a rate only as subsequent_year_restatement" in out["message"]
+    assert "Michigan in 2023 only as year_end_ytd" in out["message"]
+    assert "can't be worked out" not in out["message"]
+
+
+def test_an_isolate_series_says_its_rate_counts_isolates_not_cases(tmp_path: Path) -> None:
+    """code-review on #346: BEAM's series say cases (so the rate tools read them), but their measure counts
+    isolates, and one patient can give more than one. Every rate tool still works the figure out (hard rule 2) and
+    says plainly, from the measure's declared unit and description, that it is not a case rate."""
+    isolates = CASES_SEMANTIC.replace(
+        "{name: ytd, column: ytd, kind: running_count}",
+        '{name: ytd, column: ytd, kind: running_count, unit: "isolates", description: "Isolates, not people."}',
+    )
+    reg, eng = _registry(tmp_path, {OTHER: _other(semantic=isolates)}, with_weekly=False)
+    want = (
+        "'Legionellosis' counts isolates, not cases (Isolates, not people), so its rate is isolates per 100,000 "
+        f"people, not a case rate. describe_dataset and list_caveats for {OTHER} say how they relate to cases."
+    )
+    rate = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json")
+    assert rate["notes"].count(want) == 1 and rate["rows"]
+    cmp = analysis.compare_rates(reg, eng, condition="legionellosis", location="Ohio", year=2023,
+                                 other_location="Michigan", fmt="json")  # fmt: skip
+    assert want in cmp["notes"]
+    trend = analysis.get_trend(reg, eng, condition="legionellosis", location="Ohio", fmt="json")
+    assert trend["notes"].count(want) == 1
+
+
+def test_a_case_series_or_one_whose_unit_is_cases_gets_no_isolate_note(tmp_path: Path) -> None:
+    reg, eng = _registry(tmp_path, {})
+    ds = reg.get("toy_weekly")
+    assert [analysis.unit_note(ds, s) for s in ds.semantic.series] == [None, None, None]
+    out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json")
+    assert not any("not a case rate" in n for n in out["notes"])
+    for i, unit in enumerate(("cases", "cases or deaths")):
+        sem = CASES_SEMANTIC.replace(
+            "{name: ytd, column: ytd, kind: running_count}",
+            f'{{name: ytd, column: ytd, kind: running_count, unit: "{unit}"}}',
+        )
+        (tmp_path / str(i)).mkdir()
+        reg_u, _ = _registry(tmp_path / str(i), {OTHER: _other(semantic=sem)}, with_weekly=False)
+        other = reg_u.get(OTHER)
+        assert [analysis.unit_note(other, s) for s in other.semantic.series] == [None, None, None], unit
+    beam = load_registry(Path(__file__).resolve().parents[1]).get("cdc_beam_report")
+    notes = [analysis.unit_note(beam, s) for s in beam.semantic.series]
+    assert all(n and "counts isolates, not cases" in n and "more than one isolate" in n for n in notes)
