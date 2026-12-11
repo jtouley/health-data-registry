@@ -99,7 +99,13 @@ def test_a_text_count_is_not_a_one() -> None:
     ("field", "person"),
     [("Age", True), ("age_years", True), ("Age Group", False), ("Age_Range", False), ("AgeBand", False),
      ("onsetDate", True), ("Symptom Onset", True), ("ZIP", True), ("Sex", True), ("Gender", True),
-     ("Race Category", False), ("Year", False), ("County", False)],
+     ("Race Category", False), ("Year", False), ("County", False),
+     # An age bound is a group of ages (CDC's annual tables: "Haemophilus influenzae, ..., Age <5 years, ...").
+     ("Invasive pneumococcal disease, Age <5 years, Confirmed", False), ("age >= 65", False), ("Ages \u226518", False),
+     ("Invasive pneumococcal disease, All ages, Probable", False),
+     ("Age 5", True), ("Age (years)", True),
+     # ... and only the age: every other person-level kind in the same field is still one.
+     ("ZIP code, age >= 65", True), ("Date of birth (age < 1)", True), ("Sex, All ages", True)],
 )  # fmt: skip
 def test_person_fields(field: str, person: bool) -> None:
     assert is_person_field(field) is person

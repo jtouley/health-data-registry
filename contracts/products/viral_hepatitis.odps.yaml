@@ -33,7 +33,7 @@ inputPorts:
     version: 0.2.0
     contractId: fct_cdc_heptracker
   - name: fct_cdc_nndss_weekly
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_nndss_weekly
 outputPorts:
   - name: us_hepatitis_cases

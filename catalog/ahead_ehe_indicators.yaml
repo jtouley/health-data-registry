@@ -1,0 +1,91 @@
+id: ahead_ehe_indicators
+title: "AHEAD: Ending the HIV Epidemic indicators by state (America's HIV Epidemic Analysis Dashboard, State totals)"
+agency: HHS
+publisher: "U.S. Department of Health and Human Services, Office of Infectious Disease and HIV/AIDS Policy (America's HIV Epidemic Analysis Dashboard, AHEAD), from CDC's National HIV Surveillance System and CDC's PrEP estimates"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hiv]
+# 2017 to 2026 on 2026-12-11 (the workbook's year column; AHEAD's note I: 2025 and 2026 preliminary, 2026 a part year).
+years: {start: 2017, end: null}
+# The 50 states, DC and Puerto Rico by name (52 places, every indicator and year, on 2026-12-11). EHE counties and the
+# nation are on the workbook's other sheets, each its own entry (https_file reads one sheet per entry).
+geography: [state]
+shape: estimate_table
+grain: "One row is one state (or DC or Puerto Rico), one year and one of the six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage), with its count, rate or percentage, the denominator AHEAD names for it, and the 95% interval and relative standard error where AHEAD publishes them. All ages 13 and over (16 and over for PrEP), all sexes and races combined: the workbook's State totals sheet; its strata, EHE county and national sheets are not read here."
+refresh: annual
+licence:
+  # AHEAD's own Dataset record (schema.org JSON-LD on https://ahead.hiv.gov/, checked again 2026-12-11) declares
+  # "license": "https://creativecommons.org/publicdomain/zero/1.0/", creator U.S. Department of Health and Human
+  # Services (Office of Infectious Disease and HIV/AIDS Policy). Its PrEP numerators are estimated from IQVIA
+  # pharmacy data (note XIV.b), and whether CC0 covers republishing them is not confirmed. Until a maintainer
+  # decides, the source is read live from AHEAD per question and never stored or published (ADR 0009; the
+  # maintainer's ask that new sources stay private): every catalog entry is hosted exactly when its licence allows
+  # redistribution, so "stored but not hosted" is not a tier. A reviewed change sets redistribution: true and
+  # hosting: public once CC0 is confirmed to cover the PrEP counts.
+  id: cc0-iqvia-terms-pending
+  # The plain name clinicians see with every result: it states the PrEP exception rather than a bare id.
+  name: "HHS's CC0 public-domain dedication; PrEP counts are estimated from IQVIA pharmacy data, whose reuse terms are not yet confirmed, so the data are read live from AHEAD and never copied"
+  redistribution: false
+  terms_url: https://creativecommons.org/publicdomain/zero/1.0/
+citation: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, State totals. https://ahead.hiv.gov/ (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.: the workbook is replaced in place), title [Data set], publisher, retrieval date and URL.
+apa:
+  author: "U.S. Department of Health and Human Services, Office of Infectious Disease and HIV/AIDS Policy"
+  publisher: "U.S. Department of Health and Human Services"
+  url: https://ahead.hiv.gov/
+source:
+  type: https_file
+  host: ahead-files.hiv.gov
+  dataset: AHEAD_data_all_latest
+  # The "Download All Data (XLSX/Excel)" button on ahead.hiv.gov links here (checked 2026-11-25 and 2026-12-11).
+  # 47,536,958 bytes on 2026-12-11 (Last-Modified 27 Oct 2026), under the fetcher's 50,000,000-byte limit.
+  landing_url: https://ahead.hiv.gov/
+  api_url: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
+  https_file:
+    format: xlsx
+    sheet: State totals
+    # Row 1 is AHEAD's preliminary-data note (one merged cell); the column names are on row 2 (read 2026-12-11).
+    header_row: 2
+    # The data end with two blank rows and AHEAD's technical notes I to XIV: 58 rows on every totals sheet, not
+    # data (read 2026-12-11). If the notes grow, a note row has no year and the load is refused; if they shrink,
+    # the contract's every_indicator_year_has_every_place rule fails on the rows that would be lost.
+    skip_footer_rows: 58
+    # The workbook's parts expand to 488,002,038 bytes (2026-12-11; the strata sheets are most of it), over the
+    # 200,000,000-byte default, so the cap is raised to its ceiling. Little headroom: see the contract's openQuestions.
+    max_uncompressed_bytes: 500000000
+  # A US federal host (HHS), read under the owner's government-host access policy (ADR 0013): honest user agent,
+  # at least 10 s between requests. robots.txt was 404 (no rules) on ahead-files.hiv.gov and "Allow: /" on
+  # ahead.hiv.gov on 2026-12-11, so nothing is overridden.
+  government_host: true
+codebook_url: https://ahead.hiv.gov/about/methods
+conditions:
+  dimension: null
+  # Provenance: the contract's idDimensions (one condition throughout; indicator names the EHE measure).
+  source: "This source covers one condition only: HIV (the six Ending the HIV Epidemic indicators)."
+  labels:
+    - "HIV"
+  aliases: []
+caveats:
+  - "These are the Ending the HIV Epidemic (EHE) initiative's monitoring indicators, a federal programme's measures, computed from CDC's national HIV case surveillance (and, for PrEP, IQVIA pharmacy data): not clinic, Ryan White or other programme service data."
+  - "Notes cited below are AHEAD's technical notes, printed under the data on each sheet of the workbook."
+  - "Years 2025 and 2026 are preliminary (note I.a). 2026 is a part year: diagnoses run through June 2026 and linkage to care through March 2026, so a 2026 count is not comparable with a full year's. PrEP coverage data run through June 2023 (same note)."
+  - "Data reported to the National HIV Surveillance System are preliminary until a 12-month reporting delay has passed and should not be used to assess trends or compare counts with previous years until then (note I.b)."
+  - "2020 figures reflect the COVID-19 pandemic's disruption of testing and care; AHEAD discourages including 2020 in trend assessments (note I, 2020 data, a and b)."
+  - "PrEP coverage: in 2024 CDC paused PrEP coverage reporting and advises against citing specific PrEP coverage data points until updated estimates are published, as historical estimates will be updated (note XIV.a). The number prescribed PrEP is estimated from IQVIA pharmacy data (note XIV.b), and the denominator for 2018-2023 is the 2018 estimate of people with PrEP indications, so 2019-2023 PrEP coverage is preliminary (note XIV.c). PrEP counts people aged 16 and over (note V.a)."
+  - "An empty cell means 'data incomplete, not reported, or suppressed due to high level of uncertainty' (note IX.a); it is never a zero, and the three reasons can't be told apart from the file."
+  - "Estimates with a relative standard error of 30-50% are shown but should be used with caution; over 50% they are not shown (note X.a)."
+  - "Estimated incidence is rounded to the nearest 10 (estimates of 1,000 or less) or 100 (above 1,000) to reflect model uncertainty (note XII.b)."
+  - "Diagnoses and linkage to care are placed by residence at diagnosis; viral suppression by the most recent known address at the end of the year (notes VII.a, VII.b, VII.c)."
+  - "Viral suppression is not shown for places without laws requiring reporting of all CD4 and viral load results (Idaho), or with a lapse in reporting (District of Columbia and South Carolina in 2024) (note XI.c); other states have empty viral suppression cells in some years."
+  - "Puerto Rico is shown as a place here but is not in AHEAD's national figures; Idaho is in the national figures but not shown for linkage to care (note III.b)."
+  - "Every count is of people aged 13 and over (16 and over for PrEP). A rate this server computes from the diagnoses count divides by the all-ages Census population, so it is lower than AHEAD's own diagnosis rate, which is per 100,000 people aged 13 and over (note V.a); AHEAD's published rate is the HIV diagnosis rate series."
+  - "Counts, rates and percentages of different places, years or indicators are never added."
+gbd:
+  location_column: state
+  causes:
+    - {condition: HIV, cause: "HIV/AIDS"}
+contract: contracts/ahead_ehe_indicators.odcs.yaml
+semantic_model: semantic/ahead_ehe_indicators.yaml
+status: draft
+hosting: private

@@ -305,7 +305,14 @@ def compile_metric(
         ]
     table = _q(ds.id)
     flag = ds.contract.flag_column(measure.column)
-    out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag else [])]
+    # A row-level note that says some count on the row was suppressed (NCHS's footnote, the semantic model's
+    # suppressed.flag) names no cell, so it is this measure's flag only where this measure's own cell is empty.
+    note = (
+        ds.contract.column(measure.suppressed.flag)
+        if flag is None and measure.suppressed is not None
+        else None
+    )
+    out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag or note else [])]
     if metric.aggregation == "cumulative_latest":
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
@@ -317,6 +324,20 @@ def compile_metric(
         if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_marks
     ]
     mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
+    # A year whose figure stops before its last day (NCHS's year in progress) says how far it runs.
+    through = [
+        ds.contract.column(dims[g].column)
+        for g in group_by
+        if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_through
+    ]
+    if through:
+        # registry refuses periodThrough beside periodMarks on one column; a time dimension with marks beside
+        # another with periodThrough keeps both, the part-year status first so every analysis still sees it.
+        part = period_through_sql(through[0], aggregated=metric.aggregation == "sum")
+        mark_sel = [
+            f"nullif(concat_ws('; ', {part}, {sel.removesuffix(' AS period_mark')}), '') AS period_mark"
+            for sel in mark_sel
+        ] or [part + " AS period_mark"]
     where = where + period_where
     params = params + period_params
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
@@ -334,10 +355,11 @@ def compile_metric(
             f"CASE WHEN {empty} = 0 THEN {total} END AS {_q(metric.name)}",
             f"{empty} AS suppressed_rows",
         ]
-        out_cols = [*group_by, metric.name, "suppressed_rows", *(["flag"] if flag else [])]
-        if flag:
+        shown = flag or note
+        out_cols = [*group_by, metric.name, "suppressed_rows", *(["flag"] if shown else [])]
+        if shown:
             # The publisher's flags on the empty cells the sum had to leave out, so a gap is never silent.
-            f_col = _q(flag.name)
+            f_col = _q(shown.name)
             sel.append(
                 f"string_agg(DISTINCT {f_col}, ', ' ORDER BY {f_col}) FILTER (WHERE {is_empty}) AS flag"
             )
@@ -370,6 +392,8 @@ def compile_metric(
         sel = [*select_dims, f"{m_col} AS {_q(metric.name)}", *(f"{_q(c)} AS {_q(b)}" for b, c in bounds)]
         if flag:
             sel.append(f"{_q(flag.name)} AS flag")
+        elif note:
+            sel.append(f"CASE WHEN {m_col} IS NULL THEN {_q(note.name)} END AS flag")
         # An empty published cell is a gap, never a silent blank (hard rule 2): not_published says so per row,
         # beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
@@ -478,6 +502,23 @@ def period_mark_sql(column: Column, expr: str) -> str:
     return f"CASE {whens} END" if whens else "NULL"
 
 
+def period_through_sql(column: Column, *, aggregated: bool) -> str:
+    """SQL for a year whose figure covers only part of it: "provisional: covers only through <date>, not the whole
+    year" when the contract's periodThrough date (the last day the row's figure covers) falls before 31 December of
+    the row's year, and PERIOD_END_UNSTATED when that date is empty; else NULL. In a summed group the earliest date
+    decides, so a row that stops early is never hidden by one that runs further. The year is never changed."""
+    end = _q(str(column.period_through))
+    year = f"try_cast(CAST({_q(column.name)} AS VARCHAR) AS INTEGER)"
+    last, unstated = end, f"{end} IS NULL"
+    if aggregated:
+        year, last, unstated = f"any_value({year})", f"min({end})", f"bool_or({end} IS NULL)"
+    return (
+        f"CASE WHEN {year} IS NULL THEN NULL WHEN {unstated} THEN {_lit(PERIOD_END_UNSTATED)} "
+        f"WHEN {last} < make_date({year}, 12, 31) "
+        f"THEN {_lit(PART_YEAR + ' ')} || strftime({last}, '%Y-%m-%d') || ', not the whole year' END"
+    )
+
+
 def _flag_text(flag: Column | None, code_sql: str) -> str:
     """SQL text for a publisher flag: its code and, where the contract quotes the codebook, what it means."""
     if flag is None or not flag.flag_codes:
@@ -487,10 +528,19 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
 
 
 # The status of a running figure read at its last week with no sign that its period has ended (no restatement):
-# a running count, or a cumulative rate. Every analysis treats either as a period still in progress
-# (published.incomplete_period, analysis._in_progress).
+# a running count, or a cumulative rate. Every analysis treats either as a period still in progress: the count
+# methods (analysis._in_progress) through PART_COUNT_PERIODS, the published figures (published.incomplete_period)
+# through PART_PERIODS, which adds the cumulative rate, a status only a published rate carries.
 RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
+# The status of a year whose figure stops before 31 December (a contract's periodThrough), or whose last day is not
+# stated: every analysis treats either as a period still in progress, as it does a running total.
+PART_YEAR = "provisional: covers only through"
+PERIOD_END_UNSTATED = (
+    "provisional: the last day this figure covers is not stated, so it may not be the whole year"
+)
+PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, PART_YEAR, PERIOD_END_UNSTATED)
+PART_PERIODS = (*PART_COUNT_PERIODS, RUNNING_RATE_AS_PUBLISHED)
 
 
 def _compile_cumulative(
@@ -971,6 +1021,7 @@ class Engine:
             return True
         if not self.fetch_at_run_time:
             return False
+        from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
         from health_data_registry.crawl import fetcher, shared_robots
         from health_data_registry.live import fetch_live
 
@@ -980,6 +1031,9 @@ class Engine:
             self._live[ds.id] = fetch_live(ds, get)
         except DeadlineExceeded:
             raise  # the hosted call's budget ran out: its own plain message, not "unreachable"
+        except (LiveReadTooLarge, PageScopeRefused) as e:
+            # Refused before any request, for a reason the question can change: its own words and next step.
+            raise QueryRefused(e.code, str(e), e.next_step) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             raise QueryRefused(
                 "publisher_unreachable",
@@ -1356,12 +1410,6 @@ class Engine:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         cols, rows = self._run(q.sql, guarded=q)
         ids = sorted(t for t in q.tables if t in self.manifests)
-        notices = [
-            n
-            for i in ids
-            if self.manifests[i].origin in ("publisher", "private")
-            for n in self.manifests[i].notes
-        ]
         if len(ids) == 1:
             ds = self.registry.get(ids[0])
             out = envelope(
@@ -1369,14 +1417,17 @@ class Engine:
                 method=" ".join(["Read-only SQL.", *q.notes]),
             )  # fmt: skip
             return out
-        caveats = list(notices)
-        for i in ids:  # each source's review state and licence travel with a joined answer too
+        caveats: list[str] = []
+        for i in ids:  # each source's review state, licence and caveats travel with a joined answer, named
             ds = self.registry.get(i)
+            m = self.manifests[i]
+            printed = list(m.notes) if m.origin in ("publisher", "private") else []
+            caveats += [f"{i}: {n}" for n in printed]
             if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
                 caveats.append(
                     f"{i}: this dataset's contract is a draft that no maintainer has reviewed yet."
                 )
-            caveats += [f"{i}: {c}" for c in ds.entry.caveats]
+            caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
         return {
             "columns": cols,
             "rows": [list(r) for r in rows],
@@ -1389,6 +1440,16 @@ class Engine:
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
+
+
+def _caveats_not_in_notes(ds: Dataset, printed: Sequence[str]) -> list[str]:
+    """The catalog's caveats that the notes printed beside them don't already say. A private source's notes carry
+    each one as "Note: <caveat>" (private.notes), so adding the catalog's list again printed every caveat twice
+    (#166). Pass only the notes the answer prints, so a caveat is never dropped in favour of a line not shown."""
+    from health_data_registry.private import CAVEAT_NOTE
+
+    said = {n.removeprefix(CAVEAT_NOTE) for n in printed}
+    return [c for c in ds.entry.caveats if c not in said]
 
 
 def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
@@ -1427,8 +1488,8 @@ def envelope(
 ) -> dict[str, Any]:
     truncated = len(rows) > MAX_ROWS
     out = [list(r) for r in rows[:MAX_ROWS]]
-    notes = list(ds.entry.caveats)
-    if ds.entry.status != "reviewed":  # the maintainer's recorded review of this contract (decisions.py)
+    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
+    if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
         notes.insert(0, "This dataset's contract is a draft that no maintainer has reviewed yet.")
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;

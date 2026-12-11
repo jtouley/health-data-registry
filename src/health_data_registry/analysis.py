@@ -15,7 +15,13 @@ from typing import Any, Literal
 
 from health_data_registry import geo, published, stats
 from health_data_registry.paging import paged
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import (
+    PART_COUNT_PERIODS,
+    PART_YEAR,
+    PERIOD_END_UNSTATED,
+    Engine,
+    QueryRefused,
+)
 from health_data_registry.registry import BREAKDOWN_AGE_GROUP, Dataset, Registry, Series
 from health_data_registry.tools import (
     Fmt,
@@ -351,9 +357,21 @@ def _provisional(status: str) -> bool:
     return status.lower().startswith("provisional")
 
 
+def _may_change(status: str, ds: Dataset) -> bool:
+    """A provisional figure that can still change: never one from a table its publisher stopped updating
+    (catalog discontinued), whose figures stay as they were last published."""
+    return _provisional(status) and ds.entry.discontinued is None
+
+
 def _in_progress(status: str) -> bool:
-    """A running total for a period that hasn't ended: the total so far, not the period's count."""
-    return status.lower().startswith("provisional: running total so far")
+    """A figure for a period that hasn't ended: a running total so far, or a year whose figure stops before its
+    last day (or whose last day is not stated), never the whole period's count."""
+    return status.lower().startswith(PART_COUNT_PERIODS)
+
+
+def _part_year(status: str) -> bool:
+    """A year whose figure covers only part of it (a contract's periodThrough), or may."""
+    return status.lower().startswith((PART_YEAR, PERIOD_END_UNSTATED))
 
 
 def _own_count(datasets: Sequence[Dataset]) -> str:
@@ -671,8 +689,13 @@ def _rate_rows(
                     flags.append(f"unreliable by the source's own rule: {rule.text}")
             if o.flag:
                 flags.append(f"source flag: {o.flag}")
-            if _provisional(o.status):
+            if _may_change(o.status, ds):
                 flags.append("provisional: may change")
+            if est is not None and _part_year(o.status):
+                flags.append(
+                    "this rate sets the deaths or cases counted so far against the whole year's population, so it "
+                    "is not comparable with a whole year's rate"
+                )
             rows.append(
                 RateRow(
                     o.place,
@@ -875,6 +898,13 @@ def _compare_rates_counts(
             "of them as the condition.",
             fmt,
             refused="ambiguous_condition",
+            next_step=(
+                "Ask again with source_id set to one of "
+                + ", ".join(dict.fromkeys(ds_id for ds_id, _ in found))
+                + " (each source's series of this condition is its own), or with the full name of one series."
+            )
+            if len({ds_id for ds_id, _ in found}) > 1
+            else None,
         )
     # One comparison per kind of figure present on both sides (a running total's year-end figure and next year's
     # restatement of it), each on its own: a ratio never sets one kind against the other.
@@ -933,8 +963,14 @@ def _compare_rates_counts(
                              "years compared: part of any difference may be the definition, not the disease.")  # fmt: skip
         elif not defs:
             out_notes[0:0] = _open_definition_notes(a.case_ds, sorted({a.year, b.year}))
-    if any(_provisional(x.status) for pair in pairs for x in pair):
+    if any(_may_change(x.status, x.case_ds) for pair in pairs for x in pair):
         out_notes.append("At least one count is provisional and may change.")
+    out_notes += [
+        f"{place} {yr} covers only part of the year ({status}): its rate, and the ratio and difference beside "
+        "it, set a part year's count against a whole year's population."
+        for place, yr, status in dict.fromkeys((x.place, x.year, x.status) for pair in pairs for x in pair)
+        if _part_year(status)
+    ]
     return _computed(
         cols,
         table,
@@ -1359,7 +1395,16 @@ def _age_adjust_counts(
     place = c_rows[0].place
     table = [[place, year, cs.label, _sig(est.value), _sig(est.lower), _sig(est.upper), _sig(crude.value), sum(d),
               sum(n), name, cds.id, pds.id]]  # fmt: skip
+    part = next((o.status for o in c_rows if _part_year(o.status)), None)
     out_notes = [
+        *(
+            [
+                f"{place} {year} covers only part of the year ({part}): this rate sets the deaths or cases counted "
+                "in that part against the whole year's population, so it is not comparable with a whole year's rate."
+            ]
+            if part
+            else []
+        ),
         "Method: direct standardisation to the 2000 US standard population, with the gamma (Fay-Feuer) 95% "
         "interval that NCHS uses.",
         "What this can't say: an age-adjusted rate is a summary for comparing places or years with different age "
@@ -1583,6 +1628,22 @@ def get_rate(
     )
 
 
+def _count_group_dimension(
+    registry: Registry, condition: str, group_by: str, source_id: str | None
+) -> str | None:
+    """The declared name of the categorical dimension `group_by` names in a count series of the condition (never
+    its place or time), or None when no such series declares one."""
+    for ds, s in count_series(registry, condition, source_id=source_id):
+        for d in ds.semantic.dimensions:
+            if (
+                d.name == group_by
+                and d.type == "categorical"
+                and d.name not in (s.location_dimension, s.time_dimension)
+            ):
+                return d.name
+    return None
+
+
 @paged("compare_rates")
 def compare_rates(
     registry: Registry,
@@ -1602,6 +1663,26 @@ def compare_rates(
 ) -> Result | Out:
     if group_by is not None:
         # Two groups of one declared dimension (sex, race and ethnicity, age group): the publisher's own figures.
+        # A condition published only as counts by group has no rate per group here: a group's rate needs that
+        # group's own population, and a group's count is never divided by everyone's (it would understate it).
+        # Only for a dimension a matched count series declares, with both groups named: anything else falls
+        # through to published.compare_rates, which lists the dimensions there are and asks for both groups.
+        dim = _count_group_dimension(registry, condition, group_by, source_id)
+        if (
+            dim is not None
+            and group
+            and other_group
+            and not published.matches(registry, condition, source_id)
+        ):
+            return message(
+                f"'{condition}' is published as counts of deaths or cases by {dim}, not as rates. A rate for one "
+                f"group needs that group's own population, and no rate per group is worked out from counts here: "
+                "a group's count divided by the whole population would understate its rate.",
+                fmt,
+                refused="no_population_by_group",
+                next_step="Use get_series to read each group's count as published (describe_dataset lists the "
+                "groups), or get_rate for the crude rate of the whole population.",
+            )
         return published.compare_rates(
             registry, engine, condition=condition, location=location, year=year, other_location=other_location,
             other_year=other_year, week=week, fmt=fmt, group_by=group_by, group=group, other_group=other_group, source_id=source_id,

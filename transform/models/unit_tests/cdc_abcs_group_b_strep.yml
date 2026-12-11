@@ -1,0 +1,55 @@
+# Hand-written dbt unit tests for the generated fct_cdc_abcs_group_b_strep, one file per source like its siblings
+# (the intermediate total-row flag and the staging typing have their own files).
+# 1. Every row is kept with every renamed column, its provenance included (each input row has its own snapshot and
+#    hash, so a swapped rename fails; a load fetched in pages carries several hashes, h3a h3b). A published zero
+#    says "published", and an empty cell says "not published", never a zero. Total rows pass through flagged, beside
+#    their parts, and nothing is summed: the output has exactly the input's rows. Both of CDC's spellings of the
+#    bacterium and both death-rate topic labels pass through as sent. An empty second breakdown stays empty.
+# 2. The notes: a figure labelled Percent says its 0-to-1 scale is open; an infant onset rate (each of its three
+#    views) says its unit is open; a count of cases or deaths says whether it is the areas' own or national is open,
+#    a share labelled Percent says it is a share from ABCs, a number of isolates says it is from ABCs, and every
+#    rate names the surveillance areas; the missing-data note turns on CDC's 2010 change (2009
+#    before, 2010 after, and 1996, before the series, before). Place, level, period grain and interval note are the
+#    same on every row.
+version: 2
+unit_tests:
+- name: fct_cdc_abcs_group_b_strep_keeps_every_row_and_says_when_a_cell_is_empty
+  model: fct_cdc_abcs_group_b_strep
+  given:
+  - input: ref('int_cdc_abcs_group_b_strep')
+    rows:
+    - {year: 2024, bacteria: group B Streptococcus, topic: Case rates, viewby: Overall, viewby2: null, units: "Per 100,000 population", value: 8.3, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2020, bacteria: Group B Streptococcus, topic: Death rates, viewby: Age, viewby2: ≥65 years old, units: "Per 100,000 population", value: 1.6, is_total_row: false, _snapshot_id: s2, _raw_sha256: h2}
+    - {year: 2018, bacteria: group B Streptococcus, topic: Death Rates, viewby: Overall, viewby2: null, units: "Per 100,000 population", value: null, is_total_row: true, _snapshot_id: s3, _raw_sha256: h3a h3b}
+    - {year: 2024, bacteria: group B Streptococcus, topic: Antibiotic resistance, viewby: Overall, viewby2: Vancomycin, units: Percent, value: 0.0, is_total_row: false, _snapshot_id: s4, _raw_sha256: h4}
+    - {year: 2024, bacteria: group B Streptococcus, topic: Number of cases and deaths, viewby: ALL, viewby2: Total cases, units: Counts, value: 28250.0, is_total_row: true, _snapshot_id: s5, _raw_sha256: h5}
+    - {year: 2024, bacteria: group B Streptococcus, topic: Number of cases and deaths, viewby: ALL, viewby2: Number of deaths, units: Counts, value: 1760.0, is_total_row: false, _snapshot_id: s6, _raw_sha256: h6}
+  expect:
+    rows:
+    - {year: 2024, bacterium: group B Streptococcus, topic: Case rates, view: Overall, stratum: null, unit: "Per 100,000 population", value: 8.3, value_status: published, is_total_row: true, snapshot_id: s1, raw_sha256: h1}
+    - {year: 2020, bacterium: Group B Streptococcus, topic: Death rates, view: Age, stratum: ≥65 years old, unit: "Per 100,000 population", value: 1.6, value_status: published, is_total_row: false, snapshot_id: s2, raw_sha256: h2}
+    - {year: 2018, bacterium: group B Streptococcus, topic: Death Rates, view: Overall, stratum: null, unit: "Per 100,000 population", value: null, value_status: "not published: the publisher's cell is empty", is_total_row: true, snapshot_id: s3, raw_sha256: h3a h3b}
+    - {year: 2024, bacterium: group B Streptococcus, topic: Antibiotic resistance, view: Overall, stratum: Vancomycin, unit: Percent, value: 0.0, value_status: published, is_total_row: false, snapshot_id: s4, raw_sha256: h4}
+    - {year: 2024, bacterium: group B Streptococcus, topic: Number of cases and deaths, view: ALL, stratum: Total cases, unit: Counts, value: 28250.0, value_status: published, is_total_row: true, snapshot_id: s5, raw_sha256: h5}
+    - {year: 2024, bacterium: group B Streptococcus, topic: Number of cases and deaths, view: ALL, stratum: Number of deaths, unit: Counts, value: 1760.0, value_status: published, is_total_row: false, snapshot_id: s6, raw_sha256: h6}
+- name: fct_cdc_abcs_group_b_strep_notes_the_open_unit_the_counts_place_and_cdcs_2010_change
+  model: fct_cdc_abcs_group_b_strep
+  given:
+  - input: ref('int_cdc_abcs_group_b_strep')
+    rows:
+    - {year: 1996, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 5.0}
+    - {year: 2009, topic: Syndromes, viewby: Overall, units: Percent, value: 0.245}
+    - {year: 2010, topic: Case rates, viewby: "Infants, early and late-onset", units: "Per 100,000 population", value: 0.26}
+    - {year: 2024, topic: Case rates, viewby: "Early-onset, by race", units: "Per 100,000 population", value: 0.34}
+    - {year: 2024, topic: Case rates, viewby: "Late-onset, by race", units: "Per 100,000 population", value: 0.22}
+    - {year: 2024, topic: Number of cases and deaths, viewby: ALL, units: Counts, value: 28250.0}
+    - {year: 2024, topic: Serotypes, viewby: Overall, units: Counts, value: 1977.0}
+  expect:
+    rows:
+    - {year: 1996, unit_note: as CDC labels it, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed", method_note: "before CDC's 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2009, unit_note: "labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means 25% is not yet confirmed", coverage_note: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state", method_note: "before CDC's 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2010, unit_note: "labelled per 100,000 population by CDC, but far below the under-1 rate in the same table: which unit this infant onset rate is in is not yet confirmed; never compare it with the other rates", coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2024, unit_note: "labelled per 100,000 population by CDC, but far below the under-1 rate in the same table: which unit this infant onset rate is in is not yet confirmed; never compare it with the other rates", coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2024, unit_note: "labelled per 100,000 population by CDC, but far below the under-1 rate in the same table: which unit this infant onset rate is in is not yet confirmed; never compare it with the other rates", coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2024, unit_note: as CDC labels it, coverage_note: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2024, unit_note: as CDC labels it, coverage_note: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state", method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}

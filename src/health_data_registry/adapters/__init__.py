@@ -65,6 +65,9 @@ class Read:
     pace_for: Callable[[str], float] | None = (
         None  # the access policy's pace for a host, when the getter has one
     )
+    # A read scoped to some of the pages a type declares (html_table's page parameters): field -> values asked for.
+    # None reads every declared page. A type that declares no page parameters refuses any scope.
+    scope: Mapping[str, frozenset[str]] | None = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,10 @@ class AdapterType:
     own_paths: Callable[[CatalogEntry], list[str]] = lambda _entry: []
     # Metadata the type adds to every row it reads (hard rule 15): its contract declares a column reading each.
     adds_fields: tuple[str, ...] = ()
+    # A read can be scoped to some of the pages its config declares (Read.scope); a type without it refuses a scope.
+    scoped_pages: bool = False
+    # Its config may declare a POST request (ADR 0021): the core sends it, and the type picks a body by position.
+    takes_request: bool = False
 
 
 TYPES: dict[str, AdapterType] = {}
@@ -160,7 +167,37 @@ def parse_page(content: bytes) -> Any:
         raise LayoutError(str(e)) from e
 
 
-def scoped(entry: CatalogEntry, get: Fetcher) -> Fetcher:
+class NoDeclaredRequest(LayoutError):
+    """A source's declared request can't be sent: the getter isn't bound to the source, or it declares none."""
+
+
+@dataclass(frozen=True)
+class Scoped:
+    """A getter checked against one source's scope (``scoped``), and the one way to send its declared request.
+
+    ``declared()`` sends every body the source declares to its own ``api_url`` (the normalised address the scope
+    check passed), in declared order, and yields one fetch per body as it is read (ADR 0021): the adapter never
+    holds, picks or builds a body, URL, header or method.
+    """
+
+    entry: CatalogEntry
+    check: Callable[[str], str]
+    inner: Fetcher
+    declarer: Callable[[str], Iterator[RawFetch]] | None
+
+    def __call__(self, url: str) -> RawFetch:
+        return self.inner(self.check(url))
+
+    def declared(self) -> Iterator[RawFetch]:
+        if self.declarer is None:
+            raise NoDeclaredRequest(
+                f"{self.entry.id}: its declared request is sent only by the access-policy getter bound to it, so "
+                "nothing was sent"
+            )
+        return self.declarer(self.check(self.entry.source.api_url))
+
+
+def scoped(entry: CatalogEntry, get: Fetcher) -> Scoped:
     """``get``, refusing before any request a URL outside this source's own hosts and declared paths.
 
     The URL fetched is the normalised one that was checked (access.normalise), never the string as given: a path
@@ -173,8 +210,11 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Fetcher:
     own = adapter_type(entry).own_paths(entry)
     bind = getattr(get, "for_source", None)
     inner: Fetcher = bind(entry.source) if callable(bind) else get
+    # Only a getter bound to this very source may send its declared request (never one found by URL prefix).
+    declared_for = getattr(get, "declared_for", None)
+    declarer = declared_for(entry.source) if callable(declared_for) and callable(bind) else None
 
-    def checked(url: str) -> RawFetch:
+    def checked(url: str) -> str:
         try:
             norm = normalise(url)
         except ScopeRefused:
@@ -186,9 +226,9 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Fetcher:
                 f"{redact_url(url)} is outside what the catalog entry {entry.id} may read (its own hosts and "
                 "declared paths), so it was not fetched"
             )
-        return inner(norm)
+        return norm
 
-    return checked
+    return Scoped(entry=entry, check=checked, inner=inner, declarer=declarer)
 
 
 def pages(
@@ -199,6 +239,7 @@ def pages(
     fields: list[str] | None = None,
     live: bool = False,
     lake: Path | None = None,
+    scope: Mapping[str, frozenset[str]] | None = None,
 ) -> Iterator[Page]:
     """Every page of a source, each checked by the row-level guard before it is handed on (hard rule 4).
 
@@ -210,6 +251,12 @@ def pages(
     t = adapter_type(entry)
     if t.pages is None:
         raise ValueError(f"{entry.id} is not read through a portal adapter; it is built by its own command")
+    if scope is not None and not t.scoped_pages:
+        from health_data_registry.adapters.errors import PageScopeRefused
+
+        raise PageScopeRefused(
+            "This source is read whole: its pages can't be chosen by place, condition or year."
+        )
     read = Read(
         entry=entry,
         config=entry.source.config(),
@@ -219,6 +266,7 @@ def pages(
         live=live,
         lake=lake,
         pace_for=getattr(fetcher, "pace_for", None),
+        scope=scope,
     )
     name = f"{entry.id} ({entry.source.host})"
     for page in t.pages(read):
