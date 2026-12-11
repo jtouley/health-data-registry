@@ -92,7 +92,7 @@ inputPorts:
       - property: description
         value: Michigan Department of Health and Human Services public Tableau dashboards (guest views, read in a browser), read live per request only; never mirrored or stored.
       - property: license
-        value: no-terms-stated
+        value: michigan-gov-policies
     authoritativeDefinitions:
       - type: canonicalUrl
         url: https://mdhhstableau-public.michigan.gov/
@@ -340,9 +340,9 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
   - name: mdhhs_measles_county
-    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (no terms of reuse stated).
+    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: mdhhs_measles_county
     customProperties:
       - {property: hosted, value: false}

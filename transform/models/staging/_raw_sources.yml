@@ -4869,7 +4869,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
