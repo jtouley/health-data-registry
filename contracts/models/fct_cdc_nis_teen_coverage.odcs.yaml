@@ -16,7 +16,7 @@ schema:
     physicalName: fct_cdc_nis_teen_coverage
     physicalType: table
     logicalType: object
-    description: "One row per published estimate of cdc_nis_teen_coverage: every row of the latest load, none removed, none added. Grain: vaccine x dose x place x survey year x group kind x group, unique over the full table (30,466 rows on 2026-11-25) but not declared as a key until a maintainer confirms it (the source contract's open question 'Grain'); the source contract's warning rule grain_unique watches it."
+    description: "One row per published estimate of cdc_nis_teen_coverage: every row of the latest load, none removed, none added. Grain: vaccine x dose x place x survey year x group kind x population group, unique over the full table (30,466 rows on 2026-11-25) but not declared as a key until a maintainer confirms it (the source contract's open question 'Grain'); the source contract's warning rule grain_unique watches it."
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
@@ -65,7 +65,7 @@ schema:
         required: true
         description: "What the group is defined by, as CDC labels it (dimension_type in the source): Age, Overall, Insurance Coverage, Poverty, Race and Ethnicity, or Urbanicity."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: dimension_type}]
-      - name: group
+      - name: population_group
         physicalType: VARCHAR
         logicalType: string
         required: true
@@ -146,4 +146,4 @@ customProperties:
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_nis_teen_coverage.odcs.yaml applies here: this fact only re-keys and qualifies the published estimates."
-      - "Grain: once a maintainer confirms vaccine x dose x place x survey year x group kind x group as the key, declare it here as the primary key."
+      - "Grain: once a maintainer confirms vaccine x dose x place x survey year x group kind x population group as the key, declare it here as the primary key."

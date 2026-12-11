@@ -8,7 +8,7 @@ select
   "geography_type" as "place_kind",
   "year_season" as "survey_year",
   "dimension_type" as "group_kind",
-  "dimension" as "group",
+  "dimension" as "population_group",
   "coverage_estimate" as "estimate_percent",
   "estimate_as_published" as "estimate_as_published",
   case when "coverage_estimate" is not null then 'published' when nullif(trim(cast("estimate_as_published" as varchar)), '') is null then 'not published: the publisher''s cell is empty' when trim(cast("estimate_as_published" as varchar)) = 'NA' then 'not published: CDC wrote NA (not applicable)' else 'not published: CDC wrote a code it does not define (see estimate_as_published)' end as "value_status",

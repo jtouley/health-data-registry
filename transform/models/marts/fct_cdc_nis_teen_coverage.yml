@@ -3,9 +3,9 @@ version: 2
 models:
 - name: fct_cdc_nis_teen_coverage
   description: 'One row per published estimate of cdc_nis_teen_coverage: every row of the latest load, none removed,
-    none added. Grain: vaccine x dose x place x survey year x group kind x group, unique over the full table (30,466
-    rows on 2026-11-25) but not declared as a key until a maintainer confirms it (the source contract''s open question
-    ''Grain''); the source contract''s warning rule grain_unique watches it.'
+    none added. Grain: vaccine x dose x place x survey year x group kind x population group, unique over the full
+    table (30,466 rows on 2026-11-25) but not declared as a key until a maintainer confirms it (the source contract''s
+    open question ''Grain''); the source contract''s warning rule grain_unique watches it.'
   config:
     materialized: table
     contract:
@@ -119,7 +119,7 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
-  - name: group
+  - name: population_group
     data_type: varchar
     description: The population group within group_kind (such as '13-17 Years', the survey's whole age range, '13-15
       Years' or 'Any Medicaid'), as CDC writes it (dimension in the source). Ages and groups overlap, so estimates
