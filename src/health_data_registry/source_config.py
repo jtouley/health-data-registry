@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import codecs
 import functools
+import importlib
 import re
 from typing import Any, Final, Literal, get_args
 
@@ -121,25 +122,56 @@ def safe_pattern(pattern: str, *, groups: int | None = None) -> str:
 
 # A scope_paths pattern puts every path it matches whole on the source's own hosts in scope: for a link publisher
 # metadata names (a resolve extension), the patterns are the whole limit. A catch-all ("/.*") would make that limit
-# empty, so a pattern starts with a literal first segment ("/provider-data/", "/view/", or a whole literal path such
-# as "/search") and matches none of a few unrelated paths (#560).
-SCOPE_PROBES: Final[tuple[str, ...]] = ("/", "/admin", "/x/y.csv", "/index.html", "/robots.txt")
-_LITERAL_FIRST_SEGMENT = re.compile(r"/(?:[A-Za-z0-9_~-]|\\\.)+(?:/|$)")
+# empty, so every path a pattern can match must start with the same literal first segment ("/provider-data/",
+# "/view/", or a whole literal path such as "/search"). That segment is the only floor: a folder-wide pattern such as
+# "/provider-data/.*" is allowed, and how wide is too wide inside the publisher's own folder is the catalog
+# reviewer's call (#560).
+#
+# The check reads the pattern's parse tree, not its text, so a top-level alternation ("/view/x|/[^a].*"), a
+# repeat ("/view/?.*") or a class ("/[a-z]+/") can't satisfy it with its first characters alone. Python's parser
+# factors a prefix common to every branch, so "/view/x|/view/y" is the literal "/view/" and is kept.
+_SEGMENT_CHARS: Final = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@%"
+)
+
+
+def _literal_first_segment(pattern: str) -> bool:
+    """Whether every match of ``pattern`` starts with "/", one or more literal path characters, then "/" or its end."""
+    # The standard library's own regex parser (re._parser and re._constants); untyped in typeshed, hence importlib.
+    c = importlib.import_module("re._constants")
+    _parser = importlib.import_module("re._parser")
+
+    try:
+        items = list(_parser.parse(pattern))
+    except (re.error, OverflowError, RecursionError):
+        return False  # written in syntax only RE2 reads, so it can't be checked: refused, never let through
+    if items and items[0] in ((c.AT, c.AT_BEGINNING), (c.AT, c.AT_BEGINNING_STRING)):
+        items = items[1:]
+    if not items or items[0] != (c.LITERAL, ord("/")):
+        return False
+    rest = items[1:]
+    segment = 0
+    while segment < len(rest) and rest[segment][0] is c.LITERAL and chr(rest[segment][1]) in _SEGMENT_CHARS:
+        segment += 1
+    if segment == 0:
+        return False
+    after = rest[segment:]
+    return not after or after[0] == (c.LITERAL, ord("/")) or after == [(c.AT, c.AT_END)]
 
 
 def scope_pattern(pattern: str) -> str:
-    """A catalogued scope_paths pattern: RE2 (safe_pattern), a literal first path segment, and no catch-all."""
+    """A catalogued scope_paths pattern: RE2 (safe_pattern), and every match starts with one literal path segment."""
     safe_pattern(pattern)
-    if not _LITERAL_FIRST_SEGMENT.match(pattern):
+    if any(ch.isspace() or not ch.isprintable() for ch in pattern):
         raise ValueError(
-            f"scope_paths {pattern!r} must start with a literal first path segment such as '/provider-data/' "
-            "(letters, digits, '_', '-', '~' or an escaped '\\.'), so it can't reach every path on the host"
+            f"scope_paths {pattern!r} contains a space, line break or control character, which no URL path holds; "
+            "remove it (a YAML block scalar can leave a trailing line break)"
         )
-    caught = [p for p in SCOPE_PROBES if match_whole(pattern, p)]
-    if caught:
+    if not _literal_first_segment(pattern):
         raise ValueError(
-            f"scope_paths {pattern!r} matches unrelated paths ({', '.join(caught)}), so it would put most of the "
-            "host in scope; name the publisher's own folder and file pattern instead"
+            f"scope_paths {pattern!r} must start with a literal first path segment such as '/provider-data/', "
+            "shared by every alternative, so it can't reach every path on the host; put a '|' after that segment "
+            "or write one pattern per folder"
         )
     return pattern
 
