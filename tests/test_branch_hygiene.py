@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import email.message
 import re
+import urllib.error
 import urllib.parse
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -54,6 +56,9 @@ class FakeGitHub:
     writes: list[tuple[str, str]] = field(default_factory=list)
     fail: dict[tuple[str, str], int] = field(default_factory=dict)  # (method, path prefix) -> status
     tag_points_elsewhere: bool = False
+    lag: int = 0  # reads of a just-created tag ref that answer 404, as GitHub's API sometimes does
+    unseen: dict[str, int] = field(default_factory=dict)  # refs/tags/x -> 404s left before it shows
+    lag_objects: dict[str, int] = field(default_factory=dict)  # tag object sha -> 404s left before it shows
     on_reread: dict[str, tuple[str, bool]] = field(default_factory=dict)  # branch -> state when read alone
     default_branch: str = "main"
     reads: dict[str, int] = field(default_factory=dict)
@@ -141,10 +146,16 @@ class FakeGitHub:
             }
         if m := re.fullmatch(rf"{base}/git/ref/(tags/.+)", path):
             ref = "refs/" + m[1]
+            if self.unseen.get(ref, 0) > 0:
+                self.unseen[ref] -= 1
+                raise bh.ApiError(404, "no ref (not shown yet)")
             if ref not in self.refs:
                 raise bh.ApiError(404, "no ref")
             return {"object": self.refs[ref]}
         if m := re.fullmatch(rf"{base}/git/tags/([0-9a-z]+)", path):
+            if self.lag_objects.get(m[1], 0) > 0:
+                self.lag_objects[m[1]] -= 1
+                raise bh.ApiError(404, "no tag object (not shown yet)")
             return {"object": self.tag_objects[m[1]]}
         if method == "POST" and path == f"{base}/git/tags":
             assert body is not None
@@ -159,6 +170,7 @@ class FakeGitHub:
                 raise bh.ApiError(422, "exists")
             self.writes.append(("create-ref", body["ref"]))
             self.refs[body["ref"]] = {"type": "tag", "sha": body["sha"]}
+            self.unseen[body["ref"]] = self.lag
             return {}
         if method == "DELETE" and (m := re.fullmatch(rf"{base}/git/refs/heads/(.+)", path)):
             self.writes.append(("delete", m[1]))
@@ -866,6 +878,48 @@ def test_pr_merged_tags_the_head_and_archives_the_twin() -> None:
     assert [k for k, _ in g.writes].count("tag-object") == 2
 
 
+def test_pr_merged_tags_the_head_when_github_shows_the_new_tag_late(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Runs 48449482023 and 48689411286: the tag was created, the read straight after it answered 404, and the
+    # job failed with "resolves to nothing". The read is tried again after each wait until the tag shows.
+    waits: list[float] = []
+    monkeypatch.setattr(bh.time, "sleep", waits.append)
+    g = pr_repo()
+    g.lag = 3
+    out = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, True, CFG, NOW)
+    assert [(o.branch, o.action) for o in out] == [("feat/x", "tagged"), ("pre-pr/feat/x", "archived")]
+    assert waits == [1.0, 2.0, 4.0] * 2  # three 404s for each of the two tags it made
+    assert [k for k, _ in g.writes].count("tag-object") == 2
+
+
+def test_a_new_tag_still_missing_after_every_wait_keeps_the_branch() -> None:
+    waits: list[float] = []
+    g = pr_repo()
+    g.lag = len(bh.READ_BACK_WAITS) + 1
+    tag = "archive/feat/x/2026-11-25"
+    assert bh.ensure_tag(g, REPO, tag, sha(3), "m", wait=waits.append) == (
+        f"tag {tag} resolves to nothing, not the branch head {sha(3)}"
+    )
+    assert waits == list(bh.READ_BACK_WAITS)
+    assert [k for k, _ in g.writes] == ["tag-object", "create-ref"]  # made once, never again
+
+
+def test_read_back_waits_only_on_a_missing_tag() -> None:
+    waits: list[float] = []
+    g = pr_repo()
+    g.refs["refs/tags/t"] = {"type": "commit", "sha": sha(3)}
+    assert bh.read_back(g, REPO, "t", waits.append) == sha(3)
+    assert waits == []
+    g.fail[("GET", f"/repos/{REPO}/git/ref/tags/u")] = 403
+    with pytest.raises(bh.ApiError):
+        bh.read_back(g, REPO, "u", waits.append)
+    assert waits == []
+    g.refs["refs/tags/v"] = {"type": "tag", "sha": "tagobj9"}  # the ref shows, its tag object not yet
+    g.lag_objects = {"tagobj9": 1}
+    g.tag_objects["tagobj9"] = {"type": "commit", "sha": sha(3)}
+    assert bh.read_back(g, REPO, "v", waits.append) == sha(3)
+    assert waits == [1.0]
+
+
 def test_pr_closed_unmerged_archives_the_twin_only() -> None:
     g = pr_repo()
     out = bh.pr_closed(g, REPO, "feat/x", sha(3), 41, False, CFG, NOW)
@@ -1004,6 +1058,29 @@ def test_github_api_refuses_plain_http_and_no_token() -> None:
     with pytest.raises(ValueError, match="token"):
         bh.GitHubApi("", "https://api.github.com")
     assert bh.GitHubApi("t", "https://h.test/").base == "https://h.test"
+
+
+@pytest.mark.parametrize(
+    ("headers", "said"),
+    [({"x-ratelimit-remaining": "0"}, " (GitHub rate limit)"), ({"x-ratelimit-remaining": "40"}, "")],
+)
+def test_github_api_says_when_a_refusal_is_the_rate_limit(
+    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str], said: str
+) -> None:
+    # Runs 48433201257 and 48444523015 reported a bare "HTTP 403" on reads the job's token may make.
+    msg = email.message.Message()
+    for k, v in headers.items():
+        msg[k] = v
+
+    def refuse(req: Any, timeout: float) -> Any:
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", msg, None)
+
+    monkeypatch.setattr(bh.urllib.request, "urlopen", refuse)
+    api = bh.GitHubApi("t")
+    with pytest.raises(bh.ApiError) as err:
+        api.request("GET", "/repos/o/r/branches/x")
+    assert str(err.value) == f"GET /repos/o/r/branches/x: HTTP 403{said}"
+    assert api.rate_limited is bool(said)
 
 
 def test_q_quotes_everything_but_slashes() -> None:
