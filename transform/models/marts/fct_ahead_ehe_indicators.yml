@@ -494,6 +494,190 @@ models:
             or suppressed due to high uncertainty'''
           - '''indicator not declared in the source contract, so this status can''''t say why the cell is empty'''
           quote: false
+  - name: count_lower_95_status
+    data_type: varchar
+    description: 'Whether AHEAD published a lower 95% bound for the count: ''published''; note IX.a''s empty-cell
+      reading on Incidence rows without one; otherwise ''not an output of this indicator: AHEAD publishes no interval
+      around this count''. It qualifies the row and fills nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: count_lower_95
+            filled: true
+          then: published
+        - when:
+            column: indicator
+            equals: Incidence
+          then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'
+        otherwise: 'not an output of this indicator: AHEAD publishes no interval around this count'
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_ahead_ehe_indicators_count_lower_95_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: AHEAD''''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'''
+          - '''not an output of this indicator: AHEAD publishes no interval around this count'''
+          quote: false
+  - name: count_upper_95_status
+    data_type: varchar
+    description: 'Whether AHEAD published an upper 95% bound for the count: ''published''; note IX.a''s empty-cell
+      reading on Incidence rows without one; otherwise ''not an output of this indicator: AHEAD publishes no interval
+      around this count''. It qualifies the row and fills nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: count_upper_95
+            filled: true
+          then: published
+        - when:
+            column: indicator
+            equals: Incidence
+          then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'
+        otherwise: 'not an output of this indicator: AHEAD publishes no interval around this count'
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_ahead_ehe_indicators_count_upper_95_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: AHEAD''''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'''
+          - '''not an output of this indicator: AHEAD publishes no interval around this count'''
+          quote: false
+  - name: percentage_lower_95_status
+    data_type: varchar
+    description: 'Whether AHEAD published a lower 95% bound (of the percentage, or of the incidence rate): ''published'';
+      note IX.a''s empty-cell reading on Incidence, Knowledge of status rows without one; otherwise ''not an output
+      of this indicator: AHEAD publishes no interval for it''. It qualifies the row and fills nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percentage_lower_95
+            filled: true
+          then: published
+        - when:
+            column: indicator
+            equals: Incidence
+          then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'
+        - when:
+            column: indicator
+            equals: Knowledge of status
+          then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'
+        otherwise: 'not an output of this indicator: AHEAD publishes no interval for it'
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_ahead_ehe_indicators_percentage_lower_95_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: AHEAD''''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'''
+          - '''not an output of this indicator: AHEAD publishes no interval for it'''
+          quote: false
+  - name: percentage_upper_95_status
+    data_type: varchar
+    description: 'Whether AHEAD published an upper 95% bound (of the percentage, or of the incidence rate): ''published'';
+      note IX.a''s empty-cell reading on Incidence, Knowledge of status rows without one; otherwise ''not an output
+      of this indicator: AHEAD publishes no interval for it''. It qualifies the row and fills nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percentage_upper_95
+            filled: true
+          then: published
+        - when:
+            column: indicator
+            equals: Incidence
+          then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'
+        - when:
+            column: indicator
+            equals: Knowledge of status
+          then: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'
+        otherwise: 'not an output of this indicator: AHEAD publishes no interval for it'
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_ahead_ehe_indicators_percentage_upper_95_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: AHEAD''''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'''
+          - '''not an output of this indicator: AHEAD publishes no interval for it'''
+          quote: false
+  - name: denominator_status
+    data_type: varchar
+    description: 'Whether AHEAD published the denominator: ''published'', or note IX.a''s empty-cell reading (for
+      example 2025 and 2026 diagnoses). It qualifies the row and fills nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: denominator
+            filled: true
+          then: published
+        otherwise: 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+          or suppressed due to high uncertainty'
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_ahead_ehe_indicators_denominator_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: AHEAD''''s cell is empty, which its note IX.a reads as data incomplete, not reported,
+            or suppressed due to high uncertainty'''
+          quote: false
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', a calendar year (2026 a part year, AHEAD note I.a).'
@@ -525,6 +709,43 @@ models:
         value: 'Ending the HIV Epidemic monitoring indicators from CDC''s HIV case surveillance (PrEP: IQVIA pharmacy
           estimates), not clinic or Ryan White programme data; diagnoses and linkage by residence at diagnosis,
           viral suppression by the most recent address at year end'
+    constraints:
+    - type: not_null
+  - name: document_url
+    data_type: varchar
+    description: 'Added by the adapter, not by AHEAD: the address of the workbook the row was read from.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: document_url
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: document_sha256
+    data_type: varchar
+    description: 'Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook''s raw bytes, held
+      in memory only.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: document_sha256
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: document_retrieved_at
+    data_type: timestamp
+    description: 'Added by the adapter, not by AHEAD: when the workbook was fetched (UTC).'
+    meta:
+      logical_type: timestamp
+      physical_type: TIMESTAMP
+      source_field: document_retrieved_at
+      unit: null
+      codes: []
+      missing_codes: []
     constraints:
     - type: not_null
   - name: snapshot_id

@@ -201,6 +201,77 @@ schema:
                 - {when: {column: indicator, equals: Viral suppression}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
                 - {when: {column: indicator, equals: PrEP coverage}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
               otherwise: "indicator not declared in the source contract, so this status can't say why the cell is empty"
+      - name: count_lower_95_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether AHEAD published a lower 95% bound for the count: 'published'; note IX.a's empty-cell reading on Incidence rows without one; otherwise 'not an output of this indicator: AHEAD publishes no interval around this count'. It qualifies the row and fills nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "AHEAD publishes a lower 95% bound for the count only for Incidence (every row on 2026-12-11); note IX.a for the empty cells."
+            value:
+              cases:
+                - {when: {column: count_lower_95, filled: true}, then: published}
+                - {when: {column: indicator, equals: Incidence}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+              otherwise: "not an output of this indicator: AHEAD publishes no interval around this count"
+      - name: count_upper_95_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether AHEAD published an upper 95% bound for the count: 'published'; note IX.a's empty-cell reading on Incidence rows without one; otherwise 'not an output of this indicator: AHEAD publishes no interval around this count'. It qualifies the row and fills nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "AHEAD publishes an upper 95% bound for the count only for Incidence (every row on 2026-12-11); note IX.a for the empty cells."
+            value:
+              cases:
+                - {when: {column: count_upper_95, filled: true}, then: published}
+                - {when: {column: indicator, equals: Incidence}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+              otherwise: "not an output of this indicator: AHEAD publishes no interval around this count"
+      - name: percentage_lower_95_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether AHEAD published a lower 95% bound (of the percentage, or of the incidence rate): 'published'; note IX.a's empty-cell reading on Incidence, Knowledge of status rows without one; otherwise 'not an output of this indicator: AHEAD publishes no interval for it'. It qualifies the row and fills nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "AHEAD publishes a lower 95% bound (of the percentage, or of the incidence rate) only for Incidence, Knowledge of status (every row on 2026-12-11); note IX.a for the empty cells."
+            value:
+              cases:
+                - {when: {column: percentage_lower_95, filled: true}, then: published}
+                - {when: {column: indicator, equals: Incidence}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+                - {when: {column: indicator, equals: Knowledge of status}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+              otherwise: "not an output of this indicator: AHEAD publishes no interval for it"
+      - name: percentage_upper_95_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether AHEAD published an upper 95% bound (of the percentage, or of the incidence rate): 'published'; note IX.a's empty-cell reading on Incidence, Knowledge of status rows without one; otherwise 'not an output of this indicator: AHEAD publishes no interval for it'. It qualifies the row and fills nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "AHEAD publishes an upper 95% bound (of the percentage, or of the incidence rate) only for Incidence, Knowledge of status (every row on 2026-12-11); note IX.a for the empty cells."
+            value:
+              cases:
+                - {when: {column: percentage_upper_95, filled: true}, then: published}
+                - {when: {column: indicator, equals: Incidence}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+                - {when: {column: indicator, equals: Knowledge of status}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+              otherwise: "not an output of this indicator: AHEAD publishes no interval for it"
+      - name: denominator_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether AHEAD published the denominator: 'published', or note IX.a's empty-cell reading (for example 2025 and 2026 diagnoses). It qualifies the row and fills nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "AHEAD note IX.a, the workbook's only missing-value statement."
+            value:
+              cases:
+                - {when: {column: denominator, filled: true}, then: published}
+              otherwise: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"
       - name: period_grain
         physicalType: VARCHAR
         logicalType: string
@@ -219,6 +290,24 @@ schema:
           - property: derivedBy
             description: "The source contract's geographyBasis and the catalog's first caveat, in ADR 0018's wording: a qualifier, never a block."
             value: {value: "Ending the HIV Epidemic monitoring indicators from CDC's HIV case surveillance (PrEP: IQVIA pharmacy estimates), not clinic or Ryan White programme data; diagnoses and linkage by residence at diagnosis, viral suppression by the most recent address at year end"}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by AHEAD: the address of the workbook the row was read from."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: document_url}]
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook's raw bytes, held in memory only."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: document_sha256}]
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by AHEAD: when the workbook was fetched (UTC)."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: document_retrieved_at}]
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string

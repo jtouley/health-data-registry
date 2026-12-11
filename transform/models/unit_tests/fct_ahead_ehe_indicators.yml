@@ -41,3 +41,16 @@ unit_tests:
     - {state: Michigan, year: 2026, place_level: state, count_status: published, rate_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", percentage_status: "not an output of this indicator: AHEAD gives a count and a rate instead"}
     - {state: Puerto Rico, year: 2023, place_level: territory, count_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", rate_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", percentage_status: "not an output of this indicator: AHEAD gives a count and a rate instead"}
     - {state: Ohio, year: 2023, place_level: state, count_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", rate_status: "indicator not declared in the source contract, so this status can't say why the cell is empty", percentage_status: "indicator not declared in the source contract, so this status can't say why the cell is empty"}
+- name: fct_ahead_ehe_indicators_tells_an_empty_interval_from_an_indicator_without_one
+  model: fct_ahead_ehe_indicators
+  given:
+  - input: ref('int_ahead_ehe_indicators')
+    rows:
+    - {state: Michigan, year: 2023, indicator: Incidence, count: 690, count_lower_95: 600, count_upper_95: 780, rate_per_100000: 8.1, percentage_lower_95: 7.1, percentage_upper_95: 9.2, denominator: 8500000}
+    - {state: Utah, year: 2023, indicator: Incidence, count: null, count_lower_95: null, count_upper_95: null, rate_per_100000: null, percentage_lower_95: null, percentage_upper_95: null, denominator: 2800000}
+    - {state: Michigan, year: 2023, indicator: Viral suppression, count: 12000, count_lower_95: null, count_upper_95: null, percentage: 75.0, percentage_lower_95: null, percentage_upper_95: null, denominator: null}
+  expect:
+    rows:
+    - {state: Michigan, indicator: Incidence, count_lower_95_status: published, percentage_upper_95_status: published, denominator_status: published}
+    - {state: Utah, indicator: Incidence, count_lower_95_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", percentage_upper_95_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", denominator_status: published}
+    - {state: Michigan, indicator: Viral suppression, count_lower_95_status: "not an output of this indicator: AHEAD publishes no interval around this count", percentage_upper_95_status: "not an output of this indicator: AHEAD publishes no interval for it", denominator_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
