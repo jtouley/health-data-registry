@@ -1,14 +1,19 @@
-"""mmwr_week_ending (hook staging): the Saturday that ends a published MMWR year and week, in the shared projection.
+"""mmwr_week_ending (hook staging): the Saturday that ends each published MMWR week, in the shared projection.
 
-For a publisher that gives a week only as its MMWR year and week number (FluView's YEAR and WEEK). The raw layer
-keeps both as sent; staging adds one field, ``into``, holding the date (YYYY-MM-DD text, typed DATE by the
-contract) of the Saturday that ends that week by CDC's MMWR week rule: every MMWR week runs Sunday to Saturday, and
-week 1 is the week that holds 4 January. It is the rule the reference model ``mmwr_calendar`` and ``stats.mmwr_week``
-follow, so the lake, the live read, the dbt staging model and the dbt calendar give the same date.
+For a publisher that gives a week only as its MMWR year and week number (FluView's YEAR and WEEK). This is ADR 0016's
+"parse a period header" for a period given in two fields: the raw layer keeps both as sent, and staging adds one
+declared field, ``into``, holding the date (YYYY-MM-DD text, typed DATE by the contract) of the Saturday that ends
+that week by CDC's MMWR week rule: every MMWR week runs Sunday to Saturday, and week 1 is the week that holds
+4 January. It is the rule the reference model ``mmwr_calendar`` and ``stats.mmwr_week`` follow. The lake and the
+live read never see the intermediate dbt models, so the weekly tools get a date only if staging makes it; this step
+runs in the one shared projection so the lake, the live read and the dbt staging model give the same date.
 
-Nothing is changed or dropped, and no date is guessed: a year that isn't four digits, a week that isn't a whole
-number, or a week the year doesn't have (week 53 of a 52-week year, week 0) leaves the field empty, and a contract
-that declares the field required then stops the load. Declared cardinality: one row in, one row out.
+Nothing is changed or dropped, and no date is guessed. The year is four digits with no leading zero (1000 to
+9999); the week is a whole number, zero-padded or not, that the year has (1 to 52, or 53 in a 53-week year).
+Anything else (week 0, week 53 of a 52-week year, "2026.0", an empty cell) leaves the field empty and keeps the
+row. Declare ``into`` as a column that may be empty, and count rows with a year and week but no date as a warning
+quality rule, so the answer says which weeks have no date (hard rule 2); declaring it required would hold back the
+whole load for one odd row. Declared cardinality: one row in, one row out.
 """
 
 from __future__ import annotations
@@ -50,10 +55,33 @@ def explain_input(args: Args, field: str) -> tuple[str, str] | None:
     if field in (args.year_field, args.week_field):
         return (
             args.into,
-            f"read with {args.year_field if field == args.week_field else args.week_field} to give {args.into}, "
-            "the Saturday that ends the MMWR week (CDC's MMWR week rule); kept as sent",
+            f"read with {args.year_field if field == args.week_field else args.week_field} for the Saturday that "
+            "ends its MMWR week (CDC's MMWR week rule), and kept as sent",
         )
     return None
+
+
+def check_fields(args: Args, present: Iterable[str]) -> None:
+    """Refuse a file this step would misread: one without the year or week field, or one that already has the
+    field it adds or the names it works with."""
+    have = set(present)
+    missing = [f for f in input_fields(args) if f not in have]
+    if missing:
+        raise ExtensionLayoutRefused(
+            f"the file no longer has the column{'s' if len(missing) > 1 else ''} {', '.join(missing)}; "
+            "the publisher may have renamed it, so check the file and the catalog entry's year_field and week_field"
+        )
+    if args.into in have:
+        raise ExtensionLayoutRefused(
+            f"the file already has a field named {args.into}, which this step would add; "
+            "give the step's into another name in the catalog entry"
+        )
+    working = sorted({_Y, _W} & have)
+    if working:
+        raise ExtensionLayoutRefused(
+            f"the file already has {'fields' if len(working) > 1 else 'a field'} named {', '.join(working)}, "
+            "which this step uses while it works; this extension can't read this file"
+        )
 
 
 def week_one(year_sql: str) -> str:
@@ -64,17 +92,13 @@ def week_one(year_sql: str) -> str:
 
 def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     fields = list(fields)
-    taken = sorted({args.into, _Y, _W} & set(fields))
-    if taken:
-        raise ExtensionLayoutRefused(
-            f"the file already has a field named {', '.join(taken)}, which this step would overwrite"
-        )
+    check_fields(args, fields)
     y = (
-        f"TRY_CAST(CASE WHEN regexp_full_match(trim({_q(args.year_field)}), '[0-9]{{4}}') "
+        f"TRY_CAST(CASE WHEN regexp_full_match(trim({_q(args.year_field)}), '[1-9][0-9]{{3}}') "
         f"THEN trim({_q(args.year_field)}) END AS INTEGER)"
     )
     w = (
-        f"TRY_CAST(CASE WHEN regexp_full_match(trim({_q(args.week_field)}), '[0-9]{{1,2}}') "
+        f"TRY_CAST(CASE WHEN regexp_full_match(trim({_q(args.week_field)}), '[0-9]+') "
         f"THEN trim({_q(args.week_field)}) END AS INTEGER)"
     )
     first, following = week_one(_q(_Y)), week_one(f"{_q(_Y)} + 1")
@@ -103,8 +127,8 @@ EXTENSION = register(
         hook="staging",
         args_model=Args,
         run=staging,
-        summary="Adds the Saturday that ends each published MMWR year and week (CDC's MMWR week rule); no value is "
-        "changed.",
+        summary="Adds the Saturday that ends each published MMWR week, given as its MMWR year and week number "
+        "(CDC's MMWR week rule); no value is changed.",
         input_fields=input_fields,
         explain_input=explain_input,
     )

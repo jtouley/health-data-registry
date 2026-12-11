@@ -109,9 +109,10 @@ flowchart LR
    dropped or deduplicated, and a declared key that repeats fails a test. A source may also name staging
    extensions (ADR 0016), such as `wide_to_long` or `mmwr_week_ending`. They run in the one shared projection
    (`staging.py`), so the lake, the live read and the dbt model apply the same SQL. They may reshape, and so change
-   the grain (one raw row makes a declared number of rows, checked on load), or add a field worked out by a
-   published rule beside the values it reads (`mmwr_week_ending` adds the Saturday that ends a published MMWR year
-   and week, by CDC's MMWR week rule), but they never change a published value or filter a row; the contract's
+   the grain (one raw row makes a declared number of rows, checked on load), or parse a period into one declared
+   field from the values they read by a documented rule, keeping those values as sent (`mmwr_week_ending` adds the
+   Saturday that ends each published MMWR week, given as its MMWR year and week number, by CDC's MMWR week rule),
+   but they never change a published value or filter a row; the contract's
    primary key includes any field they add to the grain. Business rules go in intermediate models (also
    generated from the contracts), review queues in `flag_*` models, and dimensions and one fact per source in
    marts. Each raw load is written once in the lake it lands in, records first, then a

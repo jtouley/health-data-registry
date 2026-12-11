@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from health_data_registry.adapters.extensions import (
     EXTENSIONS,
     Extension,
+    ExtensionLayoutRefused,
     ExtensionRefused,
     StagingStep,
     check_uses,
@@ -150,7 +151,8 @@ def test_mmwr_week_ending_gives_the_saturday_of_every_mmwr_week() -> None:
 @pytest.mark.parametrize(
     ("year", "week"),
     [("2021", "53"), ("2026", "0"), ("2026", "54"), ("26", "1"), ("2026.0", "1"), ("X", "1"), ("2026", "X"),
-     ("2026", ""), ("2026", "-1"), (None, "1")],
+     ("2026", ""), ("2026", "-1"), (None, "1"), ("0000", "1"), ("0999", "1"), ("2026", "000"),
+     ("2026", "99999999999")],
 )  # fmt: skip
 def test_mmwr_week_ending_never_guesses_a_week_the_year_does_not_have(year: str | None, week: str) -> None:
     step = mwe.staging(mwe.Args.model_validate(MWE), "raw", ["YEAR", "WEEK"])
@@ -162,10 +164,35 @@ def test_mmwr_week_ending_keeps_the_published_values_and_trims_edge_spaces() -> 
     assert _run(step.sql, [{"YEAR": " 2026 ", "WEEK": " 46"}]) == [(" 2026 ", " 46", "2026-11-21")]
 
 
-@pytest.mark.parametrize("taken", ["week_end", "_mmwr_week_ending_year", "_mmwr_week_ending_week"])
-def test_mmwr_week_ending_refuses_a_file_that_has_its_field(taken: str) -> None:
-    with pytest.raises(ExtensionRefused, match="would overwrite"):
-        mwe.staging(mwe.Args.model_validate(MWE), "raw", ["YEAR", "WEEK", taken])
+def test_mmwr_week_ending_reads_a_zero_padded_week() -> None:
+    step = mwe.staging(mwe.Args.model_validate(MWE), "raw", ["YEAR", "WEEK"])
+    rows = [{"YEAR": "2026", "WEEK": "01"}, {"YEAR": "2020", "WEEK": "053"}, {"YEAR": "1000", "WEEK": "1"}]
+    assert sorted((y, w, d) for y, w, d in _run(step.sql, rows)) == [
+        ("1000", "1", "1000-01-04"),
+        ("2020", "053", "2021-01-02"),
+        ("2026", "01", "2026-01-10"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("fields", "match"),
+    [
+        (["YEAR", "WEEK", "week_end"], "already has a field named week_end, which this step would add; give"),
+        (
+            ["YEAR", "WEEK", "_mmwr_week_ending_year"],
+            "a field named _mmwr_week_ending_year, which this step uses",
+        ),
+        (
+            ["YEAR", "WEEK", "_mmwr_week_ending_year", "_mmwr_week_ending_week"],
+            "fields named _mmwr_week_ending_week",
+        ),
+        (["MMWR_YEAR", "WEEK"], "no longer has the column YEAR; the publisher may have renamed it"),
+        (["N"], "no longer has the columns YEAR, WEEK"),
+    ],
+)
+def test_mmwr_week_ending_refuses_a_file_it_would_misread(fields: list[str], match: str) -> None:
+    with pytest.raises(ExtensionLayoutRefused, match=match):
+        mwe.staging(mwe.Args.model_validate(MWE), "raw", fields)
 
 
 @pytest.mark.parametrize(
@@ -189,7 +216,7 @@ def test_mmwr_week_ending_reads_and_explains_only_its_two_fields() -> None:
     assert mwe.input_fields(a) == ["YEAR", "WEEK"]
     assert mwe.explain_input(a, "N") is None
     into, words = mwe.explain_input(a, "YEAR") or ("", "")
-    assert into == "week_end" and "read with WEEK" in words
+    assert into == "week_end" and "read with WEEK for the Saturday" in words and "week_end" not in words
     assert "read with YEAR" in (mwe.explain_input(a, "WEEK") or ("", ""))[1]
 
 
