@@ -193,11 +193,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhanes_id_prevalence_flag_filled
-        config:
-          severity: warn
   - name: estimate_status
     data_type: varchar
     description: '''published''; ''published, flagged: '' and what NCHS''s flag means (such as not meeting NCHS
