@@ -334,7 +334,7 @@ def build_server(
     ) -> Out:
         """Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio",
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
-        measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's
+        measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's
         own subgroup rows where it publishes them. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
@@ -380,11 +380,11 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an
+        """How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an
         exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own
         rate, percent or estimate, that figure as published, with its own interval where it has one. Suppressed
         counts stay empty, never zero; the source's own unreliable-rate rule is applied when its contract records
-        one; the measure column says whether a row counts cases or deaths. year_end: the last year, one row per
+        one; the measure column says whether a row counts cases, deaths or hospitalized patients. year_end: the last year, one row per
         year from year. source_id: limit the answer to one source (from search_datasets) when several report the
         condition."""
         return safe(

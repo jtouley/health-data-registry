@@ -4,13 +4,16 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.2.0
+version: 0.3.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
 measures:
   cases: [case, cases, count, counts, incidence, reported, number]
   deaths: [death, deaths, died, die, mortality, fatal, fatalities]
+  # "hospital" alone is not here: it names conditions too (hospital-onset C. difficile).
+  hospitalized: [hospitalized, hospitalised, hospitalization, hospitalizations, hospitalisation, hospitalisations,
+                 admission, admissions, admitted, inpatient, inpatients]
   rate: [rate, rates]
   percent: [percent, percentage, coverage, positivity, proportion, share, seroprevalence, prevalence]
   population: [population, denominator]
@@ -65,6 +68,8 @@ subgroup_value_noise:
 # measures that mean one GBD measure whatever the source are listed: a count of cases is incidence and a count of
 # deaths is deaths. A rate or a percent depends on the source (a death rate, test positivity, a share of isolates
 # resistant), so it is never mapped here (hard rule 1); such rows carry their GBD cause but no suggested call.
+# A count of hospitalized patients is no GBD measure (GBD models incidence, prevalence and deaths, not stays in
+# hospital), so `hospitalized` is never mapped either.
 gbd_measure_for_series_measure:
   cases: incidence
   deaths: deaths

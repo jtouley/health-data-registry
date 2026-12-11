@@ -556,6 +556,26 @@ def test_a_deaths_series_is_named_as_deaths_beside_cases(tmp_path: Path) -> None
     assert cmp["refused"] == "ambiguous_condition" and f"Legionellosis deaths from {OTHER}" in cmp["message"]
 
 
+def test_a_hospitalized_series_is_named_as_hospitalized_beside_cases(tmp_path: Path) -> None:
+    """#699: a count of hospitalized patients is its own series measure, so its rate is said to be a rate of
+    hospitalized patients, never read as a case rate or an admission rate."""
+    hosp = CASES_SEMANTIC.replace(
+        "label: Legionellosis,", "label: Legionellosis hospitalized patients,"
+    ).replace("measure: cases,", "measure: hospitalized,")
+    assert hosp.count("measure: hospitalized,") == 3
+    reg, eng = _registry(tmp_path, {OTHER: _other(semantic=hosp)})
+    out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json")
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert ("Legionellosis hospitalized patients", "hospitalized") in {
+        (r["condition"], r["measure"]) for r in rows
+    }
+    assert any(
+        n.startswith("'Legionellosis hospitalized patients' counts patients hospitalized, not cases")
+        and "not a case rate or an admission rate" in n
+        for n in out["notes"]
+    )
+
+
 def test_a_comparison_of_two_kinds_of_figure_blames_neither_side(
     env_counts: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
 ) -> None:

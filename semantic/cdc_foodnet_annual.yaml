@@ -2,17 +2,17 @@ dataset: cdc_foodnet_annual
 # 0.1.0: first draft. Every figure is read from its one published cell; nothing is added (rates never; counts only as
 # published). The all-sites, all-ages figure is CDC's case-count row; the age table is read through the age_group
 # breakdown, and the site table through query_sql and the mart (a site is part of a state, never keyed to one).
-# 0.2.0 (#604): patients hospitalized among the infections, a gated count series per pathogen beside its deaths,
-# named "<pathogen> hospitalizations (FoodNet)" so the series names itself by a word it is asked with. The
-# site table still has no series or breakdown: no place key names a surveillance catchment yet (#223, which #680
+# 0.2.0 (#604): patients hospitalized among the infections, a gated count series per pathogen beside its deaths.
+# The site table still has no series or breakdown: no place key names a surveillance catchment yet (#223, which #680
 # waits on to serve EIP site rows), and a group comparison would show a site under the all-sites place, so site rows
-# stay in the mart (place_scope names each site's catchment, never the state) and query_sql until then. A
-# hospitalized count is a `cases` series, but no_gbd_measure keeps get_aligned_with_gbd from suggesting GBD incidence.
+# stay in the mart (place_scope names each site's catchment, never the state) and query_sql until then.
+# 0.3.0 (#699): those series are measure `hospitalized` (registry.SeriesMeasure), under the pathogen conditions as the
+# deaths are. The measure has no GBD equivalent (_question_words.yaml), so get_aligned_with_gbd names the cause and
+# suggests no call, with no per-series workaround.
 # Every series is gated (asked_with): FoodNet's sites are not a state or the nation, so a plain pathogen question
 # keeps going to the sources that report by place (NNDSS, BEAM, NORS), and a question about incidence, a rate,
-# FoodNet or active surveillance reaches these series. A hospitalization series opens only on a hospitalization
-# word ("foodnet hospitalizations" makes "foodnet" a gate word without opening it on "FoodNet" alone).
-version: 0.2.0
+# FoodNet or active surveillance reaches these series; a hospitalization series also opens on a hospitalization word.
+version: 0.3.0
 dimensions:
   - {name: pathogen, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "different infections; one person can have more than one", description: "The pathogen, as CDC names it (genus in HTML italics in the case-count and site tables)."}
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year, 1996 to 2024."}
@@ -93,16 +93,15 @@ series:
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance; from 2024 culture-diagnosed only (CDC's footnote: not comparable with earlier years)"
     asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
-  - condition: "Campylobacter hospitalizations (FoodNet)"
+  - condition: "Campylobacter (FoodNet)"
     label: "Campylobacter, hospitalized patients among laboratory-diagnosed infections (FoodNet surveillance sites)"
     metric: hospitalized_all_sites
-    measure: cases
+    measure: hospitalized
     filters: {pathogen: ["<i>Campylobacter</i>", "Campylobacter"]}
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance; from 2024 culture-diagnosed only (CDC's footnote: not comparable with earlier years)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet hospitalizations"]
-    no_gbd_measure: "a count of patients hospitalized among the laboratory-diagnosed infections is not GBD incidence, and GBD publishes no hospitalization measure."
+    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
   - condition: "Cryptosporidium (FoodNet)"
     label: "Cryptosporidium, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -130,16 +129,15 @@ series:
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
     asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
-  - condition: "Cryptosporidium hospitalizations (FoodNet)"
+  - condition: "Cryptosporidium (FoodNet)"
     label: "Cryptosporidium, hospitalized patients among laboratory-diagnosed infections (FoodNet surveillance sites)"
     metric: hospitalized_all_sites
-    measure: cases
+    measure: hospitalized
     filters: {pathogen: ["<i>Cryptosporidium</i>", "Cryptosporidium"]}
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet hospitalizations"]
-    no_gbd_measure: "a count of patients hospitalized among the laboratory-diagnosed infections is not GBD incidence, and GBD publishes no hospitalization measure."
+    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
   - condition: "Cyclospora (FoodNet)"
     label: "Cyclospora, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -167,16 +165,15 @@ series:
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
     asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
-  - condition: "Cyclospora hospitalizations (FoodNet)"
+  - condition: "Cyclospora (FoodNet)"
     label: "Cyclospora, hospitalized patients among laboratory-diagnosed infections (FoodNet surveillance sites)"
     metric: hospitalized_all_sites
-    measure: cases
+    measure: hospitalized
     filters: {pathogen: ["<i>Cyclospora</i>", "Cyclospora"]}
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet hospitalizations"]
-    no_gbd_measure: "a count of patients hospitalized among the laboratory-diagnosed infections is not GBD incidence, and GBD publishes no hospitalization measure."
+    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
   - condition: "Listeria (FoodNet)"
     label: "Listeria, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -204,16 +201,15 @@ series:
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
     asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
-  - condition: "Listeria hospitalizations (FoodNet)"
+  - condition: "Listeria (FoodNet)"
     label: "Listeria, hospitalized patients among laboratory-diagnosed infections (FoodNet surveillance sites)"
     metric: hospitalized_all_sites
-    measure: cases
+    measure: hospitalized
     filters: {pathogen: ["<i>Listeria</i>", "Listeria"]}
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet hospitalizations"]
-    no_gbd_measure: "a count of patients hospitalized among the laboratory-diagnosed infections is not GBD incidence, and GBD publishes no hospitalization measure."
+    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
   - condition: "Salmonella (FoodNet)"
     label: "Salmonella, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -241,16 +237,15 @@ series:
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
     asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
-  - condition: "Salmonella hospitalizations (FoodNet)"
+  - condition: "Salmonella (FoodNet)"
     label: "Salmonella, hospitalized patients among laboratory-diagnosed infections (FoodNet surveillance sites)"
     metric: hospitalized_all_sites
-    measure: cases
+    measure: hospitalized
     filters: {pathogen: ["<i>Salmonella</i>", "Salmonella"]}
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet hospitalizations"]
-    no_gbd_measure: "a count of patients hospitalized among the laboratory-diagnosed infections is not GBD incidence, and GBD publishes no hospitalization measure."
+    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
   - condition: "Shigella (FoodNet)"
     label: "Shigella, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -278,16 +273,15 @@ series:
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
     asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
-  - condition: "Shigella hospitalizations (FoodNet)"
+  - condition: "Shigella (FoodNet)"
     label: "Shigella, hospitalized patients among laboratory-diagnosed infections (FoodNet surveillance sites)"
     metric: hospitalized_all_sites
-    measure: cases
+    measure: hospitalized
     filters: {pathogen: ["<i>Shigella</i>", "Shigella"]}
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet hospitalizations"]
-    no_gbd_measure: "a count of patients hospitalized among the laboratory-diagnosed infections is not GBD incidence, and GBD publishes no hospitalization measure."
+    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
   - condition: "STEC (FoodNet)"
     label: "STEC (Shiga toxin-producing E. coli), laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -315,16 +309,15 @@ series:
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
     asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
-  - condition: "STEC hospitalizations (FoodNet)"
+  - condition: "STEC (FoodNet)"
     label: "STEC (Shiga toxin-producing E. coli), hospitalized patients among laboratory-diagnosed infections (FoodNet surveillance sites)"
     metric: hospitalized_all_sites
-    measure: cases
+    measure: hospitalized
     filters: {pathogen: ["STEC"]}
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet hospitalizations"]
-    no_gbd_measure: "a count of patients hospitalized among the laboratory-diagnosed infections is not GBD incidence, and GBD publishes no hospitalization measure."
+    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
   - condition: "Vibrio (FoodNet)"
     label: "Vibrio, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -352,16 +345,15 @@ series:
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
     asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
-  - condition: "Vibrio hospitalizations (FoodNet)"
+  - condition: "Vibrio (FoodNet)"
     label: "Vibrio, hospitalized patients among laboratory-diagnosed infections (FoodNet surveillance sites)"
     metric: hospitalized_all_sites
-    measure: cases
+    measure: hospitalized
     filters: {pathogen: ["<i>Vibrio</i>", "Vibrio"]}
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet hospitalizations"]
-    no_gbd_measure: "a count of patients hospitalized among the laboratory-diagnosed infections is not GBD incidence, and GBD publishes no hospitalization measure."
+    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
   - condition: "Yersinia (FoodNet)"
     label: "Yersinia, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -389,16 +381,15 @@ series:
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
     asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
-  - condition: "Yersinia hospitalizations (FoodNet)"
+  - condition: "Yersinia (FoodNet)"
     label: "Yersinia, hospitalized patients among laboratory-diagnosed infections (FoodNet surveillance sites)"
     metric: hospitalized_all_sites
-    measure: cases
+    measure: hospitalized
     filters: {pathogen: ["<i>Yersinia</i>", "Yersinia"]}
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet hospitalizations"]
-    no_gbd_measure: "a count of patients hospitalized among the laboratory-diagnosed infections is not GBD incidence, and GBD publishes no hospitalization measure."
+    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
 breakdowns:
   - by: age_group
     dimension: age_group

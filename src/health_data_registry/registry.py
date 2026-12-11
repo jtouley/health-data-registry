@@ -1519,7 +1519,7 @@ def _check_asked_with(words: list[str]) -> list[str]:
     return words
 
 
-SeriesMeasure = Literal["cases", "deaths", "rate", "percent", "estimate", "population"]
+SeriesMeasure = Literal["cases", "deaths", "hospitalized", "rate", "percent", "estimate", "population"]
 SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
 
 
@@ -1568,7 +1568,7 @@ class Series(_Strict):
     # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
     group_metric: str | None = None
     # Why no GBD measure counts what this series counts, in plain words, where its series measure alone would
-    # suggest one (a count of hospitalized patients is a `cases` figure, but not GBD incidence).
+    # suggest one (a count series whose figure is not what GBD's measure for it counts).
     # get_aligned_with_gbd then names the GBD cause but suggests no call, and says this. None: the measure's
     # declared GBD measure (_question_words.yaml gbd_measure_for_series_measure) applies.
     no_gbd_measure: str | None = None
@@ -1851,7 +1851,10 @@ class SemanticModel(_Strict):
                     f"series {ser.condition}: a weekly series needs a time week_dimension and a summed metric"
                 )
             kind = measures[met.measure].kind
-            if ser.measure in ("cases", "deaths", "population") and kind not in ("count", "running_count"):
+            if ser.measure in ("cases", "deaths", "hospitalized", "population") and kind not in (
+                "count",
+                "running_count",
+            ):
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a {kind}")
             if ser.measure in ("rate", "percent", "estimate") and kind in COUNT_KINDS:
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a count")
