@@ -45,14 +45,21 @@ VS = ("Viral suppression", "VL below 200 copies per milliliter", "Living diagnos
 PREP = ("PrEP coverage", "Number prescribed PrEP", "Number with PrEP indications")
 
 
-COUNTY = {"Michigan": "Wayne County", "Puerto Rico": "San Juan Municipio"}
+# Made-up, county-sized figures (hard rule 5). Two counties share California, as six EHE counties do on AHEAD's
+# sheet, so the rules keyed on the place (state and county together) are tested where a state alone would pass.
+STATE_OF = {
+    "Wayne County": "Michigan",
+    "San Juan Municipio": "Puerto Rico",
+    "Los Angeles County": "California",
+    "Orange County (CA)": "California",
+}
 
 
-def _row(state: str, year: int, ind: tuple[str, str, str], **v: float | int) -> dict[str, Any]:
+def _row(county: str, year: int, ind: tuple[str, str, str], **v: float | int) -> dict[str, Any]:
     r: dict[str, Any] = dict.fromkeys(HEADER)
     r.update(
-        state=state,
-        county=COUNTY[state],
+        state=STATE_OF[county],
+        county=county,
         year=year,
         indicator=ind[0],
         metric=ind[1],
@@ -63,28 +70,38 @@ def _row(state: str, year: int, ind: tuple[str, str, str], **v: float | int) -> 
 
 
 ROWS = [
-    _row("Michigan", 2023, DX, count=700, rate_per_100000=8.2, population=8500000),
-    _row("Puerto Rico", 2023, DX, count=300, rate_per_100000=10.7, population=2800000),
+    _row("Wayne County", 2023, DX, count=300, rate_per_100000=20.7, population=1450000),
+    _row("San Juan Municipio", 2023, DX, count=50, rate_per_100000=17.2, population=290000),
     _row(
-        "Michigan",
+        "Wayne County",
         2023,
         INC,
-        count=690,
-        count_lower_confidence_bound=600,
-        count_upper_confidence_bound=780,
-        rate_per_100000=8.1,
-        percentage_lower_confidence_bound=7.1,
-        percentage_upper_confidence_bound=9.2,
+        count=290,
+        count_lower_confidence_bound=250,
+        count_upper_confidence_bound=330,
+        rate_per_100000=20.0,
+        percentage_lower_confidence_bound=17.2,
+        percentage_upper_confidence_bound=22.8,
         relative_standard_error=7.0,
-        population=8500000,
+        population=1450000,
     ),  # fmt: skip
-    _row("Puerto Rico", 2023, INC, population=2800000),  # every figure empty (note IX.a)
-    _row("Michigan", 2023, VS, count=12000, percentage=75.0, population=16000),
-    _row("Michigan", 2024, VS, count=12500, percentage=76.0, population=16447),
-    _row("Puerto Rico", 2023, VS),
-    _row("Puerto Rico", 2024, VS, count=4000, percentage=80.0, population=5000),
-    _row("Michigan", 2023, PREP, count=6000, percentage=20.0, population=30000),
-    _row("Puerto Rico", 2023, PREP, count=1000, percentage=12.5, population=8000),
+    _row("San Juan Municipio", 2023, INC, population=290000),  # every figure empty (note IX.a)
+    _row("Wayne County", 2023, VS, count=4500, percentage=75.0, population=6000),
+    _row("Wayne County", 2024, VS, count=4560, percentage=76.0, population=6000),
+    _row("San Juan Municipio", 2023, VS),
+    _row("San Juan Municipio", 2024, VS, count=2000, percentage=80.0, population=2500),
+    _row("Wayne County", 2023, PREP, count=1200, percentage=20.0, population=6000),
+    _row("San Juan Municipio", 2023, PREP, count=250, percentage=12.5, population=2000),
+    _row("Los Angeles County", 2023, DX, count=1500, rate_per_100000=17.4, population=8600000),
+    _row("Orange County (CA)", 2023, DX, count=250, rate_per_100000=9.1, population=2750000),
+    _row("Los Angeles County", 2023, INC, count=1400, rate_per_100000=16.3, population=8600000),
+    _row("Orange County (CA)", 2023, INC, count=220, rate_per_100000=8.0, population=2750000),
+    _row("Los Angeles County", 2023, VS, count=33000, percentage=66.0, population=50000),
+    _row("Orange County (CA)", 2023, VS, count=5000, percentage=71.4, population=7000),
+    _row("Los Angeles County", 2024, VS, count=33500, percentage=67.0, population=50000),
+    _row("Orange County (CA)", 2024, VS, count=5100, percentage=72.9, population=7000),
+    _row("Los Angeles County", 2023, PREP, count=30000, percentage=40.0, population=75000),
+    _row("Orange County (CA)", 2023, PREP, count=3000, percentage=25.0, population=12000),
 ]
 
 
@@ -186,10 +203,7 @@ def test_the_footer_and_the_header_row_come_from_the_catalog() -> None:
     records, provenance, _ = _records(_workbook(ROWS))
     assert len(records) == len(ROWS)
     assert provenance["skipped_footer_rows"] == "58"
-    assert {(r["state"], r["county"]) for r in records} == {
-        ("Michigan", "Wayne County"),
-        ("Puerto Rico", "San Juan Municipio"),
-    }
+    assert {(r["state"], r["county"]) for r in records} == {(st, co) for co, st in STATE_OF.items()}
     assert not any(str(r["state"]).strip().endswith("technical note.") for r in records)
 
 
@@ -226,7 +240,7 @@ def test_incidence_keeps_its_published_interval(real: tuple[Registry, Engine, Pa
         fmt="json",
     )
     assert [(r["year"], r["value"], r["lower"], r["upper"]) for r in _table(out)] == [
-        (2023, 690.0, 600.0, 780.0)
+        (2023, 290.0, 250.0, 330.0)
     ]
 
 
@@ -282,17 +296,48 @@ def test_a_shorter_footer_cuts_a_data_row_and_the_completeness_rule_fails() -> N
         ({2: {"count": 695}}, "incidence_rounded_to_ten"),
         ({4: {"percentage": 101.0}}, "percentage_in_range"),
         ({0: {"percentage": 5.0}}, "percentage_only_for_share_indicators"),
-        ({0: {"count": None}, 1: {"count": None}}, "diagnoses_count_filled"),
+        ({i: {"count": None} for i in (0, 1, 10, 11)}, "diagnoses_count_filled"),
         ({4: {"indicator": "Retention in care"}}, "indicator_is_one_of_the_six"),
         ({4: {"indicator": "Viral suppression "}}, "indicator_is_one_of_the_six"),
         ({4: {"metric": "VL below 200 copies/mL"}}, "counted_is_one_of_the_six"),
         ({2: {"relative_standard_error": 61.0}}, "nothing_shown_above_rse_50"),
+        ({4: {"county": "Wayne County "}}, "county_is_one_of_the_fifty"),
+        ({1: {"county": "Washington, DC"}}, "county_is_one_of_the_fifty"),
     ],
 )
 def test_each_error_rule_fails_on_the_row_it_names(change: dict[int, dict[str, Any]], rule: str) -> None:
     assert _statuses(_workbook(ROWS))[rule] == "pass"
     rows = [{**r, **change.get(i, {})} for i, r in enumerate(ROWS)]
     assert _statuses(_workbook(rows))[rule] == "fail"
+
+
+def test_a_county_missing_in_a_state_with_two_fails_the_completeness_rule() -> None:
+    """The rule counts places (state and county together), so California's two counties are two places: Orange
+    County (CA) missing from 2023 diagnoses fails it, and so does Los Angeles County's row repeated in its place,
+    which a count of rows (or of states) would pass."""
+    missing = [r for i, r in enumerate(ROWS) if i != 11]
+    assert _statuses(_workbook(missing))["every_indicator_year_has_every_place"] == "fail"
+    masked = [ROWS[10] if i == 11 else r for i, r in enumerate(ROWS)]
+    got = _statuses(_workbook(masked))
+    assert got["every_indicator_year_has_every_place"] == "fail"
+    assert got["one_row_per_county_year_and_indicator"] == "warn"
+
+
+def test_a_county_name_in_two_states_is_flagged() -> None:
+    """The series are keyed by the county name alone: one name under two states would merge two places' rows."""
+    assert _statuses(_workbook(ROWS))["county_names_one_place"] == "pass"
+    rows = [{**r, **({"state": "Florida"} if i == 11 else {})} for i, r in enumerate(ROWS)]
+    assert _statuses(_workbook(rows))["county_names_one_place"] == "warn"
+
+
+def test_a_question_about_a_state_never_fetches_this_source() -> None:
+    """The county column lists its 50 places, so a question about Michigan (read from ahead_ehe_indicators) never
+    downloads the workbook again for this source; a question about Wayne County does."""
+    ds = load_registry(ROOT).get(DS)
+    s = ds.semantic.series[0]
+    assert not tools.may_hold_places(ds, s, ["Michigan"])
+    assert tools.may_hold_places(ds, s, ["Wayne County"])
+    assert tools.may_hold_places(ds, s, ["Orange County (CA)"])
 
 
 def test_one_empty_diagnoses_cell_is_kept_and_does_not_block_the_rest(tmp_path: Path) -> None:
@@ -309,7 +354,7 @@ def test_one_empty_diagnoses_cell_is_kept_and_does_not_block_the_rest(tmp_path: 
 def test_prep_coverage_above_100_is_shown_as_published_and_passes_the_range_rule(
     tmp_path: Path,
 ) -> None:
-    """New York County's PrEP coverage was 102% to 117% for 2021-2023: an IQVIA count over a separate 2018 estimate
+    """New York County's PrEP coverage was 102%, 116.7% and 101.1% for 2021-2023: an IQVIA count over a separate 2018 estimate
     of people with indications (note XIV.c). It is kept as published; only the share indicators counted inside their
     own denominator are held to 0-100."""
     rows = [
@@ -333,7 +378,7 @@ def test_prep_coverage_above_100_is_shown_as_published_and_passes_the_range_rule
         {
             **r,
             **(
-                {"count": 17000, "percentage": 106.25}
+                {"count": 6375, "percentage": 106.25}
                 if r["indicator"] == "Viral suppression" and r["state"] == "Michigan" and r["year"] == 2023
                 else {}
             ),

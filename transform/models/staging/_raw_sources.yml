@@ -190,8 +190,9 @@ sources:
       data_type: varchar
       description: 'Publisher field county, as text; read into county (The EHE county or jurisdiction, as AHEAD
         names it: a county (''Wayne County''), with the state in brackets where the name repeats in other states
-        (''Orange County (CA)''), the District of Columbia, or San Juan Municipio. Unique across the sheet on 2026-12-11
-        (50 names). Whether AHEAD''s Wayne County includes the City of Detroit is not stated (openQuestions).)'
+        (''Orange County (CA)''), the District of Columbia, or San Juan Municipio. The 50 names on the sheet on
+        2026-12-11 are listed below, each in one state (county_names_one_place). Whether AHEAD''s Wayne County includes
+        the City of Detroit is not stated (openQuestions).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -233,7 +234,10 @@ sources:
       data_type: varchar
       description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
         bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate
-        per 100,000 on incidence rows (see openQuestions).)'
+        per 100,000 on incidence rows (see openQuestions). On incidence rows it can pass 100, as a rate per 100,000
+        can (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above
+        100%. No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as
+        published.)'
     - name: population
       data_type: varchar
       description: 'Publisher field population, as text; read into denominator (The number of people the rate or

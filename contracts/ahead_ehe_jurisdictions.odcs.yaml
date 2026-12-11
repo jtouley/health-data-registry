@@ -54,8 +54,15 @@ schema:
         dimension: completeness
         severity: error
         type: sql
-        description: "Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 rows for each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). The sheet's data end where AHEAD's notes begin, read by a fixed footer length (catalog skip_footer_rows): if the notes ever shrink, the last data rows would be cut off, and this rule fails on exactly that."
-        query: "SELECT COUNT(*) FROM (SELECT year, indicator FROM {object} GROUP BY year, indicator HAVING COUNT(*) <> (SELECT COUNT(*) FROM (SELECT DISTINCT state, county FROM {object})))"
+        description: "Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 places for each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). A place is a state and county together, and the rule counts distinct places per indicator-year, not rows, so a repeated place can't hide a missing one. The sheet's data end where AHEAD's notes begin, read by a fixed footer length (catalog skip_footer_rows): if the notes ever shrink, the last data rows would be cut off, and this rule fails on exactly that."
+        query: "SELECT COUNT(*) FROM (SELECT year, indicator FROM (SELECT DISTINCT year, indicator, state, county FROM {object}) GROUP BY year, indicator HAVING COUNT(*) <> (SELECT COUNT(*) FROM (SELECT DISTINCT state, county FROM {object})))"
+        mustBe: 0
+      - id: county_names_one_place
+        dimension: uniqueness
+        severity: warn
+        type: sql
+        description: "Each county name is in one state only: the semantic series are keyed by the county name alone, so a name in two states would put two places' rows under one label. AHEAD brackets the state where a name repeats ('Orange County (CA)', 'Orange County (FL)'), and every name was unique on 2026-12-11; that is an observation, not a key AHEAD states (hard rule 1), so a repeat is a warning to review."
+        query: "SELECT COUNT(*) FROM (SELECT county FROM {object} GROUP BY county HAVING COUNT(DISTINCT state) > 1)"
         mustBe: 0
     properties:
       - name: state
@@ -71,11 +78,70 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The EHE county or jurisdiction, as AHEAD names it: a county ('Wayne County'), with the state in brackets where the name repeats in other states ('Orange County (CA)'), the District of Columbia, or San Juan Municipio. Unique across the sheet on 2026-12-11 (50 names). Whether AHEAD's Wayne County includes the City of Detroit is not stated (openQuestions)."
+        description: "The EHE county or jurisdiction, as AHEAD names it: a county ('Wayne County'), with the state in brackets where the name repeats in other states ('Orange County (CA)'), the District of Columbia, or San Juan Municipio. The 50 names on the sheet on 2026-12-11 are listed below, each in one state (county_names_one_place). Whether AHEAD's Wayne County includes the City of Detroit is not stated (openQuestions)."
         examples: ["Wayne County", "Orange County (CA)", "District of Columbia", "San Juan Municipio"]
+        enum:
+          - {value: Maricopa County}
+          - {value: Alameda County}
+          - {value: Los Angeles County}
+          - {value: Orange County (CA)}
+          - {value: Riverside County}
+          - {value: Sacramento County}
+          - {value: San Bernardino County}
+          - {value: San Diego County}
+          - {value: San Francisco County}
+          - {value: District of Columbia}
+          - {value: Broward County}
+          - {value: Duval County}
+          - {value: Hillsborough County}
+          - {value: Miami-Dade County}
+          - {value: Orange County (FL)}
+          - {value: Palm Beach County}
+          - {value: Pinellas County}
+          - {value: Cobb County}
+          - {value: DeKalb County}
+          - {value: Fulton County}
+          - {value: Gwinnett County}
+          - {value: Cook County}
+          - {value: Marion County}
+          - {value: East Baton Rouge Parish}
+          - {value: Orleans Parish}
+          - {value: Baltimore City}
+          - {value: Montgomery County}
+          - {value: "Prince George's County"}
+          - {value: Suffolk County}
+          - {value: Wayne County}
+          - {value: Clark County}
+          - {value: Essex County}
+          - {value: Hudson County}
+          - {value: Bronx County}
+          - {value: Kings County}
+          - {value: New York County}
+          - {value: Queens County}
+          - {value: Mecklenburg County}
+          - {value: Cuyahoga County}
+          - {value: Franklin County}
+          - {value: Hamilton County}
+          - {value: Philadelphia County}
+          - {value: San Juan Municipio}
+          - {value: Shelby County}
+          - {value: Bexar County}
+          - {value: Dallas County}
+          - {value: Harris County}
+          - {value: Tarrant County}
+          - {value: Travis County}
+          - {value: King County}
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: county}
+        quality:
+          - id: county_is_one_of_the_fifty
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every row names one of the 50 EHE counties and jurisdictions this contract declares, exactly as AHEAD wrote them on 2026-12-11 (the enum above). The enum decides which questions read this source live (a question about a place not on it, such as a state, never fetches the workbook here), and the mart's place_level reads the District of Columbia and San Juan Municipio by name. So a new, renamed or misspelt place (or one with stray spaces) refuses the load rather than going unread or being labelled a county by default, until a reviewed contract change declares it."
+            query: "SELECT COUNT(*) FROM {object} WHERE county NOT IN ('Maricopa County', 'Alameda County', 'Los Angeles County', 'Orange County (CA)', 'Riverside County', 'Sacramento County', 'San Bernardino County', 'San Diego County', 'San Francisco County', 'District of Columbia', 'Broward County', 'Duval County', 'Hillsborough County', 'Miami-Dade County', 'Orange County (FL)', 'Palm Beach County', 'Pinellas County', 'Cobb County', 'DeKalb County', 'Fulton County', 'Gwinnett County', 'Cook County', 'Marion County', 'East Baton Rouge Parish', 'Orleans Parish', 'Baltimore City', 'Montgomery County', 'Prince George''s County', 'Suffolk County', 'Wayne County', 'Clark County', 'Essex County', 'Hudson County', 'Bronx County', 'Kings County', 'New York County', 'Queens County', 'Mecklenburg County', 'Cuyahoga County', 'Franklin County', 'Hamilton County', 'Philadelphia County', 'San Juan Municipio', 'Shelby County', 'Bexar County', 'Dallas County', 'Harris County', 'Tarrant County', 'Travis County', 'King County')"
+            mustBe: 0
       - name: year
         physicalType: BIGINT
         logicalType: integer
@@ -244,7 +310,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A share of people counted inside its own denominator lies from 0 to 100: knowledge of status, linkage to care and viral suppression count people who are part of the denominator. PrEP coverage is not checked against 100: its numerator (people prescribed PrEP, an IQVIA estimate) and denominator (people with PrEP indications, the 2018 estimate for 2018-2023, note XIV.c) are separate estimates, and New York County's was 102% to 117% for 2021-2023 (2026-12-11), as AHEAD published it. A negative share is never right."
+            description: "A share of people counted inside its own denominator lies from 0 to 100: knowledge of status, linkage to care and viral suppression count people who are part of the denominator. PrEP coverage is not checked against 100: its numerator (people prescribed PrEP, an IQVIA estimate) and denominator (people with PrEP indications, the 2018 estimate for 2018-2023, note XIV.c) are separate estimates, and New York County's was 102%, 116.7% and 101.1% for 2021-2023 (2026-12-11), as AHEAD published it. A negative share is never right."
             query: "SELECT COUNT(*) FROM {object} WHERE percentage < 0 OR (percentage > 100 AND indicator <> 'PrEP coverage')"
             mustBe: 0
       - name: percentage_lower_95
@@ -272,7 +338,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate per 100,000 on incidence rows (see openQuestions)."
+        description: "Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate per 100,000 on incidence rows (see openQuestions). On incidence rows it can pass 100, as a rate per 100,000 can (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: percentage_upper_confidence_bound}
@@ -360,7 +426,7 @@ customProperties:
   - property: openQuestions
     value:
       - "Wayne County and Detroit: does AHEAD's Wayne County include the City of Detroit? The workbook and its notes don't say. Michigan's own county figures elsewhere report Detroit apart from the rest of Wayne County, so a side-by-side comparison needs this answered."
-      - "PrEP coverage above 100%: New York County's was 102%, 116.7% and 101.1% for 2021-2023 (prescribed 15,856 to 18,133 against 15,540 with indications, the 2018 estimate, note XIV.c). Kept as published. Is the numerator placed by the pharmacy's or prescriber's county while the denominator is by residence? AHEAD doesn't say; a maintainer to ask."
+      - "PrEP coverage above 100%: New York County's was 102%, 116.7% and 101.1% for 2021-2023 (prescribed 15,856, 18,133 and 15,712 against 15,540 with indications, the 2018 estimate, note XIV.c; 2026-12-11). Kept as published. Is the numerator placed by the pharmacy's or prescriber's county while the denominator is by residence? AHEAD doesn't say; a maintainer to ask."
       - "Place keys: the workbook names counties but carries no FIPS code (AHEAD's API does, e.g. 26163 for Wayne County). The mart keys place by name with its state; a FIPS key waits for a reviewed crosswalk."
       - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is read live from AHEAD per question and never stored or published (redistribution: false): the registry has no stored-but-unhosted tier, since every entry is hosted exactly when its licence allows redistribution. The rows are kept and qualified (hard rules 2 and 15), not withheld. Once CC0 is confirmed to cover them, a reviewed change makes it stored and public (redistribution: true, hosting: public)."
       - "Suppression flag: the workbook has no flag column; its only marker is the empty cell, which note IX.a defines as 'incomplete, not reported, or suppressed', three reasons the file can't tell apart."
@@ -372,7 +438,7 @@ customProperties:
       - "Rate denominator: AHEAD labels it 'Total persons alive'; its size fits people aged 13 and over, as note V.a implies, but the Census estimates behind it are not named."
       - "EHE targets: AHEAD's 'Target Values for EHE indicators' methods page gives the national 2025 and 2030 goals; they are not in the workbook. Reading them needs a maintainer's reviewed declaration (hard rule 1), a follow-up."
       - "Footer length: the sheet's data end 58 rows before its last row (two blank rows and notes I to XIV, 2026-12-11). AHEAD could change the notes; the every_indicator_year_has_every_place rule fails if data rows are cut, and a note row read as data has no year, which refuses the load. One shrink is not caught (exactly the size of the last indicator-year group); checking the skipped rows themselves is issue #599."
-      - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit, and its parts expand to 488,002,038 bytes, close to https_file's 500,000,000-byte ceiling (the catalog sets the cap there). Of that, 98% is the State strata and Jurisdiction strata sheets this entry never reads; the State totals sheet is 713,295 bytes. A larger release would be refused, never half read. The fix is not raising the shared 500,000,000-byte ceiling, which guards every https_file source against zip bombs: it is to cap only the parts a read actually opens (issue #600), after which this entry can go back to the default cap."
+      - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit, and its parts expand to 488,002,038 bytes, close to https_file's 500,000,000-byte ceiling (the catalog sets the cap there). Of that, 98% is the State strata and Jurisdiction strata sheets this entry never reads; the Jurisdiction totals sheet is 772,551 bytes. A larger release would be refused, never half read. ahead_ehe_indicators reads another sheet of the same file and shares this headroom: one larger release stops both entries, and a question that reads both downloads and expands the workbook once for each (sharing one fetch is issue #687). The fix is not raising the shared 500,000,000-byte ceiling, which guards every https_file source against zip bombs: it is to cap only the parts a read actually opens (issue #600), after which this entry can go back to the default cap."
       - "Are any years revised in later releases beyond the preliminary 2025 and 2026? AHEAD keeps no earlier releases at a stable address."
   - property: evidence
     value:

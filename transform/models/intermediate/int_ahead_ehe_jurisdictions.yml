@@ -47,8 +47,9 @@ models:
   - odcs_check:
       name: ahead_ehe_jurisdictions_every_indicator_year_has_every_place
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT year, indicator FROM {object} GROUP BY year, indicator HAVING
-          COUNT(*) <> (SELECT COUNT(*) FROM (SELECT DISTINCT state, county FROM {object})))
+        measure_sql: SELECT COUNT(*) FROM (SELECT year, indicator FROM (SELECT DISTINCT year, indicator, state,
+          county FROM {object}) GROUP BY year, indicator HAVING COUNT(*) <> (SELECT COUNT(*) FROM (SELECT DISTINCT
+          state, county FROM {object})))
         condition: measured = 0
       config:
         severity: error
@@ -56,10 +57,54 @@ models:
           dimension: completeness
           rule: every_indicator_year_has_every_place
           contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-          checks: 'Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 rows for
-            each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). The sheet''s
-            data end where AHEAD''s notes begin, read by a fixed footer length (catalog skip_footer_rows): if the
-            notes ever shrink, the last data rows would be cut off, and this rule fails on exactly that.'
+          checks: 'Every indicator AHEAD publishes for a year has a row for every place on the sheet (50 places
+            for each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). A place
+            is a state and county together, and the rule counts distinct places per indicator-year, not rows, so
+            a repeated place can''t hide a missing one. The sheet''s data end where AHEAD''s notes begin, read by
+            a fixed footer length (catalog skip_footer_rows): if the notes ever shrink, the last data rows would
+            be cut off, and this rule fails on exactly that.'
+  - odcs_check:
+      name: ahead_ehe_jurisdictions_county_names_one_place
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT county FROM {object} GROUP BY county HAVING COUNT(DISTINCT state)
+          > 1)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: uniqueness
+          rule: county_names_one_place
+          contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
+          checks: 'Each county name is in one state only: the semantic series are keyed by the county name alone,
+            so a name in two states would put two places'' rows under one label. AHEAD brackets the state where
+            a name repeats (''Orange County (CA)'', ''Orange County (FL)''), and every name was unique on 2026-12-11;
+            that is an observation, not a key AHEAD states (hard rule 1), so a repeat is a warning to review.'
+  - odcs_check:
+      name: ahead_ehe_jurisdictions_county_is_one_of_the_fifty
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE county NOT IN ('Maricopa County', 'Alameda County', 'Los
+          Angeles County', 'Orange County (CA)', 'Riverside County', 'Sacramento County', 'San Bernardino County',
+          'San Diego County', 'San Francisco County', 'District of Columbia', 'Broward County', 'Duval County',
+          'Hillsborough County', 'Miami-Dade County', 'Orange County (FL)', 'Palm Beach County', 'Pinellas County',
+          'Cobb County', 'DeKalb County', 'Fulton County', 'Gwinnett County', 'Cook County', 'Marion County', 'East
+          Baton Rouge Parish', 'Orleans Parish', 'Baltimore City', 'Montgomery County', 'Prince George''s County',
+          'Suffolk County', 'Wayne County', 'Clark County', 'Essex County', 'Hudson County', 'Bronx County', 'Kings
+          County', 'New York County', 'Queens County', 'Mecklenburg County', 'Cuyahoga County', 'Franklin County',
+          'Hamilton County', 'Philadelphia County', 'San Juan Municipio', 'Shelby County', 'Bexar County', 'Dallas
+          County', 'Harris County', 'Tarrant County', 'Travis County', 'King County')
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: county_is_one_of_the_fifty
+          contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
+          checks: Every row names one of the 50 EHE counties and jurisdictions this contract declares, exactly as
+            AHEAD wrote them on 2026-12-11 (the enum above). The enum decides which questions read this source live
+            (a question about a place not on it, such as a state, never fetches the workbook here), and the mart's
+            place_level reads the District of Columbia and San Juan Municipio by name. So a new, renamed or misspelt
+            place (or one with stray spaces) refuses the load rather than going unread or being labelled a county
+            by default, until a reviewed contract change declares it.
   - odcs_check:
       name: ahead_ehe_jurisdictions_indicator_is_one_of_the_six
       arguments:
@@ -202,8 +247,8 @@ models:
             linkage to care and viral suppression count people who are part of the denominator. PrEP coverage is
             not checked against 100: its numerator (people prescribed PrEP, an IQVIA estimate) and denominator (people
             with PrEP indications, the 2018 estimate for 2018-2023, note XIV.c) are separate estimates, and New
-            York County''s was 102% to 117% for 2021-2023 (2026-12-11), as AHEAD published it. A negative share
-            is never right.'
+            York County''s was 102%, 116.7% and 101.1% for 2021-2023 (2026-12-11), as AHEAD published it. A negative
+            share is never right.'
   - odcs_check:
       name: ahead_ehe_jurisdictions_incidence_interval_holds_the_rate
       arguments:
@@ -388,8 +433,8 @@ models:
     data_type: varchar
     description: 'The EHE county or jurisdiction, as AHEAD names it: a county (''Wayne County''), with the state
       in brackets where the name repeats in other states (''Orange County (CA)''), the District of Columbia, or
-      San Juan Municipio. Unique across the sheet on 2026-12-11 (50 names). Whether AHEAD''s Wayne County includes
-      the City of Detroit is not stated (openQuestions).'
+      San Juan Municipio. The 50 names on the sheet on 2026-12-11 are listed below, each in one state (county_names_one_place).
+      Whether AHEAD''s Wayne County includes the City of Detroit is not stated (openQuestions).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -506,7 +551,10 @@ models:
   - name: percentage_upper_95
     data_type: double
     description: 'Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the
-      incidence rate per 100,000 on incidence rows (see openQuestions).'
+      incidence rate per 100,000 on incidence rows (see openQuestions). On incidence rows it can pass 100, as a
+      rate per 100,000 can (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not
+      a share above 100%. No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and
+      are kept as published.'
     meta:
       logical_type: number
       physical_type: DOUBLE

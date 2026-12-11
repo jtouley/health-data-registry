@@ -36,8 +36,8 @@ models:
     data_type: varchar
     description: 'The EHE county or jurisdiction, as AHEAD names it: a county (''Wayne County''), with the state
       in brackets where the name repeats in other states (''Orange County (CA)''), the District of Columbia, or
-      San Juan Municipio. Unique across the sheet on 2026-12-11 (50 names). Whether AHEAD''s Wayne County includes
-      the City of Detroit is not stated (openQuestions).'
+      San Juan Municipio. The 50 names on the sheet on 2026-12-11 are listed below, each in one state (county_names_one_place).
+      Whether AHEAD''s Wayne County includes the City of Detroit is not stated (openQuestions).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -192,7 +192,10 @@ models:
   - name: percentage_upper_95
     data_type: double
     description: 'Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the
-      incidence rate per 100,000 on incidence rows (see openQuestions).'
+      incidence rate per 100,000 on incidence rows (see openQuestions). On incidence rows it can pass 100, as a
+      rate per 100,000 can (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not
+      a share above 100%. No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and
+      are kept as published.'
     meta:
       logical_type: number
       physical_type: DOUBLE

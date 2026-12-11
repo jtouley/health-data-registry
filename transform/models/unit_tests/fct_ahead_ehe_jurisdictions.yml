@@ -10,7 +10,7 @@ unit_tests:
   given:
   - input: ref('int_ahead_ehe_jurisdictions')
     rows:
-    - {state: Michigan, county: Wayne County, year: 2023, indicator: Incidence, count: 690, rate_per_100000: 8.1, relative_standard_error: 29.9}
+    - {state: Michigan, county: Wayne County, year: 2023, indicator: Incidence, count: 290, rate_per_100000: 20.0, relative_standard_error: 29.9}
     - {state: Ohio, county: Franklin County, year: 2023, indicator: Incidence, count: 40, rate_per_100000: 0.4, relative_standard_error: 30.0}
     - {state: Iowa, county: Polk County, year: 2023, indicator: Incidence, count: 30, rate_per_100000: 1.1, relative_standard_error: 50.0}
     - {state: Idaho, county: Ada County, year: 2023, indicator: Incidence, count: null, rate_per_100000: null, relative_standard_error: 50.1}
@@ -29,7 +29,7 @@ unit_tests:
   given:
   - input: ref('int_ahead_ehe_jurisdictions')
     rows:
-    - {state: Michigan, county: Wayne County, year: 2023, indicator: Viral suppression, count: 12000, rate_per_100000: null, percentage: 75.0}
+    - {state: Michigan, county: Wayne County, year: 2023, indicator: Viral suppression, count: 4500, rate_per_100000: null, percentage: 75.0}
     - {state: Idaho, county: Ada County, year: 2023, indicator: Viral suppression, count: null, rate_per_100000: null, percentage: null}
     - {state: Michigan, county: Wayne County, year: 2026, indicator: Diagnoses, count: 300, rate_per_100000: null, percentage: null}
     - {state: Puerto Rico, county: San Juan Municipio, year: 2023, indicator: Incidence, count: null, rate_per_100000: null, percentage: null}
@@ -46,9 +46,9 @@ unit_tests:
   given:
   - input: ref('int_ahead_ehe_jurisdictions')
     rows:
-    - {state: Michigan, county: Wayne County, year: 2023, indicator: Incidence, count: 690, count_lower_95: 600, count_upper_95: 780, rate_per_100000: 8.1, percentage_lower_95: 7.1, percentage_upper_95: 9.2, denominator: 8500000}
-    - {state: Utah, county: Salt Lake County, year: 2023, indicator: Incidence, count: null, count_lower_95: null, count_upper_95: null, rate_per_100000: null, percentage_lower_95: null, percentage_upper_95: null, denominator: 2800000}
-    - {state: Michigan, county: Wayne County, year: 2023, indicator: Viral suppression, count: 12000, count_lower_95: null, count_upper_95: null, percentage: 75.0, percentage_lower_95: null, percentage_upper_95: null, denominator: null}
+    - {state: Michigan, county: Wayne County, year: 2023, indicator: Incidence, count: 290, count_lower_95: 250, count_upper_95: 330, rate_per_100000: 20.0, percentage_lower_95: 17.2, percentage_upper_95: 22.8, denominator: 1450000}
+    - {state: Utah, county: Salt Lake County, year: 2023, indicator: Incidence, count: null, count_lower_95: null, count_upper_95: null, rate_per_100000: null, percentage_lower_95: null, percentage_upper_95: null, denominator: 900000}
+    - {state: Michigan, county: Wayne County, year: 2023, indicator: Viral suppression, count: 4500, count_lower_95: null, count_upper_95: null, percentage: 75.0, percentage_lower_95: null, percentage_upper_95: null, denominator: null}
   expect:
     rows:
     - {state: Michigan, county: Wayne County, indicator: Incidence, count_lower_95_status: published, percentage_upper_95_status: published, denominator_status: published}

@@ -1,10 +1,11 @@
-"""Live contract test for ahead_ehe_indicators (AHEAD's 'Download All Data' workbook, Jurisdiction totals sheet: the EHE counties).
+"""Live contract test for ahead_ehe_jurisdictions (AHEAD's 'Download All Data' workbook, Jurisdiction totals sheet).
 
 Fetches the workbook at test time with the project's own guard (HTTPS, the catalogued host only), reads it through
 the catalog's https_file config, keeps it in memory and writes nothing. Checks the contract's structural facts: the
 declared columns, the footer length the catalog skips (every indicator-year still has every place), one row per
-state, year and indicator, the indicator and denominator labels, incidence rounding (note XII.b), and the PrEP and
-other shares as count / denominator (note XIV.d).
+state, county, year and indicator, the 50 county names the contract lists (each in one state), the indicator and
+denominator labels, incidence rounding (note XII.b), and the PrEP and other shares as count / denominator
+(note XIV.d).
 """
 
 from __future__ import annotations
@@ -65,6 +66,16 @@ def test_one_row_per_county_year_and_indicator(live: Live) -> None:
     _header, records = live
     keys = [(r["state"], r["county"], r["year"], r["indicator"]) for r in records]
     assert len(keys) == len(set(keys))
+
+
+def test_the_county_names_are_the_contracts_and_each_is_in_one_state(live: Live) -> None:
+    """The county enum decides which questions read this source live, so it must be the sheet's names exactly."""
+    _header, records = live
+    _cat, con, _sem = _live.load(DS)
+    enums = {p["name"]: {e["value"] for e in p.get("enum", [])} for p in _live.properties(con)}
+    assert {r["county"] for r in records} == enums["county"]
+    states = {(r["state"], r["county"]) for r in records}
+    assert len({c for _s, c in states}) == len(states), "a county name is in two states"
 
 
 def test_labels_are_the_contracts(live: Live) -> None:
