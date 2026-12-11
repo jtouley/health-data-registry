@@ -74,8 +74,8 @@ schema:
       - name: week_end
         physicalType: DATE
         logicalType: date
-        required: true
-        description: "The Saturday that ends the row's MMWR week, worked out in staging from CDC's published year and week by CDC's MMWR week rule (the source contract's week_end); not a date CDC printed."
+        required: false
+        description: "The Saturday that ends the row's MMWR week, worked out in staging from CDC's published year and week by CDC's MMWR week rule (the source contract's week_end); not a date CDC printed. Empty only where the published year and week don't name a real MMWR week; the row is still here with them."
         customProperties:
           - {property: role, value: dimension}
       - name: period_grain

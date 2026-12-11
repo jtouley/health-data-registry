@@ -151,8 +151,8 @@ schema:
       - name: week_end
         physicalType: DATE
         logicalType: date
-        required: true
-        description: "The Saturday that ends the row's MMWR week, worked out in staging from the published MMWR year and week by CDC's MMWR week rule (every MMWR week runs Sunday to Saturday; week 1 is the week that holds 4 January). Not a value CDC printed: the download gives the week only as YEAR and WEEK, kept as sent beside it. A year or week that doesn't name a real MMWR week leaves it empty and stops the load."
+        required: false
+        description: "The Saturday that ends the row's MMWR week, worked out in staging from the published MMWR year and week by CDC's MMWR week rule (every MMWR week runs Sunday to Saturday; week 1 is the week that holds 4 January). Not a value CDC printed: the download gives the week only as YEAR and WEEK, kept as sent beside it. A year or week that doesn't name a real MMWR week leaves it empty; the row is still shown with its published year and week, and the rule week_end_present reports it."
         examples: ["2026-11-21"]
         customProperties:
           - {property: role, value: dimension}
@@ -164,6 +164,13 @@ schema:
             type: sql
             description: "CDC's MMWR week rule: every MMWR week ends on a Saturday. Any other weekday is a fault in the staging step."
             query: "SELECT COUNT(*) FROM {object} WHERE week_end IS NOT NULL AND dayofweek(week_end) <> 6"
+            mustBe: 0
+          - id: week_end_present
+            dimension: completeness
+            severity: warn
+            type: sql
+            description: "Every published YEAR and WEEK names a real MMWR week, so every row has its date. A row whose year or week doesn't (a week 53 in a 52-week year, a non-number) has no date; it is reported for review and still shown, with the year and week as CDC sent them."
+            query: "SELECT COUNT(*) FROM {object} WHERE week_end IS NULL"
             mustBe: 0
       - name: weighted_ili_percent
         physicalType: DOUBLE

@@ -115,6 +115,20 @@ models:
           checks: 'CDC''s MMWR week rule: every MMWR week ends on a Saturday. Any other weekday is a fault in the
             staging step.'
   - odcs_check:
+      name: cdc_fluview_ilinet_week_end_present
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE week_end IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: week_end_present
+          contract: contracts/cdc_fluview_ilinet.odcs.yaml
+          checks: Every published YEAR and WEEK names a real MMWR week, so every row has its date. A row whose year
+            or week doesn't (a week 53 in a 52-week year, a non-number) has no date; it is reported for review and
+            still shown, with the year and week as CDC sent them.
+  - odcs_check:
       name: cdc_fluview_ilinet_weighted_ili_percent_between_0_and_100
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE weighted_ili_percent < 0 OR weighted_ili_percent > 100
@@ -413,6 +427,21 @@ models:
           checks: X is the only text published in place of a number on 2026-12-11. Another code is kept as published
             and reported here, never read.
   - odcs_check:
+      name: cdc_fluview_ilinet_fill_rate_week_end
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("week_end" IS NULL OR trim(CAST("week_end"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_week_end
+          contract: contracts/cdc_fluview_ilinet.odcs.yaml
+          checks: No row has a value for the Saturday that ends the row's MMWR week, worked out in staging from
+            the published MMWR year and week by CDC's MMWR week rule (every MMWR week runs Sunday to Saturday; week
+            1 is the week that holds 4 January).
+  - odcs_check:
       name: cdc_fluview_ilinet_fill_rate_weighted_ili_percent
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("weighted_ili_percent"
@@ -636,7 +665,8 @@ models:
     description: 'The Saturday that ends the row''s MMWR week, worked out in staging from the published MMWR year
       and week by CDC''s MMWR week rule (every MMWR week runs Sunday to Saturday; week 1 is the week that holds
       4 January). Not a value CDC printed: the download gives the week only as YEAR and WEEK, kept as sent beside
-      it. A year or week that doesn''t name a real MMWR week leaves it empty and stops the load.'
+      it. A year or week that doesn''t name a real MMWR week leaves it empty; the row is still shown with its published
+      year and week, and the rule week_end_present reports it.'
     meta:
       logical_type: date
       physical_type: DATE
