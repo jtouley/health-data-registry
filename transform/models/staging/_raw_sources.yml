@@ -1197,6 +1197,178 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_fluview_ilinet
+    description: 'Raw records of ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)
+      as the adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_fluview_ilinet.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - '% WEIGHTED ILI'
+      - '%UNWEIGHTED ILI'
+      - AGE 0-4
+      - AGE 25-49
+      - AGE 25-64
+      - AGE 5-24
+      - AGE 50-64
+      - AGE 65
+      - ILITOTAL
+      - NUM. OF PROVIDERS
+      - REGION
+      - REGION TYPE
+      - TOTAL PATIENTS
+      - WEEK
+      - YEAR
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: '% WEIGHTED ILI'
+      data_type: varchar
+      description: 'Publisher field % WEIGHTED ILI, as text; read into weighted_ili_percent (The percent of patient
+        visits to ILINet''s outpatient providers in the week that were for influenza-like illness, weighted by state
+        population (column ''% WEIGHTED ILI''; CDC: the national percentage ''is calculated by combining state-specific
+        data weighted by state population''). How CDC weights an HHS region''s percent is not stated. State rows
+        carry X here in almost every week. Empty where CDC wrote X or left the cell empty, never a zero.); weighted_ili_percent_flag
+        (What CDC wrote in place of the number in column ''% WEIGHTED ILI'', as written (surrounding spaces trimmed):
+        X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
+        a plain number is kept here, so a new code is reported, never lost.)'
+    - name: '%UNWEIGHTED ILI'
+      data_type: varchar
+      description: 'Publisher field %UNWEIGHTED ILI, as text; read into unweighted_ili_percent (The percent of all
+        patient visits reported to ILINet in the week that were for influenza-like illness, not weighted (column
+        ''%UNWEIGHTED ILI''). The percent CDC publishes for a state. Empty where CDC wrote X, never a zero.); unweighted_ili_percent_flag
+        (What CDC wrote in place of the number in column ''%UNWEIGHTED ILI'', as written (surrounding spaces trimmed):
+        X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
+        a plain number is kept here, so a new code is reported, never lost.)'
+    - name: AGE 0-4
+      data_type: varchar
+      description: 'Publisher field AGE 0-4, as text; read into ili_visits_age_0_4 (Visits for influenza-like illness
+        by patients aged 0-4 years in the week (column ''AGE 0-4''), as reported by ILINet''s providers. A count
+        of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero.); ili_visits_age_0_4_flag
+        (What CDC wrote in place of the number in column ''AGE 0-4'', as written (surrounding spaces trimmed): X
+        so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
+        a plain number is kept here, so a new code is reported, never lost.)'
+    - name: AGE 25-49
+      data_type: varchar
+      description: 'Publisher field AGE 25-49, as text; read into ili_visits_age_25_49 (Visits for influenza-like
+        illness by patients aged 25-49 years in the week (column ''AGE 25-49''), one of CDC''s current reporting
+        age groups. Older seasons report 25-64 instead (ili_visits_age_25_64). A count of visits, not of people.
+        Empty where CDC wrote X or left the cell empty, never a zero.); ili_visits_age_25_49_flag (What CDC wrote
+        in place of the number in column ''AGE 25-49'', as written (surrounding spaces trimmed): X so far. Empty
+        beside a published number and where the cell is empty. Any text in the column that is not a plain number
+        is kept here, so a new code is reported, never lost.)'
+    - name: AGE 25-64
+      data_type: varchar
+      description: 'Publisher field AGE 25-64, as text; read into ili_visits_age_25_64 (Visits for influenza-like
+        illness by patients aged 25-64 years in the week (column ''AGE 25-64''): the group older seasons report
+        in place of 25-49 and 50-64. Where both are published (some weeks of 1998-2002) the groups overlap and are
+        never added. A count of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero.);
+        ili_visits_age_25_64_flag (What CDC wrote in place of the number in column ''AGE 25-64'', as written (surrounding
+        spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the
+        column that is not a plain number is kept here, so a new code is reported, never lost.)'
+    - name: AGE 5-24
+      data_type: varchar
+      description: 'Publisher field AGE 5-24, as text; read into ili_visits_age_5_24 (Visits for influenza-like
+        illness by patients aged 5-24 years in the week (column ''AGE 5-24''). A count of visits, not of people.
+        Empty where CDC wrote X or left the cell empty, never a zero.); ili_visits_age_5_24_flag (What CDC wrote
+        in place of the number in column ''AGE 5-24'', as written (surrounding spaces trimmed): X so far. Empty
+        beside a published number and where the cell is empty. Any text in the column that is not a plain number
+        is kept here, so a new code is reported, never lost.)'
+    - name: AGE 50-64
+      data_type: varchar
+      description: 'Publisher field AGE 50-64, as text; read into ili_visits_age_50_64 (Visits for influenza-like
+        illness by patients aged 50-64 years in the week (column ''AGE 50-64''), one of CDC''s current reporting
+        age groups. A count of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero.);
+        ili_visits_age_50_64_flag (What CDC wrote in place of the number in column ''AGE 50-64'', as written (surrounding
+        spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the
+        column that is not a plain number is kept here, so a new code is reported, never lost.)'
+    - name: AGE 65
+      data_type: varchar
+      description: 'Publisher field AGE 65, as text; read into ili_visits_age_65_plus (Visits for influenza-like
+        illness by patients aged 65 years and older in the week (column ''AGE 65''; CDC''s methods name the group
+        ≥65 years). A count of visits, not of people. Empty where CDC wrote X or left the cell empty, never a zero.);
+        ili_visits_age_65_plus_flag (What CDC wrote in place of the number in column ''AGE 65'', as written (surrounding
+        spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the
+        column that is not a plain number is kept here, so a new code is reported, never lost.)'
+    - name: ILITOTAL
+      data_type: varchar
+      description: 'Publisher field ILITOTAL, as text; read into ili_visits_total (All visits for influenza-like
+        illness reported to ILINet in the week, all ages (column ''ILITOTAL''). A count of visits to the providers
+        that reported, so it rises and falls with the number of providers reporting; not a count of influenza cases.
+        Empty where CDC wrote X, never a zero.); ili_visits_total_flag (What CDC wrote in place of the number in
+        column ''ILITOTAL'', as written (surrounding spaces trimmed): X so far. Empty beside a published number
+        and where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code
+        is reported, never lost.)'
+    - name: NUM. OF PROVIDERS
+      data_type: varchar
+      description: 'Publisher field NUM. OF PROVIDERS, as text; read into providers_reporting (The number of ILINet
+        outpatient providers whose reports the week''s figures come from (column ''NUM. OF PROVIDERS''). Empty where
+        CDC wrote X, never a zero.); providers_reporting_flag (What CDC wrote in place of the number in column ''NUM.
+        OF PROVIDERS'', as written (surrounding spaces trimmed): X so far. Empty beside a published number and where
+        the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is reported,
+        never lost.)'
+    - name: REGION
+      data_type: varchar
+      description: 'Publisher field REGION, as text; read into region (The place (column ''REGION''): an HHS region
+        (''Region 1'' to ''Region 10''), or a state or jurisdiction by name (the 50 states, District of Columbia,
+        New York City, Puerto Rico, Virgin Islands, Commonwealth of the Northern Mariana Islands). On national rows
+        CDC writes X here; the row is the United States (region_type National). New York City is its own row; whether
+        the New York row includes it is not stated (open question ''New York'').)'
+    - name: REGION TYPE
+      data_type: varchar
+      description: 'Publisher field REGION TYPE, as text; read into region_type (The kind of place (column ''REGION
+        TYPE''): National for the United States, HHS Regions for one of the 10 Department of Health and Human Services
+        regions, States for a state or jurisdiction.)'
+    - name: TOTAL PATIENTS
+      data_type: varchar
+      description: 'Publisher field TOTAL PATIENTS, as text; read into total_patient_visits (All patient visits,
+        for any reason, reported by those providers in the week (column ''TOTAL PATIENTS''; CDC''s methods: providers
+        report ''the total number of visits for any reason''): the denominator of the unweighted percent. Empty
+        where CDC wrote X, never a zero.); total_patient_visits_flag (What CDC wrote in place of the number in column
+        ''TOTAL PATIENTS'', as written (surrounding spaces trimmed): X so far. Empty beside a published number and
+        where the cell is empty. Any text in the column that is not a plain number is kept here, so a new code is
+        reported, never lost.)'
+    - name: WEEK
+      data_type: varchar
+      description: Publisher field WEEK, as text; read into mmwr_week (The MMWR week within the year, 1 to 52, or
+        53 in a 53-week year (column 'WEEK'). Each MMWR week runs Sunday to Saturday; the download gives no date,
+        so week_end is worked out beside it.)
+    - name: YEAR
+      data_type: varchar
+      description: 'Publisher field YEAR, as text; read into mmwr_year (The MMWR (epidemiological) year of the week
+        (column ''YEAR''). A flu season spans two: the 2025-26 season runs from week 40 of 2025 to week 39 of 2026.
+        FluView Interactive''s own week table gives each year and week number with the Saturday that ends it, and
+        those match CDC''s MMWR week rule (2026-27 weeks 40 to 47, checked 2026-12-11).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the download was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the downloaded
+        zip''s raw bytes, as kept in the lake''s raw store; one per declared request.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address the download was fetched
+        from. All three declared requests go to the same address, so the request is told apart by document_sha256
+        and the snapshot''s provenance (the body''s index and sha256).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_foodnet_annual
     description: 'Raw records of FoodNet Fast annual summaries: laboratory-diagnosed enteric infections and incidence
       per 100,000, FoodNet surveillance sites, 1996-2024 as the adapter hands them on, every value as text: the
