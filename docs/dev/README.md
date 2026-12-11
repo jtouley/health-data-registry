@@ -325,7 +325,9 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   synthetic lakes. No public data is committed.
 - **Network tests.** `tests/integration/test_live_<dataset>.py` fetch a small slice from the publisher at test time,
   write nothing to disk and are marked `network`. `make test` and CI's test job leave them out; run
-  `make test-network` when you change an adapter, a contract or the fetcher.
+  `make test-network` when you change an adapter, a contract or the fetcher. They also run nightly on main
+  (`live-checks.yml`, [automation.md](automation.md#nightly-live-checks-live-checksyml)), which keeps one
+  tracking issue open while any of them fails.
 - **Mutation tests.** `scripts/mutate_changed.py` runs mutmut on the functions changed since the merge base and
   prints each mutant it did not kill. A function is changed when it holds an added, edited or deleted line, or
   reads a module-level name that a changed line defines (an allowlist entry, a limit, an import), directly or
@@ -345,7 +347,7 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
   `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 5 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
+  its mutant numbers, to about 5 to 6 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
   for `registry.py`; a shard's job limit is 60 minutes). The split comes from the module's source and the changed functions alone, read with the
   same Python 3.12 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong

@@ -19,6 +19,7 @@ our own.
 | [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment; release milestones only | The job summary; one comment per run on the issue "Sealed TEST use log" |
 | [`check-crawl-keys.yml`](../../.github/workflows/check-crawl-keys.yml) | Checks the `crawl` environment's API keys (Census, Socrata, OpenAlex), one request per publisher; never prints a key ([README](README.md)) | Manual dispatch only, on main, in the `crawl` environment | Nothing |
 | [`mutation.yml`](../../.github/workflows/mutation.yml) | Mutation tests on every function changed on main since the last green run, with the 70% floor ([Nightly mutation tests](README.md#nightly-mutation-tests)) | Daily 02:41, and by hand | One issue per originating PR or commit with survivors (label `mutation-survivors`) |
+| [`live-checks.yml`](../../.github/workflows/live-checks.yml) | The live publisher checks (`make test-network`), each failed check retried once ([Nightly live checks](#nightly-live-checks-live-checksyml)) | Daily 04:13, and by hand | One tracking issue while any check fails (label `live-checks-failing`), closed on the next green run |
 | [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) | Labels a new issue `needs-triage` unless it already has a type, an area and a priority label, and applies the `type: ...` and `area: ...` an issue form's dropdowns chose (only the options that form offers, one of each; never `type: security`, a priority or a status from an issue's text). Issues another workflow opens with `GITHUB_TOKEN` never start it | When an issue is opened, except by a workflow | Labels on that issue. A failed run leaves the issue unlabelled and fails visibly (`::error::`); re-run it from the Actions tab |
 
 CI runs only what a change can affect, with one required check, "CI result" ([CI](README.md#ci)). CodeQL, Scorecard
@@ -27,7 +28,7 @@ mutation gate (`scripts/mutation_nightly.py gate`).
 
 Every action is pinned to a full commit SHA. Every workflow's top-level token is `contents: read` or narrower
 (`check-crawl-keys.yml`, `sealed-test.yml`, `branch-hygiene.yml` and `issue-triage.yml` have `permissions: {}`); `issues: write` is granted only to the jobs
-that open, label or comment on an issue (the routing check's notify job: one comment per failed run on main) or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
+that open, label, update, close or comment on an issue (the routing check's notify job: one comment per failed run on main; the live checks' `report` job) or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
 only to the deploy's verify job, the sealed TEST workflow's inputs job and the routing check's plan job (to check the
 `eval` environment allows main only), the two fuzzing jobs (to read earlier runs' corpus artifacts), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
 jobs (with `issues: read`). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
@@ -213,6 +214,44 @@ only). GitHub disables scheduled workflows in a public repository after 60 days 
 A workflow the maintainer disabled by hand is left alone. If the drift-check workflow itself has been disabled,
 re-enable it once in the Actions tab.
 
+### Nightly live checks (`live-checks.yml`)
+
+Every `network` test under `tests/` (what `make test-network` runs: the checks in `tests/integration` and the
+fetcher's own live test) asks each publisher for a small slice
+and check it against the contract: every field the contract reads is still served, required fields are filled,
+codes are the catalogued ones, and a few published figures come out the same two ways. They run every night on
+main, so a publisher-side change (a renamed field, a new code, a moved file) shows up the next day rather than at
+the Friday drift check or the Tuesday refresh.
+
+1. **live** (`contents: read`, 30-minute timeout, no secret and no environment: no live check needs a key) runs
+   `scripts/live_checks_nightly.py run`. It runs the checks in a child pytest that records each failure's test id
+   and pytest's one-line message, and keeps going past a module that can't be collected (that module counts as a
+   failed check). **Each failed check is retried once, at most**; one that passes then is listed as "passed on
+   retry" in the job summary and does not fail the run, so a dropped connection doesn't open an issue, while a
+   check that fails twice does. The retry starts at once, so it does not cover a publisher's rate limit. A
+   skipped check counts as passed; the summary says how many skipped. `HDR_LAKE` is a new, empty temporary
+   directory: the job fails if the checks wrote anything there, or added, removed or rewrote any file in the
+   checkout, ignored files such as `lake/`, Parquet and DuckDB included (each file's size and modification time,
+   before and after), since live checks fetch at test time and write nothing (hard rule 5). Writes outside the
+   lake and the checkout (`$TMPDIR`, `~/.cache`) are not checked. The report goes to the job summary and, as one
+   line of JSON, to the job's output.
+2. **report** (main only, `issues: write` on this job only; it installs nothing and runs only the script's
+   standard-library half, on `ubuntu-24.04`'s own Python 3.12) finds the tracking issue among the open issues that
+   `github-actions[bot]` opened by its label `live-checks-failing` and a hidden marker that only the script writes
+   in the body, never by title or label alone. If the live job failed, or ended without a report (a timeout, a
+   cancelled run, a broken install), it opens the issue "Live publisher checks failing", or replaces the open
+   one's body with this run's failures and comments with the run link, and closes any second tracking issue as a
+   duplicate. A run cancelled by hand counts as a failure too, since GitHub may report a timeout as a cancel. If
+   the live job passed, it closes the issue with a comment linking the green run; if it passed but its report was
+   lost, it leaves the issue alone. The issue lists test ids and pytest's one-line messages only, never a whole
+   response body: each message is cut to one line of at most 200 characters and shown as code, though an
+   assertion message can quote that much of a value the publisher sent.
+
+The workflow is in the weekly keep-alive list. To reproduce a failure locally, run `make test-network`; to run
+the nightly job by hand, `gh workflow run live-checks.yml` (from another branch it runs the checks but leaves the
+issue alone). Runs are one at a time per branch: a running job is never cancelled, but a newer queued run on the
+same branch replaces an older pending one.
+
 ### Fuzzing (`cflite_pr.yml`, `cflite_batch.yml`)
 
 ClusterFuzzLite builds `.clusterfuzzlite/Dockerfile` (OSS-Fuzz's Python builder, pinned by digest) and runs
@@ -276,7 +315,7 @@ maintainer creates:
 | `space` | `deploy-space.yml` deploy | Selected tags only: `v*.*.*` | `HF_TOKEN` (or `HF_SPACE_TOKEN`) |
 | `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_PUBLISH_TOKEN`) |
 | `crawl` | `check-crawl-keys.yml` check | Selected branches only: `main` (required: the workflow's own main-only check is only an early refusal) | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY` |
-| `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only) | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and the sealed sets are never run by hand, since a person and an agent act through the same account (`sealed-test.yml` still runs by hand until [#491](https://github.com/jtouley/health-data-registry/issues/491)). Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: one `AGE-SECRET-KEY-1...` line), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). Also the environment variable (not a secret) `EVAL_MODEL`: the id of the model that answers; the driver has no default |
+| `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only) | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and the sealed sets are never run by hand, since a person and an agent act through the same account (`sealed-test.yml` still runs by hand until [#491](https://github.com/jtouley/health-data-registry/issues/491); every input but `base_commit` has a default, so a dispatch with nothing filled in decrypts TEST and is logged as one use). Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). Also the environment variable (not a secret) `EVAL_MODEL`: the id of the model that answers; the driver has no default |
 
 Required reviewers can be added to any of them; a run then waits for approval, so it may look stuck until
 someone approves it. Until the environments exist, GitHub creates them on the first run
@@ -325,6 +364,7 @@ gh workflow run crawl-doi.yml                                # every conference
 gh workflow run sitemaps.yml                                 # this week's sitemap snapshots
 gh workflow run deploy-space.yml --ref v0.1.0                # redeploy a release tag; any other ref is refused
 gh workflow run drift-check.yml
+gh workflow run live-checks.yml                              # the live publisher checks
 gh workflow run branch-hygiene.yml -f dry_run=true          # preview the branch sweep, change nothing
 gh run watch                                                 # follow the run you started
 ```
