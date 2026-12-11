@@ -11,9 +11,11 @@ Every row carries its document's provenance (``document_url``, ``document_sha256
 
 A source whose file's link changes with each release names a ``resolve`` extension (metastore_url): the catalog's
 ``api_url`` is then the dataset's metadata, fetched and kept as a page of its own, and the file read is the link the
-extension returns from it, fetched through the same scoped getter, so it must be on the entry's own hosts and match
-its ``scope_paths`` (a resolve extension without them is refused when the catalog loads). The manifest names the
-metadata the link came from (``resolved_from`` and its sha256).
+extension returns from it. That link, and every redirect from it, must be on the entry's own hosts and match one of
+its ``scope_paths`` whole (paths under ``api_url`` or ``landing_url`` don't count for it), checked before each
+request; the getter follows no redirect for such a source, so each hop comes back here. A resolve extension without
+``scope_paths`` is refused when the catalog loads. The manifest names the metadata the link came from
+(``resolved_from`` and its sha256), after the file itself.
 
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
 header label, a CSV line with the wrong number of values, a merged cell in an xlsx header row, more rows than
@@ -26,13 +28,17 @@ import csv
 import hashlib
 import io
 from collections.abc import Iterator
+from urllib.parse import unquote, urlsplit
 
+from health_data_registry.access import ScopeRefused, normalise, redact_url
 from health_data_registry.adapters import DOCUMENT_FIELDS, Fetcher, LayoutError, Page, Read, with_document
 from health_data_registry.adapters.archive import Caps, read_member
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.xlsx import merged_in_row, read_sheet
+from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry
-from health_data_registry.source_config import HttpsFileConfig
+from health_data_registry.source_config import HttpsFileConfig, match_whole
+from health_data_registry.store import RawFetch
 
 FORMAT_SUFFIX = " (number format)"
 
@@ -132,18 +138,55 @@ def read_records(
     return header, records, provenance
 
 
+MAX_HOPS = (
+    3  # redirects followed for a resolving source's metadata or file, each a request checked on its own
+)
+
+
+def _resolver_scope(entry: CatalogEntry, url: str) -> bool:
+    """Is ``url`` on the entry's own hosts with a path one of its ``scope_paths`` matches whole? Stricter than
+    access.in_scope, which also allows any path under ``api_url`` or ``landing_url``: a link publisher metadata names
+    is held to the declared paths alone."""
+    try:
+        parts = urlsplit(normalise(url))
+    except ScopeRefused:
+        return False
+    path = unquote(parts.path)
+    return parts.hostname in entry.source.hosts and any(
+        match_whole(p, path) for p in entry.source.scope_paths
+    )
+
+
+def _following(entry: CatalogEntry, get: Fetcher, url: str, *, strict: bool) -> RawFetch:
+    """``url`` for a resolving source, whose getter follows no redirect: each hop is checked here before it is
+    asked for, against the whole scope (the metadata) or ``scope_paths`` alone (``strict``, the resolved file)."""
+    for _hop in range(MAX_HOPS + 1):
+        if strict and not _resolver_scope(entry, url):
+            raise ScopeRefused(
+                f"{redact_url(url)} is outside what the catalog entry {entry.id} may read (its own hosts and "
+                "declared paths), so it was not fetched"
+            )
+        try:
+            return get(url)
+        except FetchRefused as e:
+            if e.code != "too_many_redirects" or e.location is None:
+                raise
+            url = e.location
+    raise LayoutError(f"{entry.id}: the publisher redirected more than {MAX_HOPS} times")
+
+
 def _resolve(read_entry: CatalogEntry, get: Fetcher) -> tuple[str, Page | None]:
     """The URL of the file to read: the catalog's ``api_url``, or the link a ``resolve`` extension (the catalog
     allows one) reads from the metadata fetched there, with that metadata kept as a page of its own (no records).
 
-    ``get`` is the source's scoped getter (adapters.scoped), so the resolved link is checked against the entry's own
-    hosts and ``scope_paths`` before it is fetched, like any link a type finds; nothing here widens that.
+    ``get`` is the source's scoped getter (adapters.scoped); the resolved link is also held to ``scope_paths`` alone,
+    hop by hop, when it is fetched (``_following``).
     """
     found = resolved(read_entry.source.extensions, "resolve")
     if not found:
         return read_entry.source.api_url, None
     ext, args = found[0]
-    index = get(read_entry.source.api_url)
+    index = _following(read_entry, get, read_entry.source.api_url, strict=False)
     link = ext.run(args, index.content, index.url)
     if not isinstance(link, str):
         raise LayoutError(f"{read_entry.id}: extension {ext.name} gave no link to read")
@@ -154,7 +197,7 @@ def _download(
     read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher
 ) -> tuple[bytes, Page, Page | None]:
     url, index = _resolve(read_entry, get)
-    raw = get(url)
+    raw = get(url) if index is None else _following(read_entry, get, url, strict=True)
     if cfg.expected_sha256 is not None and raw.sha256 != cfg.expected_sha256:
         raise LayoutError(
             f"{read_entry.id}: the publisher's file changed (sha256 {raw.sha256[:12]}..., not the pinned "
@@ -168,18 +211,18 @@ def pages(read: Read) -> Iterator[Page]:
     content, page, index = _download(read.entry, cfg, read.get)
     header, recs, provenance = read_records(read.entry, cfg, content)
     if index is not None:
-        # The metadata the link was read from: its own page (raw bytes kept, no records), named in the provenance.
-        from health_data_registry.access import redact_url
-
+        # The metadata the link was read from, named in the provenance; its own page follows the file's.
         provenance = {
             **provenance,
             "resolved_from": redact_url(index.fetch.url),
             "resolved_from_sha256": index.fetch.sha256,
         }
-        yield index
     if read.max_rows is not None:
         recs = recs[: max(0, read.max_rows)]
+    # The file first, so provenance lists the document the rows came from ahead of the metadata that named it.
     yield Page(fetch=page.fetch, records=with_document(recs, page.fetch), provenance=provenance)
+    if index is not None:
+        yield index  # raw bytes kept, no records
 
 
 def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:

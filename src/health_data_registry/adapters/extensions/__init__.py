@@ -14,8 +14,8 @@ The hooks and their fixed signatures (``args`` is the validated argument model):
     resolve   (args, content, url) -> str                  the one link to read, from metadata the core fetched at
                                                            the catalog's api_url (``content`` its bytes, ``url``
                                                            where they came from); never fetched here, and the core
-                                                           checks it against the entry's own hosts and scope_paths
-                                                           before it is fetched
+                                                           holds it and every redirect from it to the entry's own
+                                                           hosts and scope_paths (matched whole) before each request
     locate    (args, grid) -> Location                     where the data sit in a grid of cell text (a header
                                                            row); never changes a value
     parse     (args, content, url) -> list[dict[str, str]] records keyed by the publisher's own labels, every value

@@ -6,10 +6,11 @@ catalog's ``api_url`` is the metadata record; this reads the bytes the core fetc
 of the one distribution of the declared media type whose file name is the declared one.
 
 Every argument is matched exactly, never as a pattern. Refused rather than guessed: metadata larger than
-``max_bytes``, text that isn't JSON, a record for another dataset, no distribution or more than one of the media
+``max_bytes`` (a limit on what is parsed, checked once the core has read it; the download is under the fetcher's
+own cap), text that isn't JSON, a record for another dataset, no distribution or more than one of the media
 type, and a link that isn't a plain https link to the declared file name (a query, fragment, backslash, space or
-control character in it). The link returned is not yet trusted: the core checks it against the entry's own hosts
-and ``scope_paths`` before anything is fetched (ADR 0016, section 4), and nothing here fetches anything.
+control character in it). The link returned is not yet trusted: the core holds it, and every redirect from it, to
+the entry's own hosts and ``scope_paths`` before each request (ADR 0016, section 4); nothing here fetches anything.
 """
 
 from __future__ import annotations

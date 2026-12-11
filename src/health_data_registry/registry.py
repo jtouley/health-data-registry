@@ -377,6 +377,12 @@ class Source(_Strict):
         """The hosts this one source is fetched from: its publisher host and, for a doi source, its enrich hosts."""
         return frozenset((self.host, *self.enrich_hosts))
 
+    @property
+    def resolves_link(self) -> bool:
+        """The file's link comes from publisher metadata (a resolve extension), so every hop to it is checked
+        against ``scope_paths`` alone by the type, and the getter follows no redirect for this source itself."""
+        return any(u.hook == "resolve" for u in self.extensions)
+
     @field_validator("enrich_hosts")
     @classmethod
     def _lower_hosts(cls, v: list[str]) -> list[str]:
@@ -449,9 +455,10 @@ class Source(_Strict):
         from health_data_registry.adapters.extensions import check_uses
 
         check_uses(kind, self.extensions)
-        if any(u.hook == "resolve" for u in self.extensions) and not self.scope_paths:
-            # Without declared paths every resolved link would be refused at fetch time; say so at load instead,
-            # so a resolver is always paired with the exact paths its links may take.
+        if self.resolves_link and not self.scope_paths:
+            # A resolved link (and every redirect from it) must match one of scope_paths whole; the paths under
+            # api_url and landing_url don't count for it (https_file). Without them every resolved link would be
+            # refused at fetch time, so say so at load instead.
             raise ValueError(
                 "a source that resolves its file's link (a resolve extension) declares the paths that link may "
                 "take (scope_paths)"
