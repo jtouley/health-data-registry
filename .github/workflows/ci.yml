@@ -266,12 +266,12 @@ jobs:
             echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards on 2 Pythons. Failing."
             exit 1
           fi
-          # On the command line, never in PYTEST_ADDOPTS: a test that runs pytest itself (on a directory of its own,
-          # without tests/conftest.py) would inherit the environment, and --shard means nothing there.
-          opts=("--shard=${SHARD}/${SHARDS}")
+          # Through PYTEST_ADDOPTS, so the gated pytest line stays as it is. tests/conftest.py removes it from the
+          # environment once pytest has read it, so a test that runs pytest itself doesn't inherit --shard or --cov.
+          export PYTEST_ADDOPTS="--shard=${SHARD}/${SHARDS}"
           if [ "${TESTS}" = "all" ]; then
             # Every test, this shard's share, with coverage; CI result combines the shards and checks the floor.
-            opts+=(--cov --cov-report=)
+            PYTEST_ADDOPTS="${PYTEST_ADDOPTS} --cov --cov-report="
             files=(tests)
             echo "Running shard ${SHARD} of ${SHARDS} of every offline test, with coverage."
           else
@@ -290,7 +290,7 @@ jobs:
             echo "Running shard ${SHARD} of ${SHARDS} of the ${#files[@]} test files the change can reach (scripts/ci_impact.py)."
           fi
           # A shard whose share is empty (fewer tests selected than shards) passes; see tests/conftest.py.
-          uv run pytest -m "not network" -n auto --dist worksteal "${opts[@]}" -- "${files[@]}"
+          uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"
           if [ "${TESTS}" = "all" ]; then
             mv .coverage "coverage-${PY}-${SHARD}.db"
           fi

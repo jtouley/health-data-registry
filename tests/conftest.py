@@ -27,6 +27,18 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _no_inherited_pytest_addopts() -> Iterator[None]:
+    """CI passes --shard and --cov in PYTEST_ADDOPTS, so its gated pytest line stays as it is. Every process that
+    runs tests (each xdist worker, or the one process without xdist) has read it by now; take it out of the
+    environment while tests run, so a test that runs pytest itself, on a directory without this conftest, doesn't
+    inherit options that mean nothing there. Not in pytest_configure: xdist starts its workers after that, and they
+    read it from the environment."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.delenv("PYTEST_ADDOPTS", raising=False)
+        yield
+
+
 # How many tests were left for the shards to split, before this shard took its share. Under pytest-xdist each
 # worker collects and splits on its own (xdist already fails a run whose workers collect differently, so every
 # worker keeps the same share), and sends the number back to the controller through workeroutput.
