@@ -21,8 +21,10 @@ ignored; a symbolic link is refused.
 above), writes the version's section right below [Unreleased] and its link definition below [Unreleased]'s, and
 deletes the fragments it used. It refuses while a fragment is not tracked by git, so an uncommitted draft is never
 released and deleted. release.yml then takes the GitHub release's notes from `notes`: that section's text, up to
-the next "## " heading or the footer's link definitions, which are never part of a release's notes. `check` runs as a pre-commit hook and so
-in CI's Checks job (pre-commit run --all-files).
+the next "## " heading, less the footer's link definitions at its end, which are never part of a release's notes.
+`notes` uses the standard library only, so release.yml runs it with no install.
+
+`check` runs as a pre-commit hook and so in CI's Checks job (pre-commit run --all-files).
 """
 
 from __future__ import annotations
@@ -255,24 +257,30 @@ def release(root: Path, version: str, date: str) -> list[Path]:
 
 
 def notes(root: Path, version: str) -> str:
-    """The "## [X.Y.Z]" section's text: from below its heading to the next "## " heading or the footer's link
-    definitions. An entry never starts with "[", so a link definition there is the footer."""
+    """The "## [X.Y.Z]" section's text: from below its heading to the next "## " heading, less the link definitions
+    and blank lines at its end (the footer, below the last section). A link definition with notes after it is part
+    of the notes, so a reference link inside a section never cuts the rest of the section off."""
     if not VERSION.fullmatch(version):
         raise FragmentError(f"'{version}' is not a version X.Y.Z")
     lines = read_changelog(root).splitlines()
     heading = re.compile(rf"## \[{re.escape(version)}\]( .*)?")
     start = next((i for i, line in enumerate(lines) if heading.fullmatch(line.rstrip())), None)
+    cut = (
+        f"Cut it in the release pull request with make changelog VERSION={version} (changelog.d/README.md), "
+        "and tag the commit that has it."
+    )
     if start is None:
-        raise FragmentError(f"{CHANGELOG} has no '## [{version}]' section")
+        raise FragmentError(f"{CHANGELOG} has no '## [{version}]' section. {cut}")
     body = []
     for line in lines[start + 1 :]:
-        if line.startswith("## ") or LINK_DEF.fullmatch(line.rstrip()):
+        if line.startswith("## "):
             break
         body.append(line)
-    text = "\n".join(body).strip("\n")
-    if not text.strip():
-        raise FragmentError(f"{CHANGELOG}'s '## [{version}]' section has no notes")
-    return text + "\n"
+    while body and (not body[-1].strip() or LINK_DEF.fullmatch(body[-1].rstrip())):
+        body.pop()
+    if not any(line.startswith("- ") for line in body):
+        raise FragmentError(f"{CHANGELOG}'s '## [{version}]' section has no notes (no '- ' entry). {cut}")
+    return "\n".join(body).strip("\n") + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
