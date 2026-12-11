@@ -627,9 +627,9 @@ def fetch(
                 if method == "POST":
                     raise FetchRefused(
                         "redirect_refused",
-                        f"The publisher redirected a declared request (status {status}). A request is never "
-                        "re-sent to another address or turned into a plain download, so nothing was fetched; the "
-                        "catalog entry's request needs a maintainer's review.",
+                        f"The publisher redirected a declared request elsewhere (status {status}). A declared request "
+                        "is never re-sent to another address or turned into a plain download, so nothing was "
+                        "fetched.",
                         status=status,
                         location=current,
                     )

@@ -23,6 +23,7 @@ from pydantic import ValidationError
 from health_data_registry import adapters, crawl, tools
 from health_data_registry import fetch as fetch_mod
 from health_data_registry.adapters import NoDeclaredRequest, Scoped
+from health_data_registry.registry import CatalogEntry, load_registry
 from health_data_registry.source_config import (
     MAX_BODIES,
     MAX_BODY_BYTES,
@@ -36,45 +37,62 @@ from tests.adapters.helpers import HOST, entry, fetch_of
 API = f"https://{HOST}/toy/data"
 CSV = b"title line\nREGION,WEEK,% ILI\nNation,1,2.5\n"
 
-# A body shaped like a public download endpoint's: fixed values, one list expanded from a declared range.
+# A body shaped like a public download endpoint's: fixed values, and one declared empty list a parameter fills.
 BODY: dict[str, Any] = {
     "AppVersion": "Public",
     "Source": [{"ID": 1, "Name": "Toy"}],
     "RegionTypeId": 3,
     "Regions": [{"ID": 0, "Name": ""}],
-    "Seasons": {"$each": "season", "$item": {"ID": "{season}", "Name": "{season!s}"}},
+    "Seasons": [],
+}
+SEASONS: dict[str, Any] = {
+    "at": "/Seasons",
+    "first": 64,
+    "last": 66,
+    "each": {"ID": "number", "Name": "text"},
 }
 
 
 def request(**overrides: Any) -> dict[str, Any]:
-    return {"method": "POST", "encoding": "json", "params": {"season": {"first": 64, "last": 66}},
-            "bodies": [BODY], **overrides}  # fmt: skip
+    return {"method": "POST", "encoding": "json", "params": [SEASONS], "bodies": [BODY], **overrides}
 
 
-def post_entry(**overrides: Any) -> Any:
+def post_entry(**overrides: Any) -> CatalogEntry:
     return entry("https_file", {"format": "csv", "header_row": 2, "request": request(**overrides)})
 
 
 # ------------------------------------------------------------------------------------------- catalog schema
 
 
-def test_a_declared_body_expands_once_into_fixed_bytes() -> None:
+def test_a_declared_body_is_filled_once_with_whole_values_into_fixed_bytes() -> None:
     (payload,) = PostRequest.model_validate(request()).payloads()
     assert json.loads(payload) == {
-        "AppVersion": "Public",
-        "Source": [{"ID": 1, "Name": "Toy"}],
-        "RegionTypeId": 3,
-        "Regions": [{"ID": 0, "Name": ""}],
+        **BODY,
         "Seasons": [{"ID": 64, "Name": "64"}, {"ID": 65, "Name": "65"}, {"ID": 66, "Name": "66"}],
     }
-    # compact, in declared key order, the same bytes every time
-    assert payload.startswith(b'{"AppVersion":"Public","Source":[{"ID":1,')
-    assert PostRequest.model_validate(request()).payloads() == (payload,)
+    # compact, sorted keys, the same bytes every time, whatever order the catalog writes the keys in
+    assert payload.startswith(b'{"AppVersion":"Public","RegionTypeId":3,"Regions":[{"ID":0,"Name":""}],')
+    reordered = {k: BODY[k] for k in reversed(list(BODY))}
+    assert PostRequest.model_validate(request(bodies=[reordered])).payloads() == (payload,)
 
 
-def test_a_form_body_is_url_encoded_text() -> None:
+@pytest.mark.parametrize(("each", "first"), [("number", 7), ("text", "7")])
+def test_a_parameter_fills_plain_numbers_or_text(each: str, first: Any) -> None:
+    req = request(params=[{"at": "/Seasons", "first": 7, "last": 8, "each": each}])
+    (payload,) = PostRequest.model_validate(req).payloads()
+    assert json.loads(payload)["Seasons"][0] == first
+
+
+def test_every_body_gets_the_same_list_and_parameters_never_add_a_body() -> None:
+    req = PostRequest.model_validate(request(bodies=[BODY, {**BODY, "RegionTypeId": 5}]))
+    payloads = req.payloads()
+    assert len(payloads) == 2
+    assert json.loads(payloads[0])["Seasons"] == json.loads(payloads[1])["Seasons"]
+
+
+def test_a_form_body_is_url_encoded_text_in_sorted_order() -> None:
     req = PostRequest.model_validate(
-        {"method": "POST", "encoding": "form", "bodies": [{"a": "1", "b": "x y"}]}
+        {"method": "POST", "encoding": "form", "bodies": [{"b": "x y", "a": "1"}]}
     )
     assert req.payloads() == (b"a=1&b=x+y",) and req.content_type == "application/x-www-form-urlencoded"
 
@@ -87,33 +105,32 @@ def test_a_form_body_is_url_encoded_text() -> None:
         ({"method": "post"}, "method"),
         ({"encoding": "xml"}, "encoding"),
         ({"bodies": []}, "at least 1"),
-        ({"bodies": [{"a": i} for i in range(MAX_BODIES + 1)]}, "at most"),
-        ({"bodies": [{}]}, "empty"),
+        ({"params": [], "bodies": [{"a": i} for i in range(MAX_BODIES + 1)]}, "at most"),
+        ({"params": [], "bodies": [{}]}, "empty"),
         ({"bodies": [BODY, BODY]}, "same"),
-        ({"bodies": [{"a": "x" * 600}]}, "at most 512"),
-        ({"bodies": [{"k" * 600: 1}]}, "at most 512"),
-        ({"bodies": [{"a": "line\nbreak"}]}, "line break"),
-        ({"bodies": [{"a": 1.5}]}, "whole numbers"),
-        ({"bodies": [{"a": [[[[[[[[[1]]]]]]]]]}]}, "deeper"),
-        ({"bodies": [{f"k{i}": "x" * 500 for i in range(40)}]}, f"{MAX_BODY_BYTES:,}"),
-        ({"bodies": [{"$a": 1}]}, "not a body key"),
-        ({"bodies": [{"a": "{season}"}]}, "names no parameter"),
-        ({"bodies": [{"a": "{nope}"}]}, "names no parameter"),
-        ({"bodies": [{"a": "x{season}"}]}, "not a placeholder"),
-        ({"bodies": [{"a": "{{season}}"}]}, "not a placeholder"),
-        ({"bodies": [{"a": {"$each": "nope", "$item": 1}}]}, "not a declared parameter"),
-        ({"bodies": [{"a": {"$each": "season"}}]}, "exactly two keys"),
-        ({"bodies": [{"a": {"$each": "season", "$item": 1, "b": 2}}]}, "exactly two keys"),
-        ({"bodies": [{"a": {"$each": "season", "$item": {"$each": "season", "$item": 1}}}]}, "already"),
-        ({"bodies": [{"api_key": "x"}]}, "credential"),
-        ({"bodies": [{"Authorization": "x"}]}, "credential"),
-        ({"bodies": [{"sessionId": "x"}]}, "credential"),
-        ({"bodies": [{"Password": "x"}]}, "credential"),
-        ({"params": {"season": {"first": 5, "last": 4}}}, "before it starts"),
-        ({"params": {"season": {"first": -1, "last": 4}}}, "greater than or equal"),
-        ({"params": {"season": {"first": 0, "last": MAX_PARAM_VALUES}}}, f"at most {MAX_PARAM_VALUES}"),
-        ({"params": {"Season": {"first": 0, "last": 1}}}, "lower-case"),
-        ({"params": {"season": {"first": 0, "last": 1, "step": 2}}}, "Extra inputs"),
+        ({"params": [], "bodies": [{"a": "x" * 600}]}, "at most 512"),
+        ({"params": [], "bodies": [{"k" * 600: 1}]}, "not a body key"),
+        ({"params": [], "bodies": [{"a": 1.5}]}, "whole numbers"),
+        ({"params": [], "bodies": [{"a": [[[[[[[[[1]]]]]]]]]}]}, "deeper"),
+        ({"params": [], "bodies": [{f"k{i}": "x" * 500 for i in range(40)}]}, f"{MAX_BODY_BYTES:,}"),
+        ({"params": [], "bodies": [{"api_key": "x"}]}, "credential"),
+        ({"params": [], "bodies": [{"Authorization": "x"}]}, "credential"),
+        ({"params": [], "bodies": [{"a": {"b": [{"Password": "x"}]}}]}, "credential"),  # at any depth
+        ({"params": [], "bodies": [{"X-Amz-Signature": "x"}]}, "credential"),
+        ({"bodies": [{**BODY, "Seasons": [1]}]}, "must declare as \\[\\]"),
+        ({"bodies": [{k: v for k, v in BODY.items() if k != "Seasons"}]}, "must declare as \\[\\]"),
+        ({"params": [{**SEASONS, "at": "Seasons"}]}, "pattern"),
+        ({"params": [{**SEASONS, "at": "/a/b"}]}, "pattern"),
+        ({"params": [{**SEASONS, "first": 5, "last": 4}]}, "before it starts"),
+        ({"params": [{**SEASONS, "first": -1}]}, "greater than or equal"),
+        ({"params": [{**SEASONS, "last": 100_001}]}, "less than or equal"),
+        ({"params": [{**SEASONS, "first": 0, "last": MAX_PARAM_VALUES}]}, f"at most {MAX_PARAM_VALUES}"),
+        ({"params": [{**SEASONS, "each": "date"}]}, "number"),
+        ({"params": [{**SEASONS, "each": {}}]}, "1 to 8 keys"),
+        ({"params": [{**SEASONS, "each": {f"k{i}": "number" for i in range(9)}}]}, "1 to 8 keys"),
+        ({"params": [SEASONS, SEASONS]}, "different key"),
+        ({"params": [{**SEASONS, "at": f"/k{i}"} for i in range(5)]}, "at most 4"),
+        ({"params": [{**SEASONS, "step": 2}]}, "Extra inputs"),
         ({"headers": {"Cookie": "a"}}, "Extra inputs"),
         ({"url": "https://elsewhere.example.gov/"}, "Extra inputs"),
     ],
@@ -128,22 +145,28 @@ def test_a_form_body_maps_text_to_text_only() -> None:
         PostRequest.model_validate({"method": "POST", "encoding": "form", "bodies": [{"a": 1}]})
 
 
-def test_a_get_source_digest_is_unchanged_and_a_post_digest_follows_the_bytes() -> None:
-    get = HttpsFileConfig(format="csv").model_dump(mode="json")
-    assert "request" not in get and "request_sha256" not in get
-    one = HttpsFileConfig.model_validate({"format": "csv", "request": request()}).model_dump(mode="json")
-    (payload,) = PostRequest.model_validate(request()).payloads()
-    assert one["request_sha256"] == [hashlib.sha256(payload).hexdigest()]
-    # key order is part of what is sent, so it is part of the digest even though the digest sorts keys
-    reordered = {k: BODY[k] for k in reversed(list(BODY))}
-    two = HttpsFileConfig.model_validate({"format": "csv", "request": request(bodies=[reordered])})
-    assert two.model_dump(mode="json")["request_sha256"] != one["request_sha256"]
-    assert adapters.method_digest(post_entry()) != adapters.method_digest(post_entry(bodies=[reordered]))
+def test_a_get_source_config_is_written_out_as_before_and_a_post_one_carries_its_request() -> None:
+    assert "request" not in HttpsFileConfig(format="csv").model_dump(mode="json")
+    assert "request" in HttpsFileConfig.model_validate({"format": "csv", "request": request()}).model_dump()
+    assert adapters.method_digest(post_entry()) != adapters.method_digest(
+        post_entry(params=[{**SEASONS, "last": 65}])
+    )  # a changed season range is a new snapshot
 
 
-def test_a_request_is_refused_on_a_browser_source_and_on_other_types() -> None:
+def test_no_catalog_entry_today_writes_out_a_request() -> None:
+    # Every GET source keeps its method digest, so its snapshot id (ADR 0021 section 4).
+    reg = load_registry(Path(__file__).resolve().parents[1])
+    for ds in reg:
+        assert "request" not in ds.entry.source.config().model_dump(mode="json"), ds.id
+
+
+def test_a_request_is_refused_on_browser_and_live_sources_and_on_other_types() -> None:
     with pytest.raises(ValidationError, match="never sent through the browser"):
         entry("https_file", {"format": "csv", "request": request()}, browser=True)
+    doc = post_entry().model_dump(mode="json", exclude_none=True)
+    doc["licence"]["redistribution"] = False
+    with pytest.raises(ValidationError, match="read live"):
+        CatalogEntry.model_validate(doc)
     with pytest.raises(ValidationError, match="Extra inputs"):
         entry("socrata", {"request": request()})
     takers = {name for name, t in adapters.TYPES.items() if t.takes_request}
@@ -154,17 +177,16 @@ def test_a_request_is_refused_on_a_browser_source_and_on_other_types() -> None:
 
 
 @given(first=st.integers(0, 10_000), count=st.integers(1, MAX_PARAM_VALUES))
-def test_a_range_expands_to_exactly_its_values(first: int, count: int) -> None:
-    req = request(params={"season": {"first": first, "last": first + count - 1}})
+def test_a_range_fills_exactly_its_values(first: int, count: int) -> None:
+    req = request(params=[{**SEASONS, "first": first, "last": first + count - 1}])
     (payload,) = PostRequest.model_validate(req).payloads()
     seasons = json.loads(payload)["Seasons"]
     assert [s["ID"] for s in seasons] == list(range(first, first + count))
     assert all(s["Name"] == str(s["ID"]) for s in seasons)
 
 
-_TEXT = st.text(st.characters(blacklist_characters="{}\r\n\x00", blacklist_categories=("Cs",)), max_size=40)
-_KEY = _TEXT.filter(lambda k: k and not k.startswith("$") and not __import__("re").search(
-    r"(?i)(pass|secret|token|api[_-]?key|auth|cookie|session|credential)", k))  # fmt: skip
+_TEXT = st.text(st.characters(blacklist_categories=("Cs",)), max_size=40)
+_KEY = _TEXT.filter(lambda k: bool(k) and not __import__("health_data_registry.access").access._secret(k))
 _JSON = st.recursive(
     st.none() | st.booleans() | st.integers(-(10**9), 10**9) | _TEXT,
     lambda inner: st.lists(inner, max_size=4) | st.dictionaries(_KEY, inner, max_size=4),
@@ -220,57 +242,63 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> Recorder:
     return rec
 
 
-def getter(tmp_path: Path, *entries: Any) -> crawl.PoliteGetter:
+def getter(tmp_path: Path, *entries: Any, robots: Any = False) -> crawl.PoliteGetter:
     reg = FakeRegistry(list(entries))
-    return crawl.fetcher(reg, FetchLog(tmp_path, "toy_source"), sleep=lambda s: None, robots=False)
+    return crawl.fetcher(reg, FetchLog(tmp_path, "toy_source"), sleep=lambda s: None, robots=robots)
 
 
-def test_the_core_sends_only_the_declared_bytes_to_the_api_url(tmp_path: Path, sent: Recorder) -> None:
-    e = post_entry()
-    send = getter(tmp_path, e).for_request(e.source)
+def declared(get: crawl.PoliteGetter, e: CatalogEntry) -> list[RawFetch]:
+    send = get.declared_for(e.source)
     assert send is not None
-    got = send(0)
-    (payload,) = e.source.config().request.payloads()
-    (call,) = sent.calls
-    assert call["url"] == API and call["method"] == "POST" and call["body"] == payload
-    assert call["content_type"] == "application/json; charset=utf-8" and call["max_redirects"] == 0
-    assert call["allowed_hosts"] == frozenset({HOST})
-    assert set(call["headers"]) == {"Accept"}  # nothing a catalog entry could add
-    sha = hashlib.sha256(payload).hexdigest()
-    assert got.method == "POST" and got.request_sha256 == sha and got.url == API
-    (row,) = read_fetch_log(tmp_path, "toy_source")
-    assert row["status"] == "ok" and row["method"] == "POST" and row["request_sha256"] == sha
+    return send()
 
 
-@pytest.mark.parametrize("index", [1, -1, 99, True])
-def test_an_undeclared_body_is_refused_before_anything_is_sent(
-    tmp_path: Path, sent: Recorder, index: int
+def test_declared_sends_every_body_in_order_to_the_api_url_and_nothing_else(
+    tmp_path: Path, sent: Recorder
 ) -> None:
-    e = post_entry()
-    send = getter(tmp_path, e).for_request(e.source)
-    assert send is not None
-    with pytest.raises(fetch_mod.FetchRefused) as caught:
-        send(index)
-    assert caught.value.code == "undeclared_request" and sent.calls == []
+    e = post_entry(bodies=[BODY, {**BODY, "RegionTypeId": 5}])
+    got = declared(getter(tmp_path, e), e)
+    payloads = e.source.config().request.payloads()
+    assert [c["body"] for c in sent.calls] == list(payloads)
+    for call in sent.calls:
+        assert call["url"] == API and call["method"] == "POST" and call["max_redirects"] == 0
+        assert call["content_type"] == "application/json; charset=utf-8"
+        assert call["allowed_hosts"] == frozenset({HOST})
+        assert set(call["headers"]) == {"Accept"}  # nothing a catalog entry could add
+    shas = [hashlib.sha256(p).hexdigest() for p in payloads]
+    assert [(g.method, g.request_index, g.request_sha256, g.url) for g in got] == [
+        ("POST", 0, shas[0], API),
+        ("POST", 1, shas[1], API),
+    ]
+    rows = read_fetch_log(tmp_path, "toy_source")
+    assert [(r["method"], r["request_index"], r["request_sha256"]) for r in rows] == [
+        ("POST", 0, shas[0]),
+        ("POST", 1, shas[1]),
+    ]
 
 
 def test_a_source_without_a_request_sends_none(tmp_path: Path, sent: Recorder) -> None:
     e = entry("https_file", {"format": "csv"})
-    send = getter(tmp_path, e).for_request(e.source)
-    assert send is not None
     with pytest.raises(fetch_mod.FetchRefused, match="declares a request"):
-        send(0)
+        declared(getter(tmp_path, e), e)
     assert sent.calls == []
 
 
-def test_a_plain_get_of_a_post_source_is_refused(tmp_path: Path, sent: Recorder) -> None:
+def test_a_plain_get_of_a_post_source_api_url_is_refused(tmp_path: Path, sent: Recorder) -> None:
     e = post_entry()
     get = getter(tmp_path, e)
-    for call in (lambda: get(API), lambda: get.for_source(e.source)(API)):
+    for call in (lambda: get(API), lambda: get.for_source(e.source)(API), lambda: get(API + "#x")):
         with pytest.raises(fetch_mod.FetchRefused) as caught:
             call()
         assert caught.value.code == "undeclared_request"
     assert sent.calls == []
+
+
+def test_a_url_under_the_api_url_never_carries_a_body(tmp_path: Path, sent: Recorder) -> None:
+    e = post_entry()
+    getter(tmp_path, e).for_source(e.source)(API + "/other")
+    (call,) = sent.calls
+    assert "body" not in call and "method" not in call
 
 
 def test_a_get_source_is_fetched_and_logged_exactly_as_before(tmp_path: Path, sent: Recorder) -> None:
@@ -278,9 +306,9 @@ def test_a_get_source_is_fetched_and_logged_exactly_as_before(tmp_path: Path, se
     got = getter(tmp_path, e).for_source(e.source)(API)
     (call,) = sent.calls
     assert set(call) == {"url", "allowed_hosts", "headers", "timeout"}  # the call a GET always made
-    assert got.method == "GET" and got.request_sha256 is None
+    assert got.method == "GET" and got.request_sha256 is None and got.request_index is None
     (row,) = read_fetch_log(tmp_path, "toy_source")
-    assert "method" not in row and "request_sha256" not in row
+    assert not {"method", "request_index", "request_sha256"} & set(row)
 
 
 def test_a_post_is_retried_with_the_same_bytes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -295,28 +323,60 @@ def test_a_post_is_retried_with_the_same_bytes(tmp_path: Path, monkeypatch: pyte
 
     monkeypatch.setattr(fetch_mod, "fetch", flaky)
     e = post_entry()
-    send = getter(tmp_path, e).for_request(e.source)
-    assert send is not None
-    send(0)
+    declared(getter(tmp_path, e), e)
     assert len(calls) == 2 and calls[0] == calls[1] == e.source.config().request.payloads()[0]
 
 
-def test_a_redirect_refused_by_the_fetcher_is_not_retried(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        fetch_mod.FetchRefused(
+            "redirect_refused", "The publisher redirected it.", status=307, location="https://x/"
+        ),
+        fetch_mod.FetchRefused("http_error", "The publisher answered with status 400.", status=400),
+    ],
+)
+def test_a_refused_post_names_the_next_step_and_is_not_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusal: fetch_mod.FetchRefused
 ) -> None:
     calls: list[str] = []
 
-    def redirect(url: str, **kw: Any) -> fetch_mod.FetchResult:
+    def refuse(url: str, **kw: Any) -> fetch_mod.FetchResult:
         calls.append(url)
-        raise fetch_mod.FetchRefused("redirect_refused", "moved", status=307, location="https://x.example/")
+        raise refusal
 
-    monkeypatch.setattr(fetch_mod, "fetch", redirect)
+    monkeypatch.setattr(fetch_mod, "fetch", refuse)
     e = post_entry()
-    send = getter(tmp_path, e).for_request(e.source)
-    assert send is not None
     with pytest.raises(fetch_mod.FetchRefused) as caught:
-        send(0)
-    assert caught.value.code == "redirect_refused" and calls == [API]
+        declared(getter(tmp_path, e), e)
+    assert caught.value.code == refusal.code and caught.value.status == refusal.status and calls == [API]
+    assert caught.value.message.endswith(crawl.POST_NEXT_STEP)
+    assert "last snapshot" in caught.value.message and "maintainer" in caught.value.message
+
+
+def _disallowing_policy() -> crawl.Robots:
+    from urllib.robotparser import RobotFileParser
+
+    policy = crawl.Robots(frozenset({HOST}), government_hosts=frozenset({HOST}), sleep=lambda s: None)
+    rules = RobotFileParser()
+    rules.parse(["User-agent: *", "Disallow: /"])
+    policy.rules[HOST] = rules
+    return policy
+
+
+def test_robots_binds_a_post_even_on_a_government_host(tmp_path: Path, sent: Recorder) -> None:
+    e = post_entry()
+    with pytest.raises(fetch_mod.FetchRefused) as caught:
+        declared(getter(tmp_path, e, robots=_disallowing_policy()), e)
+    assert caught.value.code == "robots_disallowed" and sent.calls == []
+    assert caught.value.message.endswith(crawl.POST_NEXT_STEP)
+
+
+def test_a_get_on_a_government_host_still_takes_the_override(tmp_path: Path, sent: Recorder) -> None:
+    e = entry("https_file", {"format": "csv"})
+    get = getter(tmp_path, e, robots=_disallowing_policy())
+    get.for_source(e.source)(API)
+    assert get.overridden == [API] and len(sent.calls) == 1
 
 
 # ------------------------------------------------------------------------------------------- the reader
@@ -327,7 +387,7 @@ class BoundFake:
 
     def __init__(self, answers: list[bytes]) -> None:
         self.answers = answers
-        self.sent: list[int] = []
+        self.declared_calls = 0
         self.gets: list[str] = []
 
     def __call__(self, url: str) -> RawFetch:
@@ -337,40 +397,40 @@ class BoundFake:
     def for_source(self, source: Any) -> Any:
         return self
 
-    def for_request(self, source: Any) -> Any:
-        def send(index: int) -> RawFetch:
-            self.sent.append(index)
-            body = source.config().request.payloads()[index]
-            raw = fetch_of(source.api_url, self.answers[index])
-            return RawFetch(url=raw.url, content=raw.content, sha256=raw.sha256, retrieved_at=raw.retrieved_at,
-                            method="POST", request_sha256=hashlib.sha256(body).hexdigest())  # fmt: skip
+    def declared_for(self, source: Any) -> Any:
+        def send() -> list[RawFetch]:
+            self.declared_calls += 1
+            out = []
+            for i, body in enumerate(source.config().request.payloads()):
+                raw = fetch_of(source.api_url, self.answers[i])
+                out.append(RawFetch(url=raw.url, content=raw.content, sha256=raw.sha256,
+                                    retrieved_at=raw.retrieved_at, method="POST", request_index=i,
+                                    request_sha256=hashlib.sha256(body).hexdigest()))  # fmt: skip
+            return out
 
         return send
 
 
-def test_the_reader_sends_each_declared_body_in_order_and_reads_each_answer() -> None:
-    second = {**BODY, "RegionTypeId": 5}
-    e = post_entry(bodies=[BODY, second])
+def test_the_reader_reads_each_declared_answer_in_order() -> None:
+    e = post_entry(bodies=[BODY, {**BODY, "RegionTypeId": 5}])
     site = BoundFake([CSV, b"title\nREGION,WEEK,% ILI\nState A,1,X\n"])
     pages = list(adapters.pages(e, site))
-    assert site.sent == [0, 1] and site.gets == []
+    assert site.declared_calls == 1 and site.gets == []
     assert [r["REGION"] for p in pages for r in p.records] == ["Nation", "State A"]
     assert [r["% ILI"] for p in pages for r in p.records] == ["2.5", "X"]  # as sent, never changed
-    assert all(p.fetch.method == "POST" and p.fetch.request_sha256 for p in pages)
-    assert pages[0].fetch.request_sha256 != pages[1].fetch.request_sha256
+    assert [p.fetch.request_index for p in pages] == [0, 1]
 
 
-def test_the_reader_stops_sending_once_max_rows_are_read() -> None:
+def test_the_reader_keeps_max_rows_across_answers() -> None:
     e = post_entry(bodies=[BODY, {**BODY, "RegionTypeId": 5}])
-    site = BoundFake([CSV, CSV])
-    pages = list(adapters.pages(e, site, max_rows=1))
-    assert site.sent == [0] and sum(len(p.records) for p in pages) == 1
+    pages = list(adapters.pages(e, BoundFake([CSV, CSV]), max_rows=1))
+    assert sum(len(p.records) for p in pages) == 1
 
 
-def test_publisher_fields_reads_the_first_declared_answer() -> None:
+def test_publisher_fields_reads_the_declared_answers() -> None:
     site = BoundFake([CSV])
     fields = adapters.publisher_fields(post_entry(), site)
-    assert {"REGION", "WEEK", "% ILI"} <= fields and site.sent == [0]
+    assert {"REGION", "WEEK", "% ILI"} <= fields and site.declared_calls == 1
 
 
 def test_an_unbound_getter_cannot_send_a_declared_request() -> None:
@@ -380,31 +440,43 @@ def test_an_unbound_getter_cannot_send_a_declared_request() -> None:
     with pytest.raises(NoDeclaredRequest, match="nothing was sent"):
         list(adapters.pages(post_entry(), plain))
     scoped = adapters.scoped(post_entry(), plain)
-    assert isinstance(scoped, Scoped) and scoped.sender is None
+    assert isinstance(scoped, Scoped) and scoped.declarer is None
 
 
 def test_a_get_source_reads_through_the_scoped_getter_as_before() -> None:
     site = BoundFake([])
     pages = list(adapters.pages(entry("https_file", {"format": "csv", "header_row": 2}), site))
-    assert site.gets == [API] and site.sent == [] and pages[0].fetch.method == "GET"
+    assert site.gets == [API] and site.declared_calls == 0 and pages[0].fetch.method == "GET"
 
 
 # ------------------------------------------------------------------------------------------- provenance
 
 
-def _raw(method: str = "GET", body: bytes | None = None) -> RawFetch:
+def _raw(method: str = "GET", body: bytes | None = None, index: int | None = None) -> RawFetch:
     raw = fetch_of(API, CSV)
     sha = hashlib.sha256(body).hexdigest() if body else None
     return RawFetch(url=raw.url, content=raw.content, sha256=raw.sha256, retrieved_at=raw.retrieved_at,
-                    method=method, request_sha256=sha)  # fmt: skip
+                    method=method, request_sha256=sha, request_index=index)  # fmt: skip
 
 
 def test_the_manifest_names_each_request_only_for_a_post_source() -> None:
     assert request_provenance([_raw(), _raw()]) == []
-    a, b = _raw("POST", b"{1}"), _raw("POST", b"{2}")
+    a, b = _raw("POST", b"{1}", 0), _raw("POST", b"{2}", 1)
     assert request_provenance([a, b]) == [
-        {"url": API, "method": "POST", "request_sha256": a.request_sha256, "sha256": a.sha256},
-        {"url": API, "method": "POST", "request_sha256": b.request_sha256, "sha256": b.sha256},
+        {
+            "url": API,
+            "method": "POST",
+            "request_index": 0,
+            "request_sha256": a.request_sha256,
+            "sha256": a.sha256,
+        },
+        {
+            "url": API,
+            "method": "POST",
+            "request_index": 1,
+            "request_sha256": b.request_sha256,
+            "sha256": b.sha256,
+        },
     ]
 
 

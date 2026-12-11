@@ -10,8 +10,8 @@ is handed on, not only the ones the contract reads (hard rule 15).
 Every row carries its document's provenance (``document_url``, ``document_sha256``, ``document_retrieved_at``).
 
 A source whose download answers only a POST declares its request in the config (``request``, ADR 0021). The core
-sends each declared body to the source's own ``api_url``; this reader picks bodies by position, in declared order,
-and reads each answer as its own file and page, with its own provenance (the method and the body's sha256 too).
+sends every declared body to the source's own ``api_url`` in declared order; this reader never holds or picks one,
+and reads each answer as its own file and page, with its own provenance (the method, the body's index and sha256).
 
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
 header label, a CSV line with the wrong number of values, a merged cell in an xlsx header row, more rows than
@@ -146,8 +146,8 @@ def _downloads(read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher) -> 
         return
     if not isinstance(get, Scoped):
         raise LayoutError(f"{read_entry.id}: its declared request is sent only through the scoped getter")
-    for index in range(len(cfg.request.payloads())):
-        yield _checked(read_entry, cfg, get.send(index))
+    for raw in get.declared():  # one fetch per declared body, in declared order (ADR 0021)
+        yield _checked(read_entry, cfg, raw)
 
 
 def _checked(read_entry: CatalogEntry, cfg: HttpsFileConfig, raw: RawFetch) -> tuple[bytes, Page]:

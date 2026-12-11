@@ -277,10 +277,10 @@ class Robots:
             return False
         return rp is None or rp.can_fetch(ROBOTS_AGENT, url)
 
-    def wait_turn(self, url: str) -> bool:
-        """Refuse a blocked host, or a path robots.txt disallows (not on a government host); then wait out the
-        host's pace, within the budget. Returns True when robots.txt disallowed the path and the government-host
-        policy overrode it.
+    def wait_turn(self, url: str, *, override: bool = True) -> bool:
+        """Refuse a blocked host, or a path robots.txt disallows (not on a government host, unless ``override`` is
+        False: a declared POST never takes it); then wait out the host's pace, within the budget. Returns True when
+        robots.txt disallowed the path and the government-host policy overrode it.
         """
         from health_data_registry import deadline
         from health_data_registry.fetch import FetchRefused
@@ -290,7 +290,7 @@ class Robots:
         rp = self._rules(host)
         overridden = False
         if rp is not None and not rp.can_fetch(ROBOTS_AGENT, url):
-            if host not in self.government:
+            if host not in self.government or not override:
                 raise FetchRefused(
                     "robots_disallowed",
                     f"The publisher's robots.txt at {host} asks automated tools not to read this address, so it "
@@ -385,8 +385,8 @@ class PoliteGetter:
     # The getter bound to one source (``for_source``): its redirects stay on that source's hosts and follow its
     # type's capabilities, whatever other entry's URL the address also starts with.
     bound: Callable[[Source], Getter] | None = None
-    # The sender bound to one source (``for_request``): sends that source's n-th declared POST body (ADR 0021).
-    sender: Callable[[Source], Callable[[int], RawFetch]] | None = None
+    # The declared request bound to one source (``declared_for``): sends every body it declares (ADR 0021).
+    declarer: Callable[[Source], Callable[[], list[RawFetch]]] | None = None
 
     def __call__(self, url: str) -> RawFetch:
         return self.get(url)
@@ -395,9 +395,10 @@ class PoliteGetter:
         """This getter for one source's reads (adapters.scoped binds every adapter read with it)."""
         return self.bound(source) if self.bound is not None else self.get
 
-    def for_request(self, source: Source) -> Callable[[int], RawFetch] | None:
-        """Send one of ``source``'s declared request bodies by its position (ADR 0021), or None: no sender."""
-        return self.sender(source) if self.sender is not None else None
+    def declared_for(self, source: Source) -> Callable[[], list[RawFetch]] | None:
+        """``source``'s declared request (ADR 0021): one call that sends each body in declared order and returns one
+        fetch per body; None when this getter can't send one."""
+        return self.declarer(source) if self.declarer is not None else None
 
     def pace_for(self, host: str) -> float:
         """The wait this getter's access policy keeps between two requests to ``host``."""
@@ -500,12 +501,20 @@ def fetcher(
             blocked.add(host)
 
     def get(url: str, bound: Source | None = None, request: int | None = None) -> RawFetch:
-        r = _get(url, bound, request)
+        try:
+            r = _get(url, bound, request)
+        except FetchRefused as e:
+            if request is None or e.code == "undeclared_request":
+                raise
+            # A declared request refused by the publisher or the access policy (ADR 0021 section 3): say what it
+            # means and what happens next, never a status alone (hard rule 12).
+            raise FetchRefused(e.code, f"{e.message} {POST_NEXT_STEP}", status=e.status, location=e.location,
+                               retry_after=e.retry_after) from None  # fmt: skip
         # Provenance never carries a key or token the URL held (hard rule 8, sharp edges): the manifest, the fetch
         # log and every answer cite the address without it.
         return RawFetch(url=redact_url(r.url), content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
                         capture_url=redact_url(r.capture_url) if r.capture_url else None, method=r.method,
-                        request_sha256=r.request_sha256)  # fmt: skip
+                        request_sha256=r.request_sha256, request_index=request)  # fmt: skip
 
     def _get(url: str, bound: Source | None = None, request: int | None = None) -> RawFetch:
         shown = redact_url(url)
@@ -519,7 +528,8 @@ def fetcher(
                     "is recorded and not worked around.",
                 )
             seen = len(robots_notes)
-            if policy is not None and policy.wait_turn(url):
+            # A POST never takes the government-host override: robots.txt binds it (ADR 0021 section 3).
+            if policy is not None and policy.wait_turn(url, override=request is None):
                 overridden.append(url)
                 note = "robots_overridden: robots.txt disallows this address; fetched under the government-host policy"
             for new in robots_notes[seen:]:
@@ -608,18 +618,27 @@ def fetcher(
             if log is not None:
                 log.record(shown, ok=True, when=when, http_status=r.status, size=len(r.content), sha256=r.sha256,
                            note=note, capture_url=capture, method=r.method,
-                           request_sha256=r.request_sha256)  # fmt: skip
+                           request_sha256=r.request_sha256, request_index=request)  # fmt: skip
             # The catalogued address is the source URL (hard rule 8): for a dashboard that is the view, never the
             # one-time session URL the data were captured from, which is kept beside it.
             return RawFetch(url=url, content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
-                            capture_url=capture, method=r.method, request_sha256=r.request_sha256)  # fmt: skip
+                            capture_url=capture, method=r.method, request_sha256=r.request_sha256,
+                            request_index=request)  # fmt: skip
 
     def bind(source: Source) -> Getter:
         return lambda url: get(url, source)
 
-    def sender(source: Source) -> Callable[[int], RawFetch]:
-        # Only the source's own api_url is ever posted to, and only with a body its catalog entry declares.
-        return lambda index: get(source.api_url, source, index)
+    def declarer(source: Source) -> Callable[[], list[RawFetch]]:
+        # Only the source's own api_url is ever posted to, and only with the bodies its catalog entry declares, each
+        # in declared order (the adapter never holds or picks one).
+        def send_all() -> list[RawFetch]:
+            request = getattr(source.config(), "request", None)
+            if request is None:
+                raise FetchRefused("undeclared_request", "No catalog entry declares a request for this address, so "
+                                   "nothing was sent.")  # fmt: skip
+            return [get(source.api_url, source, i) for i in range(len(request.payloads()))]
+
+        return send_all
 
     return PoliteGetter(
         get=get,
@@ -627,8 +646,15 @@ def fetcher(
         robots_overrides=robots_notes,
         policy=policy,
         bound=bind,
-        sender=sender,
+        declarer=declarer,
     )
+
+
+# What a refused declared request means for the clinician's answer and who acts on it (ADR 0021 section 3).
+POST_NEXT_STEP = (
+    "The publisher's download has changed, so this source keeps serving its last snapshot until a maintainer "
+    "reviews its catalog entry."
+)
 
 
 def _posts_to(source: Source, url: str) -> bool:

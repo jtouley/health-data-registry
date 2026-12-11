@@ -659,6 +659,16 @@ class CatalogEntry(_Strict):
         return "public" if self.licence.redistribution else "live"
 
     @model_validator(mode="after")
+    def _declared_request_is_refreshed(self) -> CatalogEntry:
+        # ADR 0021: a declared POST is sent by a refresh, never on a clinician's question (a live read).
+        if self.tier == "live" and getattr(self.source.config(), "request", None) is not None:
+            raise ValueError(
+                "a declared request is sent only by a refresh; a source read live (its licence forbids "
+                "redistribution) can't declare one"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _live_only_has_its_models(self) -> CatalogEntry:
         # A live-only source is read only through its compiled models (live.models_for), and `make contracts`
         # generates them from its mart model contract, so it can't land without models, pending or exempt.

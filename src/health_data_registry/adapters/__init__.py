@@ -170,26 +170,26 @@ class NoDeclaredRequest(LayoutError):
 class Scoped:
     """A getter checked against one source's scope (``scoped``), and the one way to send its declared request.
 
-    ``send(index)`` posts the source's own body number ``index`` to its own ``api_url`` (ADR 0021): the adapter
-    chooses which declared body, never its bytes, URL, headers or method.
+    ``declared()`` sends every body the source declares to its own ``api_url``, in declared order, and returns one
+    fetch per body (ADR 0021): the adapter never holds, picks or builds a body, URL, header or method.
     """
 
     entry: CatalogEntry
     check: Callable[[str], str]
     inner: Fetcher
-    sender: Callable[[int], RawFetch] | None
+    declarer: Callable[[], list[RawFetch]] | None
 
     def __call__(self, url: str) -> RawFetch:
         return self.inner(self.check(url))
 
-    def send(self, index: int) -> RawFetch:
-        if self.sender is None:
+    def declared(self) -> list[RawFetch]:
+        if self.declarer is None:
             raise NoDeclaredRequest(
                 f"{self.entry.id}: its declared request is sent only by the access-policy getter bound to it, so "
                 "nothing was sent"
             )
         self.check(self.entry.source.api_url)
-        return self.sender(index)
+        return self.declarer()
 
 
 def scoped(entry: CatalogEntry, get: Fetcher) -> Scoped:
@@ -206,8 +206,8 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Scoped:
     bind = getattr(get, "for_source", None)
     inner: Fetcher = bind(entry.source) if callable(bind) else get
     # Only a getter bound to this very source may send its declared request (never one found by URL prefix).
-    send_for = getattr(get, "for_request", None)
-    sender = send_for(entry.source) if callable(send_for) and callable(bind) else None
+    declared_for = getattr(get, "declared_for", None)
+    declarer = declared_for(entry.source) if callable(declared_for) and callable(bind) else None
 
     def checked(url: str) -> str:
         try:
@@ -223,7 +223,7 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Scoped:
             )
         return norm
 
-    return Scoped(entry=entry, check=checked, inner=inner, sender=sender)
+    return Scoped(entry=entry, check=checked, inner=inner, declarer=declarer)
 
 
 def pages(

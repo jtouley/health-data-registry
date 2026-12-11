@@ -180,99 +180,88 @@ def _member_path(v: str) -> str:
 
 # ------------------------------------------------------------------------------------ declared POST requests
 # ADR 0021: a publisher read endpoint that serves its data only to a POST is declared here, as data. The ceilings
-# are the type's own safety caps (as for every cap in this module), not thresholds a maintainer tunes.
+# are bounds of this schema (ADR 0021 section 2): they limit what a catalog entry may ask the core to send, and
+# raising one is a change to that record, not a config change.
 
-MAX_BODY_BYTES: Final = 16 * 1024  # the serialised body
+MAX_BODY_BYTES: Final = 16 * 1024  # each serialised body
 MAX_BODY_DEPTH: Final = 8  # nesting of objects and lists in a JSON body
 MAX_TEXT: Final = 512  # any one key or text value
-MAX_PARAM_VALUES: Final = 64  # values one parameter range expands to
-MAX_BODIES: Final = 8  # requests one source sends to its api_url
-MAX_PARAM_VALUE: Final = 1_000_000
+MAX_PARAM_VALUES: Final = 64  # values one parameter fills its list with
+MAX_PARAM_VALUE: Final = 100_000
+MAX_PARAMS: Final = 4
+MAX_ELEMENT_KEYS: Final = 8
+MAX_BODIES: Final = 8  # requests one source sends to its api_url: the only request count
 CONTENT_TYPES: Final[dict[str, str]] = {
     "json": "application/json; charset=utf-8",
     "form": "application/x-www-form-urlencoded",
 }
-_PARAM_NAME: Final = r"^[a-z][a-z0-9_]{0,30}$"
-# A placeholder fills a whole text value: "{season}" is the integer, "{season!s}" the same integer as text.
-_PLACEHOLDER: Final = re.compile(r"^\{([a-z][a-z0-9_]{0,30})(!s)?\}$")
-# Body keys that would carry a credential; a public read endpoint never needs one (ADR 0021: no credentials).
-_SECRET_KEY: Final = re.compile(r"(?i)(pass(word)?|secret|token|api[_-]?key|auth|cookie|session|credential)")
-EACH: Final = "$each"  # {"$each": "<param>", "$item": {...}}: a list, one item per value of the parameter
-ITEM: Final = "$item"
+ElementKind = Literal["number", "text"]
 
 
-class IntRange(Strict):
-    """A declared parameter: every integer from ``first`` to ``last``, at most MAX_PARAM_VALUES of them."""
+class BodyParam(Strict):
+    """A declared parameter: fills the list at one top-level key of every body with one element per integer from
+    ``first`` to ``last``, each shaped by ``each``, as whole JSON values (never text inside a string)."""
 
+    at: str = Field(pattern=r"^/[^/~]{1,64}$")  # a JSON pointer of one step: a top-level key
     first: int = Field(ge=0, le=MAX_PARAM_VALUE)
     last: int = Field(ge=0, le=MAX_PARAM_VALUE)
+    each: ElementKind | dict[str, ElementKind]
+
+    @field_validator("each")
+    @classmethod
+    def _element(cls, v: ElementKind | dict[str, ElementKind]) -> ElementKind | dict[str, ElementKind]:
+        if isinstance(v, dict) and not 0 < len(v) <= MAX_ELEMENT_KEYS:
+            raise ValueError(f"an element shape has 1 to {MAX_ELEMENT_KEYS} keys")
+        return v
 
     @model_validator(mode="after")
-    def _bounded(self) -> IntRange:
+    def _bounded(self) -> BodyParam:
         if self.last < self.first:
             raise ValueError(f"a parameter range ends ({self.last}) before it starts ({self.first})")
         if self.last - self.first + 1 > MAX_PARAM_VALUES:
             raise ValueError(f"a parameter range may hold at most {MAX_PARAM_VALUES} values")
         return self
 
-    def values(self) -> range:
-        return range(self.first, self.last + 1)
+    @property
+    def key(self) -> str:
+        return self.at[1:]
+
+    def elements(self) -> list[Any]:
+        def one(kind: ElementKind, n: int) -> int | str:
+            return n if kind == "number" else str(n)
+
+        each = self.each
+        if isinstance(each, dict):
+            return [{k: one(kind, n) for k, kind in each.items()} for n in range(self.first, self.last + 1)]
+        return [one(each, n) for n in range(self.first, self.last + 1)]
 
 
-def _text(v: str, where: str) -> str:
-    if len(v) > MAX_TEXT:
-        raise ValueError(f"{where}: a text value may be at most {MAX_TEXT} characters")
-    if any(ch in v for ch in "\r\n\x00"):
-        raise ValueError(f"{where}: a text value may not hold a line break or NUL")
-    return v
+def _checked_value(value: Any, depth: int, where: str) -> None:
+    """A declared body value: JSON with whole numbers, bounded depth and text, and no credential-named key."""
+    from health_data_registry.access import _secret
 
-
-def _expand(value: Any, params: dict[str, IntRange], bound: dict[str, int], depth: int, where: str) -> Any:
-    """``value`` with every ``$each`` list expanded and every placeholder filled; anything else refused."""
     if depth > MAX_BODY_DEPTH:
         raise ValueError(f"{where}: the body nests deeper than {MAX_BODY_DEPTH} levels")
-    if isinstance(value, bool) or value is None or isinstance(value, int):
-        return value
+    if value is None or isinstance(value, bool | int):
+        return
     if isinstance(value, float):
         raise ValueError(f"{where}: a body holds whole numbers only, not {value!r}")
     if isinstance(value, str):
-        _text(value, where)
-        m = _PLACEHOLDER.match(value)
-        if m is None:
-            if "{" in value or "}" in value:
-                raise ValueError(
-                    f"{where}: {value!r} is not a placeholder ({{name}} or {{name!s}}) nor plain text"
-                )
-            return value
-        name = m.group(1)
-        if name not in bound:
-            raise ValueError(f"{where}: {value!r} names no parameter of an enclosing {EACH}")
-        return str(bound[name]) if m.group(2) else bound[name]
+        if len(value) > MAX_TEXT:
+            raise ValueError(f"{where}: a text value may be at most {MAX_TEXT} characters")
+        return
     if isinstance(value, list):
-        return [_expand(v, params, bound, depth + 1, f"{where}[{i}]") for i, v in enumerate(value)]
+        for i, v in enumerate(value):
+            _checked_value(v, depth + 1, f"{where}[{i}]")
+        return
     if isinstance(value, dict):
-        if EACH in value or ITEM in value:
-            if set(value) != {EACH, ITEM}:
-                raise ValueError(f"{where}: a {EACH} block has exactly two keys, {EACH} and {ITEM}")
-            name = value[EACH]
-            if name not in params:
-                raise ValueError(f"{where}: {EACH} names {name!r}, which is not a declared parameter")
-            if name in bound:
-                raise ValueError(f"{where}: {EACH} {name!r} is already being expanded")
-            return [
-                _expand(value[ITEM], params, {**bound, name: n}, depth + 1, f"{where}[{name}={n}]")
-                for n in params[name].values()
-            ]
-        out: dict[str, Any] = {}
         for k, v in value.items():
-            if not isinstance(k, str) or not k or k.startswith("$"):
-                raise ValueError(
-                    f"{where}: {k!r} is not a body key (keys are text, and $ starts {EACH} only)"
-                )
-            if _SECRET_KEY.search(k):
-                raise ValueError(f"{where}: {k!r} looks like a credential; a declared request carries none")
-            out[_text(k, where)] = _expand(v, params, bound, depth + 1, f"{where}.{k}")
-        return out
+            if not isinstance(k, str) or not k or len(k) > MAX_TEXT:
+                raise ValueError(f"{where}: {k!r} is not a body key (text of 1 to {MAX_TEXT} characters)")
+            if _secret(k):
+                raise ValueError(f"{where}: {k!r} is a credential's name; a declared request carries none")
+            _checked_value(v, depth + 1, f"{where}.{k}")
+        return
     raise ValueError(f"{where}: {type(value).__name__} is not a JSON value")
 
 
@@ -280,25 +269,20 @@ class PostRequest(Strict):
     """A declared POST to the source's own ``api_url`` (ADR 0021): fixed bodies, expanded when the catalog loads.
 
     Nothing here comes from a question, a tool argument, the environment, the clock or a response: the bodies are
-    data in the catalog, and parameters are declared integer ranges. The core sends them; an adapter picks a body
-    by its position, never by its bytes. No header, URL or method other than POST can be declared.
+    data in the catalog, and a parameter fills a declared empty list with whole JSON values. The core sends every
+    body; an adapter never holds or chooses one. No header, URL or method other than POST can be declared.
     """
 
     method: Literal["POST"]
     encoding: Literal["json", "form"]
     bodies: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_BODIES)
-    params: dict[str, IntRange] = Field(default_factory=dict, max_length=4)
-
-    @field_validator("params")
-    @classmethod
-    def _param_names(cls, v: dict[str, IntRange]) -> dict[str, IntRange]:
-        for name in v:
-            if not re.match(_PARAM_NAME, name):
-                raise ValueError(f"parameter name {name!r} must be lower-case letters, digits and _")
-        return v
+    params: list[BodyParam] = Field(default_factory=list, max_length=MAX_PARAMS)
 
     @model_validator(mode="after")
     def _payloads_checked(self) -> PostRequest:
+        keys = [p.key for p in self.params]
+        if len(set(keys)) != len(keys):
+            raise ValueError("each parameter fills a different key")
         self.payloads()  # every body expands, serialises and fits, or the catalog entry is refused
         return self
 
@@ -312,13 +296,18 @@ class PostRequest(Strict):
             where = f"request body {i + 1}"
             if not body:
                 raise ValueError(f"{where} is empty (a POST with no body is a GET the endpoint should allow)")
-            expanded = _expand(body, self.params, {}, 1, where)
+            _checked_value(body, 1, where)
+            filled = dict(body)
+            for p in self.params:
+                if filled.get(p.key) != []:
+                    raise ValueError(f"{where}: a parameter fills {p.at}, which the body must declare as []")
+                filled[p.key] = p.elements()
             if self.encoding == "form":
-                if not all(isinstance(v, str) for v in expanded.values()):
+                if not all(isinstance(v, str) for v in filled.values()):
                     raise ValueError(f"{where}: a form body maps text to text only")
-                data = urlencode(expanded).encode("ascii")
+                data = urlencode(sorted(filled.items())).encode("ascii")
             else:
-                data = json.dumps(expanded, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                data = json.dumps(filled, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()
             if len(data) > MAX_BODY_BYTES:
                 raise ValueError(
                     f"{where} is {len(data):,} bytes; the most a body may be is {MAX_BODY_BYTES:,}"
@@ -361,17 +350,12 @@ class HttpsFileConfig(Strict):
     request: PostRequest | None = None
 
     @model_serializer(mode="wrap")
-    def _request_digest(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    def _request_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # Absent, ``request`` isn't written out, so every GET source's method digest (and snapshot id) stays as it
-        # was. Present, the sha256 of each body's exact bytes is written beside it: the digest sorts keys, and a
-        # body's key order is part of what is sent.
+        # was (ADR 0021 section 4).
         data: dict[str, Any] = handler(self)
         if self.request is None:
             data.pop("request", None)
-        else:
-            import hashlib
-
-            data["request_sha256"] = [hashlib.sha256(b).hexdigest() for b in self.request.payloads()]
         return data
 
     @field_validator("zip_member")

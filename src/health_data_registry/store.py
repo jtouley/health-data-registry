@@ -82,6 +82,7 @@ class RawFetch:
     # A GET leaves both at their defaults, and nothing about it is recorded differently.
     method: str = "GET"
     request_sha256: str | None = None
+    request_index: int | None = None  # which declared body (0-based, in declared order)
 
 
 @dataclass(frozen=True)
@@ -175,6 +176,7 @@ class FetchLog:
         capture_url: str | None = None,
         method: str = "GET",
         request_sha256: str | None = None,
+        request_index: int | None = None,
     ) -> dict[str, Any]:
         """Append one attempt. ``note`` records an access-policy decision on it (e.g. a robots.txt override)."""
         row = {
@@ -189,7 +191,11 @@ class FetchLog:
             **({"note": note} if note else {}),
             **({"capture_url": capture_url} if capture_url else {}),
             # A POST names its method and body (ADR 0021); a GET's row is unchanged.
-            **({"method": method, "request_sha256": request_sha256} if method != "GET" else {}),
+            **(
+                {"method": method, "request_index": request_index, "request_sha256": request_sha256}
+                if method != "GET"
+                else {}
+            ),
         }
         target = self.path(when)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -269,14 +275,20 @@ def write_raw(lake: Path, fetches: Sequence[RawFetch]) -> None:
             tmp.replace(target)
 
 
-def request_provenance(fetches: Sequence[RawFetch]) -> list[dict[str, str | None]]:
-    """For a source read with a declared POST (ADR 0021): each fetch's URL, method, body sha256 and response
-    sha256, in the order of the manifest's source_urls, since the URL alone no longer says what was asked. Empty
+def request_provenance(fetches: Sequence[RawFetch]) -> list[dict[str, str | int | None]]:
+    """For a source read with a declared POST (ADR 0021): each fetch's URL, method, body index, body sha256 and
+    response sha256, in the order of the manifest's source_urls, since the URL alone no longer says what was asked. Empty
     for a GET source, so its manifest is as it was."""
     if all(f.method == "GET" for f in fetches):
         return []
     return [
-        {"url": f.url, "method": f.method, "request_sha256": f.request_sha256, "sha256": f.sha256}
+        {
+            "url": f.url,
+            "method": f.method,
+            "request_index": f.request_index,
+            "request_sha256": f.request_sha256,
+            "sha256": f.sha256,
+        }
         for f in fetches
     ]
 
