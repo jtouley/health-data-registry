@@ -142,6 +142,7 @@ class Source:
     path: str | None = None
     ds: Dataset | None = None  # live only: the contract that normalises the records
     records: list[dict[str, Any]] | None = None  # live only: held in memory, never written
+    provenance: tuple[str, str] | None = None  # live only: the read's snapshot id and raw sha256s (live.py)
 
 
 @dataclass(frozen=True)
@@ -183,7 +184,7 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
             con.execute(f"CREATE VIEW {_q(s.dataset_id)} AS SELECT * FROM read_parquet('{lit}')")  # noqa: S608 - quoted identifier, verified cache path
             parquet.append(s.path)
         elif s.kind == "live" and s.ds is not None:
-            load_live(con, s.ds, list(s.records or []))
+            load_live(con, s.ds, list(s.records or []), provenance=s.provenance)
         else:
             raise ValueError(f"unknown source kind {s.kind!r} for {s.dataset_id}")
     harden(con, allowed_paths=parquet, memory_limit=memory_limit)

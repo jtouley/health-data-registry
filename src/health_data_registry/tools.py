@@ -430,11 +430,16 @@ def series_for(
 
 def _generic_labels(ds: Dataset, condition: str) -> list[str]:
     """The catalog labels a question names, read through the generic series: as asked, else with the generic
-    series' asked_with words taken out ("hepatitis B vaccination coverage" names the label "Hepatitis B")."""
+    series' asked_with words taken out ("hepatitis B vaccination coverage" names the label "Hepatitis B"). A dataset
+    that is one condition throughout reads its own named series' asked_with words the same way, so "Candidozyma
+    auris resistance" names the label "Candida auris" through its declared alias."""
     labels = catalogued_labels(ds, condition)
     if labels:
         return labels
-    gate = {w for g in ds.semantic.generic_series for x in g.asked_with for w in norm_label(x).split()}
+    words = [x for g in ds.semantic.generic_series for x in g.asked_with]
+    if ds.entry.conditions.dimension is None:
+        words += [x for s in ds.semantic.series for x in s.asked_with]
+    gate = {w for x in words for w in norm_label(x).split()}
     core = " ".join(w for w in norm_label(condition).split() if w not in gate and w not in _CONNECTORS)
     return catalogued_labels(ds, core) if gate and core and core != norm_label(condition) else []
 
@@ -640,7 +645,7 @@ def unknown_condition(
     words = {w for w in _specific_words(want) if len(w) >= 4}
     nearest = [v for k, v in sorted(labels.items()) if words & set(k.split()) and v not in did_you_mean][:8]
     who = f"{source_id} doesn't report" if source_id else "No loaded source reports"
-    near = [*gated_hints(registry, condition), *table_only_sources(registry, condition), *nearest]
+    near = [*gated_hints(registry, condition, source_id), *table_only_sources(registry, condition), *nearest]
     # A decline for one source checks the whole catalog first: other sources that report the words are named.
     elsewhere = (
         list(dict.fromkeys(f"{s.label} ({ds.id})" for ds, s in series_for(registry, condition)))[:8]
