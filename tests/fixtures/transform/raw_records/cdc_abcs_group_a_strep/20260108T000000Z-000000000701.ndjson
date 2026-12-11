@@ -1,0 +1,12 @@
+{"year": "2020", "value": "8.0", "units": "Per 100,000 population", "bacteria": "Group A Streptococcus", "topic": "Case rates", "viewby": "Overall"}
+{"year": "2020", "value": "8.0", "units": "Per 100,000 population", "bacteria": "Group A Streptococcus", "topic": "Case rates", "viewby": "Age", "viewby2": "Overall"}
+{"year": "2020", "value": "20.0", "units": "Per 100,000 population", "bacteria": "Group A Streptococcus", "topic": "Case rates", "viewby": "Age", "viewby2": "≥65 years old"}
+{"year": "2020", "value": "7.5", "units": "Per 100,000 population", "bacteria": "Group A Streptococcus", "topic": "Case rates", "viewby": "Sex", "viewby2": "Female"}
+{"year": "2020", "value": "0.9", "units": "Per 100,000 population", "bacteria": "Group A Streptococcus", "topic": "Death rates", "viewby": "Overall"}
+{"year": "2020", "value": "1.5", "units": "Per 100,000 population", "bacteria": "Group A Streptococcus", "topic": "Syndromes", "viewby": "Necrotizing fasciitis"}
+{"year": "2020", "value": "25000", "units": "Counts", "bacteria": "Group A Streptococcus", "topic": "Number of cases and deaths", "viewby": "ALL", "viewby2": "Total cases"}
+{"year": "2020", "value": "2500", "units": "Counts", "bacteria": "Group A Streptococcus", "topic": "Number of cases and deaths", "viewby": "ALL", "viewby2": "Number of deaths"}
+{"year": "2020", "value": "1500", "units": "Counts", "bacteria": "Group A Streptococcus", "topic": "Antibiotic resistance", "viewby": "Number of isolates"}
+{"year": "2020", "value": "0.2", "units": "Percent", "bacteria": "Group A Streptococcus", "topic": "Antibiotic resistance", "viewby": "Clindamycin**"}
+{"year": "2020", "value": "0.25", "units": "Percent", "bacteria": "group A Streptococcus", "topic": "emm 1", "viewby": "375"}
+{"year": "2020", "value": "0.75", "units": "Percent", "bacteria": "group A Streptococcus", "topic": "Other", "viewby": "1125"}
