@@ -78,3 +78,62 @@ def render(table: Table) -> bytes:
     out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
     out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
     return bytes(out)
+
+
+# ------------------------------------------------------------------------------------------- ruled tables
+
+CELL_W, LABEL_W = 70.0, 110.0
+
+
+@dataclass(frozen=True)
+class Ruled:
+    """A table whose every cell is a stroked box, as CDC's NNDSS annual tables print it. Each cell is a tuple of
+    the lines printed in its box (a wrapped header is several lines); the first row is the header."""
+
+    rows: tuple[tuple[tuple[str, ...], ...], ...]
+
+
+def _ruled_ops(table: Ruled) -> list[str]:
+    ops: list[str] = []
+    y = 60.0
+    for row in table.rows:
+        height = 2 * PAD + LINE * max(len(c) for c in row)
+        x = GROUP_X
+        for i, cell in enumerate(row):
+            w = LABEL_W if i == 0 else CELL_W
+            ops.append(f"{x:.2f} {HEIGHT - y - height:.2f} {w:.2f} {height:.2f} re S")
+            for k, line in enumerate(cell):
+                ops.append(
+                    f"BT /F1 {SIZE:g} Tf {x + 3:.2f} {HEIGHT - y - PAD - SIZE - k * LINE:.2f} Td ({_esc(line)}) Tj ET"
+                )
+            x += w
+        y += height
+    return ops
+
+
+def render_ruled(*pages: Ruled) -> bytes:
+    """A PDF with one ruled table per page (the header repeated on each), its text in WinAnsi (so '—' prints)."""
+    contents = ["\n".join(_ruled_ops(t)).encode("cp1252") for t in pages]
+    n = len(pages)
+    kids = " ".join(f"{3 + 2 * i} 0 R" for i in range(n))
+    font = 3 + 2 * n
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {n} >>".encode()]
+    for i, content in enumerate(contents):
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {WIDTH:g} {HEIGHT:g}] "
+            f"/Resources << /Font << /F1 {font} 0 R >> >> /Contents {4 + 2 * i} 0 R >>".encode()
+        )
+        objects.append(
+            b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream"
+        )
+    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
