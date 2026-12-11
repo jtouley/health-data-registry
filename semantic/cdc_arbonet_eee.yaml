@@ -22,7 +22,7 @@ metrics:
     uncertainty_reason: "A count of reported cases; CDC publishes no interval for it."
 series:
   - condition: "Eastern equine encephalitis virus disease"
-    label: "Neuroinvasive Eastern equine encephalitis virus disease (eastern equine encephalitis virus neuroinvasive disease), reported cases by state of residence (CDC ArboNET)"
+    label: "Neuroinvasive Eastern equine encephalitis virus disease (Eastern equine encephalitis virus neuroinvasive disease), reported cases by state of residence (CDC ArboNET)"
     metric: reported_cases
     measure: cases
     filters: {type_of_case: "Neuroinvasive disease cases"}

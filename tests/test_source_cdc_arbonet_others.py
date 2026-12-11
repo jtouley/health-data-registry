@@ -91,7 +91,9 @@ def test_neuroinvasive_counts_read_by_year_without_the_cumulative_row(
     assert sorted((o.year, o.value) for o in got) == [(int(y), float(n)) for y, (_a, n) in YEARS.items()]
 
 
-def test_a_rate_and_a_trend_answer_for_a_state(real: tuple[Registry, Engine, tuple[str, ...]]) -> None:
+def test_a_rate_a_trend_and_a_comparison_answer_for_a_state(
+    real: tuple[Registry, Engine, tuple[str, ...]],
+) -> None:
     reg, eng, (ds_id, label, state, _postal, _fips) = real
     rate = _table(analysis.get_rate(reg, eng, condition=label, year=2025, locations=[state], source_id=ds_id,
                                     fmt="json"))  # fmt: skip
@@ -99,6 +101,9 @@ def test_a_rate_and_a_trend_answer_for_a_state(real: tuple[Registry, Engine, tup
     trend = analysis.get_trend(reg, eng, condition=label, location=state, fit_on="counts", source_id=ds_id,
                                fmt="json")  # fmt: skip
     assert isinstance(trend, dict) and "refused" not in trend, trend
+    both = analysis.compare_rates(reg, eng, condition=f"Neuroinvasive {label}", location=state, year=2025,
+                                  other_year=2024, source_id=ds_id, fmt="json")  # fmt: skip
+    assert isinstance(both, dict) and "rows" in both and "refused" not in both, both
 
 
 def _neuro_wordings(label: str) -> list[str]:
@@ -125,16 +130,19 @@ def test_a_question_naming_the_disease_finds_this_source(ds_id: str, label: str)
     assert ds_id in [r[0] for r in rows["rows"][:3]], rows["rows"][:3]
 
 
-_COLS = {"type": "VARCHAR", "year": "VARCHAR", "state": "VARCHAR", "reported_cases": "BIGINT"}
+_COLS = {"type": "VARCHAR", "year": "VARCHAR", "state": "VARCHAR", "reported_cases": "BIGINT",
+         "legend_categories": "VARCHAR"}  # fmt: skip
 
 
-def _status(ds_id: str, rows: list[tuple[str, str, str, int]], rule_id: str) -> str:
+def _status(ds_id: str, rows: list[tuple[str, str, str, int]] | list[tuple[str, str, str, int, str | None]],
+            rule_id: str) -> str:  # fmt: skip
+    """The rule's status on these rows; a row without a fifth value has a blank map band."""
     rules = [r for r in quality.rules_for(load_registry(ROOT).get(ds_id).contract) if r.id == rule_id]
     assert len(rules) == 1, rule_id
     con = duckdb.connect()
     con.execute(f"CREATE TABLE t ({', '.join(f'{c} {t}' for c, t in _COLS.items())})")
     for r in rows:
-        con.execute("INSERT INTO t VALUES (?, ?, ?, ?)", list(r))
+        con.execute("INSERT INTO t VALUES (?, ?, ?, ?, ?)", [*r, None][:5])
     return str(quality.run_rules(con, "t", rules).results[0]["status"])
 
 
@@ -158,4 +166,9 @@ def test_each_rule_fires_on_the_case_it_names(ds_id: str) -> None:
     assert _status(ds_id, [(ALL, "2025", "MI", 1), (ALL, "2003-2025", "MI", 1)], year) == "pass"
     assert _status(ds_id, [(ALL, "2025*", "MI", 1)], year) == "fail"
     key = "one_row_per_type_year_state"
+    assert _status(ds_id, [(ALL, "2025", "MI", 1)], key) == "pass"
     assert _status(ds_id, [(ALL, "2025", "MI", 1)] * 2, key) == "warn"
+    band = "legend_band_is_a_map_band"
+    on_map = [(ALL, "2025", "MI", 1, "1 to 3"), (ALL, "2024", "MI", 12, ">10"), (ALL, "2023", "MI", 1, None)]
+    assert _status(ds_id, on_map, band) == "pass"
+    assert _status(ds_id, [(ALL, "2025", "MI", 1, "1 to 6")], band) == "warn"

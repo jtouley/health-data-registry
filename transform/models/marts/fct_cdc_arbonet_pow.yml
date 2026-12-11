@@ -105,9 +105,10 @@ models:
     - type: not_null
   - name: place_level
     data_type: varchar
-    description: 'What kind of place the row is: ''state'' for the 50 states and DC, and ''not stated'' for any
-      other code (none on 2026-12-11; a territory, a national row or a blank would show here, never as a state).
-      Read from CDC''s postal code; it qualifies the row and removes nothing.'
+    description: 'What kind of place the row is: ''territory'' for Puerto Rico (PR; none in this file on 2026-12-11,
+      but the same ArboNET system reports PR in cdc_arbonet_wnv), ''state'' for the 50 states and DC, and ''not
+      stated'' for any other code (none on 2026-12-11; another territory, a national row or a blank would show here,
+      never as a state). Read from CDC''s postal code; it qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -117,6 +118,10 @@ models:
       missing_codes: []
       derived_by:
         cases:
+        - when:
+            column: state
+            equals: PR
+          then: territory
         - when:
             column: state
             matches: AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY
@@ -129,6 +134,7 @@ models:
         name: fct_cdc_arbonet_pow_place_level_declared
         arguments:
           values:
+          - '''territory'''
           - '''state'''
           - '''not stated'''
           quote: false

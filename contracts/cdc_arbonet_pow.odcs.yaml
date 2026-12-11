@@ -128,7 +128,7 @@ schema:
         logicalType: string
         required: true
         description: "The patient's state of residence by its two-letter postal code as CDC writes it. Residence, not where the infection was acquired (CDC: 'reported by county of residence, not the location ... of exposure')."
-        examples: ["NY", "NY"]
+        examples: ["NY", "MA"]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: State}
