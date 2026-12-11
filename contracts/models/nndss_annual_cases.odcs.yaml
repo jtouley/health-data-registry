@@ -17,7 +17,7 @@ description:
     is a separate, unverified observation, never in its place. Never add conditions together, never add a total row to its
     parts, never count a flagged count as 0, and never add these to the weekly counts (nndss_weekly_cases). Built by transform/models/marts/nndss_annual_cases.sql,
     generated from this contract's view of fct_cdc_nndss_annual.
-  limitations: 'The limits of fct_cdc_nndss_annual and its source contract: provisional reported cases, revised in later weeks;
+  limitations: 'The same limits as the source contract: provisional reported cases, revised in later weeks;
     whether the restated figure counts the same cases as the year''s own year-to-date is an open question there. These are
     not CDC''s finalized annual tables.'
   authoritativeDefinitions:

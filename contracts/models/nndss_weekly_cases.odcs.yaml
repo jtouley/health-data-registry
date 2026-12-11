@@ -17,7 +17,7 @@ description:
     from the last week here. Never add conditions together, never add weekly counts into a year, never add a total row to its parts, never count a flagged
     count as 0, and never add a label's Total to its Confirmed and Probable labels. Built by transform/models/marts/nndss_weekly_cases.sql,
     generated from this contract's view of fct_cdc_nndss_weekly.
-  limitations: 'The limits of fct_cdc_nndss_weekly and its source contract: provisional reported cases by jurisdiction of
+  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of
     residence, revised in later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels
     are open questions there. CDC''s finalized annual counts are not here yet.'
   authoritativeDefinitions:

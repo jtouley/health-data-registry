@@ -157,6 +157,25 @@ class Coverage:
         last = self.year_end if self.year_end is not None else 9999
         return not ((start is not None and start > last) or (end is not None and end < self.year_start))
 
+    def years_outside(self, start: int | None, end: int | None) -> list[str]:
+        """The asked years the declared years don't hold, as spans in words ("2014 to 2021", "2024"), when they
+        overlap only in part; [] when they hold all of them. An open start or end asked is not a gap."""
+        gaps: list[tuple[int, int]] = []
+        if start is not None and start < self.year_start:
+            gaps.append((start, min(self.year_start - 1, end if end is not None else self.year_start - 1)))
+        if end is not None and self.year_end is not None and end > self.year_end:
+            gaps.append((max(self.year_end + 1, start if start is not None else self.year_end + 1), end))
+        return [f"{a}" if a == b else f"{a} to {b}" for a, b in gaps if a <= b]
+
+    @property
+    def held_words(self) -> str:
+        """The declared years in the words the question's years are read in: "2023", "2022 onward", "2018 to 2022"."""
+        if self.year_end == self.year_start:
+            return str(self.year_start)
+        return (
+            f"{self.year_start} onward" if self.year_end is None else f"{self.year_start} to {self.year_end}"
+        )
+
     @property
     def nationwide(self) -> bool:
         """Declares a whole country or more, so a question that names no place still fits it."""
