@@ -53,6 +53,7 @@ import yaml
 
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
+from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
     Contract,
@@ -908,31 +909,6 @@ def _key_sql(col: str) -> str:
     return label_key_sql(_q(col))
 
 
-PERIOD_STATUS = "period_status"
-UNMARKED_STATUS = (
-    "not marked provisional by the publisher, which marks its provisional rows; it does not say an unmarked row "
-    "is final"
-)
-
-
-def period_status_sql(contract: Contract) -> str | None:
-    """How final the publisher says a row is, from what the contract declares (idDimensions), never per source:
-    its own mark where it has a column for it (provisionalFlag), else its statement for the whole dataset
-    (datasetStatus), else None (it marks no status)."""
-    if contract.provisional_column:
-        mark = f"nullif(trim({_q(contract.provisional_column)}), '')"
-        return (
-            f"CASE WHEN {mark} IS NOT NULL THEN 'provisional: the publisher marks this row ' || chr(39) || {mark} "
-            f"|| chr(39) ELSE {_lit(UNMARKED_STATUS)} END"
-        )
-    status = contract.dataset_status
-    if status:
-        return _lit(
-            f"{status.status}: the publisher says of the whole dataset '{status.statement}' ({status.source})"
-        )
-    return None
-
-
 def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     """The intermediate columns each contract property adds: (name, dbt type, SQL, description)."""
     total = contract.total_rows
@@ -1024,7 +1000,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                 status,
                 "How final the publisher says this row is, from the contract's idDimensions: its own provisional "
                 "mark as published (provisionalFlag), an unmarked row never called final, or its statement for "
-                "the whole dataset with where it says so (datasetStatus).",
+                "the whole dataset (datasetStatus; where it says so is in the contract and provenance).",
             )
         )
     taken = contract.column_names
@@ -1160,7 +1136,8 @@ def intermediate_yml(ds: Dataset) -> str:
     columns += [{"name": p, "data_type": "varchar", "description": PROVENANCE_DOCS[p]} for p in PROVENANCE]
     columns += [
         {"name": name, "data_type": typ, "description": desc, "meta": {"derived_from_contract": True}}
-        # Every row says how final it is wherever the contract declares it, so the column is never empty.
+        # Non-null by construction today (a literal, or a CASE with a literal ELSE): kept as a guard so a later
+        # change to period_status_sql can never leave a declaring source's row without a status.
         | ({"data_tests": ["not_null"]} if name == PERIOD_STATUS else {})
         for name, typ, _sql, desc in derived_columns(ds.contract)
     ]

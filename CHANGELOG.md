@@ -60,10 +60,11 @@ All notable changes to this project are documented here. The format follows
 
 - Provisional rows said they had no status. NCHS marks every 2025-26 row of its weekly percent of deaths
   '(provisional)' and the contract names that column, but every answer row said "the publisher marks no
-  provisional or final status". Each row now carries the publisher's own mark, read generally from the contract's
-  `idDimensions.provisionalFlag`, and a row without it says it is unmarked, never final. A publisher's statement for
-  a whole table is now declared as `idDimensions.datasetStatus` and quoted on every row (#191): NREVSS test
-  positivity ("All data are provisional and subject to change."; contract 0.2.0, re-pull).
+  provisional or final status". Each row now carries the publisher's own mark, read from the contract's
+  `idDimensions.provisionalFlag` (for any dataset, not only NCHS), and a row without it says it is unmarked, never
+  final. A total over several rows says how many of them are marked. A publisher's statement for a whole table is
+  now declared as `idDimensions.datasetStatus` and quoted on every row (#191): NREVSS test positivity ("All data
+  are provisional and subject to change."; contract 0.2.0, re-pull).
 - The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
   branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
   fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main

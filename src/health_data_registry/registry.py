@@ -943,6 +943,12 @@ def _id_dimensions(value: Any, where: str, cols: Sequence[Column]) -> tuple[str 
                 f"{where}: idDimensions declares both a provisional column and a dataset-wide status; the "
                 "publisher's per-row mark is the one to read, so declare one of them"
             )
+        marked = next((c.name for c in cols if c.period_marks), None)
+        if marked is not None:
+            raise RegistryError(
+                f"{where}: idDimensions declares a dataset-wide status, but column {marked} has periodMarks; the "
+                "publisher's mark on each period is the one to read, so declare one of them"
+            )
         status = DatasetStatus(st, said, src)
     return (None if flag is None else str(flag)), status
 
@@ -2202,6 +2208,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 "overlap or count different things; filter each to one value"
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
+    _check_period_status_readable(entry.id, contract, semantic)
     _check_load_metadata(entry, contract)
     _check_covariate(entry, semantic)
     for c in contract.columns:
@@ -2226,6 +2233,19 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 raise RegistryError(
                     f"{entry.id}: notIncidence names {unknown[0]!r}, which is not in the catalog's conditions.labels"
                 )
+
+
+def _check_period_status_readable(dataset: str, contract: Contract, semantic: SemanticModel) -> None:
+    """A running total says how final it is from the week it is read at (query._compile_cumulative), which does not
+    read idDimensions yet: refuse the pair rather than let a declared status go unread."""
+    if not (contract.provisional_column or contract.dataset_status):
+        return
+    running = [m.name for m in semantic.metrics if m.aggregation == "cumulative_latest"]
+    if running:
+        raise RegistryError(
+            f"{dataset}: idDimensions declares a provisional status, but metric {running[0]} is a running total "
+            "(cumulative_latest), whose answers don't read that declaration yet; drop one of them"
+        )
 
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).

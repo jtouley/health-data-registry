@@ -2112,7 +2112,7 @@ def series_rows(
             n_empty = int(get(r, "suppressed_rows"))
             status = (
                 f"no total: {n_empty} value{'s' if n_empty != 1 else ''} suppressed or missing in the source"
-            )
+            ) + (f"; {declared}" if declared else "")
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2).
             status = "suppressed or not published: the publisher's cell for this row is empty" + (

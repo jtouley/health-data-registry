@@ -410,7 +410,7 @@ models:
     data_type: varchar
     description: 'How final the publisher says this row is, from the contract''s idDimensions: its own provisional
       mark as published (provisionalFlag), an unmarked row never called final, or its statement for the whole dataset
-      with where it says so (datasetStatus).'
+      (datasetStatus; where it says so is in the contract and provenance).'
     meta:
       derived_from_contract: true
     data_tests:

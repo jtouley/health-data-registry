@@ -4,5 +4,5 @@
 select
   stg.*,
   false AS "is_total_row",
-  'provisional: the publisher says of the whole dataset ''All data are provisional and subject to change.'' (https://data.cdc.gov/api/views/seuz-s2cv.json)' AS "period_status"
+  'provisional: the publisher says of the whole dataset "All data are provisional and subject to change."' AS "period_status"
 from {{ ref('stg_cdc_nrevss_positivity') }} as stg

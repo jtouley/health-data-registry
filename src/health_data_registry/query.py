@@ -18,6 +18,7 @@ import duckdb
 import sqlglot
 
 from health_data_registry import deadline
+from health_data_registry.period_status import PERIOD_STATUS, period_status_sql, summed_period_status_sql
 from health_data_registry.registry import (
     Column,
     Dataset,
@@ -41,7 +42,6 @@ from health_data_registry.sql_guard import (
 )
 from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
-from health_data_registry.transform_gen import PERIOD_STATUS, period_status_sql
 
 MAX_ROWS = 5000
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
@@ -345,6 +345,12 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
+        summed_status = summed_period_status_sql(ds.contract)
+        if summed_status:
+            # The intermediate model's per-row period_status (period_status.py), told for the rows this total adds:
+            # how many the publisher marks provisional, or its statement for the whole dataset.
+            sel.append(f"{summed_status} AS {PERIOD_STATUS}")
+            out_cols.append(PERIOD_STATUS)
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
@@ -380,7 +386,7 @@ def compile_metric(
             out_cols = [*out_cols, "period_mark"]
         status = period_status_sql(ds.contract)
         if status:
-            # The intermediate model's period_status column (transform_gen.derived_columns), read with the same
+            # The intermediate model's period_status column (period_status.py), read with the same
             # generated SQL until answers read the gate-passed build (ADR 0020): never derived here.
             sel.append(f"{status} AS {PERIOD_STATUS}")
             out_cols.append(PERIOD_STATUS)

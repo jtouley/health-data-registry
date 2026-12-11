@@ -96,14 +96,14 @@ def test_get_series_reads_each_published_percent_and_never_adds(real: tuple[Regi
 
 def test_every_row_carries_cdcs_dataset_wide_provisional_status(real: tuple[Registry, Engine, Path]) -> None:
     """Issue #191: CDC says of the whole table "All data are provisional and subject to change." and has no per-row
-    column, so the contract quotes it (idDimensions.datasetStatus) and every row says it, with its source."""
+    column, so the contract quotes it (idDimensions.datasetStatus) and every row says it. Its source stays in the
+    contract and provenance, never in each row (hard rule 17: a URL only when asked)."""
     reg, eng, _ = real
     out = tools.get_series(reg, eng, condition="RSV", source_id=DS, fmt="json")
     assert isinstance(out, dict), out
     at = {c: i for i, c in enumerate(out["columns"])}
     assert {r[at["period_status"]] for r in out["rows"]} == {
-        "provisional: the publisher says of the whole dataset 'All data are provisional and subject to change.' "
-        "(https://data.cdc.gov/api/views/seuz-s2cv.json)"
+        'provisional: the publisher says of the whole dataset "All data are provisional and subject to change."'
     }
 
 

@@ -8,6 +8,9 @@ contracts only (hard rule 5).
 from __future__ import annotations
 
 import copy
+import dataclasses
+import importlib
+import sys
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -17,8 +20,19 @@ import pytest
 import yaml
 
 from health_data_registry import transform_gen as tg
-from health_data_registry.registry import Registry, RegistryError, load_registry, parse_contract
-from health_data_registry.transform_gen import PERIOD_STATUS, UNMARKED_STATUS, period_status_sql
+from health_data_registry.period_status import (
+    PERIOD_STATUS,
+    UNMARKED_STATUS,
+    period_status_sql,
+    summed_period_status_sql,
+)
+from health_data_registry.registry import (
+    Registry,
+    RegistryError,
+    _check_period_status_readable,
+    load_registry,
+    parse_contract,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -119,12 +133,13 @@ def test_a_marked_row_keeps_the_publisher_s_mark_and_an_unmarked_one_is_never_ca
     assert sql is not None
     got = _cells(sql, " FROM (VALUES ('(provisional)'), (NULL), ('  '), ('it''s new')) t(mark)")
     assert got == [
-        "provisional: the publisher marks this row '(provisional)'",
+        'provisional: the publisher marks this row "(provisional)"',
         UNMARKED_STATUS,
         UNMARKED_STATUS,
-        "provisional: the publisher marks this row 'it's new'",
+        'provisional: the publisher marks this row "it\'s new"',
     ]
-    assert "does not say an unmarked row is final" in UNMARKED_STATUS
+    assert UNMARKED_STATUS.startswith("not marked provisional:")
+    assert "doesn't say an unmarked row is final" in UNMARKED_STATUS
 
 
 def test_the_intermediate_model_carries_the_status_column_with_a_not_null_test() -> None:
@@ -140,12 +155,28 @@ def test_the_intermediate_model_carries_the_status_column_with_a_not_null_test()
             assert col["data_tests"] == ["not_null"], ds.id
 
 
-def test_a_dataset_wide_statement_is_quoted_with_its_source_on_every_row() -> None:
+def test_a_dataset_wide_statement_is_quoted_on_every_row_without_its_url() -> None:
+    """The source stays in the contract and provenance: a reply gives a URL only when asked (hard rule 17)."""
     sql = period_status_sql(_contract(datasetStatus=STATEMENT))
     assert sql is not None
-    assert _cells(sql) == [
-        "provisional: the publisher says of the whole dataset 'All data are provisional.' (https://example.gov/a)"
-    ]
+    assert _cells(sql) == ['provisional: the publisher says of the whole dataset "All data are provisional."']
+    assert "https://" not in _cells(sql)[0]
+
+
+def test_a_total_says_how_many_of_its_rows_the_publisher_marks_provisional() -> None:
+    """A sum metric's group adds several rows: its status counts the marked ones, never dropped (code review #3)."""
+    sql = summed_period_status_sql(_contract(provisionalFlag="mark"))
+    assert sql is not None
+    rows = " FROM (VALUES (1, '(provisional)'), (1, NULL), (1, '(provisional)'), (2, NULL)) t(g, mark) GROUP BY g"
+    got = [r[0] for r in duckdb.connect().execute(f"SELECT {sql}{rows} ORDER BY g").fetchall()]
+    assert got == ['provisional: the publisher marks 2 of the 3 rows in this total provisional: "(provisional)"',
+                   UNMARKED_STATUS]  # fmt: skip
+    wide = summed_period_status_sql(_contract(datasetStatus=STATEMENT))
+    assert wide is not None
+    assert _cells(wide, " FROM (VALUES (1), (2)) t(x)") == _cells(
+        str(period_status_sql(_contract(datasetStatus=STATEMENT)))
+    )
+    assert summed_period_status_sql(_contract()) is None
 
 
 def test_no_declaration_means_no_status_column() -> None:
@@ -185,8 +216,7 @@ def test_a_flag_named_by_its_publisher_field_reads_that_column() -> None:
     assert parse_contract(doc, expected_id="toy").provisional_column == "mark"
 
 
-def test_a_mark_written_in_the_period_is_read_from_its_period_marks_not_as_a_column_of_its_own() -> None:
-    """'2024*': the period column's periodMarks quote what the mark means, so no second status is generated."""
+def _with_marked_year() -> dict[str, Any]:
     doc = copy.deepcopy(DOC)
     doc["schema"][0]["properties"].append(
         {
@@ -201,7 +231,54 @@ def test_a_mark_written_in_the_period_is_read_from_its_period_marks_not_as_a_col
             ],
         }
     )
-    doc["schema"][0]["customProperties"][1]["value"].update(period="Year", provisionalFlag="Year")
+    doc["schema"][0]["customProperties"][1]["value"].update(period="Year")
+    return doc
+
+
+def test_a_mark_written_in_the_period_is_read_from_its_period_marks_not_as_a_column_of_its_own() -> None:
+    """'2024*': the period column's periodMarks quote what the mark means, so no second status is generated."""
+    doc = _with_marked_year()
+    doc["schema"][0]["customProperties"][1]["value"].update(provisionalFlag="Year")
     contract = parse_contract(doc, expected_id="toy")
     assert contract.provisional_column is None
     assert period_status_sql(contract) is None
+
+
+def test_a_dataset_wide_status_beside_period_marks_fails_at_load() -> None:
+    """Every reader takes period_status before period_mark, so the publisher's own '2024*' footnote would be lost
+    (code review #5): the contract declares one of them."""
+    doc = _with_marked_year()
+    doc["schema"][0]["customProperties"][1]["value"].update(datasetStatus=STATEMENT)
+    with pytest.raises(RegistryError, match="periodMarks"):
+        parse_contract(doc, expected_id="toy")
+
+
+def test_a_declared_status_on_a_source_with_a_running_total_fails_at_load() -> None:
+    """A running total's status comes from the week it is read at and doesn't read idDimensions yet, so a declared
+    status there would go unread: refused rather than dropped."""
+    ds = next(
+        d
+        for d in _registry().datasets.values()
+        if any(m.aggregation == "cumulative_latest" for m in d.semantic.metrics)
+    )
+    declared = dataclasses.replace(
+        ds.contract, dataset_status=_contract(datasetStatus=STATEMENT).dataset_status
+    )
+    with pytest.raises(RegistryError, match="running total"):
+        _check_period_status_readable(ds.id, declared, ds.semantic)
+    _check_period_status_readable(ds.id, ds.contract, ds.semantic)
+
+
+def test_the_server_starts_without_dbt_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """dbt-duckdb is not a server dependency: the read path imports the status SQL from period_status.py, never from
+    the dbt generator (code review #1). With dbt blocked, the server's modules still import afresh."""
+    for name in [m for m in sys.modules if m == "dbt" or m.startswith(("dbt.", "health_data_registry"))]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "dbt", None)
+    for name in (
+        "health_data_registry.server",
+        "health_data_registry.query",
+        "health_data_registry.analysis",
+    ):
+        importlib.import_module(name)
+    assert "health_data_registry.dbt_raw" not in sys.modules

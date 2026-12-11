@@ -97,15 +97,16 @@ Recent surveillance counts change as late reports arrive. Every row from a runni
   are kept, as separate rows: this one never replaces or merges with the year-end figure, and neither is final
   until a domain reviewer approves them as the same count (`resolution_policy: require_domain_review`).
 
-Rows read as published (a weekly percent, a rate) carry the publisher's own status, wherever its contract says
+Rows read as published (a weekly percent, a rate) carry the status the publisher gives them. The contract records
 where the publisher states it:
 
-- **`provisional: the publisher marks this row '(provisional)'`.** The publisher marks provisional rows in a column
+- **`provisional: the publisher marks this row "(provisional)"`.** The publisher marks provisional rows in a column
   of their own (NCHS's weekly percent of deaths, column "Is this data provisional"), and this row has the mark.
-- **`not marked provisional by the publisher, …`.** The same publisher left this row unmarked. It doesn't say an
-  unmarked row is final, so neither does the tool.
-- **`provisional: the publisher says of the whole dataset '…'`.** The publisher has no per-row mark but says it of
-  the whole table (NREVSS: "All data are provisional and subject to change."), quoted with where it says so.
+- **`not marked provisional: the publisher marks its provisional rows, and doesn't say an unmarked row is final`.**
+  The same publisher left this row unmarked. It doesn't say an unmarked row is final, so neither does the tool.
+- **`provisional: the publisher says of the whole dataset "All data are provisional and subject to change."`.**
+  NREVSS test positivity has no per-row mark, but CDC says this of the whole table. Where it says so is in the
+  source's provenance.
 - **`the publisher marks no provisional or final status for this row`.** The publisher says neither.
 
 How NNDSS annual counts are read: the tool takes CDC's running year-to-date column at the last week published for
