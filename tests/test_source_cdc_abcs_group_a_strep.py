@@ -120,13 +120,14 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
 
 
 def test_the_rounded_counts_never_claim_the_surveillance_areas(real: tuple[Registry, Engine, Path]) -> None:
-    """Whether the counts of cases are the areas' or an estimate for the nation is not stated, so the series says so."""
+    """Whether the counts of cases are the areas' or an estimate for the nation is not stated, so the series says so
+    in a noun phrase that reads inside a sentence (#704)."""
     reg, eng, _ = real
     out = tools.get_series(reg, eng, condition=BUG, measure="cases", source_id=DS, fmt="json")
     assert isinstance(out, dict), out
     at = {c: i for i, c in enumerate(out["columns"])}
     places = {r[at["location"]] for r in out["rows"]}
-    assert places and all("not stated" in p and p != AREAS for p in places), places
+    assert places and all("does not say which" in p and p != AREAS for p in places), places
 
 
 def test_an_emm_share_is_shown_as_cdc_sent_it_never_rescaled(real: tuple[Registry, Engine, Path]) -> None:

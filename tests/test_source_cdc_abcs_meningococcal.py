@@ -123,6 +123,17 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
     assert "rows" not in declined
 
 
+def test_the_case_counts_name_both_places_in_a_noun_phrase(real: tuple[Registry, Engine, Path]) -> None:
+    """Whether the counts are the areas' or a US estimate is not stated; the place reads inside a sentence (#704)."""
+    reg, eng, _ = real
+    out = tools.get_series(reg, eng, condition=BUG, measure="cases", source_id=DS, fmt="json")
+    assert isinstance(out, dict), out
+    at = {c: i for i, c in enumerate(out["columns"])}
+    assert {r[at["location"]] for r in out["rows"]} == {
+        "the ABCs surveillance areas or the United States (CDC does not say which)"
+    }
+
+
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
     """Hard rule 15: the raw records dbt reads hold every value exactly as the publisher sent it, the All/ALL
     spellings and the Syndromes share labelled Percent included (never rescaled)."""
