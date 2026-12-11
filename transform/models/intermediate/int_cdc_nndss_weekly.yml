@@ -104,6 +104,23 @@ models:
             data on 2026-11-25: no such row (warn until the synthetic test fixtures carry flags; then error). The
             converse doesn''t hold: through 2024 a ''-'' flag also sits beside a number.'
   - odcs_check:
+      name: cdc_nndss_weekly_sort_order_eleven_digits
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE sort_order IS NULL OR NOT regexp_full_match(sort_order,
+          '[0-9]{11}')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: sort_order_eleven_digits
+          contract: contracts/cdc_nndss_weekly.odcs.yaml
+          checks: Every row's sort_order is filled and 11 digits, as it was in the live data on 2026-12-11 (Legionellosis
+            2024 week 52 and 2025 week 10). The states printedUnder declaration reads each row's heading in sort_order's
+            text order, which is the printed order only while every value has the same 11 digits; an empty or differently
+            sized sort_order would put a row under the wrong heading and so give it the wrong place level, so this
+            warns on every load instead (#563's review).
+  - odcs_check:
       name: cdc_nndss_weekly_fill_rate_m1
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("m1" IS NULL OR trim(CAST("m1"

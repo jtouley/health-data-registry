@@ -927,6 +927,28 @@ def test_printed_under_is_refused_unless_it_names_columns_of_the_contract(
         load_registry(write_registry(tmp_path, contract=contract))
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "{heading: reporting_area, orderBy: year, within: [condition]}",
+        "{heading: year, orderBy: condition, within: [condition]}",
+        "{heading: condition, orderBy: year, within: [condition, year]}",
+    ],
+)
+def test_printed_under_is_refused_when_it_would_read_no_heading(tmp_path: Path, value: str) -> None:
+    # A row as its own heading, a heading that isn't a printed label, or a table split by its own row order (every
+    # row alone, so every heading empty) is refused when the model is generated, never built (#563's review).
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: printedUnder, value: " + value + "}]",
+    )
+    reg = load_registry(write_registry(tmp_path, contract=contract))
+    with pytest.raises(
+        ValueError, match="heading is another text .VARCHAR. column, and its orderBy column isn't in within"
+    ):
+        tg.intermediate_sql(reg.get("toy_cases"))
+
+
 def test_printed_under_belongs_on_a_text_dimension(tmp_path: Path) -> None:
     contract = CONTRACT.replace(
         "{property: sourceField, value: m2}]", "{property: sourceField, value: m2}, " + PRINTED_UNDER + "]"
@@ -939,7 +961,8 @@ def test_the_nndss_year_model_carries_the_heading_each_area_is_printed_under() -
     # The yearly NNDSS fact keys its place level on the heading too, so the period model carries it.
     files = tg.generate(load_registry(REPO))
     sql = files[tg.MODELS_DIR / "intermediate" / "int_cdc_nndss_weekly_by_mmwr_year.sql"]
-    assert 'arg_max("states_printed_under", _ord) as "reporting_area_printed_under"' in sql
+    # The heading of the last week as printed, empty included (arg_max would skip to an earlier week's heading).
+    assert 'arg_max_null("states_printed_under", _ord) as "reporting_area_printed_under"' in sql
     assert 'cur."reporting_area_printed_under",' in sql
 
 

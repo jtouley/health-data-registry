@@ -109,8 +109,8 @@ schema:
       division (CDC''s other summary rows), state (a jurisdiction printed under a census division: a state or DC),
       part of a state (New York without New York City, the source contract''s partialPlaces), city (New York City),
       territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES), non-US residents,
-      or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed under no heading
-      keeps its row and says so here. Compare places of one level only.'
+      or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed under no heading,
+      or under a summary row rather than a census division, keeps its row and says so here. Compare places of one level only.'
     customProperties:
     - property: role
       value: dimension
@@ -125,6 +125,7 @@ schema:
         - {when: {column: reporting_area_partial_note, filled: true}, then: part of a state}
         - {when: {column: reporting_area_key, equals: NEW YORK CITY}, then: city}
         - {when: {column: reporting_area_printed_under, equals: US TERRITORIES}, then: territory}
+        - {when: {column: reporting_area_printed_under, oneOf: [TOTAL, US RESIDENTS, NON-US RESIDENTS]}, then: 'not keyed: CDC printed this area under a summary row, not under a census division'}
         - {when: {column: reporting_area_printed_under, filled: true}, then: state}
         otherwise: 'not keyed: CDC printed this area under no heading row'
   - name: condition_key

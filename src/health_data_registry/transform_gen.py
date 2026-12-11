@@ -988,6 +988,18 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
             )
         if c.printed_under:
             heading, order_by, within = c.printed_under
+            # A row can't be its own heading, a heading is a printed label, and a table split by its own row order
+            # would put every row alone, so every heading would silently come out empty (#563's review). The
+            # registry has checked each named column exists.
+            if (
+                heading == c.name
+                or contract.column(heading).physical_type.upper() != "VARCHAR"
+                or order_by in within
+            ):
+                raise ValueError(
+                    f"{contract.id}.{c.name}: printedUnder's heading is another text (VARCHAR) column, and its "
+                    "orderBy column isn't in within"
+                )
             out.append(
                 (
                     f"{c.name}_printed_under",
@@ -1292,14 +1304,17 @@ def _period_columns(
             )
         if f"{d.column}_printed_under" in derived:
             shown.append(
-                f"arg_max({_q(d.column + '_printed_under')}, _ord) as {_q(d.name + '_printed_under')}"
+                # arg_max_null, not arg_max: the heading as printed in the last row, empty included, so a place
+                # printed under no heading that week isn't given an earlier week's heading (#563's review).
+                f"arg_max_null({_q(d.column + '_printed_under')}, _ord) as {_q(d.name + '_printed_under')}"
             )
             cols.append(
                 (
                     f"{d.name}_printed_under",
                     "varchar",
                     f"The heading row the publisher printed the {d.name} under at the group's last {order_by} "
-                    "in the period, as a key (the contract's printedUnder); empty when none comes before it.",
+                    "in the period, as a key (the contract's printedUnder); empty when none comes before it in "
+                    "that table.",
                 )
             )
     group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)

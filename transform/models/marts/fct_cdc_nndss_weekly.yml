@@ -104,7 +104,8 @@ models:
       or DC), part of a state (New York without New York City, the source contract''s partialPlaces), city (New
       York City), territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES),
       non-US residents, or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed
-      under no heading keeps its row and says so here. Compare places of one level only.'
+      under no heading, or under a summary row rather than a census division, keeps its row and says so here. Compare
+      places of one level only.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -148,6 +149,13 @@ models:
           then: territory
         - when:
             column: states_printed_under
+            oneOf:
+            - TOTAL
+            - US RESIDENTS
+            - NON-US RESIDENTS
+          then: 'not keyed: CDC printed this area under a summary row, not under a census division'
+        - when:
+            column: states_printed_under
             filled: true
           then: state
         otherwise: 'not keyed: CDC printed this area under no heading row'
@@ -166,6 +174,7 @@ models:
           - '''part of a state'''
           - '''city'''
           - '''territory'''
+          - '''not keyed: CDC printed this area under a summary row, not under a census division'''
           - '''state'''
           - '''not keyed: CDC printed this area under no heading row'''
           quote: false

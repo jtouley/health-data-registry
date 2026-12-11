@@ -5,7 +5,8 @@
 #    within one year, week and condition; a heading row is under itself; the heading is read as a key (upper case,
 #    dots removed), so 2025's 'U.S. Territories' reads as US TERRITORIES; a row with no heading before it has none.
 # 2. fct_cdc_nndss_weekly and fct_cdc_nndss_annual: every kind of row gets its level, and a row printed under no
-#    heading keeps its row and says why, so no place is dropped or guessed (hard rules 1 and 2).
+#    heading, or under a summary row rather than a census division, keeps its row and says why, so no place is
+#    dropped or guessed (hard rules 1 and 2).
 version: 2
 unit_tests:
 - name: int_cdc_nndss_weekly_reads_the_heading_each_area_is_printed_under
@@ -46,6 +47,7 @@ unit_tests:
     - {states: PENNSYLVANIA, year: 2024, week: 52, label: Legionellosis, location1: PENNSYLVANIA, is_total_row: false, states_key: PENNSYLVANIA, states_printed_under: MIDDLE ATLANTIC}
     - {states: Guam, year: 2025, week: 1, label: Legionellosis, location1: Guam, is_total_row: false, states_key: GUAM, states_printed_under: US TERRITORIES}
     - {states: Hawaii, year: 2025, week: 1, label: Legionellosis, location1: Hawaii, is_total_row: false, states_key: HAWAII, states_printed_under: null}
+    - {states: Delaware, year: 2025, week: 1, label: Legionellosis, location1: Delaware, is_total_row: false, states_key: DELAWARE, states_printed_under: US RESIDENTS}
   - input: ref('mmwr_calendar')
     rows:
     - {mmwr_year: 2024, mmwr_week: 52, week_start: '2024-12-22', week_end: '2024-12-28'}
@@ -62,6 +64,7 @@ unit_tests:
     - {place_key: PENNSYLVANIA, place_level: state}
     - {place_key: GUAM, place_level: territory}
     - {place_key: HAWAII, place_level: 'not keyed: CDC printed this area under no heading row'}
+    - {place_key: DELAWARE, place_level: 'not keyed: CDC printed this area under a summary row, not under a census division'}
 - name: fct_cdc_nndss_annual_gives_every_row_its_place_level
   model: fct_cdc_nndss_annual
   given:
@@ -73,6 +76,7 @@ unit_tests:
     - {reporting_area_key: GUAM, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: false, reporting_area_printed_under: US TERRITORIES}
     - {reporting_area_key: NEW YORK, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: false, reporting_area_partial_note: New York State excluding New York City, reporting_area_printed_under: MIDDLE ATLANTIC}
     - {reporting_area_key: HAWAII, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: false, reporting_area_printed_under: null}
+    - {reporting_area_key: DELAWARE, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: false, reporting_area_printed_under: NON-US RESIDENTS}
   expect:
     rows:
     - {place_key: US RESIDENTS, place_level: nation}
@@ -81,3 +85,4 @@ unit_tests:
     - {place_key: GUAM, place_level: territory}
     - {place_key: NEW YORK, place_level: part of a state}
     - {place_key: HAWAII, place_level: 'not keyed: CDC printed this area under no heading row'}
+    - {place_key: DELAWARE, place_level: 'not keyed: CDC printed this area under a summary row, not under a census division'}
