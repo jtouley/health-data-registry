@@ -1,0 +1,155 @@
+dataset: nchs_covid_deaths_age_state
+# 0.1.0: first draft. NCHS stopped updating this table on 27 September 2023 (catalog discontinued). Every figure is
+# read from its one published cell for one jurisdiction, sex, age group, kind of period and cause; nothing is added
+# across causes, overlapping age groups, kinds of period or into the United States row. The plain series read the
+# all-ages, all-sexes yearly rows (a crude rate); the age series read the eleven standard age groups, so age_adjust
+# can standardise to the 2000 US population once a population by age group is loaded. 2023 stops at 23 September
+# and says so on every answer row (the contract's periodThrough).
+version: 0.1.0
+dimensions:
+  - {name: place, column: state, type: categorical, non_additive: true, non_additive_reason: "the United States row is the sum of the 50 states, the District of Columbia and New York City, and New York excludes New York City; read one jurisdiction as published", description: "The jurisdiction where the deaths occurred: the United States, a state, the District of Columbia, New York City or Puerto Rico."}
+  - {name: sex, column: sex, type: categorical, non_additive: true, non_additive_reason: "All Sexes is Female plus Male, published beside them", description: "Female, Male or All Sexes."}
+  - {name: age, column: age_group, type: categorical, non_additive: true, non_additive_reason: "All Ages sits beside its groups, and the wider groups (0-17, 18-29, 30-39, 40-49, 50-64) cut across the eleven standard ones", description: "NCHS's age group: All Ages, the eleven standard groups from under 1 year to 85 and over, or a wider group."}
+  - {name: period_kind, column: period_group, type: categorical, non_additive: true, non_additive_reason: "monthly, yearly and whole-span rows cover the same deaths several times over", description: "The kind of period: By Month, By Year or By Total (January 2020 to 23 September 2023)."}
+  - {name: year, column: year, type: time, grain: year, non_additive: true, non_additive_reason: "each year is its own count; the yearly rows are read one at a time", description: "The calendar year the deaths occurred in, 2020 to 2023 (2023 to 23 September only)."}
+measures:
+  - {name: covid_deaths, column: covid_19_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving COVID-19 (U07.1) in the period, jurisdiction, sex and age group, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: influenza_deaths, column: influenza_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving influenza (J09-J11) in the period, jurisdiction, sex and age group, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: pneumonia_deaths, column: pneumonia_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving pneumonia (J12.0-J18.9) in the period, jurisdiction, sex and age group, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: pneumonia_and_covid_deaths, column: pneumonia_and_covid_19_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving pneumonia and COVID-19 together in the period, jurisdiction, sex and age group, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: pic_deaths, column: pneumonia_influenza_or_covid, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving pneumonia, influenza or COVID-19 in the period, jurisdiction, sex and age group, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: all_cause_deaths, column: total_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths from all causes in the period, jurisdiction, sex and age group, as published."}
+metrics:
+  - name: yearly_covid_deaths
+    description: "COVID-19 deaths: one jurisdiction, sex, age group and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, overlapping groups, jurisdictions or years. 2023 runs only to 23 September, when NCHS stopped the table."
+    measure: covid_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_influenza_deaths
+    description: "Influenza deaths: one jurisdiction, sex, age group and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, overlapping groups, jurisdictions or years. 2023 runs only to 23 September, when NCHS stopped the table."
+    measure: influenza_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_pneumonia_deaths
+    description: "Pneumonia deaths: one jurisdiction, sex, age group and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, overlapping groups, jurisdictions or years. 2023 runs only to 23 September, when NCHS stopped the table."
+    measure: pneumonia_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_pneumonia_and_covid_deaths
+    description: "Deaths with pneumonia and COVID-19: one jurisdiction, sex, age group and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, overlapping groups, jurisdictions or years. 2023 runs only to 23 September, when NCHS stopped the table."
+    measure: pneumonia_and_covid_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_pic_deaths
+    description: "Deaths with pneumonia, influenza or COVID-19: one jurisdiction, sex, age group and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, overlapping groups, jurisdictions or years. 2023 runs only to 23 September, when NCHS stopped the table."
+    measure: pic_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_all_cause_deaths
+    description: "All-cause deaths: one jurisdiction, sex, age group and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, overlapping groups, jurisdictions or years. 2023 runs only to 23 September, when NCHS stopped the table."
+    measure: all_cause_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+series:
+  - condition: "COVID-19 deaths"
+    label: "COVID-19 deaths, all ages, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_covid_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: "All Ages"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Influenza deaths"
+    label: "Influenza deaths, all ages, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_influenza_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: "All Ages"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Pneumonia deaths"
+    label: "Pneumonia deaths, all ages, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_pneumonia_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: "All Ages"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Deaths with pneumonia and COVID-19"
+    label: "Deaths with pneumonia and COVID-19, all ages, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_pneumonia_and_covid_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: "All Ages"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Deaths with pneumonia, influenza or COVID-19"
+    label: "Deaths with pneumonia, influenza or COVID-19, all ages, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_pic_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: "All Ages"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "COVID-19 deaths"
+    label: "COVID-19 deaths by standard age group, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_covid_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years", "45-54 years", "55-64 years", "65-74 years", "75-84 years", "85 years and over"]}
+    location_dimension: place
+    time_dimension: year
+    age_dimension: age
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Influenza deaths"
+    label: "Influenza deaths by standard age group, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_influenza_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years", "45-54 years", "55-64 years", "65-74 years", "75-84 years", "85 years and over"]}
+    location_dimension: place
+    time_dimension: year
+    age_dimension: age
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Pneumonia deaths"
+    label: "Pneumonia deaths by standard age group, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_pneumonia_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years", "45-54 years", "55-64 years", "65-74 years", "75-84 years", "85 years and over"]}
+    location_dimension: place
+    time_dimension: year
+    age_dimension: age
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Deaths with pneumonia and COVID-19"
+    label: "Deaths with pneumonia and COVID-19 by standard age group, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_pneumonia_and_covid_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years", "45-54 years", "55-64 years", "65-74 years", "75-84 years", "85 years and over"]}
+    location_dimension: place
+    time_dimension: year
+    age_dimension: age
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Deaths with pneumonia, influenza or COVID-19"
+    label: "Deaths with pneumonia, influenza or COVID-19 by standard age group, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    metric: yearly_pic_deaths
+    measure: deaths
+    filters: {sex: "All Sexes", age: ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years", "45-54 years", "55-64 years", "65-74 years", "75-84 years", "85 years and over"]}
+    location_dimension: place
+    time_dimension: year
+    age_dimension: age
+    asked_with: ["death", "deaths", "died", "mortality"]
+# NCHS publishes every cause again by sex (Female, Male) and by age group, from the contract's sex and age_group columns.
+breakdowns:
+  - by: sex
+    dimension: sex
+    label: "{label}, {value}"
+    source: "the contract's sex column (Female, Male; All Sexes is their sum)"
+  - by: age_group
+    dimension: age
+    # From {condition}, not {label}: the plain series' label says "all ages", which a single group is not.
+    label: "{condition}, ages {value}, by year and jurisdiction of occurrence (NCHS death certificates, 2020 to September 2023, discontinued)"
+    source: "the contract's age_group column (NCHS's eleven standard groups and its wider groups)"

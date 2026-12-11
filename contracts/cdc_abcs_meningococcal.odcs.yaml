@@ -1,0 +1,241 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_abcs_meningococcal
+name: Active Bacterial Core surveillance (ABCs) Neisseria meningitidis
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Annual figures for invasive Neisseria meningitidis (meningococcal) disease from CDC's Active Bacterial Core surveillance since 1997: case rates (overall and by age, race and sex), the overall death rate, serogroup rates, counts of cases, deaths and survivals, and syndromes (dataset description, https://data.cdc.gov/api/views/8bda-nhxv.json)."
+  usage: "Read one topic, stratum and year as published, or follow one over the years. Never add across topics, age, race or sex groups or serogroups, and never add rates. Name the place as the ABCs surveillance areas, never the United States, and never compare the NNDSS Total cases row with the ABCs counts."
+  limitations: "A surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates and counts are for the areas or projected, the denominator population, what the NNDSS Total cases row covers and whether the Syndromes values are fractions or percents are not in the data."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/8bda-nhxv", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8bda-nhxv.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html", description: "ABCs methodology, linked from the dataset description (not fetched; see openQuestions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (not fetched; see openQuestions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/reports/index.html", description: "ABCs reports with the case definition and the methods for rates and estimated numbers in the United States by year, linked from the dataset description (not fetched)"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/8bda-nhxv.json
+schema:
+  - name: cdc_abcs_meningococcal
+    physicalName: cdc_abcs_meningococcal
+    physicalType: table
+    logicalType: object
+    description: "Long table: one published figure for invasive Neisseria meningitidis disease per year x topic x view x stratum, with its unit. The table has no place column: the rates are read as the ABCs surveillance areas (a catchment of selected counties, not the United States), and what the count rows cover is an open question."
+    dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from the topic (Case rates, Death rates and Serogroups are Per 100,000 population, Number of Cases and Deaths is Counts, Syndromes is Percent), so it is not part of the key."
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8bda-nhxv.json"}
+    customProperties:
+      - property: totalRows
+        value: "viewby = 'Overall' OR viewby2 IN ('Overall', 'Total cases')"
+        description: "Rows that sum or contain the rows beside them, labelled so by CDC (every distinct topic, viewby and viewby2 checked on the full table, 756 rows, 2026-12-11): viewby 'Overall' (all ages, races and sexes), viewby2 'Overall' inside the Age, Race and Sex views, and 'Total cases' beside 'Number of deaths' and 'Number of survivals'. The serogroups (B, C, Y, Other) have no total row, and NNDSS Total cases is not a total of the rows beside it. Whether the parts add up to these rows is not stated; nothing here is ever added."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: bacteria
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "One bacterium (Neisseria meningitidis) in the bacteria column. Serogroups (B, C, Y, Other) sit in viewby under topic Serogroups. No resistance topic. The ABCs case definition is in the ABCs reports, not the data. No case status or provisional column."
+    properties:
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Surveillance year (1997 to 2024 on 2026-12-11, every topic in every year)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+      - name: bacteria
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The bacterium: Neisseria meningitidis (the only value)."
+        enum: [{value: Neisseria meningitidis}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: bacteria}
+        quality:
+          - id: bacteria_is_meningococcus
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Neisseria meningitidis"]}
+            mustBe: 0
+            description: "The dataset's title names one bacterium, Neisseria meningitidis; a row for another would belong to a different ABCs table."
+      - name: topic
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the figure measures: Case rates, Death rates or Serogroups (rates per 100,000), Number of Cases and Deaths (counts), or Syndromes (the share of cases with the syndrome, labelled Percent)."
+        enum: [{value: Case rates}, {value: Death rates}, {value: Serogroups}, {value: Number of Cases and Deaths}, {value: Syndromes}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: topic}
+        quality:
+          - id: topic_is_a_known_topic
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Case rates", "Death rates", "Serogroups", "Number of Cases and Deaths", "Syndromes"]}
+            mustBe: 0
+            description: "Topic is one of the five labels on the full table (every distinct value, 756 rows, 2026-12-11; observed, not a published list). Every metric filters on these exact labels, so a new or relabelled topic would make a metric return nothing without this check."
+      - name: viewby
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other) for Serogroups; All for counts (every year for Total cases, Number of deaths and Number of survivals; to 2018 for NNDSS Total cases), ALL for NNDSS Total cases from 2019, and All (1997 to 2018) or ALL (2019 on) for syndromes, written both ways by CDC and kept as sent."
+        examples: ["Overall", "Age", "Race", "Sex", "B", "Y", "All", "ALL"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: viewby}
+      - name: viewby2
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The second breakdown: the age group, race group or sex (or Overall) for case rates; Total cases, Number of deaths, Number of survivals or NNDSS Total cases (NNDSS Total cases† before 2019) for counts; or the syndrome (Meningitis, Bacteremia with pneumonia, Bacteremia without focus) for Syndromes. Empty where there is no second breakdown (the overall rate rows and Serogroups)."
+        examples: ["<5 years old", ">=50 years old", "Overall", "Black", "Female", "Total cases", "Number of deaths", "NNDSS Total cases", "Meningitis"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: viewby2}
+      - name: units
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts."
+        enum: [{value: "Per 100,000 population"}, {value: Percent}, {value: Counts}]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: units}
+        quality:
+          - id: units_is_a_known_unit
+            dimension: conformity
+            severity: error
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Per 100,000 population", "Percent", "Counts"]}
+            mustBe: 0
+            description: "Units is one of the three labels on the full table (every distinct value, 756 rows, 2026-12-11; observed, not a published list). The range and whole-number checks on value select rows by these exact labels, so a relabelled unit would let them pass on no rows without this check."
+      - name: value
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The published figure, in the row's unit: a rate per 100,000 population, a count, or a Syndromes share labelled Percent (between 0.05 and 0.58 on 2026-12-11, so whether it is a fraction or a percent is an open question; never rescaled). Every one of the 756 rows had a value on 2026-12-11; an empty one would be kept empty, never read as zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: value}
+          - {property: unit, value: "see units: /100000, % (as labelled) or count"}
+        quality:
+          - id: percents_between_0_and_100
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies between 0 and 100. This holds whether the values are percents or fractions; which they are is an open question."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
+            mustBe: 0
+          - id: percents_still_published_0_to_1
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every value the publisher's units column gives as Percent lay between 0 and 1 on 2026-12-11 (an exact structural fact of the full table), and the notes, descriptions and open questions on its scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either way."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1"
+            mustBe: 0
+          - id: rates_and_counts_not_negative
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A value the publisher's units column gives as Per 100,000 population or Counts is a rate or a count, so it is never negative."
+            query: "SELECT COUNT(*) FROM {object} WHERE units IN ('Per 100,000 population', 'Counts') AND value < 0"
+            mustBe: 0
+          - id: counts_are_whole_numbers
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, NNDSS total cases) is a whole number (all 112 were on 2026-12-11). A count projected to the United States need not be whole; this rule is reviewed with the open question on crude or projected figures."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Counts' AND value <> floor(value)"
+            mustBe: 0
+          - id: percent_values_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate for the Percent rows: percents_between_0_and_100 passes when every Percent value is empty, so at least one must carry a value (all 84 did on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value IS NOT NULL"
+            mustBeGreaterThan: 0
+          - id: count_values_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate for the Counts rows: rates_and_counts_not_negative and counts_are_whole_numbers pass when every Counts value is empty, so at least one must carry a value (all 112 did on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Counts' AND value IS NOT NULL"
+            mustBeGreaterThan: 0
+          - id: rate_values_present
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Fill rate for the Per 100,000 population rows: rates_and_counts_not_negative passes when every rate is empty, so at least one must carry a value (all 560 did on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Per 100,000 population' AND value IS NOT NULL"
+            mustBeGreaterThan: 0
+          - id: overall_case_rate_present
+            dimension: completeness
+            severity: warn
+            type: sql
+            description: "Fill rate for the headline series: the overall case rate (topic Case rates, viewby Overall) has a value in at least one year (every year 1997 to 2024 did on 2026-12-11)."
+            query: "SELECT COUNT(*) FROM {object} WHERE topic = 'Case rates' AND viewby = 'Overall' AND value IS NOT NULL"
+            mustBeGreaterThan: 0
+    quality:
+      - id: one_row_per_year_and_stratum
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one published figure per year, topic, view and stratum (an exact structural fact of the full table, 756 rows, on 2026-12-11). The unit is left out of the key, so two figures for one cell in different units are caught too. A repeat would mean two figures for one cell."
+        query: "SELECT COUNT(*) FROM (SELECT year, topic, viewby, viewby2 FROM {object} GROUP BY year, topic, viewby, viewby2 HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: one_total_case_count_per_year
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "One Total cases count per year: CDC writes the count view as All, and the view is written ALL on other rows of the table, but the grain key is case-sensitive, so it would let one year carry a Total cases row under each spelling. The case-count metric reads the Total cases cell without pinning the view, so two in one year would make it return two figures."
+        query: "SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE topic = 'Number of Cases and Deaths' AND viewby2 = 'Total cases' GROUP BY year HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: one_death_count_per_year
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "One Number of deaths count per year, for the same reason as one_total_case_count_per_year: the death-count metric reads the cell without pinning the view."
+        query: "SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE topic = 'Number of Cases and Deaths' AND viewby2 = 'Number of deaths' GROUP BY year HAVING COUNT(*) > 1)"
+        mustBe: 0
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-12-11); attribution CDC, https://www.cdc.gov/abcs/bact-facts/index.html. A CDC work on data.cdc.gov, a US federal work under 17 USC 105. A maintainer confirms the wording (see openQuestions)."}
+  - {property: citation, value: "Centers for Disease Control and Prevention, Active Bacterial Core surveillance. Active Bacterial Core surveillance (ABCs) Neisseria meningitidis. https://data.cdc.gov/d/8bda-nhxv. Accessed on <date>."}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
+  - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location; which counties, and when they changed, is not in the data, and what the count rows (above all NNDSS Total cases) cover is not stated (see openQuestions)"}
+  - {property: rateDenominator, value: "unresolved: per 100,000 population (units column), but which population (the surveillance-area population, or a projection to the United States) and which census estimates are not stated in the data (see openQuestions)"}
+  - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
+  - property: openQuestions
+    value:
+      - "One table mixes rates, counts and shares (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure?"
+      - "The Syndromes rows are labelled Percent, but every value lies between 0.05 and 0.58 and each year's three syndromes add up to between 0.71 and 0.97 (2026-12-11). Are they fractions of cases (0.38 meaning 38%) or percents (0.38%)? Until CDC's methods say, they are shown exactly as sent, never rescaled, and no answer converts them."
+      - "The viewby/viewby2 strata and their total rows: do the age, race and sex groups add up to Overall, and do Number of deaths and Number of survivals add up to Total cases? Not stated; totalRows marks the labelled totals and nothing is added."
+      - "NNDSS Total cases (NNDSS Total cases† from 1997 to 2018): what place and case definition does it cover (the name suggests cases notified nationally to NNDSS, but the table does not say), and what does the dagger mean? Until confirmed it is shown as labelled, never called the surveillance areas' count or a national count, and never compared with Total cases."
+      - "Which ABCs sites and counties make up the surveillance areas each year, and when did they change? Must come from the ABCs methods (surveillance areas and populations page), not inferred."
+      - "Are the rates crude rates for the surveillance areas, and are the Total cases, Number of deaths and Number of survivals counts observed in the areas or estimated for the United States? The dataset description says ABCs reports describe how rates and estimated numbers in the United States are calculated. Which ones is this table? Until confirmed, nothing here is called a national figure."
+      - "Is the denominator the bridged-race or a Vintage Census population, and which vintage for each year?"
+      - "The revision policy for recent years: are the latest years revised in later releases?"
+      - "viewby is 'All' from 1997 to 2018 and 'ALL' from 2019 for the syndrome rows and for NNDSS Total cases, while Total cases, Number of deaths and Number of survivals stay 'All' in every year, 1997 to 2024 (2026-12-11). Kept as sent (hard rule 15); every metric filters on viewby2 so it reads both. Is the change only a relabel?"
+      - "What the serogroup 'Other' includes (for example serogroup W, nongroupable and unknown isolates) is not in the data."
+      - "The topic and units value lists (quality rules topic_is_a_known_topic and units_is_a_known_unit) are every distinct value on the full table on 2026-12-11, not a list the publisher publishes. A maintainer confirms they are the intended sets."
+      - "Case definition: invasive meningococcal disease as ABCs defines it and its effective years are in the ABCs reports, not the data; add as caseDefinitions after a maintainer reads them."
+      - "Licence: the Socrata metadata has no licence field (2026-12-11). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
+      - "GBD keys: none yet (catalog gbd.causes is empty). Invasive meningococcal disease spans GBD causes (Meningitis) and bacteremia with or without pneumonia, which is not one GBD cause, so no one GBD cause covers a figure here; get_aligned_with_gbd reads only one cause per condition. Proposed for review: pathogen Neisseria meningitidis, keyed per syndrome (Syndromes topic) if at all. No GBD location: the ABCs surveillance areas are a catchment, never 'United States of America'. A maintainer reviews the mapping."

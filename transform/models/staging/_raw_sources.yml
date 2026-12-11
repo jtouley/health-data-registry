@@ -6,6 +6,403 @@ sources:
     LATEST full load by the dbt_raw plugin (profiles.yml).
   schema: raw
   tables:
+  - name: ahead_ehe_indicators
+    description: 'Raw records of AHEAD: Ending the HIV Epidemic indicators by state (America''s HIV Epidemic Analysis
+      Dashboard, State totals) as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009):
+      never in the lake. The server reads it from the publisher on each question and runs these models in memory;
+      dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/ahead_ehe_indicators.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - count
+      - count_lower_confidence_bound
+      - count_upper_confidence_bound
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - indicator
+      - metric
+      - percentage
+      - percentage_lower_confidence_bound
+      - percentage_upper_confidence_bound
+      - population
+      - population_description
+      - rate_per_100000
+      - relative_standard_error
+      - state
+      - year
+      live_only: true
+    columns:
+    - name: count
+      data_type: varchar
+      description: Publisher field count, as text; read into count (The number of people the row counts (see counted).
+        For diagnoses, linkage and viral suppression a count from case surveillance; for incidence and knowledge
+        of status a modelled estimate (incidence rounded to the nearest 10 or 100, note XII.b); for PrEP an estimate
+        from IQVIA pharmacy data (note XIV.b). Empty when incomplete, not reported or suppressed (note IX.a), never
+        zero.)
+    - name: count_lower_confidence_bound
+      data_type: varchar
+      description: Publisher field count_lower_confidence_bound, as text; read into count_lower_95 (Lower bound
+        of the 95% interval around the count. Published only for estimated incidence (2026-12-11).)
+    - name: count_upper_confidence_bound
+      data_type: varchar
+      description: Publisher field count_upper_confidence_bound, as text; read into count_upper_95 (Upper bound
+        of the 95% interval around the count. Published only for estimated incidence (2026-12-11).)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by AHEAD: when the workbook was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by AHEAD: the sha256 fingerprint of the
+        workbook''s raw bytes, held in memory only for a live read.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by AHEAD: the address of the workbook this row
+        was read from.)'
+    - name: indicator
+      data_type: varchar
+      description: 'Publisher field indicator, as text; read into indicator (Which EHE indicator the row holds:
+        new HIV diagnoses, estimated new infections (incidence), the share of people with HIV who know their status,
+        the share linked to care within a month of diagnosis, the share with a suppressed viral load, or the share
+        of people with PrEP indications prescribed PrEP.)'
+    - name: metric
+      data_type: varchar
+      description: 'Publisher field metric, as text; read into counted (What the count column counts for this indicator,
+        in AHEAD''s words: new diagnoses; estimated incidence; people living with diagnosed HIV; people with at
+        least one CD4 or viral load test within a month of diagnosis (note III.a); people with a viral load below
+        200 copies/mL (note XI.b); people prescribed PrEP. One label per indicator (2026-12-11).)'
+    - name: percentage
+      data_type: varchar
+      description: 'Publisher field percentage, as text; read into percentage (The indicator as a percentage of
+        its denominator: knowledge of status, linkage to care, viral suppression or PrEP coverage. PrEP coverage
+        is people prescribed PrEP divided by the estimated number with PrEP indications (note XIV.d). Kept as stored,
+        so some values carry float noise (e.g. 73.90000000000001 for 73.9).)'
+    - name: percentage_lower_confidence_bound
+      data_type: varchar
+      description: Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
+        bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
+        rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions).)
+    - name: percentage_upper_confidence_bound
+      data_type: varchar
+      description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
+        bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate
+        per 100,000 on incidence rows (see openQuestions).)'
+    - name: population
+      data_type: varchar
+      description: 'Publisher field population, as text; read into denominator (The number of people the rate or
+        percentage is out of, as named in denominator_description: the population aged 13 and over (diagnoses and
+        incidence), people living with diagnosed or undiagnosed HIV (knowledge of status, an estimate), people newly
+        diagnosed (linkage), people living with diagnosed HIV (viral suppression), or people with PrEP indications
+        (PrEP, an estimate rounded to the nearest 10, note XIV.c). Empty for 2025 and 2026 diagnoses.)'
+    - name: population_description
+      data_type: varchar
+      description: 'Publisher field population_description, as text; read into denominator_description (AHEAD''s
+        own label for the denominator: ''Total persons alive'', ''Living diagnosed or undiagnosed'', ''Total diagnoses'',
+        ''Living diagnosed'' or ''Number with PrEP indications''.)'
+    - name: rate_per_100000
+      data_type: varchar
+      description: Publisher field rate_per_100000, as text; read into rate_per_100000 (New diagnoses or estimated
+        new infections per 100,000 people in the denominator column (the population aged 13 and over, which AHEAD
+        labels 'Total persons alive'). Published for diagnoses and incidence only; empty for 2025 and 2026 diagnoses
+        (2026-12-11). Kept as stored, so some values carry float noise (e.g. 69.40000000000001).)
+    - name: relative_standard_error
+      data_type: varchar
+      description: Publisher field relative_standard_error, as text; read into relative_standard_error (Relative
+        standard error of the estimate, in percent, for incidence and knowledge of status. Under 30% meets the standard
+        of reliability; 30-50% should be used with caution; over 50% is not shown (note X.a).)
+    - name: state
+      data_type: varchar
+      description: Publisher field state, as text; read into state (State, District of Columbia or Puerto Rico,
+        by name as AHEAD writes it.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Calendar year of the figures, 2017 on. 2025 and
+        2026 are preliminary; 2026 runs through June 2026 for diagnoses and through March 2026 for linkage to care,
+        and PrEP coverage data run through June 2023 (note I.a).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_abcs_group_a_strep
+    description: 'Raw records of Active Bacterial Core surveillance (ABCs) Group A Streptococcus as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - bacteria
+      - topic
+      - units
+      - value
+      - viewby
+      - viewby2
+      - year
+    columns:
+    - name: bacteria
+      data_type: varchar
+      description: 'Publisher field bacteria, as text; read into bacteria (The bacterium: group A Streptococcus,
+        written ''group A Streptococcus'' or (on 168 rows of 2019 to 2022) ''Group A Streptococcus''; one bacterium
+        either way.)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the figure measures: Case rates, Death
+        rates or Syndromes (rates per 100,000), Number of cases and deaths (counts), an emm type (emm 1 to emm 92)
+        or Other (the share of typed isolates of that emm type, or of all other types), or Antibiotic resistance
+        (the share of isolates not susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not
+        yet confirmed; or the number of isolates).)'
+    - name: units
+      data_type: varchar
+      description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
+        100,000 population, Percent (whose values here lie between 0 and 1, see openQuestions), or Counts.)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit, never
+        rescaled: a rate per 100,000 population, a value CDC labels Percent (between 0 and 1 on every such row on
+        2026-12-11), or a count. Every row had a value on 2026-12-11; an empty one would be kept, never read as
+        zero.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
+        topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ALL for counts; the syndrome
+        for Syndromes; the antibiotic (as CDC writes it, e.g. Clindamycin**, with a footnote mark whose meaning
+        is not in the data) or Number of isolates for Antibiotic resistance; and for an emm type or Other, a whole
+        number whose meaning is not stated (see openQuestions).)'
+    - name: viewby2
+      data_type: varchar
+      description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race
+        or sex (or Overall) for case and death rates, or Total cases, Number of deaths or Number of survivals (written
+        ''Number of Survivals'' in 2023 and 2024) for counts. Empty where there is no second breakdown.)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11;
+        syndrome rows from 2001, the number of isolates tested from 2006).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_abcs_group_b_strep
+    description: 'Raw records of Active Bacterial Core surveillance (ABCs) Group B Streptococcus as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - bacteria
+      - topic
+      - units
+      - value
+      - viewby
+      - viewby2
+      - year
+    columns:
+    - name: bacteria
+      data_type: varchar
+      description: 'Publisher field bacteria, as text; read into bacteria (The bacterium, as CDC writes it: group
+        B Streptococcus (most rows) or Group B Streptococcus (2019 to 2022, and the overall syndrome rows of 1998
+        to 2018). Both name the one bacterium of this table''s title.)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the figure measures, as CDC labels it:
+        Case rates, Death Rates (to 2018) or Death rates (from 2019) (rates per 100,000), Number of cases and deaths
+        (counts), Syndromes (a figure labelled Percent of cases with the syndrome), Serotypes and ALPH (a figure
+        labelled Percent of isolates with the serotype or alpha-like protein group, or the number of isolates),
+        or Antibiotic resistance (a figure labelled Percent of isolates not susceptible to the antibiotic as CDC
+        reports it, or the number of isolates).)'
+    - name: units
+      data_type: varchar
+      description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
+        100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions).)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit as
+        CDC labels it, never rescaled: a rate per 100,000 population, a figure labelled Percent (between 0 and 1
+        on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would be
+        kept empty, never read as zero.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
+        topic: Overall, Age, Race, Infants, early and late-onset, or Early-onset, by race and Late-onset, by race
+        for case rates; Overall or Age for death rates; Overall, ALL or Infants for counts; Overall, Infants, early-onset
+        disease, Infants, late-onset disease, or an adult age group (Adults, 18-64 years old; Adults, ≥ 65 years
+        old or Adults, ≥65 years old, as CDC writes it) for syndromes, serotypes, ALPH and antibiotic resistance;
+        or Number of isolates for antibiotic resistance.)'
+    - name: viewby2
+      data_type: varchar
+      description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group or
+        race (or Overall) for rates, Early-onset or Late-onset for infant rates; Total cases, Number of deaths,
+        Number of survivals (Number of Survivals in 2023 and 2024), Early-onset cases or Late-onset cases for counts;
+        the syndrome for Syndromes; the serotype (Ia, Ib, II, III, IV, V or Non-typeable, or one group of the rarer
+        serotypes, labelled ''VI, VII, VIII or IX'', ''VI, VIII'' or ''VI'' by view) or Number of isolates for Serotypes;
+        the alpha-like protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number of isolates for ALPH; the antibiotic
+        (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin, Penicillin, Vancomycin, with footnote marks
+        whose meaning is not in the data) for Antibiotic resistance. Empty on the overall rate rows and the antibiotic
+        Number of isolates rows.)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11;
+        syndromes from 1998, ALPH from 2015).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_abcs_haemophilus_influenzae
+    description: 'Raw records of Active Bacterial Core surveillance (ABCs) Haemophilus influenzae as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - bacteria
+      - topic
+      - units
+      - value
+      - viewby
+      - viewby2
+      - year
+    columns:
+    - name: bacteria
+      data_type: varchar
+      description: 'Publisher field bacteria, as text; read into bacteria (The bacterium: Haemophilus influenzae
+        (the only value).)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the figure measures: Case rates, Death
+        rates, Serotypes or Age and Serotypes (rates per 100,000), Number of cases and deaths (counts), or Syndromes
+        (share of cases with the syndrome, labelled Percent but published as a proportion between 0 and 1).)'
+    - name: units
+      data_type: varchar
+      description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
+        100,000 population, Percent, or Counts. The Percent rows (Syndromes) hold proportions between 0 and 1.)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit, never
+        rescaled: a rate per 100,000 population, a count, or (Syndromes, labelled Percent) a proportion of cases
+        between 0 and 1. Every row had a value on 2026-12-11; an empty one would never be read as zero.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
+        topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ''a through f'' or Overall
+        for serotype rates; the age group for Age and Serotypes; ALL for counts and syndromes.)'
+    - name: viewby2
+      data_type: varchar
+      description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race,
+        sex (or Overall) for case and death rates; the serotype (Hia, Hib, Hic, Hid, Hie, Hif) under ''a through
+        f'', or Hib, Non-b or Non-typeable under Overall, for serotype rates; the serotype or Non-typeable for Age
+        and Serotypes; Total cases, Number of deaths or Number of survivals for counts; the syndrome for Syndromes.
+        Empty where there is no second breakdown (the overall case and death rate rows).)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11;
+        the Age and Serotypes rows are 2024 only).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_abcs_meningococcal
+    description: 'Raw records of Active Bacterial Core surveillance (ABCs) Neisseria meningitidis as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_meningococcal.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - bacteria
+      - topic
+      - units
+      - value
+      - viewby
+      - viewby2
+      - year
+    columns:
+    - name: bacteria
+      data_type: varchar
+      description: 'Publisher field bacteria, as text; read into bacteria (The bacterium: Neisseria meningitidis
+        (the only value).)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the figure measures: Case rates, Death
+        rates or Serogroups (rates per 100,000), Number of Cases and Deaths (counts), or Syndromes (the share of
+        cases with the syndrome, labelled Percent).)'
+    - name: units
+      data_type: varchar
+      description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
+        100,000 population, Percent, or Counts.)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit: a
+        rate per 100,000 population, a count, or a Syndromes share labelled Percent (between 0.05 and 0.58 on 2026-12-11,
+        so whether it is a fraction or a percent is an open question; never rescaled). Every one of the 756 rows
+        had a value on 2026-12-11; an empty one would be kept empty, never read as zero.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
+        topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other)
+        for Serogroups; All for counts (every year for Total cases, Number of deaths and Number of survivals; to
+        2018 for NNDSS Total cases), ALL for NNDSS Total cases from 2019, and All (1997 to 2018) or ALL (2019 on)
+        for syndromes, written both ways by CDC and kept as sent.)'
+    - name: viewby2
+      data_type: varchar
+      description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race
+        group or sex (or Overall) for case rates; Total cases, Number of deaths, Number of survivals or NNDSS Total
+        cases (NNDSS Total cases† before 2019) for counts; or the syndrome (Meningitis, Bacteremia with pneumonia,
+        Bacteremia without focus) for Syndromes. Empty where there is no second breakdown (the overall rate rows
+        and Serogroups).)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11,
+        every topic in every year).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_abcs_pneumococcal
     description: 'Raw records of Active Bacterial Core surveillance (ABCs) Streptococcus pneumoniae as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
@@ -61,6 +458,168 @@ sources:
       data_type: varchar
       description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-11-25;
         resistance and serotype rows from 1998).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_adult_vax_coverage
+    description: 'Raw records of Vaccination Coverage among Adults (18+ Years) as the adapter hands them on, every
+      value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
+      (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_adult_vax_coverage.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - _95_ci
+      - coverage_estimate
+      - dimension
+      - dimension_type
+      - dose
+      - fips
+      - geography
+      - geography_type
+      - population_sample_size
+      - vaccine
+      - year_season
+    columns:
+    - name: _95_ci
+      data_type: varchar
+      description: 'Publisher field _95_ci, as text; read into ci_95 (The estimate''s 95% confidence interval, exactly
+        as published (''59.5 to 71.7'', column ''95% CI (%)''). Kept as text: it is two numbers packed in one field,
+        and splitting it waits for a declared staging extension (#172). Empty where the estimate is a symbol.)'
+    - name: coverage_estimate
+      data_type: varchar
+      description: 'Publisher field coverage_estimate, as text; read into coverage_estimate (Percent of adults in
+        the place and group vaccinated (column ''Estimate (%)''), from the Behavioral Risk Factor Surveillance System.
+        Empty where CDC published a symbol instead of a number; the symbol is kept in estimate_as_published.); estimate_as_published
+        (The estimate exactly as CDC published it, number or symbol: ''*'' (CDC''s description: data not collected,
+        its text cut short) and ''NR'' (published, not defined). Kept so a symbol is never lost when coverage_estimate
+        is empty. Required: a row with no estimate at all refuses the load (none on 2026-11-25, checked by the live
+        test); an empty text ('''') is kept as sent.)'
+    - name: dimension
+      data_type: varchar
+      description: 'Publisher field dimension, as text; read into dimension (The group within that age group, as
+        published: ''Overall'' or a race and Hispanic origin group such as ''Hispanic'' or ''Black, Non-Hispanic''
+        (column ''Dimension'').)'
+    - name: dimension_type
+      data_type: varchar
+      description: 'Publisher field dimension_type, as text; read into dimension_type (The age group the estimate
+        is for, as published: ''>=18 Years'', ''>=65 Years'', ''18-64 Years at Increased Risk'', ''>=60 Years''
+        and others. CDC''s column description calls it the sociodemographic category (Age or Race/ethnicity), but
+        the published values are age groups (open question ''Dimensions'').)'
+    - name: dose
+      data_type: varchar
+      description: 'Publisher field dose, as text; read into dose (The kind of tetanus shot counted, as published:
+        ''Td or Tdap'' or ''Tdap'' (column description: ''The type of Tetanus shot''); an empty text ('''') for
+        pneumococcal and zoster rows, as Socrata serves it (a row that left the field out would read as NULL, not
+        '''', open question ''Dose'').)'
+    - name: fips
+      data_type: varchar
+      description: 'Publisher field fips, as text; read into fips (The place''s code, as published: two digits for
+        a state, five for a county (state and county code, column description), and CDC''s own codes for the nation
+        (''100''), HHS regions (''101'' to ''110'') and local areas.)'
+    - name: geography
+      data_type: varchar
+      description: 'Publisher field geography, as text; read into geography (The place, as CDC names it: ''United
+        States'', ''Region 1'' to ''Region 10'', a state, DC or territory, a local area reported apart from its
+        state (''IL-City of Chicago'', ''TX-Rest of state''), or a county by its name alone (''Champaign''), which
+        repeats across states; fips tells them apart.)'
+    - name: geography_type
+      data_type: varchar
+      description: 'Publisher field geography_type, as text; read into geography_type (The kind of place, as published:
+        ''HHS Regions/National'', ''States/Local Areas'' or ''Counties'' (column description: HHS Region/National,
+        State/Local Area, County).)'
+    - name: population_sample_size
+      data_type: varchar
+      description: Publisher field population_sample_size, as text; read into population_sample_size (Number of
+        adults surveyed behind the estimate (column 'Sample Size'); published for national, regional and state rows,
+        empty for counties.)
+    - name: vaccine
+      data_type: varchar
+      description: 'Publisher field vaccine, as text; read into vaccine (The vaccine the estimate is for, as CDC
+        names it: Pneumococcal, Tetanus or Zoster (Shingles) (column ''Vaccine'').)'
+    - name: year_season
+      data_type: varchar
+      description: Publisher field year_season, as text; read into year_season (The survey year, as published (column
+        'Survey Year'), a four-digit year.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_arbonet_wnv
+    description: 'Raw records of ArboNET West Nile virus human disease cases by state of residence and year, all
+      cases and neuroinvasive disease, 1999-2025 as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
+      the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_arbonet_wnv.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Legend categories
+      - Reported Cases
+      - State
+      - Type
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+    columns:
+    - name: Legend categories
+      data_type: varchar
+      description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
+        map puts the count in, as CDC writes it (''1 to 6'', ''7 to 16'', ''17 to 49'', ''>50''): a display band
+        for the map, kept as published and never used in place of the count. Not required: CDC states no rule that
+        every row has one, and a blank band never holds back the counts.)'
+    - name: Reported Cases
+      data_type: varchar
+      description: Publisher field Reported Cases, as text; read into reported_cases (Human West Nile virus disease
+        cases of the row's type reported to ArboNET for residents of the state in the year (probably by illness
+        onset; not stated for the file) or in the whole cumulative period, as published.)
+    - name: State
+      data_type: varchar
+      description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
+        postal code as CDC writes it: a state, DC or PR (Puerto Rico). Residence, not where the infection was acquired
+        (CDC: ''reported by county of residence, not the location ... of exposure'').)'
+    - name: Type
+      data_type: varchar
+      description: 'Publisher field Type, as text; read into type (Which cases the row counts, as CDC writes it:
+        ''All disease cases'' (every reported West Nile virus disease case, neuroinvasive and non-neuroinvasive)
+        or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''1999'' to ''2025'', or ''1999-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -483,12 +1042,195 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_foodnet_annual
+    description: 'Raw records of FoodNet Fast annual summaries: laboratory-diagnosed enteric infections and incidence
+      per 100,000, FoodNet surveillance sites, 1996-2024 as the adapter hands them on, every value as text: the
+      publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_foodnet_annual.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Demographic
+      - DemographicId
+      - Incidence
+      - NumberDeaths
+      - NumberHospitalized
+      - NumberOfCases
+      - NumberOutbreak
+      - NumberTravel
+      - Pathogen
+      - Population
+      - StateFipsCode
+      - StateName
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - summary_table
+    columns:
+    - name: Demographic
+      data_type: varchar
+      description: 'Publisher field Demographic, as text; read into age_group (Age rows only: the age group, as
+        CDC writes it: ''<5 years'', ''5-9 years'', ''10-19 years'', ''20-64 years'' or ''65+ years''. The groups
+        do not overlap; the all-ages figure is the case-count table''s row, never their sum.)'
+    - name: DemographicId
+      data_type: varchar
+      description: 'Publisher field DemographicId, as text; read into age_group_id (Age rows only: CDC''s numeric
+        code for the age group (10 under 5 years, 11 5-9, 12 10-19, 13 20-64, 14 65 and older; FoodNet Fast''s age
+        filter, read 2026-12-11).)'
+    - name: Incidence
+      data_type: varchar
+      description: 'Publisher field Incidence, as text; read into incidence (Incidence per 100,000 persons, as CDC
+        published it (the tables'' footnote: ''Per 100,000 persons''), to two decimals: laboratory-diagnosed infections
+        over the row''s population. Crude, not age-adjusted; CDC gives no interval.)'
+    - name: NumberDeaths
+      data_type: varchar
+      description: 'Publisher field NumberDeaths, as text; read into deaths (Case-count rows only: of the infections,
+        the number of patients who died (CDC''s table: ''deaths''). Empty on site and age rows.)'
+    - name: NumberHospitalized
+      data_type: varchar
+      description: 'Publisher field NumberHospitalized, as text; read into hospitalized (Case-count rows only: of
+        the infections, the number hospitalized (CDC''s table: ''hospitalizations''). Empty on site and age rows,
+        which don''t publish it.)'
+    - name: NumberOfCases
+      data_type: varchar
+      description: 'Publisher field NumberOfCases, as text; read into cases (Number of laboratory-diagnosed infections
+        with the pathogen in the row''s sites, age group and year (CDC''s table titles: ''Number ... of laboratory-diagnosed
+        infections'').)'
+    - name: NumberOutbreak
+      data_type: varchar
+      description: 'Publisher field NumberOutbreak, as text; read into outbreak_associated (Case-count rows only:
+        of the infections, the number associated with an outbreak (FoodNet Fast''s label: ''# outbreak-associated'').
+        Empty on site and age rows.)'
+    - name: NumberTravel
+      data_type: varchar
+      description: 'Publisher field NumberTravel, as text; read into travel_associated (Case-count rows only: of
+        the infections, the number associated with international travel (FoodNet Fast''s label: ''# international
+        travel-associated''). Empty on site and age rows.)'
+    - name: Pathogen
+      data_type: varchar
+      description: Publisher field Pathogen, as text; read into pathogen (The pathogen, as CDC names it. The case-count
+        and site tables write the genus in HTML italics ('<i>Campylobacter</i>'), the age table without ('Campylobacter');
+        STEC is Shiga toxin-producing Escherichia coli (CDC's abbreviation).)
+    - name: Population
+      data_type: varchar
+      description: 'Publisher field Population, as text; read into population (The population CDC divides by for
+        the row''s incidence: the persons living in the row''s FoodNet sites (or one site, or one age group there)
+        in the year, as published. The source of CDC''s population estimates is not stated in the summaries (openQuestions).)'
+    - name: StateFipsCode
+      data_type: varchar
+      description: 'Publisher field StateFipsCode, as text; read into site_fips (Site rows only: the state FIPS
+        code CDC gives the FoodNet site (6 for the California site). The site is the FoodNet catchment in that state,
+        not the whole state (see site).)'
+    - name: StateName
+      data_type: varchar
+      description: 'Publisher field StateName, as text; read into site (Site rows only: the FoodNet site, by CDC''s
+        state abbreviation (CA, CO, CT, GA, MD, MN, NM, NY, OR, TN). CDC''s footnote: the California site is Alameda,
+        San Francisco and Contra Costa counties; the Colorado site Adams, Arapahoe, Denver, Douglas, Jefferson,
+        Boulder and Broomfield counties; the New York site 30 named counties. Never the state''s figure.)'
+    - name: Year
+      data_type: varchar
+      description: Publisher field Year, as text; read into year (The surveillance year the summary is for (the
+        document's Year, added to each of its rows by the adapter; the adapter refuses a document whose Year is
+        not the year asked for).)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the document was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the document''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the year''s document
+        this row was read from.)'
+    - name: summary_table
+      data_type: varchar
+      description: 'Publisher field summary_table, as text; read into summary_table (Added by the adapter, not by
+        CDC: which of FoodNet Fast''s annual summary tables the row is from. PathogenCaseCounts: all FoodNet sites
+        together, all ages (CDC''s total row). PathogenBySite: one FoodNet site. PathogenByAge: one age group, all
+        sites together.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_haicviz_candidemia
+    description: 'Raw records of HAICViz - Candidemia: Candida bloodstream infections in CDC''s Emerging Infections
+      Program sites, 2009-2019 as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
+      dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_haicviz_candidemia.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - series
+      - topic
+      - value
+      - viewby
+      - yearname
+    columns:
+    - name: series
+      data_type: varchar
+      description: 'Publisher field series, as text; read into series (The group the value is for, as CDC labels
+        it: ''All cases'', an age group (''< 1 year'', ''1-18 years'', ''19-44 years'', ''45-64 years'', ''> 65
+        years''), a sex, a race group (''Black'', ''Non-black''), a site by its state, a Candida species (''C. albicans''
+        ...), or an antifungal (''Echinocandin'', ''Fluconazole'', ''Voriconazole'', ''Multi-drug''). The enum lists
+        every label in the full table on 2026-12-11 (no C. auris among them); a new label is flagged by the staging
+        code-list check and noted on every answer.)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the value measures, as CDC labels it:
+        Incidence (cases per 100,000 population, CDC''s candidemia page), Mortality, Species (the species mix) or
+        Drug resistance. The unit of the last three is not stated (openQuestions).)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, as CDC sent it, never
+        rescaled. Incidence: candidemia cases per 100,000 population (CDC''s candidemia data page; 6.78 for all
+        cases in 2019 matches the page''s ''approximately 7 cases per 100,000''). Mortality, Species and Drug resistance:
+        CDC states no unit (openQuestions); the species values for one site and year add to about 1 (0.98 to 1.08
+        on 2026-12-11), an observation, not a stated unit.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The breakdown, as CDC labels it. Incidence:
+        ''All cases'', ''Age'', ''Sex'', ''Race'' or ''Area''. Mortality: ''48-hour mortality'' or ''At hospital
+        discharge''. Species: ''Area: All'' (all sites) or ''Area: <state>'' (one site). Drug resistance: a species
+        (''Candida albicans'' ...) or a site by its state (''Georgia'' ...). A state is that state''s EIP catchment,
+        never the whole state. The enum lists every label in the full table on 2026-12-11; a new label (a new site,
+        species or pooled row) is flagged by the staging code-list check and noted on every answer, and the fact''s
+        place_scope calls it not known rather than guessing.)'
+    - name: yearname
+      data_type: varchar
+      description: Publisher field yearname, as text; read into yearname (Surveillance year (2009 to 2019 on 2026-12-11).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_haicviz_cdi
     description: 'Raw records of HAICViz - CDI as the adapter hands them on, every value as text: the publisher''s
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_haicviz_cdi.odcs.yaml
       load: snapshot
       load_key: []
@@ -645,7 +1387,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_heptracker.odcs.yaml
       load: snapshot
       load_key: []
@@ -664,7 +1406,11 @@ sources:
       data_type: varchar
       description: 'Publisher field character, as text; read into grouping (The grouping category (Character): Area
         (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth, HHS region, or a risk exposure such
-        as Injection Drug Use, MSM or Household Contact.)'
+        as Injection Drug Use, MSM or Household Contact. Each grouping is its own breakdown of the same condition,
+        year and case or death (structural, from the table''s key), and each covers the same reported cases again
+        (the dataset description gives them as breakdowns of the same cases and deaths: by state, age group, sex,
+        race and ethnicity, HHS region and risk exposure), so groupings are never added to each other or to the
+        Total row. Whether one grouping''s groups add up to the Total is an open question.)'
     - name: count
       data_type: varchar
       description: Publisher field count, as text; read into reported_count (Number of cases or deaths as CDC published
@@ -982,7 +1728,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
       load: snapshot
       load_key: []
@@ -3382,12 +4128,97 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nndss_annual_tables
+    description: 'Raw records of NNDSS Annual Tables of Infectious Disease Data (Table 2, finalized) as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nndss_annual_tables.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Reporting Area
+      - cell_text
+      - column_header
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - failed_checks
+      - printed_table
+      - table_year
+    columns:
+    - name: Reporting Area
+      data_type: varchar
+      description: 'Publisher field Reporting Area, as text; read into reporting_area (Reporting area as printed:
+        a state, New York City, the District of Columbia, a territory, a census region, U.S. Residents, excluding
+        U.S. Territories, U.S. Territories, Non-U.S. Residents, or Total. A case is assigned to the jurisdiction
+        that reported it when the patient''s country of usual residence is the United States, a US territory, unknown
+        or not reported; otherwise to Non-U.S. Residents (footnote *). CDC prints a zero-width space inside ''Non-U.S.
+        Residents'' (after the hyphen); it is kept as printed.)'
+    - name: cell_text
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the cell''s text exactly as printed.; read into cases (Annual
+        reported cases of the condition in the area, as printed, its digit grouping removed (''1,234'' is 1234).
+        Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero.); cases_flag
+        (CDC''s legend code in place of the count, as printed: ''—'' no reported cases (the reporting jurisdiction
+        did not submit any cases to CDC), N not reportable (by law, statute or regulation in the jurisdiction),
+        U unavailable. Empty beside a printed count. Kept as printed, never turned into a number.)'
+    - name: column_header
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the printed header of the column this cell sits in.; read
+        into condition (The notifiable condition as printed in the column header, its lines joined with a space
+        and footnote marks (†, ‡, §, ¶ and others) kept. Some headers name a case status ('', Confirmed'', '', Probable'')
+        or a total ('', Total''); each is its own series. The footnotes say, for example, that Salmonella Paratyphi
+        infection was reported as paratyphoid fever in 2018. Case definitions: https://ndc.services.cdc.gov/ (note
+        2).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the PDF was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the PDF''s bytes as CDC Stacks sent them
+        (hard rule 8).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The PDF the cell was read from, on CDC Stacks.)'
+    - name: failed_checks
+      data_type: varchar
+      description: 'Added by the adapter: each check of the table against its own printed totals that this row (or,
+        in the long layout, this cell) failed, as a JSON array of plain sentences; [] when it failed none or none
+        applied. No value is changed by a check.; read into failed_checks (The reader''s checks of the printed table
+        against its own printed totals (a region or U.S. Territories row against the rows under it), as a JSON array
+        of sentences; ''[]'' when the cell passed or could not be checked (a code among the rows summed). Metadata
+        only: no value is ever changed by a check.)'
+    - name: printed_table
+      data_type: varchar
+      description: Publisher field printed_table, as text; read into printed_table (Which Table 2 document the cell
+        was printed in, as its title names it ('Table 2p'). Each document holds a few conditions; together, 2a to
+        2u hold every condition of 2023.)
+    - name: table_year
+      data_type: varchar
+      description: Publisher field table_year, as text; read into table_year (The year the table counts, as printed
+        at the end of its title ('..., 2023'). Source datasets for the 2023 tables were officially closed on November
+        7, 2024 (note 1).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nndss_weekly
     description: 'Raw records of NNDSS Weekly Data as the adapter hands them on, every value as text: the publisher''s
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -3637,7 +4468,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nrevss_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -3678,7 +4509,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
       load: snapshot
       load_key: []
@@ -3712,8 +4543,9 @@ sources:
     - name: buildnumber
       data_type: varchar
       description: Publisher field buildnumber, as text; read into buildnumber (The weekly build of the whole table
-        this row came from, as CDC labels it (BuildNumber; 2026-11-25 on every row on 2026-11-25). Each rebuild
-        can change earlier weeks, so each load keeps it. Kept as text exactly as sent.)
+        this row came from, as CDC labels it (BuildNumber; one date on every row of the load read 2026-11-25, observed
+        and not checked by a rule). Each rebuild can change earlier weeks, so each load keeps it. Kept as text exactly
+        as sent.)
     - name: county
       data_type: varchar
       description: Publisher field county, as text; read into county (The county the row is reported for, by name
@@ -3839,7 +4671,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -4017,7 +4849,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_respnet.odcs.yaml
       load: snapshot
       load_key: []
@@ -4208,7 +5040,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
       load: snapshot
       load_key: []
@@ -4920,6 +5752,248 @@ sources:
       data_type: varchar
       description: Publisher field worksheet, as text; read into worksheet (The dashboard worksheet the row was
         read from (Case By Cty Map); for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: nchs_covid_deaths_age_state
+    description: 'Raw records of Provisional COVID-19 Deaths by Sex and Age (discontinued 27 September 2023) as
+      the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_group
+      - covid_19_deaths
+      - data_as_of
+      - end_date
+      - footnote
+      - group
+      - influenza_deaths
+      - month
+      - pneumonia_and_covid_19_deaths
+      - pneumonia_deaths
+      - pneumonia_influenza_or_covid
+      - sex
+      - start_date
+      - state
+      - total_deaths
+      - year
+    columns:
+    - name: age_group
+      data_type: varchar
+      description: 'Publisher field age_group, as text; read into age_group (Age group, as NCHS labels it (column
+        ''Age Group''): ''All Ages''; the eleven standard groups (Under 1 year, 1-4, 5-14, 15-24, 25-34, 35-44,
+        45-54, 55-64, 65-74, 75-84 years, 85 years and over), which add up to All Ages (checked for the 2022 United
+        States yearly row); and five wider groups (0-17, 18-29, 30-39, 40-49, 50-64 years) that cut across them.
+        Never add across the two sets.)'
+    - name: covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field covid_19_deaths, as text; read into covid_19_deaths (Deaths involving COVID-19
+        in the period, jurisdiction, sex and age group (column ''COVID-19 Deaths'': deaths involving COVID-19, ICD-10
+        code U07.1; NCHS: confirmed or presumed COVID-19). Empty where NCHS suppressed a count from 1 to 9 (never
+        shown as 0; a published 0 is a real 0).)'
+    - name: data_as_of
+      data_type: varchar
+      description: 'Publisher field data_as_of, as text; read into data_as_of (The date NCHS drew these provisional
+        counts (column ''Data As Of'': date of analysis): 27 September 2023 in every row, the day it stopped updating
+        the table.)'
+    - name: end_date
+      data_type: varchar
+      description: 'Publisher field end_date, as text; read into end_date (The last day of the period (column ''End
+        Date'': last date of data period). For September 2023, the 2023 year and the whole span it is 23 September
+        2023, the last day NCHS counted before it stopped the table, so those rows cover only up to it.)'
+    - name: footnote
+      data_type: varchar
+      description: 'Publisher field footnote, as text; read into footnote (NCHS''s suppression note, exactly as
+        published (column ''Footnote'': suppressed counts (1-9)). When present, one or more death counts in the
+        row were suppressed and are empty.)'
+    - name: group
+      data_type: varchar
+      description: 'Publisher field group, as text; read into period_group (The kind of period the row counts (column
+        ''Group'': whether data are measured by month, by year, or total): ''By Month'', ''By Year'' or ''By Total''
+        (the whole span from 1 January 2020). Rows of different kinds overlap in time and are never added together.)'
+    - name: influenza_deaths
+      data_type: varchar
+      description: 'Publisher field influenza_deaths, as text; read into influenza_deaths (Deaths involving influenza
+        in the period, jurisdiction, sex and age group (column ''Influenza Deaths'': ICD-10 codes J09-J11). Empty
+        where NCHS suppressed a count from 1 to 9.)'
+    - name: month
+      data_type: varchar
+      description: 'Publisher field month, as text; read into month (The calendar month of a monthly row, 1 to 12
+        (column ''Month'': month in which death occurred); empty on other rows.)'
+    - name: pneumonia_and_covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_and_covid_19_deaths, as text; read into pneumonia_and_covid_19_deaths
+        (Deaths involving both pneumonia and COVID-19 (column ''Pneumonia and COVID-19 Deaths'': ICD-10 codes J12.0-J18.9
+        and U07.1). Part of both the COVID-19 and the pneumonia counts. Empty where NCHS suppressed a count from
+        1 to 9.)'
+    - name: pneumonia_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_deaths, as text; read into pneumonia_deaths (Deaths involving pneumonia
+        in the period, jurisdiction, sex and age group (column ''Pneumonia Deaths'': ICD-10 codes J12.0-J18.9),
+        any organism. Empty where NCHS suppressed a count from 1 to 9.)'
+    - name: pneumonia_influenza_or_covid
+      data_type: varchar
+      description: 'Publisher field pneumonia_influenza_or_covid, as text; read into pneumonia_influenza_or_covid
+        (Deaths involving pneumonia, influenza or COVID-19 (column ''Pneumonia, Influenza, or COVID-19 Deaths'':
+        ICD-10 codes J12.0-J18.9, J09-J11, U07.1). Empty where NCHS suppressed a count from 1 to 9.)'
+    - name: sex
+      data_type: varchar
+      description: 'Publisher field sex, as text; read into sex (Sex, as NCHS writes it (column ''Sex''): ''Female'',
+        ''Male'' or ''All Sexes''. All Sexes is Female plus Male (checked for the 2022 United States yearly all-ages
+        row: 3,288,942 deaths from all causes each way); they are never added together.)'
+    - name: start_date
+      data_type: varchar
+      description: 'Publisher field start_date, as text; read into start_date (The first day of the period (column
+        ''Start Date'': first date of data period): the 1st for a month, 1 January for a year, and 1 January 2020
+        for the whole span.)'
+    - name: state
+      data_type: varchar
+      description: 'Publisher field state, as text; read into state (The jurisdiction where the deaths occurred,
+        as NCHS names it (column ''State'': jurisdiction of occurrence): the United States, a state, the District
+        of Columbia, New York City or Puerto Rico.)'
+    - name: total_deaths
+      data_type: varchar
+      description: Publisher field total_deaths, as text; read into total_deaths (Deaths from all causes in the
+        period, jurisdiction, sex and age group (column 'Total Deaths'). Empty where NCHS suppressed a count from
+        1 to 9.)
+    - name: year
+      data_type: varchar
+      description: 'Publisher field year, as text; read into year (The calendar year the deaths occurred in (column
+        ''Year'': year in which death occurred), 2020 to 2023; empty on the whole-span rows.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: nchs_covid_deaths_week_state
+    description: 'Raw records of Provisional COVID-19 Death Counts by Week Ending Date and State as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - covid_19_deaths
+      - data_as_of
+      - end_date
+      - footnote
+      - group
+      - influenza_deaths
+      - mmwr_week
+      - month
+      - percent_of_expected_deaths
+      - pneumonia_and_covid_19_deaths
+      - pneumonia_deaths
+      - pneumonia_influenza_or_covid_19_deaths
+      - start_date
+      - state
+      - total_deaths
+      - week_ending_date
+      - year
+    columns:
+    - name: covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field covid_19_deaths, as text; read into covid_19_deaths (Deaths involving COVID-19
+        in the period and jurisdiction (column ''COVID-19 Deaths'': deaths involving COVID-19, ICD-10 code U07.1;
+        NCHS: confirmed or presumed COVID-19). Empty where NCHS suppressed a count from 1 to 9 (never shown as 0;
+        a published 0 is a real 0).)'
+    - name: data_as_of
+      data_type: varchar
+      description: 'Publisher field data_as_of, as text; read into data_as_of (The date NCHS drew these provisional
+        counts (column ''Data as of'': date of analysis); the same in every row of a load.)'
+    - name: end_date
+      data_type: varchar
+      description: 'Publisher field end_date, as text; read into end_date (The last day of the period (column ''End
+        Date'': last date of data period). For the current month, the current year and the whole span it is the
+        last day NCHS has counted, not the end of the calendar period: the current year''s row runs only to it.)'
+    - name: footnote
+      data_type: varchar
+      description: 'Publisher field footnote, as text; read into footnote (NCHS''s suppression note, exactly as
+        published (column ''Footnote'': suppressed counts (1-9)). When present, one or more death counts in the
+        row were suppressed and are empty.)'
+    - name: group
+      data_type: varchar
+      description: 'Publisher field group, as text; read into period_group (The kind of period the row counts (column
+        ''Group'': time period of reporting): ''By Week'', ''By Month'', ''By Year'' or ''By Total'' (the whole
+        span since 1 January 2020). Rows of different kinds overlap in time and are never added together.)'
+    - name: influenza_deaths
+      data_type: varchar
+      description: 'Publisher field influenza_deaths, as text; read into influenza_deaths (Deaths involving influenza
+        in the period and jurisdiction (column ''Influenza Deaths'': ICD-10 codes J09-J11). Empty where NCHS suppressed
+        a count from 1 to 9.)'
+    - name: mmwr_week
+      data_type: varchar
+      description: Publisher field mmwr_week, as text; read into mmwr_week (The MMWR week of a weekly row, 1 to
+        53 (column 'MMWR Week'); empty on other rows.)
+    - name: month
+      data_type: varchar
+      description: 'Publisher field month, as text; read into month (The calendar month of a monthly row, 1 to 12
+        (column ''Month'': month of reporting); empty on other rows.)'
+    - name: percent_of_expected_deaths
+      data_type: varchar
+      description: 'Publisher field percent_of_expected_deaths, as text; read into percent_of_expected_deaths (NCHS''s
+        percent of expected deaths (column ''Percent of Expected Deaths''): deaths from all causes in the period
+        compared with the average for the same period in 2017-2019 (index page note 2). Empty on the whole-span
+        rows. Shown as published, never recomputed.)'
+    - name: pneumonia_and_covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_and_covid_19_deaths, as text; read into pneumonia_and_covid_19_deaths
+        (Deaths involving both pneumonia and COVID-19 (column ''Pneumonia and COVID-19 Deaths'': ICD-10 codes J12.0-J18.9
+        and U07.1). Part of both the COVID-19 and the pneumonia counts. Empty where NCHS suppressed a count from
+        1 to 9.)'
+    - name: pneumonia_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_deaths, as text; read into pneumonia_deaths (Deaths involving pneumonia
+        in the period and jurisdiction (column ''Pneumonia Deaths'': ICD-10 codes J12.0-J18.9), any organism. Empty
+        where NCHS suppressed a count from 1 to 9.)'
+    - name: pneumonia_influenza_or_covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_influenza_or_covid_19_deaths, as text; read into pneumonia_influenza_or_covid_19_deaths
+        (Deaths involving pneumonia, influenza or COVID-19 (column ''Pneumonia, Influenza, or COVID-19 Deaths'':
+        ICD-10 codes J12.0-J18.9, J09-J11, U07.1). Empty where NCHS suppressed a count from 1 to 9.)'
+    - name: start_date
+      data_type: varchar
+      description: 'Publisher field start_date, as text; read into start_date (The first day of the period (column
+        ''Start Date'': first date of data period): a Sunday for a week, the 1st for a month, 1 January for a year,
+        and 1 January 2020 for the whole span.)'
+    - name: state
+      data_type: varchar
+      description: 'Publisher field state, as text; read into state (The jurisdiction where the deaths occurred,
+        as NCHS names it (column ''State'': jurisdiction of occurrence): the United States, a state, the District
+        of Columbia, New York City or Puerto Rico.)'
+    - name: total_deaths
+      data_type: varchar
+      description: Publisher field total_deaths, as text; read into total_deaths (Deaths from all causes in the
+        period and jurisdiction (column 'Total Deaths'). Empty where NCHS suppressed a count from 1 to 9 (on 2026-12-11,
+        Alaska's latest week).)
+    - name: week_ending_date
+      data_type: varchar
+      description: Publisher field week_ending_date, as text; read into week_ending_date (The Saturday that ends
+        the week of a weekly row (column 'Week Ending Date'); empty on other rows.)
+    - name: year
+      data_type: varchar
+      description: 'Publisher field year, as text; read into year (The year of the period, as NCHS writes it (column
+        ''Year'': year of reporting). A calendar year for monthly and yearly rows; for a week that starts in one
+        year and ends in the next NCHS writes both (''2025/2026''). Empty on the whole-span row.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

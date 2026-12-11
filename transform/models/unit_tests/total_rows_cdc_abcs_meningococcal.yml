@@ -1,0 +1,49 @@
+# Hand-written dbt unit test of the generated int_cdc_abcs_meningococcal total-row flag (the contract's totalRows,
+# hard rule 2: totals are never added). It pins the labels CDC marks as totals against their neighbours, that the
+# NNDSS Total cases row is not a total, and the NULL path: a row with no viewby2 (a serogroup, the overall rate)
+# must read from its viewby alone, never NULL. Inputs are SQL so the staging model needn't be built first.
+version: 2
+unit_tests:
+- name: int_cdc_abcs_meningococcal_flags_only_cdcs_labelled_totals
+  model: int_cdc_abcs_meningococcal
+  given:
+  - input: ref('stg_cdc_abcs_meningococcal')
+    format: sql
+    rows: |
+      select cast(2024 as bigint) as "year", 'Neisseria meningitidis' as "bacteria", 'Case rates' as "topic", 'Overall' as "viewby", cast(null as varchar) as "viewby2", 'Per 100,000 population' as "units", cast(0.17 as double) as "value", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Case rates', 'Age', 'Overall', 'Per 100,000 population', cast(0.17 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Case rates', 'Age', '<5 years old', 'Per 100,000 population', cast(0.12 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Case rates', 'Sex', 'Overall', 'Per 100,000 population', cast(0.17 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Case rates', 'Sex', 'Male', 'Per 100,000 population', cast(0.15 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Death rates', 'Overall', cast(null as varchar), 'Per 100,000 population', cast(0.02 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Number of Cases and Deaths', 'All', 'Total cases', 'Counts', cast(590 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Number of Cases and Deaths', 'All', 'Number of deaths', 'Counts', cast(60 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Number of Cases and Deaths', 'All', 'Number of survivals', 'Counts', cast(530 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Number of Cases and Deaths', 'ALL', 'NNDSS Total cases', 'Counts', cast(522 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Serogroups', 'Y', cast(null as varchar), 'Per 100,000 population', cast(0.11 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'Neisseria meningitidis', 'Syndromes', 'ALL', 'Meningitis', 'Percent', cast(0.38 as double), 's1', 'h1'
+  expect:
+    rows:
+    - {topic: Case rates, viewby: Overall, viewby2: null, is_total_row: true}
+    - {topic: Case rates, viewby: Age, viewby2: Overall, is_total_row: true}
+    - {topic: Case rates, viewby: Age, viewby2: <5 years old, is_total_row: false}
+    - {topic: Case rates, viewby: Sex, viewby2: Overall, is_total_row: true}
+    - {topic: Case rates, viewby: Sex, viewby2: Male, is_total_row: false}
+    - {topic: Death rates, viewby: Overall, viewby2: null, is_total_row: true}
+    - {topic: Number of Cases and Deaths, viewby: All, viewby2: Total cases, is_total_row: true}
+    - {topic: Number of Cases and Deaths, viewby: All, viewby2: Number of deaths, is_total_row: false}
+    - {topic: Number of Cases and Deaths, viewby: All, viewby2: Number of survivals, is_total_row: false}
+    - {topic: Number of Cases and Deaths, viewby: ALL, viewby2: NNDSS Total cases, is_total_row: false}
+    - {topic: Serogroups, viewby: Y, viewby2: null, is_total_row: false}
+    - {topic: Syndromes, viewby: ALL, viewby2: Meningitis, is_total_row: false}

@@ -230,7 +230,12 @@ def test_no_ci_run_measures_time() -> None:
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert "ci_time.py" not in text and "ci_budget.py check" not in text and "--durations" not in text
     assert "permissions" not in jobs["result"]
-    assert not any("upload-artifact" in str(s.get("uses")) for s in jobs["test"]["steps"])
+    # The test shards upload their coverage data for CI result to combine, and nothing else.
+    uploads = [s for s in jobs["test"]["steps"] if "upload-artifact" in str(s.get("uses"))]
+    assert [u["with"]["path"] for u in uploads] == [
+        "coverage-${{ matrix.python-version }}-${{ matrix.shard }}.db"
+    ]
+    assert not any("upload-artifact" in str(s.get("uses")) for s in jobs["result"]["steps"])
 
 
 def test_the_nightly_holds_only_contents_read_and_issues_write() -> None:

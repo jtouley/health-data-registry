@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
+from health_data_registry.registry import load_yaml
 
 PRODUCT_FILE = Path("contracts") / "health-data-registry.odps.yaml"
 
@@ -36,7 +36,7 @@ def load_ports(root: Path) -> dict[str, Port]:
     path = root / PRODUCT_FILE
     if not path.is_file():
         return {}
-    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    doc = load_yaml(path.read_text(encoding="utf-8")) or {}
     if doc.get("kind") != "DataProduct":
         raise ValueError(f"{path}: kind must be DataProduct")
     ports: dict[str, Port] = {}
@@ -92,7 +92,7 @@ def load_products(root: Path) -> dict[str, Product]:
     """Every topic data product, by id; empty when the registry has none."""
     products: dict[str, Product] = {}
     for path in sorted((root / PRODUCTS_DIR).glob("*.odps.yaml")):
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        doc = load_yaml(path.read_text(encoding="utf-8")) or {}
         if (
             not isinstance(doc, dict)
             or doc.get("kind") != "DataProduct"
