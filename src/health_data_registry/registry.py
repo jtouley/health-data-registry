@@ -449,6 +449,13 @@ class Source(_Strict):
         from health_data_registry.adapters.extensions import check_uses
 
         check_uses(kind, self.extensions)
+        if any(u.hook == "resolve" for u in self.extensions) and not self.scope_paths:
+            # Without declared paths every resolved link would be refused at fetch time; say so at load instead,
+            # so a resolver is always paired with the exact paths its links may take.
+            raise ValueError(
+                "a source that resolves its file's link (a resolve extension) declares the paths that link may "
+                "take (scope_paths)"
+            )
         if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
             raise ValueError(
                 "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"

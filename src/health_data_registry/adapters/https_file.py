@@ -9,6 +9,12 @@ file's provenance (``skipped_footer_rows``); nothing else is dropped, renamed or
 is handed on, not only the ones the contract reads (hard rule 15).
 Every row carries its document's provenance (``document_url``, ``document_sha256``, ``document_retrieved_at``).
 
+A source whose file's link changes with each release names a ``resolve`` extension (metastore_url): the catalog's
+``api_url`` is then the dataset's metadata, fetched and kept as a page of its own, and the file read is the link the
+extension returns from it, fetched through the same scoped getter, so it must be on the entry's own hosts and match
+its ``scope_paths`` (a resolve extension without them is refused when the catalog loads). The manifest names the
+metadata the link came from (``resolved_from`` and its sha256).
+
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
 header label, a CSV line with the wrong number of values, a merged cell in an xlsx header row, more rows than
 ``max_rows``, and anything archive.py or xlsx.py refuses.
@@ -126,20 +132,51 @@ def read_records(
     return header, records, provenance
 
 
-def _download(read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher) -> tuple[bytes, Page]:
-    raw = get(read_entry.source.api_url)
+def _resolve(read_entry: CatalogEntry, get: Fetcher) -> tuple[str, Page | None]:
+    """The URL of the file to read: the catalog's ``api_url``, or the link a ``resolve`` extension (the catalog
+    allows one) reads from the metadata fetched there, with that metadata kept as a page of its own (no records).
+
+    ``get`` is the source's scoped getter (adapters.scoped), so the resolved link is checked against the entry's own
+    hosts and ``scope_paths`` before it is fetched, like any link a type finds; nothing here widens that.
+    """
+    found = resolved(read_entry.source.extensions, "resolve")
+    if not found:
+        return read_entry.source.api_url, None
+    ext, args = found[0]
+    index = get(read_entry.source.api_url)
+    link = ext.run(args, index.content, index.url)
+    if not isinstance(link, str):
+        raise LayoutError(f"{read_entry.id}: extension {ext.name} gave no link to read")
+    return link, Page(fetch=index, records=[])
+
+
+def _download(
+    read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher
+) -> tuple[bytes, Page, Page | None]:
+    url, index = _resolve(read_entry, get)
+    raw = get(url)
     if cfg.expected_sha256 is not None and raw.sha256 != cfg.expected_sha256:
         raise LayoutError(
             f"{read_entry.id}: the publisher's file changed (sha256 {raw.sha256[:12]}..., not the pinned "
             f"{cfg.expected_sha256[:12]}...); a maintainer reviews it before it is read"
         )
-    return raw.content, Page(fetch=raw, records=[])
+    return raw.content, Page(fetch=raw, records=[]), index
 
 
 def pages(read: Read) -> Iterator[Page]:
     cfg: HttpsFileConfig = read.config
-    content, page = _download(read.entry, cfg, read.get)
+    content, page, index = _download(read.entry, cfg, read.get)
     header, recs, provenance = read_records(read.entry, cfg, content)
+    if index is not None:
+        # The metadata the link was read from: its own page (raw bytes kept, no records), named in the provenance.
+        from health_data_registry.access import redact_url
+
+        provenance = {
+            **provenance,
+            "resolved_from": redact_url(index.fetch.url),
+            "resolved_from_sha256": index.fetch.sha256,
+        }
+        yield index
     if read.max_rows is not None:
         recs = recs[: max(0, read.max_rows)]
     yield Page(fetch=page.fetch, records=with_document(recs, page.fetch), provenance=provenance)
@@ -149,7 +186,7 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     cfg = entry.source.config()
     if not isinstance(cfg, HttpsFileConfig):  # registered for https_file only
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not https_file")
-    content, _page = _download(entry, cfg, get)
+    content, _page, _index = _download(entry, cfg, get)
     header, _recs, _prov = read_records(entry, cfg, content)
     formats = {h + FORMAT_SUFFIX for h in header} if cfg.format == "xlsx" else set()
     return set(header) | formats | set(DOCUMENT_FIELDS)
