@@ -10,6 +10,16 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 
 ## [0.1.0] - 2026-12-11
 
+The first tagged release. Deploying it moves the hosted connector
+(https://jtouley-health-data-registry-mcp.hf.space/mcp) from the code of 24 Nov 2026 to this version, with one change
+you will notice there: a source answers on the hosted connector only once it has passed its go-live checks (three
+newly written sets of physicians' questions, each at least 80% correct with every question answered). In this
+release that is five sources, kept live from the 25 Nov hub release as they were: CDC NNDSS weekly, NHSN
+antimicrobial resistance, RESP-NET, HAICViz C. difficile and Census county population. Every other source is listed
+and answers "not yet live"; the server on your own computer reads them, marked as not yet live. `get_rate` without a
+named source can pick one that is not yet live and refuse (#713); for a condition in the NNDSS weekly tables, such as
+legionellosis, name the source `cdc_nndss_weekly`. Entries about CI, tests and how changes land are for contributors.
+
 ### Security
 
 - Mutation tests block nothing (hard rule 13): the v-tag release, the Space deploy and the weekly hub publish no
@@ -138,7 +148,8 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   for 2023 (Tables 2a to 2u), reported cases of each notifiable infectious disease by reporting area, read from
   CDC's PDF documents on CDC Stacks. The `pdf_table` adapter now reads ruled tables with multi-level headers, and
   a `printed_line` extension parses printed lines. Condition names are CDC's printed headers with their
-  footnote marks; CDC's legend codes are kept beside the count, and '—' reads as not reported, with no number filled in (whether CDC's totals count it as 0 is an open question).
+  footnote marks; CDC's legend codes are kept beside the count, and '—' reads as not reported, with no number filled in
+  (whether CDC's totals count it as 0 is an open question).
   C. auris screening counts are returned as published, with no rate per 100,000 (the same CDC case definition as
   the weekly table). New York State excluding New York City is marked as a partial place. Mart
   `fct_cdc_nndss_annual_tables`, generated from its model contract.
@@ -172,7 +183,8 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   `value_status` that names the symbol CDC published instead of a number (trimmed, or 'nothing' for an empty text).
   Two warnings watch the `dose` field the series match exactly: a row that leaves it out, and a dose on a
   non-tetanus row.
-- New source, draft (contract not yet reviewed): `cdc_abcs_pneumococcal`, CDC's Active Bacterial Core surveillance figures
+- New source, draft (contract not yet reviewed): `cdc_abcs_pneumococcal`, CDC's Active Bacterial Core surveillance
+  figures
   for invasive Streptococcus pneumoniae disease since 1997 (case and death rates, vaccine serotype-group rates,
   counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
   figure is for the ABCs surveillance areas, never called a national or state figure, and nothing is added. It has no
@@ -257,7 +269,8 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   adapter and pivoted to one row per year in staging. The United States row (the 50 states and DC) is marked as a
   total and never added to the states; New York State is shown without New York City; CDC's blank spacer rows are
   kept, with no place, and say what they are; a load whose United States row no longer reads 'United States1'
-  fails its checks, and a year whose areas don't add up to it is flagged. It is CDC's national count of reported cases, shown beside WHO's modelled estimate
+  fails its checks, and a year whose areas don't add up to it is flagged. It is CDC's national count of reported cases,
+  shown beside WHO's modelled estimate
   (`who_gho_tb_incidence`), never in its place. Its mart `fct_cdc_tb_reporting_areas` is generated from its model
   contract.
 - `html_table` tables can number their rows (`row_field`), kept as declared metadata, so rows the publisher
@@ -266,7 +279,8 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   after it (`renamedLabels`, such as CDC's 'United States1') now matches that place in `get_series`; a rename to
   any other name never makes a label a whole place. `check-contracts` checks the
   columns a staging pivot reads, not the ones it makes.
-- New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
+- New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency
+  department
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
   carry their Health Service Area's shared figure and are never added up.
@@ -396,7 +410,8 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   for again without walking the listing, and one year that can't finish no longer holds the others back. A fetch
   sends exactly the URL the scope check approved, and every redirect stays on the source's own hosts. Valid HTML
   that leaves out optional end tags is read as a browser reads it.
-- New source, draft (contract not yet reviewed): `cdc_nrevss_positivity`, CDC's weekly national percent of laboratory tests
+- New source, draft (contract not yet reviewed): `cdc_nrevss_positivity`, CDC's weekly national percent of laboratory
+  tests
   positive for COVID-19, influenza and RSV (NREVSS, data.cdc.gov seuz-s2cv), on the existing Socrata adapter. One
   figure for the whole country each week; a question about a state or region is told so.
 - SchoolVaxView kindergarten coverage and exemptions (`cdc_schoolvaxview_kindergarten`, CDC data.cdc.gov
@@ -485,12 +500,13 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   (says the index isn't built yet), `get_publication_outlook` and the guarded `query_sql`.
 - Analysis tools with 95% intervals, each row labelled as computed: `get_rate`, `compare_rates`, `get_trend`,
   `age_adjust` and `check_signal`.
-- Six catalogued sources: CDC NNDSS weekly, NHSN antimicrobial resistance, RESP-NET, HAICViz C. difficile, Census
-  county population and WHO tuberculosis incidence; every contract is a draft.
+- The first catalogued sources: CDC NNDSS weekly, NHSN antimicrobial resistance, RESP-NET, HAICViz C. difficile,
+  Census county population and WHO tuberculosis incidence (the entries below add the rest; `list_sources` lists
+  them all); every contract is a draft.
 - WHO data read live from WHO per question, held in memory only, never stored or published.
 - The open data hub read path: CDC and Census answers come from the hub's dated releases, checked against their
-  sha256; until the first release, a plain message says so.
-- The hosted server, as a preview: https://jtouley-health-data-registry-mcp.hf.space/mcp.
+  sha256; when the hub has no release yet, a plain message says so.
+- The hosted server, a Claude custom connector with no sign-in: https://jtouley-health-data-registry-mcp.hf.space/mcp.
 - Clinician helpers as MCP prompts, Claude Code skills, a Claude plugin with its marketplace, and a Claude
   Projects kit; an npm launcher and a Claude Desktop extension (`.mcpb`).
 - Provenance on every result: source address, fetch time, raw-file sha256, version, contract review status,
@@ -603,10 +619,11 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   visits are classed by discharge diagnosis from MSSS; WHO TB's bounds are a 95% interval. The near-zero review
   queue's thresholds are recorded as a declaration pending maintainer review, and a test checks they match the
   dbt variables.
-- **Reads stop until the maintainer decides:** `cdc_nhsn_ar_hai`, `cdc_nssp_lab_positivity` and
-  `cdc_schoolvaxview_kindergarten` move to contract 0.1.1. Their local snapshots and hub releases were built with
-  0.1.0, so they are not read until the maintainer records a `decide compatibility --class metadata` decision for
-  each, or a release is rebuilt. No release tag is cut between this change and those decisions.
+- **Older copies wait for the maintainer's decision:** `cdc_nhsn_ar_hai`, `cdc_nssp_lab_positivity` and
+  `cdc_schoolvaxview_kindergarten` move to contract 0.1.1. Their local snapshots and hub releases built with 0.1.0
+  are not read until the maintainer records a `decide compatibility --class metadata` decision for each, or a
+  release is rebuilt. In 0.1.0 the hosted server still serves NHSN antimicrobial resistance unchanged, as one of the
+  five sources kept live from the 25 Nov hub release; the other two are not yet live there.
 - The changelog is written in fragments: each change adds its own file in `changelog.d/` instead of a line under
   [Unreleased] in `CHANGELOG.md`, so pull requests no longer conflict over the changelog.
   `make changelog VERSION=X.Y.Z` writes a version's section from them when it is cut.
@@ -746,9 +763,9 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   series beside it (not checked against the counts), may count the same cases twice when added to them; which
   names without a status sit beside ones that have it, with any overlap unconfirmed; and that every other name
   doesn't say which statuses its count includes. No number changes. The contract moves to 0.1.2, a
-  metadata-only patch. Hosted NNDSS answers stop from the first release tag carrying this change until the
-  maintainer records the compatibility of the release built with 0.1.0 (`health-data-registry decide`, in a
-  pull request of its own), so no release is tagged between this change and that decision.
+  metadata-only patch. A copy built with 0.1.0 is read only once the maintainer records its compatibility
+  (`health-data-registry decide`, in a pull request of its own) or a release is rebuilt. In 0.1.0 the hosted
+  server still serves NNDSS weekly unchanged, as one of the five sources kept live from the 25 Nov hub release.
 - The hosted server (`serve --http`) refuses to start while `HDR_HTTPS_PROXY` is set, because behind a proxy
   the check against private or loopback addresses is advisory (#270). An operator whose proxy itself allows only
   the catalogued publisher hosts on public addresses opts in with `HDR_PROXY_ENFORCES_ALLOWLIST=1`
@@ -804,5 +821,5 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   number per load was observed, not checked; the lab contract (0.1.2) records as an open question that CDC states no
   completeness rule for the latest week.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/commits/main
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
