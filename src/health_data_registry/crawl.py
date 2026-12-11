@@ -447,8 +447,10 @@ def fetcher(
         # Every hop of a source's fetch stays on that source's own hosts, never another source's (access.py).
         reach = hosts & src.hosts if src is not None else hosts
         if src is None or not src.browser:
-            # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
-            once = {} if kind is None or kind.follows_redirects else {"max_redirects": 0}
+            # A type that doesn't follow redirects makes one request per call; a redirect is reported to it. So does
+            # a source whose link comes from publisher metadata: the type checks each hop against its scope_paths.
+            follows = kind is None or (kind.follows_redirects and not (src is not None and src.resolves_link))
+            once = {} if follows else {"max_redirects": 0}
             return fetch(
                 url,
                 allowed_hosts=reach,

@@ -17,6 +17,7 @@ from health_data_registry.access import ScopeRefused
 from health_data_registry.adapters import LayoutError, pages, publisher_fields
 from health_data_registry.adapters.extensions import ExtensionLayoutRefused, check_uses
 from health_data_registry.adapters.extensions import metastore_url as mu
+from health_data_registry.fetch import FetchRefused
 from health_data_registry.source_config import ExtensionUse
 from tests.adapters.helpers import HOST, Site, entry, published
 
@@ -192,7 +193,9 @@ def test_reads_the_file_the_metadata_names() -> None:
     site = Site({META_URL: meta(), FILE_URL: CSV})
     got = list(pages(resolving(), site))
     assert site.calls == [META_URL, FILE_URL]
-    index, data = got
+    data, index = (
+        got  # the file first, so provenance lists the document the rows came from ahead of the metadata
+    )
     assert index.records == [] and index.fetch.content == meta()  # the metadata kept for provenance
     assert data.fetch.url == FILE_URL and data.fetch.content == CSV
     assert published(data) == [{"Facility ID": "000001", "Score": "0.5"}]
@@ -258,7 +261,7 @@ def test_publisher_fields_reads_through_the_resolver() -> None:
 
 def test_max_rows_keeps_the_metadata_page() -> None:
     got = list(pages(resolving(), Site({META_URL: meta(), FILE_URL: CSV + b"000002,0.7\n"}), max_rows=1))
-    assert [len(p.records) for p in got] == [0, 1]
+    assert [len(p.records) for p in got] == [1, 0]
 
 
 def test_a_resolver_returning_no_link_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -271,3 +274,95 @@ def test_a_resolver_returning_no_link_is_refused(monkeypatch: pytest.MonkeyPatch
     )
     with pytest.raises(LayoutError, match="gave no link"):
         list(pages(resolving(), Site({META_URL: meta()})))
+
+
+def moved(to: str) -> FetchRefused:
+    """What the polite getter raises at a redirect for a resolving source (it follows none itself)."""
+    return FetchRefused("too_many_redirects", "moved", location=to)
+
+
+def test_a_link_under_the_landing_url_but_outside_scope_paths_is_refused() -> None:
+    """A resolved link is held to scope_paths alone: a host-root landing_url doesn't widen what it may reach."""
+    link = f"https://{HOST}/anything/else/Toy-Hospital.csv"
+    site = Site({META_URL: meta(distribution=[{"mediaType": "text/csv", "downloadURL": link}])})
+    with pytest.raises(ScopeRefused, match="outside what the catalog entry"):
+        list(pages(resolving(landing_url=f"https://{HOST}/"), site))
+    assert site.calls == [META_URL]
+
+
+def test_a_redirect_from_the_resolved_link_is_held_to_scope_paths() -> None:
+    """An in-scope link that redirects elsewhere on the same host: the redirect target is never requested."""
+    site = Site({META_URL: meta(), FILE_URL: moved(f"https://{HOST}/toy/elsewhere/Toy-Hospital.csv")})
+    with pytest.raises(ScopeRefused, match="outside what the catalog entry"):
+        list(pages(resolving(), site))
+    assert site.calls == [META_URL, FILE_URL]
+
+
+def test_a_redirect_within_scope_paths_is_followed() -> None:
+    newer = f"https://{HOST}/files/resources/def456_1700000001/Toy-Hospital.csv"
+    site = Site({META_URL: meta(), FILE_URL: moved(newer), newer: CSV})
+    data, _index = list(pages(resolving(), site))
+    assert site.calls == [META_URL, FILE_URL, newer] and published(data)[0]["Score"] == "0.5"
+
+
+def test_a_redirect_from_the_metadata_stays_in_the_entrys_scope() -> None:
+    inside, outside = f"https://{HOST}/toy/data/v2", f"https://{HOST}/admin/data"
+    site = Site({META_URL: moved(inside), inside: meta(), FILE_URL: CSV})
+    assert len(list(pages(resolving(), site))) == 2 and site.calls == [META_URL, inside, FILE_URL]
+    site = Site({META_URL: moved(outside)})
+    with pytest.raises(ScopeRefused):
+        list(pages(resolving(), site))
+    assert site.calls == [META_URL]
+
+
+def test_redirects_are_bounded() -> None:
+    hops = [f"https://{HOST}/files/resources/abc123_170000000{i}/Toy-Hospital.csv" for i in range(6)]
+    site = Site({META_URL: meta(distribution=[{"mediaType": "text/csv", "downloadURL": hops[0]}]),
+                 **{h: moved(hops[i + 1]) for i, h in enumerate(hops[:-1])}})  # fmt: skip
+    with pytest.raises(LayoutError, match="redirected more than"):
+        list(pages(resolving(), site))
+    assert len(site.calls) == 1 + 4  # the metadata, the link and three redirects
+
+
+def test_the_getter_follows_no_redirect_for_a_resolving_source(registry: Any) -> None:
+    """crawl.fetcher bound to a resolving source makes one request per call, so every hop comes back to the type."""
+    from datetime import UTC, datetime
+
+    import health_data_registry.fetch as fetch_mod
+    from health_data_registry import crawl
+    from health_data_registry.fetch import FetchResult
+
+    calls: list[dict[str, Any]] = []
+
+    def fake(u: str, **kw: Any) -> Any:
+        calls.append(kw)
+        return FetchResult(url=u, final_url=u, status=200, content=CSV, content_type=None, sha256="0" * 64,
+                           retrieved_at=datetime(2026, 1, 1, tzinfo=UTC))  # fmt: skip
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(fetch_mod, "fetch", fake)
+    try:
+        get = crawl.fetcher(registry, None, robots=False)
+        for e in (resolving(host="data.cdc.gov", api_url="https://data.cdc.gov/toy/data",
+                            landing_url="https://data.cdc.gov/toy/"),
+                  entry("https_file", {"format": "csv"}, host="data.cdc.gov", api_url="https://data.cdc.gov/toy/data",
+                        landing_url="https://data.cdc.gov/toy/")):  # fmt: skip
+            get.for_source(e.source)("https://data.cdc.gov/toy/data")
+    finally:
+        mp.undo()
+    assert calls[0]["max_redirects"] == 0  # the resolving source
+    assert "max_redirects" not in calls[1]  # a plain https_file source follows checked redirects as before
+
+
+def test_a_live_read_keeps_what_the_link_was_resolved_from() -> None:
+    """live.fetch_live carries a page's provenance into its manifest, as a stored refresh does."""
+    from types import SimpleNamespace
+
+    from health_data_registry import live
+
+    e = resolving()
+    ds: Any = SimpleNamespace(id=e.id, entry=e, contract=SimpleNamespace(columns=[], version="1.0.0"),
+                         semantic=SimpleNamespace(version="1.0.0"))  # fmt: skip
+    m = live.fetch_live(ds, Site({META_URL: meta(), FILE_URL: CSV})).manifest
+    assert m.source_urls == [FILE_URL, META_URL]
+    assert m.method["resolved_from"] == META_URL and m.method["resolved_from_sha256"] == m.raw_sha256[1]

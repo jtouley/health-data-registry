@@ -46,9 +46,11 @@ All notable changes to this project are documented here. The format follows
 - The `metastore_url` extension (hook `resolve`, ADR 0016) for `https_file`: for a publisher that serves a dataset
   by a stable id while its file's link changes each release, the catalog's `api_url` is the dataset's metadata
   record, and the file read is the one download link it names for the declared dataset id, media type and file name
-  (each matched exactly). The metadata is fetched by the core, capped in size and kept in the raw store; the link is
-  checked against the entry's own hosts and `scope_paths` before it is fetched, and a resolver without
-  `scope_paths` is refused when the catalog loads. The manifest names the metadata (`resolved_from`, its sha256).
+  (each matched exactly). The metadata is fetched by the core and kept in the raw store; metadata past `max_bytes`
+  is refused once read (the download itself is under the fetcher's usual cap). The link, and every redirect from
+  it, must be on the entry's own hosts and match one of its `scope_paths` whole, checked before each request, and a
+  resolver without `scope_paths` is refused when the catalog loads. The manifest, stored or live, names the
+  metadata (`resolved_from`, its sha256) after the file the rows came from.
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
