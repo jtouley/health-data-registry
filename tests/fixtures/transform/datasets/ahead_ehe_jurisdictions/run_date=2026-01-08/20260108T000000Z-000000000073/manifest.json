@@ -1,0 +1,18 @@
+{
+  "dataset": "ahead_ehe_jurisdictions",
+  "snapshot_id": "20260108T000000Z-000000000073",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/AHEAD_data_all_latest.xlsx"
+  ],
+  "raw_sha256": [
+    "7373737373737373737373737373737373737373737373737373737373737373"
+  ],
+  "row_count": 12,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}
