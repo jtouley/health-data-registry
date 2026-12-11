@@ -1,0 +1,106 @@
+# How a change to a contract is classified (config as code; contract_changes.py applies it, no rule is in Python).
+#
+# Read by:
+#   - the contract-version check (`make contract-versions`, CI's Checks job): every changed contract file needs a
+#     version bump of a size one of its classes allows;
+#   - the maintainer's compatibility decisions (`health-data-registry decide compatibility`): a decision may only
+#     name a class marked compatible, and is refused across any change in a class that isn't.
+#
+# Only `metadata` is compatible (the maintainer's ruling on #311): quality rules run when a hub release is built, so a
+# release built under old rules carries no result for new ones (hard rule 2: a check that never ran blocks), and
+# licence, redistribution and tier change what may be served or mirrored (hard rule 10).
+#
+# A contract is compared as a tree of ODCS paths. List items are named by their `name`, `id` or `property` key, so
+#   schema[cdc_nndss_weekly].properties[states].customProperties[sourceField].value
+# is the source field of the `states` column. In a pattern, `*` matches within one step (no dots) and `**` matches
+# anything, dots and brackets included. Brackets are literal.
+#
+# Each changed path takes the class of the first rule whose pattern matches it; a path no rule matches takes
+# `default`, the class that is never compatible, so anything not listed here fails safe. A change's class is the
+# most severe class among its paths, in the order `classes` lists them (least severe first).
+#
+# A new rule is an edit to this file, in a pull request that changes nothing else (the contract-version check fails
+# one that mixes it with other files), and the check classifies with the stricter of main's copy and the pull
+# request's, so a rule never applies to the change that adds it. tests/test_contract_compatibility.py builds a
+# synthetic change for every class and checks it is classified as declared here.
+version: 1
+default: schema
+classes:
+  - name: metadata
+    bumps: [patch]
+    compatible: true
+    description: >-
+      Words for people: descriptions, caveats, open questions, citations, examples, a server's type. The stored
+      rows and every number read from them are unchanged, so a reader of the new version can read a release built
+      with the old one once the maintainer decides so.
+  - name: rules
+    bumps: [minor, major]
+    compatible: false
+    description: >-
+      How answers are read from the same stored rows: quality rules, total-row predicates, places that cover part
+      of a place, labels that are not incidence, units, freshness. The raw layer is unchanged, but the release's
+      intermediate models and data checks were built under the old rules, so it needs a rebuilt release, never a
+      compatibility decision.
+  - name: terms
+    bumps: [minor, major]
+    compatible: false
+    description: >-
+      What may be served or mirrored (hard rule 10): the licence, redistribution and tier. A release built under
+      other terms is never read under these; it needs a rebuilt release, never a compatibility decision.
+  - name: schema
+    bumps: [minor, major]
+    compatible: false
+    description: >-
+      What the raw layer holds or staging reads (hard rule 15): fields, physical names, types, required, keys,
+      source fields, code lists, missing codes, how the adapter loads. Needs a bump and a re-pull to a new
+      snapshot, never a compatibility decision.
+rules:
+  - class: metadata
+    paths:
+      - "name"
+      - "status"
+      - "domain"
+      - "tags"
+      - "description.**"
+      - "servers[*].description"
+      - "servers[*].type"
+      - "schema[*].description"
+      - "schema[*].dataGranularityDescription"
+      - "schema[*].authoritativeDefinitions**"
+      - "schema[*].properties[*].description"
+      - "schema[*].properties[*].examples"
+      - "schema[*].properties[*].authoritativeDefinitions**"
+      - "schema[*].properties[*].businessName"
+      - "**.customProperties[*].description"
+      - "**.quality[*].description"
+      - "**.quality[*].dimension"
+      - "customProperties[openQuestions].**"
+      - "customProperties[citation].**"
+      - "customProperties[licenceNote].**"
+      - "customProperties[licenceSource].**"
+      - "customProperties[attribution].**"
+      - "customProperties[evidence].**"
+      - "customProperties[gbdCauseProposals].**"
+      - "customProperties[unreliableRule].value.description"
+  - class: rules
+    paths:
+      - "**.quality[*].**"
+      - "schema[*].customProperties[totalRows].**"
+      - "schema[*].customProperties[idDimensions].**"
+      - "schema[*].customProperties[footnoteKey].**"
+      - "schema[*].properties[*].customProperties[role].**"
+      - "schema[*].properties[*].customProperties[unit].**"
+      - "schema[*].properties[*].customProperties[mayBeEmpty].**"
+      - "schema[*].properties[*].customProperties[partialPlaces].**"
+      - "schema[*].properties[*].customProperties[renamedLabels].**"
+      - "schema[*].properties[*].customProperties[notIncidence].**"
+      - "customProperties[unreliableRule].**"
+      - "customProperties[geographyBasis].**"
+      - "customProperties[rateDenominator].**"
+      - "customProperties[refresh].**"
+      - "slaProperties**"
+  - class: terms
+    paths:
+      - "customProperties[licence].**"
+      - "customProperties[redistribution].**"
+      - "customProperties[tier].**"

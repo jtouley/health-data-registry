@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp.client.session import ClientSession
@@ -49,7 +49,6 @@ def cfg(tmp_path: Path, **kw: Any) -> HostedConfig:
         "max_result_chars": 140_000,
         "rate_per_session": 30,
         "rate_global": 300,
-        "metrics_every_s": 3600,
     }
     return HostedConfig(**{**base, **kw})
 
@@ -134,7 +133,7 @@ def test_http_round_trip_with_the_sdk_client_and_no_logging(
     app, state = build_hosted(cfg(tmp_path), reg, hub_engine)
     with Running(app) as srv:
         names, series, refused = asyncio.run(_session_calls(srv.url))
-        health = httpx.get(srv.url + "/healthz").json()
+        health = httpx2.get(srv.url + "/healthz").json()
         state.metrics.flush()
     assert {"get_series", "query_sql", "list_sources"} <= names
     assert series.startswith("location,year,value")  # numbers from the hub release, over HTTP
@@ -146,6 +145,67 @@ def test_http_round_trip_with_the_sdk_client_and_no_logging(
     assert state.engine.manifests["toy_cases"].origin == "hub"  # read from the hub release, not a lake
 
 
+def _sentinel_arguments(schema: dict[str, Any], tag: str) -> dict[str, Any]:
+    """Every argument a tool takes, filled with a sentinel: text and lists of text carry SECRET, numbers a year."""
+    args: dict[str, Any] = {}
+    for name, prop in (schema.get("properties") or {}).items():
+        if name in ("fmt", "page", "pin"):
+            continue  # a page or a pin is checked before any work; fmt picks the answer's shape
+        kinds = {prop.get("type")} | {p.get("type") for p in prop.get("anyOf", [])}
+        choices = [v for p in (prop, *prop.get("anyOf", [])) for v in p.get("enum", [])]
+        if choices:  # a fixed choice: the SDK rejects anything else before the tool (and the guard) runs
+            args[name] = choices[0]
+        elif "string" in kinds:
+            args[name] = f"{SECRET}-{tag}-{name}"
+        elif "array" in kinds:
+            args[name] = [f"{SECRET}-{tag}-{name}"]
+        elif "integer" in kinds or "number" in kinds:
+            args[name] = 1987  # a year no fixture holds, so it can be told apart if it ever showed up
+        elif "boolean" in kinds:
+            args[name] = True
+    return args
+
+
+async def _sentinel_calls(url: str) -> dict[str, str]:
+    """Calls every tool the server lists with sentinel arguments; returns each tool's first content text."""
+    got: dict[str, str] = {}
+    async with streamable_http_client(url + "/mcp") as (read, write), ClientSession(read, write) as s:
+        await s.initialize()
+        for t in (await s.list_tools()).tools:
+            out = await s.call_tool(t.name, _sentinel_arguments(t.input_schema, t.name))
+            got[t.name] = getattr(out.content[0], "text", "") if out.content else ""
+    return got
+
+
+def test_no_argument_value_reaches_the_counters_or_the_log(
+    tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
+) -> None:
+    """The maintainer's decision of 9 Dec 2026: counters hold tool, outcome and latency only, never an argument."""
+    app, state = build_hosted(cfg(tmp_path, rate_per_session=100, rate_global=100), reg, hub_engine)
+    with Running(app) as srv:
+        answers = asyncio.run(_sentinel_calls(srv.url))
+        summary = state.metrics._summary()
+        state.metrics.flush()
+    assert set(answers) == state.metrics.tool_names  # every tool was called
+    assert any(
+        SECRET in a for a in answers.values()
+    )  # the sentinels did reach the tools (echoed in declines)
+    assert summary and sum(summary.values()) == len(answers)  # each call counted once
+    logged = log_stream.getvalue()
+    for text in (json.dumps(summary), logged):
+        assert SECRET not in text and "1987" not in text
+    for key in summary:
+        tool, outcome, bucket = key.split("|")
+        assert tool in state.metrics.tool_names and bucket in {"<1s", "1-5s", "5-30s", "30-120s", ">120s"}
+        kind = outcome.partition(":")[2]
+        assert outcome == "answered" or kind in hosted.REFUSAL_KINDS | hosted.FAILURE_KINDS | {"other"}
+    assert any(
+        k.startswith("get_series|refused:") for k in summary
+    )  # a decline is counted as one, with its kind
+    for line in logged.splitlines():  # no log line is timed finer than the hour
+        assert line[:17].endswith(":00Z"), line
+
+
 def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:
@@ -155,10 +215,10 @@ def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
     app, state = build_hosted(cfg(tmp_path), reg, hub_engine)
     with Running(app) as srv:
         _, series, _ = asyncio.run(_session_calls(srv.url))
-        health = httpx.get(srv.url + "/healthz")
+        health = httpx2.get(srv.url + "/healthz")
         state.guard._stuck.append(threading.Thread())  # stand-in for a worker that outlived its call
         state.guard._stuck[0].is_alive = lambda: True  # type: ignore[method-assign]
-        sick = httpx.get(srv.url + "/healthz")
+        sick = httpx2.get(srv.url + "/healthz")
     assert series.startswith("location,year,value")  # the same numbers, from a child process
     assert health.status_code == 200 and health.json()["poisoned"] is False
     iso = health.json()["query_isolation"]
@@ -191,7 +251,7 @@ def test_initialize_gets_an_opaque_session_id_and_rate_limits_answer_429(
         "method": "tools/call",
         "params": {"name": "list_caveats", "arguments": {}},
     }
-    with Running(app) as srv, httpx.Client(base_url=srv.url, headers=headers) as c:
+    with Running(app) as srv, httpx2.Client(base_url=srv.url, headers=headers) as c:
         another = c.post("/mcp", json=init).headers["mcp-session-id"]
         r = c.post("/mcp", json=init)
         sid = r.headers["mcp-session-id"]
@@ -228,7 +288,7 @@ def test_result_cap_replaces_a_long_answer_with_a_plain_message(tmp_path: Path) 
     j = guard("get_series", lambda: {"rows": ["x" * 600]}, "json")
     assert isinstance(j, dict) and j["refused"] == "too_large"
     assert guard("get_series", lambda: "short", "csv") == "short"
-    assert ("get_series", "too_large", "<1s") in guard.metrics.counts
+    assert ("other", "refused:too_large", "<1s") in guard.metrics.counts
 
 
 def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
@@ -246,7 +306,7 @@ def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
     finally:
         hosted.GRACE_S = monkey_grace
     assert isinstance(slow, str) and "more time than the hosted server allows" in slow
-    assert ("get_series", "timeout", "<1s") in guard.metrics.counts
+    assert ("other", "failed:timeout", "<1s") in guard.metrics.counts
     time.sleep(1)  # let the slow body finish and release the engine
 
 
@@ -327,15 +387,22 @@ def test_cache_dir_and_config_from_environment(tmp_path: Path, monkeypatch: pyte
 
 
 def test_metrics_summary_holds_only_counters(caplog: pytest.LogCaptureFixture) -> None:
-    now = [0.0]
-    m = Metrics(every_s=10, clock=lambda: now[0])
-    m.record("get_series", "ok", 0.2)
-    now[0] = 11
+    m = Metrics(frozenset({"get_series", "get_rate"}))
+    m.record("get_series", "answered", SECRET, 0.2)  # an answer has no kind, whatever is passed
+    m.record("get_rate", "refused", "no_denominator", 3)
+    m.record("get_rate", "refused", SECRET, 3)  # a code outside the enumeration: "other"
+    m.record(
+        SECRET, "failed", SECRET, 500
+    )  # a tool outside the server's list, a fault outside the enumeration
+    m.record("get_rate", "failed", "timeout", 40)
     with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
-        m.record("get_rate", "refused", 3)
+        m.flush()
     line = caplog.records[-1].getMessage()
-    assert json.loads(line.split(": ", 1)[1]) == {"get_rate|refused|1-5s": 1, "get_series|ok|<1s": 1}
-    assert not m.counts
+    assert json.loads(line.split(": ", 1)[1]) == {
+        "get_rate|failed:timeout|30-120s": 1, "get_rate|refused:no_denominator|1-5s": 1,
+        "get_rate|refused:other|1-5s": 1, "get_series|answered|<1s": 1, "other|failed:error|>120s": 1,
+    }  # fmt: skip
+    assert SECRET not in line and not m.counts
 
 
 @pytest.mark.parametrize("raw", ["0", "-5", "inf", "nan", "fast", "-inf"])

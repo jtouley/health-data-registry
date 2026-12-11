@@ -1,4 +1,5 @@
-"""The one GitHub REST client the CI scripts share (ci_budget.py, merge_queue.py, mutation_nightly.py).
+"""The one GitHub REST client the CI scripts share (ci_budget.py, ci_time.py, merge_queue.py,
+mutation_nightly.py).
 
 https only, and the token never leaves api.github.com's host: it is sent as an unredirected header, and any
 redirect is refused rather than followed. urllib's default redirect handler copies every header but
@@ -6,8 +7,6 @@ Content-Length and Content-Type to the next request, to any host and over plain 
 run's token to whatever the Location names. GitHub's REST endpoints these scripts call do not redirect off-host,
 so a refused redirect is an error, and every caller treats an error as its safe answer.
 
-scripts/verdict_reuse.py keeps its own copy of the same rules: CI runs main's copy of that file alone, outside
-the checkout, so it cannot import this one. tests/test_github_api.py checks both behave the same.
 Standard library only.
 """
 

@@ -29,6 +29,9 @@ hosting: private
 private_store: true
 citation: <authors>. <title>. American Journal of Infection Control <volume>(<issue>):<pages>. https://doi.org/<doi>
   (abstract, APIC <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "Association for Professionals in Infection Control and Epidemiology"
+  publisher: "Elsevier"
 source:
   portal: doi
   host: api.crossref.org
@@ -169,3 +172,8 @@ caveats:
 contract: contracts/apic_abstracts.odcs.yaml
 semantic_model: semantic/apic_abstracts.yaml
 status: draft
+# Every source gets staging, intermediate and mart models (docs/dev/README.md, Adding a dataset).
+dbt_models:
+  status: pending
+  tracked_in: "#283"
+  reason: "Private-store abstract index; its dbt models are being built on branch feat/abstracts-dbt, pull request not yet open."

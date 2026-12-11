@@ -114,7 +114,7 @@ def test_a_linked_or_misnamed_raw_object_is_named_for_what_it_is(tmp_path: Path)
         def denied(path: Path) -> str:
             raise PermissionError(13, "Permission denied", str(path))
 
-        mp.setattr(store, "file_sha256", denied)
+        mp.setattr(store, "sha256_file", denied)
         why = raw_problem(tmp_path, "0" * 64)
     assert why is not None and "can't be read (Permission denied)" in why and "PermissionError" not in why
 
@@ -142,3 +142,15 @@ def test_refresh_refuses_a_corrupt_raw_object_in_plain_words(
     err = capsys.readouterr().err
     assert err.startswith("FAIL toy_cases: the raw file raw/") and "Traceback" not in err
     assert "Restore it from the private raw archive, or delete it and refresh the source again" in err
+
+
+def test_a_damaged_snapshot_manifest_is_a_value_error(tmp_path: Path) -> None:
+    """A manifest.json that is not a manifest raises ValueError, never TypeError, so every caller that holds on an
+    unreadable snapshot (latest_snapshot's readers catch OSError and ValueError) holds on a damaged one too."""
+    from health_data_registry.store import Manifest
+
+    for text in ("[]", '{"snapshot_id": "x"}'):
+        path = tmp_path / "manifest.json"
+        path.write_text(text)
+        with pytest.raises(ValueError, match="is not a snapshot manifest"):
+            Manifest.read(path)
