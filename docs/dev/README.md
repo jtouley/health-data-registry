@@ -464,12 +464,10 @@ change is skipped. A red run never moves the base: the next run covers its range
   function, or else its file. Kill each survivor with a test, or explain in the issue why it is equivalent, then
   close the issue. A closed issue that already lists the same survivors is not reopened.
 - **The run's own failure** (a red run) shows on the run, and the next run covers the same range.
-- **The release gate.** A release waits for `scripts/mutation_nightly.py gate`: the latest completed nightly run
-  on main whose commit is the released commit or an ancestor of it must be green, no file under
-  `src/health_data_registry/` or `eval/` may have changed since that commit, and no `mutation-survivors` issue may
-  be open. `release.yml` (v-tags), `deploy-space.yml` (the Space) and `refresh.yml` (the hub publish) each run it
-  as a `mutation-gate` job before the job that publishes. Any doubt, an API error included, blocks the release.
-  Until the first nightly run, nothing can be released: start one by hand.
+- **Mutation blocks nothing** (hard rule 13; the maintainer's decisions of 2 Dec 2026). No data refresh, hub
+  publish, v-tag release or Space deploy waits for a mutation run; survivors are followed up in their issues.
+  `scripts/mutation_nightly.py gate` still reports, by hand, whether the latest nightly run covering a commit is
+  green, no mutated file changed since and no survivor issue is open; no workflow runs it.
 
 ## Smoke journey
 

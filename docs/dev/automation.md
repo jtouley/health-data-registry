@@ -22,15 +22,14 @@ our own.
 | [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) | Labels a new issue `needs-triage` unless it already has a type, an area and a priority label, and applies the `type: ...` and `area: ...` an issue form's dropdowns chose (only the options that form offers, one of each; never `type: security`, a priority or a status from an issue's text). Issues another workflow opens with `GITHUB_TOKEN` never start it | When an issue is opened, except by a workflow | Labels on that issue. A failed run leaves the issue unlabelled and fails visibly (`::error::`); re-run it from the Actions tab |
 
 CI runs only what a change can affect, with one required check, "CI result" ([CI](README.md#ci)). CodeQL, Scorecard
-and npm-publish are described in their own files. Release, the Space deploy and the hub publish each wait for the
-mutation gate (`scripts/mutation_nightly.py gate`).
+and npm-publish are described in their own files. Mutation tests block nothing: release, the Space deploy and the hub
+publish never wait for them (hard rule 13).
 
 Every action is pinned to a full commit SHA. Every workflow's top-level token is `contents: read` or narrower
 (`check-crawl-keys.yml`, `sealed-test.yml`, `branch-hygiene.yml` and `issue-triage.yml` have `permissions: {}`); `issues: write` is granted only to the jobs
 that open, label or comment on an issue (the routing check's notify job: one comment per failed run on main) or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
 only to the deploy's verify job, the sealed TEST workflow's inputs job and the routing check's plan job (to check the
-`eval` environment allows main only), the two fuzzing jobs (to read earlier runs' corpus artifacts), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
-jobs (with `issues: read`). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
+`eval` environment allows main only), the two fuzzing jobs (to read earlier runs' corpus artifacts), and the nightly mutation run's plan job (its last green run). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
 `v1` tag inside the action, which a workflow can't pin. Every checkout drops its credentials, and no workflow pushes to
 git; only `branch-hygiene.yml` writes refs, through the API (`contents: write` on its sweep and pull-request jobs). Each source has its own concurrency group, and no scheduled workflow's group cancels a running job. The PR
 fuzzing group (`cflite_pr.yml`) is the exception: a newer push to the same PR cancels the

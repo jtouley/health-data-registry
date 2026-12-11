@@ -1,4 +1,4 @@
-"""scripts/mutation_nightly.py: the nightly run's base, its survivor issues, and the release gate."""
+"""scripts/mutation_nightly.py: the nightly run's base, its survivor issues, and its gate check (which blocks nothing)."""
 
 from __future__ import annotations
 
@@ -303,17 +303,24 @@ def test_the_gate_fails_closed_on_any_error(mn: ModuleType, capsys: pytest.Captu
 
 
 @reads_workflows
-def test_every_release_path_waits_for_the_gate() -> None:
+def test_no_release_path_waits_for_mutation_tests() -> None:
+    # Mutation tests block nothing (hard rule 13, the maintainer's decisions of 2 Dec 2026): the hub publish, the
+    # v-tag release and the Space deploy never wait for a mutation run.
     wf = ROOT / ".github" / "workflows"
     for name, job in [("release.yml", "build"), ("deploy-space.yml", "deploy"), ("refresh.yml", "publish")]:
-        jobs = yaml.safe_load((wf / name).read_text(encoding="utf-8"))["jobs"]
-        needs = jobs[job]["needs"]
-        assert "mutation-gate" in ([needs] if isinstance(needs, str) else needs), name
-        gate = jobs["mutation-gate"]
-        assert gate["permissions"] == {"contents": "read", "actions": "read", "issues": "read"}, name
-        run = gate["steps"][-1]["run"]
-        assert run == 'python3 scripts/mutation_nightly.py gate --repo "${REPO}" --sha "${SHA}"', name
-        assert gate["steps"][-1]["env"]["SHA"] == "${{ github.sha }}", name
+        text = (wf / name).read_text(encoding="utf-8")
+        jobs = yaml.safe_load(text)["jobs"]
+        assert job in jobs, name
+        assert "mutation_nightly.py" not in text, name
+        for job_id, body in jobs.items():
+            needs = body.get("needs", [])
+            needs = [needs] if isinstance(needs, str) else needs
+            assert not any("mutation" in n for n in needs), (name, job_id)
+            assert "mutation" not in job_id, (name, job_id)
+    # Without the mutation gate, a tag still publishes nothing until it is checked to be on main and green in CI.
+    release = yaml.safe_load((wf / "release.yml").read_text(encoding="utf-8"))["jobs"]
+    assert release["build"]["needs"] == "verify"
+    assert "compare/main..." in release["verify"]["steps"][-1]["run"]
 
 
 @reads_workflows
