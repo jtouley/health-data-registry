@@ -31,6 +31,12 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# How many shards each Python's offline tests are split into (tests/sharding.py). The Tests job's matrix lists the
+# same shards literally, so every check name is known before the run; the Tests job fails when the two disagree, and
+# CI result requires this many shards' coverage per Python on a full run.
+env:
+  TEST_SHARDS: "2"
+
 jobs:
   # Seconds: whether main has a merge queue, and what the change can affect. Standard library only, so no project
   # install.
@@ -217,13 +223,26 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies (locked)
+        id: select
         env:
           PYTHONS: ${{ needs.changes.outputs.pythons }}
           PY: ${{ matrix.python-version }}
+          SHARD: ${{ matrix.shard }}
         run: |
-          if ! python3 -c 'import json, sys; sys.exit(sys.argv[2] not in json.loads(sys.argv[1]))' "${PYTHONS}" "${PY}"; then
-            echo "This run tests on ${PYTHONS} only, so this Python's shard has nothing to run."
-            echo "SHARD_IDLE=1" >> "$GITHUB_ENV"
+          # Fails closed: a list that is not JSON, is empty, lacks 3.12 or names another Python stops the job, so a
+          # 3.12 shard always tests. Only a Python the list leaves out (3.13 on a narrowed run) has nothing to run.
+          select='import json, sys
+          pythons = json.loads(sys.argv[1])
+          if not isinstance(pythons, list) or "3.12" not in pythons or not set(pythons) <= {"3.12", "3.13"}:
+              sys.exit(f"The Pythons to test on are not a list that holds 3.12: {sys.argv[1]}")
+          print("yes" if sys.argv[2] in pythons else "no")'
+          if ! run="$(python3 -c "${select}" "${PYTHONS}" "${PY}")"; then
+            echo "Failing."
+            exit 1
+          fi
+          echo "run=${run}" >> "$GITHUB_OUTPUT"
+          if [ "${run}" = "no" ]; then
+            echo "::notice::This run tests on ${PYTHONS} only: Python ${PY}, shard ${SHARD} runs no test."
             exit 0
           fi
           uv sync --locked
@@ -231,13 +250,21 @@ jobs:
         env:
           TESTS: ${{ needs.changes.outputs.tests }}
           TEST_ARGS: ${{ needs.changes.outputs.test_args }}
+          RUN: ${{ steps.select.outputs.run }}
           PY: ${{ matrix.python-version }}
           SHARD: ${{ matrix.shard }}
-          SHARDS: "2"
+          SHARDS: ${{ env.TEST_SHARDS }}
+          JOBS: ${{ strategy.job-total }}
         run: |
-          if [ "${SHARD_IDLE:-}" = "1" ]; then
-            echo "Nothing to run on Python ${PY} in this run."
-            exit 0
+          case "${RUN}" in
+            no) echo "Nothing to run on Python ${PY} in this run."; exit 0 ;;
+            yes) ;;
+            *) echo "The install step did not say whether this shard runs. Failing."; exit 1 ;;
+          esac
+          # The matrix's shards and TEST_SHARDS must agree, or part of the suite would run on no shard.
+          if [ "${SHARD}" -gt "${SHARDS}" ] || [ $((JOBS % SHARDS)) -ne 0 ] || [ $((JOBS / SHARDS)) -ne 2 ]; then
+            echo "The matrix (${JOBS} jobs, this one shard ${SHARD}) does not match ${SHARDS} shards on 2 Pythons. Failing."
+            exit 1
           fi
           export PYTEST_ADDOPTS="--shard=${SHARD}/${SHARDS}"
           if [ "${TESTS}" = "all" ]; then
@@ -260,17 +287,20 @@ jobs:
             mapfile -t files <<< "${list}"
             echo "Running shard ${SHARD} of ${SHARDS} of the ${#files[@]} test files the change can reach (scripts/ci_impact.py)."
           fi
+          # A shard whose share is empty (fewer tests selected than shards) passes; see tests/conftest.py.
           uv run pytest -m "not network" -n auto --dist worksteal -- "${files[@]}"
           if [ "${TESTS}" = "all" ]; then
             mv .coverage "coverage-${PY}-${SHARD}.db"
           fi
-      # The shard's coverage data only (no timing), for CI result to combine. None on a narrowed run.
+      # The shard's coverage data only (no timing), for CI result to combine. None on a narrowed run. Kept as long
+      # as the kit, so re-running CI result alone days later still finds it; overwrite for a re-run of every job.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.python-version }}-${{ matrix.shard }}
           path: coverage-${{ matrix.python-version }}-${{ matrix.shard }}.db
           if-no-files-found: ignore
-          retention-days: 1
+          overwrite: true
+          retention-days: 30
 
   # The one required check. always(), not !cancelled(), on purpose: GitHub counts a skipped required check as
   # passing, so a cancelled run must still end this check as a failure. It passes only when the changes job passed,
@@ -280,8 +310,9 @@ jobs:
     needs: [changes, checks, test]
     if: always()
     runs-on: ubuntu-latest
-    # Combining the test shards' coverage takes an install per Python; a backstop for a hang only, never a budget.
-    timeout-minutes: 10
+    # Combining the test shards' coverage installs coverage alone, never the project; a backstop for a hang only,
+    # never a budget.
+    timeout-minutes: 5
     steps:
       - name: Every selected job passed, every other one was skipped
         env:
@@ -314,19 +345,33 @@ jobs:
       - name: Coverage of the whole suite on each Python
         env:
           TESTS: ${{ needs.changes.outputs.tests }}
-          SHARDS: "2"
+          PYTHONS: ${{ needs.changes.outputs.pythons }}
+          SHARDS: ${{ env.TEST_SHARDS }}
         run: |
           fail() { echo "$1 Failing."; exit 1; }
           if [ "${TESTS}" != "all" ]; then
             echo "A narrowed run tests the files its change can reach, without coverage; the floor is for full runs."
             exit 0
           fi
+          # The Pythons the shards tested on (the changes job's list, as the Tests job reads it), each with every
+          # shard's data. coverage at uv.lock's version, without installing the project; the floor is the Makefile's.
+          list='import json, sys
+          pythons = json.loads(sys.argv[1])
+          if not isinstance(pythons, list) or "3.12" not in pythons or not set(pythons) <= {"3.12", "3.13"}:
+              sys.exit(f"The Pythons to test on are not a list that holds 3.12: {sys.argv[1]}")
+          print("\n".join(pythons))'
+          pythons="$(python3 -c "${list}" "${PYTHONS}")" || fail "No list of Pythons."
+          lock='import sys, tomllib
+          print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "coverage"))'
+          coverage_version="$(python3 -c "${lock}")" || fail "coverage is not in uv.lock."
+          floor="$(make -s cov-floor)" || fail "No coverage floor in the Makefile."
           shopt -s nullglob
-          for py in 3.12 3.13; do
+          for py in ${pythons}; do
             files=(coverage-data/coverage-"${py}"-*.db)
             [ "${#files[@]}" = "${SHARDS}" ] || fail "Python ${py}: ${#files[@]} of ${SHARDS} test shards left coverage data."
             echo "::group::Python ${py}"
-            uv run --locked --python "${py}" coverage combine --data-file=".coverage-${py}" "${files[@]}"
-            uv run --locked --python "${py}" coverage report --data-file=".coverage-${py}" --show-missing --fail-under=85
+            cov=(uv run --no-project --python "${py}" --with "coverage==${coverage_version}" coverage)
+            "${cov[@]}" combine --data-file=".coverage-${py}" "${files[@]}"
+            "${cov[@]}" report --data-file=".coverage-${py}" --show-missing --fail-under="${floor}"
             echo "::endgroup::"
           done

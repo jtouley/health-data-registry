@@ -22,7 +22,7 @@ def _repo_yaml() -> list[Path]:
 
 
 def test_the_c_parser_is_used_where_pyyaml_has_it() -> None:
-    assert hdr.YAML_LOADER is (yaml.CSafeLoader if yaml.__with_libyaml__ else yaml.SafeLoader)
+    assert hdr._YAML_LOADER is (yaml.CSafeLoader if yaml.__with_libyaml__ else yaml.SafeLoader)
 
 
 def test_every_yaml_file_in_the_repo_loads_to_what_safe_load_gives() -> None:
@@ -67,7 +67,17 @@ def test_bad_or_unsafe_yaml_raises_the_same_error_class(text: str) -> None:
 
 def test_the_pure_python_loader_gives_the_same_result(monkeypatch: pytest.MonkeyPatch) -> None:
     """A PyYAML built without libyaml falls back to SafeLoader, with the same results."""
-    monkeypatch.setattr(hdr, "YAML_LOADER", yaml.SafeLoader)
+    monkeypatch.setattr(hdr, "_YAML_LOADER", yaml.SafeLoader)
     for path in _repo_yaml()[:20]:
         text = path.read_text(encoding="utf-8")
         assert hdr.load_yaml(text) == yaml.safe_load(text), path
+
+
+@pytest.mark.parametrize(
+    "loader", [yaml.UnsafeLoader, yaml.FullLoader, type("Extra", (yaml.SafeLoader,), {})]
+)
+def test_only_the_two_safe_loaders_ever_parse(monkeypatch: pytest.MonkeyPatch, loader: type) -> None:
+    """A swapped-in loader, even a SafeLoader subclass with constructors of its own, is refused before it parses."""
+    monkeypatch.setattr(hdr, "_YAML_LOADER", loader)
+    with pytest.raises(TypeError, match="safe loaders"):
+        hdr.load_yaml("a: 1\n")

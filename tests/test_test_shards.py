@@ -3,6 +3,7 @@ and CI result checks the coverage floor on all of them combined."""
 
 from __future__ import annotations
 
+import runpy
 from pathlib import Path
 from typing import Any, cast
 
@@ -52,11 +53,18 @@ class _Hook:
         self.deselected += items
 
 
+class _NoPlugins:
+    def get_plugin(self, name: str) -> None:
+        return None
+
+
 class _Config:
     """What the hook reads from pytest's config: the --shard option and the deselection hook."""
 
     def __init__(self, shard: str | None) -> None:
         self.shard, self.hook = shard, _Hook()
+        self.stash: dict[Any, Any] = {}
+        self.pluginmanager = _NoPlugins()
 
     def getoption(self, name: str) -> str | None:
         assert name == "--shard"
@@ -87,39 +95,94 @@ def test_a_bad_shard_option_stops_the_run() -> None:
         _run_hook("4/3", ["t"])
 
 
+class _Session:
+    def __init__(self, shard: str | None, total: int | None, collected: int, status: pytest.ExitCode) -> None:
+        self.config = _Config(shard)
+        if total is not None:
+            self.config.stash[conftest.SHARD_TOTAL] = total
+        self.testscollected, self.exitstatus = collected, status
+
+
+@pytest.mark.parametrize(
+    ("shard", "total", "collected", "status", "after"),
+    [
+        ("2/2", 1, 0, pytest.ExitCode.NO_TESTS_COLLECTED, pytest.ExitCode.OK),  # an empty share passes
+        (
+            "2/2",
+            0,
+            0,
+            pytest.ExitCode.NO_TESTS_COLLECTED,
+            pytest.ExitCode.NO_TESTS_COLLECTED,
+        ),  # nothing selected
+        ("2/2", None, 0, pytest.ExitCode.NO_TESTS_COLLECTED, pytest.ExitCode.NO_TESTS_COLLECTED),  # no count
+        (None, 5, 0, pytest.ExitCode.NO_TESTS_COLLECTED, pytest.ExitCode.NO_TESTS_COLLECTED),  # not sharded
+        ("1/2", 3, 2, pytest.ExitCode.TESTS_FAILED, pytest.ExitCode.TESTS_FAILED),  # a failure stays one
+    ],
+)
+def test_only_a_shard_with_an_empty_share_turns_no_tests_into_a_pass(
+    shard: str | None, total: int | None, collected: int, status: pytest.ExitCode, after: pytest.ExitCode
+) -> None:
+    session = _Session(shard, total, collected, status)
+    conftest.pytest_sessionfinish(cast(pytest.Session, session), int(status))
+    assert session.exitstatus == after
+
+
+def test_a_worker_count_reaches_the_controller() -> None:
+    config = _Config("2/2")
+    node = type("Node", (), {"workeroutput": {"shard_total": 7}, "config": config})()
+    conftest.pytest_testnodedown(node, None)
+    assert config.stash[conftest.SHARD_TOTAL] == 7
+
+
 def test_the_hook_runs_after_the_other_selections() -> None:
     """trylast: -m and -k deselect first, so the shards split only what is left, evenly."""
     impl = conftest.pytest_collection_modifyitems
     assert getattr(impl, "pytest_impl", {}).get("trylast") is True
 
 
-def _ci() -> dict[str, Any]:
-    data: dict[str, Any] = yaml.safe_load(
-        (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    )
-    return data["jobs"]
-
-
 def _step(job: dict[str, Any], name: str) -> dict[str, Any]:
     return next(s for s in job["steps"] if s.get("name") == name)
 
 
+def _workflow() -> dict[str, Any]:
+    data: dict[str, Any] = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    )
+    return data
+
+
 def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage() -> None:
-    jobs = _ci()
+    workflow = _workflow()
+    jobs = workflow["jobs"]
     test, result = jobs["test"], jobs["result"]
     matrix = test["strategy"]["matrix"]
+    select = _step(test, "Install dependencies (locked)")
     tests_step = _step(test, "Tests")
     coverage_step = _step(result, "Coverage of the whole suite on each Python")
-    shards = int(tests_step["env"]["SHARDS"])
+    # One shard count, read by both jobs; the literal matrix and the check names list the same shards.
+    shards = int(workflow["env"]["TEST_SHARDS"])
     assert matrix["shard"] == list(range(1, shards + 1))
-    assert int(coverage_step["env"]["SHARDS"]) == shards
+    assert tests_step["env"]["SHARDS"] == coverage_step["env"]["SHARDS"] == "${{ env.TEST_SHARDS }}"
     assert f"of {shards})" in test["name"]
-    # Both Pythons run every shard and both meet the floor: the same Pythons in the matrix and in CI result.
+    # The Tests job fails when the matrix and TEST_SHARDS disagree (2 Pythons in the matrix).
     assert matrix["python-version"] == ["3.12", "3.13"]
-    assert "for py in 3.12 3.13; do" in coverage_step["run"]
-    assert "--fail-under=85" in coverage_step["run"]
+    assert tests_step["env"]["JOBS"] == "${{ strategy.job-total }}"
+    assert "$((JOBS / SHARDS)) -ne 2" in tests_step["run"]
+    # Whether a shard runs comes from a checked list (failing closed) through a step output, never $GITHUB_ENV.
+    assert select["id"] == "select" and tests_step["env"]["RUN"] == "${{ steps.select.outputs.run }}"
+    assert "GITHUB_ENV" not in select["run"] and "GITHUB_ENV" not in tests_step["run"]
+    assert '"3.12" not in pythons' in select["run"] and "::notice::" in select["run"]
+    assert "*) echo" in tests_step["run"]  # neither yes nor no: fail
+    # CI result checks the Pythons the run tested, from the same list, against the Makefile's floor, with coverage
+    # alone (never the project) at the locked version.
+    assert coverage_step["env"]["PYTHONS"] == "${{ needs.changes.outputs.pythons }}"
+    assert "for py in ${pythons}; do" in coverage_step["run"]
+    assert '--fail-under="${floor}"' in coverage_step["run"] and "make -s cov-floor" in coverage_step["run"]
+    assert "--no-project" in coverage_step["run"] and "--locked" not in coverage_step["run"]
     assert "--shard=${SHARD}/${SHARDS}" in tests_step["run"]
     assert "--cov --cov-report=" in tests_step["run"]
+    upload = next(s for s in test["steps"] if "upload-artifact" in str(s.get("uses")))
+    assert upload["with"]["overwrite"] is True and upload["with"]["retention-days"] >= 30
     # CI result waits for every shard (a matrix job's result is a failure when any shard failed) and checks the
     # floor only after the step that checks every job passed.
     assert "test" in result["needs"] and result["if"] == "always()"
@@ -127,3 +190,66 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert names.index("Every selected job passed, every other one was skipped") < names.index(
         coverage_step["name"]
     )
+
+
+def _run_check(
+    run: str,
+    args: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> str | None:
+    """Run the Python program a step's shell passes to python3 -c (the list check) with these arguments: what it
+    prints, or None when it exits with an error."""
+    start = run.index("='import json, sys") + 2
+    script = tmp_path / "check.py"
+    script.write_text(run[start : run.index("'\n", start)], encoding="utf-8")
+    monkeypatch.setattr("sys.argv", [str(script), *args])
+    try:
+        runpy.run_path(str(script), run_name="__main__")
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            return None
+    except ValueError:  # json.JSONDecodeError: python3 -c ends with an error, as for sys.exit(message)
+        return None
+    return capsys.readouterr().out.strip()
+
+
+@pytest.mark.parametrize(
+    ("pythons", "py", "out"),
+    [
+        ('["3.12","3.13"]', "3.13", "yes"),
+        ('["3.12"]', "3.13", "no"),
+        ('["3.12"]', "3.12", "yes"),
+        ("[]", "3.13", None),
+        ('["3.13"]', "3.13", None),
+        ('["3.12 "]', "3.12", None),
+        ("not json", "3.12", None),
+        ('"3.12"', "3.12", None),
+    ],
+)
+def test_the_shard_selection_fails_closed(
+    pythons: str,
+    py: str,
+    out: str | None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A 3.12 shard always tests; only a valid list that leaves a Python out idles that Python's shards."""
+    run = _step(_workflow()["jobs"]["test"], "Install dependencies (locked)")["run"]
+    assert _run_check(run, [pythons, py], tmp_path, monkeypatch, capsys) == out
+
+
+@pytest.mark.parametrize(("pythons", "out"), [('["3.12"]', ["3.12"]), ('["3.12","3.13"]', ["3.12", "3.13"])])
+def test_ci_result_checks_coverage_on_the_pythons_the_run_tested(
+    pythons: str,
+    out: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A narrowed run that selects every test (a CI change) tests 3.12 only, so only 3.12's shards are required."""
+    run = _step(_workflow()["jobs"]["result"], "Coverage of the whole suite on each Python")["run"]
+    printed = _run_check(run, [pythons], tmp_path, monkeypatch, capsys)
+    assert printed is not None and printed.split() == out

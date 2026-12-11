@@ -15,7 +15,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import IO, Any, Literal, get_args
+from typing import IO, Any, Final, Literal, get_args
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -1960,13 +1960,19 @@ def default_root() -> Path:
 # of the message differs). The pure-Python parser was most of the time spent loading the registry and generating
 # transform/, in the server and in the offline tests. PyYAML's wheels ship libyaml; a build without it falls back to
 # the pure-Python parser. Every YAML read in the package goes through load_yaml, except the Trusted gate's
-# (ratchet.py), which changes only in a pull request of its own.
-YAML_LOADER: type[yaml.SafeLoader] | type[yaml.CSafeLoader] = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+# (ratchet.py), which changes only in a pull request of its own. Private and Final: nothing may swap in another
+# loader; load_yaml still checks it is one of the two safe ones before it parses.
+_YAML_LOADER: Final[type[yaml.SafeLoader] | type[yaml.CSafeLoader]] = getattr(
+    yaml, "CSafeLoader", yaml.SafeLoader
+)
+_SAFE_LOADERS: Final = (yaml.SafeLoader, getattr(yaml, "CSafeLoader", yaml.SafeLoader))
 
 
 def load_yaml(stream: str | bytes | IO[str] | IO[bytes]) -> Any:
     """What yaml.safe_load(stream) returns: yaml.load's own body, with the safe loader fixed."""
-    loader = YAML_LOADER(stream)
+    if _YAML_LOADER not in _SAFE_LOADERS:
+        raise TypeError(f"YAML is read only with PyYAML's safe loaders, not {_YAML_LOADER!r}")
+    loader = _YAML_LOADER(stream)
     try:
         return loader.get_single_data()
     finally:

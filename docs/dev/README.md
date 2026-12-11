@@ -382,19 +382,21 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
   (`tests/sharding.py`: `--shard K/N` runs every Nth collected test, starting at the Kth, so the shards of one
   Python run each test once). A README-only change runs no test; a change to a module runs every test file that
   imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path the map does not know
-  runs everything. A full run collects coverage in each shard. To run one shard locally:
+  runs everything. A full run collects coverage in each shard. The shard count is `TEST_SHARDS` at the top of
+  `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
+  passes; a 3.13 shard on a narrowed run tests nothing and says so in a notice. To run one shard locally:
   `uv run pytest -m "not network" -n auto --shard 1/2`.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
   every other job was skipped. A cancelled run fails it. On a full run it then combines the test shards' coverage
-  and checks the 85% floor on the whole suite, on each Python. Time never decides it: no job or step of a CI run
+  and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`) on the whole suite, on each Python the
+  run tested, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job or step of a CI run
   measures time.
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
 actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
 
-**Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 10 (it
-installs the project on each Python to combine coverage).
+**Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 5.
 These catch a hung job; they are not time targets, and time never decides a CI run (#345). The 45 minutes are three
 times the slowest full Tests run seen when Tests were still cancelled at 15 minutes (#489).
 

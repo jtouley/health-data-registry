@@ -27,6 +27,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+# How many tests were left for the shards to split, before this shard took its share. Under pytest-xdist each
+# worker collects and splits on its own (xdist already fails a run whose workers collect differently, so every
+# worker keeps the same share), and sends the number back to the controller through workeroutput.
+SHARD_TOTAL = pytest.StashKey[int]()
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """After every other selection (-m, -k), keep only this shard's share of what is left."""
@@ -37,10 +43,38 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         shard, of = sharding.parse(spec)
     except ValueError as e:
         raise pytest.UsageError(str(e)) from e
+    config.stash[SHARD_TOTAL] = len(items)
+    workeroutput = getattr(config, "workeroutput", None)
+    if workeroutput is not None:
+        workeroutput["shard_total"] = len(items)
     keep, rest = sharding.split(items, shard, of)
     if rest:
         config.hook.pytest_deselected(items=rest)
     items[:] = keep
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: object) -> None:
+    """pytest-xdist, on the controller: a worker's count of the tests left for the shards."""
+    total = getattr(node, "workeroutput", {}).get("shard_total")
+    if isinstance(total, int):
+        node.config.stash[SHARD_TOTAL] = total
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """A shard whose share is empty passed: fewer tests were selected than there are shards, and the other shards
+    ran them all. A run that selected no test at all still ends with pytest's "no tests collected"."""
+    if not session.config.getoption("--shard"):
+        return
+    total = session.config.stash.get(SHARD_TOTAL, 0)
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is not None:
+        reporter.ensure_newline()
+        reporter.write_line(
+            f"Shard {session.config.getoption('--shard')}: ran {session.testscollected} of the {total} tests selected."
+        )
+    if session.exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED and total > 0:
+        session.exitstatus = pytest.ExitCode.OK
 
 
 CATALOG = """\
