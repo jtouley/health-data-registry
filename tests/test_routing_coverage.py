@@ -696,3 +696,6 @@ def test_a_city_source_is_not_ruled_out_by_a_county_named_beside_its_city(reg: R
     assert (
         "some of the places asked" not in verdicts(reg, "syphilis by state nationally")["cdc_sti_annual"][1]
     )
+    # A state after "County," only says which county (#681): a state-only source stays a no.
+    got = verdicts(reg, "syphilis in Wayne County, Michigan")
+    assert got["cdc_nndss_weekly"][0] == "no" and "not county" in got["cdc_nndss_weekly"][1]
