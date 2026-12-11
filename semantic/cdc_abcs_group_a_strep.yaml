@@ -1,0 +1,150 @@
+dataset: cdc_abcs_group_a_strep
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added (rates never; counts only
+# as published). The time dimension declares its grain (year), as the analysis tools read it.
+version: 0.1.0
+dimensions:
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the syndrome rows start in 2001 and the number of isolates tested in 2006, so an earlier answer for them is empty)."}
+  - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: group A Streptococcus (written 'group A Streptococcus', or 'Group A Streptococcus' on some rows of 2019 to 2022)."}
+  - name: topic
+    column: topic
+    type: categorical
+    non_additive: true
+    non_additive_reason: "case rates, death rates, syndrome rates, counts, emm type shares and resistance shares are different measures"
+    description: "What the figure measures: case rates, death rates, syndrome rates, numbers of cases and deaths, the share of one emm type (emm 1 to emm 92, or Other), or antibiotic resistance."
+  - name: view
+    column: viewby
+    type: categorical
+    non_additive: true
+    non_additive_reason: "Overall sits beside the age, race and sex breakdowns of the same patients, and each syndrome or antibiotic is its own figure"
+    description: "The first breakdown: Overall, Age, Race or Sex; ALL for counts; a syndrome; an antibiotic or the number of isolates; or, beside an emm type, a whole number whose meaning is not yet confirmed."
+  - name: stratum
+    column: viewby2
+    type: categorical
+    non_additive: true
+    non_additive_reason: "Overall sits beside its age, race and sex groups, and Total cases beside deaths and survivals"
+    description: "The second breakdown: an age group, race or sex (or Overall), or Total cases, Number of deaths or Number of survivals."
+  - name: unit
+    column: units
+    type: categorical
+    non_additive: true
+    non_additive_reason: "a rate, a share and a count can't be added"
+    description: "Per 100,000 population, Percent (values between 0 and 1 here), or Counts."
+measures:
+  - {name: igas_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive group A streptococcal disease cases or deaths, or cases with one syndrome, per 100,000 population in the ABCs surveillance areas."}
+  - {name: igas_count, column: value, kind: count, unit: "cases, deaths, survivals or isolates", description: "Number of invasive group A streptococcal disease cases, deaths or survivals, or of isolates tested, as CDC publishes it (the case and death numbers are rounded; whether they are for the surveillance areas or estimates for the United States is not stated)."}
+  - {name: igas_share, column: value, kind: percent, unit: "a share between 0 and 1 as CDC sends it (labelled Percent; not rescaled)", description: "The share of typed isolates that are one emm type, or of isolates not susceptible to one antibiotic as CDC reports it, as CDC sends it: a value between 0 and 1 that CDC labels Percent (whether 0.25 means 25% is not yet confirmed)."}
+metrics:
+  - name: igas_case_rate
+    description: "Invasive group A streptococcal disease cases per 100,000 population in the ABCs surveillance areas, all ages, races and sexes, from the published Overall row; never added."
+    measure: igas_rate
+    aggregation: none
+    exclude_total_rows: false
+    # Every grain column pinned, so the metric reads exactly one published cell per year.
+    filters: ["topic = 'Case rates'", "viewby = 'Overall'", "viewby2 IS NULL", "units = 'Per 100,000 population'"]
+    uncertainty: none
+    # Structural: the contract has no interval column.
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: igas_case_rate_by_age
+    description: "Invasive group A streptococcal disease cases per 100,000 population for one age group in the ABCs surveillance areas; one row per age group, never added. The publisher's Overall row is left out (igas_case_rate has it). The one-year group is written '1 years old' to 2018 and '1 year old' from 2019."
+    measure: igas_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Case rates'", "viewby = 'Age'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: igas_case_rate_by_race
+    description: "Invasive group A streptococcal disease cases per 100,000 population for one race group (Black, White, Other races) in the ABCs surveillance areas; never added. The publisher's Overall row is left out (igas_case_rate has it)."
+    measure: igas_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Case rates'", "viewby = 'Race'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: igas_case_rate_by_sex
+    description: "Invasive group A streptococcal disease cases per 100,000 population for women or men in the ABCs surveillance areas; never added. The publisher's Overall row is left out (igas_case_rate has it)."
+    measure: igas_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Case rates'", "viewby = 'Sex'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: igas_death_rate
+    description: "Deaths from invasive group A streptococcal disease per 100,000 population in the ABCs surveillance areas, all ages, from the published Overall row; never added."
+    measure: igas_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Death rates'", "viewby = 'Overall'", "viewby2 IS NULL", "units = 'Per 100,000 population'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: igas_death_rate_by_age
+    description: "Deaths from invasive group A streptococcal disease per 100,000 population for one age group in the ABCs surveillance areas; never added. The publisher's Overall row is left out (igas_death_rate has it)."
+    measure: igas_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Death rates'", "viewby = 'Age'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: igas_syndrome_rate
+    description: "Invasive group A streptococcal disease cases with one syndrome (e.g. necrotizing fasciitis, streptococcal toxic shock, cellulitis) per 100,000 population in the ABCs surveillance areas; one row per syndrome, never added."
+    measure: igas_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Syndromes'", "units = 'Per 100,000 population'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: igas_cases
+    description: "Number of invasive group A streptococcal disease cases in a year as CDC publishes it in the Total cases cell (never re-added): rounded, and whether for the surveillance areas or an estimate for the United States is not stated."
+    measure: igas_count
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Number of cases and deaths'", "viewby = 'ALL'", "viewby2 = 'Total cases'", "units = 'Counts'"]
+  - name: igas_deaths
+    description: "Number of deaths among invasive group A streptococcal disease cases in a year as CDC publishes it: rounded, and whether for the surveillance areas or an estimate for the United States is not stated."
+    measure: igas_count
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Number of cases and deaths'", "viewby = 'ALL'", "viewby2 = 'Number of deaths'", "units = 'Counts'"]
+  - name: emm_type_share
+    description: "The share of typed group A Streptococcus isolates that are one emm type (or Other), as CDC sends it: a value between 0 and 1 labelled Percent, not rescaled; one row per emm type, never added. The number beside each type (view) is not yet confirmed as an isolate count."
+    measure: igas_share
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["units = 'Percent'", "topic <> 'Antibiotic resistance'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these shares."
+  - name: antibiotic_resistance_share
+    description: "The share of group A Streptococcus isolates not susceptible to one antibiotic, as CDC reports it and sends it: a value between 0 and 1 labelled Percent, not rescaled (whether resistant or nonsusceptible, and what the Clindamycin** mark means, are not yet confirmed); one row per antibiotic, never added."
+    measure: igas_share
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Antibiotic resistance'", "units = 'Percent'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these shares."
+series:
+  - condition: "group A Streptococcus"
+    label: "Invasive group A streptococcal disease rate (ABCs surveillance areas, all ages)"
+    metric: igas_case_rate
+    measure: rate
+    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    time_dimension: year
+    case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
+  - condition: "group A Streptococcus"
+    label: "Invasive group A streptococcal disease cases (ABCs, rounded; areas or US estimate not stated)"
+    metric: igas_cases
+    measure: cases
+    place_coverage: "ABCs figure, rounded: whether for the ABCs surveillance areas or an estimate for the United States is not stated"
+    time_dimension: year
+    case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
+  - condition: "group A Streptococcus"
+    label: "Invasive group A streptococcal disease deaths (ABCs, rounded; areas or US estimate not stated)"
+    metric: igas_deaths
+    measure: deaths
+    place_coverage: "ABCs figure, rounded: whether for the ABCs surveillance areas or an estimate for the United States is not stated"
+    time_dimension: year
+    case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
+# Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.
+generic_series:
+  - metric: igas_case_rate
+    measure: rate
+    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    time_dimension: year

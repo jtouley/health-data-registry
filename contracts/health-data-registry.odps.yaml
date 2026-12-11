@@ -94,6 +94,27 @@ outputPorts:
     contractId: cdc_abcs_pneumococcal
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_abcs_group_a_strep
+    description: ABCs invasive group A Streptococcus disease, 1997 onward (rates by age, race and sex, syndrome rates, rounded case and death numbers, emm type shares, resistance).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_group_a_strep
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_group_b_strep
+    description: ABCs invasive group B Streptococcus disease, 1997 onward (rates in the ABCs surveillance areas, counts, syndromes, serotypes, ALPH groups, resistance).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_group_b_strep
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_haemophilus_influenzae
+    description: ABCs invasive Haemophilus influenzae disease, 1997 onward (rates by age, race, sex and serotype, counts, syndromes).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_haemophilus_influenzae
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_arln_cauris
     description: AR Lab Network antifungal resistance among Candida auris isolates tested, by drug, year and state (isolates, not cases).
     type: tables

@@ -1,0 +1,153 @@
+dataset: cdc_abcs_haemophilus_influenzae
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added (rates never; counts only
+# as published). The time dimension declares its grain (year), as the pneumococcal model's 0.2.0 does.
+version: 0.1.0
+dimensions:
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the serotype-by-age rows are 2024 only)."}
+  - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Haemophilus influenzae."}
+  - name: topic
+    column: topic
+    type: categorical
+    non_additive: true
+    non_additive_reason: "case rates, death rates, serotype rates, counts and syndrome shares are different measures"
+    description: "What the figure measures: case rates, death rates, serotype rates, serotype rates by age, numbers of cases and deaths, or syndromes."
+  - name: view
+    column: viewby
+    type: categorical
+    non_additive: true
+    non_additive_reason: "Overall sits beside the age, race and sex breakdowns of the same patients"
+    description: "The first breakdown: Overall, Age, Race or Sex; 'a through f' or Overall for serotypes; an age group (serotypes by age); or ALL."
+  - name: stratum
+    column: viewby2
+    type: categorical
+    non_additive: true
+    non_additive_reason: "Overall sits beside its age, race and sex groups, Total cases beside deaths and survivals, Hib, non-b and non-typeable beside the serotypes a through f, and each syndrome is its own share"
+    description: "The second breakdown: an age group, race or sex (or Overall), a serotype or serotype group, Total cases, Number of deaths or Number of survivals, or a syndrome."
+  - name: unit
+    column: units
+    type: categorical
+    non_additive: true
+    non_additive_reason: "a rate, a share and a count can't be added"
+    description: "Per 100,000 population, Percent (published as a proportion between 0 and 1), or Counts."
+measures:
+  - {name: hi_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive Haemophilus influenzae disease cases or deaths per 100,000 population (ABCs surveillance areas; whether crude or projected is not yet confirmed)."}
+  - {name: hi_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive Haemophilus influenzae disease cases, deaths or survivals as CDC publishes it (whether counted in the surveillance areas or estimated for the United States is not yet confirmed)."}
+  - {name: hi_share, column: value, kind: percent, unit: "proportion of cases (0 to 1) as published; the units column says Percent", description: "Share of invasive Haemophilus influenzae cases with one syndrome, as published (a proportion between 0 and 1, never multiplied by 100)."}
+metrics:
+  - name: hi_case_rate
+    description: "Invasive Haemophilus influenzae disease cases per 100,000 population in the ABCs surveillance areas, all ages, races and sexes, from the published Overall row; never added."
+    measure: hi_rate
+    aggregation: none
+    exclude_total_rows: false
+    # Every grain column pinned, so the metric reads exactly one published cell per year.
+    filters: ["topic = 'Case rates'", "viewby = 'Overall'", "viewby2 IS NULL", "units = 'Per 100,000 population'"]
+    uncertainty: none
+    # Structural: the contract has no interval column.
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: hi_case_rate_by_age
+    description: "Invasive Haemophilus influenzae disease cases per 100,000 population for one age group in the ABCs surveillance areas; one row per age group, never added. The publisher's Overall row is left out (hi_case_rate has it)."
+    measure: hi_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Case rates'", "viewby = 'Age'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: hi_case_rate_by_race
+    description: "Invasive Haemophilus influenzae disease cases per 100,000 population for one race group in the ABCs surveillance areas; never added. The publisher's Overall row is left out (hi_case_rate has it)."
+    measure: hi_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Case rates'", "viewby = 'Race'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: hi_case_rate_by_sex
+    description: "Invasive Haemophilus influenzae disease cases per 100,000 population for women or men in the ABCs surveillance areas; never added. The publisher's Overall row is left out (hi_case_rate has it)."
+    measure: hi_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Case rates'", "viewby = 'Sex'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: hi_death_rate
+    description: "Deaths from invasive Haemophilus influenzae disease per 100,000 population in the ABCs surveillance areas, all ages, from the published Overall row; never added."
+    measure: hi_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Death rates'", "viewby = 'Overall'", "viewby2 IS NULL", "units = 'Per 100,000 population'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: hi_death_rate_by_age
+    description: "Deaths from invasive Haemophilus influenzae disease per 100,000 population for one age group in the ABCs surveillance areas; never added. The publisher's Overall row is left out (hi_death_rate has it)."
+    measure: hi_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Death rates'", "viewby = 'Age'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: hi_rate_by_serotype
+    description: "Invasive Haemophilus influenzae disease cases per 100,000 caused by one serotype (Hia to Hif) or one group (Hib, non-b, non-typeable), all ages, in the ABCs surveillance areas. One row per view and serotype; Hib appears under both views. Never added."
+    measure: hi_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Serotypes'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: hi_rate_by_serotype_and_age
+    description: "Invasive Haemophilus influenzae disease cases per 100,000 caused by one serotype (Hia to Hif) or non-typeable strains, in one age group, in the ABCs surveillance areas (2024 only). Never added."
+    measure: hi_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Age and Serotypes'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
+  - name: hi_cases
+    description: "Number of invasive Haemophilus influenzae disease cases in a year, from the published Total cases cell (never re-added); whether counted in the surveillance areas or estimated for the United States is not yet confirmed."
+    measure: hi_count
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Number of cases and deaths'", "viewby = 'ALL'", "viewby2 = 'Total cases'", "units = 'Counts'"]
+  - name: hi_deaths
+    description: "Number of deaths among invasive Haemophilus influenzae disease cases in a year, from the published cell; whether counted in the surveillance areas or estimated for the United States is not yet confirmed."
+    measure: hi_count
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Number of cases and deaths'", "viewby = 'ALL'", "viewby2 = 'Number of deaths'", "units = 'Counts'"]
+  - name: hi_syndrome_share
+    description: "Share of invasive Haemophilus influenzae disease cases with one syndrome (e.g. meningitis, bacteremia with pneumonia), as published: a proportion between 0 and 1 though labelled Percent. One row per syndrome, never added."
+    measure: hi_share
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Syndromes'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these shares."
+series:
+  - condition: "Haemophilus influenzae"
+    label: "Invasive Haemophilus influenzae disease rate (ABCs surveillance areas, all ages)"
+    metric: hi_case_rate
+    measure: rate
+    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    time_dimension: year
+    case_definition: "ABCs invasive Haemophilus influenzae disease (definition in the ABCs reports; not yet in the contract)"
+# Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.
+# The counts have no series yet: whether they are counted in the surveillance areas or estimated for the United
+# States is an open question, and a series must name its place.
+generic_series:
+  - metric: hi_case_rate
+    measure: rate
+    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    time_dimension: year
+# The publisher's own subgroup rows for the overall case rate: CDC's Age and Sex views (viewby), one row per age
+# group or sex (viewby2), read through the by-age and by-sex metrics, which leave out the view's Overall row.
+breakdowns:
+  - by: age_group
+    dimension: stratum
+    filters: {view: "Age"}
+    metrics: {hi_case_rate: hi_case_rate_by_age}
+    label: "{label}, ages {value}"
+    source: "the contract's viewby column (value Age) and viewby2 column (CDC's age groups)"
+  - by: sex
+    dimension: stratum
+    filters: {view: "Sex"}
+    metrics: {hi_case_rate: hi_case_rate_by_sex}
+    label: "{label}, {value}"
+    source: "the contract's viewby column (value Sex) and viewby2 column (Female, Male)"
