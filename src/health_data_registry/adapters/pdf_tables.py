@@ -39,6 +39,9 @@ _RULE_MERGE = 2.5  # points: borders closer than this are one border (Word draws
 MAX_PDF_BYTES = 10_000_000
 MAX_PDF_PAGES = 30
 MAX_PARSE_S = 30.0  # checked before each page, so one page can run past it but no document runs on
+# A ruled page's table finder intersects every drawn edge with every other one, so a page drawing more lines, boxes
+# and curves than this is refused before the finder runs (a CDC Table 2 page draws about a thousand).
+MAX_RULED_OBJECTS = 10_000
 
 
 class PdfLayoutError(LayoutError):
@@ -83,6 +86,18 @@ class GridCell:
 Grid = tuple[tuple[GridCell, ...], ...]  # one drawn table, row by row
 
 
+@dataclass(frozen=True)
+class UnplacedGrid:
+    """A drawn table whose cells can't be placed slot by slot (a merged cell where its columns are placed, a slot
+    no one cell covers). Kept with its first row's texts and width, so parse_ruled refuses it only when it is the
+    table being read (headed by the label header, or a continuation with the table's own columns), never when it
+    is a legend box or a footnote frame beside it."""
+
+    first_row: tuple[str | None, ...]
+    width: int
+    reason: str
+
+
 def own_cell(text: str | None, row: int, col: int) -> GridCell:
     return GridCell(text, (row, col))
 
@@ -93,7 +108,9 @@ class PageGeometry:
     width: float
     words: tuple[Word, ...]
     rules: tuple[Rule, ...]
-    grids: tuple[Grid, ...] = ()  # the page's ruled tables, read only when asked (read_pdf(ruled=True))
+    grids: tuple[
+        Grid | UnplacedGrid, ...
+    ] = ()  # the page's ruled tables, read only when asked (read_pdf(ruled=True))
 
 
 @dataclass(frozen=True)
@@ -414,14 +431,10 @@ def parse_page(
 
 
 def _join(words: Sequence[Word]) -> str:
-    return _join_text(" ".join(w.text for line in lines(words) for w in line))
-
-
-def _join_text(text: str) -> str:
-    """Printed lines as one line: whitespace runs are one space, and a compound broken across lines after its
-    hyphen or slash ("Shiga toxin-" / "producing", "ehrlichiosis/" / "anaplasmosis") is one word again."""
-    text = re.sub(r"\s+", " ", text).strip()
-    return re.sub(r"(\w[-/]) (?=[a-z])", r"\1", text)
+    text = " ".join(w.text for line in lines(words) for w in line)
+    # A compound broken across lines after its hyphen ("Shiga toxin-" / "producing") is one word again.
+    text = re.sub(r"(\w-) (?=[a-z])", r"\1", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _cells(line: Sequence[Word], columns: Sequence[Column], spec: TableSpec) -> tuple[Cell, ...]:
@@ -476,8 +489,14 @@ def parse_tables(pages: Sequence[PageGeometry], spec: TableSpec | None = None) -
 
 
 def _cell_text(text: str | None) -> str | None:
-    """A ruled cell's text as one line: the lines it wraps over in its box, joined as _join joins words."""
-    return None if text is None else _join_text(text)
+    """A ruled cell's text as one line: the lines its box wraps it over, joined with a space, except at a line
+    break right after a hyphen or slash before a lower-case word ("Shiga toxin-" / "producing", "ehrlichiosis/" /
+    "anaplasmosis"), where the box broke one printed word. Only the box's own line breaks are joined: a space the
+    publisher printed inside a line is kept as printed (hard rule 15)."""
+    if text is None:
+        return None
+    text = re.sub(r"(\w[-/])[ \t]*\n\s*(?=[a-z])", r"\1", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _header_columns(grid: Grid, lead: int, depth: int, separator: str | None, page: int) -> list[str]:
@@ -518,7 +537,12 @@ def parse_ruled(
     Every other row is data, each slot its own cell: a label, and one printed value per column, a number or one of
     the spec's marks (blank only when the spec allows it). With no group column, a row's group, used only to
     reconcile its section's subtotal, is the label of the nearest row above it that ``section_rows`` matches.
-    Anything else (a merged data cell, a missing label, a word where a value should be) is refused, never guessed."""
+    Anything else (a merged data cell, a missing label, a word where a value should be) is refused, never guessed.
+
+    A drawn table not headed by the label header is skipped (a legend box, a footnote frame), except that once
+    the table has started, one with the table's own number of columns and a row of printed values is refused: it
+    reads as the table continued without its header, and skipping it would drop its rows. A table whose cells
+    can't be placed (UnplacedGrid) is refused when it is headed by the label header or is such a continuation."""
     spec = spec or TableSpec()
     lead = [h for h in (spec.group_header, spec.label_header) if h]
     label_at = len(lead) - 1
@@ -527,7 +551,17 @@ def parse_ruled(
     section = ""
     for page in pages:
         for grid in page.grids:
+            width = None if header is None else len(lead) + len(header)
+            if isinstance(grid, UnplacedGrid):
+                if [_cell_text(t) for t in grid.first_row[: len(lead)]] == lead or grid.width == width:
+                    raise PdfLayoutError(f"page {page.number}: {grid.reason}")
+                continue
             if not grid or [_cell_text(c.text) for c in grid[0][: len(lead)]] != lead:
+                if width is not None and grid and len(grid[0]) == width and _has_value_row(grid, lead, spec):
+                    raise PdfLayoutError(
+                        f"page {page.number}: a drawn table has the table's {width} columns and printed values but "
+                        "not its header, so its rows can't be read as the table continued; the layout changed"
+                    )
                 continue
             corner = grid[0][label_at].origin
             depth = next((r for r, row in enumerate(grid) if row[label_at].origin != corner), len(grid))
@@ -574,6 +608,11 @@ def parse_ruled(
     return rows
 
 
+def _has_value_row(grid: Grid, lead: Sequence[str], spec: TableSpec) -> bool:
+    """Whether a row of the grid prints a value (a number or one of the spec's marks) in every value column."""
+    return any(all(is_value_token(str(_cell_text(c.text)), spec) for c in row[len(lead) :]) for row in grid)
+
+
 def _grid(table: Any) -> Grid:
     """A pdfplumber table as a grid of slots, each naming the drawn cell that covers it (pdfplumber gives a merged
     cell's text in the slot it starts in and None in the others). A slot's position is its column's centre on the
@@ -583,6 +622,10 @@ def _grid(table: Any) -> Grid:
     t_rows = [list(r.cells) for r in table.rows]
     if not t_rows or any(c is None for c in t_rows[-1]):
         raise PdfLayoutError("a ruled table's last row has a merged cell, so its columns can't be placed")
+    if any(all(c is None for c in row) for row in t_rows):
+        raise PdfLayoutError(
+            "a ruled table has a row whose every slot is a merged cell, so its rows can't be placed"
+        )
     tops = [min(c[1] for c in row if c is not None) for row in t_rows]
     bottom = max(c[3] for c in t_rows[-1] if c is not None)
     cells = [((r, c), box) for r, row in enumerate(t_rows) for c, box in enumerate(row) if box is not None]
@@ -614,10 +657,13 @@ def read_pdf(
     max_bytes: int = MAX_PDF_BYTES,
     max_pages: int = MAX_PDF_PAGES,
     ruled: bool = False,
+    max_ruled_objects: int = MAX_RULED_OBJECTS,
 ) -> list[PageGeometry]:
     """Word boxes and horizontal borders for every page (the only function that touches pdfplumber).
 
-    With ``ruled``, each page's drawn tables are read as grids of cell texts too (parse_ruled).
+    With ``ruled``, each page's drawn tables are read as grids of cell texts too (parse_ruled). A page drawing
+    more than ``max_ruled_objects`` lines, boxes and curves is then refused before its tables are looked for, and
+    the time limit is checked again after the page's tables are found and after each is placed.
 
     The PDF is untrusted: one past MAX_PDF_BYTES or MAX_PDF_PAGES, or still parsing after `max_parse_s`, is
     refused, and anything the PDF library raises becomes a LayoutError, never a bare third-party exception.
@@ -625,7 +671,7 @@ def read_pdf(
     if len(content) > max_bytes:
         raise PdfLayoutError(f"the PDF is {len(content):,} bytes, more than a report ({max_bytes:,})")
     try:
-        return _read_pdf(content, clock() + max_parse_s, clock, max_pages, ruled)
+        return _read_pdf(content, clock() + max_parse_s, clock, max_pages, ruled, max_ruled_objects)
     except PdfLayoutError:
         raise
     except Exception as e:  # noqa: BLE001 - a broken or hostile PDF is a refusal, whatever the library raised
@@ -633,7 +679,12 @@ def read_pdf(
 
 
 def _read_pdf(
-    content: bytes, deadline: float, clock: Callable[[], float], max_pages: int, ruled: bool = False
+    content: bytes,
+    deadline: float,
+    clock: Callable[[], float],
+    max_pages: int,
+    ruled: bool = False,
+    max_ruled_objects: int = MAX_RULED_OBJECTS,
 ) -> list[PageGeometry]:
     import io
 
@@ -663,7 +714,32 @@ def _read_pdf(
             rules = tuple(
                 Rule(y=float(e["top"]), x0=float(e["x0"]), x1=float(e["x1"])) for e in [*bars, *drawn]
             )
-            # A ruled table's cells are its drawn boxes: pdfplumber's line strategy reads the grid they make.
-            grids = tuple(_grid(t) for t in page.find_tables()) if ruled else ()
+            grids = _ruled_grids(page, i, deadline, clock, max_ruled_objects) if ruled else ()
             out.append(PageGeometry(number=i, width=float(page.width), words=words, rules=rules, grids=grids))
     return out
+
+
+def _ruled_grids(
+    page: Any, number: int, deadline: float, clock: Callable[[], float], max_objects: int
+) -> tuple[Grid | UnplacedGrid, ...]:
+    """A page's drawn tables as grids: pdfplumber's line strategy reads the grid their boxes make. The page's
+    drawing is bounded before the finder runs, and the time limit is checked after it and after each table."""
+    drawn = len(page.lines) + len(page.rects) + len(page.curves)
+    if drawn > max_objects:
+        raise PdfLayoutError(
+            f"page {number} draws {drawn:,} lines and boxes, more than a ruled table ({max_objects:,})"
+        )
+    tables = page.find_tables()
+    out: list[Grid | UnplacedGrid] = []
+    for t in tables:
+        if clock() > deadline:
+            raise PdfLayoutError(f"the PDF took too long to read (stopped on page {number})")
+        try:
+            out.append(_grid(t))
+        except PdfLayoutError as e:
+            texts = t.extract()
+            first = tuple(texts[0]) if texts else ()
+            out.append(UnplacedGrid(first_row=first, width=len(first), reason=str(e)))
+    if clock() > deadline:
+        raise PdfLayoutError(f"the PDF took too long to read (stopped on page {number})")
+    return tuple(out)

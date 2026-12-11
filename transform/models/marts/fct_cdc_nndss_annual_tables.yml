@@ -177,7 +177,8 @@ models:
   - name: finalized_cases_not_reported
     data_type: boolean
     description: 'True where the code is the one the source contract declares as not reported (''—'', its noCasesCode):
-      the count has no number and is never a zero.'
+      the cell prints no count, and none is filled in (whether CDC''s own totals count ''—'' as 0 is an open question
+      in the source contract).'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
@@ -190,9 +191,9 @@ models:
   - name: finalized_cases_status
     data_type: varchar
     description: 'Whether the count was printed: ''published''; ''not reported ('' with what the code means and
-      the code, ''), never a zero'' for ''—''; ''not published: '' and what CDC''s code means (N, U); ''not published:
-      the publisher''s cell is empty, with no code''; or ''not published: the publisher wrote'' a code its contract
-      does not list. It qualifies the row and removes nothing.'
+      the code, ''), no count printed'' for ''—''; ''not published: '' and what CDC''s code means (N, U); ''not
+      published: the publisher''s cell is empty, with no code''; or ''not published: the publisher wrote'' a code
+      its contract does not list. It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -227,7 +228,7 @@ models:
             - cases_flag_meaning
             - text: ', the publisher''s '''
             - cases_flag
-            - text: '''), never a zero'
+            - text: '''), no count printed'
         otherwise:
           concat:
           - text: 'not published: '

@@ -16,8 +16,11 @@ from health_data_registry.adapters.pdf_tables import (
     PageGeometry,
     PdfLayoutError,
     TableSpec,
+    UnplacedGrid,
+    _cell_text,
     _grid,
     parse_ruled,
+    read_pdf,
 )
 from health_data_registry.source_config import compile_pattern
 from tests.adapters.helpers import HOST, Site, entry, published
@@ -120,14 +123,38 @@ def test_publisher_fields_come_from_the_first_item_pages_report() -> None:
             "links 0 reports",
         ),  # report out of scope
         ({}, {"scope_paths": []}, "outside this source's pages"),  # the item page itself, never fetched
+        ({item(1): landing(pdf(2))}, SCOPE, "not under the page itself"),  # another record's report
     ],
-    ids=["no report", "two reports", "report out of scope", "item page out of scope"],
+    ids=[
+        "no report",
+        "two reports",
+        "report out of scope",
+        "item page out of scope",
+        "another record's report",
+    ],
 )
 def test_an_item_page_that_does_not_name_one_report_is_refused(
     site: dict[str, bytes], source: dict[str, Any], match: str
 ) -> None:
     with pytest.raises(LayoutError, match=match):
         _read({"item_pages": [item(1)]}, site, **source)
+
+
+def test_an_item_page_declared_twice_once_normalised_is_refused_before_any_fetch() -> None:
+    site = Site({item(1): landing(pdf(1)), pdf(1): PDF})
+    with pytest.raises(LayoutError, match="declared twice"):
+        list(pages(entry("pdf_table", {**BLOCK, "item_pages": [item(1), item(1) + "#again"]}, **SCOPE), site))
+    assert site.calls == []
+
+
+def test_two_item_pages_naming_the_same_report_are_refused() -> None:
+    page_a, page_b = f"https://{HOST}/a", f"https://{HOST}/a/b"
+    report = f"https://{HOST}/a/b/r.pdf"
+    block = {**BLOCK, "index_link_pattern": r"/a/b/r\.pdf", "item_pages": [page_a, page_b]}
+    site = Site({page_a: landing(report), page_b: landing(report), report: PDF})
+    with pytest.raises(LayoutError, match="both name the report"):
+        list(pages(entry("pdf_table", block, scope_paths=[r"/a", r"/a/b", r"/a/b/r\.pdf"]), site))
+    assert site.calls.count(report) <= 1
 
 
 def test_a_region_subtotal_is_reconciled_against_the_rows_under_it_as_metadata() -> None:
@@ -193,8 +220,42 @@ def test_a_ruled_table_that_cannot_be_read_cell_by_cell_is_refused(
 
 def test_grids_not_headed_by_the_label_header_are_not_the_table() -> None:
     notes = _page(("Notes",), ("anything",))
-    rows = parse_ruled([notes, _page(("Area", "A"), ("x", "1"))], SPEC)
+    legend = _page(("Legend", "Meaning"), ("—", "no cases"))  # the table's width, but no printed values
+    rows = parse_ruled([notes, _page(("Area", "A"), ("x", "1")), legend], SPEC)
     assert [(r.label, r.cells[0].raw) for r in rows] == [("x", "1")]
+
+
+def test_a_continuation_without_the_header_is_refused_not_dropped() -> None:
+    with pytest.raises(PdfLayoutError, match="not its header"):
+        parse_ruled([_page(("Area", "A"), ("x", "1")), _page(("y", "2"), ("z", "—"))], SPEC)
+
+
+def _unplaced(first: tuple[str | None, ...]) -> PageGeometry:
+    return PageGeometry(
+        number=2, width=612.0, words=(), rules=(), grids=(UnplacedGrid(first, len(first), "odd"),)
+    )
+
+
+def test_a_table_whose_cells_cannot_be_placed_is_refused_only_when_it_is_the_table() -> None:
+    table = _page(("Area", "A"), ("x", "1"))
+    assert len(parse_ruled([_unplaced(("Footnotes",)), table], SPEC)) == 1  # a frame beside the table
+    with pytest.raises(PdfLayoutError, match="page 2: odd"):
+        parse_ruled([_unplaced(("Area", "A"))], SPEC)  # headed by the label header
+    with pytest.raises(PdfLayoutError, match="page 2: odd"):
+        parse_ruled([table, _unplaced(("y", "2"))], SPEC)  # the table's own columns, continued
+
+
+def test_a_page_drawing_more_than_a_ruled_table_is_refused_before_its_tables_are_found() -> None:
+    with pytest.raises(PdfLayoutError, match="lines and boxes, more than a ruled table"):
+        read_pdf(PDF, ruled=True, max_ruled_objects=3)
+    assert read_pdf(PDF, ruled=True)[0].grids
+
+
+def test_only_a_line_break_the_box_made_is_joined() -> None:
+    assert _cell_text("Undetermined ehrlichiosis/\nanaplasmosis") == "Undetermined ehrlichiosis/anaplasmosis"
+    assert _cell_text("Shiga toxin-\nproducing") == "Shiga toxin-producing"
+    assert _cell_text("a/ b and c- d") == "a/ b and c- d"  # spaces printed inside a line are kept
+    assert _cell_text("Q fever,\nTotal") == "Q fever, Total"
 
 
 def test_sections_group_rows_only_when_declared() -> None:
@@ -221,6 +282,9 @@ def test_sections_group_rows_only_when_declared() -> None:
         ({**BLOCK, "item_pages": ["http://x.gov/view/cdc/1"]}, "https"),
         ({**BLOCK, "item_pages": [item(1), item(1)]}, "declared twice"),
         ({**BLOCK, "item_pages": [item(1), item(2)], "max_documents": 1}, "more than max_documents"),
+        ({**BLOCK, "item_pages": [item(1)], "live": {"order_by": "year_in_filename"}}, "declared order"),
+        ({**BLOCK, "reconcile": {"total_rows": "New England"}}, "section_rows"),
+        ({**BLOCK, "table": {**TABLE_SPEC, "header_separator": "\n"}}, "printable"),
     ],
 )
 def test_config_is_checked_when_the_catalog_loads(block: dict[str, Any], match: str) -> None:
@@ -289,3 +353,5 @@ def test_each_empty_slot_names_the_drawn_cell_over_it() -> None:
     with pytest.raises(PdfLayoutError, match="last row has a merged cell"):
         last: list[Box] = [(0, 20, 10, 30), (10, 20, 30, 30), None]
         _grid(_Table([*rows[:2], last], texts))
+    with pytest.raises(PdfLayoutError, match="every slot is a merged cell"):
+        _grid(_Table([rows[0], [None, None, None], rows[2]], texts))

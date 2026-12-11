@@ -107,9 +107,12 @@ AGGREGATE_PLACE_RE = re.compile(
     r"east north central|west north central|south atlantic|east south central|west south central|mountain|"
     r"pacific|global|world"
 )  # matched against the place lower-cased, without dots, with single spaces
-# Areas a catalogued source reports separately from the place of (almost) the same name: (child, parent) pairs.
+# Areas a catalogued source reports as two separate rows under names that read as nested: (child, parent) pairs.
 # From the contracts' partialPlaces: New York excludes New York City in cdc_nndss_weekly ('New York') and in
-# cdc_nndss_annual_tables, which prints the parent as 'New York (excluding New York City)'.
+# cdc_nndss_annual_tables, which prints the "parent" as 'New York (excluding New York City)'. The two rows are
+# disjoint, so "parent" is the area named for the state, not one that covers the child: their sum is the whole
+# state, which no row prints. T3 flags any sum of the pair, as for the weekly pair; whether a sum that says it is
+# the whole state should pass is the maintainer's call (#514).
 SEPARATE_SUBAREAS: tuple[tuple[str, str], ...] = tuple(
     (child, parent)
     for child in ("new york city", "nyc")

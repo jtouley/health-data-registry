@@ -120,7 +120,7 @@ schema:
         physicalType: BOOLEAN
         logicalType: boolean
         required: true
-        description: "True where the code is the one the source contract declares as not reported ('—', its noCasesCode): the count has no number and is never a zero."
+        description: "True where the code is the one the source contract declares as not reported ('—', its noCasesCode): the cell prints no count, and none is filled in (whether CDC's own totals count '—' as 0 is an open question in the source contract)."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: cases_flag_not_reported}
@@ -128,7 +128,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Whether the count was printed: 'published'; 'not reported (' with what the code means and the code, '), never a zero' for '—'; 'not published: ' and what CDC's code means (N, U); 'not published: the publisher's cell is empty, with no code'; or 'not published: the publisher wrote' a code its contract does not list. It qualifies the row and removes nothing."
+        description: "Whether the count was printed: 'published'; 'not reported (' with what the code means and the code, '), no count printed' for '—'; 'not published: ' and what CDC's code means (N, U); 'not published: the publisher's cell is empty, with no code'; or 'not published: the publisher wrote' a code its contract does not list. It qualifies the row and removes nothing."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
@@ -149,7 +149,7 @@ schema:
                       - cases_flag_meaning
                       - {text: ", the publisher's '"}
                       - cases_flag
-                      - {text: "'), never a zero"}
+                      - {text: "'), no count printed"}
               otherwise:
                 concat:
                   - {text: "not published: "}

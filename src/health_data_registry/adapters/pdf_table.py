@@ -106,8 +106,9 @@ def _links(entry: CatalogEntry, cfg: PdfTableConfig, page: bytes, base: str) -> 
 
 
 def item_pages(entry: CatalogEntry, cfg: PdfTableConfig) -> list[str]:
-    """The declared item pages, normalised; one outside the source's scope is refused, never fetched."""
-    out = []
+    """The declared item pages, normalised, in the catalog's order; one outside the source's scope is refused,
+    never fetched, and two that normalise to the same page are refused (the report would be read twice)."""
+    out: list[str] = []
     for url in cfg.item_pages:
         try:
             page = normalise(url)
@@ -115,17 +116,27 @@ def item_pages(entry: CatalogEntry, cfg: PdfTableConfig) -> list[str]:
             raise LayoutError(f"{entry.id}: the item page {url} can't be read ({e})") from e
         if not in_scope(entry.source, page):
             raise LayoutError(f"{entry.id}: the item page {url} is outside this source's pages")
+        if page in out:
+            raise LayoutError(f"{entry.id}: the item page {url} is declared twice (as {page})")
         out.append(page)
     return out
 
 
 def item_document(entry: CatalogEntry, cfg: PdfTableConfig, page: bytes, url: str) -> str:
-    """The one report an item page links: none, or more than one, means the page changed."""
+    """The one report an item page links: none, or more than one, means the page changed. The report must sit
+    under the item page's own path (``/view/cdc/251098`` names ``/view/cdc/251098/...``), so a reviewed page
+    that comes to link another record's report is refused rather than read as the declared one."""
     found = _links(entry, cfg, page, url)
     if len(found) != 1:
         raise LayoutError(
             f"{entry.id}: the item page {url} links {len(found)} reports matching its pattern, not one; the page "
             "changed"
+        )
+    doc, own = urlsplit(found[0]), urlsplit(url)
+    if doc.netloc != own.netloc or not doc.path.startswith(own.path.rstrip("/") + "/"):
+        raise LayoutError(
+            f"{entry.id}: the item page {url} links the report {found[0]}, which is not under the page itself; the "
+            "page changed"
         )
     return found[0]
 
@@ -225,7 +236,13 @@ def read_document(
         checks = failed_cells(
             cfg.reconcile,
             [
-                Row(r.group, r.label, {c.column: c.value for c in r.cells}, grand_total=r.trailing_total)
+                Row(
+                    r.group,
+                    r.label,
+                    {c.column: c.value for c in r.cells},
+                    grand_total=r.trailing_total,
+                    heads_section=group_h is None and r.group == r.label,
+                )
                 for r in rows
             ],
             headers,
@@ -260,13 +277,19 @@ def records_of(
 def pages(read: Read) -> Iterator[Page]:
     cfg: PdfTableConfig = read.config
     if cfg.item_pages:
-        urls = []
+        urls: list[str] = []
         declared = item_pages(read.entry, cfg)
         if read.live:  # each report costs its item page and itself: two paced requests
             declared = declared[: clamp_live(cfg.live.max_documents, 2 * LIVE_SECONDS_PER_DOCUMENT)]
         for page in declared:
             item = read.get(page)
-            urls.append(item_document(read.entry, cfg, item.content, item.url))
+            named = item_document(read.entry, cfg, item.content, item.url)
+            if named in urls:
+                raise LayoutError(
+                    f"{read.entry.id}: the item pages {declared[urls.index(named)]} and {page} both name the report "
+                    f"{named}; it would be read twice"
+                )
+            urls.append(named)
             yield Page(fetch=item, records=[])  # kept for provenance: the page that names the report
     else:
         base = read.entry.source.api_url
@@ -294,11 +317,11 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     cfg = entry.source.config()
     if not isinstance(cfg, PdfTableConfig):  # registered for pdf_table only
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not pdf_table")
-    if cfg.item_pages:
+    if cfg.item_pages:  # the first declared, as a live read takes them (PdfTableConfig: newest first)
         first = item_pages(entry, cfg)[0]
         url = item_document(entry, cfg, get(first).content, first)
-    else:
+    else:  # the first listed: the newest, on an index that lists newest first
         url = documents(entry, cfg, get(entry.source.api_url).content, entry.source.api_url)[0]
-    newest = get(url)
-    recs = records_of(cfg, newest.content, uses=entry.source.extensions, url=newest.url)
+    report = get(url)
+    recs = records_of(cfg, report.content, uses=entry.source.extensions, url=report.url)
     return {k for r in recs for k in r} | set(DOCUMENT_FIELDS)

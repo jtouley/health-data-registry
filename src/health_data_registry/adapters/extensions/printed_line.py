@@ -8,10 +8,14 @@ No value is changed; what the fact means is staging's and the contract's busines
 
 from __future__ import annotations
 
+from typing import Final
+
 from pydantic import Field, field_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, register
 from health_data_registry.source_config import Strict, match_whole, safe_pattern
+
+_NAME: Final = r"[a-z][a-z0-9_]{2,40}"  # as ExtensionUse.name: no near-twin of a label or metadata name
 
 
 class Args(Strict):
@@ -21,8 +25,10 @@ class Args(Strict):
     @classmethod
     def _patterns(cls, v: dict[str, str]) -> dict[str, str]:
         for name, pattern in v.items():
-            if not name.strip():
-                raise ValueError("a printed fact needs a field name")
+            if match_whole(_NAME, name) is None:
+                raise ValueError(
+                    f"a printed fact's field name {name!r} must be lower case letters, digits and _"
+                )
             safe_pattern(pattern, groups=1)
         return v
 

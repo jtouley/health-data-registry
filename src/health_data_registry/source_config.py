@@ -404,6 +404,14 @@ class PdfTableSpec(Strict):
     def _total(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)
 
+    @field_validator("header_separator")
+    @classmethod
+    def _separator(cls, v: str | None) -> str | None:
+        # joined headers become condition labels and keys downstream: printable characters only, no line break
+        if v is not None and not v.isprintable():
+            raise ValueError("header_separator must be printable characters on one line")
+        return v
+
     @model_validator(mode="after")
     def _cells(self) -> PdfTableSpec:
         if self.cells == "geometry" and (
@@ -481,7 +489,9 @@ class PdfTableConfig(Strict):
     ``item_pages``: the documents' landing pages, declared in the catalog (a reviewed list), for a publisher
     whose own listings don't list the whole series. Each is fetched (kept for provenance, with no records) and
     must link exactly one document matching ``index_link_pattern``, inside the source's scope; the index page is
-    then not read."""
+    then not read. A live read takes the item pages in their declared order, and the contract drift check reads
+    the first, so they are declared newest first (``live.order_by: year_in_filename`` reads report file names,
+    which an item page's report needn't have, and is refused with them)."""
 
     index_link_pattern: str  # fullmatch on the normalised path of each link on the index page or an item page
     max_documents: int = cap(40, ceiling=200)  # more matching links than this: the page changed; refuse
@@ -504,7 +514,7 @@ class PdfTableConfig(Strict):
     @classmethod
     def _items(cls, v: list[str]) -> list[str]:
         for url in v:
-            if not url.startswith("https://"):
+            if not url.lower().startswith("https://"):
                 raise ValueError(f"item page {url!r} must be an https URL")
         if len(set(v)) != len(v):
             raise ValueError("an item page is declared twice")
@@ -515,6 +525,26 @@ class PdfTableConfig(Strict):
         if len(self.item_pages) > self.max_documents:
             raise ValueError(
                 f"{len(self.item_pages)} item pages, more than max_documents ({self.max_documents})"
+            )
+        if self.item_pages and self.live.order_by != "listed":
+            raise ValueError(
+                "item pages are read in their declared order; live.order_by must be 'listed' with them"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _sections(self) -> PdfTableConfig:
+        t = self.table
+        if (
+            t.cells == "ruled"
+            and t.group_header is None
+            and t.section_rows is None
+            and self.reconcile is not None
+            and self.reconcile.total_rows is not None
+        ):
+            raise ValueError(
+                "a ruled table with no group column checks its subtotals only within sections; with "
+                "reconcile.total_rows, declare the rows heading them in table.section_rows"
             )
         return self
 

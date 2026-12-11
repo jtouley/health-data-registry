@@ -13,7 +13,7 @@ select
   "cases_flag" as "finalized_cases_flag",
   "cases_flag_meaning" as "finalized_cases_flag_meaning",
   "cases_flag_not_reported" as "finalized_cases_not_reported",
-  case when "cases" is not null then 'published' when nullif(trim(cast("cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty, with no code' when "cases_flag_meaning" is null then 'not published: the publisher wrote ''' || "cases_flag" || ''', a code its contract does not list' when "cases_flag_not_reported" = true then 'not reported (' || "cases_flag_meaning" || ', the publisher''s ''' || "cases_flag" || '''), never a zero' else 'not published: ' || "cases_flag_meaning" end as "finalized_cases_status",
+  case when "cases" is not null then 'published' when nullif(trim(cast("cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty, with no code' when "cases_flag_meaning" is null then 'not published: the publisher wrote ''' || "cases_flag" || ''', a code its contract does not list' when "cases_flag_not_reported" = true then 'not reported (' || "cases_flag_meaning" || ', the publisher''s ''' || "cases_flag" || '''), no count printed' else 'not published: ' || "cases_flag_meaning" end as "finalized_cases_status",
   "printed_table" as "printed_table",
   "failed_checks" as "failed_checks",
   "_snapshot_id" as "snapshot_id",

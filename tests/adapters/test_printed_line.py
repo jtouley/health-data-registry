@@ -34,11 +34,24 @@ def test_a_fact_missing_or_printed_two_ways_is_refused(text: bytes, match: str) 
         parse(Args(fields={"table_year": TITLE}), text, "u")
 
 
-@pytest.mark.parametrize("fields", [{}, {"y": "(a)(b)"}, {"y": "no group"}, {" ": "(a)"}, {"y": "(?<=x)(a)"}])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"y": "(a)(b)"},
+        {"y": "no group"},
+        {" ": "(a)"},
+        {"Table Year": "(a)"},
+        {"y": "(a)"},
+        {"y": "(?<=x)(a)"},
+    ],
+)
 def test_arguments_are_checked_when_the_catalog_loads(fields: dict[str, str]) -> None:
     with pytest.raises(ValidationError):
         Args(fields=fields)
 
 
 def test_it_runs_at_the_parse_hook_of_pdf_table() -> None:
-    check_uses("pdf_table", [ExtensionUse(name="printed_line", hook="parse", args={"fields": {"y": TITLE}})])
+    check_uses(
+        "pdf_table", [ExtensionUse(name="printed_line", hook="parse", args={"fields": {"table_year": TITLE}})]
+    )
