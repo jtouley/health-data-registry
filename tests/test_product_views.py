@@ -58,6 +58,7 @@ def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_colu
     assert "from {{ ref('fct_cdc_nndss_weekly') }}" in sql
     assert "'cdc_nndss_weekly' as \"source_id\"" in sql
     assert "where \"condition\" in ('Chancroid', 'Chlamydia trachomatis infection', 'Gonorrhea'" in sql
+    assert "-- A data product view: the rows of fct_cdc_nndss_weekly its where keeps, none changed" in sql
     # Every mart column is selected unchanged: no sum, no case, no cast.
     assert not any(word in sql.lower() for word in ("sum(", "case ", "cast(", "group by", "coalesce("))
     for name in ("week_cases_flag_meaning", "week_cases_status", "is_total_row", "snapshot_id", "raw_sha256"):
@@ -87,6 +88,7 @@ def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> N
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)
     sql = tg.view_sql(view, "x", mart, ds)
     assert "where" not in sql.split("from")[-1]
+    assert "-- A data product view: every row of fct_cdc_sti_annual, none changed" in sql
     tests, columns = tg.view_tests(view, mart)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args == {"compare_model": "ref('fct_cdc_sti_annual')"} and columns == {}
@@ -218,6 +220,22 @@ def test_a_label_the_catalog_does_not_list_is_refused() -> None:
             ),
             "declares its conformedDimensions",
         ),
+        (
+            lambda d: _custom(d, "conformedDimensions")["value"].update(
+                condition={"column": "condition", "keyedBy": "key"}
+            ),
+            r"conformedDimensions.condition must be fct_cdc_nndss_weekly's",
+        ),
+        (
+            lambda d: _custom(d, "conformedDimensions")["value"].update(
+                time={"column": "mmwr_year", "grain": "year"}
+            ),
+            r"conformedDimensions.time must be fct_cdc_nndss_weekly's",
+        ),
+        (
+            lambda d: _prop(d, "source_id").update(physicalType="BIGINT", logicalType="integer"),
+            "source_id's value 'cdc_nndss_weekly' is VARCHAR, not BIGINT",
+        ),
     ],
 )
 def test_a_view_that_does_not_match_its_mart_is_refused(change: Any, message: str) -> None:
@@ -298,6 +316,26 @@ def _product(**kw: Any) -> Product:
             {"m": ("1.0.0", None), "n": ("1.0.0", None), "v": ("0.1.0", "m")},
             "p: input port n is read by none of its views",
         ),
+        (
+            {"p": _product(inputs=(TopicPort("m", "m", "1.0.0"), TopicPort("m", "m", "1.0.0")))},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: lists input port m more than once",
+        ),
+        (
+            {"p": _product(outputs=(TopicPort("w", "v", "0.1.0"),))},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: output port w must be named after its contract, v",
+        ),
+        (
+            {"p": _product(inputs=(TopicPort("n", "m", "1.0.0"),))},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: input port n must be named after its contract, m",
+        ),
+        (
+            {"p": _product(outputs=(TopicPort("v", "", "0.1.0"),))},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: output port 1 (v) names no contractId",
+        ),
     ],
 )
 def test_product_problems_name_each_mismatch(
@@ -317,3 +355,39 @@ def test_load_products_refuses_a_file_that_is_not_its_own_product(tmp_path: Path
     (folder / "sti.odps.yaml").write_text("kind: DataContract\nid: sti\n", encoding="utf-8")
     with pytest.raises(ValueError, match="id is its file name"):
         load_products(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [("kind: DataProduct\nid: [sti\n", "not readable YAML"), ("- kind: DataProduct\n", "not a list")],
+)
+def test_a_product_file_that_is_not_a_yaml_mapping_is_a_plain_refusal(
+    tmp_path: Path, text: str, message: str
+) -> None:
+    from health_data_registry.product import PRODUCT_FILE, load_ports
+
+    folder = tmp_path / "contracts" / "products"
+    folder.mkdir(parents=True)
+    (folder / "sti.odps.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        load_products(tmp_path)
+    (tmp_path / PRODUCT_FILE).write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        load_ports(tmp_path)
+
+
+def test_validate_checks_each_view_against_its_mart(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    from health_data_registry import cli
+
+    real = tg.view_mart
+
+    def refuse(contract: Contract, models: Any, registry: Any) -> Any:
+        if contract.id == "tb_nndss_weekly":
+            raise ValueError("tb_nndss_weekly: refused for this test")
+        return real(contract, models, registry)
+
+    monkeypatch.setattr(tg, "view_mart", refuse)
+    assert cli.validate(REGISTRY, tmp_path) == 1
+    assert "FAIL data products: tb_nndss_weekly: refused for this test" in capsys.readouterr().err

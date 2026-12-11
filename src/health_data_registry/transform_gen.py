@@ -901,6 +901,12 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
 # mart, so its contract's constraints are enforced (dbt doesn't enforce them on a view) and a release can ship the
 # port as its own file.
 VIEW = "view"
+# The physical types a view's one literal value may be declared as, by the value's YAML type.
+_LITERAL_TYPES: dict[type, tuple[str, ...]] = {
+    str: ("VARCHAR",),
+    int: ("BIGINT", "INTEGER"),
+    float: ("DOUBLE", "DECIMAL"),
+}
 # The dbt tag on every data product view, so `dbt build -s tag:data_product` builds the ports alone.
 PRODUCT_TAG = "data_product"
 
@@ -986,6 +992,12 @@ def view_mart(
                 )
             if prop["name"] == "source_id" and value != ds.id:
                 raise ValueError(f"{contract.id}: source_id names {value!r}, but {mart.id} reads {ds.id}")
+            literal_types = _LITERAL_TYPES[type(value)]
+            if str(prop.get("physicalType") or "").upper() not in literal_types:
+                raise ValueError(
+                    f"{contract.id}: {prop['name']}'s value {value!r} is {' or '.join(literal_types)}, "
+                    f"not {prop.get('physicalType')}"
+                )
             continue
         field = str(custom.get("sourceField") or prop["name"])
         if field not in columns:
@@ -1020,8 +1032,24 @@ def view_mart(
             f"{contract.id}: a {VIEW} keeps every column of {mart.id}, its flags, statuses and provenance "
             f"included; it leaves out {', '.join(left_out)}"
         )
-    if conformed_dimensions(contract) is None:
+    declared = conformed_dimensions(contract)
+    if declared is None:
         raise ValueError(f"{contract.id}: a {VIEW} declares its conformedDimensions")
+    # The view's rows are the mart's, so they join each conformed dimension as the mart's do, through the view's
+    # names for the mart's columns.
+    named = {
+        str(_custom_props(p).get("sourceField") or p["name"]): str(p["name"])
+        for p in _mart_properties(contract)
+        if DERIVED_BY not in _custom_props(p)
+    }
+    for dim, binding in (conformed_dimensions(mart) or {}).items():
+        expected = dict(binding)
+        if "column" in expected:
+            expected["column"] = named.get(str(expected["column"]), expected["column"])
+        if declared.get(dim) != expected:
+            raise ValueError(
+                f"{contract.id}: conformedDimensions.{dim} must be {mart.id}'s, {expected}, since the rows are its"
+            )
     return mart, ds
 
 
@@ -1063,8 +1091,8 @@ def view_sql(contract: Contract, contract_path: str, mart: Contract, ds: Dataset
     where = _view_where_sql(_view_where(contract, mart_view(contract) or {}))
     return (
         f"-- {HEADER.format(src=contract_path)}\n"
-        f"-- A data product view: the rows of {mart.id} "
-        + ("its where keeps" if where else "all of them")
+        "-- A data product view: "
+        + (f"the rows of {mart.id} its where keeps" if where else f"every row of {mart.id}")
         + ", none changed, added or summed; each column is\n"
         "-- selected from the mart as its contract's sourceField says, or one declared value on every row.\n"
         "select\n" + ",\n".join(columns) + f"\nfrom {_ref(mart.id)}\n" + (f"where {where}\n" if where else "")
@@ -1075,7 +1103,8 @@ def view_tests(
     contract: Contract, mart: Contract
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """A view's product tests. Errors: its row count equals the mart's rows that its where keeps, and its where
-    column holds only the declared values. Warnings, which block nothing: the mart's candidate key holds on the
+    column holds only the declared values. Both pin the built view to its declared filter (a stale or hand-edited
+    view fails); rows the mart itself loses are its own <mart>_rows_match_<intermediate> test's to catch. Warnings, which block nothing: the mart's candidate key holds on the
     view; each declared value is in the data, so a label the publisher drops or renames shows as a port that lost a
     series; and no mart row is left out whose value matches a declared one once case and outer spaces are ignored,
     so a respelt label shows rather than vanishing from the port."""

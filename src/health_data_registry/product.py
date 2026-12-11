@@ -31,12 +31,24 @@ def _custom(items: Any) -> dict[str, Any]:
     }
 
 
+def _read(path: Path) -> dict[str, Any]:
+    """An ODPS file as a mapping; a file that isn't YAML or isn't a mapping is a plain ValueError, never a
+    traceback (hard rule 12)."""
+    try:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        raise ValueError(f"{path}: not readable YAML ({e.__class__.__name__}); check its indentation") from e
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path}: an ODPS DataProduct is a mapping of fields, not a {type(doc).__name__}")
+    return doc
+
+
 def load_ports(root: Path) -> dict[str, Port]:
     """Output ports by contract id; empty when the registry has no product file (e.g. a test registry)."""
     path = root / PRODUCT_FILE
     if not path.is_file():
         return {}
-    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    doc = _read(path)
     if doc.get("kind") != "DataProduct":
         raise ValueError(f"{path}: kind must be DataProduct")
     ports: dict[str, Port] = {}
@@ -79,7 +91,9 @@ class Product:
 
 def _topic_ports(items: Any) -> tuple[TopicPort, ...]:
     return tuple(
-        TopicPort(str(p.get("name", "")), str(p.get("contractId", "")), str(p.get("version", "")))
+        TopicPort(str(p.get("name") or ""), str(p.get("contractId") or ""), str(p.get("version") or ""))
+        if isinstance(p, dict)
+        else TopicPort("", "", "")
         for p in items or []
     )
 
@@ -88,7 +102,7 @@ def load_products(root: Path) -> dict[str, Product]:
     """Every topic data product, by id; empty when the registry has none."""
     products: dict[str, Product] = {}
     for path in sorted((root / PRODUCTS_DIR).glob("*.odps.yaml")):
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        doc = _read(path)
         if doc.get("kind") != "DataProduct" or doc.get("id") != path.name.removesuffix(".odps.yaml"):
             raise ValueError(f"{path}: a DataProduct whose id is its file name")
         products[str(doc["id"])] = Product(
@@ -105,14 +119,28 @@ def load_products(root: Path) -> dict[str, Product]:
 def product_problems(products: dict[str, Product], models: dict[str, tuple[str, str | None]]) -> list[str]:
     """What is wrong with the topic products, given each model contract's (version, the mart it views or None).
 
-    Each output port is a view at its contract's version, listed once and in one product only; each input port is a
-    model at its contract's version that one of the product's views reads; and every mart a product's views read is
-    one of its input ports."""
+    Each port names its contract and is named after it; each output port is a view at its contract's version, listed
+    once and in one product only; each input port is a model at its contract's version, listed once, that one of the
+    product's views reads; and every mart a product's views read is one of its input ports."""
     problems: list[str] = []
     owner: dict[str, str] = {}
     for product in products.values():
         if not product.question:
             problems.append(f"{product.id}: states the question it answers (customProperties question)")
+        for kind, ports in (("input", product.inputs), ("output", product.outputs)):
+            for n, port in enumerate(ports, 1):
+                if not port.contract_id:
+                    problems.append(
+                        f"{product.id}: {kind} port {n} ({port.name or 'no name'}) names no contractId"
+                    )
+                elif port.name != port.contract_id:
+                    problems.append(
+                        f"{product.id}: {kind} port {port.name or n} must be named after its contract, "
+                        f"{port.contract_id}"
+                    )
+        inputs_listed = [p.contract_id for p in product.inputs if p.contract_id]
+        for twice in sorted({c for c in inputs_listed if inputs_listed.count(c) > 1}):
+            problems.append(f"{product.id}: lists input port {twice} more than once")
         inputs = {p.contract_id for p in product.inputs}
         read = {models[p.contract_id][1] for p in product.outputs if p.contract_id in models}
         for port in product.inputs:
@@ -122,6 +150,8 @@ def product_problems(products: dict[str, Product], models: dict[str, tuple[str, 
         for twice in sorted({c for c in listed if listed.count(c) > 1}):
             problems.append(f"{product.id}: lists output port {twice} more than once")
         for port in product.inputs + product.outputs:
+            if not port.contract_id:
+                continue
             if port.contract_id not in models:
                 problems.append(f"{product.id}: {port.contract_id} has no model contract")
             elif models[port.contract_id][0] != port.version:
