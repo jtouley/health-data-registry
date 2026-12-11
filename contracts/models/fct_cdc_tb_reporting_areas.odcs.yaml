@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_tb_reporting_areas
 name: Fact - Tuberculosis cases and incidence rates by reporting area
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -22,7 +22,7 @@ schema:
       - property: conformedDimensions
         description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
         value:
-          place: {column: place_key, keyedBy: key}
+          place: {column: place_key, keyedBy: key, level: place_level}
           condition: {column: condition, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_tb_reporting_areas}
@@ -57,6 +57,22 @@ schema:
         required: false
         description: "The reporting area as a key for matching places: upper case without dots, and without CDC's footnote marker ('UNITED STATES', 'NEW YORK STATE'), the source contract's renamedLabels. Empty on the spacer rows. A whole-place match must also read partial_place_note."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: reporting_area_key}]
+      - name: place_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What kind of place the row is, from CDC's own table, so a comparison never mixes kinds: nation (CDC's United States row, the source contract's totalRows), state (every other printed area, which the technical notes put in the U.S. total: a state or DC; the source contract's us_total_reconciles check warns when they stop adding up to it), part of a state (New York State without New York City, footnote 2 and the source contract's partialPlaces), city (New York City, which footnote 2 says reports on its own), or territory or freely associated state (the eight areas CDC's footnote 1 names as outside the U.S. total). A blank spacer row keeps its row and says it has no place. Compare places of one level only."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            value:
+              cases:
+                - {when: {column: reporting_area, blank: true}, then: "not keyed: a blank spacer row in CDC's table"}
+                - {when: {column: is_total_row, equals: true}, then: nation}
+                - {when: {column: reporting_area, oneOf: [American Samoa, Federated States of Micronesia, Guam, Republic of the Marshall Islands, Northern Mariana Islands, Puerto Rico, Republic of Palau, U.S. Virgin Islands]}, then: territory or freely associated state}
+                - {when: {column: reporting_area_partial_note, filled: true}, then: part of a state}
+                - {when: {column: reporting_area, equals: New York City}, then: city}
+              otherwise: state
       - name: place_label
         physicalType: VARCHAR
         logicalType: string
