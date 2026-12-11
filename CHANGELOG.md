@@ -48,6 +48,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Source `nchs_covid_deaths_week_state`: NCHS's Provisional COVID-19 Death Counts by Week Ending Date and State
+  (data.cdc.gov r8kw-7aab, updated weekly). Deaths involving COVID-19, pneumonia and influenza, and deaths from all
+  causes, for each state, the District of Columbia, New York City, Puerto Rico and the United States, by week, month,
+  year and since 2020, with NCHS's percent of expected deaths as published. The yearly rows feed get_rate,
+  compare_rates and get_trend as crude, all-ages death rates with Census denominators (no age groups, so nothing
+  is age-adjusted). Counts from 1 to 9 are suppressed by NCHS and kept empty with its note, never zero. New York
+  without New York City is never rated against the whole state. Catalog entry, draft ODCS contract (0.1.0),
+  semantic model, ODPS port, generated staging, intermediate and fact (fct_nchs_covid_deaths_week_state, keyed to
+  state FIPS place keys), dbt unit tests, a synthetic fixture, offline tests and a live check.
+- Contracts can declare `periodThrough` on a year column: the date column holding the last day each row's figure
+  covers. A year whose figure stops before 31 December (NCHS's year in progress) then says "provisional: covers only
+  through <date>, not the whole year" on every answer row, get_rate's and a suppressed row's included; the figure is
+  never changed. get_trend leaves that year out of the fit and shows it on its own row, as it does a running total,
+  and get_rate and compare_rates say that its rate sets part of a year's count against a whole year's population.
+  `validate` refuses periodThrough beside periodMarks or on a column that is not a yearly time dimension.
+- A count measure's suppression note (the semantic model's `suppressed.flag`, such as NCHS's row-level footnote) is
+  that measure's flag only where its own cell is empty, so a published count never carries a note about another
+  cell, and every suppressed cause carries it.
 - ADR 0020 (proposed, for the maintainer's review): answer with what we hold, through contracted layers, one
   ontology, one quality engine and a router. The router would fall back layer by layer and reply "no data held"
   only when nothing held can answer the question, and the evaluation would track that share. Every answer would read
@@ -68,6 +86,13 @@ All notable changes to this project are documented here. The format follows
   and raw file hashes it read, the contract and semantic model versions and hashes, the code commit, the dbt and
   DuckDB versions, the dbt settings, and the quality checks it passed. The same inputs always give the same file,
   byte for byte. `get_provenance` names the build and the file's fingerprint (ADR 0017).
+- RESP-NET clinical percents far from their other seasons are named: FluSurv-NET's 2025-26 percent admitted to
+  intensive care (72.8, against 13 to 18 in every other season) and on mechanical ventilation (50.2) now carry a
+  warning check, `overall_clinical_percent_far_from_other_seasons`, which compares each figure only with the same
+  network, site and kind of period in other seasons. Answers qualify them and never drop or change them; why is an
+  open question for CDC's notes. The 0.0 clinical percents of the season under way get an open question too: a
+  real zero, too few patients, or not yet reported? Contract 0.2.0, a rules change: hosted RESP-NET answers stop
+  until a rebuilt release passes the release gate and the go-live runs (hard rule 17); no re-pull is needed.
 
 ### Fixed
 
@@ -80,6 +105,15 @@ All notable changes to this project are documented here. The format follows
   week (the lists read on 4 Dec 2026 are open questions in the contracts). The ED contract (0.1.1) says its one build
   number per load was observed, not checked; the lab contract (0.1.2) records as an open question that CDC states no
   completeness rule for the latest week.
+- NHSN antimicrobial resistance could not be loaded. CDC leaves the upper 95% bound empty on its rows at 100%
+  resistant (66 of 2,627,313 rows on 2 Dec 2026), and the error-severity rule `interval_filled_where_percent`
+  then held back the whole copy, so a fresh lake had no NHSN. CDC's column descriptions and methodology say the
+  bounds come only with a calculated percent, never that every calculated percent has both, so the rule is now a
+  warning: the copy is written, and answers carry the count as a caveat. A bound column that comes in empty on
+  every row with a percent still holds back the copy, through a new error rule,
+  `interval_column_not_empty_where_percent`. Contract 0.2.0, a rules change: the raw layer is unchanged, and
+  hosted NHSN answers stop until a release rebuilt under 0.2.0 passes the release gate and the go-live runs (hard
+  rule 17).
 - A stored raw file is never trusted for its name (#269). Whenever a refresh reuses `raw/<sha256>`, streamed
   pages included, the file is hashed again, and one that no longer matches, is a link or is missing is refused in
   plain words with a next step; the private raw area does the same. The build pin and the transform don't re-hash
@@ -309,6 +343,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_foodnet_annual`, CDC FoodNet's laboratory-diagnosed infections
+  and incidence per 100,000 for Campylobacter, Cryptosporidium (to 2017), Cyclospora, Listeria, Salmonella, Shigella,
+  STEC, Vibrio and Yersinia, 1996-2024, for all FoodNet sites, by site and by age group, from FoodNet Fast's annual
+  summaries (wwwn.cdc.gov, one JSON document per year). Every answer names the FoodNet surveillance sites and says
+  they are never a state or the nation. Its series are gated (incidence, rate, FoodNet, active surveillance), so a
+  plain pathogen question still goes to NNDSS, BEAM and NORS. CDC's 2024 Campylobacter change (culture-diagnosed
+  only, not comparable with earlier years) is the first dated `caseDefinitions` entry, and get_trend now splits a
+  publisher's own rates at such a change, as it already did for counts. The `https_file` type gains a `json` format
+  (named arrays of flat records, every number kept as the document's text) and `query_years` (one document per
+  year, each checked to state the year asked); a repeated or blank key, an empty named array, or more than
+  `max_rows` records across all the years together is refused. compare_rates across two years of a publisher's own
+  rates now says when a dated case-definition change falls between them. Mart `fct_cdc_foodnet_annual`, generated
+  from its model contract, with each row's own yearly document address and sha256. The new defaulted `https_file`
+  config fields change the method digest of `cdc_sti_annual` and `cdc_svi_county`, so their next refresh builds a
+  new snapshot with the same values (#603).
 - New source, draft (contract not yet reviewed): `cdc_arbonet_wnv`, human West Nile virus disease cases reported to
   CDC's ArboNET by state of residence and year (probably of illness onset), 1999-2025, for all disease cases and for
   neuroinvasive disease cases, from the CSV behind the state map of CDC's West Nile virus historic data page, read
