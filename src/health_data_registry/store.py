@@ -185,17 +185,21 @@ class FetchLog:
         method: str = "GET",
         request_sha256: str | None = None,
         request_index: int | None = None,
+        redirected_to: str | None = None,
     ) -> dict[str, Any]:
-        """Append one attempt. ``note`` records an access-policy decision on it (e.g. a robots.txt override)."""
+        """Append one attempt. ``note`` records an access-policy decision on it (e.g. a robots.txt override).
+        ``redirected_to`` marks a redirect the source's type follows itself, one checked hop at a time (a resolved
+        link, a listing): the attempt is a step of the fetch, logged with where it pointed, never a failure."""
         row = {
             "source": self.source,
             "url": url,
             "attempted_at": when.astimezone(UTC).isoformat(),
-            "status": "ok" if ok else "error",
+            "status": "ok" if ok else ("redirected" if redirected_to else "error"),
             "http_status": http_status,
             "bytes": size,
             "sha256": sha256,
-            "error": None if ok else (error or "the fetch failed for an unknown reason"),
+            "error": None if ok or redirected_to else (error or "the fetch failed for an unknown reason"),
+            **({"redirected_to": redirected_to} if redirected_to and not ok else {}),
             **({"note": note} if note else {}),
             **({"capture_url": capture_url} if capture_url else {}),
             # A POST names its method and body (ADR 0021); a GET's row is unchanged.

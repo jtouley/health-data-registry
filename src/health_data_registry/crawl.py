@@ -486,9 +486,7 @@ def fetcher(
             )
         if src is None or not src.browser:
             accept = {"Accept": kind.accept if kind is not None else "application/json"}
-            # A source whose link comes from publisher metadata (a resolve extension) follows no redirect either:
-            # its type checks each hop against the entry's scope_paths before asking for it.
-            if kind is None or (kind.follows_redirects and not (src is not None and src.resolves_link)):
+            if not _hands_back_redirects(src):
                 return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout)
             # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
             return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0)
@@ -598,6 +596,17 @@ def fetcher(
                         raise deadline.DeadlineExceeded() from e
                     sleep(wait)
                     continue
+                if (
+                    e.code == "too_many_redirects"
+                    and e.location is not None
+                    and request is None
+                    and _hands_back_redirects(bound if bound is not None else _source_for(registry, url))
+                ):
+                    # One request per call by design: the type checks where the redirect points and follows it
+                    # itself (#642), so this hop is a step of the fetch, logged with where it pointed, not a failure.
+                    record(shown, ok=False, when=when, http_status=e.status, note=note,
+                           redirected_to=redact_url(e.location))  # fmt: skip
+                    raise e from None
                 if e.status in BLOCK_STATUSES and e.code != "blocked":
                     # fetch.py calls a 401/403 an http_error; under the access policy it is a block.
                     e = FetchRefused(
@@ -722,6 +731,18 @@ def _posts_to(source: Source, url: str) -> bool:
         return normalise(url) == normalise(source.api_url)
     except ScopeRefused:
         return False
+
+
+def _hands_back_redirects(src: Source | None) -> bool:
+    """Whether a plain GET for this source is sent as one request, a redirect reported back to its type to check and
+    follow: a type that doesn't follow redirects (a listing), or a source whose link comes from publisher metadata
+    (a resolve extension, whose type checks each hop against the entry's scope_paths before asking for it). Never
+    for a browser source, which is fetched another way."""
+    from health_data_registry.adapters import TYPES
+
+    if src is None or src.browser:
+        return False
+    return not TYPES[src.kind].follows_redirects or src.resolves_link
 
 
 def _is_endpoint(source: Source, url: str) -> bool:

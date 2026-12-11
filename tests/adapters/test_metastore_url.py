@@ -392,3 +392,47 @@ def test_a_resolver_on_a_json_source_is_refused_at_load() -> None:
             extensions=[{"name": "metastore_url", "hook": "resolve", "args": ARGS}],
             scope_paths=SCOPE,
         )
+
+
+def test_a_redirect_handed_back_to_a_resolving_source_is_logged_as_a_redirect(
+    registry: Any, tmp_path: Any
+) -> None:
+    """#642: a resolving source's getter makes one request per call, so a redirect comes back as too_many_redirects
+    for its type to check and follow. That hop is a step of the fetch: the log says where it pointed (keys removed),
+    never "the link redirected more than 0 times". A source that follows redirects itself still logs a failure."""
+    import health_data_registry.fetch as fetch_mod
+    from health_data_registry import crawl
+    from health_data_registry.store import FetchLog, read_fetch_log
+
+    moved_to = "https://data.cdc.gov/toy/data.csv?api_key=SECRET"
+
+    def fake(u: str, **kw: Any) -> Any:
+        raise FetchRefused("too_many_redirects", "The link redirected more than 0 times, so it was stopped.",
+                           status=301, location=moved_to)  # fmt: skip
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(fetch_mod, "fetch", fake)
+    try:
+        for name, e in (
+            ("resolving", resolving(host="data.cdc.gov", api_url="https://data.cdc.gov/toy/data",
+                                    landing_url="https://data.cdc.gov/toy/")),
+            ("plain", entry("https_file", {"format": "csv"}, host="data.cdc.gov",
+                            api_url="https://data.cdc.gov/toy/data", landing_url="https://data.cdc.gov/toy/")),
+        ):  # fmt: skip
+            get = crawl.fetcher(registry, FetchLog(tmp_path, name), robots=False, sleep=lambda _s: None)
+            with pytest.raises(FetchRefused) as caught:
+                get.for_source(e.source)("https://data.cdc.gov/toy/data")
+            assert (
+                caught.value.location == moved_to
+            )  # handed back unchanged: the type checks it before following
+    finally:
+        mp.undo()
+    (hop,) = read_fetch_log(tmp_path, "resolving")
+    assert hop["status"] == "redirected" and hop["error"] is None and hop["http_status"] == 301
+    assert hop["redirected_to"] == "https://data.cdc.gov/toy/data.csv"
+    (failed,) = read_fetch_log(tmp_path, "plain")
+    assert (
+        failed["status"] == "error"
+        and "redirected more than" in failed["error"]
+        and "redirected_to" not in failed
+    )
