@@ -271,6 +271,9 @@ _KEYGEN_FILE = f"# created: 2026-12-01T10:00:00Z\n# public key: age1synthetic\n{
         ("# created: only comments\n", False),
         (f"{_KEY}\n{_KEY}\n", False),
         (f"{_KEY}\nnot a key\n", False),
+        (f"  {_KEY}  \n\n", True),
+        ("AGE-SECRET-KEY-1lowercase", False),
+        (f"# created: x\r{_KEY}\r", False),  # a lone CR is not a line break, as in eval.sealed_run
     ],
 )
 def test_the_sealed_secrets_check_takes_the_same_key_forms_as_sealed_test(
@@ -292,3 +295,24 @@ def test_the_sealed_secrets_check_takes_the_same_key_forms_as_sealed_test(
     )
     assert (proc.returncode == 0) == ok, proc.stdout
     assert "AGE-SECRET-KEY-1" + "Q" not in proc.stdout + proc.stderr  # the value is never printed
+
+
+def _key_loop(run: str) -> str:
+    """The lines of a step's script from `keys=0` to the end of its `while` loop: the key-counting rule."""
+    start = run.index("keys=0\n")
+    end = run.index("done < <(printf '%s\\n' \"$EVAL_TEST_KEY\")", start)
+    return run[start:end]
+
+
+def test_every_copy_of_the_key_check_counts_the_same_way() -> None:
+    # Three jobs check EVAL_TEST_KEY before checkout, so each holds its own copy of the loop; they must not drift.
+    # Making it one script is a follow-up (the review of #385).
+    sealed_test = yaml.safe_load((WORKFLOW.parent / "sealed-test.yml").read_text(encoding="utf-8"))["jobs"]
+    name = "Check the eval environment's secrets are set"
+    runs = [next(s for s in steps("sealed") if s.get("name") == name)["run"]]
+    runs += [
+        next(s for s in sealed_test[job]["steps"] if s.get("name") == name)["run"]
+        for job in ("evaluate", "label-check")
+    ]
+    loops = {_key_loop(r) for r in runs}
+    assert len(loops) == 1, loops

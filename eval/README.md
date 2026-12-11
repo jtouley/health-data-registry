@@ -302,8 +302,9 @@ blocked." when it finds one; the DEV report only counts them.
 never on a pull request. It is started by hand from main, and its jobs read their secrets from the GitHub
 environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)). The maintainer decided on 9 Dec 2026 that the sealed sets are never run by hand; moving this workflow to runs after merge and at night is [#491](https://github.com/jtouley/health-data-registry/issues/491).
 
-Every input can be left blank: the run fills in the default below. A typed value overrides it and is checked the
-same way.
+Every input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below. A
+typed value overrides it and is checked the same way. A run with every input blank still decrypts TEST and is
+logged as one use of it, so starting one is never a free click.
 
 | Input | What it is | Blank means |
 |---|---|---|

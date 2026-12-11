@@ -177,7 +177,7 @@ def test_decrypt_writes_nothing_when_the_hash_differs(tmp_path: Path, fake_age: 
 
 
 @pytest.mark.parametrize(
-    ("key", "message"), [("", "EVAL_TEST_KEY is empty"), ("AGE-SECRET-KEY-1WRONG", "could not decrypt")]
+    ("key", "message"), [("", "identity is empty"), ("AGE-SECRET-KEY-1WRONG", "could not decrypt")]
 )
 def test_decrypt_refuses_a_missing_or_wrong_key(
     tmp_path: Path, fake_age: Path, key: str, message: str
@@ -502,6 +502,10 @@ def test_identity_line_takes_the_one_key_line(secret: str) -> None:
         (f"{FAKE_KEY}\n{FAKE_KEY}", "2 key lines and 0 other lines"),
         (f"{FAKE_KEY}\nsomething else", "1 key lines and 1 other lines"),
         ("age1notanidentity", "0 key lines and 1 other lines"),
+        # Split on "\n" only, as the workflows' bash checks do: a CR-only file is one comment line.
+        (f"# created: x\r{FAKE_KEY}\r", "is empty"),
+        # ASCII whitespace only is stripped, as bash's [[:space:]] is: a no-break space is other text.
+        (f"\u00a0{FAKE_KEY}", "0 key lines and 1 other lines"),
     ],
 )
 def test_identity_line_refuses_anything_else_without_quoting_it(secret: str, message: str) -> None:
@@ -510,22 +514,40 @@ def test_identity_line_refuses_anything_else_without_quoting_it(secret: str, mes
     assert "SYNTHETIC" not in str(exc.value) and "something" not in str(exc.value)
 
 
-def test_decrypt_hands_age_only_the_key_line_of_a_keygen_file(tmp_path: Path, fake_age: Path) -> None:
+def test_the_decrypt_command_hands_age_only_the_key_line_of_a_keygen_file(
+    tmp_path: Path, fake_age: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     cipher = tmp_path / "test.age"
     cipher.write_bytes(labels_bytes())
     out = tmp_path / "test.jsonl"
-    decrypt(
-        cipher, out, KEYGEN_FILE, expect_sha=hashlib.sha256(labels_bytes()).hexdigest(), age=str(fake_age)
-    )
+    monkeypatch.setenv("EVAL_TEST_KEY", KEYGEN_FILE)
+    digest = hashlib.sha256(labels_bytes()).hexdigest()
+    argv = ["decrypt", "--ciphertext", str(cipher), "--out", str(out), "--expect-sha", digest]
+    assert sealed_run.main([*argv, "--age", str(fake_age)]) == 0  # fake_age refuses anything but the key line
     assert out.read_bytes() == labels_bytes()
+    monkeypatch.setenv("EVAL_TEST_KEY", f"{FAKE_KEY}\n{FAKE_KEY}\n")
+    out.unlink()
+    assert sealed_run.main([*argv, "--age", str(fake_age)]) == 1
+    assert "2 key lines" in capsys.readouterr().out and not out.exists()
 
 
-def test_the_default_ciphertext_is_declared_and_a_valid_source(tmp_path: Path) -> None:
-    assert sealed_run.parse_source(sealed_run.default_ciphertext()).kind in ("hf", "release")
-    bad = tmp_path / "d.toml"
-    bad.write_text('ciphertext = "../x"\n', encoding="utf-8")
-    with pytest.raises(SealedRunError, match="plain names"):
-        sealed_run.default_ciphertext(bad)
-    bad.write_text("other = 1\n", encoding="utf-8")
-    with pytest.raises(SealedRunError, match="no ciphertext"):
-        sealed_run.default_ciphertext(bad)
+def test_decrypt_itself_hands_age_the_identity_as_given(tmp_path: Path) -> None:
+    """golive_run unseal passes the maintainer's identity file, which may hold several identities: age gets it all."""
+    seen = tmp_path / "stdin"
+    age = tmp_path / "record-age"
+    age.write_text(
+        f"#!{sys.executable}\nimport sys\nopen({str(seen)!r}, 'w').write(sys.stdin.read())\n"
+        "sys.stdout.buffer.write(open(sys.argv[4], 'rb').read())\n"
+    )
+    age.chmod(0o755)
+    cipher = tmp_path / "test.age"
+    cipher.write_bytes(labels_bytes())
+    identities = f"{KEYGEN_FILE}AGE-PLUGIN-YUBIKEY-1SYNTHETIC\n"
+    decrypt(
+        cipher,
+        tmp_path / "test.jsonl",
+        identities,
+        expect_sha=hashlib.sha256(labels_bytes()).hexdigest(),
+        age=str(age),
+    )
+    assert seen.read_text() == identities.strip() + "\n"

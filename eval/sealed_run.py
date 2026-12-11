@@ -34,7 +34,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,8 +48,7 @@ PRIOR_USES: Mapping[str, int] = MappingProxyType({TEST_SHA256: 1})
 
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 AGE_IDENTITY_RE = re.compile(r"AGE-SECRET-KEY-1[0-9A-Z]+")
-# The workflow's defaults (eval/sealed_test.toml): the current TEST ciphertext, used when the dispatch leaves it blank.
-DEFAULTS = Path(__file__).resolve().parent / "sealed_test.toml"
+ASCII_SPACE = " \t\n\v\f\r"  # bash's [[:space:]]
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 RELEASE_PREFIX = "release:"
 PLAINTEXT_MODE = 0o600
@@ -129,8 +127,10 @@ def identity_line(secret: str) -> str:
     """The one `AGE-SECRET-KEY-1...` line of EVAL_TEST_KEY, which may also hold age-keygen's `#` comment lines
     and blank lines. Anything else (no key line, two, or any other text) is refused; no message quotes the value."""
     keys, other = [], 0
-    for raw in secret.splitlines():
-        line = raw.strip()
+    # Split on "\n" only and strip ASCII whitespace only, as the workflows' bash checks do, so both accept the same
+    # secrets (str.splitlines and str.strip would also split on a lone "\r" and strip Unicode spaces).
+    for raw in secret.split("\n"):
+        line = raw.strip(ASCII_SPACE)
         if not line or line.startswith("#"):
             continue
         if AGE_IDENTITY_RE.fullmatch(line):
@@ -147,19 +147,15 @@ def identity_line(secret: str) -> str:
     return keys[0]
 
 
-def default_ciphertext(path: Path = DEFAULTS) -> str:
-    """The current TEST ciphertext from eval/sealed_test.toml, checked like a typed source."""
-    value = tomllib.loads(path.read_text(encoding="utf-8")).get("ciphertext")
-    if not isinstance(value, str):
-        raise SealedRunError(f"{path.name} has no ciphertext string.")
-    parse_source(value)
-    return value.strip()
-
-
 def decrypt(ciphertext: Path, out: Path, identity: str, *, expect_sha: str, age: str = "age") -> None:
-    """Decrypt with age, only the identity line on standard input; write the plaintext (0600) only when its sha256
-    is `expect_sha`. age's own messages are not passed on: they are about the key, and none is needed to act."""
-    identity = identity_line(identity)
+    """Decrypt with age, the identity on standard input; write the plaintext (0600) only when its sha256 is
+    `expect_sha`. age's own messages are not passed on: they are about the key, and none is needed to act.
+
+    The identity goes to age as given, so `golive_run unseal` can pass a whole age identity file; the `decrypt`
+    command narrows EVAL_TEST_KEY to its one key line first (`identity_line`)."""
+    identity = identity.strip()
+    if not identity:
+        raise SealedRunError("The age identity is empty. Add it, then run again.")
     try:
         proc = subprocess.run(  # noqa: S603 - fixed argument list, no shell
             [age, "--decrypt", "--identity", "-", str(ciphertext)],
@@ -171,7 +167,7 @@ def decrypt(ciphertext: Path, out: Path, identity: str, *, expect_sha: str, age:
         raise SealedRunError("The age command is not installed on this runner.") from exc
     if proc.returncode != 0:
         raise SealedRunError(
-            "age could not decrypt the ciphertext with EVAL_TEST_KEY: the key does not match the file, or the "
+            "age could not decrypt the ciphertext with the age identity (EVAL_TEST_KEY in CI): the key does not match the file, or the "
             "file is not an age file. Nothing was written."
         )
     if hashlib.sha256(proc.stdout).hexdigest() != expect_sha:
@@ -282,7 +278,7 @@ def _run(a: argparse.Namespace) -> int:
         case "expect":
             _out(f"plaintext_sha256={expected_plaintext_sha(a.ciphertext_sha, a.reaudited)}")
         case "decrypt":
-            identity = os.environ.get("EVAL_TEST_KEY", "")
+            identity = identity_line(os.environ.get("EVAL_TEST_KEY", ""))
             decrypt(a.ciphertext, a.out, identity, expect_sha=a.expect_sha, age=a.age)
             _out("decrypted=true")
         case "questions":

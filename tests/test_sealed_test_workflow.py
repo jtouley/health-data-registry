@@ -276,11 +276,42 @@ def test_later_jobs_read_the_resolved_inputs_never_the_typed_ones(wf: dict[Any, 
     for job, j in wf["jobs"].items():
         if job == "inputs":
             continue
-        text = yaml.safe_dump(j)
+        # Every string in the job, unwrapped; `\b` before `inputs` keeps needs.inputs.outputs.* out.
+        texts = list(_strings(j))
         for name in outputs:
-            assert f"inputs.{name} " not in text and f"inputs.{name}}}" not in text, (job, name)
+            typed = re.compile(rf"(?<![.\w])inputs\.{name}\b")
+            assert not any(typed.search(t) for t in texts), (job, name)
         needs = j["needs"] if isinstance(j["needs"], list) else [j["needs"]]
         assert "inputs" in needs, job  # the resolved values come from the inputs job
+
+
+def _strings(node: Any) -> Any:
+    """Every string key and value in a parsed YAML node, so no line wrapping hides an expression."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _strings(k)
+            yield from _strings(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _strings(v)
+    elif isinstance(node, str):
+        yield node
+
+
+def test_the_typed_inputs_guard_catches_every_form() -> None:
+    typed = re.compile(r"(?<![.\w])inputs\.commit\b")
+    for text in ("${{ inputs.commit }}", "${{inputs.commit}}", "format('{0}', inputs.commit)",
+                 "inputs.commit != '' &&", "x\ninputs.commit"):  # fmt: skip
+        assert typed.search(text), text
+    assert not typed.search("${{ needs.inputs.outputs.commit }}")
+
+
+def _default_ciphertext() -> str:
+    import tomllib
+
+    value = tomllib.loads((ROOT / "eval" / "sealed_test.toml").read_text(encoding="utf-8"))["ciphertext"]
+    assert isinstance(value, str)
+    return value.strip()
 
 
 def _run_step(run: str, env: dict[str, str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -297,9 +328,12 @@ def _run_step(run: str, env: dict[str, str], cwd: Path) -> subprocess.CompletedP
 
 
 def _resolve(wf: dict[Any, Any], tmp_path: Path, **typed: str) -> tuple[int, str, dict[str, str]]:
+    """The inputs job's check step on `typed`, with eval/sealed_test.toml as committed unless the test wrote one."""
     step = next(s for s in wf["jobs"]["inputs"]["steps"] if s.get("id") == "check")
-    (tmp_path / "eval").mkdir(exist_ok=True)
-    (tmp_path / "eval" / "sealed_test.toml").write_bytes((ROOT / "eval" / "sealed_test.toml").read_bytes())
+    toml = tmp_path / "eval" / "sealed_test.toml"
+    if not toml.exists():
+        toml.parent.mkdir(exist_ok=True)
+        toml.write_bytes((ROOT / "eval" / "sealed_test.toml").read_bytes())
     out = tmp_path / "out"
     out.write_text("", encoding="utf-8")
     env = {"REF": "refs/heads/main", "SHA": "a" * 40, "MODE": "evaluate", "CIPHERTEXT": "", "COMMIT": "",
@@ -311,11 +345,12 @@ def _resolve(wf: dict[Any, Any], tmp_path: Path, **typed: str) -> tuple[int, str
 
 
 def test_blank_inputs_take_their_defaults(wf: dict[Any, Any], tmp_path: Path) -> None:
-    from eval.sealed_run import default_ciphertext
+    from eval.sealed_run import parse_source
 
     code, out, values = _resolve(wf, tmp_path)
     assert code == 0, out
-    assert values["ciphertext"] == default_ciphertext()  # the declared config, not the workflow
+    assert values["ciphertext"] == _default_ciphertext()  # the declared config, not the workflow
+    assert parse_source(values["ciphertext"]).kind in ("hf", "release")  # and a source the run can fetch
     assert values["commit"] == "a" * 40
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}-aaaaaaa", values["wave"])
 
@@ -328,10 +363,29 @@ def test_typed_inputs_override_the_defaults_and_are_still_checked(wf: dict[Any, 
         assert code != 0 and values == {}, bad
 
 
-def test_the_ciphertext_default_lives_in_eval_not_in_the_workflow(wf: dict[Any, Any]) -> None:
-    from eval.sealed_run import default_ciphertext
+@pytest.mark.parametrize(
+    "toml",
+    [
+        b"other = 1\n",
+        b'ciphertext = ""\n',
+        b'ciphertext = "   "\n',
+        b"ciphertext = 3\n",
+        b'ciphertext = "x\n',
+    ],
+)
+def test_a_missing_blank_or_unreadable_default_gets_its_own_refusal(
+    wf: dict[Any, Any], tmp_path: Path, toml: bytes
+) -> None:
+    (tmp_path / "eval").mkdir()
+    (tmp_path / "eval" / "sealed_test.toml").write_bytes(toml)
+    code, out, values = _resolve(wf, tmp_path)
+    assert code != 0 and values == {}
+    assert "names no ciphertext, or cannot be read" in out
+    assert "Traceback" not in out
 
-    assert default_ciphertext() not in WORKFLOW.read_text(encoding="utf-8")
+
+def test_the_ciphertext_default_lives_in_eval_not_in_the_workflow(wf: dict[Any, Any]) -> None:
+    assert _default_ciphertext() not in WORKFLOW.read_text(encoding="utf-8")
 
 
 KEY = "AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQS0SYNTH"
@@ -351,6 +405,7 @@ KEYGEN_FILE = f"# created: 2026-12-01T10:00:00Z\n# public key: age1synthetic\n{K
         (f"{KEY}\n{KEY}\n", False),
         (f"{KEY}\nnot a key\n", False),
         ("AGE-SECRET-KEY-1lowercase", False),
+        (f"# created: x\r{KEY}\r", False),  # a lone CR is not a line break, as in eval.sealed_run
     ],
 )
 def test_the_secrets_check_takes_the_key_line_of_an_age_keygen_file(
