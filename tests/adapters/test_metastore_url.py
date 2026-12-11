@@ -366,3 +366,17 @@ def test_a_live_read_keeps_what_the_link_was_resolved_from() -> None:
     m = live.fetch_live(ds, Site({META_URL: meta(), FILE_URL: CSV})).manifest
     assert m.source_urls == [FILE_URL, META_URL]
     assert m.method["resolved_from"] == META_URL and m.method["resolved_from_sha256"] == m.raw_sha256[1]
+
+
+def test_a_resolver_beside_a_declared_request_is_refused_at_load() -> None:
+    """Two ways of choosing the file (a link from metadata, or the answers to a declared POST, ADR 0021): a source
+    takes one, so the catalog never loads one that names both."""
+    from tests.test_declared_request import request
+
+    with pytest.raises(ValidationError, match="one way"):
+        entry(
+            "https_file",
+            {"format": "csv", "request": request()},
+            extensions=[{"name": "metastore_url", "hook": "resolve", "args": ARGS}],
+            scope_paths=SCOPE,
+        )
