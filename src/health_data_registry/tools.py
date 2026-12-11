@@ -279,7 +279,8 @@ def _geography_words(levels: list[str]) -> str:
 
 
 def _years(ds: Dataset) -> str:
-    return f"{ds.entry.years.start}-{ds.entry.years.end or 'present'}"
+    y = ds.entry.years
+    return str(y.start) if y.end == y.start else f"{y.start}-{y.end or 'present'}"
 
 
 def _years_overlap(ds: Dataset, start: int | None, end: int | None) -> bool:
@@ -1827,8 +1828,13 @@ def suggest_datasets(
             why_not.append(
                 f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
             )
+        partly: list[
+            str
+        ] = []  # what a fitting or unknown source holds of the asked years, said beside its verdict
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
+        elif years and (gap := cov.years_outside(y0, y1)):
+            partly.append(f"covers {_years(ds)} only, so not {gap}")
         if asks_deaths and not asks_cases and hits and not gbd_measure and not _holds_deaths(registry, ds):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
         gated = _only_when_asked_with(ds)
@@ -1848,7 +1854,12 @@ def suggest_datasets(
         can = "no" if why_not else "unknown" if unknown else "yes"
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
         context = len(described & cov.label_words)
-        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
+        why = (
+            "; ".join(why_not)
+            if why_not
+            else "; ".join([*unknown, *partly] if unknown else ["fits", *partly])
+        )
+        rows.append([e.id, can, why, supports,
                      (len(unknown), -len(hits), -context), *provenance_fields(ds, engine).values()])  # fmt: skip
     _covariates_beside_disease(registry, rows)
     rank = {"yes": 0, "unknown": 1, "no": 2}

@@ -678,3 +678,29 @@ def test_a_live_state_source_is_read_for_a_city_inside_it(reg: Registry) -> None
     assert tools.not_read_live(state_only, ["Ohio"]) == (
         "detroit_dhd_epi_annual was not read for Ohio: it covers Michigan only."
     )
+
+
+def test_years_a_source_holds_only_in_part_are_named() -> None:
+    """A source that holds only part of the asked years says which years it lacks (a clinician asking for a
+    2014-2024 history was told nothing of NNDSS weekly starting in 2022)."""
+    from health_data_registry.coverage import Coverage
+
+    def cov(start: int, end: int | None) -> Coverage:
+        return Coverage(place_keys=None, place_words="", condition_words=frozenset(), year_start=start,
+                        year_end=end, label_words=frozenset())  # fmt: skip
+
+    assert cov(2022, None).years_outside(2014, 2024) == "2014-2021"
+    assert cov(2023, 2023).years_outside(2014, 2024) == "2014-2022 or 2024"
+    assert cov(2019, 2023).years_outside(2018, 2025) == "2018 or 2024-2025"
+    assert cov(2022, None).years_outside(2022, 2030) is None  # an open end holds every later year asked
+    assert cov(2022, 2024).years_outside(None, 2023) is None  # an open start asked is not a gap
+    assert cov(2022, 2024).years_outside(2023, None) is None
+    assert cov(2022, 2024).years_outside(2021, None) == "2021"
+
+
+def test_suggest_names_the_years_a_fitting_or_unknown_source_lacks(reg: Registry) -> None:
+    got = verdicts(reg, "legionellosis in Michigan 2014-2024")
+    can, why = got["cdc_nndss_weekly"]
+    assert can != "no" and why.endswith("covers 2022-present only, so not 2014-2021")
+    assert got["cdc_nndss_annual_tables"][1].endswith("covers 2023 only, so not 2014-2022 or 2024")
+    assert "so not" not in verdicts(reg, "legionellosis in Michigan 2022-2024")["cdc_nndss_weekly"][1]
