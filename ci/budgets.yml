@@ -1,5 +1,5 @@
 # CI time budgets, in seconds of running time (queue time is not the job's, and is reported apart).
-# "pr" is a narrowed pull request's or pre-pr push's run; "full" is every run that runs everything: the merge
+# "pr" is a narrowed pull request's run; "full" is every run that runs everything: the merge
 # queue, main, nightly, by hand, and a pull request while main has no merge queue.
 # A job name may end in `*` to cover a matrix (`Tests (Python *)`). Every job of a run needs a budget.
 # `run` is the run's critical path: the Changes job plus the longest job after it (scripts/ci_budget.py).

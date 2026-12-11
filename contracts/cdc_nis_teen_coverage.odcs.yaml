@@ -147,6 +147,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: coverage_estimate}
           - {property: unit, value: "%"}
+          - property: measureMeaning
+            value:
+              is: "CDC's estimated percent of teens aged 13-17 in the place and group who had the vaccine and dose (or met the up-to-date definition shown), a weighted estimate from the National Immunization Survey-Teen, for the survey year or pooled survey years shown."
+              isNot: "Not a count or rate of the disease the vaccine prevents: it is vaccination coverage, a survey estimate, and it is never added or averaged across groups, doses, places or survey years."
+            description: "From this column's description (column 'Estimate (%)', a weighted survey estimate) and the dataset's purpose (NIS-Teen, teens 13-17). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
           - {property: missingCodes, value: ["NA"], description: "Column description, https://data.cdc.gov/api/views/ee48-w5t6.json: 'Non-numeric data are present in this column, such as \"NA.\" These data indicate if an estimate is not applicable.' NA is the only non-numeric value published on 2026-11-25 (all 30,466 rows); whether CDC uses others is an open question ('Other non-numeric codes')."}
         quality:
           - id: coverage_is_a_percent
@@ -156,6 +161,15 @@ schema:
             query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate < 0 OR coverage_estimate > 100"
             mustBe: 0
             description: "The column is a percent ('Estimate (%)'), so it lies from 0 to 100."
+      - name: estimate_as_published
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The estimate exactly as CDC published it, a number or NA ('not applicable', CDC's column description; column 'Estimate (%)'). Kept so NA is never lost when coverage_estimate is empty. Required because no row left the estimate out on 2026-12-11 (SoQL count of rows where coverage_estimate is null: 0 of 30,466; the only non-numeric value published was NA, 828 rows), so a vanished or renamed estimate field fails the load rather than passing the percent range check over an empty column."
+        examples: ["64.4", "NA"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: coverage_estimate}
       - name: ci_95
         physicalType: VARCHAR
         logicalType: string

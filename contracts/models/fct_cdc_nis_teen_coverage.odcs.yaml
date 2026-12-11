@@ -1,0 +1,149 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nis_teen_coverage
+name: Fact - NIS-Teen vaccination coverage among adolescents
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "One row per published estimate of cdc_nis_teen_coverage (vaccination coverage among US teens aged 13-17, National Immunization Survey-Teen), every row kept and qualified: the percent as CDC published it, NA kept where CDC published no number with a status saying so, CDC's 95% confidence interval as the text CDC wrote, and the number of teens sampled."
+  usage: "Read one vaccine and dose, place, survey year and group as published. Never add or average percents across groups, doses, places or survey years: single survey years and the pooled five-year estimates sit side by side in survey_year and overlap. Built by transform/models/marts/fct_cdc_nis_teen_coverage.sql from int_cdc_nis_teen_coverage; the source contract (contracts/cdc_nis_teen_coverage.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
+  limitations: "The same limits as the source contract: weighted survey estimates with sampling error; NA means not applicable (CDC's column description); the interval is one text field, not yet split (#172); dose and up-to-date definitions are not yet read from the codebook."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_nis_teen_coverage.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
+schema:
+  - name: fct_cdc_nis_teen_coverage
+    physicalName: fct_cdc_nis_teen_coverage
+    physicalType: table
+    logicalType: object
+    description: "One row per published estimate of cdc_nis_teen_coverage: every row of the latest load, none removed, none added. Grain: vaccine x dose x place x survey year x group kind x group, unique over the full table (30,466 rows on 2026-11-25) but not declared as a key until a maintainer confirms it (the source contract's open question 'Grain'); the source contract's warning rule grain_unique watches it."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: place, keyedBy: name, level: place_kind}
+          condition: {column: vaccine, keyedBy: label}
+          time: {column: survey_year, grain: "see period_grain: a single survey year, or pooled survey years"}
+      - {property: source, value: cdc_nis_teen_coverage}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: estimate_table}
+    properties:
+      - name: vaccine
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The vaccine or series, as CDC names it (such as HPV, Tetanus, Varicella or '≥1 Dose MenACWY'); some names carry their dose."
+        customProperties: [{property: role, value: dimension}]
+      - name: dose
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The dose or series counted, as CDC writes it or the up-to-date definition, as CDC writes it (such as '≥1 Dose Tdap' or 'Up-to-Date, Males and Females'); empty where the vaccine name carries the dose. Doses overlap (teens with three doses also have one), so they are never added."
+        customProperties: [{property: role, value: dimension}]
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place, as CDC labels it (geography in the source): United States, an HHS region, a state or territory, or a selected local area beside its state (such as 'IL-City of Chicago' or 'TX-Rest of state'), never added to it."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography}]
+      - name: place_kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The kind of place, as CDC labels it (geography_type in the source): 'HHS Regions/National' or 'States/Local Areas'."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography_type}]
+      - name: survey_year
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The survey year (such as '2024'), or the range of survey years pooled into one estimate (such as '2018-2022'), as CDC writes it (year_season in the source). A pooled range overlaps the single years inside it."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: year_season}]
+      - name: group_kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the group is defined by, as CDC labels it (dimension_type in the source): Age, Overall, Insurance Coverage, Poverty, Race and Ethnicity, or Urbanicity."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: dimension_type}]
+      - name: group
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The population group within group_kind (such as '13-17 Years', the survey's whole age range, '13-15 Years' or 'Any Medicaid'), as CDC writes it (dimension in the source). Ages and groups overlap, so estimates are never added or averaged across them."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: dimension}]
+      - name: estimate_percent
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's estimated percent of teens in the place and group who had the vaccine and dose, a weighted survey estimate (coverage_estimate in the source). Empty where CDC published NA (kept in estimate_as_published), never a zero."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}, {property: sourceField, value: coverage_estimate}]
+      - name: estimate_as_published
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The estimate exactly as CDC published it, a number or NA, which CDC's column description says means the estimate is not applicable. Kept so NA is never lost when estimate_percent is empty."
+        customProperties: [{property: role, value: attribute}]
+      - name: value_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Why estimate_percent is or isn't there: 'published'; 'not published: CDC wrote NA (not applicable)'; 'not published: CDC wrote a code it does not define (see estimate_as_published)' for any other text; or 'not published: the publisher's cell is empty'. It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "NA's meaning from CDC's column description for coverage_estimate (https://data.cdc.gov/api/views/ee48-w5t6.json), as the source contract's missingCodes quote it; any other text is undefined there."
+            value:
+              cases:
+                - {when: {column: coverage_estimate, filled: true}, then: published}
+                - {when: {column: estimate_as_published, blank: true}, then: "not published: the publisher's cell is empty"}
+                - {when: {column: estimate_as_published, equals: NA}, then: "not published: CDC wrote NA (not applicable)"}
+              otherwise: "not published: CDC wrote a code it does not define (see estimate_as_published)"
+      - name: interval_as_published
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's 95% confidence interval for the estimate, in percent, exactly as CDC writes it: 'lower to upper' in one text (such as '92.2 to 96.1'; ci_95 in the source). Not split into two numbers until a staging step declares it (#172); empty where CDC gives no interval."
+        customProperties: [{property: role, value: attribute}, {property: unit, value: "%"}, {property: sourceField, value: ci_95}]
+      - name: teens_sampled
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of teens in the survey sample behind the estimate (population_sample_size in the source); not the number vaccinated and not a population count."
+        customProperties: [{property: role, value: attribute}, {property: unit, value: "teens"}, {property: sourceField, value: population_sample_size}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "False on every row: the source contract declares no total row (totalRows none), because every estimate is a percent read on its own. The United States and HHS-region rows sit beside the states they include, and are never computed or summed here."
+        customProperties: [{property: role, value: attribute}]
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The time grain of the row: 'year' for one survey year (four characters, such as '2024'), or 'pooled_years' for a range of survey years pooled into one estimate (such as '2018-2022'), from the form of survey_year."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "Structural: the column holds a survey year or a pooled range of survey years (the source contract's year_season description); a single survey year is four characters."
+            value:
+              cases:
+                - {when: {column: year_season, matches: "[0-9]{4}"}, then: year}
+              otherwise: pooled_years
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address, retrieval time and dataset version that go with every answer built on this row."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent. A load fetched in several pages carries several."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the dataset metadata gives no rule for blanking or flagging estimates from small samples; every estimate is kept with its interval and sample size (see contracts/cdc_nis_teen_coverage.odcs.yaml)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_nis_teen_coverage.odcs.yaml applies here: this fact only re-keys and qualifies the published estimates."
+      - "Grain: once a maintainer confirms vaccine x dose x place x survey year x group kind x group as the key, declare it here as the primary key."
