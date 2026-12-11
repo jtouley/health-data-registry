@@ -4,6 +4,7 @@
   python scripts/changelog.py preview             # what [Unreleased] holds now, assembled from the fragments
   python scripts/changelog.py release X.Y.Z [--date YYYY-MM-DD]
                                                   # write "## [X.Y.Z] - date" from the fragments, delete them
+  python scripts/changelog.py notes X.Y.Z         # print the "## [X.Y.Z]" section's notes (release.yml)
 
 Why: every pull request used to add its line under [Unreleased] in CHANGELOG.md, at the same spot, so nearly every
 open pull request conflicted with main there. GitHub's own merge ignores a `merge=union` attribute (tried on
@@ -19,10 +20,11 @@ ignored; a symbolic link is refused.
 `release` takes the fragments in file-name order, puts each section's entries together (sections in the order
 above), writes the version's section right below [Unreleased] and its link definition below [Unreleased]'s, and
 deletes the fragments it used. It refuses while a fragment is not tracked by git, so an uncommitted draft is never
-released and deleted. release.yml then
+released and deleted. release.yml then takes the GitHub release's notes from `notes`: that section's text, up to
+the next "## " heading, less the footer's link definitions at its end, which are never part of a release's notes.
+`notes` uses the standard library only, so release.yml runs it with no install.
 
-reads that "## [X.Y.Z]" section for the GitHub release's notes, as before. `check` runs as a pre-commit hook and so
-in CI's Checks job (pre-commit run --all-files).
+`check` runs as a pre-commit hook and so in CI's Checks job (pre-commit run --all-files).
 """
 
 from __future__ import annotations
@@ -254,6 +256,33 @@ def release(root: Path, version: str, date: str) -> list[Path]:
     return used
 
 
+def notes(root: Path, version: str) -> str:
+    """The "## [X.Y.Z]" section's text: from below its heading to the next "## " heading, less the link definitions
+    and blank lines at its end (the footer, below the last section). A link definition with notes after it is part
+    of the notes, so a reference link inside a section never cuts the rest of the section off."""
+    if not VERSION.fullmatch(version):
+        raise FragmentError(f"'{version}' is not a version X.Y.Z")
+    lines = read_changelog(root).splitlines()
+    heading = re.compile(rf"## \[{re.escape(version)}\]( .*)?")
+    start = next((i for i, line in enumerate(lines) if heading.fullmatch(line.rstrip())), None)
+    cut = (
+        f"Cut it in the release pull request with make changelog VERSION={version} (changelog.d/README.md), "
+        "and tag the commit that has it."
+    )
+    if start is None:
+        raise FragmentError(f"{CHANGELOG} has no '## [{version}]' section. {cut}")
+    body = []
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
+            break
+        body.append(line)
+    while body and (not body[-1].strip() or LINK_DEF.fullmatch(body[-1].rstrip())):
+        body.pop()
+    if not any(line.startswith("- ") for line in body):
+        raise FragmentError(f"{CHANGELOG}'s '## [{version}]' section has no notes (no '- ' entry). {cut}")
+    return "\n".join(body).strip("\n") + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     ap.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)
@@ -263,6 +292,10 @@ def main(argv: list[str] | None = None) -> int:
     rel = sub.add_parser("release", help="write the version's section from the fragments and delete them")
     rel.add_argument("version")
     rel.add_argument("--date", default=dt.date.today().isoformat(), help="YYYY-MM-DD (default: today)")
+    nts = sub.add_parser(
+        "notes", help="print the version's section of CHANGELOG.md (the GitHub release's notes)"
+    )
+    nts.add_argument("version")
     a = ap.parse_args(argv)
     root: Path = a.root
     try:
@@ -271,6 +304,9 @@ def main(argv: list[str] | None = None) -> int:
             for p in problems:
                 print(p, file=sys.stderr)
             return 1 if problems else 0
+        if a.command == "notes":
+            print(notes(root, a.version), end="")
+            return 0
         if a.command == "preview":
             print(f"{UNRELEASED}\n\n{collect(root).render()}", end="")
             return 0

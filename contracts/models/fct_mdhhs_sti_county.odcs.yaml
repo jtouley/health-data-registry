@@ -1,0 +1,693 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_mdhhs_sti_county
+name: "Fact - Chlamydia, gonorrhea and syphilis by sex, Michigan and its counties (MDHHS)"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of mdhhs_sti_county as MDHHS printed it, each figure with a status saying whether it was printed and,\
+    \ where it was not, MDHHS's code and what it means, keyed to the conformed place (county FIPS) and the infection."
+  usage: "The table every answer about mdhhs_sti_county reads. The source is read live and never stored (ADR 0009): the server\
+    \ builds this fact in memory on each live read from live_models.yml, and dbt builds it from int_mdhhs_sti_county only\
+    \ on CI's synthetic fixtures."
+  limitations: "The same limits as the source contract (contracts/mdhhs_sti_county.odcs.yaml), which holds every fact about\
+    \ the numbers."
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/mdhhs_sti_county.odcs.yaml
+    description: "The source dataset's contract, whose descriptions and rules this fact carries"
+schema:
+- name: fct_mdhhs_sti_county
+  physicalName: fct_mdhhs_sti_county
+  physicalType: table
+  logicalType: object
+  description: "One row per row of int_mdhhs_sti_county: none removed, added up or filled."
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: How this mart is keyed to the conformed dimensions (ADR 0020).
+    value:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        column: infection
+        keyedBy: label
+      time:
+        column: year
+        grain: year
+  - property: source
+    value: mdhhs_sti_county
+  - property: candidateKey
+    value:
+    - area_type
+    - area_code
+    - statistic
+    - table_row
+    - year
+    description: "One row per page, printed row and year; the error-level check is the source contract's one_row_per_page_row_and_year\
+      \ on int_mdhhs_sti_county."
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: frequency_table
+  properties:
+  - name: area_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "S for Michigan, C for a county, from the page's address."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: area_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "MDHHS's code for the place in the page's address (0 Michigan, 1 to 83 counties)."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: statistic
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "N for the case pages, R for the rate pages, from the page's address."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: table_row
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: "The row's position among the page's body rows (metadata); for provenance and the grain."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: "The calendar year, 2001 to 2024."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: area_heading
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The page's heading as printed, naming the statistic and the place."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: section
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The infection and statistic block, as printed in its spanning row."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "Total (both sexes, including unknown sex), Male, Female, or Female/Male Ratio, as printed; empty on the\
+      \ footer row."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: "The figure as MDHHS prints it: cases on the case pages, MDHHS's rate per 100,000 of that sex in the place\
+      \ on the rate pages, female cases per male case on the ratio row. Empty where MDHHS prints a code or nothing."
+    customProperties:
+    - property: role
+      value: measure
+  - name: value_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "MDHHS's code in place of the figure, as printed: '*' (not reliable or precise enough to print) or '-' (zero)."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: value_margin
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: "The margin MDHHS prints after a rate, as printed; MDHHS doesn't define it, so it is never used as an interval."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: value_margin_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The text MDHHS printed after a rate where it isn't a number, as printed; empty wherever the margin is a\
+      \ number or none is printed."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The address of the page the row was read from.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The sha256 fingerprint of the page's bytes as read, held in memory only."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: "When the page was read from MDHHS, in UTC."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: "True on a Total row (both sexes, including unknown sex) and on Michigan's Total, Male and Female rows:\
+      \ totals kept as published and never added again. False on the Female/Male Ratio row, which is a ratio."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: value_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "What MDHHS's code in value_flag means, quoted from MDHHS's notes; empty where a figure is printed."
+    customProperties:
+    - property: role
+      value: attribute
+  - name: infection
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The infection the row counts, named from its section as printed: Chlamydia, Gonorrhea, Primary and secondary\
+      \ syphilis, or All syphilis; on the table's blank footer row, which counts nothing, none. The key to the condition\
+      \ dimension."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: sex
+            blank: true
+          then: "none: MDHHS's blank footer row, which names no infection"
+        - when:
+            column: section
+            matches: "(Number|Rate) of Chlamydia Cases .*"
+          then: Chlamydia
+        - when:
+            column: section
+            matches: "(Number|Rate) of Gonorrhea Cases .*"
+          then: Gonorrhea
+        - when:
+            column: section
+            matches: "(Number|Rate) of Primary & Secondary Syphilis Cases .*"
+          then: Primary and secondary syphilis
+        - when:
+            column: section
+            matches: "(Number|Rate) of All Syphilis Cases .*"
+          then: All syphilis
+        otherwise: "not named: the section row reads otherwise than the contract describes"
+      description: "The section row's own words, as printed (the catalog's section_rows pattern refuses any other section\
+        \ before a row is read); 'Primary & Secondary Syphilis' is written out as 'Primary and secondary syphilis'. The\
+        \ table's blank footer row (no sex group, an exact structural fact of the page) still sits under the last section\
+        \ as read, so it is named as no infection rather than counted under that section."
+  - name: measure
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "What value is: 'cases', 'rate per 100,000 population', or 'female cases per male case' on the Female/Male\
+      \ Ratio row; none on the table's blank footer row."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: sex
+            blank: true
+          then: "none: MDHHS's blank footer row, which holds no figure"
+        - when:
+            column: sex
+            equals: Female/Male Ratio
+          then: female cases per male case
+        - when:
+            column: statistic
+            equals: "N"
+          then: cases
+        - when:
+            column: statistic
+            equals: "R"
+          then: "rate per 100,000 population"
+        otherwise: "not named: the page's statistic is neither N nor R"
+      description: "The page's address (Stat N or R) and MDHHS's own row label (Female/Male Ratio), with MDHHS's notes on\
+        \ what a rate is per."
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The place as the page's heading prints it: Michigan, or '<name> County, Michigan'."
+    customProperties:
+    - property: role
+      value: dimension
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The conformed place key (dim_place's grammar, ADR 0020): US-26 for Michigan, US- and the county's five-digit\
+      \ FIPS code for a county (US-26163 for Wayne). 'not keyed' where the heading names no listed place."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: place
+            equals: Michigan
+          then: US-26
+        - when:
+            column: place
+            equals: "Alcona County, Michigan"
+          then: US-26001
+        - when:
+            column: place
+            equals: "Alger County, Michigan"
+          then: US-26003
+        - when:
+            column: place
+            equals: "Allegan County, Michigan"
+          then: US-26005
+        - when:
+            column: place
+            equals: "Alpena County, Michigan"
+          then: US-26007
+        - when:
+            column: place
+            equals: "Antrim County, Michigan"
+          then: US-26009
+        - when:
+            column: place
+            equals: "Arenac County, Michigan"
+          then: US-26011
+        - when:
+            column: place
+            equals: "Baraga County, Michigan"
+          then: US-26013
+        - when:
+            column: place
+            equals: "Barry County, Michigan"
+          then: US-26015
+        - when:
+            column: place
+            equals: "Bay County, Michigan"
+          then: US-26017
+        - when:
+            column: place
+            equals: "Benzie County, Michigan"
+          then: US-26019
+        - when:
+            column: place
+            equals: "Berrien County, Michigan"
+          then: US-26021
+        - when:
+            column: place
+            equals: "Branch County, Michigan"
+          then: US-26023
+        - when:
+            column: place
+            equals: "Calhoun County, Michigan"
+          then: US-26025
+        - when:
+            column: place
+            equals: "Cass County, Michigan"
+          then: US-26027
+        - when:
+            column: place
+            equals: "Charlevoix County, Michigan"
+          then: US-26029
+        - when:
+            column: place
+            equals: "Cheboygan County, Michigan"
+          then: US-26031
+        - when:
+            column: place
+            equals: "Chippewa County, Michigan"
+          then: US-26033
+        - when:
+            column: place
+            equals: "Clare County, Michigan"
+          then: US-26035
+        - when:
+            column: place
+            equals: "Clinton County, Michigan"
+          then: US-26037
+        - when:
+            column: place
+            equals: "Crawford County, Michigan"
+          then: US-26039
+        - when:
+            column: place
+            equals: "Delta County, Michigan"
+          then: US-26041
+        - when:
+            column: place
+            equals: "Dickinson County, Michigan"
+          then: US-26043
+        - when:
+            column: place
+            equals: "Eaton County, Michigan"
+          then: US-26045
+        - when:
+            column: place
+            equals: "Emmet County, Michigan"
+          then: US-26047
+        - when:
+            column: place
+            equals: "Genesee County, Michigan"
+          then: US-26049
+        - when:
+            column: place
+            equals: "Gladwin County, Michigan"
+          then: US-26051
+        - when:
+            column: place
+            equals: "Gogebic County, Michigan"
+          then: US-26053
+        - when:
+            column: place
+            equals: "Grand Traverse County, Michigan"
+          then: US-26055
+        - when:
+            column: place
+            equals: "Gratiot County, Michigan"
+          then: US-26057
+        - when:
+            column: place
+            equals: "Hillsdale County, Michigan"
+          then: US-26059
+        - when:
+            column: place
+            equals: "Houghton County, Michigan"
+          then: US-26061
+        - when:
+            column: place
+            equals: "Huron County, Michigan"
+          then: US-26063
+        - when:
+            column: place
+            equals: "Ingham County, Michigan"
+          then: US-26065
+        - when:
+            column: place
+            equals: "Ionia County, Michigan"
+          then: US-26067
+        - when:
+            column: place
+            equals: "Iosco County, Michigan"
+          then: US-26069
+        - when:
+            column: place
+            equals: "Iron County, Michigan"
+          then: US-26071
+        - when:
+            column: place
+            equals: "Isabella County, Michigan"
+          then: US-26073
+        - when:
+            column: place
+            equals: "Jackson County, Michigan"
+          then: US-26075
+        - when:
+            column: place
+            equals: "Kalamazoo County, Michigan"
+          then: US-26077
+        - when:
+            column: place
+            equals: "Kalkaska County, Michigan"
+          then: US-26079
+        - when:
+            column: place
+            equals: "Kent County, Michigan"
+          then: US-26081
+        - when:
+            column: place
+            equals: "Keweenaw County, Michigan"
+          then: US-26083
+        - when:
+            column: place
+            equals: "Lake County, Michigan"
+          then: US-26085
+        - when:
+            column: place
+            equals: "Lapeer County, Michigan"
+          then: US-26087
+        - when:
+            column: place
+            equals: "Leelanau County, Michigan"
+          then: US-26089
+        - when:
+            column: place
+            equals: "Lenawee County, Michigan"
+          then: US-26091
+        - when:
+            column: place
+            equals: "Livingston County, Michigan"
+          then: US-26093
+        - when:
+            column: place
+            equals: "Luce County, Michigan"
+          then: US-26095
+        - when:
+            column: place
+            equals: "Mackinac County, Michigan"
+          then: US-26097
+        - when:
+            column: place
+            equals: "Macomb County, Michigan"
+          then: US-26099
+        - when:
+            column: place
+            equals: "Manistee County, Michigan"
+          then: US-26101
+        - when:
+            column: place
+            equals: "Marquette County, Michigan"
+          then: US-26103
+        - when:
+            column: place
+            equals: "Mason County, Michigan"
+          then: US-26105
+        - when:
+            column: place
+            equals: "Mecosta County, Michigan"
+          then: US-26107
+        - when:
+            column: place
+            equals: "Menominee County, Michigan"
+          then: US-26109
+        - when:
+            column: place
+            equals: "Midland County, Michigan"
+          then: US-26111
+        - when:
+            column: place
+            equals: "Missaukee County, Michigan"
+          then: US-26113
+        - when:
+            column: place
+            equals: "Monroe County, Michigan"
+          then: US-26115
+        - when:
+            column: place
+            equals: "Montcalm County, Michigan"
+          then: US-26117
+        - when:
+            column: place
+            equals: "Montmorency County, Michigan"
+          then: US-26119
+        - when:
+            column: place
+            equals: "Muskegon County, Michigan"
+          then: US-26121
+        - when:
+            column: place
+            equals: "Newaygo County, Michigan"
+          then: US-26123
+        - when:
+            column: place
+            equals: "Oakland County, Michigan"
+          then: US-26125
+        - when:
+            column: place
+            equals: "Oceana County, Michigan"
+          then: US-26127
+        - when:
+            column: place
+            equals: "Ogemaw County, Michigan"
+          then: US-26129
+        - when:
+            column: place
+            equals: "Ontonagon County, Michigan"
+          then: US-26131
+        - when:
+            column: place
+            equals: "Osceola County, Michigan"
+          then: US-26133
+        - when:
+            column: place
+            equals: "Oscoda County, Michigan"
+          then: US-26135
+        - when:
+            column: place
+            equals: "Otsego County, Michigan"
+          then: US-26137
+        - when:
+            column: place
+            equals: "Ottawa County, Michigan"
+          then: US-26139
+        - when:
+            column: place
+            equals: "Presque Isle County, Michigan"
+          then: US-26141
+        - when:
+            column: place
+            equals: "Roscommon County, Michigan"
+          then: US-26143
+        - when:
+            column: place
+            equals: "Saginaw County, Michigan"
+          then: US-26145
+        - when:
+            column: place
+            equals: "St. Clair County, Michigan"
+          then: US-26147
+        - when:
+            column: place
+            equals: "St. Joseph County, Michigan"
+          then: US-26149
+        - when:
+            column: place
+            equals: "Sanilac County, Michigan"
+          then: US-26151
+        - when:
+            column: place
+            equals: "Schoolcraft County, Michigan"
+          then: US-26153
+        - when:
+            column: place
+            equals: "Shiawassee County, Michigan"
+          then: US-26155
+        - when:
+            column: place
+            equals: "Tuscola County, Michigan"
+          then: US-26157
+        - when:
+            column: place
+            equals: "Van Buren County, Michigan"
+          then: US-26159
+        - when:
+            column: place
+            equals: "Washtenaw County, Michigan"
+          then: US-26161
+        - when:
+            column: place
+            equals: "Wayne County, Michigan"
+          then: US-26163
+        - when:
+            column: place
+            equals: "Wexford County, Michigan"
+          then: US-26165
+        otherwise: "not keyed: the page's heading names no place the contract lists"
+      description: "Michigan's state FIPS code 26 and its counties' FIPS codes (001 to 165, odd numbers, in alphabetical order\
+        \ of county name; U.S. Census Bureau), matched to the place exactly as the page's heading prints it."
+  - name: value_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "Whether MDHHS printed a figure in this row: 'published'; 'published as a dash: ' and MDHHS's note that a\
+      \ dash is zero (the dash stays a dash, never the number 0); 'not published: ' and what MDHHS's code means ('*', a\
+      \ figure withheld); or 'not published: the publisher's cell is empty' (the footer row). Every row is kept and qualified,\
+      \ never dropped or filled with a zero."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: value
+            filled: true
+          then: published
+        - when:
+            column: value_flag
+            equals: "-"
+          # The dash's meaning as the source contract's flagCodes quote it (tests/test_live_models.py checks they agree).
+          then: "published as a dash: MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not\
+            \ the number 0"
+        - when:
+            column: value_flag
+            blank: true
+          then: "not published: the publisher's cell is empty"
+        - when:
+            column: value_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: "not published: "
+            - value_flag_meaning
+        otherwise:
+          concat:
+          - text: "not published: the publisher wrote '"
+          - value_flag
+          - text: "' in its place, a code the contract quotes no meaning for"
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The live read this row came from: 'live-' with the read's time and fingerprint."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The sha256 fingerprint of each page the read fetched, space-separated in fetch order, held in memory only."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: "No threshold stated; MDHHS's '*' marks each withheld figure (see the source contract)."
+- property: openQuestions
+  value:
+  - "Every open question of contracts/mdhhs_sti_county.odcs.yaml applies here: this fact only renames and qualifies the printed\
+    \ cells."

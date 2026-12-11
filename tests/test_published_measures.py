@@ -177,6 +177,11 @@ def test_periods_are_read_from_the_values() -> None:
     assert published.period("2023-24", "school_year").year == 2023.5
     assert not published.period("2026-11-21", None).weekly  # nothing is guessed without a declared grain
     assert published.period("Overall", "season").year is None
+    # A reporting period named by its last day reads as the year it ends in, never as a week.
+    assert published.period(date(2025, 12, 31), "period_end").calendar_year == 2025
+    assert not published.period("2025-06-30", "period_end").weekly
+    assert published.period("2025-06-30", "period_end").year == 2025.0
+    assert published.period("06/30/2025", "period_end").year is None  # not a date: kept by its label only
 
 
 # ---------------------------------------------------------------------------------- the tools
