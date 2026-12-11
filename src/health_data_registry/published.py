@@ -5,7 +5,8 @@ chosen only from what the semantic model declares:
 
 - the series' measure (rate, percent, estimate) and its metric's measure kind and unit;
 - whether the metric declares the publisher's own interval (uncertainty bounds) or none, with the reason;
-- the grain the time dimension declares (Dimension.grain: week, year, season, school_year, survey_cycle); a week's
+- the grain the time dimension declares (Dimension.grain: week, year, season, school_year, survey_cycle,
+  period_end); a week's
   MMWR year and week come from its date by CDC's rule (stats.mmwr_week, tested against the dbt mmwr_calendar);
 - a series' publisher_age_adjusted, where the publisher publishes its own age-adjusted figure.
 
@@ -84,6 +85,13 @@ def period(value: Any, grain: str | None) -> Period:
             return Period(text, day or date.fromisoformat(text[:10]), None)
         except ValueError:
             return Period(text, None, None)
+    if grain == "period_end":
+        # A reporting period named by its last day (CMS's 12-month window): read as the year it ends in.
+        try:
+            day = value.date() if isinstance(value, datetime) else value if isinstance(value, date) else None
+            return Period(text, None, float((day or date.fromisoformat(text[:10])).year))
+        except ValueError:
+            return Period(text, None, None)
     if grain == "year" and re.fullmatch(r"\d{4}", text):
         return Period(text, None, float(text))
     if grain in ("season", "school_year", "survey_cycle") and (m := _SPAN.match(text)):
@@ -123,10 +131,17 @@ class Point:
     group: str = ""  # the value of an extra grouping (publisher_age_adjusted.by)
 
 
-def matches(registry: Registry, condition: str, source_id: str | None = None) -> list[tuple[Dataset, Series]]:
+def matches(
+    registry: Registry, condition: str, source_id: str | None = None, *, limits: bool = True
+) -> list[tuple[Dataset, Series]]:
     """Series of a measure the publisher computes itself whose name matches the words asked for (in one source,
-    when source_id names it)."""
-    return [(ds, s) for ds, s in series_for(registry, condition, None, source_id) if s.measure in PUBLISHED]
+    when source_id names it). `limits=False` leaves out series that are another figure's published confidence
+    limit (Series.limit_of): a comparison, trend or signal reads the figure, never its limits."""
+    return [
+        (ds, s)
+        for ds, s in series_for(registry, condition, None, source_id)
+        if s.measure in PUBLISHED and (limits or s.limit_of is None)
+    ]
 
 
 def _whole_area(ds: Dataset) -> str | None:
@@ -650,7 +665,7 @@ def compare_rates(
     cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
     rows: list[list[Any]] = []
     notes: list[str] = []
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in matches(registry, condition, source_id, limits=False):
         if by_group:
             dims = {d.name: d for d in ds.semantic.dimensions}
             dim = dims.get(str(group_by))
@@ -758,7 +773,7 @@ def get_trend(
     rows: list[list[Any]] = []
     notes: list[str] = []
     weekly_any = False
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in matches(registry, condition, source_id, limits=False):
         pts = run.read(engine, ds, s, [location], year_start, year_end)
         if not pts:
             continue
@@ -1032,7 +1047,7 @@ def check_signal(
         "below": "below historical limits",
         "within": "within limits",
     }
-    for ds, s in matches(registry, condition, source_id):
+    for ds, s in matches(registry, condition, source_id, limits=False):
         pts = run.read(engine, ds, s, [location], year - HISTORY_YEARS - 1, year)
         u = unit(ds, s)
         for place in dict.fromkeys(p.place for p in pts):

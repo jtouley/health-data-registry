@@ -127,6 +127,15 @@ def test_a_scope_off_the_catalogs_list_is_refused_before_any_request(
     assert "toy_source" not in str(e.value) and "area_" not in str(e.value)
 
 
+def test_a_scope_value_that_is_not_a_set_is_refused_before_any_request() -> None:
+    # A str would be read as its characters: '82' as {'8', '2'}, reaching pages 8 and 2 no one asked for.
+    s = site()
+    scope: Any = {"area_type": frozenset({"C"}), "area_code": "82"}
+    with pytest.raises(TypeError, match="a set of values, not str"):
+        list(pages(entry("html_table", block()), s, scope=scope))
+    assert s.calls == []
+
+
 def test_a_scope_on_a_source_that_declares_no_pages_is_refused() -> None:
     one = entry("html_table", {"shape": "table", "table_selector": "#TC"})
     s = Site({})
@@ -140,7 +149,9 @@ def test_a_live_read_over_its_page_budget_is_refused_before_any_request() -> Non
     with pytest.raises(LiveReadTooLarge, match="needs 6 pages") as e:
         list(pages(entry("html_table", block()), s, live=True))
     assert s.calls == [] and e.value.allowed == 4 and e.value.code == "too_many_pages"
-    assert "fewer places or fewer years" in str(e.value) and "Ask about fewer" in e.value.next_step
+    # Years are columns on every page, not page parameters, so the next step names places only.
+    assert "Ask about fewer places in one question" in str(e.value) and "Ask about fewer" in e.value.next_step
+    assert "years" not in str(e.value) and "years" not in e.value.next_step
     assert "about 15 seconds apart" in str(
         e.value
     )  # the default pace (10 s) plus live_seconds_per_page (5 s)
