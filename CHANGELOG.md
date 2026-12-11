@@ -71,6 +71,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A stored raw file is never trusted for its name (#269). Whenever a refresh reuses `raw/<sha256>`, streamed
+  pages included, the file is hashed again, and one that no longer matches, is a link or is missing is refused in
+  plain words with a next step; the private raw area does the same. The build pin and the transform don't re-hash
+  raw files yet.
 - Abstract questions (#166): the first question in a session no longer takes about a minute: a private or live
   table now loads into memory in a few statements instead of one per row (a 4,000-row conference year: 10 s to
   under half a second). Each caveat line is printed once; a private source's caveats were printed twice. In an
