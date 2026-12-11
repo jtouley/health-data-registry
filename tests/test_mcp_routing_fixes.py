@@ -553,7 +553,10 @@ def test_an_analysis_decline_keeps_to_the_source_asked_for(reg: Registry, eng: E
     # count series is never called "not counts".
     assert out["message"].startswith("cdc_nrevss_positivity doesn't report 'legionellosis'")
     assert "cases figures" not in out["message"]
-    assert out["served_elsewhere"] == ["Legionellosis (cdc_nndss_weekly)"]
+    assert out["served_elsewhere"] == [
+        "Legionellosis (cdc_nndss_annual_tables)",
+        "Legionellosis (cdc_nndss_weekly)",
+    ]
 
 
 def test_the_close_column_hint_names_only_the_querys_tables() -> None:
@@ -566,7 +569,10 @@ def test_the_close_column_hint_names_only_the_querys_tables() -> None:
 
 
 def test_a_plain_varicella_question_gets_the_disease_not_kindergarten_coverage(reg: Registry) -> None:
-    assert {ds.id for ds, _ in tools.series_for(reg, "varicella")} == {"cdc_nndss_weekly"}
+    assert {ds.id for ds, _ in tools.series_for(reg, "varicella")} == {
+        "cdc_nndss_weekly",
+        "cdc_nndss_annual_tables",
+    }
     assert {ds.id for ds, _ in tools.series_for(reg, "varicella vaccination coverage")} == {VAX}
 
 
