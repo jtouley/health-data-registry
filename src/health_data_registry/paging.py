@@ -178,7 +178,7 @@ def data_changed(pins: Pins) -> QueryRefused:
         f"This page can't be shown: the data the first page came from ({what}) is no longer available here, and "
         "a page from newer data wouldn't fit with the pages you already have, so no rows are shown. Ask the same "
         "question again without page and pin to start from page 1 with the current data, and set aside the "
-        "pages you saved from the older version.",
+        "pages you saved from the older copy.",
     )
 
 

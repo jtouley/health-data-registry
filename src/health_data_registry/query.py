@@ -723,6 +723,8 @@ class Engine:
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
     # Distinct place values by (dataset, column, snapshot, release), kept while the connection is (distinct_values).
     _distinct: dict[tuple[str, str, str, str | None], tuple[Any, ...]] = field(default_factory=dict)
+    # Row profiles by (dataset, "", snapshot, release), kept the same way (row_profile).
+    _profiles: dict[tuple[str, str, str, str | None], dict[str, Any]] = field(default_factory=dict)
 
     def sum_rules(self) -> dict[str, SumRules]:
         """Each source's SumRules for query_sql, built once from the registry (it never changes in a process)."""
@@ -943,6 +945,7 @@ class Engine:
 
     def _reconnect(self) -> None:
         self._distinct.clear()
+        self._profiles.clear()
         if self._con is not None:
             self._con.close()
         self._con = None
@@ -1321,14 +1324,44 @@ class Engine:
         self, dataset_id: str, timeout_s: float = LOADED_VALUES_TIMEOUT_S
     ) -> dict[str, Any] | None:
         """What a copy already on this computer holds, counted, or None when there is none: its total rows, the
-        rows under each value of each flag column (no flag counted as "(none)"), and each time dimension's first
-        and last value and how many distinct values it has. Read from the data, never downloaded, like
-        loaded_values; a column the copy can't count is left out."""
+        rows under each value of each flag column (NULL and '' together under NO_FLAG), and each date or number
+        time dimension's first and last value and how many distinct values it has. A text time dimension (a
+        season such as '2024-25') is left to dimension_values' list: its first and last by letter mean nothing.
+        Read from the data, never downloaded, like loaded_values; one query for the rows and periods and one per
+        flag column, kept per snapshot like distinct_values; a column the copy can't count is left out."""
         ds = self.registry.get(dataset_id)
+        m = self.manifests.get(dataset_id)
+        key = (dataset_id, "", m.snapshot_id, m.release_ref) if m is not None else None
+        if key is not None and key in self._profiles:
+            return self._profiles[key]
         table = exp.Table(this=exp.to_identifier(dataset_id, quoted=True))
-        total = self._read_loaded(dataset_id, exp.select("count(*)").from_(table).sql("duckdb"), timeout_s)
-        if not total:
+        dims = [
+            d
+            for d in ds.semantic.dimensions
+            if d.type == "time"
+            and d.column in ds.contract.column_names
+            and ds.contract.column(d.column).logical_type in PERIOD_TYPES
+        ]
+        got: list[exp.Expression] = [exp.Count(this=exp.Star())]
+        for d in dims:
+            c = exp.column(d.column, quoted=True)
+            got += [
+                exp.Min(this=c),
+                exp.Max(this=c.copy()),
+                exp.Count(this=exp.Distinct(expressions=[c.copy()])),
+            ]
+        first_row = self._read_loaded(dataset_id, exp.select(*got).from_(table).sql("duckdb"), timeout_s)
+        if not first_row:
             return None
+        total, *rest = first_row[0]
+        periods = {
+            d.name: {
+                "first": _plain_value(rest[3 * i]),
+                "last": _plain_value(rest[3 * i + 1]),
+                "count": int(rest[3 * i + 2]),
+            }
+            for i, d in enumerate(dims)
+        }
         flags: dict[str, dict[str, int]] = {}
         for col in ds.contract.columns:
             if not (col.flag_codes or col.flag_for):
@@ -1342,18 +1375,17 @@ class Engine:
                 .sql("duckdb")
             )
             if (rows := self._read_loaded(dataset_id, sql, timeout_s)) is not None:
-                flags[col.name] = {("(none)" if v in (None, "") else str(v)): int(n) for v, n in rows}
-        periods: dict[str, dict[str, Any]] = {}
-        for d in ds.semantic.dimensions:
-            if d.type != "time" or d.column not in ds.contract.column_names:
-                continue
-            c = exp.column(d.column, quoted=True)
-            got = [exp.Min(this=c), exp.Max(this=c), exp.Count(this=exp.Distinct(expressions=[c.copy()]))]
-            sql = exp.select(*got).from_(table).sql("duckdb")
-            if rows := self._read_loaded(dataset_id, sql, timeout_s):
-                first, last, n = rows[0]
-                periods[d.name] = {"first": _plain_value(first), "last": _plain_value(last), "count": int(n)}
-        return {"total_rows": int(total[0][0]), "rows_by_flag": flags, "periods": periods}
+                counts: dict[str, int] = {}
+                for v, n in rows:  # NULL and '' are both "no flag": added together, never one over the other
+                    k = NO_FLAG if v in (None, "") else str(v)
+                    counts[k] = counts.get(k, 0) + int(n)
+                flags[col.name] = dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+        profile = {"total_rows": int(total), "rows_by_flag": flags, "periods": periods}
+        m = self.manifests.get(dataset_id)
+        # A live or private copy is read afresh, never kept.
+        if m is not None and m.origin not in ("publisher", "private"):
+            self._profiles[(dataset_id, "", m.snapshot_id, m.release_ref)] = profile
+        return profile
 
     def _read_loaded(self, dataset_id: str, sql: str, timeout_s: float) -> list[tuple[Any, ...]] | None:
         """Rows of one read-only query over a copy already on this computer, or None when there is no copy or it
@@ -1432,6 +1464,12 @@ class Engine:
     def _tables(self) -> dict[str, frozenset[str]]:
         self.connect()
         return {i: self.registry.get(i).contract.column_names for i in self.manifests}
+
+
+# The key a row profile counts unflagged rows under (NULL and '' alike).
+NO_FLAG = "(no flag)"
+# The logical types whose first and last value mean something: a date, a time or a number such as a year.
+PERIOD_TYPES = frozenset({"date", "timestamp", "integer", "number"})
 
 
 def _plain_value(v: Any) -> Any:

@@ -131,11 +131,10 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
         "columns": ["source_id", "title", "publisher", "years", "geography", "updated", "last_fetched",
-                    "review", "live", "contract_version", "data_from", "rows_in_copy", *tools.PROVENANCE_COLUMNS],
+                    "review", "live", "contract_version", "data_from", *tools.PROVENANCE_COLUMNS],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year",
                   "Centers for Disease Control and Prevention", "2022-2024", "nation state", "weekly", "2026-11-24",
                   "draft", "live", "0.1.0", "the local lake (a maintainer's copy)",
-                  "6 rows; year: 2022 to 2024 (3 values)",
                   "CDC, Toy notifiable condition cases by state and year", "https://data.cdc.gov/d/toy0-toy0",
                   "2026-11-24T12:00:00", "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and year* [Data set]. U.S. Department of Health and Human Services. Retrieved November 24, 2026, from https://data.cdc.gov/d/toy0-toy0",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
@@ -271,7 +270,8 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
     assert out["notes"][:-4] == [
         "Every row for 2023 in this source comes from the fetches listed.",
         "Case definitions: Legionellosis: CSTE 2005 (09-ID-04)",
-        "The copy these fetches made holds: 6 rows; year: 2022 to 2024 (3 values).",
+        "The whole loaded copy these fetches made, every year in it, holds: 6 rows; year: 2022 to 2024 (3 distinct "
+        "values).",
         "Each content hash identifies the exact bytes fetched; the same hash means the same data. Hashes, snapshot "
         "ids and contract versions are kept for the record and the registry's provenance log, not for a reply.",
         "Data from: the local lake (a maintainer's copy). Contract toy_cases version 0.1.0.",

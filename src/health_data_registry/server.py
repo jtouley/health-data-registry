@@ -141,10 +141,9 @@ def build_server(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
         """What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched,
-        how many rows the loaded copy holds (by flag, and its first and last period), its licence and whether its
-        contract has been reviewed. geography_level: nation, state, county, country, surveillance_sites (pooled sites
-        such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area
-        draining to one sewage plant, not a whole place)."""
+        its licence and whether its contract has been reviewed. geography_level: nation, state, county, country,
+        surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
+        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(
@@ -420,7 +419,7 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many
-        rows they gave (by flag, first and last period), case definitions and how to cite them."""
+        rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them."""
         return safe(
             "get_provenance",
             lambda: tools.get_provenance(
