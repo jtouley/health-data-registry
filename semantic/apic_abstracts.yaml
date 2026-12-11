@@ -48,10 +48,10 @@ measures:
   kind: record_count
   unit: abstracts
   description: Abstracts in the index, each DOI counted once.
-  added_up: "how many abstracts, each DOI counted once; a year or conference the index doesn't hold is missing, never 0"
+  added_up: "abstracts, each DOI counted once; a year or conference the index doesn't hold is missing, never 0"
 metrics:
 - name: abstract_count
-  description: How many abstracts the index holds, by conference, year or tag set; each DOI counted once.
+  description: Abstracts in the index by conference, year or tag set; each DOI counted once.
   measure: abstracts
   aggregation: sum
   exclude_total_rows: false
