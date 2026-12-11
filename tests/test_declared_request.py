@@ -459,6 +459,13 @@ def _raw(method: str = "GET", body: bytes | None = None, index: int | None = Non
                     method=method, request_sha256=sha, request_index=index)  # fmt: skip
 
 
+def test_a_refresh_keeps_each_request_when_it_drops_the_bytes() -> None:
+    kept = crawl.without_bytes(_raw("POST", b"{1}", 2))
+    assert kept.content == b"" and (kept.method, kept.request_index) == ("POST", 2)
+    assert kept.request_sha256 == hashlib.sha256(b"{1}").hexdigest()
+    assert request_provenance([kept])[0]["request_index"] == 2
+
+
 def test_the_manifest_names_each_request_only_for_a_post_source() -> None:
     assert request_provenance([_raw(), _raw()]) == []
     a, b = _raw("POST", b"{1}", 0), _raw("POST", b"{2}", 1)
