@@ -347,6 +347,14 @@ outputPorts:
     customProperties:
       - {property: dataProduct, value: respiratory_viruses}
       - {property: hosted, value: false}
+  - name: enteric_nndss_weekly
+    description: Enteric and foodborne diseases, first port. NNDSS weekly provisional cases of Campylobacter, cholera, Cronobacter in infants, cryptosporidiosis, cyclosporiasis, foodborne botulism, giardiasis, post-diarrheal hemolytic uremic syndrome, Listeria, non-typhoidal Salmonella, typhoid and paratyphoid fever, Shigella, STEC, trichinellosis and Vibrio, by reporting area and MMWR week, each count with CDC's flag and its meaning.
+    type: tables
+    version: 0.1.0
+    contractId: enteric_nndss_weekly
+    customProperties:
+      - {property: dataProduct, value: enteric_foodborne}
+      - {property: hosted, value: false}
 customProperties:
   - property: dataProducts
     description: >-
@@ -357,6 +365,9 @@ customProperties:
       - id: respiratory_viruses
         name: Respiratory viruses
         question: How busy are COVID-19, flu and RSV, nationally and in Detroit?
+      - id: enteric_foodborne
+        name: Enteric and foodborne
+        question: Salmonella, STEC, Shigella trends and outbreaks?
   - property: hub
     value: One Hugging Face dataset; each source in its own folder (<source>/data/<source>.parquet) with its card.
   - property: releases

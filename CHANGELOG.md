@@ -43,6 +43,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The enteric and foodborne product's first port: `enteric_nndss_weekly` ("Salmonella, STEC, Shigella trends and
+  outbreaks?"). A dbt view over the NNDSS weekly fact that keeps 20 enteric and foodborne labels (FoodNet's pathogens
+  and the other enteric conditions NNDSS reports, without hepatitis A), matched exactly as CDC writes them, and names
+  each label's disease. Every count keeps CDC's flag and its meaning; nothing is summed. NORS outbreaks and BEAM
+  isolates are later ports of the same product, never added to case counts. No tool reads it yet.
+
 - The first data product port: `respnet_hospitalization_rates`, the respiratory viruses product's first port ("How
   busy are COVID-19, flu and RSV, nationally and in Detroit?"). A dbt view over the RESP-NET fact that keeps its
   hospitalization-rate rows (rates per 100,000; the clinical-outcome percents stay in the fact), names each network's

@@ -1,0 +1,571 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: enteric_nndss_weekly
+name: Enteric and foodborne diseases - NNDSS weekly cases
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'The first output port of the enteric and foodborne data product ("Salmonella, STEC, Shigella trends and outbreaks?"):
+    every row of the NNDSS weekly fact (fct_cdc_nndss_weekly) for an enteric or foodborne disease, with the disease named
+    on each row, so this week''s and this year''s reported cases can be read by disease, place and MMWR week.'
+  usage: 'Read one disease label, area and week, or the latest week of a year for its year-to-date count, and compare the
+    year-to-date count with CDC''s prior-year count for the same week. Never add weekly counts across weeks into a year, never
+    add a total row to its parts, never add confirmed and probable labels or the two Paratyphi spellings without saying so,
+    and never read a flagged count as 0. Reported cases are people; NORS outbreaks are outbreaks and BEAM isolates are laboratory
+    isolates: different counted units, never added, divided or ranked against each other, and later ports of this product.
+    Built by transform/models/marts/enteric_nndss_weekly.sql from fct_cdc_nndss_weekly.'
+  limitations: 'The same limits as the NNDSS fact and its source contract: provisional reported cases by jurisdiction of residence,
+    revised in later weeks; no rates, ages, sexes or counties; case status and case definitions of most labels are open questions
+    there. Only the enteric and foodborne labels the catalog declares (no Yersinia label is catalogued). Hepatitis A is foodborne
+    too, but its rows belong to the viral hepatitis product and are not in this port.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
+    description: The NNDSS weekly fact this port reads, whose descriptions, flags and qualifications it carries
+  - type: businessDefinition
+    url: contracts/cdc_nndss_weekly.odcs.yaml
+    description: The source dataset's contract
+  - type: businessDefinition
+    url: https://www.cdc.gov/foodnet/
+    description: 'CDC, FoodNet: the enteric pathogens transmitted commonly through food it tracks, which this port''s disease
+      list starts from (checked 2026-12-11)'
+schema:
+- name: enteric_nndss_weekly
+  physicalName: enteric_nndss_weekly
+  physicalType: view
+  logicalType: object
+  description: 'One row per reporting area, MMWR year, MMWR week and enteric or foodborne condition label: every row of fct_cdc_nndss_weekly
+    whose label is one of this port''s diseases, none added, none summed. No row key is declared, as in the fact. Summary
+    areas sit beside the jurisdictions they add up and are marked by is_total_row.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: dataProduct
+    value: enteric_foodborne
+    description: 'The data product this view is a port of (contracts/health-data-registry.odps.yaml, outputPorts: the port
+      named enteric_nndss_weekly).'
+  - property: conformedDimensions
+    description: 'How this port is keyed to the conformed dimensions (ADR 0020, proposed in PR #397): the column holding each.
+      dim_place (#223) and dim_condition join on these columns once they land.'
+    value:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        column: condition
+        keyedBy: label
+      time:
+        column: mmwr_week
+        grain: week
+  - property: source
+    value: cdc_nndss_weekly
+  - property: sourceModel
+    value: fct_cdc_nndss_weekly
+    description: The NNDSS weekly fact, which keeps every row of the source; this port reads only its enteric and foodborne
+      labels.
+  - property: rowsWhere
+    value:
+      column: condition
+      matches: (Botulism, Foodborne|Campylobacteriosis|Cholera|Cronobacter invasive infection, infants, .*|Cryptosporidiosis|Cyclosporiasis|Giardiasis|Hemolytic
+        uremic syndrome post-diarrheal|Listeriosis, .*|Salmonella ?Paratyphi infection|Salmonella Typhi infection|Salmonellosis
+        \(excluding Salmonella Typhi infection and Salmonella Paratyphi infection\)|Shiga toxin-producing Escherichia coli
+        \(STEC\)|Shigellosis|Trichinellosis|Vibriosis \(any species of the family Vibrionaceae, other than toxigenic Vibrio
+        cholerae O1 or O139\), .*)
+    description: The NNDSS labels the catalog declares (catalog/cdc_nndss_weekly.yaml) for the pathogens FoodNet tracks (Campylobacter,
+      Cyclospora, Listeria, Salmonella, Shigella, STEC and Vibrio, with post-diarrheal hemolytic uremic syndrome) and the
+      other enteric and foodborne conditions NNDSS reports (cholera, Cronobacter in infants, cryptosporidiosis, foodborne
+      botulism, giardiasis, typhoid and paratyphoid fever, trichinellosis), matched exactly as CDC wrote them.
+  - property: candidateKey
+    value:
+    - reporting_area
+    - mmwr_year
+    - mmwr_week
+    - condition
+    description: The grain the schema description states. The fact declares no key (CDC publishes none); a warning-level test
+      watches it here, so a repeated area, week and label is reported, never dropped.
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: source_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The catalogued source every value in the row comes from: cdc_nndss_weekly, CDC''s NNDSS weekly tables. Named
+      on every row so this product''s case counts are never read as another source''s, and never beside an outbreak count
+      or a laboratory isolate count as if they were one measure.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        value: cdc_nndss_weekly
+  - name: reporting_area
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The reporting area exactly as CDC wrote it: the US total, a census division, a state, New York City, a territory,
+      US territories combined, or non-US residents. Cases are counted where the patient usually lives. Upper case through
+      2024 and title case from 2025, so match places on place_key.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The reporting area in upper case without dots, with the Northern Mariana Islands under one name in every
+      year: the same place keeps the same key across CDC''s changes of spelling. Use it to match a place; a whole-place match
+      must also read partial_place_note.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: place_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The reporting area under one name across years: CDC''s own name, except that the 2025 title ''Commonwealth
+      of Northern Mariana Islands'' reads as Northern Mariana Islands, the name CDC used for 2022-2024 (the source contract''s
+      renamedLabels).'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: partial_place_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Where the area covers only part of the place of the same name, what it covers: New York is New York State
+      without New York City, which NNDSS reports as its own area, so it is not the whole state. Empty for every other area.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: 'Only New York carries a note, so a load without New York rows has none: the data, not a broken field.'
+  - name: jurisdiction
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The single jurisdiction the row counts (a state, DC, New York City or a territory), as CDC wrote it; empty
+      on summary rows.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: summary_area
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The summary area the row counts (TOTAL, US RESIDENTS, US TERRITORIES, NON-US RESIDENTS or a census division),
+      as CDC wrote it; empty on single-jurisdiction rows.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: True on a summary area that adds up other rows (TOTAL, US RESIDENTS, US TERRITORIES and the census divisions;
+      the source contract's totalRows, checked against the counts for Legionellosis 2024). Non-US residents is its own group
+      of patients, not a sum, so it is false there. A total row is never added to the rows it sums.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional; whether
+      2026 is, and when earlier years became final, is not stated.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The MMWR week of the weekly table, 1 to 52, or 53 in a 53-week year such as 2025.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: period_grain
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What one row''s period is: ''week'', the MMWR week, as the semantic model''s time grain declares it.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: period_start
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Sunday that starts the row's MMWR week (the MMWR calendar, reference model mmwr_calendar); empty only
+      where the week is outside the calendar's years.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: period_end
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Saturday that ends the row's MMWR week (the MMWR calendar); empty only where the week is outside the
+      calendar's years.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: disease
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The enteric or foodborne disease the row''s NNDSS label belongs to, one name for each disease whatever CDC''s
+      label adds: Listeria for confirmed and probable listeriosis; Paratyphoid fever for both of CDC''s spellings of Salmonella
+      Paratyphi infection; Vibrio for confirmed and probable vibriosis other than cholera; and so on. The labels under one
+      disease (confirmed and probable, or the two Paratyphi spellings) stay separate rows and are never added here. Read condition
+      for the label itself.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: condition
+            matches: Botulism, Foodborne
+          then: Foodborne botulism
+        - when:
+            column: condition
+            matches: Campylobacteriosis
+          then: Campylobacter
+        - when:
+            column: condition
+            matches: Cholera
+          then: Cholera
+        - when:
+            column: condition
+            matches: Cronobacter invasive infection, infants, .*
+          then: Cronobacter (infants)
+        - when:
+            column: condition
+            matches: Cryptosporidiosis
+          then: Cryptosporidiosis
+        - when:
+            column: condition
+            matches: Cyclosporiasis
+          then: Cyclosporiasis
+        - when:
+            column: condition
+            matches: Giardiasis
+          then: Giardiasis
+        - when:
+            column: condition
+            matches: Hemolytic uremic syndrome post-diarrheal
+          then: Hemolytic uremic syndrome (post-diarrheal)
+        - when:
+            column: condition
+            matches: Listeriosis, .*
+          then: Listeria
+        - when:
+            column: condition
+            matches: Salmonella ?Paratyphi infection
+          then: Paratyphoid fever (Salmonella Paratyphi)
+        - when:
+            column: condition
+            matches: Salmonella Typhi infection
+          then: Typhoid fever (Salmonella Typhi)
+        - when:
+            column: condition
+            matches: Salmonellosis \(excluding Salmonella Typhi infection and Salmonella Paratyphi infection\)
+          then: Salmonella (non-typhoidal)
+        - when:
+            column: condition
+            matches: Shiga toxin-producing Escherichia coli \(STEC\)
+          then: STEC
+        - when:
+            column: condition
+            matches: Shigellosis
+          then: Shigella
+        - when:
+            column: condition
+            matches: Trichinellosis
+          then: Trichinellosis
+        - when:
+            column: condition
+            matches: Vibriosis \(any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139\),
+              .*
+          then: Vibrio (other than cholera)
+        otherwise: as published (see condition)
+  - name: condition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The notifiable condition exactly as CDC labels it in the NNDSS tables, such as Legionellosis or ''Candida
+      auris, clinical''; no event or ICD-10 code is published. Case status is not a column (case-status columns wait for #322);
+      from CDC''s own labels: 14 end in '', Confirmed'' and 11 in '', Probable'', each its own series; 5 end in '', Total''
+      or '', total'', 3 beside the Confirmed and Probable labels of the same condition (Coccidioidomycosis, under two spellings,
+      and Novel Influenza A virus infections) and 2 naming no case status (Q fever, a total of Acute and Chronic; Carbapenemase-Producing
+      Organisms (CPO), with no parts published). That a Total holds the series beside it is read from the label, not checked
+      against the counts, so adding it to them may count the same cases twice. Every other label does not say which case statuses
+      its count includes: read it as reported cases, status unspecified. Where a label without a status sits beside labels
+      of the same condition that have one, whether their counts overlap is not confirmed, so they are never added. ''Candida
+      auris, screening'' counts people found to carry C. auris on screening swabs (colonisation), not new cases of disease,
+      so it takes no rate per 100,000 people (the maintainer''s declaration of 25 Nov 2026).'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: week_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published. Empty
+      where CDC wrote a flag instead; an empty count is never a zero. Never add weeks into a year: use ytd_cases.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+  - name: week_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on the week''s count, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
+      in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated. Through
+      2024 ''-'' also sits beside a number, so a flag explains only an empty count.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: 'From 2025 CDC leaves the flag empty beside every published count, so a load with every count published
+        has no flag: the data, not a broken field.'
+  - name: week_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on the week's count means, in the words of CDC's dataset notes; empty where there is no flag
+      or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+  - name: week_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the count has no number and its flag is the code the source contract declares as not reported
+      (its noCasesCode, ''-''): never a zero. False wherever a number was published, whatever flag sits beside it (CDC''s
+      pre-2025 ''-'' can sit beside a number), and wherever the flag is another code.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: week_cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the week''s count was published: ''published''; ''not reported (the publisher''s '' and the flag,
+      ''), never a zero'' (what the flag means is in week_cases_flag_meaning), for the code the source contract declares as
+      not reported (its noCasesCode: ''-'', no reported cases, by the maintainer''s declaration of 25 Nov 2026); ''not published:
+      '' and what CDC''s flag means; ''not published: the publisher''s cell is empty, with no flag''; or ''not published:
+      the publisher wrote'' a code its contract does not list. It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: max_week_cases_prior_52_weeks
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'The highest weekly count of the condition in the area over the previous 52 weeks, counting only weeks when
+      it was reportable there (CDC''s footnote), as published. A maximum: never add it up. Empty where CDC wrote a flag instead,
+      never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+  - name: max_week_cases_prior_52_weeks_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's flag on the 52-week maximum, exactly as written (the same codes as week_cases_flag).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published maximum, so it may be empty in a whole load.
+  - name: max_week_cases_prior_52_weeks_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on the 52-week maximum means, in the words of CDC's dataset notes; empty where there is no
+      flag or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+  - name: max_week_cases_prior_52_weeks_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the 52-week maximum was published, in the same words as week_cases_status. The source contract declares
+      no not-reported code for this column, so its ''-'' reads by its meaning (''not published: no reported cases'').'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: ytd_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Cases of the condition reported in the area so far this MMWR year, up to and including this week, as published.
+      Cumulative: take the latest week of the year, never add weeks. Can be incomplete where the condition was reportable
+      for only part of the year (CDC''s footnote). Empty where CDC wrote a flag instead, never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+  - name: ytd_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's flag on the year-to-date count, exactly as written (the same codes as week_cases_flag).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published count from 2025, so it may be empty in a whole load.
+  - name: ytd_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on the year-to-date count means, in the words of CDC's dataset notes; empty where there is
+      no flag or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+  - name: ytd_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the count has no number and its flag is the code the source contract declares as not reported
+      (its noCasesCode, ''-''): never a zero. False wherever a number was published, whatever flag sits beside it (CDC''s
+      pre-2025 ''-'' can sit beside a number), and wherever the flag is another code.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: ytd_cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the year-to-date count was published, in the same words as week_cases_status: the source contract
+      declares ''-'' as not reported for this column too, so it reads ''not reported'' and is never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: prior_year_ytd_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Cases of the condition in the area in the previous MMWR year up to the same week, as printed in this week's
+      table. CDC does not say it counts the same as that year's own year-to-date, and for some conditions the two differ widely
+      (Candida auris, clinical), so it is shown beside ytd_cases, never in its place. Empty where CDC wrote a flag instead,
+      never a zero.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+  - name: prior_year_ytd_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's flag on the previous year's year-to-date count, exactly as written (the same codes as week_cases_flag).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published count from 2025, so it may be empty in a whole load.
+  - name: prior_year_ytd_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on the previous year's year-to-date count means, in the words of CDC's dataset notes; empty
+      where there is no flag or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+  - name: prior_year_ytd_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the count has no number and its flag is the code the source contract declares as not reported
+      (its noCasesCode, ''-''): never a zero. False wherever a number was published, whatever flag sits beside it (CDC''s
+      pre-2025 ''-'' can sit beside a number), and wherever the flag is another code.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: prior_year_ytd_cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the previous year''s year-to-date count was published, in the same words as week_cases_status: the
+      source contract declares ''-'' as not reported for this column too, so it reads ''not reported'' and is never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: publisher_row_order
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's own row-order key (year, week and the area's place in the printed table), kept only to show rows in
+      CDC's order.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address, retrieval
+      time and dataset version (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact
+      bytes the publisher sent (hard rule 8).'
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: CDC marks no count unreliable. Every empty count keeps CDC''s flag, its meaning and a status
+      (see contracts/cdc_nndss_weekly.odcs.yaml).'
+- property: openQuestions
+  value:
+  - 'Every open question of contracts/models/fct_cdc_nndss_weekly.odcs.yaml and contracts/cdc_nndss_weekly.odcs.yaml applies
+    here: this port only picks the enteric and foodborne labels and names the disease.'
+  - 'Which labels belong in this port is a curation, not a codebook fact: FoodNet''s pathogens plus the other enteric and
+    foodborne conditions NNDSS reports, without hepatitis A (in the viral hepatitis product). Should giardiasis and cryptosporidiosis
+    (mostly waterborne), trichinellosis and Cronobacter stay, and should hepatitis A be added beside its own product? A maintainer
+    decides.'
+  - 'Should the tools read this port (ADR 0020, proposed in PR #397)? Not yet: the read path answers stored sources from lake
+    snapshots and hub releases, and reads no mart (#585).'

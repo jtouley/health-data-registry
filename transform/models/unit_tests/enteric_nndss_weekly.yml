@@ -1,0 +1,37 @@
+# Hand-written dbt unit test of enteric_nndss_weekly, the first output port of the enteric and foodborne data product
+# (contracts/models/enteric_nndss_weekly.odcs.yaml). The port keeps exactly the fact's rows for the labels its contract
+# lists, matched on CDC's label as written: hepatitis A, another condition, or a shortened label stays only in
+# fct_cdc_nndss_weekly. Each label is named by its disease; CDC's two Paratyphi spellings stay two rows (nothing is
+# summed), and a flagged count stays empty with CDC's flag and its meaning, never a zero.
+version: 2
+unit_tests:
+- name: enteric_nndss_weekly_keeps_only_enteric_labels_and_names_each_disease
+  model: enteric_nndss_weekly
+  given:
+  - input: ref('fct_cdc_nndss_weekly')
+    rows:
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, condition: Salmonellosis (excluding Salmonella Typhi infection and Salmonella Paratyphi infection), week_cases: 14, week_cases_flag: null,
+      week_cases_flag_meaning: null, ytd_cases: 300, snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, condition: Shiga toxin-producing Escherichia coli (STEC), week_cases: null, week_cases_flag: '-', week_cases_flag_meaning: no reported
+        cases, ytd_cases: 40, snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, condition: Salmonella Paratyphi infection, week_cases: 1, week_cases_flag: null, week_cases_flag_meaning: null, ytd_cases: 2, snapshot_id: s1,
+      raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, condition: SalmonellaParatyphi infection, week_cases: null, week_cases_flag: '-', week_cases_flag_meaning: no reported cases, ytd_cases: null,
+      snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: TOTAL, place_key: TOTAL, is_total_row: true, mmwr_year: 2025, mmwr_week: 30, condition: Shigellosis, week_cases: 400, week_cases_flag: null, week_cases_flag_meaning: null, ytd_cases: 9000, snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, condition: 'Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable', week_cases: null,
+      week_cases_flag: U, week_cases_flag_meaning: unavailable, ytd_cases: null, snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, condition: 'Hepatitis, A, acute', week_cases: 1, week_cases_flag: null, week_cases_flag_meaning: null, ytd_cases: 5, snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, condition: Legionellosis, week_cases: 4, week_cases_flag: null, week_cases_flag_meaning: null, ytd_cases: 40, snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 30, condition: Salmonellosis, week_cases: 3, week_cases_flag: null, week_cases_flag_meaning: null, ytd_cases: 3, snapshot_id: s1, raw_sha256: h1}
+  expect:
+    rows:
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: Salmonellosis (excluding Salmonella Typhi infection and Salmonella Paratyphi infection), disease: Salmonella (non-typhoidal), week_cases: 14, week_cases_flag: null, week_cases_flag_meaning: null,
+      ytd_cases: 300, is_total_row: false}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: Shiga toxin-producing Escherichia coli (STEC), disease: STEC, week_cases: null, week_cases_flag: '-', week_cases_flag_meaning: no reported cases, ytd_cases: 40, is_total_row: false}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: Salmonella Paratyphi infection, disease: Paratyphoid fever (Salmonella Paratyphi), week_cases: 1, week_cases_flag: null, week_cases_flag_meaning: null, ytd_cases: 2, is_total_row: false}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: SalmonellaParatyphi infection, disease: Paratyphoid fever (Salmonella Paratyphi), week_cases: null, week_cases_flag: '-', week_cases_flag_meaning: no reported cases, ytd_cases: null,
+      is_total_row: false}
+    - {source_id: cdc_nndss_weekly, reporting_area: TOTAL, condition: Shigellosis, disease: Shigella, week_cases: 400, week_cases_flag: null, week_cases_flag_meaning: null, ytd_cases: 9000, is_total_row: true}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: 'Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable', disease: Vibrio (other than cholera), week_cases: null,
+      week_cases_flag: U, week_cases_flag_meaning: unavailable, ytd_cases: null, is_total_row: false}
