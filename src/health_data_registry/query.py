@@ -317,6 +317,15 @@ def compile_metric(
         if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_marks
     ]
     mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
+    # A year whose figure stops before its last day (NCHS's year in progress) says how far it runs.
+    through = [
+        ds.contract.column(dims[g].column)
+        for g in group_by
+        if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_through
+    ]
+    if through and not mark_sel:
+        agg = metric.aggregation == "sum"
+        mark_sel = [period_through_sql(through[0], aggregated=agg) + " AS period_mark"]
     where = where + period_where
     params = params + period_params
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
@@ -476,6 +485,21 @@ def period_mark_sql(column: Column, expr: str) -> str:
         for m, why in column.period_marks
     )
     return f"CASE {whens} END" if whens else "NULL"
+
+
+def period_through_sql(column: Column, *, aggregated: bool) -> str:
+    """SQL for a year whose figure covers only part of it: "provisional: covers only through <date>, not the whole
+    year" when the contract's periodThrough date (the last day the row's figure covers) falls before 31 December of
+    the row's year; else NULL. Read per row, or as the latest date in a summed group. The year is never changed."""
+    end = _q(str(column.period_through))
+    last = f"max({end})" if aggregated else end
+    year = f"try_cast(CAST({_q(column.name)} AS VARCHAR) AS INTEGER)"
+    if aggregated:
+        year = f"any_value({year})"
+    return (
+        f"CASE WHEN {year} IS NOT NULL AND {last} < make_date({year}, 12, 31) "
+        f"THEN 'provisional: covers only through ' || strftime({last}, '%Y-%m-%d') || ', not the whole year' END"
+    )
 
 
 def _flag_text(flag: Column | None, code_sql: str) -> str:

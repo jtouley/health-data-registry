@@ -762,6 +762,11 @@ class Column:
         mark = self.period_mark(text)
         return text[: -len(mark[0])] if mark else text
 
+    # customProperties.periodThrough on a year dimension column: the DATE column holding the last day each row's
+    # figure covers (NCHS's 'Last date of data period'). A year whose figure stops before 31 December (the year in
+    # progress) says so on every answer row (query.period_through_sql); the figure itself is never changed.
+    period_through: str | None = None
+
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
         notes = {label_key(k): v for k, v in self.partial_places}
@@ -1069,6 +1074,12 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
                 "mark the publisher writes after a period to its footnote's words"
             )
+        through = cp.get("periodThrough")
+        if through is not None and (not isinstance(through, str) or role != "dimension"):
+            raise RegistryError(
+                f"{expected_id}.{name}: periodThrough belongs on a dimension column and names the date column "
+                "holding the last day each row's figure covers"
+            )
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
             raise RegistryError(
@@ -1105,11 +1116,19 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
+                period_through=through,
             )
         )
     if not cols:
         raise RegistryError(f"{expected_id}: contract declares no properties")
     _check_inline_codes(expected_id, cols)
+    dates = {c.name for c in cols if c.physical_type == "DATE"}
+    for c in cols:
+        if c.period_through is not None and c.period_through not in dates:
+            raise RegistryError(
+                f"{expected_id}.{c.name}: periodThrough names {c.period_through!r}, which is not a DATE column of "
+                "this contract"
+            )
     names = [c.name for c in cols]
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")

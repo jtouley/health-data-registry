@@ -1,0 +1,37 @@
+# Hand-written dbt unit tests of nchs_covid_deaths_week_state: the generated staging typing (staging.typed_select) and
+# the fact generated from its model contract (fct_nchs_covid_deaths_week_state). Staging: a suppressed count Socrata
+# leaves out stays empty, never 0; a published 0 stays 0; the year stays NCHS's text ('2025/2026'). Fact: every row is
+# kept; each count's status says published or suppressed; New York (without New York City) is never keyed as the whole
+# state, New York City keys as a part of it, and the United States row is the total row.
+version: 2
+unit_tests:
+- name: stg_nchs_covid_deaths_week_state_keeps_a_suppressed_count_empty
+  model: stg_nchs_covid_deaths_week_state
+  given:
+  - input: source('raw', 'nchs_covid_deaths_week_state')
+    format: sql
+    rows: |
+      select '2026-01-07T00:00:00.000' as "data_as_of", '2025-12-28T00:00:00.000' as "start_date", '2026-01-03T00:00:00.000' as "end_date", 'By Week' as "group", '2025/2026' as "year", null as "month", '53' as "mmwr_week", '2026-01-03T00:00:00.000' as "week_ending_date", 'Michigan' as "state", null as "covid_19_deaths", '1900' as "total_deaths", '95.0' as "percent_of_expected_deaths", '105' as "pneumonia_deaths", null as "pneumonia_and_covid_19_deaths", null as "influenza_deaths", '120' as "pneumonia_influenza_or_covid_19_deaths", 'One or more data cells have counts between 1-9 and have been suppressed in accordance with NCHS confidentiality standards.' as "footnote", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select '2026-01-07T00:00:00.000', '2025-01-01T00:00:00.000', '2025-12-31T00:00:00.000', 'By Year', '2025', null, null, null, 'Michigan', '0', '90000', '101.0', '5000', '0', '250', '5250', null, 's1', 'h1'
+  expect:
+    rows:
+    - {period_group: By Week, year: "2025/2026", mmwr_week: 53, state: Michigan, covid_19_deaths: null, total_deaths: 1900, influenza_deaths: null}
+    - {period_group: By Year, year: "2025", mmwr_week: null, state: Michigan, covid_19_deaths: 0, total_deaths: 90000, influenza_deaths: 250}
+- name: fct_nchs_covid_deaths_week_state_keeps_every_row_and_says_why_a_count_is_empty
+  model: fct_nchs_covid_deaths_week_state
+  given:
+  - input: ref('int_nchs_covid_deaths_week_state')
+    rows:
+    - {state: Michigan, period_group: By Year, start_date: "2026-01-01", end_date: "2026-01-03", year: "2026", covid_19_deaths: null, total_deaths: 2000, footnote: "One or more data cells have counts between 1-9 and have been suppressed in accordance with NCHS confidentiality standards.", is_total_row: false, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: Michigan, period_group: By Year, start_date: "2025-01-01", end_date: "2025-12-31", year: "2025", covid_19_deaths: 0, total_deaths: 90000, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: New York, period_group: By Year, start_date: "2025-01-01", end_date: "2025-12-31", year: "2025", covid_19_deaths: 300, total_deaths: 90000, footnote: null, is_total_row: false, state_partial_note: "New York State excluding New York City, which NCHS reports as its own jurisdiction; not the whole state", data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: New York City, period_group: By Year, start_date: "2025-01-01", end_date: "2025-12-31", year: "2025", covid_19_deaths: 300, total_deaths: 90000, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: United States, period_group: By Year, start_date: "2025-01-01", end_date: "2025-12-31", year: "2025", covid_19_deaths: 3000, total_deaths: 900000, footnote: null, is_total_row: true, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {place_key: US-26, jurisdiction: Michigan, period_end: "2026-01-03", covid_19_deaths: null, covid_19_deaths_status: "suppressed by NCHS (a count from 1 to 9), never a zero", all_cause_deaths: 2000, all_cause_deaths_status: published, is_total_row: false}
+    - {place_key: US-26, jurisdiction: Michigan, period_end: "2025-12-31", covid_19_deaths: 0, covid_19_deaths_status: published, all_cause_deaths: 90000, all_cause_deaths_status: published, is_total_row: false}
+    - {place_key: "not keyed: New York here is New York State without New York City, not the whole state", jurisdiction: New York, period_end: "2025-12-31", covid_19_deaths: 300, covid_19_deaths_status: published, all_cause_deaths: 90000, all_cause_deaths_status: published, is_total_row: false}
+    - {place_key: US-36/nyc, jurisdiction: New York City, period_end: "2025-12-31", covid_19_deaths: 300, covid_19_deaths_status: published, all_cause_deaths: 90000, all_cause_deaths_status: published, is_total_row: false}
+    - {place_key: USA, jurisdiction: United States, period_end: "2025-12-31", covid_19_deaths: 3000, covid_19_deaths_status: published, all_cause_deaths: 900000, all_cause_deaths_status: published, is_total_row: true}

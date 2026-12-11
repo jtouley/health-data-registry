@@ -43,6 +43,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Source `nchs_covid_deaths_week_state`: NCHS's Provisional COVID-19 Death Counts by Week Ending Date and State
+  (data.cdc.gov r8kw-7aab, updated weekly). Deaths involving COVID-19, pneumonia and influenza, and deaths from all
+  causes, for each state, the District of Columbia, New York City, Puerto Rico and the United States, by week, month,
+  year and since 2020, with NCHS's percent of expected deaths as published. The yearly rows feed get_rate,
+  compare_rates and get_trend as crude, all-ages death rates with Census denominators (no age groups, so nothing
+  is age-adjusted). Counts from 1 to 9 are suppressed by NCHS and kept empty with its note, never zero. New York
+  without New York City is never rated against the whole state. Catalog entry, draft ODCS contract (0.1.0),
+  semantic model, ODPS port, generated staging, intermediate and fact (fct_nchs_covid_deaths_week_state, keyed to
+  state FIPS place keys), dbt unit tests, a synthetic fixture, offline tests and a live check.
+- Contracts can declare `periodThrough` on a year column: the date column holding the last day each row's figure
+  covers. A year whose figure stops before 31 December (NCHS's year in progress) then says "provisional: covers only
+  through <date>, not the whole year" on every answer row, get_rate's included; the figure is never changed.
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
