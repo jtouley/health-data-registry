@@ -380,3 +380,15 @@ def test_a_resolver_beside_a_declared_request_is_refused_at_load() -> None:
             extensions=[{"name": "metastore_url", "hook": "resolve", "args": ARGS}],
             scope_paths=SCOPE,
         )
+
+
+def test_a_resolver_on_a_json_source_is_refused_at_load() -> None:
+    """A JSON source reads its own api_url (or one URL per year), never through the resolver, so the catalog never
+    loads one that names a resolver it would ignore."""
+    with pytest.raises(ValidationError, match="csv or xlsx"):
+        entry(
+            "https_file",
+            {"format": "json", "json_records": {"arrays": ["rows"], "array_field": "table"}},
+            extensions=[{"name": "metastore_url", "hook": "resolve", "args": ARGS}],
+            scope_paths=SCOPE,
+        )

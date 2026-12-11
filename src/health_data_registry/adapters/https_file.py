@@ -1,4 +1,5 @@
-"""https_file adapter type: one file over HTTPS, csv or xlsx, alone or as one named member of a zip.
+"""https_file adapter type: one file over HTTPS, csv or xlsx, alone or as one named member of a zip; or a JSON
+document whose named top-level arrays hold the records, alone or one document per year (``query_years``).
 
 The raw store keeps the downloaded file itself (the zip, not the extracted member); the manifest records the
 member read and its own sha256. Records are keyed by the header row's labels (``header_row``, or a ``locate``
@@ -8,6 +9,14 @@ Footer rows the config names (``skip_footer_rows``) are left out, and the number
 file's provenance (``skipped_footer_rows``); nothing else is dropped, renamed or computed. Every column the file has
 is handed on, not only the ones the contract reads (hard rule 15).
 Every row carries its document's provenance (``document_url``, ``document_sha256``, ``document_retrieved_at``).
+
+A JSON document's records are the objects of the arrays the config names (``json_records.arrays``), keyed by the
+publisher's own field names, every number as the exact text the document holds (never re-read through a float),
+``true``/``false`` as that text and ``null`` as empty. The adapter adds two kinds of metadata to each record, both
+declared in the catalog: the name of the array it came from (``array_field``) and the top-level values the document
+prints once for all its arrays (``document_fields``, such as the year a summary is for). With ``query_years``, each
+year is its own request and raw fetch, and a document that states a different year than the one asked
+(``echo_field``) is refused.
 
 A source whose download answers only a POST declares its request in the config (``request``, ADR 0021). The core
 sends every declared body to the source's own ``api_url`` in declared order; this reader never holds or picks one,
@@ -23,7 +32,11 @@ link came from (``resolved_from`` and its sha256), after the file itself.
 
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
 header label, a CSV line with the wrong number of values, a merged cell in an xlsx header row, more rows than
-``max_rows``, and anything archive.py or xlsx.py refuses.
+``max_rows``, and anything archive.py or xlsx.py refuses; for JSON, a document that is not UTF-8 JSON, larger than
+``max_document_bytes`` or too deeply nested, a repeated or blank key at any level (``json.loads`` would keep only
+the last value of a repeated key), a named array or document field that is missing, empty or of the wrong kind, a
+record holding an object or a list, a publisher field named like one the adapter adds, and more than ``max_rows``
+records across all of a source's documents together.
 """
 
 from __future__ import annotations
@@ -31,8 +44,10 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 from collections.abc import Iterator
-from urllib.parse import unquote, urlsplit
+from typing import Any
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from health_data_registry.access import ScopeRefused, normalise, redact_url
 from health_data_registry.adapters import (
@@ -49,7 +64,7 @@ from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.xlsx import merged_in_row, read_sheet
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry
-from health_data_registry.source_config import HttpsFileConfig, match_whole
+from health_data_registry.source_config import HttpsFileConfig, JsonRecords, match_whole
 from health_data_registry.store import RawFetch
 
 FORMAT_SUFFIX = " (number format)"
@@ -148,6 +163,147 @@ def read_records(
             )
         records.append(rec)
     return header, records, provenance
+
+
+def _refuse_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not a JSON number")
+
+
+def _json_text(value: Any) -> str | None:
+    """A JSON scalar as the text the document holds: numbers are already their own text (parse hooks), true and
+    false their JSON words, null empty."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+class _RepeatedKey(ValueError):
+    """A JSON object with a repeated or blank key: refused, never read as its last value."""
+
+
+def _distinct_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        twice = sorted({k for k in keys if keys.count(k) > 1})
+        raise _RepeatedKey(f"the key {', '.join(map(repr, twice))} appears more than once in one object")
+    if any(not k.strip() for k in keys):
+        raise _RepeatedKey("an object has an empty or blank key")
+    return dict(pairs)
+
+
+def _json_document(entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes) -> dict[str, Any]:
+    if len(content) > cfg.max_document_bytes:
+        raise LayoutError(f"{entry.id}: the document is larger than {cfg.max_document_bytes:,} bytes")
+    try:
+        doc = json.loads(
+            content.decode("utf-8"),
+            parse_float=str,
+            parse_int=str,
+            parse_constant=_refuse_constant,
+            object_pairs_hook=_distinct_keys,
+        )
+    except _RepeatedKey as e:
+        raise LayoutError(f"{entry.id}: {e}; which value the publisher meant can't be told") from e
+    except (UnicodeDecodeError, ValueError, RecursionError) as e:
+        raise LayoutError(f"{entry.id}: the document is not UTF-8 JSON that can be read") from e
+    if not isinstance(doc, dict):
+        raise LayoutError(f"{entry.id}: the document is not a JSON object with named arrays")
+    return doc
+
+
+def json_records(
+    entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes, *, year: int | None = None
+) -> list[dict[str, str | None]]:
+    """The records of one JSON document: every object of each named array, with the array's name and the
+    document's own top-level values added; ``year`` is the year asked for, checked against the echo field."""
+    spec: JsonRecords | None = cfg.json_records
+    if spec is None:  # the config model requires it for format json
+        raise ValueError(f"{entry.id}: a json document needs json_records")
+    doc = _json_document(entry, cfg, content)
+    meta: dict[str, str | None] = {}
+    for key in spec.document_fields:
+        if key not in doc or isinstance(doc[key], dict | list):
+            raise LayoutError(f"{entry.id}: the document has no top-level value {key!r}")
+        meta[key] = _json_text(doc[key])
+    if year is not None and cfg.query_years is not None:
+        said = meta.get(cfg.query_years.echo_field)
+        if said != str(year):
+            raise LayoutError(
+                f"{entry.id}: asked for {year}, the document says {cfg.query_years.echo_field} {said!r}"
+            )
+    added = {*meta, spec.array_field, *DOCUMENT_FIELDS}
+    records: list[dict[str, str | None]] = []
+    for name in spec.arrays:
+        items = doc.get(name)
+        if not isinstance(items, list):
+            raise LayoutError(f"{entry.id}: the document has no array {name!r}")
+        if not items:
+            raise LayoutError(
+                f"{entry.id}: array {name!r} is empty, so this document's {name} table would be missing without a word"
+            )
+        for item in items:
+            if not isinstance(item, dict):
+                raise LayoutError(f"{entry.id}: array {name!r} holds something other than records")
+            if any(isinstance(v, dict | list) for v in item.values()):
+                raise LayoutError(f"{entry.id}: a record in {name!r} holds an object or a list, not a value")
+            clash = sorted(set(item) & added)
+            if clash:
+                raise LayoutError(
+                    f"{entry.id}: the publisher's own fields include {', '.join(clash)}, a name the adapter adds"
+                )
+            records.append({**{k: _json_text(v) for k, v in item.items()}, **meta, spec.array_field: name})
+            if len(records) > cfg.max_rows:
+                raise LayoutError(f"{entry.id}: the document has more than {cfg.max_rows:,} records")
+    return records
+
+
+def json_documents(entry: CatalogEntry, cfg: HttpsFileConfig) -> list[tuple[str, int | None]]:
+    """The documents a json source reads, in order: its api_url, or one URL per year with the year it holds."""
+    url = entry.source.api_url
+    q = cfg.query_years
+    if q is None:
+        return [(url, None)]
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    if parts.fragment or any(k == q.param for k, _ in query):
+        raise LayoutError(
+            f"{entry.id}: api_url has a fragment or its own {q.param!r} parameter, so the year asked for "
+            "would not be the one sent"
+        )
+    return [
+        (urlunsplit(parts._replace(query=urlencode([*query, (q.param, str(y))]))), y)
+        for y in range(q.first, q.last + 1)
+    ]
+
+
+def _pinned(entry: CatalogEntry, cfg: HttpsFileConfig, sha256: str) -> None:
+    if cfg.expected_sha256 is not None and sha256 != cfg.expected_sha256:
+        raise LayoutError(
+            f"{entry.id}: the publisher's document changed (sha256 {sha256[:12]}..., not the pinned "
+            f"{cfg.expected_sha256[:12]}...); a maintainer reviews it before it is read"
+        )
+
+
+def _json_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
+    left = read.max_rows
+    total = 0  # max_rows caps the whole load, every document together, as it caps one csv or xlsx file
+    for url, year in json_documents(read.entry, cfg):
+        raw = read.get(url)
+        _pinned(read.entry, cfg, raw.sha256)
+        recs = json_records(read.entry, cfg, raw.content, year=year)
+        total += len(recs)
+        if total > cfg.max_rows:
+            raise LayoutError(
+                f"{read.entry.id}: the documents hold more than {cfg.max_rows:,} records together"
+            )
+        if left is not None:
+            recs = recs[: max(0, left)]
+            left -= len(recs)
+        yield Page(fetch=raw, records=with_document(recs, raw))
+        if left is not None and left <= 0:
+            return
 
 
 MAX_HOPS = (
@@ -275,6 +431,9 @@ def _answers(
 
 def pages(read: Read) -> Iterator[Page]:
     cfg: HttpsFileConfig = read.config
+    if cfg.format == "json":
+        yield from _json_pages(read, cfg)
+        return
     left = read.max_rows
     for _header, recs, provenance, page, index in _answers(read.entry, cfg, read.get):
         if left is not None:
@@ -292,6 +451,15 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     cfg = entry.source.config()
     if not isinstance(cfg, HttpsFileConfig):  # registered for https_file only
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not https_file")
+    if cfg.format == "json":
+        # The newest document: the fields it serves today.
+        url, year = json_documents(entry, cfg)[-1]
+        raw = get(url)
+        _pinned(entry, cfg, raw.sha256)
+        recs = json_records(entry, cfg, raw.content, year=year)
+        spec = cfg.json_records
+        added = {spec.array_field, *spec.document_fields} if spec is not None else set()
+        return {k for r in recs for k in r} | added | set(DOCUMENT_FIELDS)
     # Every declared answer is read, so a body whose layout differs from the first's is refused here too (ADR 0021).
     headers = [header for header, _recs, _prov, _page, _index in _answers(entry, cfg, get)]
     header = headers[0]

@@ -477,6 +477,11 @@ class Source(_Strict):
             raise ValueError(
                 "a source finds its file one way: a resolve extension or a declared request (request), not both"
             )
+        if self.resolves_link and getattr(self.config(), "format", None) == "json":
+            # A JSON source reads its own api_url, or one URL per year (query_years); a resolver would be ignored.
+            raise ValueError(
+                "a resolve extension names one csv or xlsx file; a json source reads its own api_url"
+            )
         if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
             raise ValueError(
                 "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"
