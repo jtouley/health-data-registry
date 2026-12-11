@@ -570,7 +570,7 @@ def model_layer(contract: Contract) -> str:
 # (or its own name), or, when it declares `derivedBy`, an expression built from that declaration:
 #   {value: <value>}                                      one value on every row
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
-#   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
+#   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>[, otherwiseWarns: true]}
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
 # one of a list of text values), below (c < value), matches (c,
@@ -579,6 +579,9 @@ def model_layer(contract: Contract) -> str:
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
 # contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
 # catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
+# `otherwiseWarns: true` says the otherwise value is a fallback the publisher's labels should never reach (a Measure
+# ID with a suffix the contract doesn't list): its literal text then gets a warning test that no row takes it, so
+# a new label shows up instead of passing as a declared value. The row is kept, with its fallback (hard rule 2).
 #
 # The mart also declares how it will key to the conformed dimensions (ADR 0020): `conformedDimensions` names, for
 # each of place, condition and time, the mart column that holds it, or {none: <reason>} where the source has none.
@@ -596,6 +599,7 @@ MART_SOURCE = "source"
 SOURCE_MODEL = "sourceModel"
 CALENDAR = "calendar"
 DERIVED_BY = "derivedBy"
+OTHERWISE_WARNS = "otherwiseWarns"
 CANDIDATE_KEY = "candidateKey"
 CONFORMED = "conformedDimensions"
 CONFORMED_DIMENSIONS = ("place", "condition", "time")
@@ -772,7 +776,8 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
         return _value_sql(spec["value"], ds, known)
     if set(spec) == {"concat"}:
         return " || ".join(_part_sql(c, ds, known) for c in spec["concat"])
-    if set(spec) == {"cases", "otherwise"}:
+    if set(spec) in ({"cases", "otherwise"}, {"cases", "otherwise", OTHERWISE_WARNS}):
+        _check_otherwise_warns(spec)
         # A branch is reached only when every earlier condition failed, so a column an earlier condition tests as
         # empty (filled: false, blank: true) is filled in every later branch, as is one its own condition tests
         # as filled.
@@ -788,7 +793,25 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
             return otherwise
         branches = "".join(f" when {when} then {then}" for when, then in whens)
         return f"case{branches} else {otherwise} end"
-    raise ValueError(f"a derivedBy declares value, concat, or cases and otherwise: {dict(spec)!r}")
+    raise ValueError(
+        f"a derivedBy declares value, concat, or cases and otherwise (optionally otherwiseWarns): {dict(spec)!r}"
+    )
+
+
+def _check_otherwise_warns(spec: Mapping[str, Any]) -> None:
+    """otherwiseWarns is true, on an otherwise that is text no branch gives (else the warning would fire on a
+    declared value, or its test could not name the value)."""
+    if OTHERWISE_WARNS not in spec:
+        return
+    thens = [c["then"] for c in spec["cases"]]
+    if (
+        spec[OTHERWISE_WARNS] is not True
+        or not isinstance(spec["otherwise"], str)
+        or spec["otherwise"] in thens
+    ):
+        raise ValueError(
+            f"a derivedBy {OTHERWISE_WARNS} is true, on an otherwise that is text no case gives: {dict(spec)!r}"
+        )
 
 
 def _labels(spec: Mapping[str, Any]) -> list[str] | None:
@@ -861,7 +884,8 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
 
 def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """A generated mart's own tests: its row count equals int_<source>'s; each cases column gives only the labels
-    its contract declares; a declared candidate key (not yet confirmed as the key) holds, as a warning; and, where
+    its contract declares, and never its otherwise where the contract marks that otherwiseWarns (a warning); a
+    declared candidate key (not yet confirmed as the key) holds, as a warning; and, where
     its conformed place declares a level, each place has one level, as a warning."""
     source_model, model = mart_input(contract), contract.id
     tests: list[dict[str, Any]] = [
@@ -899,7 +923,8 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
         )
     column_tests: dict[str, list[dict[str, Any]]] = {}
     for prop in _mart_properties(contract):
-        labels = _labels(_custom_props(prop).get(DERIVED_BY) or {})
+        spec = _custom_props(prop).get(DERIVED_BY) or {}
+        labels = _labels(spec)
         if labels:
             column_tests[str(prop["name"])] = [
                 {
@@ -910,6 +935,19 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
                     }
                 }
             ]
+        if OTHERWISE_WARNS in spec:
+            _check_otherwise_warns(spec)
+            # The fallback passes the declared-values test above, so a label the contract never listed would pass
+            # every test: warn when any row takes it (#643). Nothing is removed; the row keeps its fallback.
+            column_tests.setdefault(str(prop["name"]), []).append(
+                {
+                    "dbt_expectations.expect_column_values_to_not_be_in_set": {
+                        "name": f"{model}_{prop['name']}_never_otherwise",
+                        "arguments": {"value_set": [_lit(spec["otherwise"])], "quote_values": False},
+                        "config": {"severity": "warn"},
+                    }
+                }
+            )
     return tests, column_tests
 
 

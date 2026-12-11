@@ -1258,3 +1258,49 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
         ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
     ) in sql
+
+
+def test_otherwise_warns_adds_a_warning_that_no_row_takes_the_fallback(tmp_path: Path) -> None:
+    # #643: a fallback the publisher's labels should never reach passes the declared-values test, so a new label
+    # would pass every test; otherwiseWarns adds a warning (the row is kept with its fallback).
+    text = TOY_MART.replace(
+        "              otherwise: other\n",
+        "              otherwise: other\n              otherwiseWarns: true\n",
+    )
+    model = yaml.safe_load(
+        tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.yml"]
+    )
+    status = next(c for c in model["models"][0]["columns"] if c["name"] == "status")
+    assert status["data_tests"][-1] == {
+        "dbt_expectations.expect_column_values_to_not_be_in_set": {
+            "name": "fct_toy_status_never_otherwise",
+            "arguments": {"value_set": ["'other'"], "quote_values": False},
+            "config": {"severity": "warn"},
+        }
+    }
+    # Without the declaration, a fallback is an ordinary declared value: no warning (most marts' fallbacks are).
+    plain = yaml.safe_load(
+        tg.generate(load_registry(_toy_mart(tmp_path / "plain")))[tg.MODELS_DIR / "marts" / "fct_toy.yml"]
+    )
+    assert "never_otherwise" not in str(plain)
+
+
+@pytest.mark.parametrize(
+    ("otherwise", "warns", "problem"),
+    [
+        ("other", "often", "not true"),
+        ("small", "true", "a fallback a case also gives"),
+        ("{concat: [{text: x}, reporting_area]}", "true", "not literal text"),
+    ],
+)
+def test_otherwise_warns_is_refused_where_its_warning_could_not_name_an_unexpected_value(
+    tmp_path: Path, otherwise: str, warns: str, problem: str
+) -> None:
+    text = TOY_MART.replace(
+        "              otherwise: other\n",
+        f"              otherwise: {otherwise}\n              otherwiseWarns: {warns}\n",
+    )
+    with pytest.raises(
+        ValueError, match="otherwiseWarns is true, on an otherwise that is text no case gives"
+    ):
+        tg.generate(load_registry(_toy_mart(tmp_path, text)))

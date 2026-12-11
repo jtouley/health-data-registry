@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cms_hai_national
 name: Fact - CMS Care Compare healthcare-associated infection SIRs for the nation
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -76,6 +76,7 @@ schema:
                 - {when: {column: measure_id, matches: "HAI_[0-9]+_CILOWER"}, then: "lower confidence limit"}
                 - {when: {column: measure_id, matches: "HAI_[0-9]+_CIUPPER"}, then: "upper confidence limit"}
               otherwise: "not stated"
+              otherwiseWarns: true
       - name: value
         physicalType: DOUBLE
         logicalType: number

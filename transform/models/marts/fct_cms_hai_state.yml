@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cms_hai_state.odcs.yaml
     contract_id: fct_cms_hai_state
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -124,6 +124,7 @@ models:
             matches: HAI_[0-9]+_CIUPPER
           then: upper confidence limit
         otherwise: not stated
+        otherwiseWarns: true
     constraints:
     - type: not_null
     data_tests:
@@ -136,6 +137,14 @@ models:
           - '''upper confidence limit'''
           - '''not stated'''
           quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_cms_hai_state_statistic_never_otherwise
+        arguments:
+          value_set:
+          - '''not stated'''
+          quote_values: false
+        config:
+          severity: warn
   - name: value
     data_type: double
     description: 'The published value of the row''s statistic, as CMS sent it: a standardized infection ratio (infections
