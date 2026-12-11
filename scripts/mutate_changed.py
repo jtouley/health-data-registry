@@ -109,13 +109,16 @@ SEP = "ǁ"
 # to about 18 minutes, still well inside 60. It went from 250 to 280 when the go-live gate (#398) met main: that
 # branch came to 243 shards at 250, past the headroom, and is 224 at 280 (main alone 212). 280 mutants take about
 # 5.2 minutes at the slowest ordinary rate (280 / 54), and crawl.py's slowest shard scales to about 20 minutes, still well
-# inside 60. Every mutant still runs; only the shards are fewer. Add a module here
+# inside 60. It went from 280 to 320 when cdc_nndss_annual_tables (#374) met main: main alone came to 239 shards
+# at 280, one under the headroom, and that branch to 242, past it; at 320 main is 221 and the branch 224. 320
+# mutants take about 5.9 minutes at the slowest ordinary rate (320 / 54), and crawl.py's slowest shard scales to
+# about 23 minutes, still well inside 60. Every mutant still runs; only the shards are fewer. Add a module here
 # when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears MAX_SHARDS.
 # SHARD_HEADROOM's check fails 16 shards before the hard limit, in whichever PR first goes past it. That is often a
 # feature PR, and while main has a merge queue it may fail only in the queue's full run, because ci_impact.py
 # selects tests/test_mutate_changed.py only when the change reaches it (#372 is an earlier warning). That PR then
 # waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit.
-SHARD_TARGET = 280
+SHARD_TARGET = 320
 # registry.py went from 40 to 50 when the coverage-model branch (#290) met main: its parse_contract came to 416
 # estimated mutants, and a function splits into at most ten last-digit parts, so a target under a tenth of the
 # heaviest function (41.6) gives every part its own shard. `--list --all` came to 273 shards at 40 (registry 87),
