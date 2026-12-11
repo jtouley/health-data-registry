@@ -17,8 +17,8 @@ from health_data_registry import crawl, hub, quality
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.publish import export_public
-from health_data_registry.query import DRAFT_NOTE, Engine, QueryRefused
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
 from health_data_registry.sql_guard import SqlRefused
 from health_data_registry.store import (
     FetchLog,

@@ -25,7 +25,6 @@ from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
-    DRAFT_NOTE,
     SQL_NEXT_STEP,
     SQL_NEXT_STEPS,
     Engine,
@@ -36,6 +35,7 @@ from health_data_registry.registry import (
     BREAKDOWN_AGE_GROUP,
     BREAKDOWN_SEX,
     COVARIATE,
+    DRAFT_NOTE,
     Column,
     Dataset,
     Registry,

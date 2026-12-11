@@ -16,14 +16,13 @@ from typing import Any, Literal
 from health_data_registry import geo, published, stats
 from health_data_registry.paging import paged
 from health_data_registry.query import (
-    DRAFT_NOTE,
     PART_COUNT_PERIODS,
     PART_YEAR,
     PERIOD_END_UNSTATED,
     Engine,
     QueryRefused,
 )
-from health_data_registry.registry import BREAKDOWN_AGE_GROUP, Dataset, Registry, Series
+from health_data_registry.registry import BREAKDOWN_AGE_GROUP, DRAFT_NOTE, Dataset, Registry, Series
 from health_data_registry.tools import (
     Fmt,
     Out,

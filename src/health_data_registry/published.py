@@ -24,8 +24,8 @@ from datetime import date, datetime
 from typing import Any
 
 from health_data_registry import geo, stats
-from health_data_registry.query import DRAFT_NOTE, PART_PERIODS, Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series, Uncertainty
+from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
+from health_data_registry.registry import DRAFT_NOTE, Dataset, Registry, Series, Uncertainty
 from health_data_registry.tools import (
     Fmt,
     Out,

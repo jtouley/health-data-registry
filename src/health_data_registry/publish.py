@@ -70,8 +70,7 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
-from health_data_registry.query import DRAFT_NOTE
-from health_data_registry.registry import Dataset, Registry, load_yaml
+from health_data_registry.registry import DRAFT_NOTE, Dataset, Registry, load_yaml
 from health_data_registry.store import SNAPSHOT_FILES, Manifest, judge_snapshot, latest_snapshot, sha256_file
 
 HF_PREFIX = "hf://datasets/"

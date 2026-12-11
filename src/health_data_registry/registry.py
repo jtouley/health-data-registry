@@ -63,6 +63,14 @@ LOGICAL_TYPES = {
 }
 
 
+# What an answer from a source whose catalog entry isn't marked reviewed says (hard rule 3), in a physician's words:
+# no "contract", no version (hard rule 17). The structured contract_status column still says "draft".
+DRAFT_NOTE = (
+    "Not yet reviewed. The project's maintainer hasn't checked how this source's figures are read from the "
+    "publisher's files; the figures themselves are the publisher's own."
+)
+
+
 class RegistryError(ValueError):
     """A registry file is malformed or inconsistent with another file."""
 

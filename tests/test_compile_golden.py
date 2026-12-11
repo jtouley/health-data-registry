@@ -18,8 +18,8 @@ import pytest
 
 from health_data_registry import query
 from health_data_registry.adapters import method_digest
-from health_data_registry.query import DRAFT_NOTE, Engine, QueryRefused, compile_metric, envelope
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.query import Engine, QueryRefused, compile_metric, envelope
+from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
 from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, sha256_file, write_ndjson
 from tests.conftest import CATALOG, raw_fetch, write_registry

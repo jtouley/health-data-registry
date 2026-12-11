@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.query import DRAFT_NOTE, Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.query import Engine
+from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, SEMANTIC, raw_fetch, write_registry
 

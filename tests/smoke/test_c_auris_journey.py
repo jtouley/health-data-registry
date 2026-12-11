@@ -35,7 +35,7 @@ from eval.scorer import (
     score_question,
     structured_fields,
 )
-from health_data_registry.query import DRAFT_NOTE
+from health_data_registry.registry import DRAFT_NOTE
 from tests.smoke import client
 from tests.smoke.conftest import NetworkBlocked
 from tests.smoke.fixtures import (
