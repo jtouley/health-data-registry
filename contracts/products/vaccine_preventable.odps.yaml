@@ -1,0 +1,51 @@
+# ODPS data product: vaccine-preventable diseases, one of the topic products in the maintainer's source map.
+# Each output port is one data product view (ADR 0020, proposed): a model in transform/models/marts/ generated
+# from the ODCS contract in contracts/models/ whose id is the port's contractId. Each input port is a mart a
+# view reads. Counts from different sources are separate ports, never added or ranked (hard rule 2, ADR 0004).
+# `health-data-registry validate` checks every port against the model contracts (product.product_problems).
+# Follows the Bitol ODPS v1.1.0.
+apiVersion: v1.1.0
+kind: DataProduct
+id: vaccine_preventable
+name: Vaccine-preventable diseases
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'Answers "Is measles or pertussis rising, and what is coverage?" from the sources already loaded: CDC''s NNDSS
+    weekly provisional counts by state for the vaccine-preventable diseases, with each count''s flag and snapshot on every
+    row.'
+  usage: Read one port at a time. Within a port, never add labels together (they overlap or are separate series), never add
+    weekly counts into a year, and never add a total row to the rows it sums. Case counts and vaccination coverage are different
+    measures, never combined, divided or ranked.
+  limitations: 'Case counts only: vaccination coverage is a later port. No counties or cities, so Detroit is not here. Every
+    contract is a draft until the maintainer reviews it.'
+tags:
+- infectious-disease
+- vaccine-preventable
+- measles
+- pertussis
+- surveillance
+inputPorts:
+- name: fct_cdc_nndss_weekly
+  version: 0.2.0
+  contractId: fct_cdc_nndss_weekly
+outputPorts:
+- name: vpd_nndss_weekly
+  description: Weekly provisional cases of Haemophilus influenzae invasive disease, invasive pneumococcal disease, measles,
+    meningococcal disease, mumps, pertussis, polio, rubella and congenital rubella syndrome, tetanus and varicella by state,
+    New York City and territory (CDC NNDSS), each with CDC's flag and what it means.
+  type: tables
+  version: 0.1.0
+  contractId: vpd_nndss_weekly
+  customProperties:
+  - property: firstPort
+    value: true
+customProperties:
+- property: question
+  value: Is measles or pertussis rising, and what is coverage?
+- property: laterSources
+  description: Sources this product will read once each is on main and its view can be built.
+  value:
+  - source: vaccination coverage
+    why: a later port; never combined with case counts
