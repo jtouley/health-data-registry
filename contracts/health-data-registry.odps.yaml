@@ -283,6 +283,13 @@ outputPorts:
     contractId: cdc_svi_county
     customProperties:
       - {property: hosted, value: true}
+  - name: ahead_ehe_indicators
+    description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Stored, not yet hosted (PrEP's IQVIA terms await the maintainer).
+    type: tables
+    version: 0.1.0
+    contractId: ahead_ehe_indicators
+    customProperties:
+      - {property: hosted, value: false}
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables

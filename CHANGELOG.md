@@ -43,6 +43,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Source `ahead_ehe_indicators`: AHEAD's six Ending the HIV Epidemic indicators (new diagnoses, estimated
+  incidence, knowledge of status, linkage to care, viral suppression and PrEP coverage) for every state, DC and
+  Puerto Rico from 2017, read from the "State totals" sheet of AHEAD's "Download All Data" workbook on
+  ahead-files.hiv.gov through the generic `https_file` type (config only). Every published figure comes with its
+  denominator, its 95% interval and relative standard error where AHEAD gives them, and AHEAD's notes as caveats:
+  2025 and 2026 preliminary, empty cells never zero, and CDC's advice not to cite specific PrEP coverage points.
+  These are the EHE initiative's monitoring indicators from CDC's surveillance, not clinic or Ryan White data.
+  AHEAD declares CC0, but its PrEP numerators come from IQVIA pharmacy data, so the source is stored in the lake
+  and not hosted on the hub until the maintainer decides. A completeness rule catches a change in the length of
+  AHEAD's notes under the data. Fact model `fct_ahead_ehe_indicators`, dbt unit tests, synthetic fixtures and a
+  network check. Contract 0.1.0, draft.
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
