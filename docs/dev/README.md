@@ -122,9 +122,9 @@ A change goes straight to its PR branch, and the PR's own CI is the gate. The ma
 so that run and the PR's both ran everything, and every change ran the full CI twice. The only local gate is the
 ordinary pre-commit hooks. The goal is that nothing red merges.
 
-0. **Merge `origin/main` into the branch** (`git fetch origin main && git merge origin/main`). A PR's CI tests
-   the branch merged with current main (`refs/pull/<n>/merge`), so a branch that already contains main is tested
-   as it will merge.
+0. **Merge `origin/main` into the branch only when it conflicts with main** (`git fetch origin main && git merge
+   origin/main`; the maintainer's decision of 11 Dec 2026). A PR's CI tests the branch merged with current main
+   (`refs/pull/<n>/merge`), so a branch without conflicts is already tested close to how it will merge.
 1. **Commit through the pre-commit hooks** (`make hooks`, once per checkout). They run the fast steps of CI's
    Checks job at commit, generated files and contract versions included
    ([below](#what-blocks-at-commit-and-what-in-ci)). There is no push hook; a checkout that ran `make hooks`
@@ -151,9 +151,18 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
 3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
    a PR branch. Fix-round commits and merges of main take the same path.
 4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.
-   Main's ruleset doesn't require a branch to be up to date before it merges, so a PR that went green against an
-   older main can still merge. If main moved since the PR's last green run, merge main in again and wait for a new
-   green "CI result" first. Requiring up-to-date branches (or a merge queue) is the maintainer's setting.
+   The head may be behind main (the maintainer's decision of 11 Dec 2026), as long as the PR doesn't conflict with
+   main and the merger first checks the merged tree locally:
+
+   ```sh
+   git fetch origin main && git merge --no-commit origin/main   # in a scratch worktree of the PR's head
+   make contracts && make docs && git diff --exit-code          # nothing may change
+   uv run health-data-registry validate
+   uv run pytest tests/test_mutate_changed.py tests/test_model_completeness.py tests/test_publish.py tests/test_core.py
+   ```
+
+   If any of these fails, merge main into the branch and wait for a new green "CI result". Main's ruleset doesn't
+   require a branch to be up to date; requiring that (or a merge queue) is the maintainer's setting.
 
 **What keeps a red PR from merging.** "CI result" is the one required CI check on main's ruleset, so GitHub refuses
 to merge a PR whose head has not passed it. Nothing refuses a push to a PR branch: a red commit there is fixed by

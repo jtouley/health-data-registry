@@ -46,15 +46,17 @@ A change goes straight to its PR branch, and the PR's own CI is the gate (the ma
 9 Dec 2026, which dropped the separate CI run before the PR and the push hook). In this order:
 
 1. **Commit through the pre-commit hooks** (`make hooks`, once per checkout), on a branch from main.
-2. **Merge `origin/main` in** before each push. A PR's CI tests the branch merged with main, so a branch that
-   already contains main is tested as it will merge.
+2. **Merge `origin/main` in only when the branch conflicts with it.** A PR's CI tests the branch merged with
+   main, so a branch without conflicts is already tested close to how it will merge.
 3. **Push to the PR branch** and open the PR, as a draft while it is unfinished, if that helps.
 4. **The PR's CI is the gate.** "CI result" is the one required CI check; a red run is fixed with a new commit on
    the same branch.
 5. **One review round is posted** on the PR ([below](#review-round)).
 6. **One fix round answers every posted finding** ([below](#fix-round)).
-7. **Merge only on a green "CI result"** for the PR's head commit. Main's ruleset doesn't require a branch to be
-   up to date, so if main moved since that run, merge main in again and wait for a new green run first.
+7. **Merge only on a green "CI result"** for the PR's head commit. The head may be behind main (the maintainer's
+   decision of 11 Dec 2026) if the PR doesn't conflict with main and the merger first checks the merged tree
+   locally: `make contracts` and `make docs` change nothing, `validate` passes, and `tests/test_mutate_changed.py`,
+   `tests/test_model_completeness.py`, `tests/test_publish.py` and `tests/test_core.py` pass.
 
 Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
 own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
