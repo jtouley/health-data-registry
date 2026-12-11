@@ -25,7 +25,7 @@ request's head with its merge base (git merge-base BASE HEAD) and fails when the
 6. hooks: adds a way around the git hooks (no-verify, the n flag of git commit, a hooks-path override, pre-commit's
    skip and allow-no-config variables), or removes a hook from .pre-commit-config.yaml;
 7. allowlist and gate: changes the allowlist together with anything else, or changes the gate's own files
-   together with anything but files under docs/, CHANGELOG.md and changelog fragments (changelog.d/<name>.md);
+   together with anything but files under docs/, CHANGELOG.md and changelog fragments (changelog.d/<short-name>.md);
 8. CI budgets: loosens ci/budgets.yml: raises a time budget, adds a key (a new budget is a new allowance), removes
    one, or deletes the file;
 9. mutation: weakens a job that runs mutation tests, in any workflow (the PR mutation shards, the nightly run, the
@@ -68,8 +68,10 @@ GATE_FILES = frozenset(
     }
 )
 # What may come with a change to the gate's own files: docs, CHANGELOG.md, and a changelog fragment, the one place a
-# change's changelog entry goes (scripts/changelog.py; changelog.d/README.md).
-CHANGELOG_FRAGMENT = re.compile(r"changelog\.d/[^/]+\.md")
+# change's changelog entry goes (scripts/changelog.py; changelog.d/README.md). A fragment's name is exactly what
+# scripts/changelog.py's NAME accepts (lowercase letters, digits and hyphens), so changelog.d/README.md and hidden
+# files are not fragments; a test keeps the two patterns the same.
+CHANGELOG_FRAGMENT = re.compile(r"changelog\.d/[a-z0-9][a-z0-9-]*\.md")
 SEALED = "eval/sealed/"
 WORKFLOWS = ".github/workflows/"
 # The coverage and mutation floors in CLAUDE.md; no file may set them lower, whatever the merge base said.
@@ -89,7 +91,7 @@ NEXT_STEPS = {
     "budgets": "Restore it; budgets only tighten. Only the maintainer can loosen one, by changing the gate.",
     "allowlist": "Move the allowlist change to a pull request of its own, merge that first, then this one.",
     "gate files": "Move the gate change to a pull request of its own; only files under docs/, CHANGELOG.md and"
-    " changelog fragments (changelog.d/<name>.md) may come with it.",
+    " changelog fragments (changelog.d/<short-name>.md) may come with it.",
     "required check": "Restore it. If the required checks really change, the maintainer changes the ruleset first.",
     "hooks": "Remove it: every commit goes through the hooks.",
     "mutation": "Remove it: a mutation job never ignores its own failure.",
@@ -288,7 +290,7 @@ def check_isolation(changes: list[Change]) -> list[Finding]:
             Finding(
                 "gate files", gate[0], 0,
                 f"the gate's own files ({', '.join(gate)}) change in a pull request of their own, with nothing but "
-                f"files under docs/, CHANGELOG.md and changelog fragments (changelog.d/<name>.md); this one also "
+                f"files under docs/, CHANGELOG.md and changelog fragments (changelog.d/<short-name>.md); this one also "
                 f"changes {plural(len(rest), 'other file')}: "
                 f"{', '.join(rest[:5])}",
             )
