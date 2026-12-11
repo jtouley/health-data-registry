@@ -9,12 +9,12 @@ version: 0.1.0
 dimensions:
   - {name: type_of_case, column: type, type: categorical, non_additive: true, non_additive_reason: "all disease cases include the neuroinvasive cases of the same state and year", description: "All disease cases, or Neuroinvasive disease cases."}
   - {name: place, column: state, type: categorical, non_additive: false, description: "The patient's state of residence by postal code."}
-  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Year of illness onset; '2003-2025' on CDC's cumulative rows."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Year, probably of illness onset (not stated for the file); '2003-2025' on CDC's cumulative rows."}
 measures:
   - {name: reported_cases, column: reported_cases, kind: count, unit: "cases", description: "Human La Crosse virus disease cases reported to ArboNET, by state of residence."}
 metrics:
   - name: reported_cases
-    description: "Human La Crosse virus disease cases of one type reported to ArboNET for one state of residence and year of illness onset, as CDC published them, never added across types of case; CDC's cumulative 2003-2025 rows are left out of the yearly series."
+    description: "Human La Crosse virus disease cases of one type reported to ArboNET for one state of residence and year (probably of illness onset), as CDC published them, never added across types of case; CDC's cumulative 2003-2025 rows are left out of the yearly series."
     measure: reported_cases
     aggregation: none
     exclude_total_rows: true
@@ -22,7 +22,7 @@ metrics:
     uncertainty_reason: "A count of reported cases; CDC publishes no interval for it."
 series:
   - condition: "La Crosse virus disease"
-    label: "La Crosse virus neuroinvasive disease, reported cases by state of residence (CDC ArboNET)"
+    label: "Neuroinvasive La Crosse virus disease (La Crosse virus neuroinvasive disease), reported cases by state of residence (CDC ArboNET)"
     metric: reported_cases
     measure: cases
     filters: {type_of_case: "Neuroinvasive disease cases"}

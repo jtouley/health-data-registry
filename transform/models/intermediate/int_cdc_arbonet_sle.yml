@@ -49,7 +49,7 @@ models:
       arguments:
         measure_sql: SELECT COUNT(*) FROM (SELECT year, state, max(CASE WHEN type = 'All disease cases' THEN reported_cases
           END) AS all_cases, max(CASE WHEN type = 'Neuroinvasive disease cases' THEN reported_cases END) AS neuro
-          FROM {object} GROUP BY year, state) WHERE neuro IS NOT NULL AND (all_cases IS NULL OR neuro > all_cases)
+          FROM {object} GROUP BY year, state) WHERE neuro > all_cases
         condition: measured = 0
       config:
         severity: error
@@ -58,8 +58,24 @@ models:
           rule: neuroinvasive_not_above_all_cases
           contract: contracts/cdc_arbonet_sle.odcs.yaml
           checks: 'Neuroinvasive cases are some of all disease cases (the page: ''All disease cases'' includes all
-            reported neuroinvasive and non-neuroinvasive disease cases), so a state''s neuroinvasive count for a
-            year or period is never above its all-cases count, and never without one. Held on every row on 2026-12-11.'
+            reported neuroinvasive and non-neuroinvasive disease cases), so where a state has both rows for a year
+            or period, its neuroinvasive count is never above its all-cases count. Held on every row on 2026-12-11.'
+  - odcs_check:
+      name: cdc_arbonet_sle_neuroinvasive_row_has_an_all_cases_row
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT year, state, max(CASE WHEN type = 'All disease cases' THEN 1 END)
+          AS has_all, max(CASE WHEN type = 'Neuroinvasive disease cases' THEN 1 END) AS has_neuro FROM {object}
+          GROUP BY year, state) WHERE has_neuro IS NOT NULL AND has_all IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: neuroinvasive_row_has_an_all_cases_row
+          contract: contracts/cdc_arbonet_sle.odcs.yaml
+          checks: 'A state with a neuroinvasive row for a year or period also has an all-cases row: observed on
+            every row on 2026-12-11, but it rests on CDC printing no zero rows, which CDC doesn''t state (see openQuestions),
+            so a warning.'
   - odcs_check:
       name: cdc_arbonet_sle_cumulative_rows_equal_their_years
       arguments:
@@ -77,6 +93,21 @@ models:
             checked for every state and type on 2026-12-11, but not a rule CDC states, so a warning. This check
             adds yearly rows only to compare them with CDC''s own total; no answer is built from the sum.'
   - odcs_check:
+      name: cdc_arbonet_sle_type_is_a_published_type
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE type IS NULL OR type NOT IN ('All disease cases', 'Neuroinvasive
+          disease cases')
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: type_is_a_published_type
+          contract: contracts/cdc_arbonet_sle.odcs.yaml
+          checks: 'Every type is one of the two CDC''s map offers in its ''Type of case'' filter (the page''s dashboard
+            config, read 2026-12-11): both series filter on these exact words, so a relabelled type would empty
+            a series without this check.'
+  - odcs_check:
       name: cdc_arbonet_sle_year_is_a_year_or_the_period
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(year, '[0-9]{4}(-[0-9]{4})?')
@@ -89,6 +120,35 @@ models:
           contract: contracts/cdc_arbonet_sle.odcs.yaml
           checks: Every year is four digits, or two years joined by a hyphen for the cumulative rows (an exact structural
             fact of the file on 2026-12-11); anything else would be read neither as a year nor as a total.
+  - odcs_check:
+      name: cdc_arbonet_sle_legend_band_is_a_map_band
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE legend_categories IS NOT NULL AND legend_categories NOT
+          IN ('1 to 3', '4 to 6', '7 to 10', '>10')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: legend_band_is_a_map_band
+          contract: contracts/cdc_arbonet_sle.odcs.yaml
+          checks: Every band is one of the four on CDC's map legend on 2026-12-11, or blank; a warning, since the
+            band is for display only and CDC may change its bands.
+  - odcs_check:
+      name: cdc_arbonet_sle_fill_rate_legend_categories
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("legend_categories" IS
+          NULL OR trim(CAST("legend_categories" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_legend_categories
+          contract: contracts/cdc_arbonet_sle.odcs.yaml
+          checks: 'No row has a value for the colour band CDC''s map puts the count in, as CDC writes it (''1 to
+            3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for the map, kept as published and never used
+            in place of the count.'
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: cdc_arbonet_sle_rows_staging_to_intermediate
       arguments:
@@ -131,8 +191,9 @@ models:
       missing_codes: []
   - name: year
     data_type: varchar
-    description: 'The year of illness onset as CDC writes it, kept as text: ''2003'' to ''2025'', or ''2003-2025''
-      on CDC''s cumulative rows for the whole period (totalRows).'
+    description: 'The year as CDC writes it, kept as text, probably the year of illness onset (the page''s charts
+      are by onset; not stated for this file, see openQuestions): ''2003'' to ''2025'', or ''2003-2025'' on CDC''s
+      cumulative rows for the whole period (totalRows).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -155,7 +216,8 @@ models:
   - name: reported_cases
     data_type: bigint
     description: Human St. Louis encephalitis virus disease cases of the row's type reported to ArboNET for residents
-      of the state with illness onset in the year (or in the whole cumulative period), as published.
+      of the state in the year (probably by illness onset; not stated for the file) or in the whole cumulative period,
+      as published.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -166,7 +228,8 @@ models:
   - name: legend_categories
     data_type: varchar
     description: 'The colour band CDC''s map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to
-      10'', ''>10''): a display band for the map, kept as published and never used in place of the count.'
+      10'', ''>10''): a display band for the map, kept as published and never used in place of the count. Not required:
+      CDC states no rule that every row has one, and a blank band never holds back the counts.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -60,7 +60,9 @@ def test_neuroinvasive_is_part_of_all_cases_and_the_period_totals_its_years(live
     count = {(r["Type"], r["Year"], r["State"]): int(r["Reported Cases"]) for r in records}
     for (t, y, s), n in count.items():
         if t == NEURO:
-            assert n <= count[(ALL, y, s)], (y, s)
+            every = count.get((ALL, y, s))
+            assert every is not None, f"a neuroinvasive row with no all-cases row: {(y, s)}"
+            assert n <= every, (y, s)
     years: dict[tuple[str, str], int] = defaultdict(int)
     for (t, y, s), n in count.items():
         if "-" not in y:

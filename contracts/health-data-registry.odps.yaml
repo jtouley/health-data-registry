@@ -334,6 +334,8 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_arbonet_wnv
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_arbonet_eee
     description: Human Eastern equine encephalitis virus disease cases reported to ArboNET by state of residence and year of illness onset, 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables

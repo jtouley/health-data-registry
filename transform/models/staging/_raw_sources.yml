@@ -95,12 +95,13 @@ sources:
       data_type: varchar
       description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
         map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
-        the map, kept as published and never used in place of the count.)'
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
     - name: Reported Cases
       data_type: varchar
       description: Publisher field Reported Cases, as text; read into reported_cases (Human Eastern equine encephalitis
-        virus disease cases of the row's type reported to ArboNET for residents of the state with illness onset
-        in the year (or in the whole cumulative period), as published.)
+        virus disease cases of the row's type reported to ArboNET for residents of the state in the year (probably
+        by illness onset; not stated for the file) or in the whole cumulative period, as published.)
     - name: State
       data_type: varchar
       description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
@@ -114,8 +115,9 @@ sources:
         case'' filter.)'
     - name: Year
       data_type: varchar
-      description: 'Publisher field Year, as text; read into year (The year of illness onset as CDC writes it, kept
-        as text: ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -164,12 +166,13 @@ sources:
       data_type: varchar
       description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
         map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
-        the map, kept as published and never used in place of the count.)'
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
     - name: Reported Cases
       data_type: varchar
       description: Publisher field Reported Cases, as text; read into reported_cases (Human Jamestown Canyon virus
-        disease cases of the row's type reported to ArboNET for residents of the state with illness onset in the
-        year (or in the whole cumulative period), as published.)
+        disease cases of the row's type reported to ArboNET for residents of the state in the year (probably by
+        illness onset; not stated for the file) or in the whole cumulative period, as published.)
     - name: State
       data_type: varchar
       description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
@@ -182,8 +185,9 @@ sources:
         or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
     - name: Year
       data_type: varchar
-      description: 'Publisher field Year, as text; read into year (The year of illness onset as CDC writes it, kept
-        as text: ''2011'' to ''2025'', or ''2011-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2011'' to ''2025'', or ''2011-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -232,12 +236,13 @@ sources:
       data_type: varchar
       description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
         map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
-        the map, kept as published and never used in place of the count.)'
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
     - name: Reported Cases
       data_type: varchar
       description: Publisher field Reported Cases, as text; read into reported_cases (Human La Crosse virus disease
-        cases of the row's type reported to ArboNET for residents of the state with illness onset in the year (or
-        in the whole cumulative period), as published.)
+        cases of the row's type reported to ArboNET for residents of the state in the year (probably by illness
+        onset; not stated for the file) or in the whole cumulative period, as published.)
     - name: State
       data_type: varchar
       description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
@@ -250,8 +255,9 @@ sources:
         or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
     - name: Year
       data_type: varchar
-      description: 'Publisher field Year, as text; read into year (The year of illness onset as CDC writes it, kept
-        as text: ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -300,12 +306,13 @@ sources:
       data_type: varchar
       description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
         map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
-        the map, kept as published and never used in place of the count.)'
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
     - name: Reported Cases
       data_type: varchar
       description: Publisher field Reported Cases, as text; read into reported_cases (Human Powassan virus disease
-        cases of the row's type reported to ArboNET for residents of the state with illness onset in the year (or
-        in the whole cumulative period), as published.)
+        cases of the row's type reported to ArboNET for residents of the state in the year (probably by illness
+        onset; not stated for the file) or in the whole cumulative period, as published.)
     - name: State
       data_type: varchar
       description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
@@ -318,8 +325,9 @@ sources:
         or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
     - name: Year
       data_type: varchar
-      description: 'Publisher field Year, as text; read into year (The year of illness onset as CDC writes it, kept
-        as text: ''2004'' to ''2025'', or ''2004-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2004'' to ''2025'', or ''2004-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -368,12 +376,13 @@ sources:
       data_type: varchar
       description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
         map puts the count in, as CDC writes it (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''): a display band for
-        the map, kept as published and never used in place of the count.)'
+        the map, kept as published and never used in place of the count. Not required: CDC states no rule that every
+        row has one, and a blank band never holds back the counts.)'
     - name: Reported Cases
       data_type: varchar
       description: Publisher field Reported Cases, as text; read into reported_cases (Human St. Louis encephalitis
-        virus disease cases of the row's type reported to ArboNET for residents of the state with illness onset
-        in the year (or in the whole cumulative period), as published.)
+        virus disease cases of the row's type reported to ArboNET for residents of the state in the year (probably
+        by illness onset; not stated for the file) or in the whole cumulative period, as published.)
     - name: State
       data_type: varchar
       description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
@@ -386,8 +395,9 @@ sources:
         or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
     - name: Year
       data_type: varchar
-      description: 'Publisher field Year, as text; read into year (The year of illness onset as CDC writes it, kept
-        as text: ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at

@@ -9,7 +9,7 @@ id_areas: [vector_borne]
 years: {start: 2003, end: 2025}
 geography: [state]
 shape: surveillance_series
-grain: "One row is one type of case (all La Crosse virus disease cases, or neuroinvasive disease cases only), one year of illness onset (or CDC's cumulative 2003-2025 row) and one state of residence (a state), giving the human disease cases reported to ArboNET, as CDC publishes them behind its La Crosse virus historic data map."
+grain: "One row is one type of case (all La Crosse virus disease cases, or neuroinvasive disease cases only), one year (probably of illness onset; not stated for the file) or CDC's cumulative 2003-2025 row, and one state of residence (a state), giving the human disease cases reported to ArboNET, as CDC publishes them behind its La Crosse virus historic data map."
 refresh: annual
 licence:
   # Neither the file nor the historic data page states a licence (read 2026-12-11); public-domain-us-federal is
@@ -41,7 +41,7 @@ caveats:
   - "CDC: 'Surveillance data are reported by county of residence, not the location (county or state) of exposure.' The state is where the patient lives."
   - "Only states that reported at least one case appear for a year: a state with no row has no published count for that year (CDC prints no zero rows). Whether a missing state means none were reported is not stated."
   - "The '2003-2025' rows are CDC's cumulative counts for the whole period; they equal the sum of the yearly rows (checked for every state and type on 2026-12-11) and sit beside them, never added again."
-  - "CDC: 'All data are finalized as of September 16, 2026.' Year is the year of illness onset (the page's charts are by onset). The current season (2026) is preliminary and is not in this file."
+  - "CDC: 'All data are finalized as of September 16, 2026.' Year is probably the year of illness onset (the page's charts are by onset; not stated for this file). The current season (2026) is preliminary and is not in this file."
   - "Counts only: CDC publishes no state incidence in this file. A rate per 100,000 here is computed from the Census population of the state of residence; with so few cases a year, read any rate with care."
 gbd:
   location_column: state
@@ -61,10 +61,6 @@ conditions:
     - alias: "La Crosse encephalitis"
       label: "La Crosse virus disease"
       source: "https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html (CDC's page path /la-crosse-encephalitis/ for the same data; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "La Crosse virus neuroinvasive disease"
-      label: "La Crosse virus disease"
-      source: "https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html (the map's 'Type of case' filter names 'Neuroinvasive disease cases' of La Crosse virus disease; read 2026-12-11)"
       review: publisher_codebook
 contract: contracts/cdc_arbonet_lac.odcs.yaml
 semantic_model: semantic/cdc_arbonet_lac.yaml

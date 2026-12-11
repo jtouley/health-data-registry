@@ -101,6 +101,23 @@ def test_a_rate_and_a_trend_answer_for_a_state(real: tuple[Registry, Engine, tup
     assert isinstance(trend, dict) and "refused" not in trend, trend
 
 
+def _neuro_wordings(label: str) -> list[str]:
+    """'Neuroinvasive <label>' and '<virus> neuroinvasive disease', the two wordings the series label carries."""
+    virus = label.removesuffix(" disease")
+    return [f"Neuroinvasive {label}", f"{virus} neuroinvasive disease"]
+
+
+@pytest.mark.parametrize(("ds_id", "label"), [s[:2] for s in SOURCES], ids=IDS)
+def test_a_neuroinvasive_wording_reads_only_the_neuroinvasive_series(ds_id: str, label: str) -> None:
+    """Each wording of neuroinvasive disease names that series alone, never the all-cases series beside it, as for
+    cdc_arbonet_wnv (an alias to the dataset's one label would return both)."""
+    reg = load_registry(ROOT)
+    for asked in _neuro_wordings(label):
+        for source_id in (ds_id, None):
+            found = [s for d, s in tools.series_for(reg, asked, None, source_id) if d.id == ds_id]
+            assert [s.filters for s in found] == [{"type_of_case": NEURO}], (asked, source_id)
+
+
 @pytest.mark.parametrize(("ds_id", "label"), [s[:2] for s in SOURCES], ids=IDS)
 def test_a_question_naming_the_disease_finds_this_source(ds_id: str, label: str) -> None:
     rows = tools.suggest_datasets(load_registry(ROOT), f"{label} cases by state each year", fmt="json")
@@ -126,7 +143,13 @@ def test_each_rule_fires_on_the_case_it_names(ds_id: str) -> None:
     neuro = "neuroinvasive_not_above_all_cases"
     assert _status(ds_id, [(ALL, "2025", "MI", 5), (NEURO, "2025", "MI", 5)], neuro) == "pass"
     assert _status(ds_id, [(ALL, "2025", "MI", 4), (NEURO, "2025", "MI", 5)], neuro) == "fail"
-    assert _status(ds_id, [(NEURO, "2025", "MI", 5)], neuro) == "fail"
+    assert _status(ds_id, [(NEURO, "2025", "MI", 5)], neuro) == "pass"  # the warning below watches a lone row
+    alone = "neuroinvasive_row_has_an_all_cases_row"
+    assert _status(ds_id, [(ALL, "2025", "MI", 5), (NEURO, "2025", "MI", 5)], alone) == "pass"
+    assert _status(ds_id, [(NEURO, "2025", "MI", 5)], alone) == "warn"
+    kind = "type_is_a_published_type"
+    assert _status(ds_id, [(ALL, "2025", "MI", 5), (NEURO, "2025", "MI", 5)], kind) == "pass"
+    assert _status(ds_id, [("Neuroinvasive cases", "2025", "MI", 5)], kind) == "fail"
     cum = "cumulative_rows_equal_their_years"
     good = [(ALL, "2024", "MI", 2), (ALL, "2025", "MI", 3), (ALL, "2024-2025", "MI", 5)]
     assert _status(ds_id, good, cum) == "pass"
