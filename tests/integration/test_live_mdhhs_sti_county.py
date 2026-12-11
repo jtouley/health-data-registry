@@ -46,7 +46,8 @@ def live() -> Read:
         fetched.append(raw)
         return raw
 
-    scope = {"area_code": frozenset({"0", "82"})}  # Michigan and Wayne County, both statistics: 4 pages
+    # Michigan and Wayne County (a place is its kind and its code together), both statistics: 4 pages
+    scope = {"area_type": frozenset({"S", "C"}), "area_code": frozenset({"0", "82"})}
     records = [
         {k: (None if v is None else str(v)) for k, v in r.items()}
         for page in pages(ds.entry, get, scope=scope, live=True)
