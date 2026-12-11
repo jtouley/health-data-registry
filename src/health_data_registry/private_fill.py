@@ -128,6 +128,7 @@ def fill(
     from health_data_registry import private
     from health_data_registry.adapters import pages
     from health_data_registry.crawl import MIN_INTERVAL_S
+    from health_data_registry.fetch import FetchRefused
 
     private.require_private(ds)
     if not ds.entry.models_in_memory:
@@ -152,7 +153,9 @@ def fill(
                     records += [
                         {k: (None if v is None else str(v)) for k, v in r.items()} for r in page.records
                     ]
-            except Exception as e:  # noqa: BLE001 - the parts already stored stay; the summary says where it stopped
+            # A publisher or network failure, a refusal by the access policy, or a layout change: the parts already
+            # stored stay, and the summary says where it stopped.
+            except (FetchRefused, OSError, ValueError, RuntimeError) as e:
                 summary.failed, summary.reason = part.name, str(e) or type(e).__name__
                 return summary
             summary.rows += private.write_records(lake, ds, part.name, records, fetches)
