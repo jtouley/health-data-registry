@@ -7,13 +7,13 @@ import re
 from pathlib import Path
 
 from health_data_registry import transform_gen as tg
-from health_data_registry.registry import load_registry
+from health_data_registry.registry import Contract, load_registry
 
 REPO = Path(__file__).resolve().parent.parent
 
 
-def _cases(contract: object, column: str) -> list[tuple[str, str]]:
-    prop = next(p for p in tg._mart_properties(contract) if p["name"] == column)  # type: ignore[arg-type]
+def _cases(contract: Contract, column: str) -> list[tuple[str, str]]:
+    prop = next(p for p in tg._mart_properties(contract) if p["name"] == column)
     spec = tg._custom_props(prop)[tg.DERIVED_BY]
     return [(c["when"]["matches"], c["then"]) for c in spec["cases"]]
 
@@ -21,7 +21,9 @@ def _cases(contract: object, column: str) -> list[tuple[str, str]]:
 def test_the_vpd_port_keeps_each_catalogued_vaccine_preventable_label_and_names_its_disease() -> None:
     reg = load_registry(REPO)
     port = {c.id: c for _p, c in tg.model_contracts(REPO)}["vpd_nndss_weekly"]
-    pattern = str(tg.rows_where(port)["matches"])  # type: ignore[index]
+    rows = tg.rows_where(port)
+    assert rows is not None
+    pattern = str(rows["matches"])
     labels = list(reg.get("cdc_nndss_weekly").entry.conditions.labels)
     kept = [label for label in labels if re.fullmatch(pattern, label)]
     diseases = {
