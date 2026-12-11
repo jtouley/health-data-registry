@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_foodnet_annual
 name: "FoodNet Fast annual summaries: enteric infections and incidence, FoodNet sites, 1996-2024"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -73,6 +73,13 @@ schema:
         type: sql
         description: "Structural fact of the three tables (read 2026-12-11): a site row names its site and no age group, an age row names its age group and no site, and only a case-count row has hospitalizations, deaths, outbreak- and travel-associated counts. A row breaking this means the layout changed."
         query: "SELECT COUNT(*) FROM {object} WHERE (summary_table = 'PathogenBySite') <> (site IS NOT NULL) OR (summary_table = 'PathogenByAge') <> (age_group IS NOT NULL) OR (summary_table = 'PathogenCaseCounts') <> (hospitalized IS NOT NULL AND deaths IS NOT NULL AND outbreak_associated IS NOT NULL AND travel_associated IS NOT NULL)"
+        mustBe: 0
+      - id: hospitalized_and_deaths_within_infections
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "The case-count table counts hospitalizations and deaths among the infections it counts (CDC's table: 'hospitalizations' and 'deaths' of the laboratory-diagnosed infections), so neither is above the row's infections. A row breaking this is still served, with this rule's caveat; a warning, never a hold."
+        query: "SELECT COUNT(*) FROM {object} WHERE summary_table = 'PathogenCaseCounts' AND (hospitalized > cases OR deaths > cases)"
         mustBe: 0
     properties:
       - name: summary_table
@@ -207,6 +214,25 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: NumberHospitalized}
           - {property: unit, value: "hospitalized patients"}
+          - property: measureMeaning
+            value:
+              is: "CDC FoodNet's count of patients with a laboratory-diagnosed infection with the pathogen in all FoodNet sites together in one year who were hospitalized, as published (CDC's table: 'hospitalizations')."
+              isNot: "Not hospitalizations in a whole state or the United States (FoodNet covers its surveillance sites only), not a rate or a share of infections, and not admissions CDC attributes to the infection as their cause: the summaries say only that the patients were hospitalized. Never added across pathogens."
+        quality:
+          - id: hospitalized_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of hospitalized patients, so never below zero."
+          - id: total_hospitalized_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of hospitalized patients, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds pathogens together)."
       - name: deaths
         physicalType: BIGINT
         logicalType: integer
@@ -220,6 +246,14 @@ schema:
             value:
               is: "CDC FoodNet's count of patients with a laboratory-diagnosed infection with the pathogen in all FoodNet sites together in one year who died, as published."
               isNot: "Not deaths in a whole state or the United States (FoodNet covers its surveillance sites only), and not deaths CDC attributes to the infection as their cause: the summaries say only that the patients died. Never added across pathogens."
+        quality:
+          - id: deaths_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of patients who died, so never below zero."
       - name: outbreak_associated
         physicalType: BIGINT
         logicalType: integer
@@ -276,7 +310,8 @@ customProperties:
   - property: caseDefinitions
     value:
       - {condition: "Campylobacter (FoodNet)", effectiveYear: 2024, definition: "As of 2024, FoodNet collects data only on Campylobacter infections diagnosed by culture. In previous years, FoodNet collected data on infections diagnosed by culture or CIDTs. Due to this change, the number of Campylobacter infections from 2024 onward are not comparable to previous years. (FoodNet Fast's footnote, read 2026-12-11)"}
-    description: "The one change in what is counted that FoodNet Fast dates itself. get_trend splits a Campylobacter trend at 2024 and never joins the parts."
+      - {condition: "Campylobacter hospitalizations (FoodNet)", effectiveYear: 2024, definition: "As of 2024, FoodNet collects data only on Campylobacter infections diagnosed by culture. In previous years, FoodNet collected data on infections diagnosed by culture or CIDTs. Due to this change, the number of Campylobacter infections from 2024 onward are not comparable to previous years. (FoodNet Fast's footnote, read 2026-12-11)"}
+    description: "The one change in what is counted that FoodNet Fast dates itself. get_trend splits a Campylobacter trend (infections, incidence, deaths or hospitalizations) at 2024 and never joins the parts."
   - property: unreliableRule
     value:
       kind: none

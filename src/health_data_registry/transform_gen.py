@@ -579,7 +579,7 @@ def model_layer(contract: Contract) -> str:
 # (or its own name), or, when it declares `derivedBy`, an expression built from that declaration:
 #   {value: <value>}                                      one value on every row
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
-#   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
+#   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>[, otherwiseWarns: true]}
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
 # one of a list of text values), below (c < value), matches (c,
@@ -588,6 +588,10 @@ def model_layer(contract: Contract) -> str:
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
 # contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
 # catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
+# `otherwiseWarns: true` says the otherwise value is a fallback the publisher's labels should never reach (a Measure
+# ID with a suffix the contract doesn't list): its literal text then gets a warning test that no row takes it, so
+# a new label shows up instead of passing as a declared value. Every case and the otherwise must then be literal
+# text, with no case giving the otherwise's text. The row is kept, with its fallback (hard rule 2).
 #
 # The mart also declares how it will key to the conformed dimensions (ADR 0020): `conformedDimensions` names, for
 # each of place, condition and time, the mart column that holds it, or {none: <reason>} where the source has none.
@@ -605,6 +609,7 @@ MART_SOURCE = "source"
 SOURCE_MODEL = "sourceModel"
 CALENDAR = "calendar"
 DERIVED_BY = "derivedBy"
+OTHERWISE_WARNS = "otherwiseWarns"
 CANDIDATE_KEY = "candidateKey"
 CONFORMED = "conformedDimensions"
 CONFORMED_DIMENSIONS = ("place", "condition", "time")
@@ -781,7 +786,8 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
         return _value_sql(spec["value"], ds, known)
     if set(spec) == {"concat"}:
         return " || ".join(_part_sql(c, ds, known) for c in spec["concat"])
-    if set(spec) == {"cases", "otherwise"}:
+    if set(spec) in ({"cases", "otherwise"}, {"cases", "otherwise", OTHERWISE_WARNS}):
+        _check_otherwise_warns(spec)
         # A branch is reached only when every earlier condition failed, so a column an earlier condition tests as
         # empty (filled: false, blank: true) is filled in every later branch, as is one its own condition tests
         # as filled.
@@ -797,7 +803,33 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
             return otherwise
         branches = "".join(f" when {when} then {then}" for when, then in whens)
         return f"case{branches} else {otherwise} end"
-    raise ValueError(f"a derivedBy declares value, concat, or cases and otherwise: {dict(spec)!r}")
+    raise ValueError(
+        f"a derivedBy declares value, concat, or cases and otherwise (optionally otherwiseWarns): {dict(spec)!r}"
+    )
+
+
+def _check_otherwise_warns(spec: Mapping[str, Any]) -> None:
+    """Refuse an otherwiseWarns whose warning test could misfire or could not name the value: it must be true, on a
+    cases derivation with an otherwise, every outcome literal text (so the declared-values test reads the same list
+    and no case resolves later to the otherwise's text), and an otherwise no case gives."""
+    if OTHERWISE_WARNS not in spec:
+        return
+    if set(spec) != {"cases", "otherwise", OTHERWISE_WARNS}:
+        raise ValueError(
+            f"a derivedBy's {OTHERWISE_WARNS} goes only on cases with an otherwise: {dict(spec)!r}"
+        )
+    if spec[OTHERWISE_WARNS] is not True:
+        raise ValueError(
+            f"a derivedBy's {OTHERWISE_WARNS} must be true (leave it out for no warning): {dict(spec)!r}"
+        )
+    cases = spec["cases"]
+    if not isinstance(cases, list) or not all(isinstance(c, Mapping) and "then" in c for c in cases):
+        raise ValueError(f"a derivedBy's cases are a list of {{when, then}}: {dict(spec)!r}")
+    if _labels(spec) is None or spec["otherwise"] in [c["then"] for c in cases]:
+        raise ValueError(
+            f"a derivedBy with {OTHERWISE_WARNS} gives literal text in every case and its otherwise, and an "
+            f"otherwise that no case gives: {dict(spec)!r}"
+        )
 
 
 def _labels(spec: Mapping[str, Any]) -> list[str] | None:
@@ -898,7 +930,8 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
 
 def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """A generated mart's own tests: its row count equals int_<source>'s; each cases column gives only the labels
-    its contract declares; a declared candidate key (not yet confirmed as the key) holds, as a warning; and, where
+    its contract declares, and never its otherwise where the contract marks that otherwiseWarns (a warning); a
+    declared candidate key (not yet confirmed as the key) holds, as a warning; and, where
     its conformed place declares a level, each place has one level, as a warning."""
     source_model, model = mart_input(contract), contract.id
     tests: list[dict[str, Any]] = [
@@ -936,7 +969,11 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
         )
     column_tests: dict[str, list[dict[str, Any]]] = {}
     for prop in _mart_properties(contract):
-        labels = _labels(_custom_props(prop).get(DERIVED_BY) or {})
+        spec = _custom_props(prop).get(DERIVED_BY) or {}
+        if not isinstance(spec, Mapping):
+            raise ValueError(f"{model}.{prop['name']}: a derivedBy is a mapping: {spec!r}")
+        _check_otherwise_warns(spec)
+        labels = _labels(spec)
         if labels:
             column_tests[str(prop["name"])] = [
                 {
@@ -947,6 +984,18 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
                     }
                 }
             ]
+        if OTHERWISE_WARNS in spec:
+            # The fallback passes the declared-values test above, so a label the contract never listed would pass
+            # every test: warn when any row takes it (#643). Nothing is removed; the row keeps its fallback.
+            column_tests.setdefault(str(prop["name"]), []).append(
+                {
+                    "dbt_expectations.expect_column_values_to_not_be_in_set": {
+                        "name": f"{model}_{prop['name']}_never_otherwise",
+                        "arguments": {"value_set": [_lit(spec["otherwise"])], "quote_values": False},
+                        "config": {"severity": "warn"},
+                    }
+                }
+            )
     return tests, column_tests
 
 
@@ -1086,18 +1135,74 @@ def view_mart(
             f"{contract.id}: a {VIEW} keeps every column of {mart.id}, its flags, statuses and provenance "
             f"included; it leaves out {', '.join(left_out)}"
         )
-    if conformed_dimensions(contract) is None:
+    view_dims = conformed_dimensions(contract)
+    if view_dims is None:
         raise ValueError(f"{contract.id}: a {VIEW} declares its conformedDimensions")
+    named = _view_names(contract)
+    mart_dims = conformed_dimensions(mart)
+    if mart_dims is not None:
+        expected = {
+            dim: ({**b, "column": named[str(b["column"])]} if "column" in b else dict(b))
+            for dim, b in mart_dims.items()
+        }
+        if view_dims != expected:
+            raise ValueError(
+                f"{contract.id}: a {VIEW} declares {mart.id}'s conformedDimensions, with its own column names"
+            )
+    _view_candidate_key(contract, mart)
+    mart_limits = _limitations(mart)
+    if mart_limits and mart_limits not in _limitations(contract):
+        raise ValueError(
+            f"{contract.id}: a {VIEW}'s limitations carry {mart.id}'s word for word, open questions included"
+        )
     return mart, ds
+
+
+def _limitations(contract: Contract) -> str:
+    """A contract's description.limitations, with runs of whitespace made one space."""
+    description = contract.raw.get("description")
+    text = description.get("limitations") if isinstance(description, Mapping) else None
+    return " ".join(str(text or "").split())
+
+
+def _view_names(contract: Contract) -> dict[str, str]:
+    """Each mart column a view selects (by sourceField, or by name) and the name the view gives it."""
+    return {
+        str(_custom_props(p).get("sourceField") or p["name"]): str(p["name"])
+        for p in _mart_properties(contract)
+        if DERIVED_BY not in _custom_props(p)
+    }
 
 
 def _view_read(contract: Contract) -> set[str]:
     """The mart columns a view selects (by sourceField, or by name)."""
-    return {
-        str(_custom_props(p).get("sourceField") or p["name"])
-        for p in _mart_properties(contract)
-        if DERIVED_BY not in _custom_props(p)
-    }
+    return set(_view_names(contract))
+
+
+def _view_candidate_key(contract: Contract, mart: Contract) -> list[str] | None:
+    """The key a view's warn test watches: its own candidateKey, which must be its mart's (with the view's column
+    names) when the mart declares one, else the mart's key; None when neither declares one."""
+    named = _view_names(contract)
+    mart_key = _custom_props((mart.raw.get("schema") or [{}])[0]).get(CANDIDATE_KEY)
+    carried = (
+        [named[str(c)] for c in mart_key] if mart_key and all(str(c) in named for c in mart_key) else None
+    )
+    own = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CANDIDATE_KEY)
+    if own is None:
+        return carried
+    names = {str(p["name"]) for p in _mart_properties(contract)}
+    if (
+        not isinstance(own, list)
+        or not own
+        or not all(isinstance(c, str) and c in names for c in own)
+        or len(set(own)) != len(own)
+    ):
+        raise ValueError(f"{contract.id}: a {VIEW} candidateKey lists distinct columns of the view")
+    if mart_key and own != carried:
+        raise ValueError(
+            f"{contract.id}: a {VIEW} candidateKey is {mart.id}'s, with its own column names: {carried}"
+        )
+    return [str(c) for c in own]
 
 
 def _view_column_differs(view: Mapping[str, Any], mart: Mapping[str, Any], *, describe: bool) -> str | None:
@@ -1129,8 +1234,8 @@ def view_sql(contract: Contract, contract_path: str, mart: Contract, ds: Dataset
     where = _view_where_sql(_view_where(contract, mart_view(contract) or {}))
     return (
         f"-- {HEADER.format(src=contract_path)}\n"
-        f"-- A data product view: the rows of {mart.id} "
-        + ("its where keeps" if where else "all of them")
+        "-- A data product view: "
+        + (f"the rows of {mart.id} its where keeps" if where else f"every row of {mart.id}")
         + ", none changed, added or summed; each column is\n"
         "-- selected from the mart as its contract's sourceField says, or one declared value on every row.\n"
         "select\n" + ",\n".join(columns) + f"\nfrom {_ref(mart.id)}\n" + (f"where {where}\n" if where else "")
@@ -1141,10 +1246,13 @@ def view_tests(
     contract: Contract, mart: Contract
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """A view's product tests. Errors: its row count equals the mart's rows that its where keeps, and its where
-    column holds only the declared values. Warnings, which block nothing: the mart's candidate key holds on the
-    view; each declared value is in the data, so a label the publisher drops or renames shows as a port that lost a
-    series; and no mart row is left out whose value matches a declared one once case and outer spaces are ignored,
-    so a respelt label shows rather than vanishing from the port."""
+    column holds only the declared values (it can't fail while the where stands; it guards the SQL against a later
+    edit). Warnings, which block nothing: the view's candidate key (its own, or its mart's) holds on the view; each
+    declared value is in the data, so a label the publisher drops or renames shows as a port that lost a series; and
+    no mart row is left out whose value matches a declared one once case and outer spaces are ignored, so a respelt
+    label shows rather than vanishing from the port. That last test catches case and spacing only: a reworded label
+    (say, "Candida auris, clinical cases") is caught by the source contract's own label rules and by the
+    each-declared-present warning, not here."""
     view = mart_view(contract) or {}
     where = _view_where(contract, view)
     arguments: dict[str, Any] = {"compare_model": f"ref('{view['model']}')"}
@@ -1158,18 +1266,14 @@ def view_tests(
             }
         }
     ]
-    named = {
-        str(_custom_props(p).get("sourceField") or p["name"]): str(p["name"])
-        for p in _mart_properties(contract)
-        if DERIVED_BY not in _custom_props(p)
-    }
-    candidate = _custom_props((mart.raw.get("schema") or [{}])[0]).get(CANDIDATE_KEY)
-    if candidate and all(str(c) in named for c in candidate):
+    named = _view_names(contract)
+    candidate = _view_candidate_key(contract, mart)
+    if candidate:
         tests.append(
             {
                 "one_row_per_key": {
                     "name": f"{contract.id}_candidate_key_holds",
-                    "arguments": {"columns": [named[str(c)] for c in candidate]},
+                    "arguments": {"columns": candidate},
                     "config": {"severity": "warn"},
                 }
             }

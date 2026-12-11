@@ -1259,3 +1259,90 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
         ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
     ) in sql
+
+
+def test_otherwise_warns_adds_a_warning_that_no_row_takes_the_fallback(tmp_path: Path) -> None:
+    # #643: a fallback the publisher's labels should never reach passes the declared-values test, so a new label
+    # would pass every test; otherwiseWarns adds a warning (the row is kept with its fallback).
+    text = TOY_MART.replace(
+        "              otherwise: other\n",
+        "              otherwise: other\n              otherwiseWarns: true\n",
+    )
+    model = yaml.safe_load(
+        tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.yml"]
+    )
+    status = next(c for c in model["models"][0]["columns"] if c["name"] == "status")
+    assert status["data_tests"][-1] == {
+        "dbt_expectations.expect_column_values_to_not_be_in_set": {
+            "name": "fct_toy_status_never_otherwise",
+            "arguments": {"value_set": ["'other'"], "quote_values": False},
+            "config": {"severity": "warn"},
+        }
+    }
+    # Without the declaration, a fallback is an ordinary declared value: no warning (most marts' fallbacks are).
+    plain = yaml.safe_load(
+        tg.generate(load_registry(_toy_mart(tmp_path / "plain")))[tg.MODELS_DIR / "marts" / "fct_toy.yml"]
+    )
+    assert "never_otherwise" not in str(plain)
+
+
+_OTHERWISE = "              otherwise: other\n"
+_SMALL = "then: small}\n"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        # Not true: false is refused too, since leaving the key out already means no warning.
+        (_OTHERWISE, _OTHERWISE + "              otherwiseWarns: false\n", "otherwiseWarns must be true"),
+        (_OTHERWISE, _OTHERWISE + "              otherwiseWarns: often\n", "otherwiseWarns must be true"),
+        # A fallback a case also gives: the warning would fire on a declared value.
+        (_OTHERWISE, "              otherwise: small\n              otherwiseWarns: true\n", "no case gives"),
+        # A fallback that isn't literal text: the test could not name it.
+        (
+            _OTHERWISE,
+            "              otherwise: {concat: [{text: x}, reporting_area]}\n              otherwiseWarns: true\n",
+            "literal text in every case",
+        ),
+        # A case resolved later (here from the source contract) could resolve to the otherwise's text.
+        (
+            _SMALL,
+            "then: {sourceContract: unreliableRule.threshold}}\n",
+            "literal text in every case",
+        ),
+    ],
+)
+def test_otherwise_warns_is_refused_where_its_warning_could_not_name_an_unexpected_value(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    text = TOY_MART
+    if old == _SMALL:
+        text = text.replace(_OTHERWISE, _OTHERWISE + "              otherwiseWarns: true\n")
+    assert old in text
+    with pytest.raises(ValueError, match=message):
+        tg.generate(load_registry(_toy_mart(tmp_path, text.replace(old, new))))
+
+
+@pytest.mark.parametrize(
+    "derived_by",
+    [
+        "{value: x, otherwiseWarns: true}",
+        "{cases: [{when: {column: cases, filled: false}, then: a}], otherwiseWarns: true}",
+    ],
+)
+def test_otherwise_warns_outside_cases_with_an_otherwise_is_a_contract_error_not_a_key_error(
+    tmp_path: Path, derived_by: str
+) -> None:
+    # mart_tests runs before mart_sql has checked the derivation's shape, so the check names the declaration itself.
+    old = "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}"
+    assert old in TOY_MART
+    text = TOY_MART.replace(old, "{property: derivedBy, value: " + derived_by + "}")
+    with pytest.raises(ValueError, match="otherwiseWarns goes only on cases with an otherwise"):
+        tg.generate(load_registry(_toy_mart(tmp_path, text)))
+
+
+def test_a_derived_by_that_is_not_a_mapping_is_a_contract_error(tmp_path: Path) -> None:
+    old = "{property: derivedBy, value: {cases: [{when: {column: cases, filled: false}, then: true}], otherwise: false}}"
+    text = TOY_MART.replace(old, '{property: derivedBy, value: "otherwiseWarns cases"}')
+    with pytest.raises(ValueError, match="a derivedBy is a mapping"):
+        tg.generate(load_registry(_toy_mart(tmp_path, text)))
