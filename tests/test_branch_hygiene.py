@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import email.message
+import io
 import re
 import urllib.error
 import urllib.parse
@@ -585,6 +586,19 @@ def test_rate_limited(status: int, headers: dict[str, str], limited: bool) -> No
     assert bh.rate_limited(status, headers) is limited
 
 
+def test_rate_limited_reads_a_secondary_limit_from_the_body() -> None:
+    assert bh.rate_limited(403, {}, "You have exceeded a secondary Rate Limit") is True
+    assert bh.rate_limited(404, {}, "rate limit") is False
+    assert bh.rate_limited(403, {}, "Must have admin rights") is False
+
+
+def test_error_body_is_capped_and_empty_when_unreadable() -> None:
+    msg = email.message.Message()
+    big = urllib.error.HTTPError("https://h.test", 403, "F", msg, io.BytesIO(b"x" * (bh.BODY_PEEK + 10)))
+    assert bh.error_body(big) == "x" * bh.BODY_PEEK
+    assert bh.error_body(urllib.error.HTTPError("https://h.test", 403, "F", msg, None)) == ""
+
+
 def test_a_purge_lists_older_archive_tags(gh: FakeGitHub) -> None:
     gh.refs["refs/tags/archive/claude/mi-sitemap-seeds/2026-11-01"] = {"type": "commit", "sha": sha(9)}
     _, outcomes = run(gh)
@@ -897,10 +911,41 @@ def test_a_new_tag_still_missing_after_every_wait_keeps_the_branch() -> None:
     g.lag = len(bh.READ_BACK_WAITS) + 1
     tag = "archive/feat/x/2026-11-25"
     assert bh.ensure_tag(g, REPO, tag, sha(3), "m", wait=waits.append) == (
-        f"tag {tag} resolves to nothing, not the branch head {sha(3)}"
+        f"tag {tag} was created but still not found after waiting 15 seconds; the branch is kept. "
+        "Check the tag with git ls-remote, then run the job again"
     )
     assert waits == list(bh.READ_BACK_WAITS)
     assert [k for k, _ in g.writes] == ["tag-object", "create-ref"]  # made once, never again
+
+
+def test_a_refused_ref_that_never_shows_reports_the_refusal() -> None:
+    # A 422 on the ref can be GitHub refusing it, not the ref appearing meanwhile: say which refusal it was.
+    waits: list[float] = []
+    g = pr_repo()
+    tag = "archive/feat/x/2026-11-25"
+    g.fail[("POST", f"/repos/{REPO}/git/refs")] = 422
+    assert bh.ensure_tag(g, REPO, tag, sha(3), "m", wait=waits.append) == (
+        f"GitHub refused the tag {tag} (POST /repos/{REPO}/git/refs: HTTP 422) "
+        "and it was still not found after 15 seconds"
+    )
+    assert waits == list(bh.READ_BACK_WAITS)
+
+
+def test_a_tag_object_still_missing_after_every_wait_is_named() -> None:
+    waits: list[float] = []
+    g = pr_repo()
+    g.refs["refs/tags/v"] = {"type": "tag", "sha": "tagobj9"}
+    g.lag_objects = {"tagobj9": len(bh.READ_BACK_WAITS) + 1}
+    g.tag_objects["tagobj9"] = {"type": "commit", "sha": sha(3)}
+    with pytest.raises(bh.ApiError) as err:
+        bh.read_back(g, REPO, "v", waits.append)
+    assert err.value.status == 404  # the ref is there: say its tag object is missing, not "nothing"
+    assert waits == list(bh.READ_BACK_WAITS)
+
+
+def test_read_back_waits_are_all_above_zero() -> None:
+    # A 0 would be skipped and a negative one would crash the run in time.sleep.
+    assert bh.READ_BACK_WAITS and all(w > 0 for w in bh.READ_BACK_WAITS)
 
 
 def test_read_back_waits_only_on_a_missing_tag() -> None:
@@ -1061,11 +1106,17 @@ def test_github_api_refuses_plain_http_and_no_token() -> None:
 
 
 @pytest.mark.parametrize(
-    ("headers", "said"),
-    [({"x-ratelimit-remaining": "0"}, " (GitHub rate limit)"), ({"x-ratelimit-remaining": "40"}, "")],
+    ("headers", "body", "said"),
+    [
+        ({"x-ratelimit-remaining": "0"}, b"", " (GitHub rate limit)"),
+        ({"x-ratelimit-remaining": "40"}, b"", ""),
+        # A secondary limit can carry neither header and say so only in its body.
+        ({}, b'{"message": "You have exceeded a secondary rate limit."}', " (GitHub rate limit)"),
+        ({}, b'{"message": "Resource not accessible by integration"}', ""),
+    ],
 )
 def test_github_api_says_when_a_refusal_is_the_rate_limit(
-    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str], said: str
+    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str], body: bytes, said: str
 ) -> None:
     # Runs 48433201257 and 48444523015 reported a bare "HTTP 403" on reads the job's token may make.
     msg = email.message.Message()
@@ -1073,7 +1124,7 @@ def test_github_api_says_when_a_refusal_is_the_rate_limit(
         msg[k] = v
 
     def refuse(req: Any, timeout: float) -> Any:
-        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", msg, None)
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", msg, io.BytesIO(body))
 
     monkeypatch.setattr(bh.urllib.request, "urlopen", refuse)
     api = bh.GitHubApi("t")
