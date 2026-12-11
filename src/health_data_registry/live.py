@@ -33,7 +33,7 @@ from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, run_r
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
-from health_data_registry.store import Manifest, RawFetch
+from health_data_registry.store import Manifest, RawFetch, method_record, refuse_method_keys
 
 LIVE_TTL_S = 600.0  # how long parsed publisher records stay in memory; never written to disk
 # How long a browser-read dashboard's records stay in memory (never on disk): its read takes minutes, its data
@@ -88,7 +88,7 @@ class LiveTable:
 
 def fetch_live(ds: Dataset, get: Any) -> LiveTable:
     """Page through the publisher in memory and describe the result; nothing touches the disk."""
-    from health_data_registry.adapters import method_digest, pages
+    from health_data_registry.adapters import pages
     from health_data_registry.crawl import override_notes
 
     fields = sorted({c.source_field for c in ds.contract.columns})
@@ -97,6 +97,7 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
     layouts: dict[str, str] = {}
     provenance: dict[str, str] = {}
     for page in pages(ds.entry, get, fields=fields, live=True):
+        refuse_method_keys(ds.entry, page.provenance)  # at the first page that clashes, not after the last
         fetches.append(page.fetch)
         layouts.update(page.layout)
         provenance.update(
@@ -123,7 +124,7 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
         origin="publisher",
         notes=[attribution(ds), kept_note(ds, retrieved.isoformat()), *override_notes(get)],
         layouts=layouts,
-        method={"type": ds.entry.source.kind, "digest": method_digest(ds.entry), **provenance},
+        method=method_record(ds.entry, provenance),
     )
     return LiveTable(records=records, manifest=m, fetched=time.monotonic(), dashboard=ds.entry.source.browser)
 
