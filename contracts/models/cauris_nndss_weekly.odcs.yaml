@@ -16,9 +16,10 @@ description:
     never added together, and neither is added to the AR Lab Network''s isolate counts (cauris_arln_resistance): the four
     C. auris counts stay apart. Never add weekly counts into a year, never add a total row to its parts, and never count a
     flagged count as 0. Built by transform/models/marts/cauris_nndss_weekly.sql, generated from this contract''s view of fct_cdc_nndss_weekly.'
-  limitations: 'The limits of fct_cdc_nndss_weekly and its source contract: provisional reported cases by jurisdiction of
-    residence, revised in later weeks. Screening counts people found to carry C. auris (colonisation), not new cases of disease,
-    so it takes no rate per 100,000 people.'
+  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
+    in later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open
+    questions there. Screening counts people found to carry C. auris (colonisation), not new cases of disease, so it
+    takes no rate per 100,000 people.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
@@ -59,6 +60,15 @@ schema:
       time:
         column: mmwr_week
         grain: week
+  - property: candidateKey
+    value:
+    - reporting_area
+    - mmwr_year
+    - mmwr_week
+    - condition
+    description: The grain this view states (one row per reporting area, MMWR year, MMWR week and C. auris label), not a
+      publisher's key (hard rule 1); fct_cdc_nndss_weekly declares none. A warning-level test watches it, so clinical and
+      screening rows that repeat or merge show.
   - property: totalRows
     value: is_total_row
   properties:

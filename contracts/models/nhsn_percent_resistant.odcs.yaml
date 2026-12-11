@@ -16,8 +16,9 @@ description:
     to its 'All ...' margin or one value. Never add percents, never add a margin or total row to the rows beside it, and never
     add isolates to another source's counts. Built by transform/models/marts/nhsn_percent_resistant.sql, generated from this
     contract's view of fct_cdc_nhsn_ar_hai.
-  limitations: 'The limits of fct_cdc_nhsn_ar_hai and its source contract: isolates from healthcare-associated infections
-    only, not every infection; a percent only where at least 20 isolates were tested.'
+  limitations: 'The same limits as the source contract: isolates from healthcare-associated infections only; a percent
+    only where at least 20 isolates were tested; whether places are by facility or patient residence, and what an empty
+    suppression indicator means, are open questions there.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nhsn_ar_hai.odcs.yaml

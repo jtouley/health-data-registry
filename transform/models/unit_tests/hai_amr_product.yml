@@ -3,8 +3,8 @@
 #    them as two rows, never one summed row: a clinical and a screening count for one area and week both pass
 #    through unchanged. Another condition and a label in other letter case are not kept. A count CDC flagged '-'
 #    stays empty with its status, never a zero.
-# 2. nhsn_percent_resistant keeps every row of its mart, a suppressed percent included (empty, with its status),
-#    and names its source.
+# 2. nhsn_percent_resistant keeps every row of its mart, a suppressed percent included (empty, with the mart's own
+#    status and CDC's suppression indicator, its tested count still shown), and names its source.
 version: 2
 unit_tests:
 - name: cauris_nndss_weekly_keeps_clinical_and_screening_apart_and_changes_nothing
@@ -27,9 +27,9 @@ unit_tests:
   given:
   - input: ref('fct_cdc_nhsn_ar_hai')
     rows:
-    - {year: 2023, place: Michigan, phenotype: Methicillin-resistant Staphylococcus aureus, isolates_tested: 400, percent_resistant: 41.5, value_status: published, snapshot_id: s1}
-    - {year: 2023, place: Ohio, phenotype: Methicillin-resistant Staphylococcus aureus, isolates_tested: null, percent_resistant: null, value_status: "not published: suppressed by CDC", snapshot_id: s1}
+    - {year: 2023, place: Michigan, phenotype: Methicillin-resistant Staphylococcus aureus, isolates_tested: 400, percent_resistant: 41.5, suppressed_by_cdc: false, value_status: published, snapshot_id: s1}
+    - {year: 2023, place: Ohio, phenotype: Methicillin-resistant Staphylococcus aureus, isolates_tested: 35, percent_resistant: null, suppressed_by_cdc: true, value_status: suppressed by CDC, snapshot_id: s1}
   expect:
     rows:
-    - {source_id: cdc_nhsn_ar_hai, place: Michigan, percent_resistant: 41.5, value_status: published, snapshot_id: s1}
-    - {source_id: cdc_nhsn_ar_hai, place: Ohio, percent_resistant: null, value_status: "not published: suppressed by CDC", snapshot_id: s1}
+    - {source_id: cdc_nhsn_ar_hai, place: Michigan, isolates_tested: 400, percent_resistant: 41.5, suppressed_by_cdc: false, value_status: published, snapshot_id: s1}
+    - {source_id: cdc_nhsn_ar_hai, place: Ohio, isolates_tested: 35, percent_resistant: null, suppressed_by_cdc: true, value_status: suppressed by CDC, snapshot_id: s1}

@@ -15,8 +15,9 @@ description:
   usage: Read one cell, or follow one topic, view, epidemiologic class and stratum over the years. Never add rates, never
     add a Total row to the strata beside it, and never add strata across views (each view counts the same cases again). Built
     by transform/models/marts/cdi_eip_annual.sql, generated from this contract's view of fct_cdc_haicviz_cdi.
-  limitations: 'The limits of fct_cdc_haicviz_cdi and its source contract: the Emerging Infections Program catchment areas
-    combined, not a state or the nation; data through 2022.'
+  limitations: 'The same limits as the source contract: EIP catchment areas combined, no state values, data through 2022;
+    the strain-type unit, the rate denominators and the healthcare- and community-associated definitions are open
+    questions there. The catchment areas combined are not a state or the nation.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_haicviz_cdi.odcs.yaml

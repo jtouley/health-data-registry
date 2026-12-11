@@ -16,8 +16,10 @@ description:
     case counts (cauris_nndss_weekly), never add rows across drugs (one isolate is tested against every drug), and never add
     the United States row to the states beside it. Built by transform/models/marts/cauris_arln_resistance.sql, generated from
     this contract''s view of fct_cdc_arln_cauris.'
-  limitations: 'The limits of fct_cdc_arln_cauris and its source contract: a convenience sample of clinical, surveillance
-    and outbreak isolates; resistance by CDC''s tentative breakpoints, not clinical ones.'
+  limitations: 'The same limits as the source contract: a convenience sample of isolates, not cases or people; resistance
+    by CDC''s tentative breakpoints; what the rows with no state are and whose state a row is are open questions there.
+    The isolates are clinical, surveillance and outbreak isolates, and CDC''s tentative breakpoints are not clinical
+    ones.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_arln_cauris.odcs.yaml
