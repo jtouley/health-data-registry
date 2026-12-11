@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: sti_us_annual
 name: Data product view - STI national cases by year from CDC STI Surveillance
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,8 +14,8 @@ description:
   usage: 'Read one infection''s national count for one year. Never add infections together, and never add these counts to
     NNDSS''s (sti_nndss_weekly): the two are different counts of different case groupings, shown side by side. Built by transform/models/marts/sti_us_annual.sql,
     generated from this contract''s view of fct_cdc_sti_annual.'
-  limitations: 'The limits of fct_cdc_sti_annual and its source contract: national only (the 50 states and DC, no territories),
-    2015 to 2024, with 2024 provisional; no states, counties or cities.'
+  limitations: 'The same limits as the source contract: national only (50 states and DC), 2024 provisional. No
+    territories; 2015 to 2024; no states, counties or cities.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_sti_annual.odcs.yaml
