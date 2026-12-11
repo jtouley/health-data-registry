@@ -734,12 +734,17 @@ def no_gbd_cause(registry: Registry, topic: str) -> list[str]:
     """Why GBD has no cause for these words, as the catalog entries of the sources reporting them record it
     (gbd.no_cause); [] when no entry records one. A no_cause often speaks of a source's measure ("vaccination
     coverage is not a GBD measure"), not of the condition, so it counts only when every source reporting the words
-    records one and no catalog crosswalk maps them to a GBD cause: COVID-19 deaths still get their GBD call."""
+    records one and no catalog crosswalk maps them to a GBD cause: COVID-19 deaths still get their GBD call. A
+    source with a crosswalk of its own that maps none of these words (a multi-condition table such as NNDSS's
+    annual Table 2, which crosswalks other conditions) says nothing about them, so it is left out of that count."""
     want = coverage.question_words(topic) - coverage.GENERIC_WORDS - STOP_WORDS
     if not want or _gbd_crosswalk_named(registry, topic) or _gbd_cause_names(registry, topic):
         return []
     reporting = [
-        ds for ds in registry if coverage.condition_hits(want, coverage.declared_coverage(ds).condition_words)
+        ds
+        for ds in registry
+        if coverage.condition_hits(want, coverage.declared_coverage(ds).condition_words)
+        and (ds.entry.gbd.no_cause or not ds.entry.gbd.causes)
     ]
     if not reporting or not all(ds.entry.gbd.no_cause for ds in reporting):
         return []
@@ -2394,6 +2399,17 @@ def condition_groups(matches: Sequence[tuple[Dataset, Series]]) -> list[int]:
         if xw is not None:
             parent[find(k)] = find(("gbd", xw.cause, xw.pathogen or ""))
         keys.append(k)
+    # A header printed under a group header ("Hepatitis, Viral Disease†, Hepatitis A, acute" in NNDSS's annual
+    # Table 2) joins the condition another series names by its own key alone ("Hepatitis A"): the group only
+    # files it, so its trailing parts are the condition's name.
+    own = set(keys)
+    for (_, s), k in zip(matches, keys, strict=True):
+        parts = s.condition.rsplit(",", 1)[0].split(",")
+        for i in range(1, len(parts)):
+            tail = (spelling_key(",".join(parts[i:])),)
+            if tail in own:
+                parent[find(k)] = find(tail)
+                break
     roots = [find(k) for k in keys]
     number = {r: i for i, r in enumerate(dict.fromkeys(roots))}
     return [number[r] for r in roots]

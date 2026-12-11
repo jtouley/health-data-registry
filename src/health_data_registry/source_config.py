@@ -375,19 +375,56 @@ GENERIC_HEADER_WORDS: Final[tuple[str, ...]] = ("Total", "Totals", "Average", "G
 
 
 class PdfTableSpec(Strict):
-    """Where a PDF table's label columns are and what marks a suppressed cell (reviewed facts, hard rule 1)."""
+    """Where a PDF table's label columns are and what marks a suppressed cell (reviewed facts, hard rule 1).
 
-    group_header: str = "Group"
+    ``cells`` says how the table's cells are found. ``geometry`` (the default): from where the words sit and the
+    horizontal borders under each row, for Word exports with a merged group column (pdf_tables.parse_tables).
+    ``ruled``: every cell is a drawn box, as in CDC's NNDSS annual tables, so the grid itself gives the cells
+    (pdf_tables.parse_ruled); a header or label wrapped over several lines in its box is one cell, its lines
+    joined with a space, and a header of several levels gives each column its stacked cells joined with
+    ``header_separator``. A ruled table may have no group column (``group_header: null``); its rows are then
+    grouped, for reconciliation only, by ``section_rows``: a row whose label matches heads the rows under it,
+    up to the next such row (a region and its states)."""
+
+    cells: Literal["geometry", "ruled"] = "geometry"
+    group_header: str | None = "Group"
     label_header: str = "Disease"
     suppression_marks: list[str] = Field(default_factory=lambda: ["*"])
     trailing_total: str | None = None  # a grand-total row below the table, by its label
     allow_blank: bool = False
     header_words: list[str] = Field(default_factory=lambda: list(GENERIC_HEADER_WORDS))
+    # ruled only: label pattern (fullmatch) of a row heading the rows under it
+    section_rows: str | None = None
+    # ruled only: a header of several levels (a condition over its subtypes) is each column's stacked cells joined
+    # with this; unset, such a header is refused
+    header_separator: str | None = Field(default=None, min_length=1, max_length=10)
 
-    @field_validator("trailing_total")
+    @field_validator("trailing_total", "section_rows")
     @classmethod
     def _total(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)
+
+    @field_validator("header_separator")
+    @classmethod
+    def _separator(cls, v: str | None) -> str | None:
+        # joined headers become condition labels and keys downstream: printable characters only, no line break
+        if v is not None and not v.isprintable():
+            raise ValueError("header_separator must be printable characters on one line")
+        return v
+
+    @model_validator(mode="after")
+    def _cells(self) -> PdfTableSpec:
+        if self.cells == "geometry" and (
+            self.group_header is None or self.section_rows is not None or self.header_separator is not None
+        ):
+            raise ValueError(
+                "a table read by geometry has a group column (group_header), and no section_rows or "
+                "header_separator; "
+                "a table without one is read with cells: ruled"
+            )
+        if self.cells == "ruled" and self.trailing_total is not None:
+            raise ValueError("a ruled table's total rows are inside its grid; trailing_total is for geometry")
+        return self
 
 
 class PdfLive(Strict):
@@ -446,10 +483,19 @@ LONG_FIELDS: Final[tuple[str, str]] = ("column_header", "cell_text")
 
 
 class PdfTableConfig(Strict):
-    """Text PDFs linked from an index page (``api_url``), tables rebuilt from word positions and borders."""
+    """Text PDFs linked from an index page (``api_url``), or each from its own declared item page, tables rebuilt
+    from word positions and borders, or from their drawn cell grid.
 
-    index_link_pattern: str  # fullmatch on the normalised path of each link on the index page
+    ``item_pages``: the documents' landing pages, declared in the catalog (a reviewed list), for a publisher
+    whose own listings don't list the whole series. Each is fetched (kept for provenance, with no records) and
+    must link exactly one document matching ``index_link_pattern``, inside the source's scope; the index page is
+    then not read. A live read takes the item pages in their declared order, and the contract drift check reads
+    the first, so they are declared newest first (``live.order_by: year_in_filename`` reads report file names,
+    which an item page's report needn't have, and is refused with them)."""
+
+    index_link_pattern: str  # fullmatch on the normalised path of each link on the index page or an item page
     max_documents: int = cap(40, ceiling=200)  # more matching links than this: the page changed; refuse
+    item_pages: list[str] = Field(default_factory=list)
     table: PdfTableSpec = Field(default_factory=PdfTableSpec)
     # wide: one record per table row, keyed by each printed column header. long: one record per printed cell
     # (group, label, column_header, cell_text), for tables whose headers change from document to document.
@@ -463,6 +509,44 @@ class PdfTableConfig(Strict):
     @classmethod
     def _pattern(cls, v: str) -> str:
         return safe_pattern(v)
+
+    @field_validator("item_pages")
+    @classmethod
+    def _items(cls, v: list[str]) -> list[str]:
+        for url in v:
+            if not url.lower().startswith("https://"):
+                raise ValueError(f"item page {url!r} must be an https URL")
+        if len(set(v)) != len(v):
+            raise ValueError("an item page is declared twice")
+        return v
+
+    @model_validator(mode="after")
+    def _item_count(self) -> PdfTableConfig:
+        if len(self.item_pages) > self.max_documents:
+            raise ValueError(
+                f"{len(self.item_pages)} item pages, more than max_documents ({self.max_documents})"
+            )
+        if self.item_pages and self.live.order_by != "listed":
+            raise ValueError(
+                "item pages are read in their declared order; live.order_by must be 'listed' with them"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _sections(self) -> PdfTableConfig:
+        t = self.table
+        if (
+            t.cells == "ruled"
+            and t.group_header is None
+            and t.section_rows is None
+            and self.reconcile is not None
+            and self.reconcile.total_rows is not None
+        ):
+            raise ValueError(
+                "a ruled table with no group column checks its subtotals only within sections; with "
+                "reconcile.total_rows, declare the rows heading them in table.section_rows"
+            )
+        return self
 
     @model_validator(mode="after")
     def _long_fields(self) -> PdfTableConfig:
