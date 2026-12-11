@@ -423,6 +423,13 @@ def load_metadata(
                 "capture_url": f.capture_url,
                 "retrieved_at": f.retrieved_at.astimezone(UTC).isoformat(),
                 "sha256": f.sha256,
+                # A declared POST (ADR 0021): which request these records answer, beside them in the raw layer. A
+                # GET's entry is as it was.
+                **(
+                    {"method": f.method, "request_index": f.request_index, "request_sha256": f.request_sha256}
+                    if f.method != "GET"
+                    else {}
+                ),
             }
             for f in fetches
         ],

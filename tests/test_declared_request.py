@@ -6,6 +6,7 @@ behaviour of a POST (headers, body bytes, redirects) is tested against a local s
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from collections.abc import Iterator
@@ -31,7 +32,15 @@ from health_data_registry.source_config import (
     HttpsFileConfig,
     PostRequest,
 )
-from health_data_registry.store import FetchLog, RawFetch, read_fetch_log, request_provenance
+from health_data_registry.store import (
+    FetchLog,
+    RawFetch,
+    build_snapshot,
+    load_metadata,
+    read_fetch_log,
+    request_provenance,
+    write_ndjson,
+)
 from tests.adapters.helpers import HOST, entry, fetch_of
 
 API = f"https://{HOST}/toy/data"
@@ -128,6 +137,10 @@ def test_a_form_body_is_url_encoded_text_in_sorted_order() -> None:
         ({"params": [{**SEASONS, "each": "date"}]}, "number"),
         ({"params": [{**SEASONS, "each": {}}]}, "1 to 8 keys"),
         ({"params": [{**SEASONS, "each": {f"k{i}": "number" for i in range(9)}}]}, "1 to 8 keys"),
+        ({"params": [{**SEASONS, "each": {"api_key": "text"}}]}, "credential"),  # a parameter's keys too
+        ({"params": [{**SEASONS, "each": {"Token": "number"}}]}, "credential"),
+        ({"params": [{**SEASONS, "each": {"x" * 600: "number"}}]}, "not a body key"),
+        ({"params": [{**SEASONS, "each": {"": "number"}}]}, "not a body key"),
         ({"params": [SEASONS, SEASONS]}, "different key"),
         ({"params": [{**SEASONS, "at": f"/k{i}"} for i in range(5)]}, "at most 4"),
         ({"params": [{**SEASONS, "step": 2}]}, "Extra inputs"),
@@ -138,6 +151,19 @@ def test_a_form_body_is_url_encoded_text_in_sorted_order() -> None:
 def test_a_request_out_of_bounds_is_refused_at_catalog_load(overrides: dict[str, Any], match: str) -> None:
     with pytest.raises(ValidationError, match=match):
         PostRequest.model_validate(request(**overrides))
+
+
+def test_the_schema_and_the_fetcher_share_one_body_ceiling() -> None:
+    assert MAX_BODY_BYTES == fetch_mod.MAX_POST_BODY
+
+
+def test_a_pinned_sha256_is_refused_with_more_than_one_body() -> None:
+    pin = "a" * 64
+    two = request(bodies=[BODY, {**BODY, "RegionTypeId": 5}])
+    with pytest.raises(ValidationError, match="expected_sha256 pins one file"):
+        HttpsFileConfig.model_validate({"format": "csv", "expected_sha256": pin, "request": two})
+    one = HttpsFileConfig.model_validate({"format": "csv", "expected_sha256": pin, "request": request()})
+    assert one.expected_sha256 == pin
 
 
 def test_a_form_body_maps_text_to_text_only() -> None:
@@ -258,7 +284,7 @@ def getter(tmp_path: Path, *entries: Any, robots: Any = False) -> crawl.PoliteGe
 def declared(get: crawl.PoliteGetter, e: CatalogEntry) -> list[RawFetch]:
     send = get.declared_for(e.source)
     assert send is not None
-    return send()
+    return list(send(API))
 
 
 def test_declared_sends_every_body_in_order_to_the_api_url_and_nothing_else(
@@ -295,7 +321,12 @@ def test_a_source_without_a_request_sends_none(tmp_path: Path, sent: Recorder) -
 def test_a_plain_get_of_a_post_source_api_url_is_refused(tmp_path: Path, sent: Recorder) -> None:
     e = post_entry()
     get = getter(tmp_path, e)
-    for call in (lambda: get(API), lambda: get.for_source(e.source)(API), lambda: get(API + "#x")):
+    for call in (
+        lambda: get(API),
+        lambda: get.for_source(e.source)(API),
+        lambda: get(API + "#x"),
+        lambda: get.for_source(e.source)(API + "?x=1"),  # the same endpoint with a query asks it too
+    ):
         with pytest.raises(fetch_mod.FetchRefused) as caught:
             call()
         assert caught.value.code == "undeclared_request"
@@ -362,6 +393,49 @@ def test_a_refused_post_names_the_next_step_and_is_not_retried(
     assert "last snapshot" in caught.value.message and "maintainer" in caught.value.message
 
 
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        fetch_mod.FetchRefused("timeout", "The publisher took too long to answer."),
+        fetch_mod.FetchRefused("http_error", "The publisher answered with status 500.", status=500),
+        fetch_mod.FetchRefused("tls_error", "The secure connection failed."),
+    ],
+)
+def test_a_transient_refusal_of_a_post_keeps_its_own_next_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusal: fetch_mod.FetchRefused
+) -> None:
+    def refuse(url: str, **kw: Any) -> fetch_mod.FetchResult:
+        raise refusal
+
+    monkeypatch.setattr(fetch_mod, "fetch", refuse)
+    monkeypatch.setattr(crawl, "RETRIES", 1)
+    e = post_entry()
+    with pytest.raises(fetch_mod.FetchRefused) as caught:
+        declared(getter(tmp_path, e), e)
+    assert caught.value.code == refusal.code and crawl.POST_NEXT_STEP not in caught.value.message
+
+
+def test_every_log_row_of_a_post_names_its_request_failures_included(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ok = Recorder()
+    tries: list[int] = []
+
+    def flaky(url: str, **kw: Any) -> fetch_mod.FetchResult:
+        tries.append(1)
+        if len(tries) == 1:
+            raise fetch_mod.FetchRefused("http_error", "busy", status=503)
+        return ok(url, **kw)
+
+    monkeypatch.setattr(fetch_mod, "fetch", flaky)
+    e = post_entry()
+    declared(getter(tmp_path, e), e)
+    sha = hashlib.sha256(e.source.config().request.payloads()[0]).hexdigest()
+    rows = read_fetch_log(tmp_path, "toy_source")
+    assert [r["status"] for r in rows] == ["error", "ok"]
+    assert all((r["method"], r["request_index"], r["request_sha256"]) == ("POST", 0, sha) for r in rows)
+
+
 def _disallowing_policy() -> crawl.Robots:
     from urllib.robotparser import RobotFileParser
 
@@ -380,6 +454,25 @@ def test_robots_binds_a_post_even_on_a_government_host(tmp_path: Path, sent: Rec
     assert caught.value.message.endswith(crawl.POST_NEXT_STEP)
 
 
+def _refused_robots_policy(monkeypatch: pytest.MonkeyPatch) -> crawl.Robots:
+    policy = crawl.Robots(frozenset({HOST}), government_hosts=frozenset({HOST}), sleep=lambda s: None)
+    monkeypatch.setattr(policy, "_fetch_robots", lambda host: (403, b"", None))
+    return policy
+
+
+def test_a_post_never_takes_the_override_for_a_refused_robots_txt(
+    tmp_path: Path, sent: Recorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    e = post_entry()
+    with pytest.raises(fetch_mod.FetchRefused) as caught:
+        declared(getter(tmp_path, e, robots=_refused_robots_policy(monkeypatch)), e)
+    assert caught.value.code == "robots_disallowed" and "403" in caught.value.message and sent.calls == []
+    # A GET on the same government host still reads under the override, as before.
+    g = entry("https_file", {"format": "csv"})
+    getter(tmp_path, g, robots=_refused_robots_policy(monkeypatch)).for_source(g.source)(API)
+    assert len(sent.calls) == 1
+
+
 def test_a_get_on_a_government_host_still_takes_the_override(tmp_path: Path, sent: Recorder) -> None:
     e = entry("https_file", {"format": "csv"})
     get = getter(tmp_path, e, robots=_disallowing_policy())
@@ -396,6 +489,7 @@ class BoundFake:
     def __init__(self, answers: list[bytes]) -> None:
         self.answers = answers
         self.declared_calls = 0
+        self.posted: list[str] = []
         self.gets: list[str] = []
 
     def __call__(self, url: str) -> RawFetch:
@@ -406,15 +500,14 @@ class BoundFake:
         return self
 
     def declared_for(self, source: Any) -> Any:
-        def send() -> list[RawFetch]:
+        def send(url: str) -> Iterator[RawFetch]:
             self.declared_calls += 1
-            out = []
             for i, body in enumerate(source.config().request.payloads()):
-                raw = fetch_of(source.api_url, self.answers[i])
-                out.append(RawFetch(url=raw.url, content=raw.content, sha256=raw.sha256,
-                                    retrieved_at=raw.retrieved_at, method="POST", request_index=i,
-                                    request_sha256=hashlib.sha256(body).hexdigest()))  # fmt: skip
-            return out
+                self.posted.append(url)
+                raw = fetch_of(url, self.answers[i])
+                yield RawFetch(url=raw.url, content=raw.content, sha256=raw.sha256,
+                               retrieved_at=raw.retrieved_at, method="POST", request_index=i,
+                               request_sha256=hashlib.sha256(body).hexdigest())  # fmt: skip
 
         return send
 
@@ -429,16 +522,53 @@ def test_the_reader_reads_each_declared_answer_in_order() -> None:
     assert [p.fetch.request_index for p in pages] == [0, 1]
 
 
-def test_the_reader_keeps_max_rows_across_answers() -> None:
-    e = post_entry(bodies=[BODY, {**BODY, "RegionTypeId": 5}])
-    pages = list(adapters.pages(e, BoundFake([CSV, CSV]), max_rows=1))
+OTHER = b"title\nREGION,WEEK,% ILI\nState A,1,X\n"
+TWO = [BODY, {**BODY, "RegionTypeId": 5}]
+
+
+def test_the_reader_keeps_max_rows_across_answers_and_sends_no_more_than_it_reads() -> None:
+    e = post_entry(bodies=TWO)
+    site = BoundFake([CSV, OTHER])
+    pages = list(adapters.pages(e, site, max_rows=1))
     assert sum(len(p.records) for p in pages) == 1
+    assert site.posted == [API]  # the second body was never sent
 
 
-def test_publisher_fields_reads_the_declared_answers() -> None:
+def test_publisher_fields_reads_every_declared_answer() -> None:
+    site = BoundFake([CSV, OTHER])
+    fields = adapters.publisher_fields(post_entry(bodies=TWO), site)
+    assert {"REGION", "WEEK", "% ILI"} <= fields and site.posted == [API, API]
+
+
+def test_answers_with_different_headers_are_refused() -> None:
+    e = post_entry(bodies=TWO)
+    lacks = b"title\nREGION,WEEK\nState A,1\n"
+    for read in (lambda s: list(adapters.pages(e, s)), lambda s: adapters.publisher_fields(e, s)):
+        with pytest.raises(adapters.LayoutError, match="request body 2 has the header"):
+            read(BoundFake([CSV, lacks]))
+
+
+def test_two_identical_answers_with_rows_are_refused() -> None:
+    with pytest.raises(adapters.LayoutError, match="byte for byte the answer to request body 1"):
+        list(adapters.pages(post_entry(bodies=TWO), BoundFake([CSV, CSV])))
+    empty = b"title\nREGION,WEEK,% ILI\n"  # no rows: nothing would load twice
+    pages = list(adapters.pages(post_entry(bodies=TWO), BoundFake([empty, empty])))
+    assert [len(p.records) for p in pages] == [0, 0]
+
+
+def test_max_rows_bounds_every_declared_answer_together() -> None:
+    e = entry("https_file", {"format": "csv", "header_row": 2, "max_rows": 1, "request": request(bodies=TWO)})
+    with pytest.raises(adapters.LayoutError, match="more than 1 rows in all"):
+        list(adapters.pages(e, BoundFake([CSV, OTHER])))
+
+
+def test_the_declared_request_goes_to_the_address_the_scope_check_passed() -> None:
     site = BoundFake([CSV])
-    fields = adapters.publisher_fields(post_entry(), site)
-    assert {"REGION", "WEEK", "% ILI"} <= fields and site.declared_calls == 1
+    scoped = adapters.scoped(post_entry(), site)
+    checked = Scoped(entry=scoped.entry, check=lambda url: url + "#checked", inner=scoped.inner,
+                     declarer=scoped.declarer)  # fmt: skip
+    list(checked.declared())
+    assert site.posted == [API + "#checked"]
 
 
 def test_an_unbound_getter_cannot_send_a_declared_request() -> None:
@@ -498,8 +628,74 @@ def test_the_manifest_names_each_request_only_for_a_post_source() -> None:
 def test_provenance_rows_name_the_method_and_body_hash_only_for_a_post_source() -> None:
     row = ["toy_source", API, "2026-12-11", "a" * 64, "s", "1.0.0"]
     rows = [row, [*row[:3], "b" * 64, *row[4:]]]
-    assert tools.with_requests({"type": "https_file"}, rows) == rows
-    reqs = [{"method": "POST", "request_sha256": "c" * 64}, {"method": "POST", "request_sha256": "d" * 64}]
-    out = tools.with_requests({"type": "https_file", "requests": reqs}, rows)
-    assert [r[-2:] for r in out] == [["POST", "c" * 64], ["POST", "d" * 64]]
-    assert tools.with_requests({"requests": reqs[:1]}, rows) == rows  # a mismatched list is never paired
+    assert tools.with_requests({"type": "https_file"}, rows) == (rows, False)
+    reqs = [
+        {"method": "POST", "request_sha256": "c" * 64, "sha256": "a" * 64},
+        {"method": "POST", "request_sha256": "d" * 64, "sha256": "b" * 64},
+    ]
+    out, unpaired = tools.with_requests({"type": "https_file", "requests": reqs}, rows)
+    assert [r[-2:] for r in out] == [["POST", "c" * 64], ["POST", "d" * 64]] and not unpaired
+    # Requests that can't be matched to the files, by count or by response sha256, are never paired, and said so.
+    assert tools.with_requests({"requests": reqs[:1]}, rows) == (rows, True)
+    assert tools.with_requests({"requests": reqs[::-1]}, rows) == (rows, True)
+    assert "couldn't be matched" in tools.REQUESTS_UNPAIRED
+
+
+def test_the_raw_load_metadata_names_each_request_only_for_a_post_source() -> None:
+    ds: Any = SimpleNamespace(
+        id="toy_source", contract=SimpleNamespace(raw_load=SimpleNamespace(mode="full"), version="1")
+    )
+    (get,) = load_metadata(ds, "s", [_raw()])["fetches"]
+    assert not {"method", "request_index", "request_sha256"} & set(get)
+    post = _raw("POST", b"{1}", 0)
+    (one,) = load_metadata(ds, "s", [post])["fetches"]
+    assert (one["method"], one["request_index"], one["request_sha256"]) == ("POST", 0, post.request_sha256)
+
+
+def _post_dataset(tmp_path: Path, bodies: list[dict[str, Any]]) -> Any:
+    """The synthetic toy dataset, read with a declared POST of ``bodies`` instead of its own GET."""
+    from tests.conftest import write_registry
+
+    ds = load_registry(write_registry(tmp_path / f"reg-{len(bodies)}-{bodies[0]['a']}")).get("toy_cases")
+    doc = ds.entry.model_dump(mode="json", exclude_none=True)
+    src = doc["source"]
+    doc["source"] = {
+        "type": "https_file",
+        **{k: src[k] for k in ("host", "dataset", "landing_url", "api_url")},
+        "https_file": {"format": "csv", "request": {"method": "POST", "encoding": "json", "bodies": bodies}},
+    }
+    return dataclasses.replace(ds, entry=CatalogEntry.model_validate(doc))
+
+
+def _answers(ds: Any) -> list[RawFetch]:
+    from tests.conftest import RECORDS, raw_fetch
+
+    got = raw_fetch(ds.entry.source.api_url, RECORDS)
+    return [
+        dataclasses.replace(got, method="POST", request_index=i, request_sha256=hashlib.sha256(b).hexdigest())
+        for i, b in enumerate(ds.entry.source.config().request.payloads())
+    ]
+
+
+def test_a_post_snapshot_names_each_request_in_order_and_its_bodies_are_part_of_its_id(
+    tmp_path: Path,
+) -> None:
+    from tests.conftest import RECORDS
+
+    page = tmp_path / "p.ndjson"
+    write_ndjson(page, RECORDS)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    ds = _post_dataset(tmp_path, [{"a": 1}, {"a": 2}])
+    fetches = _answers(ds)
+    m = build_snapshot(lake, ds, fetches, [page])
+    assert [(r["request_index"], r["request_sha256"]) for r in m.method["requests"]] == [
+        (f.request_index, f.request_sha256) for f in fetches
+    ]
+    meta = json.loads((lake / "raw_records" / "toy_cases" / f"{m.snapshot_id}.meta.json").read_text())
+    assert [(f["method"], f["request_index"]) for f in meta["fetches"]] == [("POST", 0), ("POST", 1)]
+    # The same answer bytes to different declared bodies is a different snapshot.
+    other = _post_dataset(tmp_path, [{"a": 3}, {"a": 4}])
+    again = build_snapshot(lake, other, _answers(other), [page])
+    assert [f.sha256 for f in _answers(other)] == [f.sha256 for f in fetches]
+    assert again.snapshot_id != m.snapshot_id
