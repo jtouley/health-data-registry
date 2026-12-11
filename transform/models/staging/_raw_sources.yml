@@ -155,6 +155,7 @@ sources:
       - viewby
       - viewby2
       - year
+      live_only: false
     columns:
     - name: bacteria
       data_type: varchar
@@ -221,6 +222,7 @@ sources:
       - viewby
       - viewby2
       - year
+      live_only: false
     columns:
     - name: bacteria
       data_type: varchar
@@ -295,6 +297,7 @@ sources:
       - viewby
       - viewby2
       - year
+      live_only: false
     columns:
     - name: bacteria
       data_type: varchar
@@ -357,6 +360,7 @@ sources:
       - viewby
       - viewby2
       - year
+      live_only: false
     columns:
     - name: bacteria
       data_type: varchar
@@ -408,7 +412,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
       load: snapshot
       load_key: []
@@ -422,6 +426,7 @@ sources:
       - viewby
       - viewby2
       - year
+      live_only: false
     columns:
     - name: bacteria
       data_type: varchar
@@ -440,8 +445,9 @@ sources:
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit: a
-        rate per 100,000 population, a percent, or a count. Empty in 5 of the 216 antibiotic resistance percents
-        on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero.)'
+        rate per 100,000 population, a figure CDC labels Percent (published from 0 to 1; see openQuestions), or
+        a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002),
+        which are never read as zero.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
@@ -489,6 +495,7 @@ sources:
       - population_sample_size
       - vaccine
       - year_season
+      live_only: false
     columns:
     - name: _95_ci
       data_type: varchar
@@ -579,6 +586,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: Legend categories
       data_type: varchar
@@ -652,6 +660,7 @@ sources:
       - region
       - state_abbreviation
       - year
+      live_only: false
     columns:
     - name: antifungal_class
       data_type: varchar
@@ -743,6 +752,7 @@ sources:
       - source_type
       - state
       - year
+      live_only: false
     columns:
     - name: month
       data_type: varchar
@@ -858,6 +868,7 @@ sources:
       - unweighted_sample_size
       - vaccine
       - week_ending
+      live_only: false
     columns:
     - name: ci_half_width_95pct
       data_type: varchar
@@ -966,6 +977,7 @@ sources:
       - population_sample_size
       - vaccine
       - year_season
+      live_only: false
     columns:
     - name: _95_ci
       data_type: varchar
@@ -1048,7 +1060,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_foodnet_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -1072,6 +1084,7 @@ sources:
       - document_sha256
       - document_url
       - summary_table
+      live_only: false
     columns:
     - name: Demographic
       data_type: varchar
@@ -1184,6 +1197,7 @@ sources:
       - value
       - viewby
       - yearname
+      live_only: false
     columns:
     - name: series
       data_type: varchar
@@ -1243,6 +1257,7 @@ sources:
       - value
       - viewby
       - yearname
+      live_only: false
     columns:
     - name: grouping
       data_type: varchar
@@ -1296,6 +1311,7 @@ sources:
       - value
       - viewby
       - yearname
+      live_only: false
     columns:
     - name: series
       data_type: varchar
@@ -1347,6 +1363,7 @@ sources:
       - value
       - viewby
       - yearname
+      live_only: false
     columns:
     - name: organism
       data_type: varchar
@@ -1401,6 +1418,7 @@ sources:
       - type
       - value
       - year
+      live_only: false
     columns:
     - name: character
       data_type: varchar
@@ -1471,6 +1489,7 @@ sources:
       - sex
       - state
       - year
+      live_only: false
     columns:
     - name: age_cat_yrs
       data_type: varchar
@@ -1530,6 +1549,7 @@ sources:
       - sex
       - state
       - year
+      live_only: false
     columns:
     - name: age_cat_yrs
       data_type: varchar
@@ -1589,6 +1609,7 @@ sources:
       - sex
       - state
       - year
+      live_only: false
     columns:
     - name: age_cat_yrs
       data_type: varchar
@@ -1654,6 +1675,7 @@ sources:
       - taxonomy
       - time_period
       - topic
+      live_only: false
     columns:
     - name: classification
       data_type: varchar
@@ -1754,6 +1776,7 @@ sources:
       - teaching_hospital
       - upper_confidence_interval
       - year
+      live_only: false
     columns:
     - name: age_category
       data_type: varchar
@@ -2182,6 +2205,7 @@ sources:
       - totalconfrsvnewadmperchosprepabove80pct
       - totalconfrsvnewadmperchosprepabove90pct
       - weekendingdate
+      live_only: false
     columns:
     - name: jurisdiction
       data_type: varchar
@@ -4149,6 +4173,7 @@ sources:
       - failed_checks
       - printed_table
       - table_year
+      live_only: false
     columns:
     - name: Reporting Area
       data_type: varchar
@@ -4240,6 +4265,7 @@ sources:
       - states
       - week
       - year
+      live_only: false
     columns:
     - name: label
       data_type: varchar
@@ -4357,6 +4383,7 @@ sources:
       - water_exposure
       - water_type
       - year
+      live_only: false
     columns:
     - name: animal_type
       data_type: varchar
@@ -4478,6 +4505,7 @@ sources:
       - pathogen
       - percent_test_positivity
       - week_end
+      live_only: false
     columns:
     - name: pathogen
       data_type: varchar
@@ -4539,6 +4567,7 @@ sources:
       - percent_visits_smoothed_rsv
       - trend_source
       - week_end
+      live_only: false
     columns:
     - name: buildnumber
       data_type: varchar
@@ -4686,6 +4715,7 @@ sources:
       - percent_pos
       - positive_count
       - test_count
+      live_only: false
     columns:
     - name: geography_type
       data_type: varchar
@@ -4759,6 +4789,7 @@ sources:
       - source
       - state_territory
       - week_end
+      live_only: false
     columns:
     - name: counties_served
       data_type: varchar
@@ -4868,6 +4899,7 @@ sources:
       - sex
       - state
       - surveillance_network
+      live_only: false
     columns:
     - name: age_category
       data_type: varchar
@@ -4956,6 +4988,7 @@ sources:
       - unweighted_sample_size
       - vaccine
       - week_ending
+      live_only: false
     columns:
     - name: age_group
       data_type: varchar
@@ -5058,6 +5091,7 @@ sources:
       - survey_type
       - vaccine
       - year_season
+      live_only: false
     columns:
     - name: coverage_estimate
       data_type: varchar
@@ -5166,6 +5200,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: Cases
       data_type: varchar
@@ -5233,6 +5268,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: COUNTY
       data_type: varchar
@@ -5357,6 +5393,7 @@ sources:
       - document_sha256
       - document_url
       - table_row
+      live_only: false
     columns:
     - name: Cases2023
       data_type: varchar
@@ -5468,6 +5505,7 @@ sources:
       - STNAME
       - SUMLEV
       - YEAR
+      live_only: false
     columns:
     - name: COUNTY
       data_type: varchar
@@ -5537,6 +5575,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: End Date
       data_type: varchar
@@ -5610,6 +5649,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: End Date
       data_type: varchar
@@ -6299,6 +6339,7 @@ sources:
       - state
       - total_deaths
       - year
+      live_only: false
     columns:
     - name: age_group
       data_type: varchar
@@ -6419,6 +6460,7 @@ sources:
       - total_deaths
       - week_ending_date
       - year
+      live_only: false
     columns:
     - name: covid_19_deaths
       data_type: varchar
@@ -6541,6 +6583,7 @@ sources:
       - total_deaths
       - weekending_date
       - year
+      live_only: false
     columns:
     - name: data_as_of
       data_type: varchar

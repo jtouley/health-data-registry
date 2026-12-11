@@ -60,3 +60,12 @@ def test_labels_and_age_groups_are_the_catalogued_ones(live: list[dict[str, Any]
     assert {r["Pathogen"] for r in live} <= set(entry.conditions.labels)
     ages = {r["Demographic"] for r in live if r["summary_table"] == "PathogenByAge"}
     assert ages <= {"<5 years", "5-9 years", "10-19 years", "20-64 years", "65+ years"}
+
+
+def test_hospitalized_patients_are_a_count_among_the_infections(live: list[dict[str, Any]]) -> None:
+    """#604's measureMeaning: hospitalized patients are some of the infections (CDC's 'hospitalizations' column), a
+    whole number never above the infections. If this fails, the series' wording needs another look."""
+    for r in live:
+        if r["summary_table"] == "PathogenCaseCounts":
+            n = r["NumberHospitalized"]
+            assert n.isdigit() and int(n) <= int(r["NumberOfCases"]), (r["Pathogen"], n, r["NumberOfCases"])

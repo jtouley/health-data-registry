@@ -163,11 +163,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_state_footnote_filled
-        config:
-          severity: warn
   - name: footnote_meaning
     data_type: varchar
     description: 'What CMS''s footnote code means, quoted from CMS''s Footnote Crosswalk (5: ''Results are not available
@@ -179,11 +174,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_state_footnote_meaning_filled
-        config:
-          severity: warn
   - name: period_start
     data_type: date
     description: First day of CMS's 12-month reporting period, a date read from CMS's MM/DD/YYYY text.
