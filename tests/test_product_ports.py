@@ -1,4 +1,4 @@
-"""The data products' ports (ADR 0020, proposed) against the sources they read: each port's declared rows are the
+"""The data products' ports (ADR 0020, proposed in PR #397) against the sources they read: each port's declared rows are the
 labels its contract says they are, read from the source's own catalog entry."""
 
 from __future__ import annotations

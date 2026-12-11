@@ -6,7 +6,7 @@ models:
     row of fct_cdc_nndss_weekly whose label is one of this port''s diseases, none added, none summed. No row key
     is declared, as in the fact. Summary areas sit beside the jurisdictions they add up and are marked by is_total_row.'
   config:
-    materialized: table
+    materialized: view
     contract:
       enforced: true
     tags:
@@ -35,6 +35,16 @@ models:
         compare_row_condition: regexp_full_match(cast("condition" as varchar), '(Haemophilus influenzae, invasive
           disease, .*|Invasive pneumococcal disease, .*|Measles, .*|Meningococcal disease, .*|Mumps|Pertussis|Poliomyelitis,
           paralytic|Poliovirus infection, nonparalytic|Rubella|Rubella, congenital syndrome|Tetanus|Varicella .*)')
+  - one_row_per_key:
+      name: vpd_nndss_weekly_candidate_key_holds
+      arguments:
+        columns:
+        - reporting_area
+        - mmwr_year
+        - mmwr_week
+        - condition
+      config:
+        severity: warn
   columns:
   - name: source_id
     data_type: varchar
