@@ -38,7 +38,7 @@ outputPorts:
       Weekly provisional cases of chancroid, chlamydia, gonorrhea, mpox, primary and secondary syphilis and congenital
       syphilis by state, New York City and territory (CDC NNDSS), each with CDC's flag and what it means.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: sti_nndss_weekly
     customProperties:
       - {property: firstPort, value: true}
@@ -47,7 +47,7 @@ outputPorts:
       Reported cases of chlamydia, gonorrhea and total syphilis in the United States by year, 2015 to 2024, 2024
       provisional (CDC STI Surveillance).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: sti_us_annual
 customProperties:
   - property: question

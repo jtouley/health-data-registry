@@ -67,9 +67,13 @@ gbd:
   location_column: null
   causes:
     - {condition: "Campylobacter (FoodNet)", cause: "Diarrheal diseases", pathogen: "Campylobacter"}
+    - {condition: "Campylobacter hospitalizations (FoodNet)", cause: "Diarrheal diseases", pathogen: "Campylobacter"}
     - {condition: "Salmonella (FoodNet)", cause: "Diarrheal diseases", pathogen: "Non-typhoidal Salmonella"}
+    - {condition: "Salmonella hospitalizations (FoodNet)", cause: "Diarrheal diseases", pathogen: "Non-typhoidal Salmonella"}
     - {condition: "Shigella (FoodNet)", cause: "Diarrheal diseases", pathogen: "Shigella"}
+    - {condition: "Shigella hospitalizations (FoodNet)", cause: "Diarrheal diseases", pathogen: "Shigella"}
     - {condition: "Cryptosporidium (FoodNet)", cause: "Diarrheal diseases", pathogen: "Cryptosporidium"}
+    - {condition: "Cryptosporidium hospitalizations (FoodNet)", cause: "Diarrheal diseases", pathogen: "Cryptosporidium"}
 conditions:
   dimension: pathogen
   # Provenance: every distinct Pathogen value of the three arrays in the documents for 1996, 2004, 2018 and 2024
