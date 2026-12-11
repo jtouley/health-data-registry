@@ -178,6 +178,13 @@ SNAPSHOT = "live-20261202T000000Z-abcdefabcdef"
 SHAS = ["a" * 64, "b" * 64]
 
 
+def _rows_per_record(ds: Any) -> int:
+    """How many staged (and so mart) rows one raw record makes: the source's staging steps' declared cardinality."""
+    from health_data_registry.staging import staged_source
+
+    return staged_source(ds.entry, "raw", None)[2]
+
+
 def _manifest(reg: Registry, dataset_id: str, rows: int) -> Manifest:
     ds = reg.get(dataset_id)
     return Manifest(
@@ -223,7 +230,9 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
     assert cols == list(props)
     assert {c.name for c in ds.contract.columns} <= set(cols)
     rows = mart.fetchall()
-    assert len(rows) == len(records)  # every row the publisher sent, none dropped or added
+    # every row the publisher sent, none dropped or added: one mart row per record and declared staging row (a pivot
+    # makes one per year)
+    assert len(rows) == len(records) * _rows_per_record(ds)
     got = [dict(zip(cols, r, strict=True)) for r in rows]
     provenance = {
         name: str(p.get("sourceField")) for name, p in props.items() if p.get("sourceField") in PROVENANCE
@@ -247,7 +256,9 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
                 continue
             code = (r[flag.name] or "").strip()
             if code in meanings.get(flag.name, {}):
-                assert r[name] == "not published: " + meanings[flag.name][code]
+                # The status quotes the contract's meaning for the code: 'not published: ' for a figure withheld, or
+                # a contract's own wording for a code that is a published figure (MDHHS's dash, its zero).
+                assert r[name].endswith(": " + meanings[flag.name][code])
     assert statuses == sum(1 for c in ds.contract.columns if c.role == "measure")  # one status per measure
     # Only the mart is left: staging, intermediate and the raw records are dropped once it is built.
     assert _relations(con) == {dataset_id}
@@ -280,7 +291,7 @@ def test_the_isolated_child_builds_the_same_mart(reg: Registry, dataset_id: str)
     prov = live_provenance(_manifest(reg, ds.id, len(records)))
     con = build_connection([Source("live", ds.id, ds=ds, records=records, provenance=prov)])
     mart = con.table(dataset_id)
-    assert len(mart.fetchall()) == len(records)
+    assert len(mart.fetchall()) == len(records) * _rows_per_record(ds)
     assert set(mart.select("snapshot_id").distinct().fetchall()) == {(prov[0],)}
 
 
@@ -733,7 +744,7 @@ def test_a_live_read_writes_nothing(
         rows = (len(con.table(dataset_id).fetchall()),)
         paths = con.execute("SELECT path FROM duckdb_databases() WHERE NOT internal").fetchall()
         spill = con.execute("SELECT current_setting('max_temp_directory_size')").fetchone()
-    assert rows == (len(records),)
+    assert rows == (len(records) * _rows_per_record(reg.get(dataset_id)),)
     assert writes == []
     assert _files(work, lake, cache) == before
     assert all(p[0] in (None, "") for p in paths), paths
@@ -758,7 +769,10 @@ def test_a_mart_column_a_source_declares_may_be_empty_gets_no_filled_warning(reg
         warned = {c["column"] for c in _mart(dataset_id)["checks"] if c["test"] == "not_all_empty"}
         assert not inherited & warned
         for c in ds.contract.columns:
-            if c.may_be_empty and c.name in {str(p["name"]) for p in tg._mart_properties(contract)}:
+            # Exactly what quality.fill_rate_rules skips: mayBeEmpty and flag columns (flagFor).
+            if (c.may_be_empty or c.flag_for is not None) and c.name in {
+                str(p["name"]) for p in tg._mart_properties(contract)
+            }:
                 assert c.name in inherited
     detroit = reg.get("detroit_dhd_epi_annual")
     assert {"cases_flag", "cases_flag_meaning"} <= tg.mart_may_be_empty(tg.live_mart(reg, detroit)[1], reg)
@@ -832,3 +846,15 @@ def test_a_one_level_per_place_test_without_its_columns_stops_make_contracts() -
     yml = yaml.safe_dump({"models": [{"name": "fct_x", "data_tests": [rows, test], "columns": []}]})
     with pytest.raises(ValueError, match="names no place or level column"):
         tg.mart_checks(yml)
+
+
+def test_a_flag_column_gets_no_filled_warning_as_the_fill_rate_check_gives_none(reg: Registry) -> None:
+    """A flag column (flagFor) is empty wherever its count is published, so the source's fill-rate check skips it
+    and the mart's schema gives it no not-all-empty warning either; a clean live read carries no false caveat."""
+    for dataset_id in LIVE:
+        ds = reg.get(dataset_id)
+        inherited = tg.mart_may_be_empty(tg.live_mart(reg, ds)[1], reg)
+        flags = {c.name for c in ds.contract.columns if c.flag_for is not None}
+        warned = {c["column"] for c in _mart(dataset_id)["checks"] if c["test"] == "not_all_empty"}
+        assert not flags & warned, dataset_id
+        assert flags & {str(p["name"]) for p in tg._mart_properties(tg.live_mart(reg, ds)[1])} <= inherited
