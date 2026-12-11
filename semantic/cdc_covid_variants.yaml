@@ -2,9 +2,10 @@ dataset: cdc_covid_variants
 # 0.1.0: first draft. Every figure is read from its one published cell, never added: a variant's share of sequenced
 # SARS-CoV-2 specimens (0 to 1 as CDC publishes it, so the series' measure is "estimate", not "percent"). CDC
 # publishes every earlier period again in each release, so the metric reads each period from the newest release that
-# has it (newest_release) and the answer says which release that is. The three kinds of estimate (unweighted empiric,
-# weighted, Nowcast) and the period lengths are separate series, never mixed. A variant's share counts no cases, so
-# every series answers only a question that asks about variants, lineages or sequencing (asked_with).
+# has the place and period (newest_release, chosen across every variant: newest_release_across) and the answer says
+# which release that is. The three kinds of estimate (unweighted empiric, weighted, Nowcast) and the period lengths
+# are separate series, never mixed. A variant's share counts no cases, so every series answers only a question that
+# asks about variants, lineages or sequencing (asked_with).
 version: 0.1.0
 dimensions:
   - {name: region, column: region, type: categorical, non_additive: true, non_additive_reason: "the USA row is CDC's own national estimate beside the ten HHS regions, never their sum", description: "The place: USA for the United States, or an HHS region, which CDC writes as its number (1 to 10) and answers show as Region 1 to Region 10."}
@@ -25,6 +26,9 @@ metrics:
     exclude_total_rows: false
     uncertainty: {lower: variant_share_lower, upper: variant_share_upper}
     newest_release: release
+    # CDC's list of variants changes from release to release (a lineage is split out above 1% and folded back into
+    # its parent or Other below it), so a period's newest release is chosen over every variant it lists.
+    newest_release_across: [variant]
 generic_series:
   - metric: variant_share
     measure: estimate
@@ -42,6 +46,13 @@ generic_series:
     asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]
   - metric: variant_share
     measure: estimate
+    label_template: "SARS-CoV-2 variant {label}: share of sequenced specimens, weighted estimate for 1-week periods (CDC's method, releases to May 2023; a share 0 to 1 of sequenced virus, not cases)"
+    filters: {model_type: "weighted", period_length: "weekly"}
+    location_dimension: region
+    time_dimension: week_ending
+    asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]
+  - metric: variant_share
+    measure: estimate
     label_template: "SARS-CoV-2 variant {label}: CDC Nowcast for 4-week periods, a model-based projection made before the empiric estimate is available (a projected share 0 to 1, not an observed share and not cases)"
     filters: {model_type: "smoothed", period_length: "4_week"}
     location_dimension: region
@@ -51,6 +62,13 @@ generic_series:
     measure: estimate
     label_template: "SARS-CoV-2 variant {label}: CDC Nowcast for 2-week periods, a model-based projection (to June 2025; a projected share 0 to 1, not an observed share and not cases)"
     filters: {model_type: "smoothed", period_length: "biweekly"}
+    location_dimension: region
+    time_dimension: week_ending
+    asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]
+  - metric: variant_share
+    measure: estimate
+    label_template: "SARS-CoV-2 variant {label}: CDC Nowcast for 1-week periods, a model-based projection (releases to May 2023; a projected share 0 to 1, not an observed share and not cases)"
+    filters: {model_type: "smoothed", period_length: "weekly"}
     location_dimension: region
     time_dimension: week_ending
     asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]

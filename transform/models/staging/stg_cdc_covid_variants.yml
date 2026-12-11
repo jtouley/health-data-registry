@@ -3,8 +3,8 @@ version: 2
 models:
 - name: stg_cdc_covid_variants
   description: 'Long table: one estimated variant share per place x period end x variant x kind of estimate x period
-    length x release, with CDC''s interval and reliability flag. Every release publishes the earlier periods again,
-    so the table holds each period once per release that covers it.'
+    length x release, with CDC''s interval and reliability flag. Each release publishes earlier periods again, so
+    the table holds a period once per release that covers it.'
   config:
     materialized: table
     contract:

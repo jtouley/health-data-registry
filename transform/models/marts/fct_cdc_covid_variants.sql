@@ -4,7 +4,7 @@
 select
   "release_date" as "release_date",
   "region" as "region",
-  case when trim(cast("region" as varchar)) = 'USA' then 'nation' else 'hhs_region' end as "place_level",
+  case when trim(cast("region" as varchar)) = 'USA' then 'nation' when trim(cast("region" as varchar)) = '1' then 'hhs_region' when trim(cast("region" as varchar)) = '2' then 'hhs_region' when trim(cast("region" as varchar)) = '3' then 'hhs_region' when trim(cast("region" as varchar)) = '4' then 'hhs_region' when trim(cast("region" as varchar)) = '5' then 'hhs_region' when trim(cast("region" as varchar)) = '6' then 'hhs_region' when trim(cast("region" as varchar)) = '7' then 'hhs_region' when trim(cast("region" as varchar)) = '8' then 'hhs_region' when trim(cast("region" as varchar)) = '9' then 'hhs_region' when trim(cast("region" as varchar)) = '10' then 'hhs_region' else 'not stated' end as "place_level",
   "week_ending" as "week_end",
   "calendar.mmwr_year" as "mmwr_year",
   "calendar.mmwr_week" as "mmwr_week",
@@ -18,7 +18,7 @@ select
   "share_lower" as "share_lower",
   "share_upper" as "share_upper",
   "reliability_flag" as "reliability_flag",
-  case when "share" is null then 'not published: the publisher''s cell is empty' when regexp_full_match(cast("reliability_flag" as varchar), '1(\.0)?') then 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards' when regexp_full_match(cast("reliability_flag" as varchar), '0(\.0)?') then 'published' else 'published; CDC gives no reliability flag' end as "value_status",
+  case when "share" is null then 'not published: the publisher''s cell is empty' when trim(cast("reliability_flag" as varchar)) = '1' then 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards' when trim(cast("reliability_flag" as varchar)) = '1.0' then 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards' when trim(cast("reliability_flag" as varchar)) = '0' then 'published' when trim(cast("reliability_flag" as varchar)) = '0.0' then 'published' else 'published; CDC gives no reliability flag' end as "value_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from (select src.*, cal."mmwr_year" as "calendar.mmwr_year", cal."mmwr_week" as "calendar.mmwr_week" from {{ ref('int_cdc_covid_variants') }} as src left join {{ ref('mmwr_calendar') }} as cal on cal."week_end" = src."week_ending") as base

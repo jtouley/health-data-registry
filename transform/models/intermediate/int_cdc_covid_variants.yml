@@ -3,8 +3,8 @@ version: 2
 models:
 - name: int_cdc_covid_variants
   description: 'Long table: one estimated variant share per place x period end x variant x kind of estimate x period
-    length x release, with CDC''s interval and reliability flag. Every release publishes the earlier periods again,
-    so the table holds each period once per release that covers it.'
+    length x release, with CDC''s interval and reliability flag. Each release publishes earlier periods again, so
+    the table holds a period once per release that covers it.'
   config:
     materialized: view
     contract:
@@ -123,7 +123,7 @@ models:
   - odcs_check:
       name: cdc_covid_variants_shares_between_0_and_1
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE share < 0 OR share > 1
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE share < -1e-9 OR share > 1 + 1e-9
         condition: measured = 0
       config:
         severity: warn
@@ -131,14 +131,15 @@ models:
           dimension: conformity
           rule: shares_between_0_and_1
           contract: contracts/cdc_covid_variants.odcs.yaml
-          checks: A proportion (column description), so it lies from 0 to 1. Two weighted rows published on 2026-12-11
-            read -2.22e-16, float noise around 0 as CDC sent it, so this warns from the first load rather than holding
-            the build; a value further outside would mean the column's scale changed (for example to percent).
+          checks: 'A proportion (column description), so it lies from 0 to 1. Two weighted rows published on 2026-12-11
+            read -2.22e-16, float noise around 0 as CDC sent it, so the check allows 1e-9 either side and passes
+            on them: a warning means a value really outside 0 to 1, for example a change of scale to percent. It
+            warns rather than holding the build.'
   - odcs_check:
       name: cdc_covid_variants_interval_holds_the_share
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE share_lower IS NOT NULL AND share_upper IS NOT NULL AND
-          (share < share_lower OR share > share_upper)
+          NOT (share_lower = 0 AND share_upper = 0) AND (share < share_lower OR share > share_upper)
         condition: measured = 0
       config:
         severity: warn
@@ -147,8 +148,22 @@ models:
           rule: interval_holds_the_share
           contract: contracts/cdc_covid_variants.odcs.yaml
           checks: 'An interval around an estimate holds it: share_lower <= share <= share_upper where both ends
-            are published. Three Nowcast rows from July 2021 releases (Regions 7 and 8, variant Other) carry an
-            interval of 0 to 0 around a share above 0, as CDC published them, so this warns from the first load.'
+            are published. An interval of 0 to 0 is counted by zero_intervals_around_a_share instead, so a warning
+            here means a new kind of mismatch.'
+  - odcs_check:
+      name: cdc_covid_variants_zero_intervals_around_a_share
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE share_lower = 0 AND share_upper = 0 AND share > 0
+        condition: measured <= 3
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: zero_intervals_around_a_share
+          contract: contracts/cdc_covid_variants.odcs.yaml
+          checks: Three Nowcast rows from July 2021 releases (Regions 7 and 8, variant Other) carry an interval
+            of 0 to 0 around a share above 0, as CDC published them (open question 'Interval ends'; read 2026-12-11).
+            Those three pass; a fourth such row warns.
   - odcs_check:
       name: cdc_covid_variants_intervals_come_in_pairs
       arguments:

@@ -25,7 +25,7 @@ schema:
     physicalName: cdc_covid_variants
     physicalType: table
     logicalType: object
-    description: "Long table: one estimated variant share per place x period end x variant x kind of estimate x period length x release, with CDC's interval and reliability flag. Every release publishes the earlier periods again, so the table holds each period once per release that covers it."
+    description: "Long table: one estimated variant share per place x period end x variant x kind of estimate x period length x release, with CDC's interval and reliability flag. Each release publishes earlier periods again, so the table holds a period once per release that covers it."
     dataGranularityDescription: "region x week_ending x variant x model_type x time_interval x release_date (the primary key: unique over the full table, 4,543,761 rows, on 2026-12-11)"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jr58-6ysp.json"}
@@ -202,8 +202,8 @@ schema:
             dimension: conformity
             severity: warn
             type: sql
-            description: "A proportion (column description), so it lies from 0 to 1. Two weighted rows published on 2026-12-11 read -2.22e-16, float noise around 0 as CDC sent it, so this warns from the first load rather than holding the build; a value further outside would mean the column's scale changed (for example to percent)."
-            query: "SELECT COUNT(*) FROM {object} WHERE share < 0 OR share > 1"
+            description: "A proportion (column description), so it lies from 0 to 1. Two weighted rows published on 2026-12-11 read -2.22e-16, float noise around 0 as CDC sent it, so the check allows 1e-9 either side and passes on them: a warning means a value really outside 0 to 1, for example a change of scale to percent. It warns rather than holding the build."
+            query: "SELECT COUNT(*) FROM {object} WHERE share < -1e-9 OR share > 1 + 1e-9"
             mustBe: 0
       - name: share_lower
         physicalType: DOUBLE
@@ -228,9 +228,16 @@ schema:
             dimension: consistency
             severity: warn
             type: sql
-            description: "An interval around an estimate holds it: share_lower <= share <= share_upper where both ends are published. Three Nowcast rows from July 2021 releases (Regions 7 and 8, variant Other) carry an interval of 0 to 0 around a share above 0, as CDC published them, so this warns from the first load."
-            query: "SELECT COUNT(*) FROM {object} WHERE share_lower IS NOT NULL AND share_upper IS NOT NULL AND (share < share_lower OR share > share_upper)"
+            description: "An interval around an estimate holds it: share_lower <= share <= share_upper where both ends are published. An interval of 0 to 0 is counted by zero_intervals_around_a_share instead, so a warning here means a new kind of mismatch."
+            query: "SELECT COUNT(*) FROM {object} WHERE share_lower IS NOT NULL AND share_upper IS NOT NULL AND NOT (share_lower = 0 AND share_upper = 0) AND (share < share_lower OR share > share_upper)"
             mustBe: 0
+          - id: zero_intervals_around_a_share
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "Three Nowcast rows from July 2021 releases (Regions 7 and 8, variant Other) carry an interval of 0 to 0 around a share above 0, as CDC published them (open question 'Interval ends'; read 2026-12-11). Those three pass; a fourth such row warns."
+            query: "SELECT COUNT(*) FROM {object} WHERE share_lower = 0 AND share_upper = 0 AND share > 0"
+            mustBeLessOrEqualTo: 3
           - id: intervals_come_in_pairs
             dimension: consistency
             severity: warn
@@ -279,8 +286,9 @@ customProperties:
       - "Flag codes: CDC's column description calls count_lt10 'True if...' but the table holds 1, 1.0, 0, 0.0 and the text NULL (1,277,690, 2,728,188, 150,946, 330,626 and 56,311 rows on 2026-12-11). This contract reads 1 and 1.0 as true and 0 and 0.0 as false, the usual coding of a true/false column; why some rows carry 1.0 and others 1 (and 0.0 and 0) is not stated. A maintainer confirms it with CDC (respvirus@cdc.gov, the dataset's contact)."
       - "NULL flag: every Nowcast row (47,914) and 8,397 weighted rows carry the text NULL in count_lt10. Is it 'not assessed', or a gap? Kept as written; a maintainer confirms."
       - "Missing intervals: 3,279,613 rows have no interval; 3,277,259 of them are weighted estimates CDC flags (count_lt10 1 or 1.0), the rest 2 unflagged weighted rows, 2,341 weighted rows flagged NULL and 11 Nowcast rows (read 2026-12-11). Whether CDC withholds the interval of a flagged estimate on purpose is not stated; until CDC says so, the series say 'the publisher gives no uncertainty interval for this row' and nothing is inferred."
-      - "Releases: every release publishes the earlier periods again (the latest, 20 November 2026, covers periods from May 2021). A series reads each period from the newest release that has it (the semantic model's newest_release); is that the reading CDC intends for past periods, or should a period be read from the first release that published it (as a clinician saw it at the time)? Both are in the table."
-      - "Kinds of estimate across CDC's 2025 change: weighted estimates (1- and 2-week periods) end with the release of 20 June 2025, unweighted empiric 4-week estimates begin with the release of 29 August 2025 (and are published back to May 2021), and Nowcasts end with the release of 10 April 2026. Whether the empiric and weighted shares may be read as one series across the change is for CDC to say; they are kept as separate series."
+      - "Releases: each release publishes earlier periods again (the latest, 20 November 2026, covers periods from May 2021). A series reads each period from the newest release that has that place and period, whichever variants it lists (the semantic model's newest_release and newest_release_across); is that the reading CDC intends for past periods, or should a period be read from the first release that published it (as a clinician saw it at the time)? Both are in the table."
+      - "Kinds of estimate across CDC's 2025 change: weighted estimates (2-week periods; 1-week periods to the release of 5 May 2023) end with the release of 20 June 2025, unweighted empiric 4-week estimates begin with the release of 29 August 2025 (and are published back to May 2021), and Nowcasts end with the release of 10 April 2026. Whether the empiric and weighted shares may be read as one series across the change is for CDC to say; they are kept as separate series."
+      - "NA variant: 34 Nowcast rows (releases of 27 September 2024 to 13 February 2026; 2-week periods in 2024 and 4-week periods for the USA from November 2025) carry the variant label NA, each with a share of 0 and an interval of 0 to 0 (read 2026-12-11). CDC doesn't say whether NA is a lineage name or 'not available'. The rows are kept as published; the catalog doesn't offer NA as a variant, so the unmapped-labels queue holds them until a maintainer confirms with CDC."
       - "Place basis: the dataset doesn't say whether a specimen is placed by the patient's residence or by where it was collected or tested."
       - "Interval ends: three Nowcast rows from July 2021 releases (Regions 7 and 8, variant Other) carry an interval of 0 to 0 around a share above 0. Kept as published."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the cadence, not CDC's latest release. release_date in the data gives CDC's latest release."

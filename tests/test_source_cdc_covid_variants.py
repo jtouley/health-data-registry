@@ -14,7 +14,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import quality, tools
+from health_data_registry import published, quality, tools
 from health_data_registry.query import Engine, QueryRefused, compile_metric
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
@@ -62,6 +62,14 @@ RECORDS = [
     _rec("5", "2026-04-11", "XFG", "0.55", ("0.40", "0.70"), "NULL", "smoothed", "4_week", "2026-04-10"),
     # A weighted 2-week estimate CDC flags and gives no interval for.
     _rec("5", "2025-05-24", "XFG", "0.01", None, "1.0", "weighted", "biweekly", "2025-06-20"),
+    # PJ.2.1 listed for 2026-08-29 in the older release only: the newer one folds it into its parent or Other and
+    # lists XFG for that period, so the newest release for the period is 2026-11-20, which has no PJ.2.1 row.
+    _rec("5", "2026-08-29", "PJ.2.1", "0.05", ("0.01", "0.15"), "1", "empiric", "4_week", "2026-10-23"),
+    _rec("5", "2026-08-29", "XFG", "0.60", ("0.45", "0.74"), "1", "empiric", "4_week", "2026-11-20"),
+    # A weighted 1-week estimate (releases to May 2023): its own series.
+    _rec("5", "2023-04-15", "XFG", "0.02", ("0.01", "0.04"), "0", "weighted", "weekly", "2023-05-05"),
+    # An empiric estimate for the Nowcast's period, from a later release: the two kinds stay apart.
+    _rec("5", "2026-04-11", "XFG", "0.50", ("0.38", "0.62"), "1", "empiric", "4_week", "2026-11-20"),
 ]
 
 
@@ -136,11 +144,13 @@ def test_nowcast_and_weighted_rows_are_their_own_series(real: tuple[Registry, En
     for r in rows:
         label = r["condition"]
         kind = "nowcast" if "Nowcast" in label else "empiric" if "unweighted empiric" in label else "weighted"
+        kind += " weekly" if "1-week" in label else ""
         by_kind.setdefault(kind, set()).add(r["year"])
     assert by_kind == {
-        "empiric": {"2026-09-26", "2026-10-24"},
+        "empiric": {"2026-04-11", "2026-08-29", "2026-09-26", "2026-10-24"},
         "nowcast": {"2026-04-11"},
         "weighted": {"2025-05-24"},
+        "weighted weekly": {"2023-04-15"},
     }
     weighted = next(r for r in rows if r["year"] == "2025-05-24")
     # CDC's flag comes through, and the missing interval is said, never invented.
@@ -184,10 +194,10 @@ def test_one_release_asked_for_is_read_as_it_is(real: tuple[Registry, Engine, Pa
     )
     assert [r[1] for r in old["rows"]] == [0.30]
     each = eng.query_metric(DS, "variant_share", filters=pinned, group_by=["week_ending", "release"])
-    assert sorted(r[2] for r in each["rows"]) == [0.25, 0.30, 0.32]
+    assert sorted(r[2] for r in each["rows"]) == [0.25, 0.30, 0.32, 0.50, 0.60]
     newest = compile_metric(ds, "variant_share", filters=pinned, group_by=["week_ending"])
     assert "QUALIFY" in newest.sql and "release" in newest.columns
-    assert "newest release that has it" in newest.method
+    assert "newest release that has its cell" in newest.method
 
 
 def test_without_a_place_the_newest_release_is_still_per_period(real: tuple[Registry, Engine, Path]) -> None:
@@ -199,7 +209,70 @@ def test_without_a_place_the_newest_release_is_still_per_period(real: tuple[Regi
         group_by=["week_ending"],
     )
     got = sorted((str(r[0]), r[1], str(r[-1])) for r in out["rows"])
-    assert got == [("2026-09-26", 0.32, "2026-11-20"), ("2026-10-24", 0.25, "2026-11-20")]
+    assert got == [
+        ("2026-04-11", 0.50, "2026-11-20"),
+        ("2026-08-29", 0.60, "2026-11-20"),
+        ("2026-09-26", 0.32, "2026-11-20"),
+        ("2026-10-24", 0.25, "2026-11-20"),
+    ]
+
+
+def test_a_variant_the_newest_release_no_longer_lists_is_not_read_from_an_older_one(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    """The newest release is chosen per place and period over every variant, before the variant filter: PJ.2.1's
+    2026-08-29 share from the older release is never shown, since the newer release counts it under another name."""
+    reg, eng, _ = real
+    rows = _series(
+        tools.get_series(
+            reg, eng, condition="PJ.2.1 variant", locations=["Region 5"], source_id=DS, fmt="json"
+        )
+    )
+    assert [(r["year"], r["value"]) for r in rows] == [("2026-10-24", 0.40)]
+    out = eng.query_metric(
+        DS,
+        "variant_share",
+        filters={"model_type": "empiric", "period_length": "4_week", "variant": "PJ.2.1", "region": "5"},
+        group_by=["week_ending"],
+    )
+    assert [str(r[0]) for r in out["rows"]] == ["2026-10-24"]
+    assert "never read from an older release" in out["method"]
+
+
+def test_an_unpinned_kind_of_estimate_is_refused_not_picked(real: tuple[Registry, Engine, Path]) -> None:
+    """A dimension the question neither pins nor groups by stays part of the cell: the Nowcast and the empiric
+    estimate for 2026-04-11 are both kept, and the duplicate-figure refusal fires rather than the newer one being
+    picked without a word."""
+    reg, eng, _ = real
+    with pytest.raises(QueryRefused) as e:
+        eng.query_metric(
+            DS,
+            "variant_share",
+            filters={"period_length": "4_week", "variant": "XFG", "region": "5"},
+            group_by=["week_ending"],
+        )
+    assert e.value.code == "would_combine_rates"
+
+
+def test_without_any_grouping_older_periods_are_not_dropped(real: tuple[Registry, Engine, Path]) -> None:
+    """With nothing grouped, the newest release is still chosen per period, so several periods are several figures
+    and are refused as one, never cut down to the overall newest release's period."""
+    reg, eng, _ = real
+    with pytest.raises(QueryRefused) as e:
+        eng.query_metric(
+            DS,
+            "variant_share",
+            filters={"model_type": "empiric", "period_length": "4_week", "variant": "XFG", "region": "5"},
+        )
+    assert e.value.code == "would_combine_rates"
+
+
+def test_worked_out_answers_say_periods_may_come_from_different_releases(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    reg, eng, _ = real
+    notes = published._source_notes(eng, [reg.get(DS)])
+    assert any("periods can come from different releases" in n for n in notes), notes
 
 
 def test_two_releases_asked_together_read_the_newest(real: tuple[Registry, Engine, Path]) -> None:
@@ -213,7 +286,7 @@ def test_two_releases_asked_together_read_the_newest(real: tuple[Registry, Engin
         filters={**pinned, "release": ["2026-10-23", "2026-11-20"]},
         group_by=["week_ending"],
     )
-    assert sorted(r[1] for r in out["rows"]) == [0.25, 0.32]
+    assert sorted(r[1] for r in out["rows"]) == [0.25, 0.32, 0.50, 0.60]
     with pytest.raises(QueryRefused):
         eng.query_metric(DS, "variant_share", filters={"model_type": "empiric", "region": "5"})
 
@@ -249,6 +322,7 @@ GOOD = [
         (("5", "2026-10-24", "JN.1", "unweighted", "4_week", "2026-11-20", 0.1, 0.0, 0.2, "1"), "model_types_known", "warn"),
         (("5", "2026-10-24", "JN.1", "empiric", "8_week", "2026-11-20", 0.1, 0.0, 0.2, "1"), "period_lengths_known", "warn"),
         (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 25.0, 20.0, 30.0, "1"), "shares_between_0_and_1", "warn"),
+        (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", -0.01, None, None, "1"), "shares_between_0_and_1", "warn"),
         (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 0.5, 0.1, 0.2, "1"), "interval_holds_the_share", "warn"),
         (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 0.1, 0.05, None, "1"), "intervals_come_in_pairs", "warn"),
     ],
@@ -265,6 +339,27 @@ def test_each_contract_rule_catches_the_case_it_names(bad: tuple[Any, ...], rule
     report = quality.run_rules(con, "t", rules)
     assert not report.rule_errors
     assert {r["test"]: r["status"] for r in report.results}[rule] == status
+
+
+def test_known_publisher_quirks_pass_and_one_more_warns() -> None:
+    """CDC's float noise around 0 (-2.22e-16) and its three 0-to-0 intervals around a share pass, so a warning
+    means something changed; a fourth 0-to-0 interval warns."""
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t ({COLS})")
+    rules = quality.rules_for(load_registry(ROOT).get(DS).contract)
+    quirks = [
+        ("5", "2025-05-24", "JN.1", "weighted", "biweekly", "2025-06-20", -2.22e-16, None, None, "1"),
+        *[(str(r), "2021-07-03", "Other", "smoothed", "biweekly", "2021-07-13", 0.1, 0.0, 0.0, "NULL") for r in (7, 8, 9)],
+    ]  # fmt: skip
+    con.executemany("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [*GOOD, *quirks])
+    report = quality.run_rules(con, "t", rules)
+    assert {r["status"] for r in report.results} == {"pass"}, report.results
+    con.execute(
+        "INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ["10", "2021-07-03", "Other", "smoothed", "biweekly", "2021-07-13", 0.1, 0.0, 0.0, "NULL"],
+    )
+    report = quality.run_rules(con, "t", rules)
+    assert {r["test"]: r["status"] for r in report.results}["zero_intervals_around_a_share"] == "warn"
 
 
 def test_no_share_at_all_fails_the_load() -> None:

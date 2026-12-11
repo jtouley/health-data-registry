@@ -38,6 +38,8 @@ def test_codebook_facts_the_contract_quotes_still_hold(live):
     desc = {c["fieldName"]: c.get("description") or "" for c in meta["columns"]}
     assert "HHS regions 1" in desc["usa_or_hhsregion"] and "“USA”" in desc["usa_or_hhsregion"]
     assert "Saturday" in desc["week_ending"]
+    # CDC's description closes "weighted with a single quote ('weighted data ("weighted')'), so that kind is
+    # matched without its closing mark.
     for kind in ('"empiric"', '"weighted', '"smoothed"'):
         assert kind in desc["modeltype"]
     for length in ('"4_week"', '"weekly"', '"biweekly"'):

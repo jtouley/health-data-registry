@@ -23,7 +23,7 @@ schema:
       - property: layer
         value: marts
       - property: conformedDimensions
-        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none. Place is keyed by CDC's label (USA, or an HHS region's number), with place_level saying which; dim_place (#223) and dim_condition join on these columns once they land."
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none. Place is keyed by CDC's label (USA, or an HHS region's number), with place_level saying which; dim_place (#223) and dim_condition join on these columns once they land. CDC's raw label is kept here on purpose until #223 settles the place key: the intermediate's region_label (Region 5) and other marts' spellings (fct_cdc_heptracker's HHS Region 5) are mapped to that key there, in one place."
         value:
           place:
             column: region
@@ -70,7 +70,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What kind of place the row is for: 'nation' for the USA row, 'hhs_region' for an HHS region."
+        description: "What kind of place the row is for: 'nation' for the USA row, 'hhs_region' for an HHS region (1 to 10), or 'not stated' for any other label CDC writes (none on 2026-12-11; the source contract's places_known rule warns on one)."
         customProperties:
           - {property: role, value: dimension}
           - property: derivedBy
@@ -78,7 +78,27 @@ schema:
               cases:
                 - when: {column: region, equals: "USA"}
                   then: nation
-              otherwise: hhs_region
+                - when: {column: region, equals: "1"}
+                  then: hhs_region
+                - when: {column: region, equals: "2"}
+                  then: hhs_region
+                - when: {column: region, equals: "3"}
+                  then: hhs_region
+                - when: {column: region, equals: "4"}
+                  then: hhs_region
+                - when: {column: region, equals: "5"}
+                  then: hhs_region
+                - when: {column: region, equals: "6"}
+                  then: hhs_region
+                - when: {column: region, equals: "7"}
+                  then: hhs_region
+                - when: {column: region, equals: "8"}
+                  then: hhs_region
+                - when: {column: region, equals: "9"}
+                  then: hhs_region
+                - when: {column: region, equals: "10"}
+                  then: hhs_region
+              otherwise: not stated
       - name: week_end
         physicalType: DATE
         logicalType: date
@@ -205,7 +225,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Whether the share was published and whether CDC flags it: 'not published: the publisher''s cell is empty'; 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards' (flag 1 or 1.0); 'published' (flag 0 or 0.0); or 'published; CDC gives no reliability flag' (flag NULL, empty or any other value). It qualifies the row and removes nothing."
+        description: "Whether the share was published and whether CDC flags it: 'not published: the publisher''s cell is empty'; 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards' (flag 1 or 1.0); 'published' (flag 0 or 0.0); or 'published; CDC gives no reliability flag' (flag NULL, empty or any other value). The codes are read with edge spaces trimmed, as int_cdc_covid_variants reads them for reliability_flag_meaning, so the two columns never disagree. It qualifies the row and removes nothing."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
@@ -213,9 +233,13 @@ schema:
               cases:
                 - when: {column: share, filled: false}
                   then: "not published: the publisher's cell is empty"
-                - when: {column: reliability_flag, matches: "1(\\.0)?"}
+                - when: {column: reliability_flag, equals: "1"}
                   then: "published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards"
-                - when: {column: reliability_flag, matches: "0(\\.0)?"}
+                - when: {column: reliability_flag, equals: "1.0"}
+                  then: "published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards"
+                - when: {column: reliability_flag, equals: "0"}
+                  then: published
+                - when: {column: reliability_flag, equals: "0.0"}
                   then: published
               otherwise: "published; CDC gives no reliability flag"
       - name: snapshot_id

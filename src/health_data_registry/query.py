@@ -231,16 +231,23 @@ def compile_metric(
     params: list[Any] = []
     if metric.exclude_total_rows and ds.contract.total_rows:
         where.append(f"NOT coalesce(({ds.contract.total_rows}), false)")
+    # A filter on a dimension the newest release is chosen across (CDC's variants) is applied after that choice,
+    # in the QUALIFY, so the newest release is found over every variant and never by the one asked for.
+    newest = picks_newest_release(metric, group_by, filters or {})
+    across = set(metric.newest_release_across) if newest else set()
+    late: list[str] = []
+    late_params: list[Any] = []
     for name, value in (filters or {}).items():
         col = _q(dim(name))
+        to, to_params = (late, late_params) if name in across else (where, params)
         if isinstance(value, list | tuple):
             if not value:
                 raise QueryRefused("empty_filter", f"filter {name} has no values")
-            where.append(f"{col} IN ({', '.join('?' for _ in value)})")
-            params.extend(value)
+            to.append(f"{col} IN ({', '.join('?' for _ in value)})")
+            to_params.extend(value)
         else:
-            where.append(f"{col} = ?")
-            params.append(value)
+            to.append(f"{col} = ?")
+            to_params.append(value)
     period_where: list[str] = []
     period_params: list[Any] = []
     period_col: str | None = None
@@ -319,8 +326,12 @@ def compile_metric(
     ]
     mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
     where = where + period_where
-    params = params + period_params
+    params = params + period_params + late_params
+    # where_sql is the WHERE clause and, when the metric reads the newest release, the QUALIFY after it (holding
+    # each row to the newest release of its cell, then the filters in `late`): append nothing to it after this.
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    if newest:
+        where_sql += newest_release_sql(metric, sem.dimensions, late)
     if metric.aggregation == "sum":
         # A group with any empty value has no total: sum() would skip the empty rows and return a smaller number
         # as if it were the whole count. suppressed_rows says how many were empty. An empty value is never read
@@ -378,11 +389,9 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
-        newest = newest_release_sql(metric, dims, group_by, group_cols, filters or {})
         if newest:
             sel.append(f"{_q(dims[str(metric.newest_release)].column)} AS release")
             out_cols = [*out_cols, "release"]
-        where_sql += newest  # a QUALIFY over quoted contract identifiers, after the WHERE (empty when unused)
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " ORDER BY ALL"
@@ -392,9 +401,21 @@ def compile_metric(
                 "so in not_published (suppressed or not published), never a blank read as a value."
             )
             + (
-                f" Each figure is read from the publisher's newest release that has it ({metric.newest_release}, "
-                "in the release column); the earlier releases' figures for the same period stay in the table, never "
-                "combined with it."
+                f" Each figure is read from the publisher's newest release that has its cell ({metric.newest_release}, "
+                "in the release column): the newest release for that place, period and every other dimension's value"
+                + (
+                    f", whichever {', '.join(metric.newest_release_across)} it lists"
+                    if metric.newest_release_across
+                    else ""
+                )
+                + "; the earlier releases' figures for the same period stay in the table, never combined with it."
+                + (
+                    f" A {' or '.join(metric.newest_release_across)} the newest release no longer lists on its own "
+                    "for a period has no row for that period: it is never read from an older release, whose "
+                    "grouping differs."
+                    if metric.newest_release_across
+                    else ""
+                )
                 if newest
                 else ""
             )
@@ -509,26 +530,30 @@ RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
 
 
-def newest_release_sql(
-    metric: Metric,
-    dims: Mapping[str, Dimension],
-    group_by: Sequence[str],
-    group_cols: Sequence[str],
-    filters: Mapping[str, FilterValue],
-) -> str:
-    """The QUALIFY clause that keeps, in each answer group, only the rows of the newest release that has it.
-
-    Empty when the metric names no release dimension, or the question already holds the release to one value or
-    asks for each release on its own row (then nothing is picked). The newest release is chosen per group, among
-    the rows the question's filters keep, so a period the latest release no longer carries is read from the last
-    release that does.
-    """
+def picks_newest_release(metric: Metric, group_by: Sequence[str], filters: Mapping[str, FilterValue]) -> bool:
+    """Whether a reading keeps only the newest release of each cell: the metric names its release dimension, and
+    the question neither holds the release to one value nor asks for each release on its own row."""
     name = metric.newest_release
-    if name is None or name in group_by or is_single_value(filters.get(name)):
-        return ""
-    rel = _q(dims[name].column)
-    over = f"PARTITION BY {', '.join(_q(c) for c in group_cols)}" if group_cols else ""
-    return f" QUALIFY {rel} = max({rel}) OVER ({over})"
+    return name is not None and name not in group_by and not is_single_value(filters.get(name))
+
+
+def newest_release_sql(metric: Metric, dimensions: Sequence[Dimension], late: Sequence[str]) -> str:
+    """The QUALIFY clause that keeps each row only if it is from the newest release of its published cell, then
+    applies the `late` filters (on the dimensions the release is chosen across).
+
+    A cell is every dimension but the release and those the semantic model chooses the newest release across
+    (newest_release_across: CDC's variants, whose list changes from release to release). The window runs before
+    the `late` filters, so asking for one variant never falls back to an older release that still listed it. Any
+    other dimension the question neither pins nor groups by is still part of the cell, so its rows stay apart and
+    the duplicate-figure refusal fires rather than one figure being picked (fail closed); with nothing grouped,
+    each period is still its own cell.
+    """
+    by = {d.name: d for d in dimensions}
+    rel = by[str(metric.newest_release)].column
+    skip = {str(metric.newest_release), *metric.newest_release_across}
+    cell = sorted({d.column for d in dimensions if d.name not in skip} - {rel})
+    over = f"PARTITION BY {', '.join(_q(c) for c in cell)}" if cell else ""
+    return f" QUALIFY {_q(rel)} = max({_q(rel)}) OVER ({over})" + "".join(f" AND {f}" for f in late)
 
 
 def _compile_cumulative(

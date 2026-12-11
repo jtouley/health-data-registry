@@ -72,7 +72,9 @@ models:
     - type: not_null
   - name: place_level
     data_type: varchar
-    description: 'What kind of place the row is for: ''nation'' for the USA row, ''hhs_region'' for an HHS region.'
+    description: 'What kind of place the row is for: ''nation'' for the USA row, ''hhs_region'' for an HHS region
+      (1 to 10), or ''not stated'' for any other label CDC writes (none on 2026-12-11; the source contract''s places_known
+      rule warns on one).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -86,7 +88,47 @@ models:
             column: region
             equals: USA
           then: nation
-        otherwise: hhs_region
+        - when:
+            column: region
+            equals: '1'
+          then: hhs_region
+        - when:
+            column: region
+            equals: '2'
+          then: hhs_region
+        - when:
+            column: region
+            equals: '3'
+          then: hhs_region
+        - when:
+            column: region
+            equals: '4'
+          then: hhs_region
+        - when:
+            column: region
+            equals: '5'
+          then: hhs_region
+        - when:
+            column: region
+            equals: '6'
+          then: hhs_region
+        - when:
+            column: region
+            equals: '7'
+          then: hhs_region
+        - when:
+            column: region
+            equals: '8'
+          then: hhs_region
+        - when:
+            column: region
+            equals: '9'
+          then: hhs_region
+        - when:
+            column: region
+            equals: '10'
+          then: hhs_region
+        otherwise: not stated
     constraints:
     - type: not_null
     data_tests:
@@ -96,6 +138,7 @@ models:
           values:
           - '''nation'''
           - '''hhs_region'''
+          - '''not stated'''
           quote: false
   - name: week_end
     data_type: date
@@ -323,7 +366,8 @@ models:
     description: 'Whether the share was published and whether CDC flags it: ''not published: the publisher''''s
       cell is empty''; ''published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards'' (flag
       1 or 1.0); ''published'' (flag 0 or 0.0); or ''published; CDC gives no reliability flag'' (flag NULL, empty
-      or any other value). It qualifies the row and removes nothing.'
+      or any other value). The codes are read with edge spaces trimmed, as int_cdc_covid_variants reads them for
+      reliability_flag_meaning, so the two columns never disagree. It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -339,11 +383,19 @@ models:
           then: 'not published: the publisher''s cell is empty'
         - when:
             column: reliability_flag
-            matches: 1(\.0)?
+            equals: '1'
           then: 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards'
         - when:
             column: reliability_flag
-            matches: 0(\.0)?
+            equals: '1.0'
+          then: 'published; CDC flags it: fewer than 10 sequences or unreliable by NCHS standards'
+        - when:
+            column: reliability_flag
+            equals: '0'
+          then: published
+        - when:
+            column: reliability_flag
+            equals: '0.0'
           then: published
         otherwise: published; CDC gives no reliability flag
     constraints:

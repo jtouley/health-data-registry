@@ -13,7 +13,7 @@ years: {start: 2021, end: null}
 # Analysis: National (USA); HHS Region"). No state rows.
 geography: [nation, region]
 shape: estimate_table
-grain: "One row is one CDC release (the date CDC published the set), one place (the United States or one HHS region, 1 to 10), one period (1, 2 or 4 weeks ending on a Saturday), one SARS-CoV-2 variant and one kind of estimate (unweighted empiric, weighted, or a Nowcast model projection), giving the variant's share of sequenced specimens with CDC's 95% interval where published and CDC's reliability flag. Every release publishes the earlier periods again, so one period has a figure in each release that covers it."
+grain: "One row is one CDC release (the date CDC published the set), one place (the United States or one HHS region, 1 to 10), one period (1, 2 or 4 weeks ending on a Saturday), one SARS-CoV-2 variant and one kind of estimate (unweighted empiric, weighted, or a Nowcast model projection), giving the variant's share of sequenced specimens with CDC's 95% interval where published and CDC's reliability flag. Each release publishes earlier periods again, so one period can have a figure in each release that covers it."
 refresh: monthly
 licence:
   # Socrata metadata: license "Public Domain U.S. Government" (https://data.cdc.gov/api/views/jr58-6ysp.json, read
@@ -36,8 +36,8 @@ source:
 codebook_url: https://data.cdc.gov/api/views/jr58-6ysp.json
 caveats:
   - "A share of sequenced SARS-CoV-2 specimens, not a count of cases, infections or deaths, and not an incidence: it says which variants make up the virus CDC sequenced, not how much COVID-19 there is."
-  - "Three kinds of estimate, kept apart and never mixed in one series: unweighted empiric shares (modeltype 'empiric', CDC's current method, 4-week periods, from the release of 29 August 2025), weighted shares (modeltype 'weighted', 1- and 2-week periods, releases to 20 June 2025), and Nowcast model projections (modeltype 'smoothed', releases to 10 April 2026). A Nowcast is CDC's model-based projection for the most recent period, made before the empiric estimates are available (CDC's variants page); it is a forecast, not an observed share."
-  - "Every CDC release publishes the earlier periods again, often with a revised estimate. A series reads each period from the newest release that has it and says which release that is; the earlier releases' figures stay in the table (query_sql), never combined with it."
+  - "Three kinds of estimate, kept apart and never mixed in one series: unweighted empiric shares (modeltype 'empiric', CDC's current method, 4-week periods, from the release of 29 August 2025), weighted shares (modeltype 'weighted', 2-week periods in releases to 20 June 2025, 1-week periods in releases to 5 May 2023), and Nowcast model projections (modeltype 'smoothed', 4-, 2- and 1-week periods, releases to 10 April 2026). A Nowcast is CDC's model-based projection for the most recent period, made before the empiric estimates are available (CDC's variants page); it is a forecast, not an observed share."
+  - "Every CDC release publishes the earlier periods again, often with a revised estimate. A series reads each period from the newest release that has that place and period, whichever variants it lists, and says which release that is; the earlier releases' figures stay in the table (query_sql), never combined with it. A variant that newest release no longer lists on its own (folded into its parent or Other) has no figure for that period: an older release's figure, made under a different grouping, is never read in its place."
   - "Some variant names cover their sub-lineages: CDC's column description says some variants are aggregates of all that variant's subvariants, and its variants page says a lineage is shown on its own once it crosses 1% (and has spike changes of concern). So a variant's share can drop when a sub-lineage is split out, and the variants listed for one place, period and release are never added across releases or kinds of estimate."
   - "A variant with no row for a place, period and release is not a share of 0: CDC lists only the variants it shows on their own, and a lineage below its threshold is counted under its parent or Other (CDC's variants page). For example, PJ.2.1 in Region 5 has rows for the 4-week periods ending 1 August, 26 September and 24 October 2026 but none for 29 August 2026 (release of 20 November 2026)."
   - "CDC flags an estimate (count_lt10 = 1) when it rests on fewer than 10 sequences or fails an NCHS reliability standard (degrees of freedom, effective sample size, denominator, or absolute or relative interval width; column description). Recent 4-week regional estimates rest on few sequences (Region 5's for the period ending 24 October 2026 move in steps of 1/64): read the interval, not the point."
@@ -53,7 +53,10 @@ gbd:
     - {condition: "SARS-CoV-2 variants", cause: "COVID-19", pathogen: null}
 conditions:
   # Provenance: every distinct value of the variant column at https://data.cdc.gov/resource/jr58-6ysp.json, read
-  # 2026-12-11 (an exact structural fact from the publisher; 161 labels over 4,543,761 rows).
+  # 2026-12-11 (an exact structural fact from the publisher; 161 labels over 4,543,761 rows), less "NA": 34 Nowcast
+  # rows (releases of 27 September 2024 to 13 February 2026) carry it, each with a share of 0 and an interval of 0 to
+  # 0, and CDC doesn't say whether it is a lineage or "not available" (the contract's open question 'NA variant').
+  # Its rows stay in the table, and the unmapped-labels queue holds them for review; it is not offered as a variant.
   dimension: variant
   source: "CDC's own SARS-CoV-2 variant (Pango lineage) names in the variant proportions table, exactly as published on data.cdc.gov (checked 11 Dec 2026); the column description defines the column as the name of the variant the estimate is for, some being aggregates of all that variant's subvariants. 'Other' is CDC's own label for the variants it does not list."
   labels:
@@ -160,7 +163,6 @@ conditions:
     - "MC.10.1"
     - "MC.19"
     - "MC.28.1"
-    - "NA"
     - "NB.1.8.1"
     - "NW.1"
     - "Other"
