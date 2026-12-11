@@ -62,11 +62,13 @@ agent that built a PR or ran its fix round never approves or merges it: someone 
 checks that they were answered. Follow-ups get their own PRs on the same cycle.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, CI budgets,
-contract versions and generated files). There is no push hook. The tests, dbt (`make transform`) and the Projects
-kit (`make kit`) run only in CI, so a clean commit can still go red there. A merge commit runs no commit hooks, so
-after merging main, `make docs`, `make contracts` and `make contract-versions` save a red run. `make precheck`, the
-full CI run locally, is optional and slow on a 4-core machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers
-the rest: CodeQL, the required check, and the narrowed CI runs that apply only while main has a merge queue.
+contract versions and generated files), refuse a commit on main, and run the two quick tests that new modules and new
+sources most often failed in CI (the mutation shard headroom and model completeness). There is no push hook. The rest
+of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
+red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
+`make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
+machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL, the required check, and the narrowed
+CI runs that apply only while main has a merge queue.
 
 ### Review round
 
@@ -110,7 +112,9 @@ These hold for every change:
 - **Every change lands through a PR,** the maintainer's included; nothing is pushed straight to main.
 - **Commits go through the hooks; never `--no-verify`.** The hooks are CI's local twin, and skipping them moves a
   failure onto the PR or main. Unfinished work stays uncommitted or on a `wip/` branch until it passes them.
-  Every commit carries the required trailers.
+  Every commit carries the required trailers. One exception: the go-live eval's bot
+  (`.github/workflows/golive-eval.yml`) commits the readiness export alone to a `bot/golive-runs-*` branch without
+  trailers or hooks, and its PR's CI is its gate ([docs/dev/automation.md](docs/dev/automation.md)).
 - **Never rebase or force-push a PR branch.** Its reviews, replies and CI runs are tied to its commits;
   rewriting history cuts them loose. Merge main instead.
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
@@ -365,7 +369,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
-17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md)). Every new or changed contract gets 3 newly written question sets: a Sonnet
+17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md),
+    `.github/workflows/golive-eval.yml`). Every new or changed contract gets 3 newly written question sets: a Sonnet
     writer (from `context-pack` alone), a Sonnet answerer through the real MCP server, and an Opus judge on the
     fixed rubric (`eval/rubric.md`), with the score computed by `eval/score.py`, never by the judge. A dataset goes
     live (a published hub release, served by the hosted server) only when all 3 sets, for its exact contract text,

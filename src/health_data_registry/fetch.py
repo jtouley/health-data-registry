@@ -61,7 +61,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import Final
+from typing import Final, Literal
 from urllib.parse import SplitResult, urljoin, urlsplit
 
 from health_data_registry import __version__
@@ -78,12 +78,17 @@ MAX_PROXY_REPLY_BYTES: Final = 16 * 1024
 PROXY_ENV: Final = "HDR_HTTPS_PROXY"
 USER_AGENT: Final = f"health-data-registry/{__version__} (+https://github.com/jtouley/health-data-registry)"
 
+# A declared POST (ADR 0021): the body's ceiling and the only content types it may be sent as.
+MAX_POST_BODY: Final = 16 * 1024
+POST_CONTENT_TYPES: Final = frozenset(
+    {"application/json; charset=utf-8", "application/x-www-form-urlencoded"}
+)
 REDIRECT_STATUSES: Final = frozenset({301, 302, 303, 307, 308})
 # Statuses whose Retry-After header is read (RFC 9110 10.2.3): too many requests, service unavailable.
 RETRY_AFTER_STATUSES: Final = frozenset({429, 503})
 # Headers the fetcher owns: a caller cannot override them.
 _RESERVED_HEADERS: Final = frozenset(
-    {"host", "connection", "content-length", "transfer-encoding", "accept-encoding", "te", "upgrade",
+    {"host", "connection", "content-length", "content-type", "transfer-encoding", "accept-encoding", "te", "upgrade",
      "user-agent", "proxy-authorization", "proxy-connection", "cookie", "referer", "trailer", "expect"}
 )  # fmt: skip
 _HEADER_NAME: Final = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
@@ -130,6 +135,8 @@ class FetchResult:
     content_type: str | None
     sha256: str
     retrieved_at: datetime  # UTC
+    method: str = "GET"
+    request_sha256: str | None = None  # a POST: the sha256 of the exact body bytes sent (hard rule 8)
 
 
 # ---------------------------------------------------------------------------
@@ -533,6 +540,9 @@ def fetch(
     timeout: float = 60.0,
     headers: Mapping[str, str] | None = None,
     max_redirects: int = MAX_REDIRECTS,
+    method: Literal["GET", "POST"] = "GET",
+    body: bytes | None = None,
+    content_type: str | None = None,
 ) -> FetchResult:
     """GET ``url`` from a catalogued host over HTTPS, following checked redirects. See the module doc.
 
@@ -544,6 +554,10 @@ def fetch(
         headers: extra request headers (e.g. an API app token), sent only to the original host.
         max_redirects: redirects to follow (at most ``MAX_REDIRECTS``). A polite crawler passes 0 so one call
             is exactly one request; a redirect then raises ``too_many_redirects`` with its ``location``.
+        method: GET, or POST for a request a catalog entry declares (ADR 0021). A POST needs ``body`` (1 to
+            ``MAX_POST_BODY`` bytes) and a ``content_type`` from ``POST_CONTENT_TYPES``, is sent to that one URL
+            only, and is never redirected: any 3xx raises ``redirect_refused``, so it is never re-sent elsewhere
+            and never turned into a GET. Callers pass ``max_redirects=0`` with it; anything else is refused.
 
     Raises:
         FetchRefused: with a ``code`` and a plain-language ``message``.
@@ -555,6 +569,19 @@ def fetch(
         raise ValueError(f"timeout must be positive, got {timeout!r}")
     if not 0 <= max_redirects <= MAX_REDIRECTS:
         raise ValueError(f"max_redirects must be between 0 and {MAX_REDIRECTS}, got {max_redirects!r}")
+    post: dict[str, str] = {}
+    if method == "POST":
+        if body is None or not 0 < len(body) <= MAX_POST_BODY:
+            raise ValueError(f"a POST needs a body of 1 to {MAX_POST_BODY} bytes")
+        if content_type not in POST_CONTENT_TYPES:
+            raise ValueError(f"a POST is sent as one of {sorted(POST_CONTENT_TYPES)}, not {content_type!r}")
+        if max_redirects != 0:
+            raise ValueError("a POST is never redirected: pass max_redirects=0")
+        post = {"Content-Type": content_type}
+    elif method != "GET" or body is not None or content_type is not None:
+        raise ValueError(
+            f"only GET, or POST with a body, is sent (got {method!r} with a body or content type)"
+        )
     extra = _check_headers(headers)
     proxy = _proxy_from_env()
     if proxy is not None:
@@ -580,11 +607,12 @@ def fetch(
             "Accept-Encoding": "gzip, deflate",
             "Connection": "close",
             **(extra if host == origin_host else {}),
+            **post,
         }
         watchdog = _Watchdog(connection, deadline.remaining())
         response: http.client.HTTPResponse | None = None
         try:
-            connection.request("GET", target, headers=request_headers)
+            connection.request(method, target, body=body, headers=request_headers)
             if connection.live_socket is not None:
                 connection.live_socket.settimeout(min(READ_TIMEOUT_S, deadline.remaining()))
             response = connection.getresponse()
@@ -596,6 +624,15 @@ def fetch(
                         "http_error", f"The publisher answered {status} with nowhere to go.", status=status
                     )
                 current = urljoin(current, location.strip())
+                if method == "POST":
+                    raise FetchRefused(
+                        "redirect_refused",
+                        f"The publisher redirected a declared request elsewhere (status {status}). A declared request "
+                        "is never re-sent to another address or turned into a plain download, so nothing was "
+                        "fetched.",
+                        status=status,
+                        location=current,
+                    )
                 if hop == max_redirects:
                     raise FetchRefused(
                         "too_many_redirects",
@@ -654,4 +691,6 @@ def fetch(
             content_type=content_type,
             sha256=digest,
             retrieved_at=datetime.now(UTC),
+            method=method,
+            request_sha256=hashlib.sha256(body).hexdigest() if body is not None else None,
         )

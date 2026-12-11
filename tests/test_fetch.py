@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from hypothesis import given
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from health_data_registry import fetch as fetch_mod
@@ -87,6 +87,7 @@ class LocalHttpsSource:
         self.cert = cert
         self.routes: dict[str, Canned] = {}
         self.requests: list[dict[str, str]] = []
+        self.posts: list[bytes] = []  # the body of each POST received
         self.connections: list[str] = []
         source = self
 
@@ -94,8 +95,18 @@ class LocalHttpsSource:
             def log_message(self, format: str, *args: object) -> None:  # noqa: A002
                 return
 
+            def answer_post(self) -> None:
+                # A declared request (ADR 0021): the bytes received are recorded beside the headers.
+                size = int(self.headers.get("Content-Length") or 0)
+                source.posts.append(self.rfile.read(size))
+                self.answer("POST")
+
             def do_GET(self) -> None:  # noqa: N802
-                source.requests.append({"path": self.path, **{k.lower(): v for k, v in self.headers.items()}})
+                self.answer("GET")
+
+            def answer(self, method: str) -> None:
+                seen = {"path": self.path, **{k.lower(): v for k, v in self.headers.items()}}
+                source.requests.append({**seen, "method": method} if method != "GET" else seen)
                 canned = source.routes.get(self.path, Canned(status=404, body=b"no such file"))
                 self.send_response(canned.status)
                 for name, value in canned.headers.items():
@@ -121,6 +132,7 @@ class LocalHttpsSource:
                 except (BrokenPipeError, ConnectionResetError, ssl.SSLError, OSError):
                     return
 
+        Handler.do_POST = Handler.answer_post  # http.server's own method name for a POST
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -887,3 +899,103 @@ def test_proxyMode_warnsOncePerProcess(
     fetch_mod._warn_proxy_once()
     fetch_mod._warn_proxy_once()
     assert caplog.text.count("check is advisory") == 1
+
+
+# ---------------------------------------------------------------------------
+# Declared POST requests (ADR 0021)
+# ---------------------------------------------------------------------------
+
+JSON_TYPE = "application/json; charset=utf-8"
+BODY = b'{"AppVersion":"Public","Seasons":[{"ID":65,"Name":"65"}]}'
+
+
+def _post(url: str, body: bytes = BODY, **kwargs: object) -> fetch_mod.FetchResult:
+    return fetch(url, allowed_hosts=ALLOWED, method="POST", body=body, content_type=JSON_TYPE, max_redirects=0,
+                 **kwargs)  # fmt: skip
+
+
+def test_post_sendsExactlyTheDeclaredBytes_andRecordsTheirHash(source: LocalHttpsSource) -> None:
+    source.routes["/flu/Download"] = Canned(body=CSV)
+    result = _post(source.url("/flu/Download"))
+    assert source.posts == [BODY] and result.content == CSV
+    assert result.method == "POST" and result.request_sha256 == hashlib.sha256(BODY).hexdigest()
+    request = source.requests[0]
+    assert request["method"] == "POST" and request["content-type"] == JSON_TYPE
+    assert request["content-length"] == str(len(BODY))
+    # the same headers as a GET apart from the body's own: no cookie, credential or browser imitation
+    assert request["user-agent"] == USER_AGENT
+    assert not {"cookie", "authorization", "referer", "origin", "x-requested-with"} & set(request)
+
+
+def test_get_recordsNoMethodOrRequestHash(source: LocalHttpsSource) -> None:
+    source.routes["/a.csv"] = Canned(body=CSV)
+    result = _get(source.url("/a.csv"))
+    assert result.method == "GET" and result.request_sha256 is None
+    assert source.posts == [] and "method" not in source.requests[0]
+    assert "content-type" not in source.requests[0]
+
+
+@pytest.mark.parametrize("status", sorted(fetch_mod.REDIRECT_STATUSES))
+def test_post_anyRedirect_refusedAndNeverFollowed(source: LocalHttpsSource, status: int) -> None:
+    source.routes["/flu/Download"] = Canned(status=status, headers={"Location": "/elsewhere"})
+    source.routes["/elsewhere"] = Canned(body=b"not asked")
+    with pytest.raises(FetchRefused) as caught:
+        _post(source.url("/flu/Download"))
+    assert caught.value.code == "redirect_refused" and caught.value.status == status
+    assert caught.value.location == source.url("/elsewhere")
+    assert [r["path"] for r in source.requests] == ["/flu/Download"]  # nothing sent to the Location
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"method": "POST", "body": None, "content_type": JSON_TYPE, "max_redirects": 0},
+        {"method": "POST", "body": b"", "content_type": JSON_TYPE, "max_redirects": 0},
+        {
+            "method": "POST",
+            "body": b"x" * (fetch_mod.MAX_POST_BODY + 1),
+            "content_type": JSON_TYPE,
+            "max_redirects": 0,
+        },
+        {"method": "POST", "body": BODY, "content_type": "text/plain", "max_redirects": 0},
+        {"method": "POST", "body": BODY, "content_type": None, "max_redirects": 0},
+        {"method": "POST", "body": BODY, "content_type": JSON_TYPE},  # redirects left at the default
+        {"method": "POST", "body": BODY, "content_type": JSON_TYPE, "max_redirects": 1},
+        {"method": "PUT", "body": BODY, "content_type": JSON_TYPE, "max_redirects": 0},
+        {"method": "GET", "body": BODY},
+        {"method": "GET", "content_type": JSON_TYPE},
+    ],
+)
+def test_fetch_badRequestArguments_refusedBeforeConnecting(kwargs: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        fetch("https://data.example.test/flu/Download", allowed_hosts=ALLOWED, **kwargs)
+
+
+@pytest.mark.parametrize("headers", [{"Content-Type": "text/plain"}, {"content-type": "x"}])
+def test_post_callerCannotSetContentType(headers: dict[str, str]) -> None:
+    with pytest.raises(FetchRefused) as caught:
+        _post("https://data.example.test/flu/Download", headers=headers)
+    assert caught.value.code == "bad_header"
+
+
+@pytest.mark.parametrize(
+    ("url", "code"),
+    [
+        ("http://data.example.test/flu/Download", "insecure_scheme"),
+        ("https://evil.example.test/flu/Download", "host_not_allowed"),
+        ("https://127.0.0.1/flu/Download", "host_not_allowed"),
+    ],
+)
+def test_post_offHostOrInsecure_refusedLikeAGet(url: str, code: str) -> None:
+    with pytest.raises(FetchRefused) as caught:
+        _post(url)
+    assert caught.value.code == code
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture], max_examples=25, deadline=None)
+@given(body=st.binary(min_size=1, max_size=fetch_mod.MAX_POST_BODY))
+def test_post_anyBodyWithinTheCap_arrivesByteForByte(source: LocalHttpsSource, body: bytes) -> None:
+    source.routes["/flu/Download"] = Canned(body=CSV)
+    source.posts.clear()
+    result = _post(source.url("/flu/Download"), body=body)
+    assert source.posts == [body] and result.request_sha256 == hashlib.sha256(body).hexdigest()
