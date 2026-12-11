@@ -39,6 +39,13 @@ models:
       name: fct_cdc_nssp_lab_positivity_rows_match_int_cdc_nssp_lab_positivity
       arguments:
         compare_model: ref('int_cdc_nssp_lab_positivity')
+  - one_level_per_place:
+      name: fct_cdc_nssp_lab_positivity_one_level_per_place
+      arguments:
+        place: place
+        level: place_kind
+      config:
+        severity: warn
   columns:
   - name: pathogen
     data_type: varchar
