@@ -305,7 +305,14 @@ def compile_metric(
         ]
     table = _q(ds.id)
     flag = ds.contract.flag_column(measure.column)
-    out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag else [])]
+    # A row-level note that says some count on the row was suppressed (NCHS's footnote, the semantic model's
+    # suppressed.flag) names no cell, so it is this measure's flag only where this measure's own cell is empty.
+    note = (
+        ds.contract.column(measure.suppressed.flag)
+        if flag is None and measure.suppressed is not None
+        else None
+    )
+    out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag or note else [])]
     if metric.aggregation == "cumulative_latest":
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
@@ -323,9 +330,14 @@ def compile_metric(
         for g in group_by
         if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_through
     ]
-    if through and not mark_sel:
-        agg = metric.aggregation == "sum"
-        mark_sel = [period_through_sql(through[0], aggregated=agg) + " AS period_mark"]
+    if through:
+        # registry refuses periodThrough beside periodMarks on one column; a time dimension with marks beside
+        # another with periodThrough keeps both, the part-year status first so every analysis still sees it.
+        part = period_through_sql(through[0], aggregated=metric.aggregation == "sum")
+        mark_sel = [
+            f"nullif(concat_ws('; ', {part}, {sel.removesuffix(' AS period_mark')}), '') AS period_mark"
+            for sel in mark_sel
+        ] or [part + " AS period_mark"]
     where = where + period_where
     params = params + period_params
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
@@ -343,10 +355,11 @@ def compile_metric(
             f"CASE WHEN {empty} = 0 THEN {total} END AS {_q(metric.name)}",
             f"{empty} AS suppressed_rows",
         ]
-        out_cols = [*group_by, metric.name, "suppressed_rows", *(["flag"] if flag else [])]
-        if flag:
+        shown = flag or note
+        out_cols = [*group_by, metric.name, "suppressed_rows", *(["flag"] if shown else [])]
+        if shown:
             # The publisher's flags on the empty cells the sum had to leave out, so a gap is never silent.
-            f_col = _q(flag.name)
+            f_col = _q(shown.name)
             sel.append(
                 f"string_agg(DISTINCT {f_col}, ', ' ORDER BY {f_col}) FILTER (WHERE {is_empty}) AS flag"
             )
@@ -379,6 +392,8 @@ def compile_metric(
         sel = [*select_dims, f"{m_col} AS {_q(metric.name)}", *(f"{_q(c)} AS {_q(b)}" for b, c in bounds)]
         if flag:
             sel.append(f"{_q(flag.name)} AS flag")
+        elif note:
+            sel.append(f"CASE WHEN {m_col} IS NULL THEN {_q(note.name)} END AS flag")
         # An empty published cell is a gap, never a silent blank (hard rule 2): not_published says so per row,
         # beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
@@ -490,15 +505,17 @@ def period_mark_sql(column: Column, expr: str) -> str:
 def period_through_sql(column: Column, *, aggregated: bool) -> str:
     """SQL for a year whose figure covers only part of it: "provisional: covers only through <date>, not the whole
     year" when the contract's periodThrough date (the last day the row's figure covers) falls before 31 December of
-    the row's year; else NULL. Read per row, or as the latest date in a summed group. The year is never changed."""
+    the row's year, and PERIOD_END_UNSTATED when that date is empty; else NULL. In a summed group the earliest date
+    decides, so a row that stops early is never hidden by one that runs further. The year is never changed."""
     end = _q(str(column.period_through))
-    last = f"max({end})" if aggregated else end
     year = f"try_cast(CAST({_q(column.name)} AS VARCHAR) AS INTEGER)"
+    last, unstated = end, f"{end} IS NULL"
     if aggregated:
-        year = f"any_value({year})"
+        year, last, unstated = f"any_value({year})", f"min({end})", f"bool_or({end} IS NULL)"
     return (
-        f"CASE WHEN {year} IS NOT NULL AND {last} < make_date({year}, 12, 31) "
-        f"THEN 'provisional: covers only through ' || strftime({last}, '%Y-%m-%d') || ', not the whole year' END"
+        f"CASE WHEN {year} IS NULL THEN NULL WHEN {unstated} THEN {_lit(PERIOD_END_UNSTATED)} "
+        f"WHEN {last} < make_date({year}, 12, 31) "
+        f"THEN {_lit(PART_YEAR + ' ')} || strftime({last}, '%Y-%m-%d') || ', not the whole year' END"
     )
 
 
@@ -512,9 +529,16 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
 
 # The status of a running figure read at its last week with no sign that its period has ended (no restatement):
 # a running count, or a cumulative rate. Every analysis treats either as a period still in progress
-# (published.incomplete_period, analysis._in_progress).
+# (published.incomplete_period, analysis._in_progress, both through PART_PERIODS).
 RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
+# The status of a year whose figure stops before 31 December (a contract's periodThrough), or whose last day is not
+# stated: every analysis treats either as a period still in progress, as it does a running total.
+PART_YEAR = "provisional: covers only through"
+PERIOD_END_UNSTATED = (
+    "provisional: the last day this figure covers is not stated, so it may not be the whole year"
+)
+PART_PERIODS = (RUNNING_TOTAL_SO_FAR, RUNNING_RATE_AS_PUBLISHED, PART_YEAR, PERIOD_END_UNSTATED)
 
 
 def _compile_cumulative(

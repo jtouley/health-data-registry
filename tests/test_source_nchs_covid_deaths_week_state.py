@@ -7,6 +7,7 @@ note and the way Socrata leaves a suppressed field out of a row are the publishe
 
 from __future__ import annotations
 
+import copy
 import functools
 from pathlib import Path
 from typing import Any
@@ -15,10 +16,10 @@ import duckdb
 import pytest
 
 from health_data_registry import analysis, quality
-from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, RegistryError, load_registry, parse_contract
+from health_data_registry.query import PERIOD_END_UNSTATED, Engine, period_through_sql
+from health_data_registry.registry import Registry, RegistryError, _cross_check, load_registry, parse_contract
 from health_data_registry.store import build_snapshot, write_ndjson
-from health_data_registry.tools import series_for
+from health_data_registry.tools import get_series, series_for
 from tests.conftest import raw_fetch
 from tests.smoke.fixtures import CENSUS, CENSUS_URL
 
@@ -110,18 +111,41 @@ def _registry() -> Registry:
     return load_registry(ROOT)
 
 
-@pytest.fixture
-def real(tmp_path: Path) -> tuple[Registry, Engine]:
+def _lake(
+    tmp_path: Path, records: list[dict[str, str]], pop: list[dict[str, str]]
+) -> tuple[Registry, Engine]:
     reg = _registry()
     lake = tmp_path / "lake"
     lake.mkdir()
     f = tmp_path / "p.ndjson"
-    write_ndjson(f, RECORDS)
-    build_snapshot(lake, reg.get(DS), [raw_fetch(URL, RECORDS)], [f])
+    write_ndjson(f, records)
+    build_snapshot(lake, reg.get(DS), [raw_fetch(URL, records)], [f])
     p = tmp_path / "pop.ndjson"
-    write_ndjson(p, POP)
-    build_snapshot(lake, reg.get(CENSUS), [raw_fetch(CENSUS_URL, POP)], [p])
+    write_ndjson(p, pop)
+    build_snapshot(lake, reg.get(CENSUS), [raw_fetch(CENSUS_URL, pop)], [p])
     return reg, Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+
+
+@pytest.fixture
+def real(tmp_path: Path) -> tuple[Registry, Engine]:
+    return _lake(tmp_path, RECORDS, POP)
+
+
+# A flat series, 1,200 COVID-19 deaths in each whole year, then a year that runs only through January (2025 here, so
+# the synthetic Census file, which runs to 2025, has its population): fitted as a whole year, January's 100 would read
+# as a steep fall.
+FLAT = [
+    *(rec("By Year", "Michigan", f"{y}-01-01", f"{y}-12-31", str(y), **{**FULL, "covid_19_deaths": "1200"})
+      for y in (2021, 2022, 2023, 2024)),
+    rec("By Year", "Michigan", "2025-01-01", "2025-01-31", "2025", **{**FULL, "covid_19_deaths": "100"}),
+    *RECORDS[-3:],  # a week, a month and the whole span, so every field the contract reads is in the load
+]  # fmt: skip
+FLAT_POP = [{**POP[0], "YEAR": str(y)} for y in (2021, 2022, 2023, 2024, 2025)]
+
+
+@pytest.fixture
+def flat(tmp_path: Path) -> tuple[Registry, Engine]:
+    return _lake(tmp_path, FLAT, FLAT_POP)
 
 
 def _table(out: Any) -> list[dict[str, Any]]:
@@ -205,10 +229,7 @@ def test_no_age_adjusted_rate_comes_from_this_source(real: tuple[Registry, Engin
 
 
 def test_period_through_must_name_a_date_column() -> None:
-    raw = load_registry(ROOT).get(DS).contract.raw
-    import copy
-
-    doc = copy.deepcopy(raw)
+    doc = copy.deepcopy(_registry().get(DS).contract.raw)
     year = next(p for p in doc["schema"][0]["properties"] if p["name"] == "year")
     for cp in year["customProperties"]:
         if cp["property"] == "periodThrough":
@@ -259,3 +280,112 @@ def test_a_small_count_outside_the_nation_warns_that_the_rule_changed() -> None:
 def test_a_cause_outnumbering_all_deaths_warns() -> None:
     assert _status([_GOOD], "causes_within_all_deaths") == "pass"
     assert _status([{**_GOOD, "covid_19_deaths": 90001}], "causes_within_all_deaths") == "warn"
+
+
+@pytest.mark.parametrize("fit_on", ["counts", "rates"])
+def test_a_trend_never_fits_the_year_in_progress(flat: tuple[Registry, Engine], fit_on: str) -> None:
+    reg, eng = flat
+    out = analysis.get_trend(reg, eng, condition="COVID-19 deaths", location="Michigan", source_id=DS,
+                             fit_on=fit_on, fmt="json")  # fmt: skip
+    rows = _table(out)
+    fitted = [r for r in rows if r["points_used"]]
+    assert len(fitted) == 1 and fitted[0]["years"] == "2021-2024" and fitted[0]["points_used"] == 4, rows
+    assert fitted[0]["annual_percent_change"] == pytest.approx(0.0, abs=1e-6), fitted
+    assert "2025 still in progress" in fitted[0]["left_out"], fitted
+    so_far = [r for r in rows if r["years"] == "2025"]
+    assert len(so_far) == 1 and "covers only through 2025-01-31" in so_far[0]["left_out"], rows
+
+
+def test_a_part_year_rate_and_its_comparison_say_so(flat: tuple[Registry, Engine]) -> None:
+    reg, eng = flat
+    row = _rate(reg, eng, "COVID-19 deaths", 2025, "Michigan")
+    assert row["rate_per_100k"] == pytest.approx(1.0), row  # computed when asked (hard rule 2), and qualified
+    assert "not comparable with a whole year's rate" in row["flags"], row
+    out = analysis.compare_rates(reg, eng, condition="COVID-19 deaths", location="Michigan", year=2025,
+                                 other_year=2024, source_id=DS, fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and "rows" in out, out
+    notes = " ".join(out["notes"])
+    assert "Michigan 2025 covers only part of the year" in notes, notes
+    assert "Michigan 2024 covers only part" not in notes, notes
+
+
+def test_the_suppression_note_goes_only_on_an_empty_cell(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    # The 2026 row carries NCHS's note because COVID-19 was suppressed; its influenza count was published.
+    published = _rate(reg, eng, "Influenza deaths", 2026, "Michigan")
+    assert published["cases"] == 12 and "source flag" not in published["flags"], published
+    suppressed = _rate(reg, eng, "COVID-19 deaths", 2026, "Michigan")
+    assert f"source flag: {NOTE}" in suppressed["flags"], suppressed
+
+
+def test_every_cause_carries_the_note_where_its_own_cell_is_empty(tmp_path: Path) -> None:
+    row = rec("By Year", "Michigan", "2025-01-01", "2025-12-31", "2025",
+              **{k: v for k, v in FULL.items() if k != "influenza_deaths"}, footnote=NOTE)  # fmt: skip
+    reg, eng = _lake(tmp_path, [row, *RECORDS[-3:]], POP)
+    got = _rate(reg, eng, "Influenza deaths", 2025, "Michigan")
+    assert got["cases"] is None and f"source flag: {NOTE}" in got["flags"], got
+
+
+def test_a_suppressed_part_year_keeps_how_far_it_runs(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = get_series(reg, eng, condition="COVID-19 deaths", locations=["Michigan"], source_id=DS, fmt="json")
+    rows = [r for r in _table(out) if str(r["year"]) == "2026"]
+    assert len(rows) == 1, rows
+    status = rows[0]["period_status"]
+    assert status.startswith("suppressed or not published"), status
+    assert "covers only through 2026-01-03, not the whole year" in status, status
+
+
+def _period_mark(rows: list[tuple[str | None, str | None]], *, aggregated: bool) -> list[Any]:
+    col = _registry().get(DS).contract.column("year")
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (year VARCHAR, end_date DATE)")
+    con.executemany("INSERT INTO t VALUES (?, ?)", rows)
+    sql = period_through_sql(col, aggregated=aggregated)
+    if aggregated:
+        return [r[0] for r in con.execute(f"SELECT {sql} FROM t GROUP BY year").fetchall()]
+    return [r[0] for r in con.execute(f"SELECT {sql} FROM t ORDER BY end_date NULLS LAST").fetchall()]
+
+
+def test_the_part_year_mark_reads_each_row() -> None:
+    got = _period_mark([("2025", "2025-12-31"), ("2026", "2026-03-07"), ("2026", None), ("2025/2026", "2026-01-03")],
+                       aggregated=False)  # fmt: skip
+    assert got == [
+        None,
+        None,
+        "provisional: covers only through 2026-03-07, not the whole year",
+        PERIOD_END_UNSTATED,
+    ]
+
+
+def test_a_summed_part_year_names_its_earliest_day() -> None:
+    got = _period_mark([("2026", "2026-12-05"), ("2026", "2026-11-28")], aggregated=True)
+    assert got == ["provisional: covers only through 2026-11-28, not the whole year"]
+    assert _period_mark([("2026", "2026-12-31"), ("2026", None)], aggregated=True) == [PERIOD_END_UNSTATED]
+    assert _period_mark([("2025", "2025-12-31")], aggregated=True) == [None]
+
+
+def _year_property(doc: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(p for p in doc["schema"][0]["properties"] if p["name"] == name)
+
+
+def test_period_through_never_sits_beside_period_marks() -> None:
+    doc = copy.deepcopy(_registry().get(DS).contract.raw)
+    _year_property(doc, "year")["customProperties"].append(
+        {"property": "periodMarks", "value": {"*": "provisional"}}
+    )
+    with pytest.raises(RegistryError, match="without periodMarks"):
+        parse_contract(doc, expected_id=DS)
+
+
+def test_period_through_only_on_a_yearly_time_dimension() -> None:
+    ds = _registry().get(DS)
+    doc = copy.deepcopy(ds.contract.raw)
+    for name in ("year", "state"):
+        props = _year_property(doc, name)["customProperties"]
+        if name == "year":
+            props[:] = [cp for cp in props if cp["property"] != "periodThrough"]
+        else:
+            props.append({"property": "periodThrough", "value": "end_date"})
+    with pytest.raises(RegistryError, match="only a yearly time dimension"):
+        _cross_check(ds.entry, parse_contract(doc, expected_id=DS), ds.semantic)

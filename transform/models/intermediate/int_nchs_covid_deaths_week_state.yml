@@ -359,6 +359,20 @@ models:
           contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
           checks: 'No row has a value for deaths involving pneumonia, influenza or COVID-19 (column ''Pneumonia,
             Influenza, or COVID-19 Deaths'': ICD-10 codes J12.0-J18.9, J09-J11, U07.1).'
+  - odcs_check:
+      name: nchs_covid_deaths_week_state_fill_rate_footnote
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("footnote" IS NULL OR trim(CAST("footnote"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_footnote
+          contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
+          checks: 'No row has a value for NCHS''s suppression note, exactly as published (column ''Footnote'': suppressed
+            counts (1-9)).'
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: nchs_covid_deaths_week_state_rows_staging_to_intermediate
       arguments:

@@ -54,7 +54,13 @@ All notable changes to this project are documented here. The format follows
   state FIPS place keys), dbt unit tests, a synthetic fixture, offline tests and a live check.
 - Contracts can declare `periodThrough` on a year column: the date column holding the last day each row's figure
   covers. A year whose figure stops before 31 December (NCHS's year in progress) then says "provisional: covers only
-  through <date>, not the whole year" on every answer row, get_rate's included; the figure is never changed.
+  through <date>, not the whole year" on every answer row, get_rate's and a suppressed row's included; the figure is
+  never changed. get_trend leaves that year out of the fit and shows it on its own row, as it does a running total,
+  and get_rate and compare_rates say that its rate sets part of a year's count against a whole year's population.
+  `validate` refuses periodThrough beside periodMarks or on a column that is not a yearly time dimension.
+- A count measure's suppression note (the semantic model's `suppressed.flag`, such as NCHS's row-level footnote) is
+  that measure's flag only where its own cell is empty, so a published count never carries a note about another
+  cell, and every suppressed cause carries it.
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no

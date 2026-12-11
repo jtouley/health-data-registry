@@ -1075,10 +1075,10 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 "mark the publisher writes after a period to its footnote's words"
             )
         through = cp.get("periodThrough")
-        if through is not None and (not isinstance(through, str) or role != "dimension"):
+        if through is not None and (not isinstance(through, str) or role != "dimension" or marks):
             raise RegistryError(
-                f"{expected_id}.{name}: periodThrough belongs on a dimension column and names the date column "
-                "holding the last day each row's figure covers"
+                f"{expected_id}.{name}: periodThrough belongs on a dimension column without periodMarks and names "
+                "the date column holding the last day each row's figure covers"
             )
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
@@ -2128,6 +2128,13 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
         _check_suppressed(entry.id, contract, m)
+    years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain in (None, "year")}
+    for c in contract.columns:
+        if c.period_through is not None and c.name not in years:
+            raise RegistryError(
+                f"{entry.id}: {c.name} declares periodThrough, which only a yearly time dimension of the semantic "
+                "model reads, and no such dimension uses it"
+            )
     loc = entry.gbd.location_column
     if loc is not None and loc not in cols:
         raise RegistryError(f"{entry.id}: gbd.location_column {loc} is not a contract column")

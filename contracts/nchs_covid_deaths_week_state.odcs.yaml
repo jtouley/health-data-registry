@@ -352,7 +352,6 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: footnote}
-          - {property: flagFor, value: covid_19_deaths}
         quality:
           - id: an_empty_count_carries_the_note
             dimension: consistency

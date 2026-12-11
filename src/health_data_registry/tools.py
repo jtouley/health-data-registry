@@ -2105,17 +2105,19 @@ def series_rows(
             partial = loc_col.partial_note(raw) if geo.place(label) else None
         year = r[n_keys - 1]
         # Every row says how final it is, so a running total part way through a year never reads as final.
-        status = str(get(r, "period_status") or get(r, "period_mark") or "") or (
-            "the publisher marks no provisional or final status for this row"
-        )
+        mark = str(get(r, "period_status") or get(r, "period_mark") or "")
+        status = mark or "the publisher marks no provisional or final status for this row"
+        # An empty value keeps its period's status beside it (a part year stays a part year).
+        also = f"; {mark}" if mark else ""
         if get(r, "suppressed_rows"):
             n_empty = int(get(r, "suppressed_rows"))
             status = (
                 f"no total: {n_empty} value{'s' if n_empty != 1 else ''} suppressed or missing in the source"
+                + also
             )
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2).
-            status = "suppressed or not published: the publisher's cell for this row is empty"
+            status = "suppressed or not published: the publisher's cell for this row is empty" + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
         rows.append(

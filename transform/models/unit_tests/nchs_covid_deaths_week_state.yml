@@ -1,8 +1,9 @@
 # Hand-written dbt unit tests of nchs_covid_deaths_week_state: the generated staging typing (staging.typed_select) and
 # the fact generated from its model contract (fct_nchs_covid_deaths_week_state). Staging: a suppressed count Socrata
 # leaves out stays empty, never 0; a published 0 stays 0; the year stays NCHS's text ('2025/2026'). Fact: every row is
-# kept; each count's status says published or suppressed; New York (without New York City) is never keyed as the whole
-# state, New York City keys as a part of it, and the United States row is the total row.
+# kept; each count's status says published, suppressed, or empty with no note; New York (without New York City) is
+# never keyed as the whole state, New York City keys as a part of it, Puerto Rico keys as US-72 (outside the United
+# States row), a jurisdiction the fact doesn't know says so, and the United States row is the total row.
 version: 2
 unit_tests:
 - name: stg_nchs_covid_deaths_week_state_keeps_a_suppressed_count_empty
@@ -28,6 +29,9 @@ unit_tests:
     - {state: New York, period_group: By Year, start_date: "2025-01-01", end_date: "2025-12-31", year: "2025", covid_19_deaths: 300, total_deaths: 90000, footnote: null, is_total_row: false, state_partial_note: "New York State excluding New York City, which NCHS reports as its own jurisdiction; not the whole state", data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
     - {state: New York City, period_group: By Year, start_date: "2025-01-01", end_date: "2025-12-31", year: "2025", covid_19_deaths: 300, total_deaths: 90000, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
     - {state: United States, period_group: By Year, start_date: "2025-01-01", end_date: "2025-12-31", year: "2025", covid_19_deaths: 3000, total_deaths: 900000, footnote: null, is_total_row: true, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: Puerto Rico, period_group: By Year, start_date: "2025-01-01", end_date: "2025-12-31", year: "2025", covid_19_deaths: 30, total_deaths: 9000, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: Ohio, period_group: By Year, start_date: "2024-01-01", end_date: "2024-12-31", year: "2024", covid_19_deaths: null, total_deaths: 120000, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
+    - {state: Atlantis, period_group: By Year, start_date: "2025-01-01", end_date: "2025-12-31", year: "2025", covid_19_deaths: 12, total_deaths: 400, footnote: null, is_total_row: false, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
     - {place_key: US-26, jurisdiction: Michigan, period_end: "2026-01-03", covid_19_deaths: null, covid_19_deaths_status: "suppressed by NCHS (a count from 1 to 9), never a zero", all_cause_deaths: 2000, all_cause_deaths_status: published, is_total_row: false}
@@ -35,3 +39,6 @@ unit_tests:
     - {place_key: "not keyed: New York here is New York State without New York City, not the whole state", jurisdiction: New York, period_end: "2025-12-31", covid_19_deaths: 300, covid_19_deaths_status: published, all_cause_deaths: 90000, all_cause_deaths_status: published, is_total_row: false}
     - {place_key: US-36/nyc, jurisdiction: New York City, period_end: "2025-12-31", covid_19_deaths: 300, covid_19_deaths_status: published, all_cause_deaths: 90000, all_cause_deaths_status: published, is_total_row: false}
     - {place_key: USA, jurisdiction: United States, period_end: "2025-12-31", covid_19_deaths: 3000, covid_19_deaths_status: published, all_cause_deaths: 900000, all_cause_deaths_status: published, is_total_row: true}
+    - {place_key: US-72, jurisdiction: Puerto Rico, period_end: "2025-12-31", covid_19_deaths: 30, covid_19_deaths_status: published, all_cause_deaths: 9000, all_cause_deaths_status: published, is_total_row: false}
+    - {place_key: US-39, jurisdiction: Ohio, period_end: "2024-12-31", covid_19_deaths: null, covid_19_deaths_status: "not published: empty with no suppression note", all_cause_deaths: 120000, all_cause_deaths_status: published, is_total_row: false}
+    - {place_key: "not keyed: jurisdiction Atlantis is not one this fact knows", jurisdiction: Atlantis, period_end: "2025-12-31", covid_19_deaths: 12, covid_19_deaths_status: published, all_cause_deaths: 400, all_cause_deaths_status: published, is_total_row: false}

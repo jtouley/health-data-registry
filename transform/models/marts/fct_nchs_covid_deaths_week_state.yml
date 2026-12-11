@@ -358,7 +358,8 @@ models:
   - name: year
     data_type: varchar
     description: The calendar year of a yearly or monthly row as NCHS writes it; for a week across two years NCHS
-      writes both ('2025/2026'). Empty on the whole-span row.
+      writes both ('2025/2026'). Empty on the whole-span row. It is a year only on the By Year and By Month rows,
+      so a join to a year dimension keys only those; a weekly row's period is its week_ending_date.
     meta:
       logical_type: string
       physical_type: VARCHAR
