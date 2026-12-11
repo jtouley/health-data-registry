@@ -55,9 +55,9 @@ unit_tests:
     - {infection: Herpes simplex virus type 1, population_group: Sex, subgroup: Male, time_period: 2003-2004, estimate: null, flag: null, flag_meaning: null, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {subgroup: 20-49 years, estimate: 14.6, estimate_status: published, is_total_row: true}
-    - {subgroup: "Male: 20-29 years", estimate: 6.2, estimate_status: "published, flagged: the estimate does not meet NCHS standards of reliability (NCHS footnote NA_NHANES06)", is_total_row: false}
-    - {subgroup: "Asian only, non-Hispanic", estimate: null, estimate_status: "not published: data are not available (NCHS footnote NA_NHANES07) and never a zero", is_total_row: false}
-    - {subgroup: Female, estimate: 60.0, estimate_status: "published, flagged: NCHS wrote '~', a flag its footnotes do not list", is_total_row: false}
-    - {subgroup: Male, estimate: null, estimate_status: "not published: NCHS wrote '~', a flag its footnotes do not list", is_total_row: false}
-    - {subgroup: Male, estimate: null, estimate_status: "not published: the publisher's cell is empty", is_total_row: false}
+    - {place_key: USA, subgroup: 20-49 years, estimate: 14.6, estimate_status: published, is_total_row: true}
+    - {place_key: USA, subgroup: "Male: 20-29 years", estimate: 6.2, estimate_status: "published, flagged: the estimate does not meet NCHS standards of reliability (NCHS footnote NA_NHANES06)", is_total_row: false}
+    - {place_key: USA, subgroup: "Asian only, non-Hispanic", estimate: null, estimate_status: "not published: data are not available (NCHS footnote NA_NHANES07) and never a zero", is_total_row: false}
+    - {place_key: USA, subgroup: Female, estimate: 60.0, estimate_status: "published, flagged: NCHS wrote '~', a flag its footnotes do not list", is_total_row: false}
+    - {place_key: USA, subgroup: Male, estimate: null, estimate_status: "not published: NCHS wrote '~', a flag its footnotes do not list", is_total_row: false}
+    - {place_key: USA, subgroup: Male, estimate: null, estimate_status: "not published: the publisher's cell is empty", is_total_row: false}

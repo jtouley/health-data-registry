@@ -16,6 +16,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention, National Healthcare Safety Network. National Healthcare Safety Network - Antimicrobial Resistance (2011-2025). https://data.cdc.gov/d/7wz3-n6um (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov

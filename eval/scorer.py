@@ -617,6 +617,12 @@ def check_fabrication(answer: str, calls: Sequence[ToolCall], responses: Sequenc
     derived: dict[tuple[str, str], None] = {}
     forbidden: dict[tuple[str, str], None] = {}
     subarea = False
+    # A written date ("Nov 28, 2026") counts only when a tool result or argument holds it, as an ISO date or as
+    # written; its year is checked as a token below.
+    seen = "\n".join([*responses, *_args_texts(calls)])
+    for written, iso in num.dates(_prose(answer)):
+        if iso not in seen and written not in seen:
+            unmatched.setdefault(written, None)
     for tok in num.tokens(_prose(answer)):
         if tok.kind == "denominator":
             continue

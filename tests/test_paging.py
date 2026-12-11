@@ -193,10 +193,10 @@ def test_provenance_is_on_every_page(
     pages = walk(registry, eng, "csv")
     assert len(pages) > 2
     line = (
-        f"# Provenance for toy_cases: https://data.cdc.gov/d/toy0-toy0; retrieved_at {m.retrieved_at[:19]}; raw file "
-        f"sha256 {m.raw_sha256[0]}; snapshot {m.snapshot_id}; contract version 0.1.0 (contract_status: "
-        f"{m.catalog_status}); licence public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html); "
-        "cite as: CDC. Toy table. https://data.cdc.gov/d/toy0-toy0"
+        f"# Provenance for toy_cases: (audit record, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0; "
+        f"retrieved_at {m.retrieved_at[:19]}; raw file sha256 {m.raw_sha256[0]}; snapshot {m.snapshot_id}; contract "
+        f"version 0.1.0 (contract_status: {m.catalog_status}); licence: public-domain-us-federal "
+        "(https://www.cdc.gov/other/agencymaterials.html)"
     )
     assert line == "# " + tools.provenance_note(registry.get("toy_cases"), m)
     for p in pages:
@@ -213,14 +213,20 @@ def test_every_paged_tool_carries_provenance(registry: Registry, eng: Engine) ->
         tools.query_sql(eng, "SELECT reporting_area, year FROM toy_cases"),
     ]
     for out in calls:
-        assert "# Provenance for toy_cases: https://data.cdc.gov/d/toy0-toy0;" in out
+        assert (
+            "# Provenance for toy_cases: (audit record, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0;"
+            in out
+        )
 
 
 # ------------------------------------------------------------------------------------------ plain refusals
 
 
 def test_bad_pages_and_pins_are_refused_in_plain_words(registry: Registry, eng: Engine) -> None:
-    assert series(registry, eng, page=0) == "Pages are numbered from 1. Ask for page=1, or leave page out."
+    assert series(registry, eng, page=0) == (
+        "Pages are numbered from 1. Ask for page=1, or leave page out.\nrefused: bad_page\nnext_step: Ask for "
+        "page=1, or leave page out."
+    )
     out = series(registry, eng, locations=["Ohio"], page=5, fmt="json")
     assert out["refused"] == "no_such_page" and out["message"] == (
         "This answer fits on one page, so there is no page 5. Leave page out, or ask for page=1."
@@ -350,7 +356,7 @@ def test_restricted_source_never_gets_a_download_link(
     out = tools.query_sql(e, "SELECT reporting_area, year, cases FROM toy_listed")
     assert out.startswith("# Page 1 of ")
     assert "Whole dataset" not in out and "resolve/" not in out and "hf://" not in out
-    assert "# Provenance for toy_listed:" in out and "CC-BY-NC-SA-3.0-IGO" in out
+    assert "# Provenance for toy_listed:" in out and "CC BY-NC-SA 3.0 IGO" in out
     found = re.search(r"Next: query_sql\(.*page=2, pin='([^']+)'\)", out)
     assert found and found.group(1).startswith("toy_listed:live-")
     page2 = tools.query_sql(
@@ -581,18 +587,18 @@ def test_provenance_lines_name_every_part(registry: Registry, eng: Engine) -> No
     many = dataclasses.replace(m, source_urls=["https://a/1", "https://a/2", "https://a/3"],
                                raw_sha256=["s1", "s2", "s3"], release_ref="release-2026-11-24",
                                release_id="r1")  # fmt: skip
-    (line,) = paging.provenance_lines([(ds, many)])
-    assert line == tools.provenance_note(ds, many)
+    (name, cite, line) = paging.provenance_lines([(ds, many)])
+    assert [name, cite, line] == tools.provenance_notes(ds, many)
+    assert name.startswith("Name the source in your answer as: ") and "sha256" not in cite
     assert line == (
-        f"Provenance for toy_cases: https://data.cdc.gov/d/toy0-toy0; retrieved_at {m.retrieved_at[:19]}; raw file "
-        f"sha256 s1, s2 and 1 more (get_provenance lists every file); snapshot {m.snapshot_id}; contract version "
-        f"0.1.0 (contract_status: {m.catalog_status}); hub release release-2026-11-24 (r1); licence "
-        "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html); cite as: CDC. Toy table. "
-        "https://data.cdc.gov/d/toy0-toy0"
+        f"Provenance for toy_cases: (audit record, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0; "
+        f"retrieved_at {m.retrieved_at[:19]}; raw file sha256 s1, s2 and 1 more (get_provenance lists every file); "
+        f"snapshot {m.snapshot_id}; contract version 0.1.0 (contract_status: {m.catalog_status}); hub release "
+        "release-2026-11-24 (r1); licence: public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)"
     )
     other = registry.get("toy_listed") if "toy_listed" in registry.datasets else ds
     both = paging.provenance_lines([(ds, m), (other, m)])
-    assert len(both) == 2 and both[0] == tools.provenance_note(ds, m)
+    assert len(both) == 6 and both[2] == tools.provenance_note(ds, m)
     assert paging.provenance_lines([]) == []
 
 
@@ -739,7 +745,9 @@ def test_engines_on_pinned_lake_snapshots_are_kept_two_at_most(
     sids = [eng.manifest("toy_cases").snapshot_id]
     sids += [snapshot(eng.lake, registry, tmp_path, big_records(bump=d), day=d) for d in (25, 26, 27)]
     getter = object()
-    now = Engine(registry=registry, lake=eng.lake, hub=None, cache=tmp_path / "c", getter=getter)
+    now = Engine(
+        registry=registry, lake=eng.lake, hub=None, cache=tmp_path / "c", getter=getter, require_live=True
+    )
     assert now.manifest("toy_cases").snapshot_id == sids[-1]
     assert now.at({"toy_cases": (sids[-1], None)}) is now
     alts = []
@@ -748,6 +756,7 @@ def test_engines_on_pinned_lake_snapshots_are_kept_two_at_most(
         assert alt is not None and alt is not now and alt.manifest("toy_cases").snapshot_id == sid
         assert alt.cache == now.cache and alt.getter is getter and alt.fetch_at_run_time is False
         assert alt.lake_pins == {"toy_cases": sid}
+        assert alt.require_live is True  # a later page is held to the go-live gate as the first was
         alts.append(alt)
     assert list(now._pinned) == [(("toy_cases", (s, None)),) for s in sids[1:3]]
     assert now.at({"toy_cases": (sids[1], None)}) is alts[1]  # kept, not rebuilt

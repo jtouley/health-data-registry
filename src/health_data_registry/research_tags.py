@@ -74,6 +74,8 @@ _PLACES = (
     "Eswatini", "Lesotho", "Nigeria", "Ghana", "Cameroon", "Rwanda", "Ethiopia", "Côte d'Ivoire",
     "sub-Saharan Africa", "Europe", "Latin America", "Asia", "Malaysia", "Pakistan", "Bangladesh",
 )  # fmt: skip
+# The places outside the United States a question or an abstract can name (read by suggest_datasets too).
+PLACE_NAMES: tuple[str, ...] = _PLACES
 GEOGRAPHY_RULES: dict[str, tuple[str, ...]] = {
     p.lower().replace(" ", "_").replace("'", ""): (rf"\b{re.escape(p)}\b",) for p in _PLACES
 }
