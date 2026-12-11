@@ -3542,7 +3542,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -3792,7 +3792,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nrevss_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -4363,7 +4363,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
       load: snapshot
       load_key: []
