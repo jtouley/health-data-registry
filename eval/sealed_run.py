@@ -14,7 +14,9 @@ The steps, in the order the workflow runs them:
   (`scorer.TEST_SHA256`). Otherwise the input must be the sha256 of the ciphertext just fetched and be listed in
   `scorer.REAUDITED_TEST`, which only a reviewed pull request changes: a dispatch input alone can't point the run
   at labels nobody reviewed.
-- `decrypt`: `age --decrypt` with the identity on standard input (never on disk or a command line). The
+- `decrypt`: `age --decrypt` with the identity on standard input (never on disk or a command line). The secret
+  may be the one `AGE-SECRET-KEY-1...` line or the whole file `age-keygen` writes (its `#` comment lines and that
+  line); only the key line reaches age, and anything else is refused without quoting it. The
   plaintext is checked against the expected sha256 in memory and written, mode 0600, only when it matches.
 - `questions`: write the questions alone (`id` and `question`, mode 0600) for the driver, so no label reaches the
   model under test or the API it calls; the labels file is kept for `score` only.
@@ -45,6 +47,8 @@ from .scorer import TEST_SHA256, answers_by_question, load_expected, score_quest
 PRIOR_USES: Mapping[str, int] = MappingProxyType({TEST_SHA256: 1})
 
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
+AGE_IDENTITY_RE = re.compile(r"AGE-SECRET-KEY-1[0-9A-Z]+")
+ASCII_SPACE = " \t\n\v\f\r"  # bash's [[:space:]]
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 RELEASE_PREFIX = "release:"
 PLAINTEXT_MODE = 0o600
@@ -119,12 +123,39 @@ def _write_private(path: Path, data: bytes) -> None:
         fh.write(data)
 
 
+def identity_line(secret: str) -> str:
+    """The one `AGE-SECRET-KEY-1...` line of EVAL_TEST_KEY, which may also hold age-keygen's `#` comment lines
+    and blank lines. Anything else (no key line, two, or any other text) is refused; no message quotes the value."""
+    keys, other = [], 0
+    # Split on "\n" only and strip ASCII whitespace only, as the workflows' bash checks do, so both accept the same
+    # secrets (str.splitlines and str.strip would also split on a lone "\r" and strip Unicode spaces).
+    for raw in secret.split("\n"):
+        line = raw.strip(ASCII_SPACE)
+        if not line or line.startswith("#"):
+            continue
+        if AGE_IDENTITY_RE.fullmatch(line):
+            keys.append(line)
+        else:
+            other += 1
+    if not keys and not other:
+        raise SealedRunError("EVAL_TEST_KEY is empty. Add the age identity to the eval environment.")
+    if len(keys) != 1 or other:
+        raise SealedRunError(
+            f"EVAL_TEST_KEY must hold exactly one age identity line (AGE-SECRET-KEY-1...), alone or in the file "
+            f"age-keygen writes; it holds {len(keys)} key lines and {other} other lines."
+        )
+    return keys[0]
+
+
 def decrypt(ciphertext: Path, out: Path, identity: str, *, expect_sha: str, age: str = "age") -> None:
     """Decrypt with age, the identity on standard input; write the plaintext (0600) only when its sha256 is
-    `expect_sha`. age's own messages are not passed on: they are about the key, and none is needed to act."""
+    `expect_sha`. age's own messages are not passed on: they are about the key, and none is needed to act.
+
+    The identity goes to age as given, so `golive_run unseal` can pass a whole age identity file; the `decrypt`
+    command narrows EVAL_TEST_KEY to its one key line first (`identity_line`)."""
     identity = identity.strip()
     if not identity:
-        raise SealedRunError("EVAL_TEST_KEY is empty. Add the age identity to the eval environment.")
+        raise SealedRunError("The age identity is empty. Add it, then run again.")
     try:
         proc = subprocess.run(  # noqa: S603 - fixed argument list, no shell
             [age, "--decrypt", "--identity", "-", str(ciphertext)],
@@ -136,7 +167,7 @@ def decrypt(ciphertext: Path, out: Path, identity: str, *, expect_sha: str, age:
         raise SealedRunError("The age command is not installed on this runner.") from exc
     if proc.returncode != 0:
         raise SealedRunError(
-            "age could not decrypt the ciphertext with EVAL_TEST_KEY: the key does not match the file, or the "
+            "age could not decrypt the ciphertext with the age identity (EVAL_TEST_KEY in CI): the key does not match the file, or the "
             "file is not an age file. Nothing was written."
         )
     if hashlib.sha256(proc.stdout).hexdigest() != expect_sha:
@@ -247,7 +278,7 @@ def _run(a: argparse.Namespace) -> int:
         case "expect":
             _out(f"plaintext_sha256={expected_plaintext_sha(a.ciphertext_sha, a.reaudited)}")
         case "decrypt":
-            identity = os.environ.get("EVAL_TEST_KEY", "")
+            identity = identity_line(os.environ.get("EVAL_TEST_KEY", ""))
             decrypt(a.ciphertext, a.out, identity, expect_sha=a.expect_sha, age=a.age)
             _out("decrypted=true")
         case "questions":
