@@ -2200,7 +2200,22 @@ def cite_note(ds: Dataset, m: Any) -> str:
 def provenance_notes(ds: Dataset, m: Any) -> list[str]:
     """What every answer carries for each source it read: the plain name an answer uses, the citation (given only
     when the doctor asks where the data came from), and the audit record (never quoted)."""
-    return [f"{NAME_LABEL} {source_name(ds)} ({ds.id})", cite_note(ds, m), provenance_note(ds, m)]
+    notes = [f"{NAME_LABEL} {source_name(ds)} ({ds.id})", cite_note(ds, m), provenance_note(ds, m)]
+    if ds.entry.discontinued:
+        notes.append(discontinued_note(ds))
+    return notes
+
+
+def discontinued_note(ds: Dataset) -> str:
+    """For a table its publisher stopped updating: the date and the publisher's own words, so no figure from it is
+    read as current. Every answer from the source carries it."""
+    d = ds.entry.discontinued
+    if d is None:
+        return ""
+    return (
+        f"{ds.id}: {ds.entry.publisher} stopped updating this table on {d.date:%d %B %Y}. In its words: "
+        f'"{d.statement.strip()}" ({d.source})'
+    )
 
 
 def provenance_note(ds: Dataset, m: Any) -> str:

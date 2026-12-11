@@ -571,7 +571,8 @@ def model_layer(contract: Contract) -> str:
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
-# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value), matches (c,
+# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
+# one of a list of text values), below (c < value), matches (c,
 # exactly as sent and untrimmed, matches the whole regular expression: stricter than equals, so a value that passes
 # can go into a concat as it is), or {all: [<condition>, ...]} (every one holds). A value is a
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
@@ -583,7 +584,8 @@ def model_layer(contract: Contract) -> str:
 # Place and condition say how the column keys ({column: c, keyedBy: key|name|label}, place optionally with
 # `level`, the mart column giving the place's kind); time gives its grain ({column: c, grain: <text>}). Generated
 # into the model's meta, and required of every stored dataset's mart by tests/test_model_completeness.py. It is a
-# declaration: no relationships test checks a key resolves until the conformed dims exist.
+# declaration: no relationships test checks a key resolves until the conformed dims exist. Where place declares
+# `level`, a generated warning test checks each place is read at one level (one_level_per_place).
 #
 # Two more schema properties: `sourceModel`, a generated model of the source to read instead of int_<source> (its
 # period model, int_<source>_by_<period>); and `calendar`, {model: <a reference model>, joinOn: {<its column>: <the
@@ -716,13 +718,18 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
         value = _resolve(value, ds)
         target = f"trim(cast({col} as varchar))" if isinstance(value, str) else col
         return f"{target} = {_value_sql(value, ds)}"
+    if test == "oneOf":
+        # Text compared trimmed, as equals: the row's value is one of the listed values the contract quotes.
+        if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+            raise ValueError(f"a derivedBy oneOf lists the text values it matches: {dict(cond)!r}")
+        return f"trim(cast({col} as varchar)) in ({', '.join(_lit(v) for v in value)})"
     if test == "below":
         return f"{col} < {_value_sql(value, ds)}"
     if test == "matches":
         if not isinstance(value, str):
             raise ValueError(f"a derivedBy matches gives its regular expression as text: {dict(cond)!r}")
         return f"regexp_full_match(cast({col} as varchar), {_lit(value)})"
-    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below, matches, all)")
+    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, oneOf, below, matches, all)")
 
 
 def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> str:
@@ -743,11 +750,11 @@ def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> st
 
 
 def _filled_when_true(cond: Mapping[str, Any]) -> set[str]:
-    """The columns a condition shows are filled when it holds (filled: true, equals or matches a value, or each
-    part of an all)."""
+    """The columns a condition shows are filled when it holds (filled: true, equals, oneOf or matches a value, or
+    each part of an all)."""
     if set(cond) == {"all"} and isinstance(cond["all"], list):
         return set().union(*(_filled_when_true(c) for c in cond["all"] if isinstance(c, Mapping)))
-    if cond.get("filled") is True or "equals" in cond or "matches" in cond:
+    if cond.get("filled") is True or "equals" in cond or "oneOf" in cond or "matches" in cond:
         return {str(cond.get("column"))}
     return set()
 
@@ -853,7 +860,8 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
 
 def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """A generated mart's own tests: its row count equals int_<source>'s; each cases column gives only the labels
-    its contract declares; and a declared candidate key (not yet confirmed as the key) holds, as a warning."""
+    its contract declares; a declared candidate key (not yet confirmed as the key) holds, as a warning; and, where
+    its conformed place declares a level, each place has one level, as a warning."""
     source_model, model = mart_input(contract), contract.id
     tests: list[dict[str, Any]] = [
         {
@@ -870,6 +878,20 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
                 "one_row_per_key": {
                     "name": f"{model}_candidate_key_holds",
                     "arguments": {"columns": [str(c) for c in candidate]},
+                    "config": {"severity": "warn"},
+                }
+            }
+        )
+    place = (conformed_dimensions(contract) or {}).get("place") or {}
+    if "level" in place:
+        # A mart whose places are of mixed kinds names the column giving each row's kind (conformedDimensions
+        # place.level). A place read at two levels (a state row and a national row under one key) would mix kinds
+        # in one comparison, so it warns: the rows are kept and the warning names the place (hard rule 2).
+        tests.append(
+            {
+                "one_level_per_place": {
+                    "name": f"{model}_one_level_per_place",
+                    "arguments": {"place": str(place["column"]), "level": str(place["level"])},
                     "config": {"severity": "warn"},
                 }
             }
@@ -969,6 +991,33 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"CASE WHEN {_q(c.name)} IS NULL THEN NULL ELSE {body} END",
                     f"Why the {c.name} label covers only part of the place it is named after (the contract's "
                     "partialPlaces); empty for a whole place.",
+                )
+            )
+        if c.printed_under:
+            heading, order_by, within = c.printed_under
+            # A row can't be its own heading, a heading is a printed label, and a table split by its own row order
+            # would put every row alone, so every heading would silently come out empty (#563's review). The
+            # registry has checked each named column exists.
+            if (
+                heading == c.name
+                or contract.column(heading).physical_type.upper() != "VARCHAR"
+                or order_by in within
+            ):
+                raise ValueError(
+                    f"{contract.id}.{c.name}: printedUnder's heading is another text (VARCHAR) column, and its "
+                    "orderBy column isn't in within"
+                )
+            out.append(
+                (
+                    f"{c.name}_printed_under",
+                    "varchar",
+                    f"last_value(nullif({_key_sql(heading)}, '') ignore nulls) over (partition by "
+                    f"{', '.join(_q(w) for w in within)} order by {_q(order_by)} "
+                    "rows between unbounded preceding and current row)",
+                    f"The heading row the publisher printed this {c.name} row under, as a key (the contract's "
+                    f"printedUnder): the nearest row at or before it in {order_by} order, within one "
+                    f"{', '.join(within)}, whose {heading} is filled; a heading row is under itself. Empty when "
+                    "no heading row comes before it.",
                 )
             )
         if c.flag_codes:
@@ -1260,6 +1309,21 @@ def _period_columns(
                     "of the same name, what it covers (the contract's partialPlaces); empty otherwise.",
                 )
             )
+        if f"{d.column}_printed_under" in derived:
+            shown.append(
+                # arg_max_null, not arg_max: the heading as printed in the last row, empty included, so a place
+                # printed under no heading that week isn't given an earlier week's heading (#563's review).
+                f"arg_max_null({_q(d.column + '_printed_under')}, _ord) as {_q(d.name + '_printed_under')}"
+            )
+            cols.append(
+                (
+                    f"{d.name}_printed_under",
+                    "varchar",
+                    f"The heading row the publisher printed the {d.name} under at the group's last {order_by} "
+                    "in the period, as a key (the contract's printedUnder); empty when none comes before it in "
+                    "that table.",
+                )
+            )
     group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)
     gnames = [n for n, _ in keys]
     cols += [
@@ -1432,7 +1496,7 @@ def _period_columns(
     ca = _q(f"{measure}_{order_by}")
     sel = [*(f"cur.{_q(n)}" for n in gnames)]
     sel += [f"cur.{_q(d.name)}" for d in sem.dimensions if d.type == "categorical"]
-    sel += [f"cur.{_q(c[0])}" for c in cols if c[0].endswith("_partial_note")]
+    sel += [f"cur.{_q(c[0])}" for c in cols if c[0].endswith(("_partial_note", "_printed_under"))]
     sel += [f"cur.p as {_q(period)}", "cur.is_total_row"]
     if pdim.grain:
         sel.append(f"{_lit(pdim.grain)} as period_grain")
