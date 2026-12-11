@@ -574,15 +574,28 @@ SOURCE_UNAVAILABLE = frozenset({
 })  # fmt: skip
 
 
-def left_out(title: str, e: QueryRefused) -> str:
-    """Why one source was left out of an answer others give, in plain words. A source that isn't live on this server
-    is named as such (hard rule 2: shown, never hidden), with no "just now": waiting won't change it."""
+def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
+    """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal. A
+    source that isn't live on this server is named as such (hard rule 2: shown, never hidden), with no "just now":
+    waiting won't change it. It matched the condition's name only; whether it covers the places and years asked
+    isn't known, so it is never said to hold them (hard rule 1)."""
     if e.code == "not_live":
+        where = "it was left out of this answer" if answered else "it wasn't read"
         return (
-            f"{title} also holds this, but isn't live on this server yet, so it was left out of this answer; it "
-            "is listed with list_sources, marked not yet live."
+            f"{title} also matches this condition, but isn't live on this server yet, so {where}; it is listed "
+            "with list_sources, marked not yet live."
         )
+    if not answered:
+        return f"{title} couldn't be read just now: {plain(e)}"
     return f"{title} was left out of this answer because it couldn't be read just now: {plain(e)}"
+
+
+def first_reason(kept: QueryRefused | None, e: QueryRefused) -> QueryRefused:
+    """The refusal to give when no source answers: the first one, except that a reason that may clear on its own (a
+    source unreachable just now) comes before "not live", so trying again is never hidden behind it."""
+    if kept is None or (kept.code == "not_live" and e.code != "not_live"):
+        return e
+    return kept
 
 
 class Unread:
@@ -591,21 +604,23 @@ class Unread:
 
     def __init__(self) -> None:
         self.why: dict[str, str] = {}
-        self.first: Exception | None = None
+        self.refused: dict[str, str] = {}  # the same, worded for a refusal (sentences)
+        self.first: QueryRefused | None = None
 
     def add(self, ds: Dataset, e: QueryRefused) -> None:
         """Keep a source that can't be read just now; re-raise any other refusal, which is the answer's own."""
         if e.code not in SOURCE_UNAVAILABLE:
             raise e
-        self.first = self.first or e
-        self.why.setdefault(ds.id, left_out(f"{ds.entry.title} ({ds.id})", e))
+        self.first = first_reason(self.first, e)
+        self.why.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e))
+        self.refused.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, answered=False))
 
     def notes(self) -> list[str]:
         return list(self.why.values())
 
     def sentences(self) -> str:
         """The same notes, each its own sentence, for a refusal's text (after its main reason)."""
-        return "".join(f" {w}" for w in self.why.values())
+        return "".join(f" {w}" for w in self.refused.values())
 
 
 def _not_found(locations: Sequence[str], found: set[str]) -> list[str]:
