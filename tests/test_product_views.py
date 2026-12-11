@@ -45,6 +45,9 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
     sti = products["sti"]
     assert sti.question == "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?"
     assert [p.contract_id for p in sti.outputs] == ["sti_nndss_weekly", "sti_us_annual"]
+    nndss = products["us_notifiable_diseases"]
+    assert nndss.question == "Cases of a reportable disease this week and year, by state?"
+    assert [p.contract_id for p in nndss.outputs] == ["nndss_weekly_cases", "nndss_annual_cases"]
 
 
 def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:

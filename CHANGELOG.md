@@ -43,6 +43,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The US notifiable diseases data product: `contracts/products/us_notifiable_diseases.odps.yaml` answers "Cases of a
+  reportable disease this week and year, by state?" with two generated data product views: `nndss_weekly_cases`
+  (the first port: every row of the NNDSS weekly fact) and `nndss_annual_cases` (each label's year read at its last
+  week with a number, labelled year-end or running total). The two are never added. CDC's finalized annual tables
+  join when #374 merges.
+
 - The first topic data product, STI (and mpox): `contracts/products/sti.odps.yaml` answers "Syphilis, gonorrhea,
   chlamydia: US, Michigan, Detroit?" with two output ports, each a data product view generated from its ODCS
   contract (`make contracts`) over one mart: `sti_nndss_weekly` (the first port: NNDSS weekly rows for chancroid,

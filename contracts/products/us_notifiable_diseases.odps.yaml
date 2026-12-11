@@ -1,0 +1,57 @@
+# ODPS data product: US notifiable diseases, one of the topic products in the maintainer's source map. Each output
+# port is one data product view (ADR 0020, proposed): a model in transform/models/marts/ generated from the ODCS
+# contract in contracts/models/ whose id is the port's contractId. Each input port is a mart a view reads.
+# `health-data-registry validate` and tests/test_product_views.py check every port against the model contracts
+# (product.product_problems). Follows the Bitol ODPS v1.1.0.
+apiVersion: v1.1.0
+kind: DataProduct
+id: us_notifiable_diseases
+name: US notifiable diseases
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: >-
+    Answers "Cases of a reportable disease this week and year, by state?" from CDC's NNDSS weekly tables: every
+    nationally notifiable condition's provisional cases by reporting area and MMWR week, with the year-to-date
+    count, each with CDC's flag, its meaning and its status, and the row's source and snapshot; and each label's
+    year read at its last week with a number, labelled year-end or running total, in a port of its own.
+  usage: >-
+    Read one condition, area and week, or the latest week of a year for its year-to-date count. Never add
+    conditions together, never add weekly counts into a year, never add a total row to its parts, and never count a
+    flagged count as 0.
+  limitations: >-
+    Provisional weekly counts only: CDC's finalized annual tables (cdc_nndss_annual_tables, #374) join when that
+    source merges. Every contract is a draft until the maintainer reviews it.
+tags: [infectious-disease, notifiable-diseases, nndss, surveillance, weekly]
+inputPorts:
+  - name: fct_cdc_nndss_weekly
+    version: 0.1.0
+    contractId: fct_cdc_nndss_weekly
+  - name: fct_cdc_nndss_annual
+    version: 0.1.0
+    contractId: fct_cdc_nndss_annual
+outputPorts:
+  - name: nndss_weekly_cases
+    description: >-
+      Weekly provisional cases of every nationally notifiable condition by state, New York City and territory
+      (CDC NNDSS), with the year-to-date count and CDC's flag and what it means.
+    type: tables
+    version: 0.1.0
+    contractId: nndss_weekly_cases
+    customProperties:
+      - {property: firstPort, value: true}
+  - name: nndss_annual_cases
+    description: >-
+      Provisional cases of every notifiable condition label per reporting area and MMWR year, read at the label's
+      last week with a number and labelled year-end or running total, with next year's restated figure beside it.
+    type: tables
+    version: 0.1.0
+    contractId: nndss_annual_cases
+customProperties:
+  - property: question
+    value: "Cases of a reportable disease this week and year, by state?"
+  - property: laterSources
+    description: Sources this product will read once each is on main.
+    value:
+      - {source: cdc_nndss_annual_tables, why: "in #374"}
