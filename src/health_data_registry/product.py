@@ -2,18 +2,22 @@
 
 Two kinds of output port. A source port is one catalogued source; its contractId and version name the ODCS contract
 it serves. The server shows the product and port with every source, and `export-public` writes them into each
-release manifest. A data product's port (ADR 0020, proposed: one curated view per port) names its `dataProduct`, one
+release manifest. A data product's port (ADR 0020, proposed in PR #397: one curated view per port) names its `dataProduct`, one
 of the products the file's `dataProducts` declares; its contractId is a model contract in contracts/models/, the dbt
 view that serves it. No tool reads a product port yet, and the hub publishes none.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
+
+if TYPE_CHECKING:
+    from health_data_registry.registry import Contract
 
 PRODUCT_FILE = Path("contracts") / "health-data-registry.odps.yaml"
 
@@ -78,16 +82,21 @@ def load_product_ports(root: Path) -> dict[str, ProductPort]:
     products = load_products(root)
     ports: dict[str, ProductPort] = {}
     for p in doc.get("outputPorts") or []:
-        product = _custom(p.get("customProperties")).get("dataProduct")
-        if product is None:
+        cp = _custom(p.get("customProperties"))
+        if (
+            "dataProduct" not in cp
+        ):  # the same test load_ports uses, so every port is read by exactly one of them
             continue
-        if str(product) not in products:
+        product = cp["dataProduct"]
+        if product is None or str(product) not in products:
             raise ValueError(
                 f"{PRODUCT_FILE}: port {p.get('name')} names an undeclared data product {product}"
             )
         port = ProductPort(
             str(product), str(p.get("name", "")), str(p.get("contractId", "")), str(p.get("version", ""))
         )
+        if port.contract_id in ports:
+            raise ValueError(f"{PRODUCT_FILE}: product port contract {port.contract_id} is declared twice")
         ports[port.contract_id] = port
     return ports
 
@@ -113,3 +122,38 @@ def load_ports(root: Path) -> dict[str, Port]:
         )
         ports[port.contract_id] = port
     return ports
+
+
+def check_port_rows(
+    port_id: str,
+    cond: Mapping[str, Any],
+    fact_id: str,
+    facts: Mapping[str, Contract],
+    source: Contract,
+    resolve: Callable[[Any], Any],
+) -> None:
+    """Refuse a product port whose fact (fact_id, among the model contracts `facts`) is missing or is the port
+    itself, or whose rowsWhere reads a column the fact doesn't declare or compares with `equals` a value outside the
+    codes its source column's enum lists (the publisher's codebook), so a typo can't build an empty port. `resolve`
+    reads a value declared elsewhere (transform_gen's sourceContract or catalog facts)."""
+    if port_id == fact_id:
+        raise ValueError(f"{port_id}: a product port reads its source's fact, never itself")
+    fact = facts.get(fact_id)
+    if fact is None:
+        raise ValueError(f"{port_id}: sourceModel {fact_id} has no model contract in contracts/models/")
+    leaves = [cond]
+    while leaves:
+        leaf = leaves.pop()
+        if isinstance(leaf.get("all"), list):
+            leaves += [c for c in leaf["all"] if isinstance(c, Mapping)]
+            continue
+        column = str(leaf.get("column"))
+        if column not in fact.column_names:
+            raise ValueError(f"{port_id}: rowsWhere reads {column}, which {fact_id} doesn't declare")
+        field = fact.column(column).source_field
+        codes = source.column(field).enum if field in source.column_names else ()
+        if "equals" in leaf and codes and str(resolve(leaf["equals"])).strip() not in codes:
+            raise ValueError(
+                f"{port_id}: rowsWhere compares {column} with {leaf['equals']!r}, which is not one of the codes "
+                f"{source.id} lists for {field} ({', '.join(codes)})"
+            )

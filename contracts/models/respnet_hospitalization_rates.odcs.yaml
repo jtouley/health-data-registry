@@ -29,12 +29,12 @@ description:
 schema:
 - name: respnet_hospitalization_rates
   physicalName: respnet_hospitalization_rates
-  physicalType: table
+  physicalType: view
   logicalType: object
   description: 'One row per virus network, season, period, site, age group, race and ethnicity group, sex, rate measure and
     rate type: every row of fct_cdc_respnet whose unit is a rate per 100,000, none added, none summed, each with the MMWR
-    week of its week-ending date. No row key is declared, as in the fact. All-sites rows sit beside the sites and are marked
-    by is_total_row.'
+    week of its week-ending date. No row key is declared, as in the fact; the grain is a candidate key, watched by a
+    warning-level test. All-sites rows sit beside the sites and are marked by is_total_row.'
   customProperties:
   - property: layer
     value: marts
@@ -76,6 +76,11 @@ schema:
     description: 'The MMWR calendar gives each weekly row its MMWR year, week and start date, matched on the published
       week-ending Saturday. A season row''s period (such as 2025-26) is not a date, so it matches no week and keeps empty
       calendar columns.'
+  - property: candidateKey
+    value: [network, season, period, site, age_group, race_ethnicity, sex, measure, rate_type]
+    description: 'The grain the schema description states. The fact declares no key, because its percent rows and rate rows
+      use different age labels; this port holds rate rows only, so the grain may hold here. A warning-level test watches it
+      (removing nothing) until a maintainer confirms it as the key.'
   - property: totalRows
     value: is_total_row
   - property: tableShape
@@ -358,5 +363,7 @@ customProperties:
     port only picks the rate rows, names the virus and adds the MMWR week.'
   - 'Is the Combined network COVID-19, influenza and RSV together, with each patient counted once? The fact describes it
     that way; CDC''s methods page has not been checked for this port, so a maintainer confirms on review.'
-  - 'Should the tools read this port (ADR 0020, proposed)? Not yet: the read path answers stored sources from lake snapshots
+  - 'Grain: once a maintainer confirms network, season, period, site, age group, race and ethnicity, sex, measure and rate
+    type as the key, declare it here (primaryKey) in place of candidateKey.'
+  - 'Should the tools read this port (ADR 0020, proposed in PR #397)? Not yet: the read path answers stored sources from lake snapshots
     and hub releases, and reads no mart.'

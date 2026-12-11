@@ -668,6 +668,21 @@ def test_product_ports_name_a_declared_product(tmp_path: Path) -> None:
         load_products(tmp_path)
 
 
+def test_a_product_port_names_its_product_and_is_declared_once(tmp_path: Path) -> None:
+    (tmp_path / "contracts").mkdir()
+    path = tmp_path / "contracts" / "health-data-registry.odps.yaml"
+    port = "  - {name: p, version: 0.1.0, contractId: p, customProperties: [{property: dataProduct, value: toy}]}\n"
+    tail = "customProperties:\n  - property: dataProducts\n    value:\n      - {id: toy, name: T, question: 'Q?'}\n"
+    # A dataProduct with no value is not a source port either: refused, never dropped by both readers.
+    path.write_text("kind: DataProduct\noutputPorts:\n" + port.replace("value: toy}", "value: null}") + tail)
+    assert load_ports(tmp_path) == {}
+    with pytest.raises(ValueError, match="names an undeclared data product None"):
+        load_product_ports(tmp_path)
+    path.write_text("kind: DataProduct\noutputPorts:\n" + port + port + tail)
+    with pytest.raises(ValueError, match="product port contract p is declared twice"):
+        load_product_ports(tmp_path)
+
+
 def test_load_ports_rejects_other_kinds(tmp_path: Path) -> None:
     assert load_ports(tmp_path) == {}
     (tmp_path / "contracts").mkdir()

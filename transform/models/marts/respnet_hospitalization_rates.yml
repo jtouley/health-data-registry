@@ -4,10 +4,10 @@ models:
 - name: respnet_hospitalization_rates
   description: 'One row per virus network, season, period, site, age group, race and ethnicity group, sex, rate
     measure and rate type: every row of fct_cdc_respnet whose unit is a rate per 100,000, none added, none summed,
-    each with the MMWR week of its week-ending date. No row key is declared, as in the fact. All-sites rows sit
-    beside the sites and are marked by is_total_row.'
+    each with the MMWR week of its week-ending date. No row key is declared, as in the fact; the grain is a candidate
+    key, watched by a warning-level test. All-sites rows sit beside the sites and are marked by is_total_row.'
   config:
-    materialized: table
+    materialized: view
     contract:
       enforced: true
     tags:
@@ -34,6 +34,21 @@ models:
       arguments:
         compare_model: ref('fct_cdc_respnet')
         compare_row_condition: trim(cast("unit" as varchar)) = 'Rate per 100,000'
+  - one_row_per_key:
+      name: respnet_hospitalization_rates_candidate_key_holds
+      arguments:
+        columns:
+        - network
+        - season
+        - period
+        - site
+        - age_group
+        - race_ethnicity
+        - sex
+        - measure
+        - rate_type
+      config:
+        severity: warn
   columns:
   - name: source_id
     data_type: varchar

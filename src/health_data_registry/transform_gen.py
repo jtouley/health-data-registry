@@ -47,12 +47,13 @@ import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
+from health_data_registry.product import check_port_rows
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
     Contract,
@@ -462,6 +463,7 @@ def _model_yml(
     column_tests: Mapping[str, list[dict[str, Any]]] | None = None,
     steps: list[dict[str, Any]] | None = None,
     meta: Mapping[str, Any] | None = None,
+    materialized: str = "table",
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
     pk = primary_key(contract)
@@ -477,7 +479,7 @@ def _model_yml(
     entry: dict[str, Any] = {
         "name": model,
         "description": description,
-        "config": {"materialized": "table", "contract": {"enforced": True}, "tags": tags},
+        "config": {"materialized": materialized, "contract": {"enforced": True}, "tags": tags},
         "meta": {
             "contract": contract_path,
             "contract_id": contract.id,
@@ -585,15 +587,19 @@ def model_layer(contract: Contract) -> str:
 # {column: <the source model's column>, readAs: date} for a text column holding dates: it is read with try_cast,
 # so a value that isn't a date (a season, say) matches no calendar row and keeps its row with empty calendar columns.
 #
-# A data product's output port (ADR 0020, proposed: one curated view per ODPS output port) is the same generated
-# model over the source's own fact: `sourceModel: fct_<source>`, plus `rowsWhere`, one condition in the derivedBy
-# grammar that picks the fact rows the port is curated for (a unit or a measure the source's codebook names). Its
+# A data product's output port (ADR 0020, proposed in PR #397: one curated view per ODPS output port) is the same
+# generated model over the source's own fact, built as a view: it names its `dataProduct` (one the ODPS file's
+# dataProducts declares), reads `sourceModel: fct_<source>` (a model contract that must exist), and declares
+# `rowsWhere`, one condition in the derivedBy grammar that picks the fact rows the port is curated for. Each column
+# the condition reads must be a column of the fact, and a value it compares with `equals` one of the codes the
+# source contract's enum lists, so a misspelt condition is refused here rather than building an empty port. Its
 # row-count test holds it to exactly the fact's rows that meet that condition: none dropped, none added, none summed.
 # A port over a live-only source isn't generated yet: the live read runs one mart per source (live_mart).
 MART_SOURCE = "source"
 SOURCE_MODEL = "sourceModel"
 CALENDAR = "calendar"
 ROWS_WHERE = "rowsWhere"
+DATA_PRODUCT = "dataProduct"
 READ_AS = {"date": "date"}
 DERIVED_BY = "derivedBy"
 CANDIDATE_KEY = "candidateKey"
@@ -805,23 +811,40 @@ def mart_input(contract: Contract) -> str:
 
 
 def is_product_port(contract: Contract) -> bool:
-    """Whether a generated mart is a data product's output port: a curated view over its source's own fact."""
-    return mart_source(contract) is not None and mart_input(contract) == f"fct_{mart_source(contract)}"
+    """Whether a model contract is a data product's output port: it names its dataProduct."""
+    return DATA_PRODUCT in _custom_props((contract.raw.get("schema") or [{}])[0])
 
 
 def rows_where(contract: Contract) -> Mapping[str, Any] | None:
     """The condition a product port's rows meet (its schema's rowsWhere), or None for a mart that keeps every row.
-    Refused on a mart that isn't a product port, and on a port that declares none, so no port is the whole fact
-    by accident and no fact quietly drops rows."""
+    A product port reads its source's own fact and declares the rows it keeps; only a product port reads a fact or
+    declares rowsWhere. So no port is the whole fact by accident and no fact quietly drops rows."""
     cond = _custom_props((contract.raw.get("schema") or [{}])[0]).get(ROWS_WHERE)
-    if cond is not None and not is_product_port(contract):
+    reads_fact = mart_source(contract) is not None and mart_input(contract) == f"fct_{mart_source(contract)}"
+    if not is_product_port(contract):
+        if cond is not None or reads_fact:
+            raise ValueError(
+                f"{contract.id}: only a product port (one naming its {DATA_PRODUCT}) reads its source's fact"
+                f" (sourceModel fct_<source>) and declares {ROWS_WHERE}"
+            )
+        return None
+    if not reads_fact:
         raise ValueError(
-            f"{contract.id}: only a product port (sourceModel fct_<source>) declares {ROWS_WHERE}"
+            f"{contract.id}: a product port reads its source's own fact, as sourceModel fct_<source>"
         )
-    if is_product_port(contract) and not isinstance(cond, Mapping):
+    if not isinstance(cond, Mapping):
         raise ValueError(
             f"{contract.id}: a product port declares the rows it is curated for, as {ROWS_WHERE}"
         )
+    return cond
+
+
+def _check_product_port(contract: Contract, registry: Registry) -> Mapping[str, Any]:
+    """A product port's rowsWhere, once product.check_port_rows has found its fact and the condition reads it."""
+    cond = cast(Mapping[str, Any], rows_where(contract))  # never None: rows_where refuses a port without one
+    ds = registry.get(str(mart_source(contract)))
+    facts = {c.id: c for _p, c in model_contracts(registry.root)}
+    check_port_rows(contract.id, cond, f"fct_{ds.id}", facts, ds.contract, lambda v: _resolve(v, ds))
     return cond
 
 
@@ -843,7 +866,7 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
     model = mart_input(contract)
     if model not in {f"int_{source_id}", f"fct_{source_id}"} and model not in period_model_names(ds):
         raise ValueError(f"{contract.id}: sourceModel {model} is not a generated model of {source_id}")
-    where = rows_where(contract)
+    where = _check_product_port(contract, registry) if is_product_port(contract) else rows_where(contract)
     calendar = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CALENDAR)
     columns, used = [], []
     for prop in _mart_properties(contract):
@@ -1730,6 +1753,10 @@ def generate(registry: Registry) -> dict[Path, str]:
     for path, contract in model_contracts(registry.root):
         layer = model_layer(contract)
         if mart_source(contract) is None:
+            if is_product_port(contract):
+                raise ValueError(
+                    f"{contract.id}: a product port is generated from its contract, so it names its source"
+                )
             out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
                 contract, contract.id, str(path), [layer]
             )
@@ -1752,6 +1779,8 @@ def generate(registry: Registry) -> dict[Path, str]:
             extra_tests=tests,
             column_tests=column_tests,
             meta={"conformed_dimensions": conformed} if conformed else None,
+            # A product port is a curated view on its fact (ADR 0020, proposed), not a second stored copy of it.
+            materialized="view" if is_product_port(contract) else "table",
         )
     if live_ids:
         out[LIVE_MODELS_FILE] = live_models_file(registry, out)

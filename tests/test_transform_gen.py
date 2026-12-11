@@ -1141,16 +1141,40 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
     ) in sql
 
 
+PORT_PROPS = (
+    "      - {property: source, value: toy_cases}\n"
+    "      - {property: dataProduct, value: toy_product}\n"
+    "      - {property: sourceModel, value: fct_toy_cases}\n"
+)
+
+
+def _toy_port(tmp_path: Path, port: str, fact: bool = True, enum: bool = False) -> Path:
+    """A toy registry with the port (model fct_toy) and, unless fact is False, its fact fct_toy_cases."""
+    root = _toy_mart(tmp_path, port)
+    if fact:
+        (root / tg.MODEL_CONTRACTS / "fct_toy_cases.odcs.yaml").write_text(
+            TOY_MART.replace("fct_toy", "fct_toy_cases"), encoding="utf-8"
+        )
+    if enum:
+        path = next((root / "contracts").glob("toy_cases*.odcs.yaml"))
+        text = path.read_text(encoding="utf-8")
+        marker = "description: The state where the case lived, or US RESIDENTS for the national total.\n"
+        assert marker in text
+        path.write_text(
+            text.replace(marker, marker + "        enum: [{value: X}, {value: Y}]\n"), encoding="utf-8"
+        )
+    return root
+
+
 def test_a_product_port_reads_its_sources_fact_keeps_the_rows_it_declares_and_counts_them(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A data product's port (ADR 0020, proposed) is the generated mart over the source's own fact: every fact row
-    that meets its rowsWhere, none added or summed, and its row-count test counts exactly those fact rows."""
+    """A data product's port (ADR 0020, proposed) is the generated mart over the source's own fact, built as a
+    view: every fact row that meets its rowsWhere, none added or summed, and its row-count test counts exactly
+    those fact rows."""
     port = TOY_MART.replace(
         "      - {property: source, value: toy_cases}\n",
-        "      - {property: source, value: toy_cases}\n"
-        "      - {property: sourceModel, value: fct_toy_cases}\n"
-        "      - {property: rowsWhere, value: {column: condition, equals: X}}\n"
+        PORT_PROPS + "      - {property: rowsWhere, value: {column: place, equals: X}}\n"
         "      - {property: calendar, value: {model: mmwr_calendar,"
         " joinOn: {week_end: {column: reporting_area, readAs: date}, mmwr_year: year}}}\n",
     ).replace(
@@ -1158,7 +1182,7 @@ def test_a_product_port_reads_its_sources_fact_keeps_the_rows_it_declares_and_co
         "customProperties: [{property: role, value: dimension}, {property: sourceField, value: calendar.mmwr_week}]}",
         1,
     )
-    reg = load_registry(_toy_mart(tmp_path / "a", port))
+    reg = load_registry(_toy_port(tmp_path / "a", port, enum=True))
     files = tg.generate(reg)
     sql = files[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
     assert sql.splitlines()[1].startswith("-- A data product's output port: every row of fct_toy_cases")
@@ -1166,16 +1190,19 @@ def test_a_product_port_reads_its_sources_fact_keeps_the_rows_it_declares_and_co
         "from {{ ref('fct_toy_cases') }} as src left join {{ ref('mmwr_calendar') }} as cal on "
         'cal."week_end" = try_cast(src."reporting_area" as date) and cal."mmwr_year" = src."year") as base'
     ) in sql
-    assert sql.rstrip().endswith("where trim(cast(\"condition\" as varchar)) = 'X'")
+    assert sql.rstrip().endswith("where trim(cast(\"place\" as varchar)) = 'X'")
     model = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_toy.yml"])["models"][0]
+    assert model["config"]["materialized"] == "view"
+    fact = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_toy_cases.yml"])["models"][0]
+    assert fact["config"]["materialized"] == "table"
     assert model["data_tests"][0]["dbt_expectations.expect_table_row_count_to_equal_other_table"] == {
         "name": "fct_toy_rows_match_fct_toy_cases",
         "arguments": {
             "compare_model": "ref('fct_toy_cases')",
-            "compare_row_condition": "trim(cast(\"condition\" as varchar)) = 'X'",
+            "compare_row_condition": "trim(cast(\"place\" as varchar)) = 'X'",
         },
     }
-    contract = next(c for _p, c in tg.model_contracts(reg.root))
+    contract = next(c for _p, c in tg.model_contracts(reg.root) if c.id == "fct_toy")
     assert tg.is_product_port(contract)
     with pytest.raises(ValueError, match="its source's contract"):
         tg.mart_tests(contract)
@@ -1185,23 +1212,89 @@ def test_a_product_port_reads_its_sources_fact_keeps_the_rows_it_declares_and_co
         tg.generate(reg)
 
 
+@pytest.mark.parametrize(
+    ("where", "message"),
+    [
+        # A column the fact doesn't have (here one only the source has) builds an empty port or binds to a port
+        # alias: refused by name.
+        ("{column: condition, equals: X}", "rowsWhere reads condition, which fct_toy_cases doesn't declare"),
+        ("{all: [{column: place, filled: true}, {column: nope, filled: true}]}", "rowsWhere reads nope"),
+        # A value outside the source column's codes (a misspelling) would keep no row: refused with the codes.
+        (
+            "{column: place, equals: Xx}",
+            r"compares place with 'Xx', which is not one of the codes .* \(X, Y\)",
+        ),
+    ],
+)
+def test_a_product_ports_rows_where_reads_the_facts_columns_and_its_codes(
+    tmp_path: Path, where: str, message: str
+) -> None:
+    port = TOY_MART.replace(
+        "      - {property: source, value: toy_cases}\n",
+        PORT_PROPS + f"      - {{property: rowsWhere, value: {where}}}\n",
+    )
+    with pytest.raises(ValueError, match=message):
+        tg.generate(load_registry(_toy_port(tmp_path, port, enum=True)))
+
+
+def test_a_product_ports_fact_must_exist_and_is_never_itself(tmp_path: Path) -> None:
+    port = TOY_MART.replace(
+        "      - {property: source, value: toy_cases}\n",
+        PORT_PROPS + "      - {property: rowsWhere, value: {column: place, equals: X}}\n",
+    )
+    with pytest.raises(
+        ValueError, match="sourceModel fct_toy_cases has no model contract in contracts/models/"
+    ):
+        tg.generate(load_registry(_toy_port(tmp_path / "a", port, fact=False)))
+    itself = port.replace("fct_toy", "fct_toy_cases").replace("fct_toy_cases_cases", "fct_toy_cases")
+    root = _toy_mart(tmp_path / "b", itself)
+    (root / tg.MODEL_CONTRACTS / "fct_toy.odcs.yaml").rename(
+        root / tg.MODEL_CONTRACTS / "fct_toy_cases.odcs.yaml"
+    )
+    with pytest.raises(
+        ValueError, match="fct_toy_cases: a product port reads its source's fact, never itself"
+    ):
+        tg.generate(load_registry(root))
+    # Without an enum on the source column, any value is taken as written (the codebook gives no codes to check).
+    assert tg.MODELS_DIR / "marts" / "fct_toy.sql" in tg.generate(
+        load_registry(_toy_port(tmp_path / "c", port))
+    )
+
+
 def test_rows_where_belongs_to_a_product_port_and_every_port_declares_one(tmp_path: Path) -> None:
     filtered = TOY_MART.replace(
         "      - {property: source, value: toy_cases}\n",
         "      - {property: source, value: toy_cases}\n"
         "      - {property: rowsWhere, value: {column: condition, equals: X}}\n",
     )
-    with pytest.raises(
-        ValueError, match=r"only a product port \(sourceModel fct_<source>\) declares rowsWhere"
-    ):
+    only = r"only a product port \(one naming its dataProduct\) reads its source's fact"
+    with pytest.raises(ValueError, match=only):
         tg.generate(load_registry(_toy_mart(tmp_path / "a", filtered)))
-    whole = TOY_MART.replace(
+    # Reading the fact without naming a product is refused too: a later mart can't become a port by accident.
+    reads_fact = TOY_MART.replace(
         "      - {property: source, value: toy_cases}\n",
         "      - {property: source, value: toy_cases}\n      - {property: sourceModel, value: fct_toy_cases}\n",
     )
+    with pytest.raises(ValueError, match=only):
+        tg.generate(load_registry(_toy_mart(tmp_path / "b", reads_fact)))
+    whole = TOY_MART.replace("      - {property: source, value: toy_cases}\n", PORT_PROPS)
     with pytest.raises(ValueError, match="declares the rows it is curated for, as rowsWhere"):
-        tg.generate(load_registry(_toy_mart(tmp_path / "b", whole)))
-    contract = next(c for _p, c in tg.model_contracts(_toy_mart(tmp_path / "c")))
+        tg.generate(load_registry(_toy_port(tmp_path / "c", whole)))
+    off_fact = TOY_MART.replace(
+        "      - {property: source, value: toy_cases}\n",
+        "      - {property: source, value: toy_cases}\n      - {property: dataProduct, value: toy_product}\n",
+    )
+    with pytest.raises(ValueError, match="a product port reads its source's own fact, as sourceModel"):
+        tg.generate(load_registry(_toy_mart(tmp_path / "d", off_fact)))
+    handwritten = TOY_MART.replace(
+        "      - {property: source, value: toy_cases}\n",
+        "      - {property: dataProduct, value: toy_product}\n",
+    )
+    with pytest.raises(
+        ValueError, match="a product port is generated from its contract, so it names its source"
+    ):
+        tg.generate(load_registry(_toy_mart(tmp_path / "f", handwritten)))
+    contract = next(c for _p, c in tg.model_contracts(_toy_mart(tmp_path / "e")))
     assert not tg.is_product_port(contract) and tg.rows_where(contract) is None
 
 
