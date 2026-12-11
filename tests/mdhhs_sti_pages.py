@@ -40,8 +40,8 @@ def page(area_type: str, area_code: str, statistic: str) -> bytes:
     for i, inf in enumerate(INFECTIONS):
         body.append(
             f'<tr class="subtotal"><td>&nbsp;</td><td class="Centered" colspan="24"> {word} of {inf} Cases  '
-            f'(<a href="STDTrendsByAge.asp?ActiveSTD=C" class="lnavButton">{link} by Age</a>\n'
-            '<span class="arrow-e">\n</span>)</td></tr>'
+            f'(<a href="STDTrendsByAge.asp?ActiveSTD=C" class="lnavButton">{link} by Age</a>'
+            '<span class="arrow-e"></span>)</td></tr>'
         )
         sexes = ["Total", "Male", "Female"] + (["Female/Male Ratio"] if statistic == "N" else [])
         for sex in sexes:

@@ -5263,9 +5263,9 @@ sources:
     - name: section
       data_type: varchar
       description: 'Publisher field section, as text; read into section (The infection and statistic block the row
-        sits under, as printed in the spanning row above it: e.g. ''Number of Chlamydia Cases (Numbers by Age )''
-        or ''Rate of Primary & Secondary Syphilis Cases (Rates by Age )'' (metadata the adapter adds; the ''(...
-        by Age )'' text is the label of a link to MDHHS''s age table).)'
+        sits under, as printed in the spanning row above it: e.g. ''Number of Chlamydia Cases (Numbers by Age)''
+        or ''Rate of Primary & Secondary Syphilis Cases (Rates by Age)'' (metadata the adapter adds; the ''(...
+        by Age)'' text is the label of a link to MDHHS''s age table).)'
     - name: statistic
       data_type: varchar
       description: 'Publisher field statistic, as text; read into statistic (Which page the row was read from, as

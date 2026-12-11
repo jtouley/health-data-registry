@@ -140,10 +140,10 @@ source:
       # statistics). Wayne County and Michigan, cases and rates, is 4 pages.
       live_max_pages: 12
     # Each infection's rows sit under a row whose one cell spans the table: "Number of Chlamydia Cases (Numbers by
-    # Age )" on the case pages, "Rate of ... (Rates by Age )" on the rate pages, as printed on 2026-12-11.
+    # Age)" on the case pages, "Rate of ... (Rates by Age)" on the rate pages, as printed on 2026-12-11.
     section_rows:
       field: section
-      pattern: "(Number|Rate) of (Chlamydia|Gonorrhea|Primary & Secondary Syphilis|All Syphilis) Cases \\((Numbers|Rates) by Age \\)"
+      pattern: "(Number|Rate) of (Chlamydia|Gonorrhea|Primary & Secondary Syphilis|All Syphilis) Cases \\((Numbers|Rates) by Age\\)"
     # The page's heading names the place and statistic: "Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex
     # Wayne County, Michigan Residents, 2001-2024".
     # Each body row's position on its page, as metadata: it keeps apart the rows MDHHS prints alike (the footer row).

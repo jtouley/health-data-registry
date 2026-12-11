@@ -14,7 +14,7 @@ dimensions:
   type: categorical
   non_additive: true
   non_additive_reason: "different infections and statistics, and primary and secondary syphilis is part of all syphilis"
-  description: "The infection and statistic block as MDHHS prints it, e.g. 'Number of Chlamydia Cases (Numbers by Age )'."
+  description: "The infection and statistic block as MDHHS prints it, e.g. 'Number of Chlamydia Cases (Numbers by Age)'."
 - name: statistic
   column: statistic
   type: categorical
@@ -72,7 +72,7 @@ series:
   metric: case_counts
   measure: cases
   filters:
-    section: Number of Chlamydia Cases (Numbers by Age )
+    section: Number of Chlamydia Cases (Numbers by Age)
     sex: Total
   location_dimension: place
   time_dimension: year
@@ -81,7 +81,7 @@ series:
   metric: published_rates
   measure: rate
   filters:
-    section: Rate of Chlamydia Cases (Rates by Age )
+    section: Rate of Chlamydia Cases (Rates by Age)
     sex: Total
   location_dimension: place
   time_dimension: year
@@ -90,7 +90,7 @@ series:
   metric: case_counts
   measure: cases
   filters:
-    section: Number of Gonorrhea Cases (Numbers by Age )
+    section: Number of Gonorrhea Cases (Numbers by Age)
     sex: Total
   location_dimension: place
   time_dimension: year
@@ -99,7 +99,7 @@ series:
   metric: published_rates
   measure: rate
   filters:
-    section: Rate of Gonorrhea Cases (Rates by Age )
+    section: Rate of Gonorrhea Cases (Rates by Age)
     sex: Total
   location_dimension: place
   time_dimension: year
@@ -108,7 +108,7 @@ series:
   metric: case_counts
   measure: cases
   filters:
-    section: "Number of Primary & Secondary Syphilis Cases (Numbers by Age )"
+    section: "Number of Primary & Secondary Syphilis Cases (Numbers by Age)"
     sex: Total
   location_dimension: place
   time_dimension: year
@@ -117,7 +117,7 @@ series:
   metric: published_rates
   measure: rate
   filters:
-    section: "Rate of Primary & Secondary Syphilis Cases (Rates by Age )"
+    section: "Rate of Primary & Secondary Syphilis Cases (Rates by Age)"
     sex: Total
   location_dimension: place
   time_dimension: year
@@ -126,7 +126,7 @@ series:
   metric: case_counts
   measure: cases
   filters:
-    section: Number of All Syphilis Cases (Numbers by Age )
+    section: Number of All Syphilis Cases (Numbers by Age)
     sex: Total
   location_dimension: place
   time_dimension: year
@@ -135,7 +135,7 @@ series:
   metric: published_rates
   measure: rate
   filters:
-    section: Rate of All Syphilis Cases (Rates by Age )
+    section: Rate of All Syphilis Cases (Rates by Age)
     sex: Total
   location_dimension: place
   time_dimension: year

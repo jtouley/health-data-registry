@@ -135,8 +135,8 @@ models:
   - name: section
     data_type: varchar
     description: 'The infection and statistic block the row sits under, as printed in the spanning row above it:
-      e.g. ''Number of Chlamydia Cases (Numbers by Age )'' or ''Rate of Primary & Secondary Syphilis Cases (Rates
-      by Age )'' (metadata the adapter adds; the ''(... by Age )'' text is the label of a link to MDHHS''s age table).'
+      e.g. ''Number of Chlamydia Cases (Numbers by Age)'' or ''Rate of Primary & Secondary Syphilis Cases (Rates
+      by Age)'' (metadata the adapter adds; the ''(... by Age)'' text is the label of a link to MDHHS''s age table).'
     meta:
       logical_type: string
       physical_type: VARCHAR
