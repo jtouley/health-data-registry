@@ -177,6 +177,13 @@ SNAPSHOT = "live-20261202T000000Z-abcdefabcdef"
 SHAS = ["a" * 64, "b" * 64]
 
 
+def _rows_per_record(ds: Any) -> int:
+    """How many staged (and so mart) rows one raw record makes: the source's staging steps' declared cardinality."""
+    from health_data_registry.staging import staged_source
+
+    return staged_source(ds.entry, "raw", None)[2]
+
+
 def _manifest(reg: Registry, dataset_id: str, rows: int) -> Manifest:
     ds = reg.get(dataset_id)
     return Manifest(
@@ -222,7 +229,9 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
     assert cols == list(props)
     assert {c.name for c in ds.contract.columns} <= set(cols)
     rows = mart.fetchall()
-    assert len(rows) == len(records)  # every row the publisher sent, none dropped or added
+    # every row the publisher sent, none dropped or added: one mart row per record and declared staging row (a pivot
+    # makes one per year)
+    assert len(rows) == len(records) * _rows_per_record(ds)
     got = [dict(zip(cols, r, strict=True)) for r in rows]
     provenance = {
         name: str(p.get("sourceField")) for name, p in props.items() if p.get("sourceField") in PROVENANCE
@@ -246,7 +255,9 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
                 continue
             code = (r[flag.name] or "").strip()
             if code in meanings.get(flag.name, {}):
-                assert r[name] == "not published: " + meanings[flag.name][code]
+                # The status quotes the contract's meaning for the code: 'not published: ' for a figure withheld, or
+                # a contract's own wording for a code that is a published figure (MDHHS's dash, its zero).
+                assert r[name].endswith(": " + meanings[flag.name][code])
     assert statuses == sum(1 for c in ds.contract.columns if c.role == "measure")  # one status per measure
     # Only the mart is left: staging, intermediate and the raw records are dropped once it is built.
     assert _relations(con) == {dataset_id}
@@ -279,7 +290,7 @@ def test_the_isolated_child_builds_the_same_mart(reg: Registry, dataset_id: str)
     prov = live_provenance(_manifest(reg, ds.id, len(records)))
     con = build_connection([Source("live", ds.id, ds=ds, records=records, provenance=prov)])
     mart = con.table(dataset_id)
-    assert len(mart.fetchall()) == len(records)
+    assert len(mart.fetchall()) == len(records) * _rows_per_record(ds)
     assert set(mart.select("snapshot_id").distinct().fetchall()) == {(prov[0],)}
 
 
@@ -444,7 +455,7 @@ def test_a_live_read_writes_nothing(
         rows = (len(con.table(dataset_id).fetchall()),)
         paths = con.execute("SELECT path FROM duckdb_databases() WHERE NOT internal").fetchall()
         spill = con.execute("SELECT current_setting('max_temp_directory_size')").fetchone()
-    assert rows == (len(records),)
+    assert rows == (len(records) * _rows_per_record(reg.get(dataset_id)),)
     assert writes == []
     assert _files(work, lake, cache) == before
     assert all(p[0] in (None, "") for p in paths), paths
