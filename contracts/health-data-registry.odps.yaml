@@ -174,7 +174,7 @@ outputPorts:
   - name: cdc_nhsn_ar_hai
     description: NHSN antimicrobial resistance in healthcare-associated infections, 2011-2025.
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: cdc_nhsn_ar_hai
     customProperties:
       - {property: hosted, value: true}
@@ -223,7 +223,7 @@ outputPorts:
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: cdc_respnet
     customProperties:
       - {property: hosted, value: true}
@@ -318,6 +318,13 @@ outputPorts:
     contractId: cdc_svi_county
     customProperties:
       - {property: hosted, value: true}
+  - name: ahead_ehe_indicators
+    description: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
+    type: tables
+    version: 0.1.0
+    contractId: ahead_ehe_indicators
+    customProperties:
+      - {property: hosted, value: false}
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables

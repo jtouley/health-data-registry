@@ -98,6 +98,15 @@ repos:
         stages: [pre-commit]
         always_run: true
         pass_filenames: false
+      # Changelog fragments (scripts/changelog.py): every file in changelog.d/ parses, and CHANGELOG.md's
+      # [Unreleased] holds only its pointer there, so no two pull requests edit the same changelog lines.
+      - id: changelog
+        name: changelog fragments parse; CHANGELOG.md [Unreleased] holds no entry (scripts/changelog.py check)
+        entry: uv run --frozen python scripts/changelog.py check
+        language: system
+        stages: [pre-commit]
+        files: ^(CHANGELOG\.md|changelog\.d/|scripts/changelog\.py)
+        pass_filenames: false
       # Every change lands through a pull request (CLAUDE.md): a commit on main is refused. Not pre-commit-hooks'
       # no-commit-to-branch: CI runs every hook on a checkout of main (a push to main, the nightly run), where that
       # hook would fail with nothing being committed, and skipping a hook in CI is a bypass the Trusted gate refuses.
