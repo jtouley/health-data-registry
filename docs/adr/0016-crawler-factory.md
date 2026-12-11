@@ -166,14 +166,15 @@ extensions:
   - {name: header_row_finder, hook: locate, args: {first_cell: "County"}}
   - {name: wide_to_long, hook: staging, args: {keep: [STATE, COUNTY], stubs: [POPESTIMATE], key_field: YEAR,
      key_pattern: "\\d{4}", expected_keys: ["2020", "2021", "2022", "2023", "2024", "2025"]}}
-  - {name: metastore_url, hook: resolve, args: {pattern: "...", pick: newest}}
+  - {name: metastore_url, hook: resolve, args: {dataset_id: k2ze-bqvw, media_type: text/csv,
+     file_name: Healthcare_Associated_Infections-State.csv}}
 ```
 
 Hook points, each with a fixed signature:
 
 | Hook | Runs | May | May not |
 |---|---|---|---|
-| `resolve` | before fetching | turn the catalog URL plus fetched index bytes into the list of URLs to fetch (a metastore, a "latest file" page) | fetch anything itself; return a URL outside its own entry's hosts and scope paths (section 4) |
+| `resolve` | before fetching | turn the catalog URL plus the index bytes the core fetched there into the one link to read (a metastore record), matching its arguments exactly, never as a pattern or a "newest" pick | fetch anything itself; return a link the core then reads outside its own entry's hosts and `scope_paths` (section 4: the link and every redirect from it must match `scope_paths` whole) |
 | `locate` | after fetching, before parsing | say where the data sit in the raw bytes (a header row, a sheet, a table) | change a value |
 | `parse` | in place of the type's record reader for one shape | turn bytes into records keyed by the publisher's own labels, every value as the publisher sent it | rename, compute, fill or drop a value; bypass the row guard (its records go through the core's page-level guard like any type's) |
 | `staging` | in staging, never at load | reshape only: pivot wide to long, parse a period header | run before the raw layer is written; flag total rows (a business rule, in the intermediate dbt layer); check or reconcile totals (a contract quality rule or dbt test that fails the load) |

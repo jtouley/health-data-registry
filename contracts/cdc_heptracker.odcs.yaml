@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_heptracker
 name: HepTracker Dashboard
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -77,7 +77,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 3
-        description: "The grouping category (Character): Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact."
+        description: "The grouping category (Character): Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Each grouping is its own breakdown of the same condition, year and case or death (structural, from the table's key), and each covers the same reported cases again (the dataset description gives them as breakdowns of the same cases and deaths: by state, age group, sex, race and ethnicity, HHS region and risk exposure), so groupings are never added to each other or to the Total row. Whether one grouping's groups add up to the Total is an open question."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: character}
@@ -250,6 +250,20 @@ schema:
         type: sql
         description: "Every row carries either a published count or CDC's code in its place, never neither (the Count column was filled in every row on 2026-11-25); a row with neither would be a gap with no reason."
         query: "SELECT COUNT(*) FROM {object} WHERE reported_count IS NULL AND count_flag IS NULL"
+        mustBe: 0
+      - id: hhs_rows_are_hepatitis_b_and_c_deaths
+        dimension: conformity
+        severity: warn
+        type: sql
+        description: "Observed, not from a codebook: on 2026-12-04 the HHS region grouping held only Hepatitis B and Hepatitis C deaths (260 rows). A region row for cases, or another condition, would be a new layout to review before any answer reads it as the same breakdown."
+        query: "SELECT COUNT(*) FROM {object} WHERE grouping = 'HHS' AND NOT (case_or_death = 'Death' AND condition IN ('Hepatitis B', 'Hepatitis C'))"
+        mustBe: 0
+      - id: risk_rows_are_acute_cases
+        dimension: conformity
+        severity: warn
+        type: sql
+        description: "Observed, not from a codebook: on 2026-12-04 every risk or exposure grouping (the 12 that groupings_known lists after HHS) held only cases of Hepatitis A, Acute Hepatitis B and Acute Hepatitis C. A risk row for deaths or for chronic or perinatal infection would be a new layout to review. A grouping not in this list is reported by groupings_known, not here."
+        query: "SELECT COUNT(*) FROM {object} WHERE grouping IN ('Dialysis patient', 'Household Contact', 'Injection Drug Use', 'International Travel', 'MSM', 'Multi-Sex Partners', 'Needlestick', 'Occupational', 'Other Contact', 'Sexual Contact', 'Surgery', 'Transfusion') AND NOT (case_or_death = 'Case' AND condition IN ('Hepatitis A', 'Acute Hepatitis B', 'Acute Hepatitis C'))"
         mustBe: 0
 customProperties:
   - {property: licence, value: public-domain-us-federal}
