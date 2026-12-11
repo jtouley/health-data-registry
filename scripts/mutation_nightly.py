@@ -1,4 +1,4 @@
-"""The nightly mutation run (.github/workflows/mutation.yml): its base, its survivor issues, and the release gate.
+"""The nightly mutation run (.github/workflows/mutation.yml): its base, its survivor issues, and a manual report.
 
 Usage:
   python scripts/mutation_nightly.py base --repo OWNER/NAME [--input-base SHA] [--github-output FILE]
@@ -18,10 +18,10 @@ file. An open issue with the same title is updated; a closed one that already li
 closed (explained); otherwise a new issue opens. Kill a survivor with a test, or explain in the issue why the
 mutant is equivalent, then close it.
 
-gate (the release gate, hard rule 13): passes only when the latest completed nightly run on main whose commit is
-the released commit or an ancestor of it is green, and no file it mutates (src/health_data_registry, eval) changed
-between that commit and the released one; and when no `mutation-survivors` issue is open. Any doubt, an API error
-included, fails: the release waits, nothing is published.
+gate (a report run by hand; no workflow runs it, and mutation tests block no release: hard rule 13): passes only
+when the latest completed nightly run on main whose commit is the given commit or an ancestor of it is green, and no
+file it mutates (src/health_data_registry, eval) changed between that commit and the given one; and when no
+`mutation-survivors` issue is open. Any doubt, an API error included, reports a failure.
 
 The token is the run's own GITHUB_TOKEN (scripts/_github_api.py: https only, never sent on a redirect).
 """
@@ -183,7 +183,7 @@ def issue_body(survivors: list[str], run_url: str, base: str) -> str:
         f"{lines}\n\n"
         "For each one, add or sharpen a test that fails on it, or explain in a comment why the mutant is"
         " equivalent. Inspect one with `uv run mutmut show <name>` after `make mutate`. Close this issue when every"
-        " survivor is killed or explained: a release waits while it is open.\n\n"
+        " survivor is killed or explained. Mutation tests block no release (hard rule 13).\n\n"
         "---\n_Opened by the nightly mutation run (.github/workflows/mutation.yml)._"
     )
 
@@ -219,7 +219,7 @@ def sync_issues(
 
 
 def gate(get: _github_api.GetJson, repo: str, sha: str) -> tuple[bool, list[str]]:
-    """Whether a release of `sha` may go ahead (the module docstring), and why."""
+    """Whether the nightly run covers `sha` cleanly (the module docstring), and why."""
     query = urllib.parse.urlencode({"branch": "main", "status": "completed", "per_page": PER_PAGE})
     runs = (get(f"/repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs?{query}") or {}).get(
         "workflow_runs"
@@ -237,7 +237,7 @@ def gate(get: _github_api.GetJson, repo: str, sha: str) -> tuple[bool, list[str]
             continue  # not an ancestor of the released commit
         files = compare.get("files")
         if not isinstance(files, list) or len(files) >= 300:  # the compare API lists at most 300
-            return False, [f"Could not tell what changed between {head} and {sha}; release blocked."]
+            return False, [f"Could not tell what changed between {head} and {sha}; reported as not covered."]
         mutated = [
             str(f.get("filename"))
             for f in files
