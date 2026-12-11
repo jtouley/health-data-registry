@@ -146,8 +146,15 @@ def _load() -> None:
     from health_data_registry.adapters.extensions import (
         header_row_finder,
         metastore_url,
+        mmwr_week_ending,
         printed_line,
         wide_to_long,
     )
 
-    del header_row_finder, metastore_url, printed_line, wide_to_long  # imported only so each registers itself
+    del (
+        header_row_finder,
+        metastore_url,
+        mmwr_week_ending,
+        printed_line,
+        wide_to_long,
+    )  # imported only so each registers itself
