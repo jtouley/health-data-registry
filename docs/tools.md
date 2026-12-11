@@ -545,7 +545,10 @@ The columns beside a sum are named after the sum's own name (`AS n` gives `n_wit
 unnamed sum, after what it adds up (`sum(m1)` gives `sum_m1_without_total_rows`). They come only for a sum that is
 a whole item of the outer `SELECT`; for one inside an
 expression, a window or an inner query, the note says how to get the same figure. These notes cover sums only,
-not other ways of combining values (an average, a product, a largest value). Prefer the named tools: they apply
+not other ways of combining values (an average, a product, a largest value). A sum that only counts matching
+rows, such as `SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, adds up no published number, so it is allowed wherever
+`count_if` is. It is still a sum, though: on a table with total rows it takes them in, says so and puts the count
+without them beside it, while `count_if` counts them without a note. Prefer the named tools: they apply
 every rule of the contract for you.
 
 ## When a tool says no
