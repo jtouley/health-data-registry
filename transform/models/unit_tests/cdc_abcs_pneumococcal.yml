@@ -1,0 +1,46 @@
+# Hand-written dbt unit tests for the generated fct_cdc_abcs_pneumococcal, one file per source like its siblings
+# (the intermediate total-row flag and the staging typing have their own files).
+# 1. Every row is kept with every renamed column, its provenance included (each input row has its own snapshot and
+#    hash, so a swapped rename fails; a load fetched in pages carries several hashes, h3a h3b). A published zero
+#    says "published", and an empty cell (the Tetracycline3 percents CDC leaves empty) says "not published", never a
+#    zero. Total rows pass through flagged, beside their parts, and nothing is summed: the output has exactly the
+#    input's rows. An empty second breakdown stays empty.
+# 2. The missing-data method note turns on CDC's 2010 change: 2009 is before it, 2010 is the first year after it, and
+#    a year before the series (1996) still reads as before. The place, its level, the coverage, the period grain and
+#    the interval note are the same on every row.
+version: 2
+unit_tests:
+- name: fct_cdc_abcs_pneumococcal_keeps_every_row_and_says_when_a_cell_is_empty
+  model: fct_cdc_abcs_pneumococcal
+  given:
+  - input: ref('int_cdc_abcs_pneumococcal')
+    rows:
+    - {year: 2024, bacteria: Streptococcus pneumoniae, topic: Case Rates, viewby: Overall, viewby2: null, units: "Per 100,000 population", value: 8.5, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2024, bacteria: Streptococcus pneumoniae, topic: Case Rates, viewby: Age, viewby2: ≥65 years old, units: "Per 100,000 population", value: 21.0, is_total_row: false, _snapshot_id: s2, _raw_sha256: h2}
+    - {year: 2002, bacteria: Streptococcus pneumoniae, topic: Antibiotic resistance, viewby: Tetracycline3, viewby2: null, units: Percent, value: null, is_total_row: false, _snapshot_id: s3, _raw_sha256: h3a h3b}
+    - {year: 2024, bacteria: Streptococcus pneumoniae, topic: Antibiotic resistance, viewby: Vancomycin, viewby2: null, units: Percent, value: 0.0, is_total_row: false, _snapshot_id: s4, _raw_sha256: h4}
+    - {year: 2024, bacteria: Streptococcus pneumoniae, topic: Number of Cases and Deaths, viewby: ALL, viewby2: Total cases, units: Counts, value: 1500.0, is_total_row: true, _snapshot_id: s5, _raw_sha256: h5}
+    - {year: 2024, bacteria: Streptococcus pneumoniae, topic: Number of Cases and Deaths, viewby: ALL, viewby2: Number of deaths, units: Counts, value: 150.0, is_total_row: false, _snapshot_id: s6, _raw_sha256: h6}
+  expect:
+    rows:
+    - {year: 2024, bacterium: Streptococcus pneumoniae, topic: Case Rates, view: Overall, stratum: null, unit: "Per 100,000 population", value: 8.5, value_status: published, is_total_row: true, snapshot_id: s1, raw_sha256: h1}
+    - {year: 2024, bacterium: Streptococcus pneumoniae, topic: Case Rates, view: Age, stratum: ≥65 years old, unit: "Per 100,000 population", value: 21.0, value_status: published, is_total_row: false, snapshot_id: s2, raw_sha256: h2}
+    - {year: 2002, bacterium: Streptococcus pneumoniae, topic: Antibiotic resistance, view: Tetracycline3, stratum: null, unit: Percent, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, snapshot_id: s3, raw_sha256: h3a h3b}
+    - {year: 2024, bacterium: Streptococcus pneumoniae, topic: Antibiotic resistance, view: Vancomycin, stratum: null, unit: Percent, value: 0.0, value_status: published, is_total_row: false, snapshot_id: s4, raw_sha256: h4}
+    - {year: 2024, bacterium: Streptococcus pneumoniae, topic: Number of Cases and Deaths, view: ALL, stratum: Total cases, unit: Counts, value: 1500.0, value_status: published, is_total_row: true, snapshot_id: s5, raw_sha256: h5}
+    - {year: 2024, bacterium: Streptococcus pneumoniae, topic: Number of Cases and Deaths, view: ALL, stratum: Number of deaths, unit: Counts, value: 150.0, value_status: published, is_total_row: false, snapshot_id: s6, raw_sha256: h6}
+- name: fct_cdc_abcs_pneumococcal_notes_cdcs_2010_change_and_the_place_on_every_row
+  model: fct_cdc_abcs_pneumococcal
+  given:
+  - input: ref('int_cdc_abcs_pneumococcal')
+    rows:
+    - {year: 1996, topic: Case Rates, viewby: Overall, value: 30.0}
+    - {year: 2009, topic: Case Rates, viewby: Overall, value: 14.0}
+    - {year: 2010, topic: Case Rates, viewby: Overall, value: 12.0}
+    - {year: 2024, topic: Case Rates, viewby: Overall, value: 8.5}
+  expect:
+    rows:
+    - {year: 1996, method_note: "before CDC's 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not a national estimate and not by state", period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2009, method_note: "before CDC's 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not a national estimate and not by state", period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2010, method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not a national estimate and not by state", period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+    - {year: 2024, method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not a national estimate and not by state", period_grain: year, interval_note: CDC gives no confidence interval for this figure}
