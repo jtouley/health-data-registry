@@ -49,10 +49,22 @@ def a_set(registry: Registry, n: int = 15, answer: int = 12) -> bytes:
     return "".join(json.dumps(x) + "\n" for x in [header, *key(registry, n, answer)]).encode()
 
 
+# The committed config without its ci block: a committed block names the real models, which the runs these tests
+# record don't use (Run.passes), so each test sets the ci block it needs.
+def config_doc() -> dict[str, Any]:
+    doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
+    doc.pop("ci", None)
+    return doc
+
+
+def config_text() -> str:
+    return yaml.safe_dump(config_doc(), sort_keys=False)
+
+
 def files(tmp: Path, registry: Registry, data: bytes, outcomes: dict[str, tuple[str, bool]], *,
           register: bool = True) -> dict[str, Path]:  # fmt: skip
     (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
-    (registry.root / golive.CONFIG_PATH).write_text((REPO / golive.CONFIG_PATH).read_text())
+    (registry.root / golive.CONFIG_PATH).write_text(config_text())
     set_path = tmp / "set.jsonl"
     set_path.write_bytes(data)
     set_sha = hashlib.sha256(data).hexdigest()
@@ -125,7 +137,7 @@ def test_the_code_scores_the_judges_criteria_and_passes_at_80_percent_with_every
         450,
         7,
     )
-    cfg = golive.load_config(REPO)
+    cfg = golive.Config.model_validate(config_doc())
     assert golive.Run(seq=1, **rec).passes(cfg)
     assert not golive.check_run(golive.Run(seq=1, **rec))
     worse = {k: (("wrong", a) if k == "q00" else (v, a)) for k, (v, a) in outcomes.items()}
@@ -179,7 +191,7 @@ def test_an_empty_reply_is_neither_answered_nor_correct(tmp_path: Path, registry
 
 
 def test_a_set_too_small_or_all_declines_cannot_be_sealed(registry: Registry) -> None:
-    cfg = golive.load_config(REPO)
+    cfg = golive.Config.model_validate(config_doc())
     with pytest.raises(g.RunError, match="at least 12"):
         g.check_set(g.parse_set(a_set(registry, n=5, answer=5)), registry, cfg)
     with pytest.raises(g.RunError, match="expect an answer"):
@@ -229,15 +241,13 @@ CI_BLOCK: dict[str, Any] = {
 
 
 def ci_config_doc(**ci_changes: Any) -> dict[str, Any]:
-    doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
+    doc = config_doc()
     doc["ci"] = {**CI_BLOCK, **ci_changes}
     return doc
 
 
 def ci_registry(registry: Registry, *, with_ci: bool = True) -> Registry:
-    doc: dict[str, Any] = (
-        ci_config_doc() if with_ci else yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
-    )
+    doc: dict[str, Any] = ci_config_doc() if with_ci else config_doc()
     (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
     (registry.root / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
     return load_registry(registry.root)
@@ -343,7 +353,7 @@ def test_a_ci_block_with_fewer_focuses_than_required_sets_or_a_model_with_spaces
 def test_with_a_ci_block_only_runs_by_its_models_count(tmp_path: Path, registry: Registry) -> None:
     rec = record(tmp_path, registry, {f"q{i:02d}": ("correct", True) for i in range(15)})
     run = golive.Run(seq=1, **rec)
-    without = golive.Config.model_validate(yaml.safe_load((REPO / golive.CONFIG_PATH).read_text()))
+    without = golive.Config.model_validate(config_doc())
     assert run.passes(without)
     configured = golive.Config.model_validate(
         ci_config_doc(writer_model=run.writer_model, answerer_model="answerer", judge_model="evaluator")
@@ -409,10 +419,12 @@ def test_the_summary_and_issues_never_carry_the_judges_words(tmp_path: Path, reg
     )
     assert all(set(f) == {"key", "where", "file", "questions", "dataset_id", "set_sha256"} for f in fixes)
     assert fixes[2]["where"] == "unknown" and fixes[2]["file"] == ""
-    text = ci.summarize([rec], fixes, golive.load_config(REPO))
+    text = ci.summarize([rec], fixes, golive.Config.model_validate(config_doc()))
     out = ci.issues(fixes, limit=10)
     published = text + json.dumps(out)
-    assert "| toy_cases |" in text and "pass" in text
+    run_row = f"| toy_cases | {rec['set_sha256'][:12]} |"
+    rows = [line for line in text.splitlines() if line.startswith(run_row)]
+    assert len(rows) == 1 and "| pass |" in rows[0]
     assert "legionellosis" not in published and "@" not in published and "other words" not in published
     assert len(out) == 2 and "priority:high" in out[0]["labels"] and "golive-fix:" in out[0]["body"]
     assert ci.ops_path("toy_cases", rec["set_sha256"]) in out[0]["body"]
@@ -423,7 +435,7 @@ def test_summarize_with_no_run_files_writes_an_empty_summary(tmp_path: Path, reg
     assert ci.run_files(tmp_path / "missing", "record-*.json") == []
     (tmp_path / "golive-toy").mkdir()
     assert ci.run_files(tmp_path, "record-*.json") == []
-    assert "## Go-live runs" in ci.summarize([], [], golive.load_config(REPO))
+    assert "## Go-live runs" in ci.summarize([], [], golive.Config.model_validate(config_doc()))
 
 
 def test_the_harness_reads_a_calls_file_and_numbers_its_log(tmp_path: Path) -> None:
@@ -500,7 +512,7 @@ def test_sealing_deletes_the_plaintext(
     plaintext = tmp_path / "set.jsonl"
     plaintext.write_bytes(a_set(registry))
     (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
-    (registry.root / golive.CONFIG_PATH).write_text((REPO / golive.CONFIG_PATH).read_text())
+    (registry.root / golive.CONFIG_PATH).write_text(config_text())
     monkeypatch.setattr(g, "load_registry", lambda: registry)
 
     def fake_age(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[bytes]:

@@ -412,7 +412,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
       load: snapshot
       load_key: []
@@ -445,8 +445,9 @@ sources:
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit: a
-        rate per 100,000 population, a percent, or a count. Empty in 5 of the 216 antibiotic resistance percents
-        on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero.)'
+        rate per 100,000 population, a figure CDC labels Percent (published from 0 to 1; see openQuestions), or
+        a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002),
+        which are never read as zero.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
@@ -1059,7 +1060,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_foodnet_annual.odcs.yaml
       load: snapshot
       load_key: []

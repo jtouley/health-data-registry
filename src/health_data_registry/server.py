@@ -51,7 +51,7 @@ other_location=... | other_year=... | group_by=..., group=..., other_group=...; 
 locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
-  published papers and abstracts: find_prior_work(condition=...)
+  conference abstracts already presented: find_prior_work(condition=..., dataset=..., years=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
@@ -568,20 +568,32 @@ def build_server(
             fmt,
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @paged_tool
     def find_prior_work(
-        condition: str,
+        condition: str | None = None,
+        dataset: str | None = None,
         geography: str | None = None,
         years: str | None = None,
-        dataset: str | None = None,
+        conference: str | None = None,
+        count_by: list[str] | None = None,
+        with_text: bool = False,
+        page: int | None = None,
+        pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Conference abstracts, case reports and health department reports on a condition, with the datasets
-        each used. (The index is not built yet; the tool says so rather than guessing.)"""
+        """Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set
+        used, place or years, or counted, each with its DOI link and where its record came from.
+
+        Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
+        used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
+        SHEA, APIC or ICID. count_by (conference, year, tag) counts the abstracts instead of listing them.
+        with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. The
+        answer says which years each conference covers and never presents a partial list as complete."""
         return safe(
             "find_prior_work",
-            lambda: tools.find_prior_work(reg, condition=condition, geography=geography, years=years,
-                                          dataset=dataset, fmt=fmt),
+            lambda: tools.find_prior_work(reg, eng, condition=condition, dataset=dataset, geography=geography,
+                                          years=years, conference=conference, count_by=count_by,
+                                          with_text=with_text, page=page, pin=pin, fmt=fmt),
             fmt,
         )  # fmt: skip
 
