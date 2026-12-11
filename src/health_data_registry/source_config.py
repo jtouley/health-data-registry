@@ -339,11 +339,13 @@ ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset(
 
 FIELD_NAME: Final = r"^[a-z][a-z0-9_]{1,40}$"  # a metadata field the type adds to every row
 # A page parameter's value: short, and only characters that mean the same in any part of a URL, so a value can't
-# add a path segment, a query parameter or a fragment to the page it names (it is URL-encoded as well).
-PARAMETER_VALUE: Final = r"^[A-Za-z0-9._-]{1,64}$"
+# add a path segment, a query parameter or a fragment to the page it names (it is URL-encoded as well). A value made
+# only of dots is refused: '.' and '..' would name another path segment.
+PARAMETER_VALUE: Final = r"^(?!\.+$)[A-Za-z0-9._-]{1,64}$"
 MAX_PARAMETER_VALUES: Final = 1_000  # values of one parameter set
 MAX_TEMPLATE_PAGES: Final = 2_000  # pages one template may name across all its parameter sets
 MAX_LIVE_PAGES: Final = 30  # pages one live read may fetch, whatever the deadline leaves time for
+MAX_LIVE_SECONDS_PER_PAGE: Final = 60.0  # the most a templated page may be budgeted besides the host's pace
 
 
 class PageParameters(Strict):
@@ -374,7 +376,8 @@ class PageParameters(Strict):
             for value in row:
                 if re.fullmatch(PARAMETER_VALUE, value) is None:
                     raise ValueError(
-                        f"page parameter value {value!r} must be 1 to 64 letters, digits, '.', '_' or '-'"
+                        f"page parameter value {value!r} must be 1 to 64 letters, digits, '.', '_' or '-', and not "
+                        "dots alone"
                     )
         if len({tuple(r) for r in self.values}) != len(self.values):
             raise ValueError(f"page parameter values for {self.fields} are listed twice")
@@ -394,6 +397,10 @@ class PageTemplate(Strict):
     max_pages: int = cap(100, ceiling=MAX_TEMPLATE_PAGES)  # more combinations than this: refused at load
     # The most pages one live read (a clinician's question) may fetch; the hosted call's deadline may allow fewer.
     live_max_pages: int = cap(6, ceiling=MAX_LIVE_PAGES)
+    # What one page costs a live read besides the host's pace (the request itself and reading the table), in
+    # seconds: with the pace, it sets how many pages the hosted call's deadline leaves time for. Config can only
+    # make a live read budget more per page, never less than one second.
+    live_seconds_per_page: float = Field(default=5.0, ge=1.0, le=MAX_LIVE_SECONDS_PER_PAGE)
 
     @field_validator("url_template")
     @classmethod
@@ -419,6 +426,10 @@ class PageTemplate(Strict):
             )
         if "{host}" in self.url_template[len("https://{host}/") :]:
             raise ValueError("url_template names {host} once, as its host")
+        try:  # a lone '{' or '}' passes the checks above but breaks every read: refuse it here instead
+            self.url_template.format(host="h", **dict.fromkeys(declared, "v"))
+        except (ValueError, IndexError, KeyError) as e:
+            raise ValueError(f"url_template has unbalanced braces ({e})") from e
         pages = 1
         for p in self.parameters:
             pages *= len(p.values)
@@ -457,8 +468,9 @@ class HtmlTableConfig(Strict):
     header_separator: str | None = (
         None  # spanning header cells joined by this; unset: a spanning header is refused
     )
-    # Shape table: each body row also carries its 1-based position in the table under this field name, as
-    # metadata (hard rule 15), so rows the publisher printed alike (blank spacer rows) stay apart. Unset: none.
+    # Shape table: each body row also carries its 1-based position among the table's body rows (section rows
+    # counted, so the number is the row's place in the table as printed) under this field name, as metadata (hard
+    # rule 15), so rows the publisher printed alike (blank spacer rows) stay apart. Unset: none.
     row_field: str | None = Field(default=None, pattern=FIELD_NAME)
     # Shape table: read the table from every page a URL template names, rather than from api_url alone.
     pages: PageTemplate | None = None
