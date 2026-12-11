@@ -1,0 +1,188 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nndss_annual_tables
+name: Fact - NNDSS finalized annual cases (annual tables)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every printed cell of CDC's NNDSS annual tables (Table 2, cdc_nndss_annual_tables) as one fact per reporting area, condition and year: the finalized count as CDC printed it, CDC's legend code and what it means beside every count, whether the count was printed, and whether the row sums other rows."
+  usage: "Read one condition, area and year. Never add a total row (a region, US residents, US territories or Total) to the areas it covers, never add Confirmed, Probable and Total headers of one condition together, and never count a coded cell as 0. This is the finalized figure; the weekly tables' provisional year-end and restated figures (fct_cdc_nndss_annual) are a separate source shown beside it, never merged. Built by transform/models/marts/fct_cdc_nndss_annual_tables.sql from int_cdc_nndss_annual_tables."
+  limitations: "The same limits as the source contract: 2023 only for now; reported cases by jurisdiction; case status and the label crosswalk to the weekly tables are open questions there."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_nndss_annual_tables.odcs.yaml", description: "The source dataset's contract, whose descriptions, legend codes and declarations this fact carries"}
+schema:
+  - name: fct_cdc_nndss_annual_tables
+    physicalName: fct_cdc_nndss_annual_tables
+    physicalType: table
+    logicalType: object
+    description: "One row per printed cell of the annual tables: every row of int_cdc_nndss_annual_tables, none removed, none added. Grain: place_key x condition_key x table_year, the source contract's primary key (place_key is the reporting area's key). It is keyed like fct_cdc_nndss_annual (place_key, condition_key and a year) so a model contract can later put this finalized figure beside that fact's restated_* columns, once a reviewed crosswalk maps these printed headers to the weekly labels."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. dim_place (#223) and dim_condition join on these columns once they land."
+        value:
+          place: {column: place_key, keyedBy: key}
+          condition: {column: condition_key, keyedBy: label}
+          time: {column: table_year, grain: year}
+      - {property: source, value: cdc_nndss_annual_tables}
+      - {property: totalRows, value: is_total_row}
+      - {property: tableShape, value: surveillance_series}
+    properties:
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The reporting area as the key it is matched on: upper case, edge whitespace and dots removed (the read path's label key), the same key fct_cdc_nndss_annual uses for its place_key, so 'Michigan' here and 'MICHIGAN' in the weekly tables match. dim_place joins here once it lands (#223)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: reporting_area_key}
+      - name: reporting_area
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The reporting area as CDC printed it: a state, New York City, the District of Columbia, a territory, a census region, U.S. Residents, excluding U.S. Territories, U.S. Territories, Non-U.S. Residents (printed with a zero-width space after the hyphen) or Total."
+        customProperties:
+          - {property: role, value: attribute}
+      - name: partial_place_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Where the area covers only part of the place it is named after, what it covers: 'New York (excluding New York City)' is New York State without New York City. Empty for every other area."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: reporting_area_partial_note}
+          - {property: mayBeEmpty, value: true, description: "Empty for every area but New York (excluding New York City), which a small load may not have."}
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True on rows that sum other rows (the source contract's totalRows): the nine census regions, U.S. Residents, excluding U.S. Territories, U.S. Territories and Total. Never added to the rows they sum. Non-U.S. Residents is its own bucket, not a total."
+        customProperties:
+          - {property: role, value: attribute}
+      - name: condition_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The condition as printed in the column header, footnote marks kept: the key dim_condition and a label crosswalk to the weekly tables join on once they land. Each printed header is its own series until a reviewed crosswalk says otherwise."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: condition}
+      - name: table_year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The year the annual table counts, as printed in its title. Whether it is the MMWR year, as in the weekly tables, is an open question in the source contract."
+        customProperties:
+          - {property: role, value: dimension}
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What one row's period is: 'year', the year the annual table counts."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: year}}
+      - name: finalized_cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Annual reported cases as printed in CDC's finalized annual table, digit grouping removed. Empty where CDC printed a legend code instead; an empty count is never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: unit, value: cases}
+          - {property: sourceField, value: cases}
+      - name: finalized_cases_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's legend code in place of the count, as printed: '—' no reported cases, N not reportable, U unavailable. Empty beside a printed count."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: cases_flag}
+          - {property: mayBeEmpty, value: true, description: "Empty beside every printed count, so a load in which every cell has a number has no code."}
+      - name: finalized_cases_flag_meaning
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC's legend code means, in the words of the legend printed under the table; empty where there is no code."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: cases_flag_meaning}
+          - {property: mayBeEmpty, value: true, description: "Empty wherever the code is, so it may be empty in a whole load."}
+      - name: finalized_cases_not_reported
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True where the code is the one the source contract declares as not reported ('—', its noCasesCode): the cell prints no count, and none is filled in (whether CDC's own totals count '—' as 0 is an open question in the source contract)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: cases_flag_not_reported}
+      - name: finalized_cases_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether the count was printed: 'published'; 'not reported (' with what the code means and the code, '), no count printed' for '—'; 'not published: ' and what CDC's code means (N, U); 'not published: the publisher's cell is empty, with no code'; or 'not published: the publisher wrote' a code its contract does not list. It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              cases:
+                - {when: {column: cases, filled: true}, then: published}
+                - {when: {column: cases_flag, blank: true}, then: "not published: the publisher's cell is empty, with no code"}
+                - when: {column: cases_flag_meaning, filled: false}
+                  then:
+                    concat:
+                      - {text: "not published: the publisher wrote '"}
+                      - cases_flag
+                      - {text: "', a code its contract does not list"}
+                - when: {column: cases_flag_not_reported, equals: true}
+                  then:
+                    concat:
+                      - {text: "not reported ("}
+                      - cases_flag_meaning
+                      - {text: ", the publisher's '"}
+                      - cases_flag
+                      - {text: "'), no count printed"}
+              otherwise:
+                concat:
+                  - {text: "not published: "}
+                  - cases_flag_meaning
+      - name: printed_table
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Which Table 2 document the cell was printed in ('Table 2p')."
+        customProperties:
+          - {property: role, value: attribute}
+      - name: failed_checks
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The reader's checks of the printed table against its own printed region totals, as a JSON array of sentences; '[]' when the cell passed or could not be checked. Metadata only."
+        customProperties:
+          - {property: role, value: attribute}
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address, retrieval time and dataset version that go with every answer built on this row."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: CDC marks no counts as unreliable in Table 2; its legend codes are carried on every row (see contracts/cdc_nndss_annual_tables.odcs.yaml)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_nndss_annual_tables.odcs.yaml applies here: this fact only re-keys and qualifies the printed cells."
+      - "Putting this finalized figure beside fct_cdc_nndss_annual's restated_* columns needs a reviewed crosswalk from these printed headers (footnote marks and all) to the weekly labels, and a decision that table_year and mmwr_year are the same year: a follow-up model contract, not this fact."
