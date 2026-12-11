@@ -262,7 +262,7 @@ TOOL_KINDS = frozenset({
     "proxy_config", "proxy_error", "query_failed", "question_too_long", "raw_mismatch", "redirect_refused", "robots_disallowed",
     "rubric_unavailable", "source_has_no_series", "suppressed_age_group", "table_function", "tls_error",
     "slow_function", "too_complex", "too_long", "too_many_redirects", "totals_disagree", "undeclared_field",
-    "undeclared_join",
+    "undeclared_join", "undeclared_request",
     "unknown_column", "unknown_dataset", "unknown_dimension", "unknown_input", "unknown_metric", "unknown_table",
     "week_out_of_range",
 })  # fmt: skip
