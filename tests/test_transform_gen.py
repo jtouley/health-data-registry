@@ -184,6 +184,26 @@ def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
         ("mmwr_year", "bigint"), ("mmwr_week", "bigint"), ("week_start", "date"), ("week_end", "date")]  # fmt: skip
 
 
+def test_mmwr_calendar_years_cover_every_source_that_joins_it() -> None:
+    """Every model contract that joins the MMWR calendar names a source whose catalogued years fall inside the
+    calendar's dbt vars, so no week of that source gets empty period dates from the left join."""
+    project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text())
+    first, last = project["vars"]["mmwr_first_year"], project["vars"]["mmwr_last_year"]
+    checked = []
+    for path in sorted((REPO / "contracts" / "models").glob("*.odcs.yaml")):
+        (table,) = yaml.safe_load(path.read_text(encoding="utf-8"))["schema"]
+        props = {p["property"]: p["value"] for p in table.get("customProperties", [])}
+        if props.get("calendar", {}).get("model") != "mmwr_calendar":
+            continue
+        catalog = yaml.safe_load((REPO / "catalog" / f"{props['source']}.yaml").read_text(encoding="utf-8"))
+        start, end = catalog["years"]["start"], catalog["years"]["end"]
+        assert first <= start and (end or start) <= last, (
+            f"{path.name}: {props['source']} has years {start}-{end}"
+        )
+        checked.append(path.name)
+    assert checked
+
+
 def test_live_only_sources_get_models_that_are_off_on_the_lake() -> None:
     """Live-only sources have models too (tests/test_live_models.py), disabled unless the live_only_models var is
     on, so the lake's dbt build reads only the stored sources."""
