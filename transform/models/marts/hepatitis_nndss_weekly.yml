@@ -4,7 +4,8 @@ models:
 - name: hepatitis_nndss_weekly
   description: 'One row per reporting area, MMWR year, MMWR week and hepatitis label: every row of fct_cdc_nndss_weekly
     whose condition is one of the sixteen labels its view declares, none removed among them, none changed or added.
-    Summary areas are marked by is_total_row and are never added to the jurisdictions they sum.'
+    The source contract declares no row key, so none is declared or tested here. Summary areas are marked by is_total_row
+    and are never added to the jurisdictions they sum.'
   config:
     materialized: table
     contract:

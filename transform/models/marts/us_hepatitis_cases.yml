@@ -2,9 +2,11 @@
 version: 2
 models:
 - name: us_hepatitis_cases
-  description: 'One row per published case cell of cdc_heptracker: every row of fct_cdc_heptracker whose case_or_death
-    is ''Case'', none removed among them, none changed or added. The nationwide Total row is marked by is_total_row
-    and is never added to the states beside it.'
+  description: 'One row per case cell CDC sent in cdc_heptracker, suppressed cells included (a code in place of
+    the count, with its status): every row of fct_cdc_heptracker whose case_or_death is ''Case'', none removed among
+    them, none changed or added. The nationwide Total row is marked by is_total_row and is never added to the states
+    beside it. The other columns carry fct_cdc_heptracker''s descriptions unchanged, so condition, grouping, reported_count
+    and rate also speak of deaths; this port holds no death rows.'
   config:
     materialized: table
     contract:

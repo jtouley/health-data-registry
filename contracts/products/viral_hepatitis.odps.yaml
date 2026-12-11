@@ -1,5 +1,5 @@
 # ODPS data product: viral hepatitis, one of the topic products in the maintainer's source map. Each output port is
-# one data product view (ADR 0020, proposed): a model in transform/models/marts/ generated from the ODCS contract in
+# one data product view (ADR 0020, proposed in #397): a model in transform/models/marts/ generated from the ODCS contract in
 # contracts/models/ whose id is the port's contractId. Each input port is a mart a view reads. Counts from different
 # sources are separate ports, never added or ranked (hard rule 2, ADR 0004). `health-data-registry validate` and
 # tests/test_product_views.py check every port against the model contracts (product.product_problems). Follows the
@@ -24,7 +24,9 @@ description:
   limitations: >-
     Reported cases only: no source on main yet says how many people carry hepatitis B or C (the catalogued NHANES
     prevalence dataset holds herpes simplex only). Detroit's hepatitis C counts are read live, and the live read
-    does not run product views yet. Every contract is a draft until the maintainer reviews it.
+    does not run product views yet. CDC HepTracker's viral hepatitis death rows (from death certificates) are not
+    in this product, since a death is not a case; they stay in fct_cdc_heptracker. Every contract is a draft until
+    the maintainer reviews it.
 tags: [infectious-disease, hepatitis, hepatitis-a, hepatitis-b, hepatitis-c, surveillance]
 inputPorts:
   - name: fct_cdc_heptracker
@@ -38,7 +40,7 @@ outputPorts:
     description: >-
       Reported cases of hepatitis A and of acute, chronic and perinatal hepatitis B and C by year, nationally and
       by state, HHS region, age, sex, race and ethnicity and risk exposure (CDC HepTracker), with CDC's codes and
-      what they mean.
+      what they mean. CDC's death rows are not in this port.
     type: tables
     version: 0.1.0
     contractId: us_hepatitis_cases
