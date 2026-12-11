@@ -4,7 +4,9 @@
 - **Date:** 2026-11-28; the description of `main` updated 2026-12-11 (the decisions are unchanged)
 - **Spec:** none; the maintainer's decisions of 27 Nov 2026 in issue
   [#283](https://github.com/jtouley/health-data-registry/issues/283) (release blocker), the "United States"
-  decision of the same day, and the maintainer's restatement of the core architecture
+  decision of the same day (recorded in [#223](https://github.com/jtouley/health-data-registry/issues/223)'s
+  description), and the maintainer's restatement of the core architecture of 28 Nov 2026
+  ([#283 comment](https://github.com/jtouley/health-data-registry/issues/283#issuecomment-7230596262))
 - **Supersedes in part, once accepted:** [ADR 0001](0001-crawl-outside-claude.md)'s "the server reads only
   snapshots" (it reads gate-passed builds); in [ADR 0017](0017-immutable-raw-reproducible-builds.md) (proposed),
   the section 6 rows where a data failure blocks `LATEST` or publishing (already superseded in principle by
@@ -37,16 +39,21 @@ The maintainer's words: "We are product driven. Physicians need to use this. We 
 be useful to them, and they can't get 'I don't have an answer to that' when we have all kinds of data pulled in,
 categorized, with contracts, context layers and semantics."
 
-- **Fall back, don't refuse.** When no data product or fact fits a question, the router drops to silver, then
+- **Fall back, don't refuse.** When no data product or mart fits a question, the router drops to silver, then
   raw. It uses the contracts, the ontology and the semantic models to find whatever related data exists. It
   answers with the closest data held, qualified: its layer and checks, what is missing, and how it differs from
   what was asked. It then suggests the next question.
-- **"No answer" only when nothing exists:** no catalogued data touches the condition, the place or the time.
-  Even then the answer says what is held nearby and hands off: the IHME GBD connector or its pathogen route
-  (ADR 0004), PubMed, and `propose_source` (decision 5).
+- **"No data held" only when nothing can answer.** This outcome is defined once, here: the router, widening as
+  far as decision 4 allows (through the ontology and the coverage fact), finds no rows for the condition, the
+  place and the time together. Data held for one or two of them alone is not an answer, but the reply lists it
+  as what is held nearby, then hands off: the IHME GBD connector or its pathogen route (ADR 0004), PubMed, and
+  `propose_source` (decision 5). The reply reads: "We hold no data on \<condition\> for \<place\> in
+  \<years\>." followed by that list.
 - **Qualify, don't decide** (ADR 0018). A fallback answer never claims to be what was asked. It says what it is.
-- **The measure of success** is the share of evaluation questions that get "no answer". It should fall release
-  over release, while answer correctness holds the release bar (decision 4 says where it is tracked).
+- **The measure of success** is the "no data held" share, defined once: among evaluation questions labelled as
+  having data held (rows that answer them, after decision 4's widening), the share whose reply is "no data
+  held". It should fall release over release, while answer correctness holds the release bar (decision 4 says
+  where it is tracked).
 
 Everything below serves this principle. The router (decision 4) is where it is enforced.
 
@@ -61,7 +68,7 @@ passed.
 ```mermaid
 flowchart TB
     q["Clinician's question, structured by the client:<br/>question kind, condition, measure, places, years"]
-    router["Router<br/>reads each layer's declared question kinds and the coverage fact;<br/>falls back: data product, fact, silver, raw, then hand-off"]
+    router["Router<br/>reads each layer's declared question kinds and the coverage fact;<br/>falls back: data products, marts, silver, raw, then hand-off"]
     handoff["Hand-off<br/>PubMed, IHME GBD connector,<br/>with what is held nearby"]
     subgraph build["One gate-passed build (ADR 0017)"]
         products["Data products<br/>ODPS output ports: curated views<br/>grow with usage"]
@@ -163,11 +170,16 @@ Two more things on `main` bear on this record:
 - **Data products are curated views on the facts.** Each ODPS output port is one view with its own contract and
   product tests. Ports grow with usage, under the promotion rule below.
 - **Every layer is served.** The router (decision 4) sends a question to the highest layer that declares its
-  kind: a data product, then a fact, then silver (exploration, `describe_dataset`, a column the fact doesn't
-  carry yet), then raw (a field as sent, provenance).
+  kind: data products, then marts (a source's fact), then silver (exploration, `describe_dataset`, a column the
+  fact doesn't carry yet), then raw (a field as sent, provenance).
 - **Every answer names its layer.** The envelope (`query.envelope`, `query._source`) gains `layer`, `model`,
   `build_id`, and `checks`: each check on that model in that build, by rule id, with its status (pass, warn,
-  fail, not evaluated). A raw-layer answer also says "as the publisher sent it; integrity checks only".
+  fail, not evaluated). A raw-layer answer also says "These figures are as the publisher sent them; we checked
+  only that they arrived intact."
+- **The envelope is for the client and the scorer; the reply is for the physician.** The reply describes the
+  layer and the checks in plain words, such as "as the publisher sent them, checked only that they arrived
+  intact", and never names a layer, model, build id, hash, snapshot id or contract version (hard rules 12 and
+  17). Those stay in the envelope and in `get_provenance`, for when they are asked for.
 - **Semantic models point at models, not sources.** Each metric and series names the dbt model it reads
   (`model: fct_cdc_haicviz_isa`). Its dimension and measure names are that model's column names, so there is one
   vocabulary (#236). `registry.py` refuses a semantic model whose columns are not in the named model's contract.
@@ -184,8 +196,10 @@ Two more things on `main` bear on this record:
   Nothing is written to disk (ADR 0009). Private-tier sources take the same path.
 - **Provenance (hard rule 8) carries through by row.** Every model keeps `_snapshot_id` and `_raw_sha256` on each
   row, under one name across marts (#261). The answer's source block lists, for each snapshot id in the rows
-  returned, the source URLs and `retrieved_at` from that snapshot's manifest as `build.json` pins it, plus the
-  build id, the model and its contract version. A fact that unions sources lists each one. A live answer names
+  returned, the source URLs, `retrieved_at` and the sha256 of the raw bytes from that snapshot's manifest as
+  `build.json` pins it, plus the build id, the model and its contract version. An aggregate answer (a rate, a
+  trend) that returns no rows lists the same for every snapshot its figure read. A fact that unions sources
+  lists each one. A live answer names
   the live snapshot id from `live.fetch_live` and the build whose compiled SQL ran.
 
 ### The promotion rule: when a question pattern becomes a data product
@@ -195,8 +209,8 @@ A question pattern gets its own data product when **either**:
 - a consumer needs a stable port for it: a new ODPS output port is proposed; or
 - the pattern recurs: it appears in the evaluation's development set, a helper journey (such as `make smoke`), or
   two or more clinician issues. There is no telemetry (hard rule 6). The hosted server's content-free counters
-  (#486) show which tools and refusal kinds recur, but never the question, so a question pattern is counted only
-  from these.
+  (#486) show which tools and refusal kinds recur, but never the question. So a question pattern is counted only
+  from the three sources above: the development set, a helper journey and clinician issues.
 
 The promotion pull request adds the curated view with its ODCS contract and product tests, repoints the semantic
 series at it with `model:`, adds the ODPS port, and adds a test that the series returns the same rows from the
@@ -401,15 +415,16 @@ snapshots stay raw inputs that builds read by hash (hard rule 15).
 - **Each layer's semantic model declares the question kinds it answers.** The kinds are: counts, rates, trends,
   comparisons, signals, coverage, provenance, exploration and literature hand-off. Each series and metric also
   declares, in an `answers` block, the conditions and measures it serves, as `dim_condition` and `dim_measure`
-  keys. Places and years come from the coverage fact (decision 3), not from a second list. A kind that only a
-  question about it should get, such as vaccination coverage, is a declared kind; it replaces `asked_with` (#244).
+  keys. Places and years come from the coverage fact (decision 3), not from a second list. Some series should
+  answer only when asked for by name, such as vaccination coverage. Such a series declares that kind in its
+  `answers` block, which replaces `asked_with` (#244).
 - **The client structures the question.** `suggest_datasets` and `get_series` take a question kind, a condition,
   a measure, places and years, which Claude fills from the clinician's words. A free-text `question` is still
   accepted, matched only against declared vocabulary (`dim_condition` and `dim_place` names and aliases, the
   declared kinds), and the answer says how it was read.
 - **One router classifies and sends.** It resolves the terms through the ontology, finds the models whose
   semantic model declares that kind for that condition and measure, checks the coverage fact for the places and
-  years, and picks the highest layer that fits: a data product, a fact, silver, then raw. A literature question
+  years, and picks the highest layer that fits: data products, marts, silver, then raw. A literature question
   goes to the literature hand-off (`find_prior_work`, and the PubMed connector).
 - **It falls back instead of refusing** (decision 0). When nothing fits exactly, it widens one term at a time,
   only through the ontology (crosswalk parents, pathogen and syndrome, place containment) and the coverage fact:
@@ -418,24 +433,27 @@ snapshots stay raw inputs that builds read by hash (hard rule 15).
   answers from the highest layer that holds the widened question, says what was widened and why, and suggests the
   next question.
 - **A missing grain is named as a grain:** "NNDSS reports by state and year; the nearest held is Michigan,
-  2023", from `dim_place`'s levels and the coverage fact, never as a misspelt name. A hospital or facility is never
-  a place we serve (hard rule 4): the answer says so and offers the containing county or state.
+  2023", from `dim_place`'s levels and the coverage fact, never as a misspelt name. A hospital or facility is not
+  a place any coverage declaration holds, and `dim_place` has no facility level: the answer says so and offers
+  the containing county or state. Whether to serve published facility-level data at all is a new policy for the
+  maintainer (open question 5), not something hard rule 4 settles.
 - **An ambiguous term gets options, a stated default, and a question first.** For "STDs", "hepatitis" or "flu"
   the router returns the options and its default. Where the client supports elicitation (form mode, an enum, and
   never patient information), it asks before choosing. Otherwise it answers every option side by side, each
   labelled, and says which one a single figure would use.
-- **"No answer" is for nothing held.** Only when no catalogued data touches the condition, place or time does it
-  answer "no data here". That answer lists what is held for the condition, the place and the time separately, then
-  ends with the routes onward: the exact IHME GBD connector call where the crosswalk names a cause (or the
-  pathogen route, such as `get_etiology(pathogen_name='Legionella spp')`), PubMed for the literature, and
-  `propose_source` for a public primary source the clinician names (decision 5).
+- **"No data held" is for nothing held,** as decision 0 defines it. That reply lists what is held for the
+  condition, the place and the time separately, then ends with the routes onward: the exact IHME GBD connector
+  call where the crosswalk names a cause (or the pathogen route, such as
+  `get_etiology(pathogen_name='Legionella spp')`), PubMed for the literature, and `propose_source` for a public
+  primary source the clinician names (decision 5).
 - **One typed fallback envelope on every answer.** Each result carries `asked`, `answered_as`, `widened` (a list,
   each with its reason), `why` and `next_question`, beside the layer, model, build id, checks and qualifications
   (decision 1). It goes in the MCP result's `structuredContent` with a declared `outputSchema`, and is mirrored in
   the CSV and text heading. When `answered_as` differs from `asked`, that content block is marked
-  `audience: ["user"]`, so the client shows it.
+  `audience: ["user", "assistant"]`, so the client shows it and the model reads it too, and the text the model
+  reads states the qualification as well.
 - **`isError` follows the MCP specification.** A decline the model can fix (a bad or missing argument, a label
-  that does not exist) is `isError: true`, with the fix. A qualified fallback answer and "no data here" are
+  that does not exist) is `isError: true`, with the fix. A qualified fallback answer and "no data held" are
   answers, `isError: false`. System refusals stay `isError: true` with their next step.
 - **A `resolve_terms` tool** reads the dbt-built ontology (`dim_condition`, `dim_place`, `dim_measure`), the same
   translated terms the router reads. For the words given
@@ -452,11 +470,15 @@ snapshots stay raw inputs that builds read by hash (hard rule 15).
 
 ### Evidence: the MCP routing study
 
-An MCP routing study (28 Nov 2026; in the pull request description) probed the IHME GBD connector 27 times and
-read the [MCP 2025-11-25 tools specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools),
+An MCP routing study, run by an agent session on 28 Nov 2026 while this record was drafted, probed the IHME GBD
+connector 27 times and read the
+[MCP 2025-11-25 tools specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools),
 its [elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) section and
 Anthropic's [tool-design guidance](https://www.anthropic.com/engineering/writing-tools-for-agents). The bullets
-above adopt its top recommendations. What it found:
+above adopt its top recommendations. No issue, pull request or file holds the study, and its probe transcripts
+were not kept, so this section is its record: the findings below are all of the evidence this decision cites
+from it, and each can be checked again by repeating the probe it names against the connector and the
+specification. What it found:
 
 - GBD's `lookup_term` resolves every kind of term with an exact next call, and its `vague_term` block gives
   options, a default and "ask the user; do not choose for them". These are the patterns behind `resolve_terms`
@@ -472,15 +494,15 @@ above adopt its top recommendations. What it found:
 
 ### Today's refusals, and who answers instead
 
-Read from `tools.py`, `query.py` and `analysis.py` on main. "Fact" and "silver" mean the source's mart fact and
-its staging or intermediate model.
+Read from `tools.py`, `query.py`, `sql_guard.py`, `analysis.py` and `hub.py` on main. "Fact" and "silver" mean
+the source's mart fact and its staging or intermediate model.
 
 | Today's refusal (where) | What the router does instead | Layer |
 |---|---|---|
-| `unknown_condition` (`tools.unknown_condition`) | Resolves the words through `dim_condition` aliases and the crosswalk. If a related label is held (today's `nearest_served`), answers with its rows, qualified "not the condition asked; the nearest held". Only if nothing touches it: "no data here", what is held nearby, and the GBD hand-off | Fact, else silver |
+| `unknown_condition` (`tools.unknown_condition`) | Resolves the words through `dim_condition` aliases and the crosswalk. If a related label is held (today's `nearest_served`), answers with its rows, qualified "These are \<held condition\> figures, the nearest we hold; we hold none for \<asked condition\>." Only if nothing is held: "no data held", what is held nearby, and the GBD hand-off | Fact, else silver |
 | `no_dataset_matched` (`search_datasets`) | Lists the sources nearest by condition, place or time, each with what it lacks | Ontology and coverage fact |
 | `place_not_covered` (`get_series`) | Answers for the nearest covered place (the containing state, the nation, the catchment), qualified with its coverage status | Fact |
-| Coverage "unknown" fits (`suggest_datasets`) | Answers with the rows held, qualified "coverage not declared; these are the places in the rows" | Fact, else silver |
+| Coverage "unknown" fits (`suggest_datasets`) | Answers with the rows held, qualified "The publisher doesn't say which places this covers; these are the places in its rows." | Fact, else silver |
 | `source_has_no_series` (`get_series`) | Reads the source's rows directly | Silver |
 | `filter_matched_nothing` (`tools.matched_nothing`) | Shows the values held for that dimension, and the rows for the nearest ones | Fact, else silver |
 | `no_breakdown`, `no_place_breakdown` (`get_series`) | Answers without the split, and names the sources that have it (`dim_population_group`, coverage fact) | Fact |
@@ -493,26 +515,43 @@ its staging or intermediate model.
 | `unknown_column`, `empty_filter`, `no_time_dimension` (`query.compile_metric`) | Answers from the model that has the column, or from raw where silver lacks the field | Silver, else raw |
 | `weekly_sum`, `non_additive`, `would_combine_rates`, `needs_single_value`, `empty_in_sum`, `not_incidence`, `not_a_human_count` (`query.py`, `sql_guard.py`, `analysis.py`) | The figure, qualified, with the figure without the problem beside it (ADR 0018, #226) | Same layer |
 | `index_not_built` (`find_prior_work`) | Returns the abstract sources held, and hands off to PubMed | Silver (private tier) |
-| `nothing_to_compare`, `bad_fit_on`, `unknown_dataset`, `question_too_long` | Not missing data: asks for the one missing or wrong argument, and suggests one | None |
+| `served_as_other_measure` (`tools.py`) | Answers with the figures in the measure the publisher gives, qualified with what that measure is and how it differs from the one asked | Fact |
+| `modelled_measure` (`tools.py`) | Not data we hold: the GBD hand-off with its exact connector call (ADR 0004), beside any observed counts held for the same condition and place | Fact |
+| `unknown_dimension`, `unknown_metric` (`query.py`) | Answers with the nearest dimension or metric the model declares, qualified, and lists the ones it has | Fact, else silver |
+| `needs_grouping`, `needs_period` (`query.py`) | Answers grouped by the period the metric needs, and says why the grouping asked for can't apply | Same layer |
+| `nothing_to_compare`, `bad_fit_on`, `unknown_dataset`, `unknown_table`, `question_too_long` | Not missing data: asks for the one missing or wrong argument, and suggests one | None |
 
 These stay refusals, because they are about the system, not the data: `quality_not_run` (only a check that never
 ran blocks, ADR 0018), `publisher_unreachable`, `publisher_bad_table`, `no_snapshot`, `too_slow`, `busy`,
 `too_large`, `too_much_memory`, `too_many_rows` and the paging codes (`bad_page`, `no_such_page`, `bad_pin`,
 `page_data_changed`, `page_rows_changed`). Each already gives a next step.
 
+Two refusals are about what the hosted server may serve, and also stay: `not_on_hub` (`hub.py`) and `not_live`
+(`hub.py`, `golive.py`; hard rule 17). The router never widens past them: a fallback never reaches a dataset the
+hosted server does not serve, or one whose exact contract text has not passed the go-live gate. It may widen to
+another dataset that does.
+
 ### The measure of success
 
-- **"No answer" share:** the share of questions whose reply shows no data at all, not even the nearest held,
-  among questions where catalogued data touches the condition, place or time. It should fall release over
-  release.
+- **The "no data held" share,** as decision 0 defines it, with that one denominator: questions labelled as
+  having data held. It should fall release over release.
 - **Where it is tracked:** the behaviour evaluation (`eval/report.py`) adds it to its per-class and overall
-  tables for DEV and, as aggregates only, TEST. The `DECLINE_NEAREST` class already expects the nearest data.
-  The sealed numeric set (`evaluation.score`, `make eval`) adds the declined share among answerable questions
-  beside `right_among_answerable`. The go-live gate (hard rule 17) already requires every question in a
-  dataset's three sets to be answered; this measure covers the questions no one dataset owns.
+  tables for DEV and, as aggregates only, TEST, wherever a question carries the data-held label (open
+  question 4). The `DECLINE_NEAREST` class already expects the nearest data. The sealed numeric set
+  (`evaluation.score`, `make eval`) has no such label and its labels are frozen (hard rule 14), so it does not
+  report this share; it keeps its own `right_among_answerable` and may add the declined share among answerable
+  questions under that name, never as this measure. The go-live gate (hard rule 17) already requires every
+  question in a dataset's three sets to be answered; this measure covers the questions no one dataset owns.
 - **Correctness still gates:** the release bar stays at most 2% wrong among answered and at least 80% right among
   answerable. A fallback answer that presents the nearest data as the data asked for counts as wrong.
   The typed `answered_as` field lets the scorer check that automatically.
+- **The sealed scorer changes first.** On main, `evaluation.outcome` scores any answer to a question the data
+  can't answer as wrong (`if not q.answerable: return "wrong"`). Under that rule every qualified fallback to an
+  unanswerable sealed question would count as wrong and fail the release bar. So a pull request of its own,
+  before migration step 5, changes the outcome rule: a fallback whose `answered_as` differs from `asked` and says
+  so scores as declined for the question asked, and one that presents itself as the question asked scores as
+  wrong. That change follows from this design, never from a held-out result (hard rule 14), and its pull request
+  says so.
 - **New DEV questions** follow the routing study's probes (Valley fever, flesh-eating bacteria, Legionnaires
   disease, *C. auris*, a county, a hospital, a week, "STDs"), each labelled with the nearest held data and the
   right hand-off. They are written for DEV and never drawn from `eval/sealed/` (hard rule 14).
@@ -527,7 +566,8 @@ ran blocks, ADR 0018), `publisher_unreachable`, `publisher_bad_table`, `no_snaps
 | `server.py`, `helpers.py` | Tool text names the structured arguments and how a fallback answer reads; each tool declares its `outputSchema`; results set `structuredContent` and `isError` as above; live-read tools get `openWorldHint: true` (today `READ_ONLY` sets it false on every tool); `make docs` regenerates the docs |
 | `tools.py`, `server.py` | A `resolve_terms` tool over the ontology |
 | `tools.py`, `analysis.py`, `query.py` | The refusals above become fallback answers, each with what was widened and a next question |
-| `eval/report.py`, `evaluation.py` | The "no answer" share beside correctness |
+| `eval/report.py`, `evaluation.py` | The "no data held" share beside correctness |
+| `evaluation.py` (`outcome`) | A qualified fallback scores as declined for the question asked, in its own pull request before step 5 |
 
 ### Migration order
 
@@ -538,7 +578,7 @@ ran blocks, ADR 0018), `publisher_unreachable`, `publisher_bad_table`, `no_snaps
 3. `suggest_datasets` and `get_series` switch to the router; the structured arguments are added. The typed
    envelope, `isError` and `openWorldHint` land with it, and `resolve_terms` after `dim_condition` (decision 3,
    step 4).
-4. The "no answer" share is added to the evaluation reports, measured once on today's server as the baseline.
+4. The "no data held" share is added to the evaluation reports, measured once on today's server as the baseline.
 5. The refusals in the table become fallback answers, one tool per pull request, each showing the DEV share
    before and after.
 6. The word lists and heuristics are deleted, `asked_with` (from #244) among them. Open pull requests that add
@@ -558,8 +598,11 @@ ran blocks, ADR 0018), `publisher_unreachable`, `publisher_bad_table`, `no_snaps
    `get_trend`, `age_adjust`, `check_signal`) map to exactly one kind?
 3. How far may a fallback widen before it stops being useful: one term (place, or condition, or years), or
    several at once?
-4. The "no answer" share needs to know which questions have data nearby. Is that a new label on DEV only, since
+4. The "no data held" share needs to know which questions have data held. Is that a new label on DEV only, since
    TEST's labels are frozen (hard rule 14), with TEST measured through its existing classes?
+5. Should the server serve published facility-level data (such as hospital HAI rates), as a place level of its
+   own? Today no coverage declaration holds a facility and `dim_place` has no facility level; hard rule 4 bars
+   re-identifying people, not publishing facilities.
 
 ## Decision 5. Demand-driven ingestion
 
@@ -569,10 +612,13 @@ router answers from the fallback meanwhile.
 
 ### The decision
 
-- **`propose_source` records source metadata only.** The client calls it with the publisher, the dataset's URL or
-  landing page, the topic, the places and the years. Those are its only arguments: the topic is a `dim_condition`
-  term or a short label with a length cap, and there is no free-text field. It never records the clinician's
-  question or any conversation text (hard rule 4; no logging of questions). The hosted server rate-limits it per
+- **`propose_source` records source metadata only.** The client calls it with the dataset's URL or landing page,
+  the topic, the places and the years. Those are its only arguments, and none is free text: the URL must be
+  `https` with a host and path only (no user, port, query string or fragment, which are refused, not stripped);
+  the publisher is read from the URL's host; the topic is a `dim_condition` key, or `denominator` or `covariate`;
+  places are `dim_place` keys and years are integers. A source whose condition the ontology doesn't hold yet is
+  proposed with the URL alone. It never records the clinician's question or any conversation text (hard rule 4;
+  no logging of questions). The hosted server rate-limits it per
   session and overall, as `hosted.py` does for every tool.
 - **An append-only request log in the ops control plane.** Each request is a series of events: `proposed`,
   `triaged`, `accepted` or `rejected` (with a plain reason), `connected`, `drafted`, `ingested`. Events are never
@@ -628,11 +674,11 @@ router answers from the fallback meanwhile.
 
 1. The log's event format, with its ODCS contract as a control-plane export, and its tests.
 2. `propose_source` on stdio, appending to the local lake's ops log.
-3. The hosted server appends to the private ops log (open question 1).
+3. The hosted server appends to the private ops log (open questions 1 and 3).
 4. The router names open requests in its fallback answers.
 5. The agent session, started by the hourly drain: triage and the connect issue first, then the drafted pull
    request.
-6. The wake event, so a relevant proposal is picked up at once; the hourly drain stays.
+6. The wake event, so a relevant proposal is picked up at once (open questions 2 and 3); the hourly drain stays.
 
 ### What it closes or supersedes
 
@@ -644,11 +690,16 @@ router answers from the fallback meanwhile.
    request log, plus the wake event, and nothing else, acceptable for the hosted server?
 2. Which wake path: a `repository_dispatch` (the writer then holds a token scoped to that one event) or a watched
    URL with no repository token?
+3. The wake event and the hosted server's appends to the private ops log both send proposal metadata off the
+   server. Hard rule 6 says "no telemetry" means nothing is sent off the server, with only content-free counters
+   allowed (the maintainer's decision of 9 Dec 2026). So the hosted part of this decision (migration steps 3 and 6)
+   needs the maintainer to amend hard rule 6 first. Is a proposal's metadata, with none of the question, an
+   exception the maintainer will make, or does `propose_source` stay on stdio only?
 
 ## Consequences
 
-- Every number a clinician sees comes from a tested model of one gate-passed build, and says which layer, which
-  checks and which qualifications apply.
+- Every number a clinician sees comes from a tested model of one gate-passed build. Its envelope names the layer,
+  the checks and the qualifications, and the reply says what they mean in plain words (decision 1).
 - A source a clinician needs and we don't hold is queued, and an agent session drafts its pull request through
   the factory; the server never fetches it ad hoc.
 - The facts hold all the data; the data products stay curated and grow with usage.

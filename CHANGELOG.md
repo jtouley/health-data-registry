@@ -44,8 +44,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - ADR 0020 (proposed, for the maintainer's review): answer with what we hold, through contracted layers, one
-  ontology, one quality engine and a router. The router would fall back layer by layer and say "no answer" only
-  when no catalogued data touches the question, and the evaluation would track that share. Every answer would read
+  ontology, one quality engine and a router. The router would fall back layer by layer and reply "no data held"
+  only when nothing held can answer the question, and the evaluation would track that share. Every answer would read
   one gate-passed build and name its layer and its checks. Facts span all the data, and data products are curated
   views. Checks at every layer come from one factory. `dim_place` and declared coverage are the only place keys.
   Routing comes from each layer's declared question kinds. Sources a session finds that we don't hold are logged,
