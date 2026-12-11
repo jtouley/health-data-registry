@@ -15,7 +15,8 @@ description:
     never add these counts to NNDSS weekly counts of the same disease. Built by transform/models/marts/lyme_county_cases.sql
     from fct_cdc_lyme_county.'
   limitations: 'The same limits as the Lyme fact and its source contract: cases by county of residence, not where the tick
-    bite happened; counts only, no rates; CDC suppresses small groups. Every row of the fact is kept, suppressed and unknown
+    bite happened; counts only, no rates; CDC suppresses small groups. Yearly counts only, with no month or week, so the
+    season of Lyme disease can''t be read from this port. Every row of the fact is kept, suppressed and unknown
     counties included, so the suppression stays visible. The earlier eras'' tables and NNDSS arboviral and tickborne rows
     are later ports of this product.'
   authoritativeDefinitions:
