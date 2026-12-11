@@ -1,0 +1,18 @@
+{
+  "dataset": "nchs_covid_deaths_age_state",
+  "snapshot_id": "20260108T000000Z-000000000911",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/nchs_covid_deaths_age_state.json"
+  ],
+  "raw_sha256": [
+    "9292929292929292929292929292929292929292929292929292929292929292"
+  ],
+  "row_count": 8,
+  "licence": "synthetic",
+  "redistribution": true,
+  "partial": false
+}
