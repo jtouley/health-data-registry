@@ -11,4 +11,5 @@
 
 ### Fixed
 
-- The hosted server answers a failure outside any tool in plain words instead of a bare "Internal Server Error".
+- The hosted server answers a failure inside its MCP app, outside any tool, in plain words instead of a bare
+  "Internal Server Error".

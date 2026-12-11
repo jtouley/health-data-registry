@@ -16,7 +16,7 @@ Add custom connector window already filled in.
 |---|---|---|
 | Remote server over HTTPS | Ready: `https://jtouley-health-data-registry-mcp.hf.space/mcp` | [submission](https://claude.com/docs/connectors/building/submission.md#pre-submission-checklist-for-connectors) |
 | Every tool has a `title` and `readOnlyHint: true`; names of 64 characters or fewer | In `server.py` (`TITLES`), tested by `test_every_tool_meets_the_directory_annotation_rules`. **The Space must be rebuilt from a release that has this change**: the portal's Tools step reads the live server | [review criteria](https://claude.com/docs/connectors/building/review-criteria.md#provide-tool-annotations) |
-| No generic errors ("Internal Server Error", "Bad Request" with no detail) | Tool failures are worded by `server._safe` and `hosted.CallGuard`; a failure outside a tool gets `hosted.UNEXPECTED_FAILURE` | [review criteria](https://claude.com/docs/connectors/building/review-criteria.md#functional-quality) |
+| No generic errors ("Internal Server Error", "Bad Request" with no detail) | Tool failures are worded by `server._safe` and `hosted.CallGuard`, and a failure elsewhere in the MCP app gets `hosted.UNEXPECTED_FAILURE`. Not yet covered: a failure in `HostedMiddleware`, and the SDK's own "Error handling POST request" (follow-up [#716](https://github.com/jtouley/health-data-registry/issues/716)) | [review criteria](https://claude.com/docs/connectors/building/review-criteria.md#functional-quality) |
 | Custom query tool names its API | `query_sql` is one read-only SELECT over the loaded sources, never a pass-through to a publisher's API; its description names DuckDB's SQL dialect and links its docs | [review criteria](https://claude.com/docs/connectors/building/review-criteria.md#reference-api-docs-in-custom-query-tools) |
 | Tested in Claude and in MCP Inspector | Maintainer: call every tool once both ways (the Test & launch step asks you to confirm it) | [testing](https://claude.com/docs/connectors/building/testing.md) |
 | Privacy policy URL | Ready (see [below](#privacy-policy)) | [Software Directory Policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy), 3A |
@@ -38,7 +38,8 @@ different URLs** off (a listing with several URLs or a URL pattern can be publis
 ### 2. Tools
 
 The portal syncs the 17 tools and 10 helper prompts from the live server and groups them as read-only or write.
-All 17 should show as read-only with a title. If any is flagged, the Space is still on a release without
+All 17 should show as read-only with a title. Every tool also says `openWorldHint: false`; settle whether the tools
+that read the hub or WHO live should say `true` before you submit (follow-up [#717](https://github.com/jtouley/health-data-registry/issues/717)). If any is flagged, the Space is still on a release without
 `TITLES`: rebuild it first ([hosting.md](hosting.md#what-the-maintainer-does)).
 
 ### 3. Listing
@@ -74,7 +75,7 @@ Your name or organisation, a website (the GitHub repository works), and the cont
 
 - Underlying API: not our own and not a partner's. The server reads public data that CDC, WHO, the Census Bureau
   and others publish, from a copy kept on the project's open data hub (US federal public-domain data) or live from
-  the publisher (WHO, whose terms forbid mirroring). This is open question (a) below: answer it the way Anthropic
+  the publisher (WHO, whose terms forbid mirroring). This is [open question 1](#open-questions-for-anthropic) below: answer it the way Anthropic
   tells you to.
 - Personal health data: no. The tools take only populations (a condition, places, years); there is no upload or
   file tool, and public-use files are never joined to anything that could identify a person (hard rule 4).
@@ -89,7 +90,7 @@ custom connector in Claude. Put no credentials in the portal; there are none.
 
 Seven acknowledgments, all required: directory guidelines, first-party API usage, financial transactions, AI media
 generation, prompt injection, conversation data collection, and public documentation. Only first-party API usage
-is in doubt; settle open question (a) before you tick it.
+is in doubt; settle [open question 1](#open-questions-for-anthropic) before you tick it.
 
 ### 10. Review and submit
 
@@ -132,8 +133,8 @@ The detail card description is yours alone; Anthropic can't edit it.
   > asks for patient information. It keeps no record of your questions; the hosted server counts only which tool
   > was used, how the call ended and roughly how long it took.
   >
-  > It supports research and does not give advice or decisions about an individual patient. A qualified clinician
-  > reviews every figure before it is used.
+  > It supports research and does not give advice or decisions about an individual patient. Every figure is for a
+  > qualified clinician to check before using it.
 
   Paste it as plain text: the quote markers and line breaks inside a paragraph are this page's, not the listing's.
 - **Categories:** the portal's list isn't published. Pick the closest to health or medicine, research, and data.

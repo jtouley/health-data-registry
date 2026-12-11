@@ -303,13 +303,13 @@ def test_install_links_carry_the_hosted_url_percent_encoded() -> None:
     import urllib.parse
 
     url = distribution.settings(ROOT).public_url
-    assert url == "https://jtouley-health-data-registry-mcp.hf.space/mcp"
+    assert url.startswith("https://")
     for owner, page in ((False, "https://claude.ai/customize/connectors"),
                         (True, "https://claude.ai/admin-settings/connectors")):  # fmt: skip
         link = distribution.install_link(url, owner=owner)
         base, _, query = link.partition("?")
         assert base == page
-        assert "connectorUrl=https%3A%2F%2Fjtouley-health-data-registry-mcp.hf.space%2Fmcp" in query
+        assert f"connectorUrl={urllib.parse.quote(url, safe='')}" in query and "/" not in query
         assert urllib.parse.parse_qs(query, strict_parsing=True) == {
             "modal": ["add-custom-connector"], "connectorName": [distribution.NAME], "connectorUrl": [url],
         }  # fmt: skip

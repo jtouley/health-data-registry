@@ -43,18 +43,21 @@ This is the main path. It needs no terminal and no install.
    <!-- screenshot: the Add custom connector window, filled in from the link -->
 
    On a Team or Enterprise plan where you can't add connectors yourself, send your organisation's Claude owner
-   [the owner's link](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=health-data-registry&connectorUrl=https%3A%2F%2Fjtouley-health-data-registry-mcp.hf.space%2Fmcp).
-   It opens the same window in the organisation's settings and adds health-data-registry for everyone; each person
-   then switches it on in their own chats.
-2. **If the link doesn't open the window, add it by hand.** In Claude, open **Customize**, then **Connectors**. On
-   some accounts it's under **Settings**, then **Connectors**. Click **Add custom connector**, type the name
-   `health-data-registry`, paste this web address and click **Add**:
+   this page, or this link: [Add health-data-registry for your organisation](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=health-data-registry&connectorUrl=https%3A%2F%2Fjtouley-health-data-registry-mcp.hf.space%2Fmcp).
+   It opens the same window in the organisation's settings. Before clicking **Add**, the owner checks that the
+   address is `https://jtouley-health-data-registry-mcp.hf.space/mcp`. It adds health-data-registry for everyone, and each member then switches it on in their own
+   chats.
+2. **If the link didn't work, add it by hand.** Skip this step if health-data-registry is already in your list of
+   connectors. In Claude, open **Customize**, then **Connectors**. On some accounts it's under **Settings**, then
+   **Connectors**. Click **Add custom connector**, type the name `health-data-registry`, paste this web address
+   and click **Add**:
 
    ```text
    https://jtouley-health-data-registry-mcp.hf.space/mcp
    ```
 
-   If you see an error, check that you pasted the whole address, with nothing before or after it.
+   You'll see health-data-registry in your list of connectors. If you see an error, check that you pasted the whole
+   address, with nothing before or after it.
 
 <!-- install:end -->
 
@@ -80,8 +83,8 @@ Claude Desktop does. If yours doesn't, use the copy-paste versions on the [helpe
 ## Team and Enterprise plans
 
 If you can't add a custom connector, your organisation's Claude owner may need to add it, or allow custom
-connectors, for your team. Send them the owner's link in step 1 above: it opens the organisation's connector
-settings with health-data-registry filled in. Each member then switches it on in their own chats, as in steps 3
+connectors, for your team. Send them this page, with the link for owners in step 1 above: it opens the
+organisation's connector settings with health-data-registry filled in. Each member then switches it on in their own chats, as in steps 3
 and 4 above. This tool needs no sign-in, so there is nothing else for each member to set up.
 
 ## Claude Code

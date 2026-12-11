@@ -730,18 +730,22 @@ class HostedMiddleware:
 
 
 UNEXPECTED_FAILURE = (
-    "Something went wrong on the hosted server, so this question wasn't answered. Nothing about it was kept. Ask "
-    "it again in a minute; if it fails again, the server may be restarting: wait a few minutes and start a new chat."
+    "The hosted server couldn't answer this question, and nothing about it was kept. Ask it again in a minute. If it "
+    "fails again, the server may be restarting: wait a few minutes and start a new chat."
 )
 
 
-async def _unexpected_failure(_: Request, exc: Exception) -> Response:
-    """A plain-words answer in place of Starlette's bare "Internal Server Error", for a failure nothing else caught.
+async def _unexpected_failure(request: Request, exc: Exception) -> Response:
+    """A plain-words answer in place of Starlette's bare "Internal Server Error", for a failure inside the MCP app.
 
-    Tool bodies never raise (server._safe and CallGuard word every failure), so this is the last net for the
-    transport itself. Only the exception's type is logged, never its text, which can quote the request.
+    Tool bodies never raise (server._safe and CallGuard word every failure), so this is the last net for the app
+    itself. It doesn't cover a failure in HostedMiddleware, which wraps the app, the SDK's own POST handler, which
+    answers its errors itself, or a response that has already started. Nothing is logged here: uvicorn logs the
+    exception, and PrivacyFilter cuts that record down to the exception's type. The request's id isn't echoed: the
+    transport has already read the body, and JSON-RPC 2.0 sends a null id when the request's can't be determined.
     """
-    log.warning("unexpected failure outside a tool: %s", type(exc).__name__)
+    if request.url.path.rstrip("/") != MCP_PATH:
+        return PlainTextResponse(UNEXPECTED_FAILURE, status_code=500)
     body = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": UNEXPECTED_FAILURE}}
     return JSONResponse(body, status_code=500)
 
@@ -929,7 +933,7 @@ def build_hosted(
         host=host,
         transport_security=transport_security(host),
     )
-    app.add_exception_handler(Exception, _unexpected_failure)  # never a bare "Internal Server Error"
+    app.add_exception_handler(Exception, _unexpected_failure)  # a failure in the app: worded, not a bare 500
     app.add_route("/healthz", healthz, methods=["GET"])
     app.add_route("/", index, methods=["GET"])
     names = {t.name for t in mcp._tool_manager.list_tools()}
