@@ -111,6 +111,14 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: indicator}
+        quality:
+          - id: indicator_is_one_of_the_six
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every row names one of the six indicators this contract declares, exactly as AHEAD wrote them on 2026-12-11 (the enum above). The metrics, the error rules and the mart's statuses read these exact labels, so a renamed or new indicator (or one with stray spaces) refuses the load rather than falling silently outside every metric and rule, until a reviewed contract change declares it."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator NOT IN ('Diagnoses', 'Incidence', 'Knowledge of status', 'Linkage to care', 'Viral suppression', 'PrEP coverage')"
+            mustBe: 0
       - name: counted
         physicalType: VARCHAR
         logicalType: string
@@ -126,6 +134,14 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: metric}
+        quality:
+          - id: counted_is_one_of_the_six
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every row's count label is one of the six this contract declares, exactly as AHEAD wrote them on 2026-12-11 (the enum above): a new label means the count column counts something this contract hasn't described, so the load is refused until a reviewed contract change declares it."
+            query: "SELECT COUNT(*) FROM {object} WHERE counted NOT IN ('New diagnoses', 'Estimated incidence', 'Living diagnosed', 'At least one CD4 or VL test', 'VL below 200 copies per milliliter', 'Number prescribed PrEP')"
+            mustBe: 0
       - name: count
         physicalType: BIGINT
         logicalType: integer
@@ -151,8 +167,8 @@ schema:
             dimension: completeness
             severity: error
             type: sql
-            description: "Fill rate: the diagnoses count is published for every state row (520 of 520 on 2026-12-11); an all-empty column would otherwise pass every value check."
-            query: "SELECT COUNT(*) FROM {object} WHERE indicator = 'Diagnoses' AND count IS NULL"
+            description: "Fill rate: the diagnoses count was published for every state row on 2026-12-11 (520 of 520), and an all-empty column would otherwise pass every value check. The rule fails only when no Diagnoses row has a count. One empty cell is note IX.a's empty cell (incomplete, not reported or suppressed): it is kept, and count_status in the mart says so, without holding back the rest (hard rule 2)."
+            query: "SELECT CASE WHEN COUNT(*) FILTER (WHERE indicator = 'Diagnoses') > 0 AND COUNT(count) FILTER (WHERE indicator = 'Diagnoses') = 0 THEN 1 ELSE 0 END FROM {object}"
             mustBe: 0
           - id: counts_not_negative
             dimension: conformity
@@ -205,8 +221,8 @@ schema:
             dimension: accuracy
             severity: warn
             type: sql
-            description: "A rate per 100,000 is count / population x 100,000 (an exact structural fact of the unit); for diagnoses it held in every row with a rate on 2026-12-11. Tolerance 0.06 allows rounding to one decimal place. Not asserted for incidence, whose count is rounded (note XII.b) while its rate is not."
-            query: "SELECT COUNT(*) FROM {object} WHERE indicator = 'Diagnoses' AND rate_per_100000 IS NOT NULL AND abs(rate_per_100000 - 100000.0 * count / denominator) > 0.06"
+            description: "A rate per 100,000 is count / population x 100,000 (an exact structural fact of the unit); for diagnoses it held in every row with a rate on 2026-12-11. Tolerance 0.06 allows rounding to one decimal place. A rate published beside an empty or zero count or denominator can't be checked, so it counts as a mismatch too. Not asserted for incidence, whose count is rounded (note XII.b) while its rate is not."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator = 'Diagnoses' AND rate_per_100000 IS NOT NULL AND (count IS NULL OR denominator IS NULL OR denominator = 0 OR abs(rate_per_100000 - 100000.0 * count / denominator) > 0.06)"
             mustBe: 0
       - name: percentage
         physicalType: DOUBLE
@@ -226,8 +242,8 @@ schema:
             dimension: accuracy
             severity: warn
             type: sql
-            description: "Note XIV.d states PrEP coverage as the number prescribed divided by the number with indications; linkage to care and viral suppression matched 100 x count / denominator in every row on 2026-12-11 too. Tolerance 0.06 allows rounding to one decimal place. A warning: the notes state the formula only for PrEP. Knowledge of status is a modelled estimate and is not checked."
-            query: "SELECT COUNT(*) FROM {object} WHERE indicator IN ('PrEP coverage', 'Linkage to care', 'Viral suppression') AND percentage IS NOT NULL AND abs(percentage - 100.0 * count / denominator) > 0.06"
+            description: "Note XIV.d states PrEP coverage as the number prescribed divided by the number with indications; linkage to care and viral suppression matched 100 x count / denominator in every row on 2026-12-11 too. Tolerance 0.06 allows rounding to one decimal place; a percentage published beside an empty or zero count or denominator can't be checked, so it counts as a mismatch too. A warning: the notes state the formula only for PrEP. Knowledge of status is a modelled estimate and is not checked."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator IN ('PrEP coverage', 'Linkage to care', 'Viral suppression') AND percentage IS NOT NULL AND (count IS NULL OR denominator IS NULL OR denominator = 0 OR abs(percentage - 100.0 * count / denominator) > 0.06)"
             mustBe: 0
           - id: percentage_only_for_share_indicators
             dimension: consistency
@@ -362,14 +378,14 @@ customProperties:
       - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is stored in the lake but hosting stays private, so nothing reaches a hub release. The rows are kept and qualified (hard rules 2 and 15), not withheld."
       - "Suppression flag: the workbook has no flag column; its only marker is the empty cell, which note IX.a defines as 'incomplete, not reported, or suppressed', three reasons the file can't tell apart."
       - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (228 on 2026-12-11). The workbook doesn't say so; maintainer to confirm these are the rate's 95% interval. Until then they are returned with the rate, labelled as such, never dropped."
-      - "Part year: 2026 diagnoses are through June and linkage through March 2026 (note I.a), but no column marks a row as a part year. Should the series end at the last full year, or carry a part-year flag? No filter is applied until a maintainer decides."
+      - "Part year: 2026 diagnoses are through June and linkage through March 2026 (note I.a), but no column marks a row as a part year. Should the series end at the last full year, or carry a part-year flag? No filter is applied until a maintainer decides; the read path's support for such a status is issue #594."
       - "Viral suppression denominator: 'Living diagnosed' on viral suppression rows (Michigan 2017: 14,894) is not the knowledge-of-status count of people living with diagnosed HIV, though both carry the same label. Which people does the viral suppression denominator include? Not stated in notes XI."
       - "Linkage and viral suppression percentages match 100 x count / denominator to one decimal in every row (2026-12-11), but the notes state the formula only for PrEP (XIV.d); share_matches_counts asserts it as a warning until a maintainer confirms it from CDC's technical notes."
       - "Float noise: some values are stored with float noise in the workbook (e.g. 73.90000000000001 for 73.9; 386 percentages and 44 rates on 2026-12-11). Kept as stored (hard rule 15)."
       - "Rate denominator: AHEAD labels it 'Total persons alive'; its size fits people aged 13 and over, as note V.a implies, but the Census estimates behind it are not named."
       - "EHE targets: AHEAD's 'Target Values for EHE indicators' methods page gives the national 2025 and 2030 goals; they are not in the workbook. Reading them needs a maintainer's reviewed declaration (hard rule 1), a follow-up."
-      - "Footer length: the sheet's data end 58 rows before its last row (two blank rows and notes I to XIV, 2026-12-11). AHEAD could change the notes; the every_indicator_year_has_every_place rule fails if data rows are cut, and a note row read as data has no year, which refuses the load."
-      - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit, and its parts expand to 488,002,038 bytes, close to https_file's 500,000,000-byte ceiling (the catalog sets the cap there). A larger release would be refused, never half read, until a reviewed change raises the limits or reads the sheet another way."
+      - "Footer length: the sheet's data end 58 rows before its last row (two blank rows and notes I to XIV, 2026-12-11). AHEAD could change the notes; the every_indicator_year_has_every_place rule fails if data rows are cut, and a note row read as data has no year, which refuses the load. One shrink is not caught (exactly the size of the last indicator-year group); checking the skipped rows themselves is issue #599."
+      - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit, and its parts expand to 488,002,038 bytes, close to https_file's 500,000,000-byte ceiling (the catalog sets the cap there). Of that, 98% is the State strata and Jurisdiction strata sheets this entry never reads; the State totals sheet is 713,295 bytes. A larger release would be refused, never half read. The fix is not raising the shared 500,000,000-byte ceiling, which guards every https_file source against zip bombs: it is to cap only the parts a read actually opens (issue #600), after which this entry can go back to the default cap."
       - "Are any years revised in later releases beyond the preliminary 2025 and 2026? AHEAD keeps no earlier releases at a stable address."
   - property: evidence
     value:

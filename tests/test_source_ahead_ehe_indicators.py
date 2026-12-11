@@ -228,7 +228,10 @@ def _blocked_by(tmp_path: Path, rows: list[dict[str, Any]]) -> str:
         ({2: {"count": 695}}, "incidence_rounded_to_ten"),
         ({4: {"percentage": 101.0}}, "percentage_in_range"),
         ({0: {"percentage": 5.0}}, "percentage_only_for_share_indicators"),
-        ({0: {"count": None}}, "diagnoses_count_filled"),
+        ({0: {"count": None}, 1: {"count": None}}, "diagnoses_count_filled"),
+        ({4: {"indicator": "Retention in care"}}, "indicator_is_one_of_the_six"),
+        ({4: {"indicator": "Viral suppression "}}, "indicator_is_one_of_the_six"),
+        ({4: {"metric": "VL below 200 copies/mL"}}, "counted_is_one_of_the_six"),
         ({2: {"relative_standard_error": 61.0}}, "nothing_shown_above_rse_50"),
     ],
 )
@@ -237,3 +240,14 @@ def test_each_error_rule_blocks_the_load_it_names(
 ) -> None:
     rows = [{**r, **change.get(i, {})} for i, r in enumerate(ROWS)]
     assert rule in _blocked_by(tmp_path, rows)
+
+
+def test_one_empty_diagnoses_cell_is_kept_and_does_not_block_the_rest(tmp_path: Path) -> None:
+    """Note IX.a: any cell can be empty. One empty diagnoses count is served as unpublished, never zero, and every
+    other row still loads; the fill-rate rule blocks only a column empty in every Diagnoses row."""
+    rows = [{**r, **({"count": None} if i == 1 else {})} for i, r in enumerate(ROWS)]
+    reg, eng, _ = _store(tmp_path, _workbook(rows))
+    out = tools.get_series(
+        reg, eng, condition="HIV diagnoses", locations=["Puerto Rico"], source_id=DS, fmt="json"
+    )
+    assert [(r["year"], r["value"]) for r in _table(out)] == [(2023, None)]

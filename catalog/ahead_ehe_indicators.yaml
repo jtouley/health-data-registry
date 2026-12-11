@@ -21,6 +21,8 @@ licence:
   # domain. Its PrEP numerators are estimated from IQVIA pharmacy data (note XIV.b); whether CC0 covers
   # republishing them is an open question, so hosting stays private (no hub release) until a maintainer decides.
   id: public-domain-us-federal
+  # The plain name clinicians see with every result: it states the PrEP exception rather than the bare id.
+  name: "HHS work dedicated to the public domain (CC0); PrEP counts are estimated from IQVIA pharmacy data, whose reuse terms are not yet confirmed"
   redistribution: true
   terms_url: https://creativecommons.org/publicdomain/zero/1.0/
 citation: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, State totals. https://ahead.hiv.gov/ (accessed <retrieved_at>)."
@@ -74,6 +76,7 @@ caveats:
   - "Diagnoses and linkage to care are placed by residence at diagnosis; viral suppression by the most recent known address at the end of the year (notes VII.a, VII.b, VII.c)."
   - "Viral suppression is not shown for places without laws requiring reporting of all CD4 and viral load results (Idaho), or with a lapse in reporting (District of Columbia and South Carolina in 2024) (note XI.c); other states have empty viral suppression cells in some years."
   - "Puerto Rico is shown as a place here but is not in AHEAD's national figures; Idaho is in the national figures but not shown for linkage to care (note III.b)."
+  - "Every count is of people aged 13 and over (16 and over for PrEP). A rate this server computes from the diagnoses count divides by the all-ages Census population, so it is lower than AHEAD's own diagnosis rate, which is per 100,000 people aged 13 and over (note V.a); AHEAD's published rate is the HIV diagnosis rate series."
   - "Counts, rates and percentages of different places, years or indicators are never added."
 gbd:
   location_column: state

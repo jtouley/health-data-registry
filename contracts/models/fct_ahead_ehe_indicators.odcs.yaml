@@ -105,17 +105,17 @@ schema:
         required: false
         description: "The indicator as a percentage of its denominator, as AHEAD published it: knowledge of status, linkage to care, viral suppression (among people with diagnosed HIV) or PrEP coverage (IQVIA-based). Empty on diagnoses and incidence, and where AHEAD left the cell empty (percentage_status says why)."
         customProperties: [{property: role, value: measure}, {property: sourceField, value: percentage}, {property: unit, value: "%"}]
-      - name: lower_95
+      - name: percentage_lower_95
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Lower bound of AHEAD's published 95% interval: of the percentage on knowledge-of-status rows, of the rate per 100,000 on incidence rows (an open question in the source contract until a maintainer confirms it). Its unit follows the row's indicator."
+        description: "Lower bound of AHEAD's published 95% interval, under AHEAD's own column name: of the percentage on knowledge-of-status rows, of the rate per 100,000 on incidence rows (an open question in the source contract until a maintainer confirms it). Its unit follows the row's indicator, so it is never compared across indicators."
         customProperties: [{property: role, value: measure}, {property: sourceField, value: percentage_lower_95}, {property: unit, value: "% or per 100,000 (incidence rows)"}]
-      - name: upper_95
+      - name: percentage_upper_95
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Upper bound of AHEAD's published 95% interval: of the percentage on knowledge-of-status rows, of the rate per 100,000 on incidence rows. Its unit follows the row's indicator."
+        description: "Upper bound of AHEAD's published 95% interval, under AHEAD's own column name: of the percentage on knowledge-of-status rows, of the rate per 100,000 on incidence rows. Its unit follows the row's indicator, so it is never compared across indicators."
         customProperties: [{property: role, value: measure}, {property: sourceField, value: percentage_upper_95}, {property: unit, value: "% or per 100,000 (incidence rows)"}]
       - name: relative_standard_error
         physicalType: DOUBLE
@@ -131,7 +131,7 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "AHEAD note X.a's cut points (30% and 50%)."
+            description: "AHEAD note X.a's cut points: under 30% meets the standard, 30-50% use with caution, over 50% not displayed, so 50 itself is in the caution band. derivedBy's only numeric test is below (strictly less than), so 'at most 50' is written as below 50.000001: AHEAD publishes the relative standard error to one decimal place, so no published value lies between 50 and 50.000001. The constant is that inclusive bound, not a threshold of its own; an inclusive test in the generator would replace it."
             value:
               cases:
                 - {when: {column: relative_standard_error, filled: false}, then: "no relative standard error published for this row"}
@@ -167,7 +167,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Whether AHEAD published a rate per 100,000: 'published'; 'not an output of this indicator' on the share indicators (knowledge of status, linkage, viral suppression, PrEP), which have a percentage instead; or note IX.a's empty-cell reading on diagnoses and incidence rows without a rate (for example 2025 and 2026 diagnoses)."
+        description: "Whether AHEAD published a rate per 100,000: 'published'; note IX.a's empty-cell reading on diagnoses and incidence rows without a rate (for example 2025 and 2026 diagnoses); or 'not an output of this indicator' on the share indicators (knowledge of status, linkage, viral suppression, PrEP), for which AHEAD publishes a percentage, whether or not that row's percentage cell is filled (percentage_status says). An indicator the source contract doesn't declare is named as such (the source's indicator_is_one_of_the_six rule refuses such a load first)."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
@@ -175,15 +175,18 @@ schema:
             value:
               cases:
                 - {when: {column: rate_per_100000, filled: true}, then: published}
-                - {when: {column: percentage, filled: true}, then: "not an output of this indicator: AHEAD gives a percentage instead"}
                 - {when: {column: indicator, equals: Diagnoses}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
                 - {when: {column: indicator, equals: Incidence}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
-              otherwise: "not an output of this indicator: AHEAD gives a percentage instead"
+                - {when: {column: indicator, equals: Knowledge of status}, then: "not an output of this indicator: AHEAD publishes a percentage for it, not a rate"}
+                - {when: {column: indicator, equals: Linkage to care}, then: "not an output of this indicator: AHEAD publishes a percentage for it, not a rate"}
+                - {when: {column: indicator, equals: Viral suppression}, then: "not an output of this indicator: AHEAD publishes a percentage for it, not a rate"}
+                - {when: {column: indicator, equals: PrEP coverage}, then: "not an output of this indicator: AHEAD publishes a percentage for it, not a rate"}
+              otherwise: "indicator not declared in the source contract, so this status can't say why the cell is empty"
       - name: percentage_status
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Whether AHEAD published a percentage: 'published'; 'not an output of this indicator' on diagnoses and incidence, which have a count and rate instead; or note IX.a's empty-cell reading on the share indicators without one (for example Idaho's viral suppression, note XI.c)."
+        description: "Whether AHEAD published a percentage: 'published'; 'not an output of this indicator' on diagnoses and incidence, which have a count and rate instead; or note IX.a's empty-cell reading on the share indicators without one (for example Idaho's viral suppression, note XI.c). An indicator the source contract doesn't declare is named as such (the source's indicator_is_one_of_the_six rule refuses such a load first)."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
@@ -193,7 +196,11 @@ schema:
                 - {when: {column: percentage, filled: true}, then: published}
                 - {when: {column: indicator, equals: Diagnoses}, then: "not an output of this indicator: AHEAD gives a count and a rate instead"}
                 - {when: {column: indicator, equals: Incidence}, then: "not an output of this indicator: AHEAD gives a count and a rate instead"}
-              otherwise: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"
+                - {when: {column: indicator, equals: Knowledge of status}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+                - {when: {column: indicator, equals: Linkage to care}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+                - {when: {column: indicator, equals: Viral suppression}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+                - {when: {column: indicator, equals: PrEP coverage}, then: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+              otherwise: "indicator not declared in the source contract, so this status can't say why the cell is empty"
       - name: period_grain
         physicalType: VARCHAR
         logicalType: string

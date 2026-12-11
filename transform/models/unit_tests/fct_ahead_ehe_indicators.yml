@@ -1,7 +1,8 @@
 # Hand-written dbt unit tests of the derived columns in fct_ahead_ehe_indicators (its model contract's derivedBy):
 # reliability reads AHEAD's note X.a cut points (under 30%, 30-50%, over 50%) from the relative standard error;
 # count_status, rate_status and percentage_status tell an empty cell (note IX.a) from a figure the indicator never
-# has; place_level reads Puerto Rico as a territory. Every row is kept; no value is filled.
+# has, and name an indicator the source contract doesn't declare; place_level reads Puerto Rico as a territory.
+# Every row is kept; no value is filled.
 version: 2
 unit_tests:
 - name: fct_ahead_ehe_indicators_reads_reliability_from_the_relative_standard_error
@@ -12,6 +13,7 @@ unit_tests:
     - {state: Michigan, year: 2023, indicator: Incidence, count: 690, rate_per_100000: 8.1, relative_standard_error: 29.9}
     - {state: Ohio, year: 2023, indicator: Incidence, count: 40, rate_per_100000: 0.4, relative_standard_error: 30.0}
     - {state: Iowa, year: 2023, indicator: Incidence, count: 30, rate_per_100000: 1.1, relative_standard_error: 50.0}
+    - {state: Idaho, year: 2023, indicator: Incidence, count: null, rate_per_100000: null, relative_standard_error: 50.1}
     - {state: Utah, year: 2023, indicator: Incidence, count: null, rate_per_100000: null, relative_standard_error: 61.0}
     - {state: Maine, year: 2023, indicator: Diagnoses, count: 20, rate_per_100000: 1.7, relative_standard_error: null}
   expect:
@@ -19,6 +21,7 @@ unit_tests:
     - {state: Michigan, reliability: "meets AHEAD's standard of reliability (relative standard error under 30%)"}
     - {state: Ohio, reliability: "lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)"}
     - {state: Iowa, reliability: "lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)"}
+    - {state: Idaho, reliability: "unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)"}
     - {state: Utah, reliability: "unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)"}
     - {state: Maine, reliability: "no relative standard error published for this row"}
 - name: fct_ahead_ehe_indicators_tells_an_empty_cell_from_a_figure_the_indicator_never_has
@@ -30,9 +33,11 @@ unit_tests:
     - {state: Idaho, year: 2023, indicator: Viral suppression, count: null, rate_per_100000: null, percentage: null}
     - {state: Michigan, year: 2026, indicator: Diagnoses, count: 300, rate_per_100000: null, percentage: null}
     - {state: Puerto Rico, year: 2023, indicator: Incidence, count: null, rate_per_100000: null, percentage: null}
+    - {state: Ohio, year: 2023, indicator: Retention in care, count: null, rate_per_100000: null, percentage: null}
   expect:
     rows:
-    - {state: Michigan, year: 2023, place_level: state, count_status: published, rate_status: "not an output of this indicator: AHEAD gives a percentage instead", percentage_status: published}
-    - {state: Idaho, year: 2023, place_level: state, count_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", rate_status: "not an output of this indicator: AHEAD gives a percentage instead", percentage_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
+    - {state: Michigan, year: 2023, place_level: state, count_status: published, rate_status: "not an output of this indicator: AHEAD publishes a percentage for it, not a rate", percentage_status: published}
+    - {state: Idaho, year: 2023, place_level: state, count_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", rate_status: "not an output of this indicator: AHEAD publishes a percentage for it, not a rate", percentage_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty"}
     - {state: Michigan, year: 2026, place_level: state, count_status: published, rate_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", percentage_status: "not an output of this indicator: AHEAD gives a count and a rate instead"}
     - {state: Puerto Rico, year: 2023, place_level: territory, count_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", rate_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", percentage_status: "not an output of this indicator: AHEAD gives a count and a rate instead"}
+    - {state: Ohio, year: 2023, place_level: state, count_status: "not published: AHEAD's cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty", rate_status: "indicator not declared in the source contract, so this status can't say why the cell is empty", percentage_status: "indicator not declared in the source contract, so this status can't say why the cell is empty"}

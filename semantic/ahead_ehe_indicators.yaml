@@ -18,7 +18,6 @@ measures:
   - {name: percentage, column: percentage, kind: percent, unit: "%", description: "The indicator as a percentage of its denominator."}
   - {name: percentage_lower, column: percentage_lower_95, kind: lower_bound, unit: "%", description: "Lower 95% bound of the percentage (knowledge of status only)."}
   - {name: percentage_upper, column: percentage_upper_95, kind: upper_bound, unit: "%", description: "Upper 95% bound of the percentage (knowledge of status only)."}
-  - {name: denominator, column: denominator, kind: estimate, unit: "persons", description: "The people the rate or percentage is out of, as AHEAD names them in denominator_description."}
 metrics:
   - name: hiv_diagnoses
     description: "New HIV diagnoses in one state and year, as published (people aged 13 and over, residence at diagnosis). Never added across places or years."
@@ -79,13 +78,6 @@ metrics:
     filters: ["indicator = 'PrEP coverage'"]
     uncertainty: none
     uncertainty_reason: "AHEAD publishes no interval for PrEP coverage, though both its numerator and denominator are estimates (notes XIV.b, XIV.c)."
-  - name: indicator_denominator
-    description: "The denominator AHEAD publishes for one indicator, state and year (read with the indicator filter)."
-    measure: denominator
-    aggregation: none
-    exclude_total_rows: false
-    uncertainty: none
-    uncertainty_reason: "AHEAD publishes no interval for its denominators."
 series:
   - {condition: HIV, label: "New HIV diagnoses, by state (AHEAD)", metric: hiv_diagnoses, measure: cases, location_dimension: state, time_dimension: year, case_definition: "Reported HIV infections among people aged 13 and over confirmed by laboratory or clinical evidence during the year (AHEAD note II.a)."}
   - {condition: HIV, label: "HIV diagnosis rate per 100,000, by state (AHEAD)", metric: hiv_diagnosis_rate, measure: rate, location_dimension: state, time_dimension: year}

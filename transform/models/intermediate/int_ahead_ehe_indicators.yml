@@ -60,6 +60,38 @@ models:
             data end where AHEAD''s notes begin, read by a fixed footer length (catalog skip_footer_rows): if the
             notes ever shrink, the last data rows would be cut off, and this rule fails on exactly that.'
   - odcs_check:
+      name: ahead_ehe_indicators_indicator_is_one_of_the_six
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE indicator NOT IN ('Diagnoses', 'Incidence', 'Knowledge
+          of status', 'Linkage to care', 'Viral suppression', 'PrEP coverage')
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: indicator_is_one_of_the_six
+          contract: contracts/ahead_ehe_indicators.odcs.yaml
+          checks: Every row names one of the six indicators this contract declares, exactly as AHEAD wrote them
+            on 2026-12-11 (the enum above). The metrics, the error rules and the mart's statuses read these exact
+            labels, so a renamed or new indicator (or one with stray spaces) refuses the load rather than falling
+            silently outside every metric and rule, until a reviewed contract change declares it.
+  - odcs_check:
+      name: ahead_ehe_indicators_counted_is_one_of_the_six
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE counted NOT IN ('New diagnoses', 'Estimated incidence',
+          'Living diagnosed', 'At least one CD4 or VL test', 'VL below 200 copies per milliliter', 'Number prescribed
+          PrEP')
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: counted_is_one_of_the_six
+          contract: contracts/ahead_ehe_indicators.odcs.yaml
+          checks: 'Every row''s count label is one of the six this contract declares, exactly as AHEAD wrote them
+            on 2026-12-11 (the enum above): a new label means the count column counts something this contract hasn''t
+            described, so the load is refused until a reviewed contract change declares it.'
+  - odcs_check:
       name: ahead_ehe_indicators_incidence_rounded_to_ten
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE indicator = 'Incidence' AND count IS NOT NULL AND ((count
@@ -76,7 +108,8 @@ models:
   - odcs_check:
       name: ahead_ehe_indicators_diagnoses_count_filled
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE indicator = 'Diagnoses' AND count IS NULL
+        measure_sql: SELECT CASE WHEN COUNT(*) FILTER (WHERE indicator = 'Diagnoses') > 0 AND COUNT(count) FILTER
+          (WHERE indicator = 'Diagnoses') = 0 THEN 1 ELSE 0 END FROM {object}
         condition: measured = 0
       config:
         severity: error
@@ -84,8 +117,10 @@ models:
           dimension: completeness
           rule: diagnoses_count_filled
           contract: contracts/ahead_ehe_indicators.odcs.yaml
-          checks: 'Fill rate: the diagnoses count is published for every state row (520 of 520 on 2026-12-11); an
-            all-empty column would otherwise pass every value check.'
+          checks: 'Fill rate: the diagnoses count was published for every state row on 2026-12-11 (520 of 520),
+            and an all-empty column would otherwise pass every value check. The rule fails only when no Diagnoses
+            row has a count. One empty cell is note IX.a''s empty cell (incomplete, not reported or suppressed):
+            it is kept, and count_status in the mart says so, without holding back the rest (hard rule 2).'
   - odcs_check:
       name: ahead_ehe_indicators_counts_not_negative
       arguments:
@@ -104,7 +139,8 @@ models:
       name: ahead_ehe_indicators_diagnosis_rate_matches_counts
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE indicator = 'Diagnoses' AND rate_per_100000 IS NOT NULL
-          AND abs(rate_per_100000 - 100000.0 * count / denominator) > 0.06
+          AND (count IS NULL OR denominator IS NULL OR denominator = 0 OR abs(rate_per_100000 - 100000.0 * count
+          / denominator) > 0.06)
         condition: measured = 0
       config:
         severity: warn
@@ -114,12 +150,15 @@ models:
           contract: contracts/ahead_ehe_indicators.odcs.yaml
           checks: A rate per 100,000 is count / population x 100,000 (an exact structural fact of the unit); for
             diagnoses it held in every row with a rate on 2026-12-11. Tolerance 0.06 allows rounding to one decimal
-            place. Not asserted for incidence, whose count is rounded (note XII.b) while its rate is not.
+            place. A rate published beside an empty or zero count or denominator can't be checked, so it counts
+            as a mismatch too. Not asserted for incidence, whose count is rounded (note XII.b) while its rate is
+            not.
   - odcs_check:
       name: ahead_ehe_indicators_share_matches_counts
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE indicator IN ('PrEP coverage', 'Linkage to care', 'Viral
-          suppression') AND percentage IS NOT NULL AND abs(percentage - 100.0 * count / denominator) > 0.06
+          suppression') AND percentage IS NOT NULL AND (count IS NULL OR denominator IS NULL OR denominator = 0
+          OR abs(percentage - 100.0 * count / denominator) > 0.06)
         condition: measured = 0
       config:
         severity: warn
@@ -129,8 +168,9 @@ models:
           contract: contracts/ahead_ehe_indicators.odcs.yaml
           checks: 'Note XIV.d states PrEP coverage as the number prescribed divided by the number with indications;
             linkage to care and viral suppression matched 100 x count / denominator in every row on 2026-12-11 too.
-            Tolerance 0.06 allows rounding to one decimal place. A warning: the notes state the formula only for
-            PrEP. Knowledge of status is a modelled estimate and is not checked.'
+            Tolerance 0.06 allows rounding to one decimal place; a percentage published beside an empty or zero
+            count or denominator can''t be checked, so it counts as a mismatch too. A warning: the notes state the
+            formula only for PrEP. Knowledge of status is a modelled estimate and is not checked.'
   - odcs_check:
       name: ahead_ehe_indicators_percentage_only_for_share_indicators
       arguments:
