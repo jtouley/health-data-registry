@@ -11,7 +11,8 @@
 # Whatever these lists say, never touched: the default branch, protected branches (branch protection or a
 # ruleset that restricts deletion, checked through the API), the head or base of an open pull request from this
 # repository, the pre-pr/<head> twin of an open pull request, and dependabot/*. The daily sweep also leaves any branch pushed to
-# or committed to in the last 24 hours.
+# or committed to in the last 24 hours. The pre-pr/ rules and probes clean up after the pre-PR step the maintainer
+# dropped on 9 Dec 2026; new probes are ci/ branches with a draft pull request (docs/dev/branch-hygiene.md).
 keep: []
 
 purge:
@@ -22,6 +23,6 @@ probes:
   - name: ci/fast-ci-probe-*
     reason: fast-CI probe
   - name: pre-pr/ci-fast-*probe*
-    reason: fast-CI probe on the pre-PR gate
+    reason: fast-CI probe left from the retired pre-PR step
   - name: pre-pr/ci/fast-mutation-rerun
-    reason: one-off mutation re-run probe on the pre-PR gate
+    reason: mutation re-run probe left from the retired pre-PR step

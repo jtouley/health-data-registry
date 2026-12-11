@@ -114,8 +114,9 @@ def test_weekly_cases_unpinned_condition_is_refused(nndss_lake: tuple[Registry, 
     assert e.value.code == "non_additive"
     assert str(e.value) == (
         "These counts would be added up across groups that overlap or count different things: Nationally "
-        "notifiable condition, e.g. Legionellosis or Candida auris, clinical (the labels overlap, as Confirmed + "
-        "Probable = Total, and some are not cases in people, such as animal rabies). Adding them together would "
+        "notifiable condition, e.g. Legionellosis or Candida auris, clinical (the labels overlap: some conditions are "
+        "published as Confirmed, Probable and Total series side by side, and some are not cases in people, such as "
+        "animal rabies). Adding them together would "
         "count the same cases twice or mix different things into one number, so nothing is added. Ask for one of "
         "them, or ask to see each one on its own row."
     )
@@ -245,9 +246,14 @@ def test_cdi_empty_total_says_suppressed_or_not_published(cdi_lake: tuple[Regist
     reg, eng = cdi_lake
     out: Any = tools.get_series(reg, eng, condition="Clostridioides difficile infection", measure="cases",
                                 source_id="cdc_haicviz_cdi", fmt="json")  # fmt: skip
-    by_year = {r[1]: (r[2], r[6]) for r in out["rows"]}
+    total = "C. difficile infection (EIP sites, all ages)"
+    by_year = {r[1]: (r[2], r[6]) for r in out["rows"] if r[9] == total}
     assert by_year[2021] == (None, "suppressed or not published: the publisher's cell for this row is empty")
     assert by_year[2019] == (14612.0, "the publisher marks no provisional or final status for this row")
+    # Each published patient group is its own series beside the total, never added to it (semantic 0.4.0).
+    hai = "C. difficile infection, healthcare-associated onset (EIP sites)"
+    assert {r[1]: r[2] for r in out["rows"] if r[9] == hai} == {2019: 6985.0, 2020: 6062.0, 2021: 6579.0}
+    assert all("not a national estimate" in r[0] for r in out["rows"])
 
 
 def test_cdi_second_total_row_is_refused_in_plain_words(tmp_path: Path) -> None:
@@ -437,6 +443,8 @@ def test_engine_query_sql_uses_the_models_flags(nndss_lake: tuple[Registry, Engi
     assert out["rows"][0] == ["Coccidioidomycosis, Confirmed", 7]
     # Declared columns, and every categorical column a model leaves undeclared (fail closed).
     assert non_additive_columns(reg.get("cdc_nndss_weekly")) == frozenset({"label"})
+    # RESP-NET's week is the period its cumulative rate runs along (within_period), but sum_rules guards only
+    # running counts, so the week stays non-additive and a sum of weekly rates across weeks is refused.
     assert non_additive_columns(reg.get("cdc_respnet")) >= {"surveillance_network", "date"}
     assert "season" not in non_additive_columns(reg.get("cdc_respnet"))
     assert non_additive_columns(reg.get("who_gho_tb_incidence")) == frozenset(
@@ -483,11 +491,14 @@ def test_real_percents_estimates_and_rates_say_where_their_uncertainty_is() -> N
 def test_changed_models_carry_a_new_version() -> None:
     """Provenance reports the semantic model's version (ADR 0003): answers from before and after this change differ."""
     reg = load_registry(ROOT)
-    for ds_id in ("cdc_haicviz_cdi", "cdc_respnet"):
-        assert reg.get(ds_id).semantic.version == "0.2.0", ds_id
-    assert reg.get("cdc_nndss_weekly").semantic.version == "0.3.0"  # weeks non-additive, '-' never 0 (#173)
+    # 0.3.0 cumulative series; 0.4.0 grain, season series; 0.5.0 breakdowns by sex and age group
+    assert reg.get("cdc_respnet").semantic.version == "0.5.0"
+    assert (
+        reg.get("cdc_haicviz_cdi").semantic.version == "0.5.0"
+    )  # 0.4.0: a series per patient group; 0.5.0: grain
+    assert reg.get("cdc_nndss_weekly").semantic.version == "0.3.1"  # weeks non-additive, '-' never 0 (#173)
     for ds_id in ("detroit_dhd_epi_annual", "detroit_dhd_resp_ed_weekly"):
-        assert reg.get(ds_id).semantic.version == "0.1.1", ds_id
+        assert reg.get(ds_id).semantic.version == "0.2.0", ds_id  # 0.2.0: declared time grain
 
 
 PCT = SEMANTIC.replace(
@@ -687,7 +698,8 @@ def _nhsn_rules() -> dict[str, str]:
     rules: dict[str, str] = {}
     for prop in doc["schema"][0]["properties"]:
         for q in prop.get("quality") or []:
-            rules[q["id"]] = q["query"]
+            if q.get("type") == "sql":  # custom rules are dbt-expectations checks, run in the dbt build
+                rules[q["id"]] = q["query"]
     return rules
 
 
@@ -710,3 +722,14 @@ def test_nhsn_interval_is_filled_wherever_the_percent_is(rows: list[tuple], fail
     db.executemany("INSERT INTO t VALUES (?, ?, ?)", rows)
     got = {k for k, q in rules.items() if db.execute(q.replace("{object}", "t")).fetchone()[0] != 0}
     assert got == failing
+
+
+def test_a_count_says_how_it_may_be_added_up_when_its_model_declares_it() -> None:
+    """describe_dataset shows a measure's declared added_up words in place of the kind's default (question set C,
+    2 Dec 2026: "count (added up)" led to all years being added)."""
+    reg = load_registry(ROOT)
+    text = str(tools.describe_dataset(reg, "cdc_haicviz_cdi", fmt="json"))
+    assert "cdi_cases: count (one year's cases;" in text and "years are added only when asked" in text
+    assert "cdi_cases: count (added up)" not in text
+    # A count with no declaration keeps the default wording.
+    assert "population: count (added up)" in str(tools.describe_dataset(reg, "census_county_pop", fmt="json"))

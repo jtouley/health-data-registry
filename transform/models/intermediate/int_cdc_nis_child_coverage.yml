@@ -296,6 +296,20 @@ models:
       codes: []
       missing_codes:
       - NA
+  - name: estimate_as_published
+    data_type: varchar
+    description: 'The estimate exactly as CDC published it, a number or NA (column ''Estimate (%)''). Kept so NA
+      is never lost when coverage_estimate is empty. Required because no row left the estimate out on 2026-12-11
+      (SoQL count of rows where coverage_estimate is null: 0; the only non-numeric value published was NA, 2,114
+      rows), so a vanished or renamed estimate field fails the load rather than passing the percent range check
+      over an empty column.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: coverage_estimate
+      unit: null
+      codes: []
+      missing_codes: []
   - name: ci_95
     data_type: varchar
     description: 'CDC''s 95% confidence interval for the coverage estimate, in percent, exactly as CDC writes it:

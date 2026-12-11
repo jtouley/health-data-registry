@@ -1,0 +1,173 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_fluvaxview_coverage
+name: Fact - FluVaxView influenza vaccination coverage
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "One row per published cell of cdc_fluvaxview_coverage (influenza vaccination coverage, everyone 6 months and older), every row kept and qualified: the estimate as CDC published it, CDC's code with what it means where no estimate was published, CDC's 95% interval as the text CDC wrote and its two ends as numbers, and the sample size."
+  usage: "Read one cell with its interval and code, or follow one vaccine, place, month and group over the seasons. Pin the month and the group; never add or average percentages. Built by transform/models/marts/fct_cdc_fluvaxview_coverage.sql from int_cdc_fluvaxview_coverage, hand-written until the mart generator can read an interval's ends from CDC's text and name a code its notes don't list."
+  limitations: "The same limits as the source contract: telephone survey estimates with self- or parent-reported vaccination; county rows are adults only, by survey year."
+schema:
+  - name: fct_cdc_fluvaxview_coverage
+    physicalName: fct_cdc_fluvaxview_coverage
+    physicalType: table
+    logicalType: object
+    description: "One row per published cell of cdc_fluvaxview_coverage: every row of the latest load, none removed, none added. Grain: vaccine x place_kind x fips x season x through_month x dimension_type x dimension, unique on the full table. Groups, months and places overlap, so never add across them."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: place_key, keyedBy: key}
+          condition: {column: vaccine, keyedBy: label}
+          time: {column: season, grain: "see period_grain: a flu season, or a survey year on county rows"}
+      - {property: totalRows, value: "is_total_row"}
+      - {property: tableShape, value: estimate_table}
+    properties:
+      - name: vaccine
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "Seasonal Influenza, or for the 2009-10 season only, Influenza A (H1N1) 2009 Monovalent or Any Influenza Vaccination, Seasonal or H1N1."
+        customProperties: [{property: role, value: dimension}]
+      - name: place_kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The kind of place, as CDC labels it (geography_type in the source): HHS Regions/National, States/Local Areas, or Counties."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography_type}]
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place as CDC names it (geography in the source): United States, an HHS region, a state, DC, a territory, CDC's local area (such as IL-City of Chicago) or a county named without its state. A county's name alone does not say which state it is in: use place_key or fips."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography}]
+      - name: fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The state or county FIPS code, or CDC's own three-digit code for a region, the nation or a local area (not a FIPS code)."
+        customProperties: [{property: role, value: dimension}]
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS> on a state or territory row, US-<5-digit county FIPS> on a county row, so two counties of the same name never share a key. A region, the nation or one of CDC's local areas carries CDC's own code, not a FIPS code, so its key says 'not keyed (CDC's own place code ...)' and it never joins as a state or a county. Read from fips and place_kind, by the source contract's fips description (CDC's column description): a 2-digit state FIPS code for a state, a 5-digit county FIPS code for a county, and three-digit codes of CDC's own for regions, the nation and local areas."
+        customProperties: [{property: role, value: dimension}]
+      - name: season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "The flu season, such as 2024-25; county rows give the survey year, such as 2018 (year_season in the source). period_grain says which."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: year_season}]
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What season holds on this row: 'survey_year' on county rows (place_kind Counties, such as 2018), 'flu_season' on every other row (such as 2024-25), as the source contract's year_season description says."
+        customProperties: [{property: role, value: attribute}]
+      - name: through_month
+        physicalType: INTEGER
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 5
+        description: "The month through which coverage is counted, 1 to 12 (5 is May, the end of the season). Coverage is cumulative, so each month includes the months before it. Place-of-vaccination and county rows read 1, which is not a month for them."
+        customProperties: [{property: role, value: dimension}]
+      - name: dimension_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 6
+        description: "Age or Race and Ethnicity; for place-of-vaccination rows, the age group the setting is reported for."
+        customProperties: [{property: role, value: dimension}]
+      - name: dimension
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 7
+        description: "An age group, a race and ethnicity group, or a place of vaccination. Groups overlap and are never added."
+        customProperties: [{property: role, value: dimension}]
+      - name: coverage_estimate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Estimated percent of the group vaccinated against influenza through the month shown (on place-of-vaccination rows, the percent of vaccinated people vaccinated in that setting), as CDC published it; empty where CDC wrote a code, never a zero."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}]
+      - name: estimate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's code where it published no estimate (such as NR † or NA), exactly as written; empty beside a published estimate."
+        customProperties: [{property: role, value: attribute}]
+      - name: value_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "'published'; 'not published: ' and what CDC's code means (such as CDC's footnote that the estimate is not reliable because the sample size is under 30), or that CDC wrote a code its dataset notes do not list; or 'not published: the publisher's cell is empty' when there is neither an estimate nor a code."
+        customProperties: [{property: role, value: attribute}]
+      - name: ci_95
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's 95% confidence interval exactly as CDC wrote it, such as '25.0 to 33.4' or '10.0 to 35.0 ‡', or CDC's code where no estimate was published; empty where CDC gives none."
+        customProperties: [{property: role, value: attribute}]
+      - name: ci_lower
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The lower end of CDC's 95% confidence interval, in percent, read from ci_95 where CDC wrote it as 'lower to upper', optionally followed by ' ‡' (the form the source contract's interval_text_form rule accepts); empty for any other text. Kept as CDC printed it, below zero on a few rows."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}]
+      - name: ci_upper
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The upper end of CDC's 95% confidence interval, in percent, read from ci_95 where CDC wrote it as 'lower to upper', optionally followed by ' ‡' (the form the source contract's interval_text_form rule accepts); empty for any other text. Kept as CDC printed it, above 100 on a few rows."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}]
+      - name: ci_mark
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "‡ where CDC wrote it after the interval, which means the estimate might not be reliable because the interval's half-width is more than 10 (CDC's dataset notes; the source contract's footnoteKey). Empty when there is none, and empty with both ends wherever the interval text has any other form (such as a mark garbled at CDC, 'â€¡'); ci_95 keeps that text as published."
+        customProperties: [{property: role, value: attribute}]
+      - name: sample_size
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The number of people sampled for the estimate, as CDC published it; empty where CDC gives none, such as on county rows."
+        customProperties: [{property: role, value: attribute}, {property: unit, value: "people"}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "Always false: nothing in this table is a total of other rows that answers would leave out (the source contract's totalRows is none). The all-ages, national and regional rows sit beside the groups and places they contain and are never added to them."
+        customProperties: [{property: role, value: attribute}]
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake load (snapshot id) every value in the row came from (hard rule 8)."
+        customProperties: [{property: role, value: attribute}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent (hard rule 8)."
+        customProperties: [{property: role, value: attribute}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "The publisher's own codes and marks are carried on every row (see contracts/cdc_fluvaxview_coverage.odcs.yaml)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_fluvaxview_coverage.odcs.yaml applies here: this fact only re-keys and qualifies the published cells and reads the two ends of CDC's interval text."

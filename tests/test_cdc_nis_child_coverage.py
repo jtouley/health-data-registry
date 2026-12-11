@@ -91,7 +91,7 @@ def test_get_series_reads_one_dose_by_24_months(built: tuple[Registry, Engine]) 
     # By 35 months (95.0) is never read for the 24-month series; the 2021-2022 cohort overlaps its single years,
     # so the series reads single birth years only; NA is no value.
     assert got == {"2020": None, "2021": 91.2, "2022": 93.4}
-    dtap = tools.get_series(reg, eng, condition="DTaP", locations=["Michigan"], fmt="json")
+    dtap = tools.get_series(reg, eng, condition="DTaP vaccination", locations=["Michigan"], fmt="json")
     assert [(r["year"], r["value"]) for r in _rows(dtap)] == [("2022", 80.5)]  # four doses, never three added
 
 
@@ -142,17 +142,20 @@ def test_the_generic_series_declines_a_vaccine_at_several_doses(built: tuple[Reg
     assert refused.value.code == "would_combine_rates"
 
 
-def test_a_disease_question_also_returns_coverage_labelled_as_coverage(
+def test_a_disease_question_gets_coverage_only_when_it_asks_about_vaccination(
     built: tuple[Registry, Engine],
 ) -> None:
-    # Today's routing (follow-up #192): a disease's name also finds the vaccine's coverage series. Each row
-    # says it is vaccine coverage, in percent, and measure="cases" leaves it out.
+    # Every series is gated (asked_with): a plain "influenza" question never gets coverage unasked, and a
+    # vaccination question gets it labelled as vaccine coverage, in percent; measure="cases" leaves it out.
     reg, _eng = built
-    found = [(ds.id, s) for ds, s in tools.series_for(reg, "influenza") if ds.id == DS]
+    assert not [ds for ds, _s in tools.series_for(reg, "influenza") if ds.id == DS]
+    found = [(ds.id, s) for ds, s in tools.series_for(reg, "influenza vaccination") if ds.id == DS]
     assert [(s.measure, s.label) for _id, s in found] == [
         ("percent", "Influenza vaccine coverage (dose as CDC defines it) by 24 months")
     ]
-    assert not [ds for ds, _s in tools.series_for(reg, "influenza", measure="cases") if ds.id == DS]
+    assert not [
+        ds for ds, _s in tools.series_for(reg, "influenza vaccination", measure="cases") if ds.id == DS
+    ]
 
 
 def test_vaccine_label_rule_lists_the_catalog_labels() -> None:
@@ -220,4 +223,7 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
     reg, eng = built
     question = "MMR vaccination coverage among young children in Michigan"
     out = tools.suggest_datasets(reg, question, engine=eng, fmt="json")
-    assert {r["source_id"]: r["can_answer"] for r in _rows(out)}[DS] == "yes"
+    # The vaccine matches; whether it covers Michigan stays unknown until the contract declares its places (#223),
+    # as for every source on main without a declaration. It is never a "no".
+    (row,) = [r for r in _rows(out) if r["source_id"] == DS]
+    assert row["can_answer"] == "unknown" and "doesn't declare which places it covers" in row["why"]

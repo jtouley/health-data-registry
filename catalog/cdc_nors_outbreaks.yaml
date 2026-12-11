@@ -1,0 +1,70 @@
+id: cdc_nors_outbreaks
+title: National Outbreak Reporting System (NORS)
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Center for Emerging and Zoonotic Infectious Diseases, National Outbreak Reporting System (NORS)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+# Enteric for most series; respiratory for the Legionella outbreaks series and hepatitis for Hepatitis A.
+id_areas: [enteric, respiratory, hepatitis]
+# Rows run from 1971 (waterborne outbreaks; the NORS documentation says waterborne paper reporting began in 1971)
+# to 2023 (every distinct year of https://data.cdc.gov/resource/5xkq-dg7x.json, read 2026-12-02). CDC last updated
+# the rows on 2024-12-20 (Socrata rowsUpdatedAt) and says its update frequency is annual, so end is the last year
+# published, not an open series.
+years: {start: 1971, end: 2023}
+# One row per outbreak, placed in the state where the exposure occurred, or "Multistate" (column description).
+geography: [state]
+shape: record_level
+grain: "One row is one outbreak reported to CDC by a state, local or territorial health department: two or more cases of a similar illness from a common exposure. It holds the year and month of the first illness onset, the state of exposure (or 'Multistate'), the primary mode of transmission, the etiology or etiologies with their serotype or genotype and whether each was laboratory-confirmed or suspected, the setting, and the outbreak's totals of illnesses, hospitalisations and deaths. Counts are for the whole outbreak, never for one person."
+refresh: annual
+licence:
+  # The dataset's own Socrata metadata names the licence: "Public Domain U.S. Government", terms
+  # https://www.usa.gov/government-works (https://data.cdc.gov/api/views/5xkq-dg7x.json, read 2026-12-02).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+# APA 7 (dataset): author, year of the version read, title, [Data set], publisher, URL. Socrata rowsUpdatedAt is
+# 2024-12-20, so the year is 2024. CDC's own documentation suggests "CDC. National Outbreak Reporting System.
+# Atlanta, GA: US Department of Health and Human Services, CDC. Data received on mmddyy."
+citation: "Centers for Disease Control and Prevention. (2024). NORS: National Outbreak Reporting System [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/5xkq-dg7x (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 5xkq-dg7x
+  landing_url: https://data.cdc.gov/d/5xkq-dg7x
+  api_url: https://data.cdc.gov/resource/5xkq-dg7x.json
+codebook_url: https://data.cdc.gov/api/views/5xkq-dg7x.json
+caveats:
+  - "Not current: CDC last updated this table on 20 December 2024 and its latest year is 2023. CDC updates it once a year, and says final data are usually released 12 to 18 months after the end of the reporting year, so recent outbreaks are not in it yet."
+  - "Outbreaks only: these are illnesses in reported outbreaks (two or more cases from a common exposure), not all cases of a disease. CDC says only a small share of each year's illnesses are linked to outbreaks, so outbreak illnesses are not a measure of how common a disease is."
+  - "Reporting to CDC is voluntary and outbreaks are under-reported, more for some modes of transmission than others (CDC's NORS documentation)."
+  - "What was reported changed over time: foodborne and waterborne outbreaks go back to the 1970s, but person-to-person, animal-contact, environmental and unknown-mode outbreaks are reported only from 2009. CDC advises caution when comparing years across these changes. Rows before 1998 are waterborne outbreaks only."
+  - "Place is where the exposure happened, not where the patients live. An outbreak with exposure in more than one state is one 'Multistate' row and is in no single state's figures."
+  - "Outbreaks on cruise ships and outbreaks with exposure outside the United States are not reported through NORS."
+  - "An outbreak with more than one etiology lists them in one row, separated by semicolons. A question about one pathogen reads the outbreaks whose every listed etiology is that pathogen; an outbreak with two different pathogens is kept in the table but counted under neither. Each pathogen is read by the etiology labels CDC had used up to the 2023 data: a label CDC first uses in a later year is in no pathogen's figures until it is added."
+  - "Illnesses are CDC's estimated total of primary cases (laboratory-confirmed and probable, by each outbreak's own case definition). Hospitalisations and deaths are counted only among cases with that information; an empty count means it was not reported, never zero."
+  - "NORS reports can be changed after release, even years later: each copy here is the table as CDC served it on the day it was fetched."
+gbd:
+  # Proposed GBD keys, not reviewed (hard rules 1 and 3): each pathogen series to the GBD cause and pathogen named in
+  # the GBD 2023 cause-etiology pairs. Outbreak illnesses are not a GBD measure, so these key a series to a cause
+  # only. A maintainer confirms them on review. Two keys are wider or narrower than their GBD name: the Salmonella
+  # series also holds serotype Typhi (typhoid) outbreaks, which GBD counts under typhoid fever, not non-typhoidal
+  # Salmonella; and the Legionella series holds Pontiac fever outbreaks (a self-limited illness without
+  # pneumonia) beside Legionnaires' disease, and NORS can't tell them apart. Both are in the contract's open
+  # question on the GBD keys.
+  location_column: state
+  causes:
+    - {condition: "Norovirus outbreaks", cause: "Diarrheal diseases", pathogen: "Norovirus"}
+    - {condition: "Salmonella outbreaks", cause: "Diarrheal diseases", pathogen: "Non-typhoidal Salmonella"}
+    - {condition: "Shigella outbreaks", cause: "Diarrheal diseases", pathogen: "Shigella"}
+    - {condition: "Campylobacter outbreaks", cause: "Diarrheal diseases", pathogen: "Campylobacter"}
+    - {condition: "Cryptosporidium outbreaks", cause: "Diarrheal diseases", pathogen: "Cryptosporidium"}
+    - {condition: "Rotavirus outbreaks", cause: "Diarrheal diseases", pathogen: "Rotavirus"}
+    - {condition: "Legionella outbreaks", cause: "Lower respiratory infections", pathogen: "Legionella spp"}
+contract: contracts/cdc_nors_outbreaks.odcs.yaml
+semantic_model: semantic/cdc_nors_outbreaks.yaml
+status: draft
+hosting: public

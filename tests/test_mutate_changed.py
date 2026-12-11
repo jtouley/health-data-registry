@@ -115,6 +115,11 @@ def test_list_all_prints_every_module_as_json(mc: ModuleType, capsys: pytest.Cap
     assert modules == sorted(modules)
     assert not [m for m in modules if m.endswith("__init__")]
     assert mc.split_gaps(mods) == []
+    # Headroom under the matrix limit, checked on the same split rather than a second one.
+    assert len(mods) <= mc.MAX_SHARDS - mc.SHARD_HEADROOM, (
+        f"--list --all gives {len(mods)} shards, fewer than {mc.SHARD_HEADROOM} under MAX_SHARDS ({mc.MAX_SHARDS}): "
+        "raise SHARD_TARGET in scripts/mutate_changed.py in a PR of its own (every mutant still runs)"
+    )
 
 
 def test_module_mode_needs_a_report_path(mc: ModuleType) -> None:
@@ -319,6 +324,9 @@ def test_local_mode_applies_the_same_rule(mc: ModuleType, monkeypatch: pytest.Mo
     # A changed module with nothing to mutate passes locally, as its shard does in CI.
     monkeypatch.setattr(mc, "changed_modules", lambda base: ["health_data_registry.tools"])
     monkeypatch.setattr(mc, "set_scope", lambda mods, base: None)  # unscoped: the module's one whole shard
+    # One shard whatever tools.py holds: inside mutmut's mutants/ tree this test reads the mutated tools.py, whose
+    # trampolines would otherwise split into more shards than one CI matrix runs.
+    monkeypatch.setattr(mc, "SHARD_TARGET_BY_MODULE", {"health_data_registry.tools": 10**9})
     monkeypatch.setattr(mc, "run_mutmut", lambda mods, *_: mc.ShardResult(modules=mods))
     assert mc.main([]) == 0
     monkeypatch.setattr(mc, "run_mutmut", lambda mods, *_: mc.ShardResult(modules=mods, baseline_ok=False))

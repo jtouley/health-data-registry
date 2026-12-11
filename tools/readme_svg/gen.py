@@ -133,10 +133,10 @@ def coverage(t: Theme) -> str:
             '<tspan font-style="italic">C. difficile</tspan> infections, national,',
             "from CDC surveillance sites",
         ],
-        ["Tuberculosis by country (WHO)"],
+        ["Tuberculosis and new HIV infections", "by country (WHO)"],
     ]
     nxt = [["Measles cases by Michigan county"], ["Detroit Health Department figures"]]
-    later = [["HIV"]]
+    later: list[list[str]] = []  # nothing is listed as not covered for now
 
     def mark_now(y: float) -> str:
         return (
@@ -171,6 +171,8 @@ def coverage(t: Theme) -> str:
     g, y = group("Covered now", "From CDC, except where marked", now, mark_now, y)
     body += g
     for title, items, mark in [("Coming next", nxt, mark_next), ("Not covered yet", later, mark_later)]:
+        if not items:
+            continue
         y += 32
         body += f'<path d="M0 {y}H{W}" stroke="{line}" stroke-width="1"/>\n'
         y += 52
@@ -182,8 +184,8 @@ def coverage(t: Theme) -> str:
         "Covered now, from CDC: notifiable infections by US state, from C. auris to syphilis; antibiotic "
         "resistance in hospital infections, by state; COVID-19, flu and RSV hospitalization rates at CDC "
         "surveillance sites; C. difficile infections, national, from CDC surveillance sites. From WHO: "
-        "tuberculosis by country. "
-        "Coming next: measles cases by Michigan county; Detroit Health Department figures. Not covered yet: HIV.",
+        "tuberculosis and new HIV infections by country. "
+        "Coming next: measles cases by Michigan county; Detroit Health Department figures.",
         body,
     )
 

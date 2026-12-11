@@ -16,6 +16,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention. National Notifiable Diseases Surveillance System (NNDSS). NNDSS Weekly Data. https://data.cdc.gov/d/x9gk-5huc (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -31,16 +34,26 @@ caveats:
   - "The previous 52-week maximum and year-to-date counts cover only the period when the condition was reportable in that jurisdiction, so they can be incomplete."
   - "Year-to-date counts are cumulative: read the latest week of a year, never sum year-to-date values across weeks."
   - "Candida auris clinical cases and screening (colonization) cases are separate series and are not added together."
-  - "Case status (confirmed, probable) is not published: each count may combine statuses as each condition's case definition allows, and cannot be split."
+  - "Case status is not a column, but some condition names carry it. 14 names end in 'Confirmed' and 11 end in 'Probable', each its own series (for example 'Listeriosis, Confirmed' and 'Listeriosis, Probable'). 5 names end in 'Total'. 3 of them sit beside Confirmed and Probable series of the same condition: 'Coccidioidomycosis, Total', 'Coccidioidomycosis, total' and 'Novel Influenza A virus infections, Total'. 2 don't name a case status: 'Q fever, Total' sits beside 'Q fever, Acute' and 'Q fever, Chronic', so it totals subtypes, not case statuses, and 'Carbapenemase-Producing Organisms (CPO), Total' has no parts published. CDC's label reads as the total of the series beside it, but that is not checked against the counts; adding a 'Total' series to those series may count the same cases twice. Some names without a status sit beside series of the same condition that have one: 'Coccidioidomycosis' and 'Novel Influenza A virus infections' beside their Confirmed, Probable and 'Total' series; 'Carbapenemase-producing carbapenem-resistant Enterobacteriaceae' beside the CPO 'Total' series; and 'Hepatitis, A, acute', 'Hepatitis B, acute', 'Hepatitis, B, acute', 'Hepatitis B, perinatal infection' and 'Hepatitis C, perinatal infection' beside the hepatitis series named Confirmed or Probable. Whether these overlap is not confirmed, so adding them may count the same cases twice. The other condition names don't say which case statuses they include: read their counts as reported cases, and check the condition's case definition at https://ndc.services.cdc.gov/."
   - "New York (state) excludes New York City, which is reported as its own area."
   - "Reporting-area names are upper case for 2022-2024 and title case from 2025 (for example MICHIGAN versus Michigan)."
   - "Total rows include US residents, US territories and non-US residents; US RESIDENTS excludes territories."
+  # The NNDSS halves of these two caveats are the contract's (the week a case was reported; geographyBasis, residence,
+  # from the dataset notes). How other CDC pages count is not checked here, so it is said as a question to check,
+  # never as a fact about them (hard rule 1).
+  - "C. auris numbers can differ between CDC sources: NNDSS counts cases by the week they were reported. Other CDC pages, such as the C. auris tracking page and the AR Lab Network, may count by another date, or count isolates rather than cases; how they count is not checked here. Say which source a number is from, and check how each counts before comparing them."
+  - "NNDSS counts cases by state of residence. Other CDC tracking pages may count by the state of the facility; that is not checked here, so check before comparing them with NNDSS."
 gbd:
   location_column: states
   causes:
     - {condition: "Candida auris, clinical", cause: "Other infectious diseases", pathogen: "Candida spp."}
     - {condition: "Candida auris, screening", cause: "Other infectious diseases", pathogen: "Candida spp."}
     - {condition: "Legionellosis", cause: "Lower respiratory infections", pathogen: "Legionella spp"}
+    # "Measles" is GBD 2023's cause 341 (the IHME GBD connector's lookup_term, exact match, 4 Dec 2026). Whether GBD
+    # places an imported infection at the US state of residence, as NNDSS does, isn't stated anywhere here: a
+    # question for the maintainer before imported cases are read beside GBD's state incidence.
+    - {condition: "Measles, Imported", cause: "Measles", pathogen: null}
+    - {condition: "Measles, Indigenous", cause: "Measles", pathogen: null}
     - {condition: "Syphilis, Primary and secondary", cause: "Syphilis", pathogen: null}
     - {condition: "Syphilis, Congenital", cause: "Syphilis", pathogen: null}
     - {condition: "Tuberculosis", cause: "Tuberculosis", pathogen: null}
