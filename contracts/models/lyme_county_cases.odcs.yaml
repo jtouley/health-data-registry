@@ -18,11 +18,13 @@ description:
     join this port''s years to CDC''s 1992 to 2007 or 2008 to 2021 tables as one trend (the case definitions changed), and
     never add these counts to NNDSS weekly counts of the same disease. Built by transform/models/marts/lyme_county_cases.sql,
     generated from this contract''s view of fct_cdc_lyme_county.'
-  limitations: 'The limits of fct_cdc_lyme_county and its source contract: cases by county of residence, not where the tick
-    bite happened; counts only, no rates; CDC suppresses small groups. Yearly counts only, with no month or week, so the season
-    of Lyme disease can''t be read from this port. Every row of the mart is kept, suppressed and unknown counties included,
-    so the suppression stays visible. CDC''s 1992 to 2007 and 2008 to 2021 Lyme tables, ArboNET West Nile cases and the NNDSS
-    arboviral and tickborne rows are already loaded, each in its own mart, and are later ports of this product.'
+  limitations: 'Inherits every open question of the source contract. Not read by the MCP server yet: get_series and the
+    analysis tools read the snapshot through the semantic model (follow-up issue). Which state a row with an unknown or suppressed
+    state and a known county belongs to is not decided here (hard rule 1). Cases are by county of residence, not where the
+    tick bite happened; counts only, no rates; CDC suppresses small groups. Yearly counts only, with no month or week, so
+    the season of Lyme disease can''t be read from this port. Every row of the mart is kept, suppressed and unknown counties
+    included, so the suppression stays visible. CDC''s 1992 to 2007 and 2008 to 2021 Lyme tables, ArboNET West Nile cases
+    and the NNDSS arboviral and tickborne rows are already loaded, each in its own mart, and are later ports of this product.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_lyme_county.odcs.yaml
