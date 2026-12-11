@@ -9,10 +9,14 @@
     a contract served from the open data hub was deleted;
   - a maintainer's compatibility decision covers a change whose class is not compatible;
   - a decision new since the merge base names a contract text git history doesn't hold, or claims a change class
-    the texts it names don't have (CI reclassifies every new decision, so `decide` is never the only check);
+    the texts it names don't have (CI reclassifies every new decision, so `decide` is never the only check); the
+    texts are looked for in the working copy and the history of HEAD, and of each --also-history commit (the
+    commit hook passes MERGE_HEAD while a merge is being committed, as HEAD does not hold main's history yet);
   - a catalog entry says reviewed with no review decision for its contract text (registry.decision_problems);
   - the owner-decision export lost or edited an event, or changed in a pull request that changes anything else;
-  - contracts/_change_classes.yaml changed in a pull request that changes anything else.
+  - contracts/_change_classes.yaml changed in a pull request that changes anything else;
+  - the go-live config (control_plane/golive.yaml) or run export (control_plane/readiness_runs/) changed in a pull
+    request that changes anything else (hard rule 17).
 
 It prints a note, without failing, when a contract served from the open data hub (catalog `hosting: public`, at the
 merge base or now) changes with no maintainer's decision letting it read the release built with the exact text it
@@ -123,14 +127,18 @@ def configs(root: Path, base: str) -> list[ChangeConfig]:
 
 def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) -> list[str]:
     """The change-class config and the owner-decision export each change only in a pull request of their own."""
-    from health_data_registry import decisions
+    from health_data_registry import decisions, golive
 
     paths = sorted({p for _, p in changed})
     out = []
     export = decisions.EXPORT_DIR.as_posix()
+    runs = golive.EXPORT_DIR.as_posix()
+    golive_config = golive.CONFIG_PATH.as_posix()
     groups: dict[str, tuple[Callable[[str], bool], str]] = {
         CONFIG.as_posix(): (lambda p: p == CONFIG.as_posix(), "the change-class config"),
         export: (lambda p: p.startswith(export + "/"), "the owner-decision export"),
+        runs: (lambda p: p.startswith(runs + "/"), "the go-live run export"),
+        golive_config: (lambda p: p == golive_config, "the go-live config (hard rule 17)"),
     }
     for key, (member, what) in groups.items():
         mine = [p for p in paths if member(p)]
@@ -157,12 +165,13 @@ def contract_texts(root: Path, path: str, version: str, *, rev: str = "HEAD") ->
     return found
 
 
-def text_by_sha(root: Path, path: str, sha256: str, *, rev: str = "HEAD") -> bytes | None:
-    """The committed text of a contract file with this sha256, from the history of `rev`, or the working copy."""
+def text_by_sha(root: Path, path: str, sha256: str, *, revs: Sequence[str] = ("HEAD",)) -> bytes | None:
+    """The committed text of a contract file with this sha256, from the history of any of `revs`, or the working
+    copy."""
     current = root / path
     if current.is_file() and sha256_bytes(current.read_bytes()) == sha256:
         return current.read_bytes()
-    for sha in _git(root, "log", "--format=%H", rev, "--", path).decode().split():
+    for sha in _git(root, "log", "--format=%H", *revs, "--", path).decode().split():
         data = show(root, sha, path)
         if data is not None and sha256_bytes(data) == sha256:
             return data
@@ -174,8 +183,11 @@ def contract_file(root: Path, contract_id: str) -> str | None:
     return found[0].relative_to(root).as_posix() if len(found) == 1 else None
 
 
-def recheck_decisions(root: Path, new_events: Sequence[Any], rules: Sequence[ChangeConfig]) -> list[str]:
-    """Reclassify every decision new since the merge base from the contract texts it names, with every config."""
+def recheck_decisions(
+    root: Path, new_events: Sequence[Any], rules: Sequence[ChangeConfig], *, revs: Sequence[str] = ("HEAD",)
+) -> list[str]:
+    """Reclassify every decision new since the merge base from the contract texts it names, with every config. The
+    texts come from the working copy or the history of any of `revs`."""
     out = []
     for e in new_events:
         where = f"decision {e.seq} ({e.subject})"
@@ -183,7 +195,7 @@ def recheck_decisions(root: Path, new_events: Sequence[Any], rules: Sequence[Cha
         if path is None:
             out.append(f"{where}: no contract named {e.contract_id} under contracts/")
             continue
-        new = text_by_sha(root, path, e.contract_sha256)
+        new = text_by_sha(root, path, e.contract_sha256, revs=revs)
         if new is None or str(_doc(new).get("version")) != e.contract_version:
             out.append(
                 f"{where}: git history holds no text of {path} at version {e.contract_version} with sha256 "
@@ -192,7 +204,7 @@ def recheck_decisions(root: Path, new_events: Sequence[Any], rules: Sequence[Cha
             continue
         if e.kind != "contract_compatibility" or e.state != "compatible":
             continue
-        old = text_by_sha(root, path, e.from_contract_sha256 or "")
+        old = text_by_sha(root, path, e.from_contract_sha256 or "", revs=revs)
         if old is None or str(_doc(old).get("version")) != e.from_version:
             out.append(
                 f"{where}: git history holds no text of {path} at version {e.from_version} with sha256 "
@@ -237,12 +249,15 @@ def _pair(
     return sorted(pairs), deleted
 
 
-def check(root: Path, base: str) -> tuple[list[str], list[str]]:
-    """(every problem, every notice) with the contract changes since `base`, in plain words."""
-    from health_data_registry import decisions
+def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list[str], list[str]]:
+    """(every problem, every notice) with the contract changes since `base`, in plain words. Decisions are checked
+    against the contract texts in the history of HEAD and of each commit in `also_history` (what a merge being
+    committed brings in, MERGE_HEAD, whose history HEAD does not hold yet)."""
+    from health_data_registry import decisions, golive
     from health_data_registry.registry import RegistryError, load_registry
 
     commit = _commit(root, base)
+    revs = ["HEAD", *(_commit(root, rev) for rev in also_history)]
     rules = configs(root, commit)
     log = decisions.load_export(root)
     found: list[str] = []
@@ -250,16 +265,32 @@ def check(root: Path, base: str) -> tuple[list[str], list[str]]:
     changed = changed_files(root, commit)
     events_path = (decisions.EXPORT_DIR / decisions.EVENTS_FILE).as_posix()
     base_export = show(root, commit, events_path)
+    base_runs = show(root, commit, (golive.EXPORT_DIR / golive.EVENTS_FILE).as_posix())
     found += isolation(
         changed,
         {
             CONFIG.as_posix(): show(root, commit, CONFIG.as_posix()) is not None,
             decisions.EXPORT_DIR.as_posix(): base_export is not None,
+            golive.EXPORT_DIR.as_posix(): base_runs is not None,
+            golive.CONFIG_PATH.as_posix(): show(root, commit, golive.CONFIG_PATH.as_posix()) is not None,
         },
     )
     before = decisions.parse_events(base_export.decode("utf-8")) if base_export is not None else ()
     found += decisions.append_only(before, log.events)
-    found += recheck_decisions(root, log.events[len(before) :], rules)
+    # The go-live run export only grows, as the decisions do (hard rule 17).
+    try:
+        runs_before = golive.parse_runs(base_runs.decode("utf-8")) if base_runs is not None else ()
+        runs_now = golive.load_export(root).runs
+        if len(runs_now) < len(runs_before) or any(
+            a != b for a, b in zip(runs_before, runs_now, strict=False)
+        ):
+            found.append(
+                "the go-live run export lost or changed a run; runs are never edited, only added. Write it again "
+                "with `health-data-registry readiness export` from an ops log that holds every run"
+            )
+    except golive.GoLiveError as e:
+        found.append(str(e))
+    found += recheck_decisions(root, log.events[len(before) :], rules, revs=revs)
     hosted = hub_served(root) | hub_served(root, commit)
     pairs, deleted = _pair(root, commit, changed)
     for cid in deleted:
@@ -299,6 +330,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="pass when --base is empty (CI on main and nightly, which have no merge base on purpose)",
     )
     ap.add_argument("--root", type=Path, default=Path.cwd())
+    ap.add_argument(
+        "--also-history",
+        action="append",
+        default=[],
+        metavar="COMMIT",
+        help="another commit whose history holds contract texts a decision may name (the commit hook passes each "
+        "MERGE_HEAD while a merge is being committed); repeatable",
+    )
     a = ap.parse_args(argv)
     if not a.base:
         if a.allow_no_base:
@@ -313,7 +352,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 1
     try:
-        found, notes = check(a.root, a.base)
+        found, notes = check(a.root, a.base, a.also_history)
     except (OSError, ValueError, RuntimeError, yaml.YAMLError) as e:
         print(
             f"contract versions: the check could not run ({e}). Check that --base names a commit this checkout "

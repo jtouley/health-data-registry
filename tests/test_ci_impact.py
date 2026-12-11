@@ -97,7 +97,14 @@ def test_a_leaf_module_runs_only_the_tests_that_reach_it(ci: ModuleType) -> None
 )
 def test_an_unknown_path_or_ci_config_runs_everything(ci: ModuleType, path: str) -> None:
     got = run(ci, "README.md", path)
-    assert got == {"full": True, "tests": "all", "dbt": True, "kit": True, "reason": got["reason"]}
+    assert got == {
+        "full": True,
+        "tests": "all",
+        "dbt": True,
+        "kit": True,
+        "routing": True,
+        "reason": got["reason"],
+    }
 
 
 def test_a_test_that_loads_a_script_by_path_reaches_what_the_script_imports(ci: ModuleType) -> None:
@@ -123,7 +130,7 @@ def test_full_runs_everything(ci: ModuleType) -> None:
 def test_main_writes_the_step_outputs(
     ci: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ci, "changed_paths", lambda base: ["src/health_data_registry/hosted.py"])
+    monkeypatch.setattr(ci, "changed_paths", lambda base, root: ["src/health_data_registry/hosted.py"])
     out = tmp_path / "out"
     assert ci.main(["--base", "0" * 40, "--github-output", str(out)]) == 0
     lines = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
@@ -132,3 +139,60 @@ def test_main_writes_the_step_outputs(
     assert "tests/test_hosted_units.py" in json.loads(lines["test_args"])  # a JSON array, never shell words
     with pytest.raises(SystemExit):
         ci.main([])  # neither --base nor --full
+
+
+# The routing check (.github/workflows/routing.yml) runs only when the change can affect what search_datasets and
+# suggest_datasets return.
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/health_data_registry/tools.py",
+        "src/health_data_registry/geo.py",
+        "src/health_data_registry/coverage.py",
+        "src/health_data_registry/registry.py",
+        "src/health_data_registry/golive.py",
+        "src/health_data_registry/decisions.py",
+        "src/health_data_registry/source_config.py",
+        "src/health_data_registry/publication.py",  # tools.py imports it lazily, for conference names
+        "src/health_data_registry/paging.py",
+        "eval/routing.py",
+        "eval/routing_rank.py",
+        "eval/dev/routing_dev.jsonl",
+        "catalog/cdc_nndss_weekly.yaml",
+        "semantic/cdc_nndss_weekly.yaml",
+        "contracts/cdc_nndss_weekly.odcs.yaml",
+    ],
+)
+def test_routing_runs_on_what_the_two_tools_read(ci: ModuleType, path: str) -> None:
+    assert run(ci, path)["routing"] is True
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["README.md", "docs/dev/README.md", "src/health_data_registry/hosted.py", "tests/test_sql_guard.py"],
+)
+def test_routing_skips_what_the_two_tools_never_read(ci: ModuleType, path: str) -> None:
+    assert run(ci, path)["routing"] is False
+
+
+def test_a_full_run_runs_routing(ci: ModuleType) -> None:
+    assert ci.impact([], full=True).as_dict()["routing"] is True
+
+
+def test_main_reads_another_checkout_with_root(
+    ci: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[Path] = []
+
+    def changed(base: str, root: Path) -> list[str]:
+        seen.append(root)
+        return ["catalog/cdc_nndss_weekly.yaml"]
+
+    monkeypatch.setattr(ci, "changed_paths", changed)
+    out = tmp_path / "out"
+    assert ci.main(["--base", "0" * 40, "--root", str(ROOT), "--github-output", str(out)]) == 0
+    assert seen == [ROOT.resolve()]
+    lines = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
+    assert lines["routing"] == "true"

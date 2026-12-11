@@ -1,0 +1,18 @@
+{
+  "dataset": "detroit_dhd_epi_annual",
+  "snapshot_id": "20260108T000000Z-000000000033",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/detroit_dhd_epi_annual.json"
+  ],
+  "raw_sha256": [
+    "3333333333333333333333333333333333333333333333333333333333333333"
+  ],
+  "row_count": 8,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}

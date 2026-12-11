@@ -100,7 +100,13 @@ def test_every_contract_s_declared_status_is_what_the_server_reads() -> None:
     """Whatever a contract declares in idDimensions is what every answer reads, for every source at once."""
     for ds in _registry().datasets.values():
         ids = _ids(ds.contract.raw)
-        assert ds.contract.provisional_column == ids.get("provisionalFlag"), ds.id
+        flag = ids.get("provisionalFlag")
+        if flag is None:
+            assert ds.contract.provisional_column is None, ds.id
+        else:
+            # Named by column or publisher field; a period column with periodMarks reads its marks from there.
+            col = next(c for c in ds.contract.columns if flag in (c.name, c.source_field))
+            assert ds.contract.provisional_column == (None if col.period_marks else col.name), ds.id
         declared = ids.get("datasetStatus")
         got = ds.contract.dataset_status
         assert (got is None) == (declared is None), ds.id
@@ -170,3 +176,32 @@ def test_id_dimensions_must_be_a_mapping() -> None:
     doc["schema"][0]["customProperties"][1]["value"] = ["provisional"]
     with pytest.raises(RegistryError, match="idDimensions value must be a mapping"):
         parse_contract(yaml.safe_load(yaml.safe_dump(doc)), expected_id="toy")
+
+
+def test_a_flag_named_by_its_publisher_field_reads_that_column() -> None:
+    doc = copy.deepcopy(DOC)
+    doc["schema"][0]["properties"][2]["customProperties"].append({"property": "sourceField", "value": "Mark"})
+    doc["schema"][0]["customProperties"][1]["value"]["provisionalFlag"] = "Mark"
+    assert parse_contract(doc, expected_id="toy").provisional_column == "mark"
+
+
+def test_a_mark_written_in_the_period_is_read_from_its_period_marks_not_as_a_column_of_its_own() -> None:
+    """'2024*': the period column's periodMarks quote what the mark means, so no second status is generated."""
+    doc = copy.deepcopy(DOC)
+    doc["schema"][0]["properties"].append(
+        {
+            "name": "year",
+            "physicalType": "VARCHAR",
+            "logicalType": "string",
+            "description": "The year as written.",
+            "customProperties": [
+                {"property": "role", "value": "dimension"},
+                {"property": "sourceField", "value": "Year"},
+                {"property": "periodMarks", "value": {"*": "2024 data are provisional."}},
+            ],
+        }
+    )
+    doc["schema"][0]["customProperties"][1]["value"].update(period="Year", provisionalFlag="Year")
+    contract = parse_contract(doc, expected_id="toy")
+    assert contract.provisional_column is None
+    assert period_status_sql(contract) is None

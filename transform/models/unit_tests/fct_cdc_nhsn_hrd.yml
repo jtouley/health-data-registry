@@ -1,0 +1,22 @@
+# Hand-written dbt unit test of the fact fct_cdc_nhsn_hrd (contracts/models/fct_cdc_nhsn_hrd.odcs.yaml): every row is
+# kept, the national and regional rows stay marked as CDC's own totals and are never summed into, each headline
+# admission figure says whether it was published (an empty cell stays empty, never a zero), every row names CDC's
+# final release, and the MMWR calendar gives each published Saturday its MMWR year and week.
+version: 2
+unit_tests:
+- name: fct_cdc_nhsn_hrd_keeps_every_row_marks_totals_and_says_whether_admissions_were_published
+  model: fct_cdc_nhsn_hrd
+  given:
+  - input: ref('int_cdc_nhsn_hrd')
+    rows:
+    - {week_end: 2024-11-02, jurisdiction: USA, respseason: 2024-2025, totalconfc19newadm: 5000.0, totalconfrsvnewadm: 1000.0, totalconfc19newadmperchosprep: 95.0, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {week_end: 2024-11-02, jurisdiction: Region 5, respseason: 2024-2025, totalconfc19newadm: 800.0, totalconfrsvnewadm: 120.0, totalconfc19newadmperchosprep: 96.0, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {week_end: 2024-11-02, jurisdiction: MI, respseason: 2024-2025, totalconfc19newadm: 0.0, totalconfrsvnewadm: null, totalconfc19newadmperchosprep: 60.0, is_total_row: false, _snapshot_id: s2, _raw_sha256: h2 h3}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2024, mmwr_week: 44, week_start: '2024-10-27', week_end: '2024-11-02'}
+  expect:
+    rows:
+    - {jurisdiction: USA, is_total_row: true, release_status: final, respseason: 2024-2025, totalconfc19newadm: 5000.0, totalconfc19newadm_status: published, totalconfrsvnewadm: 1000.0, totalconfrsvnewadm_status: published, totalconfc19newadmperchosprep: 95.0, mmwr_year: 2024, mmwr_week: 44, period_start: '2024-10-27', period_end: '2024-11-02', period_grain: week, snapshot_id: s1, raw_sha256: h1}
+    - {jurisdiction: Region 5, is_total_row: true, release_status: final, respseason: 2024-2025, totalconfc19newadm: 800.0, totalconfc19newadm_status: published, totalconfrsvnewadm: 120.0, totalconfrsvnewadm_status: published, totalconfc19newadmperchosprep: 96.0, mmwr_year: 2024, mmwr_week: 44, period_start: '2024-10-27', period_end: '2024-11-02', period_grain: week, snapshot_id: s1, raw_sha256: h1}
+    - {jurisdiction: MI, is_total_row: false, release_status: final, respseason: 2024-2025, totalconfc19newadm: 0.0, totalconfc19newadm_status: published, totalconfrsvnewadm: null, totalconfrsvnewadm_status: 'not published: the publisher''s cell is empty', totalconfc19newadmperchosprep: 60.0, mmwr_year: 2024, mmwr_week: 44, period_start: '2024-10-27', period_end: '2024-11-02', period_grain: week, snapshot_id: s2, raw_sha256: h2 h3}

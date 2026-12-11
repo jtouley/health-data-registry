@@ -52,7 +52,9 @@ def test_a_plain_question_about_rsv_test_positivity_routes_here() -> None:
     reg = load_registry(ROOT)
     rows = _rows(tools.suggest_datasets(reg, "RSV test positivity nationally"))
     assert rows[0]["source_id"] == DS
-    assert rows[0]["can_answer"] == "yes"
+    # No source declares its places yet (#111): offered first, with that one open question.
+    assert rows[0]["can_answer"] == "unknown"
+    assert rows[0]["why"] == "this source doesn't declare which places it covers yet"
 
 
 @pytest.mark.parametrize("question", ["RSV test positivity by region", "regional RSV test positivity"])
@@ -109,10 +111,8 @@ def test_a_place_is_declined_because_the_figure_is_national(real: tuple[Registry
     reg, eng, _ = real
     out = tools.get_series(reg, eng, condition="RSV", locations=["Michigan"], source_id=DS, fmt="json")
     assert isinstance(out, dict)
-    assert out["rows"] == []
-    assert any(
-        "the United States as a whole" in n and "nothing is shown for Michigan" in n for n in out["notes"]
-    )
+    assert out["refused"] == "no_place_breakdown" and "nothing is shown for Michigan" in out["message"]
+    assert any("the United States as a whole" in n for n in out["nearest_served"])
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

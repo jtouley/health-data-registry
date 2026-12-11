@@ -1,21 +1,20 @@
 name: CI
 
 # What runs where (docs/dev/README.md#ci):
-# - pull_request and push to pre-pr/** (the pre-PR gate), while main has a merge queue (scripts/merge_queue.py):
-#   only what the change can affect (scripts/ci_impact.py), with tests on Python 3.12. A PR whose tested tree
-#   equals a green pre-pr run's reuses that whole verdict (scripts/verdict_reuse.py).
-# - the same events while main has no merge queue (or on any doubt): everything, and no reuse, since nothing would
-#   run the rest before the merge.
+# - pull_request, while main has a merge queue (scripts/merge_queue.py): only what the change can affect
+#   (scripts/ci_impact.py), with tests on Python 3.12. The PR's own run is the gate (CLAUDE.md, "How changes land").
+# - pull_request while main has no merge queue (or on any doubt): everything, since nothing would run the rest
+#   before the merge.
 # - merge_group (the merge queue), push to main, nightly and by hand: everything, tests on 3.12 and 3.13 with the
 #   coverage floor.
 # Mutation tests are not part of CI: they run nightly on main (.github/workflows/mutation.yml; hard rule 13).
 # The one required check is "CI result": it passes only when every job the changes job selected passed and every
-# other job was skipped for a reason it knows.
+# other job was skipped for a reason it knows. Time never decides it: no job here measures time. The nightly
+# .github/workflows/ci-time.yml reads main's recent run times and files a regression as an issue.
 on:
   pull_request:
-  # pre-pr/** is the pre-PR gate (CLAUDE.md, "How changes land"): a commit goes green there before it reaches a PR.
   push:
-    branches: [main, "pre-pr/**"]
+    branches: [main]
   merge_group:
   schedule:
     - cron: "23 4 * * *"
@@ -25,26 +24,24 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same PR or pre-pr branch cancels the superseded run, its queued jobs included.
+# A newer push to the same PR cancels the superseded run, its queued jobs included.
 # Every other run (main, a merge-queue entry, nightly) gets a group of its own, keyed by commit and event, so it is
 # never cancelled, nor dropped from the queue by a later one.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/pre-pr/')) && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/pre-pr/') }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Seconds: whether main has a merge queue, what the change can affect, and on a PR whether a green pre-pr run
-  # already checked this exact tree. Standard library only, so no project install.
+  # Seconds: whether main has a merge queue, and what the change can affect. Standard library only, so no project
+  # install.
   changes:
     name: Changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # actions: read only for the reuse lookup (workflow runs and their jobs) and the ruleset read; nothing is written.
+    # The ruleset read (scripts/merge_queue.py) needs only the metadata read every token has; nothing is written.
     permissions:
       contents: read
-      actions: read
     outputs:
-      reused_run: ${{ steps.reuse.outputs.run_id }}
       full: ${{ steps.impact.outputs.full }}
       tests: ${{ steps.impact.outputs.tests }}
       test_args: ${{ steps.impact.outputs.test_args }}
@@ -60,11 +57,11 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.12"
-      # A PR or pre-pr run may skip what its change cannot affect only while a merge queue runs everything on the
+      # A PR's run may skip what its change cannot affect only while a merge queue runs everything on the
       # merge before it lands. Any doubt (no rule, an API error) answers false, and then everything runs.
       - name: Does main have a merge queue?
         id: queue
-        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/pre-pr/')
+        if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -72,61 +69,19 @@ jobs:
           queue="$(uv run --no-project python scripts/merge_queue.py --repo "${REPO}" --branch main)" || queue=false
           if [ "${queue}" != "true" ]; then queue=false; fi
           echo "queue=${queue}" >> "$GITHUB_OUTPUT"
-      # Whole-verdict reuse (#96's rule), only while main has a merge queue: main's copy of the lookup, the head SHA
-      # from the event payload, the tested commit from this checkout. Any failure or argument mismatch reuses
-      # nothing, so everything runs.
-      - name: Look for a green pre-pr verdict on this tree
-        id: reuse
-        if: github.event_name == 'pull_request' && github.base_ref == 'main' && steps.queue.outputs.queue == 'true'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          script="scripts/verdict_reuse.py"
-          lookup="${RUNNER_TEMP}/verdict_reuse.py"
-          errors="${RUNNER_TEMP}/verdict_reuse.err"
-          run_id=""
-          status=0
-          if ! git cat-file -e "origin/${BASE_REF}:${script}" 2> /dev/null; then
-            echo "::warning::origin/${BASE_REF} has no ${script}, so no pre-pr verdict is reused and everything runs."
-          elif ! tested="$(git rev-parse --verify --quiet 'HEAD^{commit}')"; then
-            echo "::warning::The tested commit could not be read, so no pre-pr verdict is reused and everything runs."
-          else
-            git show "origin/${BASE_REF}:${script}" > "${lookup}"
-            echo "Lookup: origin/${BASE_REF}:${script}; tested commit ${tested}"
-            run_id="$(uv run --no-project python "${lookup}" --repo "${REPO}" --sha "${HEAD_SHA}" --base "${BASE_REF}" --tested-commit "${tested}" 2> "${errors}")" || status=$?
-            cat "${errors}" >&2
-            if [ "${status}" -ne 0 ] && grep -qE "unrecognized arguments|arguments are required" "${errors}"; then
-              echo "::warning::Argument mismatch: origin/${BASE_REF}:${script} does not accept this workflow's arguments (exit ${status}; its command line changed in a PR not merged yet), so no pre-pr verdict is reused and everything runs."
-              run_id=""
-            elif [ "${status}" -ne 0 ]; then
-              echo "::warning::The pre-pr verdict lookup failed (exit ${status}), so no pre-pr verdict is reused and everything runs."
-              run_id=""
-            fi
-          fi
-          if ! [[ "${run_id}" =~ ^[0-9]*$ ]]; then
-            echo "Unexpected lookup output; everything runs."
-            run_id=""
-          fi
-          echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
-      # A pull request compares with its base branch; a push to pre-pr/** compares with main, the branch its PR will
-      # target. With a merge queue on main, only what the change can affect runs; without one, everything. Any
-      # other event runs everything; the merge queue also compares with the main it merges into
-      # (merge_group.base_sha), so checks that read a merge base (budgets, contract versions) run on the merged
-      # tree before it lands. Fail if the base was not fetched (fetch-depth 0 above).
+      # A pull request compares with its base branch. With a merge queue on main, only what the change can affect
+      # runs; without one, everything. Any other event runs everything; the merge queue also compares with the main
+      # it merges into (merge_group.base_sha), so checks that read a merge base (budgets, contract versions) run on
+      # the merged tree before it lands. Fail if the base was not fetched (fetch-depth 0 above).
       - name: What the change can affect
         id: impact
-        if: steps.reuse.outputs.run_id == ''
         env:
           EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
           BASE_REF: ${{ github.base_ref || 'main' }}
           QUEUE: ${{ steps.queue.outputs.queue }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          if [ "${EVENT}" = "pull_request" ] || [[ "${REF}" == refs/heads/pre-pr/* ]]; then
+          if [ "${EVENT}" = "pull_request" ]; then
             if ! merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
               echo "No merge base with origin/${BASE_REF}, so what changed is unknown. Failing."
               exit 1
@@ -155,10 +110,11 @@ jobs:
   checks:
     name: Checks
     needs: changes
-    if: needs.changes.outputs.reused_run == ''
     runs-on: ubuntu-latest
-    # The pre-PR budget is 2 minutes (ci/budgets.yml); the limit leaves a minute over it for a slow runner.
-    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 10 || 3 }}
+    # A backstop for a hung job only, never a time budget: time never decides a CI run (the maintainer's decision of
+    # 2 Dec 2026, #345, recorded in ci/budgets.yml). The nightly CI time run (ci-time.yml) flags a job that got slower.
+    # The same 45 minutes on a narrowed run and a full one, and the same as Tests, so no run is cancelled for time.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -178,7 +134,7 @@ jobs:
       # Every contract changed since the merge base carries a version bump its change class allows, every new
       # owner decision matches the contract texts in git history, and the owner-decision export only grows and
       # changes alone (contracts/_change_classes.yaml, the stricter of main's and the change's copy;
-      # health_data_registry.contract_check). Any run that is not a pull request, a pre-pr push or the merge
+      # health_data_registry.contract_check). Any run that is not a pull request or the merge
       # queue (a push to main, nightly, by hand) has no merge base on purpose, and --allow-no-base says so.
       - name: Contract versions bumped
         env:
@@ -238,9 +194,12 @@ jobs:
   test:
     name: Tests (Python ${{ matrix.python-version }})
     needs: changes
-    if: needs.changes.outputs.reused_run == '' && needs.changes.outputs.tests != 'none'
+    if: needs.changes.outputs.tests != 'none'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 15 || 3 }}
+    # A backstop for a hung job only, never a time budget (2 Dec 2026, #345; see the Checks job). Tests used to be
+    # cancelled at 15 minutes while the same commit passed on another attempt (#489); 45 is three times the slowest
+    # full run seen then (15 minutes). The same on a narrowed run, which once had 3 minutes.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -280,20 +239,13 @@ jobs:
 
   # The one required check. always(), not !cancelled(), on purpose: GitHub counts a skipped required check as
   # passing, so a cancelled run must still end this check as a failure. It passes only when the changes job passed,
-  # every job it selected passed and every other job was skipped. On a PR whose tested tree equals a green pre-pr
-  # run's (changes job), every other job is skipped and this names that run.
+  # every job it selected passed and every other job was skipped.
   result:
     name: CI result
     needs: [changes, checks, test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    # actions: read only for the CI budget step, which reads this run's job times.
-    permissions:
-      contents: read
-      actions: read
-    env:
-      REUSED_RUN: ${{ needs.changes.outputs.reused_run }}
     steps:
       - name: Every selected job passed, every other one was skipped
         env:
@@ -301,42 +253,12 @@ jobs:
           CHECKS: ${{ needs.checks.result }}
           TEST: ${{ needs.test.result }}
           TESTS: ${{ needs.changes.outputs.tests }}
-          SERVER: ${{ github.server_url }}
-          REPO: ${{ github.repository }}
         run: |
           fail() { echo "$1 Failing."; exit 1; }
           [ "${CHANGES}" = "success" ] || fail "The changes job ended with '${CHANGES}', so nothing was selected."
-          if [ -n "${REUSED_RUN}" ]; then
-            for r in "${CHECKS}" "${TEST}"; do
-              [ "${r}" = "skipped" ] || fail "A pre-pr verdict was reused, yet a job ended with '${r}'."
-            done
-            echo "Reused the green 'CI result' of run ${REUSED_RUN}, which checked this exact tree:"
-            echo "${SERVER}/${REPO}/actions/runs/${REUSED_RUN}"
-            exit 0
-          fi
           [ "${CHECKS}" = "success" ] || fail "Checks ended with '${CHECKS}'."
           if [ "${TESTS}" = "none" ]; then
             [ "${TEST}" = "skipped" ] || fail "No test was selected, yet the tests ended with '${TEST}'."
           else
             [ "${TEST}" = "success" ] || fail "The tests ended with '${TEST}'."
           fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: always() && env.REUSED_RUN == ''
-        with:
-          persist-credentials: false
-      # Every job of this run, and the run's critical path, against its budget (ci/budgets.yml), slow ones listed.
-      # Runs even when a step above failed, so a slow run is reported either way. Not this job (still running). On
-      # a pull request or a pre-pr push it fails the run; on the merge queue, main and nightly it only warns, since
-      # runner speed is no reason to block a merge. An API error warns in either case.
-      - name: CI budget
-        if: always() && env.REUSED_RUN == ''
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          PROFILE: ${{ needs.changes.outputs.full == 'true' && 'full' || 'pr' }}
-          STRICT: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/pre-pr/') }}
-        run: |
-          mode=(--warn-only)
-          if [ "${STRICT}" = "true" ]; then mode=(); fi
-          python3 scripts/ci_budget.py check --repo "${REPO}" --run-id "${RUN_ID}" --profile "${PROFILE}" --skip "CI result" "${mode[@]}"
