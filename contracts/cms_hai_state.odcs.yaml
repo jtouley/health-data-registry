@@ -1,0 +1,213 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cms_hai_state
+name: "Healthcare Associated Infections - State (CMS Care Compare): standardized infection ratios by state"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "CMS's state-level results for six healthcare-associated infection measures (CLABSI, CAUTI, SSI after colon surgery, SSI after abdominal hysterectomy, MRSA bacteremia, C. difficile): each state's standardized infection ratio (observed / predicted infections) with its published lower and upper confidence limits, for one 12-month reporting period, as CMS published them on its Provider Data Catalog."
+  usage: "Read one state, one measure and one statistic for the period. Read a SIR together with its two limit rows (the same state, Measure ID prefix and period). Never average, add or pool SIRs across states, measures or periods."
+  limitations: "State level only (the hospital-level file is not read: issue 556). One reporting period per release. The limits sit on rows of their own, not on the SIR's row. The licence, the NHSN baseline and the confidence level are open questions."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cms.gov/provider-data/dataset/k2ze-bqvw", description: "Publisher dataset page (Provider Data Catalog)"}
+    - {type: businessDefinition, url: "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/k2ze-bqvw", description: "The dataset's metadata record: title, release dates, the current file's link and the data dictionary's link (read 2026-12-11)"}
+    - {type: businessDefinition, url: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf", description: "CMS's Hospital downloadable database data dictionary, October 2026: the HAI measures' description, the HAI (State) table's columns and the Measure ID list (read 2026-12-11)"}
+    - {type: businessDefinition, url: "https://data.cms.gov/provider-data/dataset/y9us-9xdf", description: "CMS's Footnote Crosswalk: the text of each footnote code (read 2026-12-11)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf", description: "CDC's NHSN SIR guide (2015 baseline, updated March 2024): what an SIR is and how it is calculated (read 2026-12-11)"}
+servers:
+  - id: data_cms_gov
+    server: data.cms.gov
+    type: https
+    location: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/k2ze-bqvw
+    description: "The metadata record, which names the current CSV (Healthcare_Associated_Infections-State.csv); the metastore_url extension reads the link from it."
+schema:
+  - name: cms_hai_state
+    physicalName: cms_hai_state
+    physicalType: table
+    logicalType: object
+    description: "One row per state or territory x HAI measure x statistic (Measure ID) for one reporting period: 56 places x 18 Measure IDs, 1,008 rows on 2026-12-11 (the 50 states, DC, PR, GU, VI, AS and MP; 01/01/2025 to 12/31/2025)."
+    dataGranularityDescription: "state x measure_id x reporting period"
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No row totals others: each row is one state's own figure, and CMS's national figures are a separate file (cms_hai_national). A SIR's limit rows are its interval, not parts of it."
+      - {property: tableShape, value: estimate_table}
+      - property: idDimensions
+        value:
+          condition: measure_name
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: end_date
+          provisionalFlag: null
+        description: "The infection is named in the Measure Name (the bare name is the SIR; ': Lower/Upper Confidence Limit' names its limits) and coded in the Measure ID (HAI_1 to HAI_6, then SIR, CILOWER or CIUPPER). NHSN's surveillance definitions are not in the file (see openQuestions). The period is the 12-month window from start_date to end_date, named by its end date."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the quarterly cadence in slaProperties frequency (CMS: 'Refreshed quarterly'). It times our copy, not CMS's release date, which is not stored yet (see openQuestions); a warning, never a hold."
+      - id: one_row_per_state_measure_and_period
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "One row per state, Measure ID and reporting period: the file is laid out as one value per state per Measure ID (an exact structural fact of the October 2026 file, 1,008 rows = 56 x 18, read 2026-12-11)."
+        query: "SELECT COUNT(*) FROM (SELECT state, measure_id, start_date, end_date FROM {object} GROUP BY state, measure_id, start_date, end_date HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: limits_bracket_the_sir
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Where a state's SIR and both its limits are published, the lower limit is at most the SIR and the SIR at most the upper limit. True on every such row on 2026-12-11; CMS states no rule, so a warning."
+        query: "SELECT COUNT(*) FROM {object} s JOIN {object} lo ON lo.state = s.state AND lo.end_date = s.end_date AND lo.measure_id = replace(s.measure_id, '_SIR', '_CILOWER') JOIN {object} hi ON hi.state = s.state AND hi.end_date = s.end_date AND hi.measure_id = replace(s.measure_id, '_SIR', '_CIUPPER') WHERE s.measure_id IN ('HAI_1_SIR', 'HAI_2_SIR', 'HAI_3_SIR', 'HAI_4_SIR', 'HAI_5_SIR', 'HAI_6_SIR') AND (lo.score > s.score OR s.score > hi.score)"
+        mustBe: 0
+    properties:
+      - name: state
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The state, DC or territory, by its two-letter postal code as CMS writes it (PR, GU, VI, AS and MP are territories). The figure pools that place's reporting hospitals; whose state a hospital is counted in is an open question."
+        examples: ["MI", "OH", "PR"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: State}
+      - name: measure_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "CMS's code for the measure and statistic: HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal hysterectomy, HAI_5 MRSA bacteremia, HAI_6 C. difficile (CMS's data dictionary), then SIR (the standardized infection ratio), CILOWER (its lower confidence limit) or CIUPPER (its upper confidence limit)."
+        enum: [{value: HAI_1_CILOWER}, {value: HAI_1_CIUPPER}, {value: HAI_1_SIR}, {value: HAI_2_CILOWER}, {value: HAI_2_CIUPPER}, {value: HAI_2_SIR}, {value: HAI_3_CILOWER}, {value: HAI_3_CIUPPER}, {value: HAI_3_SIR}, {value: HAI_4_CILOWER}, {value: HAI_4_CIUPPER}, {value: HAI_4_SIR}, {value: HAI_5_CILOWER}, {value: HAI_5_CIUPPER}, {value: HAI_5_SIR}, {value: HAI_6_CILOWER}, {value: HAI_6_CIUPPER}, {value: HAI_6_SIR}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Measure ID}
+      - name: measure_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "CMS's name for the measure and statistic, exactly as published: the bare infection name is the SIR (e.g. 'Clostridium Difficile (C.Diff)'); a name ending ': Lower Confidence Limit' or ': Upper Confidence Limit' is that SIR's limit. CLABSI and CAUTI cover ICUs and select wards."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Measure Name}
+      - name: score
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The published value of the row's statistic, as CMS sent it: the standardized infection ratio (observed infections / predicted infections) on a SIR row, or its lower or upper confidence limit on a CILOWER or CIUPPER row. Unitless. Empty where CMS wrote 'Not Available' (the footnote says why), never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Score}
+          - {property: unit, value: "ratio (observed / predicted infections), unitless"}
+          - {property: missingCodes, value: ["Not Available"]}
+          - property: measureMeaning
+            value:
+              is: "CMS's published standardized infection ratio (SIR) for one healthcare-associated infection among one state's reporting acute care hospitals over a 12-month reporting period, or its published lower or upper confidence limit (by Measure ID): infections observed divided by infections CDC's NHSN models predict for those hospitals. Above 1.0, more infections than predicted; below 1.0, fewer."
+              isNot: "Not a rate per patient-day, device-day, procedure or 100,000 people, not a count of infections or patients, and not a percent. Not a significance test by itself: read the SIR with its two limit rows. Never averaged, summed or pooled across states, infections or periods (each SIR's denominator is its own predicted infections, which this file doesn't publish)."
+        quality:
+          - id: score_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A ratio of infection counts and its limits, so never below zero (an exact structural fact of a ratio of counts)."
+      - name: footnote
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CMS's footnote code for the row, kept as published (empty for none): it says why a value is missing or how to read it. The meanings are quoted from CMS's Footnote Crosswalk."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: Footnote}
+          - {property: flagFor, value: score}
+          - property: flagCodes
+            value:
+              "5": "Results are not available for this reporting period. (CMS Footnote Crosswalk, footnote 5)"
+            description: "The only code in the state file on 2026-12-11 (75 rows, every one with Score 'Not Available'). Quoted from CMS's Footnote Crosswalk (Provider Data Catalog y9us-9xdf, read 2026-12-11). A new code is kept as published and reported."
+      - name: start_date
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "First day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY), kept as text."
+        examples: ["01/01/2025"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Start Date}
+      - name: end_date
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "Last day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY), kept as text. The period is named by it."
+        examples: ["12/31/2025"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: End Date}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CMS: the address of the file this row was read from (the link CMS's metadata named at the time)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CMS: the sha256 fingerprint of the file's raw bytes, as kept in the lake's raw store."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by CMS: when the file was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 3, unit: m, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Medicare & Medicaid Services. Healthcare Associated Infections - State. Provider Data Catalog. https://data.cms.gov/provider-data/dataset/k2ze-bqvw"}
+  - {property: refresh, value: quarterly}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete file as a dated, append-only load: CMS replaces the file each quarter with the next 12-month period, so each load keeps its own period, and successive loads are the only history this source has."
+  - {property: geographyBasis, value: "unresolved: the file says the state but not whose state it is (the hospital's location is likely but not stated), so rows are not keyed to GBD locations"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated for state rows: CMS writes 'Not Available' with footnote 5 where it publishes no value, and the value is empty here."}}
+  - property: openQuestions
+    value:
+      - "Licence: the dataset's metadata names no licence. CMS's API FAQ on data.cms.gov says works of the U.S. Government are public domain and 'some datasets may have license agreements restricting the use of the data'. public-domain-us-federal assumed; maintainer to confirm."
+      - "Baseline: which NHSN baseline (2015 or 2022) the predicted infections for this period use is not stated in the file or the data dictionary. SIRs on different baselines are not comparable, so a trend across releases needs this answered."
+      - "Confidence limits: the confidence level (95%?) and method are not stated in the file or the data dictionary. They are kept and called 'confidence limits', as CMS names them."
+      - "Which hospitals a state row pools (acute care hospitals reporting to NHSN under CMS's programs?), and whether a hospital is counted in the state of its address: not stated (geographyBasis)."
+      - "The data dictionary types Footnote as Num(8) and Score as Char(13) for this table; the file writes the footnote as text ('5') and Score as a decimal or 'Not Available'. Read as text and as a number with 'Not Available' blank."
+      - "NHSN's surveillance definitions (what counts as a CLABSI, a laboratory-identified C. difficile event, and so on) are not in the file; the data dictionary describes the measures in a paragraph."
+      - "The publisher's own release date (metadata 'modified' and 'released') is not stored, so load_within_refresh times our latest load."
+      - "Proposed GBD keys (catalog gbd.causes): C. difficile SIR to 'Diarrheal diseases' with pathogen 'Clostridium difficile', MRSA bacteremia SIR to 'Other infectious diseases' with pathogen 'Staphylococcus aureus', as cdc_haicviz_cdi and cdc_nhsn_ar_hai do. CLABSI, CAUTI and SSI are infection sites with no one GBD cause and are left unkeyed. Maintainer to confirm."

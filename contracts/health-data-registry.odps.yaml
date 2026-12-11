@@ -42,6 +42,17 @@ inputPorts:
       - type: canonicalUrl
         url: https://data.cdc.gov/
         description: CDC open data portal.
+  - name: data-cms-gov
+    tags: [cms, provider-data-catalog, csv]
+    customProperties:
+      - property: description
+        value: CMS's Provider Data Catalog (Care Compare data), read quarterly over HTTPS; each dataset's metadata record names its current CSV.
+      - property: license
+        value: public-domain-us-federal
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://data.cms.gov/provider-data/
+        description: CMS Provider Data Catalog.
   - name: www2-census-gov
     tags: [census, csv]
     customProperties:
@@ -334,6 +345,20 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_beam_report
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cms_hai_state
+    description: CMS Care Compare healthcare-associated infection results by state (CLABSI, CAUTI, SSI after colon surgery and abdominal hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period, standardized infection ratios with their published confidence limits.
+    type: tables
+    version: 0.1.0
+    contractId: cms_hai_state
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cms_hai_national
+    description: CMS Care Compare national standardized infection ratios for the same six healthcare-associated infection measures and period (no limits published).
+    type: tables
+    version: 0.1.0
+    contractId: cms_hai_national
     customProperties:
       - {property: hosted, value: true}
 customProperties:
