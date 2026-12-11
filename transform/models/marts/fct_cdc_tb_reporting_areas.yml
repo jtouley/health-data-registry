@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_tb_reporting_areas.odcs.yaml
     contract_id: fct_cdc_tb_reporting_areas
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - table_row
@@ -23,6 +23,7 @@ models:
       place:
         column: place_key
         keyedBy: key
+        level: place_level
       condition:
         column: condition
         keyedBy: label
@@ -38,6 +39,13 @@ models:
       name: fct_cdc_tb_reporting_areas_rows_match_int_cdc_tb_reporting_areas
       arguments:
         compare_model: ref('int_cdc_tb_reporting_areas')
+  - one_level_per_place:
+      name: fct_cdc_tb_reporting_areas_one_level_per_place
+      arguments:
+        place: place_key
+        level: place_level
+      config:
+        severity: warn
   columns:
   - name: table_row
     data_type: bigint
@@ -97,6 +105,67 @@ models:
         name: fct_cdc_tb_reporting_areas_place_key_filled
         config:
           severity: warn
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the row is, from CDC''s own table, so a comparison never mixes kinds: nation
+      (CDC''s United States row, the source contract''s totalRows), state (every other printed area, which the technical
+      notes put in the U.S. total: a state or DC; the source contract''s us_total_reconciles check warns when they
+      stop adding up to it), part of a state (New York State without New York City, footnote 2 and the source contract''s
+      partialPlaces), city (New York City, which footnote 2 says reports on its own), or territory or freely associated
+      state (the eight areas CDC''s footnote 1 names as outside the U.S. total). A blank spacer row keeps its row
+      and says it has no place. Compare places of one level only.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: reporting_area
+            blank: true
+          then: 'not keyed: a blank spacer row in CDC''s table'
+        - when:
+            column: is_total_row
+            equals: true
+          then: nation
+        - when:
+            column: reporting_area
+            oneOf:
+            - American Samoa
+            - Federated States of Micronesia
+            - Guam
+            - Republic of the Marshall Islands
+            - Northern Mariana Islands
+            - Puerto Rico
+            - Republic of Palau
+            - U.S. Virgin Islands
+          then: territory or freely associated state
+        - when:
+            column: reporting_area_partial_note
+            filled: true
+          then: part of a state
+        - when:
+            column: reporting_area
+            equals: New York City
+          then: city
+        otherwise: state
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_tb_reporting_areas_place_level_declared
+        arguments:
+          values:
+          - '''not keyed: a blank spacer row in CDC''''s table'''
+          - '''nation'''
+          - '''territory or freely associated state'''
+          - '''part of a state'''
+          - '''city'''
+          - '''state'''
+          quote: false
   - name: place_label
     data_type: varchar
     description: 'The reporting area''s name to show: CDC''s own name without its footnote marker (''United States'',
