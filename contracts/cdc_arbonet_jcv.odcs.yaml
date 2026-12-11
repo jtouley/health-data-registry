@@ -1,0 +1,203 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_arbonet_jcv
+name: "ArboNET Jamestown Canyon virus disease: human cases by state of residence and year, 2011-2025"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Human Jamestown Canyon virus disease cases reported to ArboNET by state of residence and year of illness onset, 2011 to 2025, for all disease cases and for neuroinvasive disease cases, as CDC publishes them behind the state map of its Jamestown Canyon virus historic data page."
+  usage: "Read one type of case for one state and year. Neuroinvasive cases are part of all disease cases, so the two are never added; the cumulative 2011-2025 rows are never added to the yearly rows. Compare places and years with the neuroinvasive rows (CDC's advice)."
+  limitations: "Counts by state of residence, not of exposure; only states with at least one case have a row; no state incidence; few cases a year; non-neuroinvasive disease is under-reported; finalized as of September 16, 2026; the file carries no column descriptions."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html", description: "CDC's historic data page: what ArboNET is, what 'All disease cases' includes, the limitations of ArboNET data and the finalization date (read 2026-12-11)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/jamestown-canyon/statistics/final-pages/data-visuals/explore-human-data.json", description: "The page's dashboard config: the state map that reads this file, its title and its filters (Type of case, Year) (read 2026-12-11)"}
+servers:
+  - id: www_cdc_gov
+    server: www.cdc.gov
+    type: https
+    location: https://www.cdc.gov/wcms/vizdata/live/ncezid_dvbd/JCV/jcv_hum_historic%20-%20Historic%20Sta.csv
+schema:
+  - name: cdc_arbonet_jcv
+    physicalName: cdc_arbonet_jcv
+    physicalType: table
+    logicalType: object
+    description: "One row per type of case x year (or the cumulative 2011-2025 period) x state of residence with at least one case: 210 rows over 25 places (the states) on 2026-12-11. Read from CDC's CSV as published; the adapter adds the file's address, fingerprint and fetch time."
+    dataGranularityDescription: "type of case x year x state"
+    customProperties:
+      - property: totalRows
+        value: "year LIKE '%-%'"
+        description: "CDC's cumulative rows, whose year is the period '2011-2025': for every type of case and state the cumulative count equals the sum of that state's yearly rows (checked on the whole file on 2026-12-11), an exact structural fact of this file. The 'All disease cases' rows also include the neuroinvasive rows of the same state and year (the page: 'All disease cases' includes all reported neuroinvasive and non-neuroinvasive disease cases); they are a different type of case, not a total row, and are never added to the neuroinvasive rows."
+      - {property: tableShape, value: surveillance_series}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "The whole file is Jamestown Canyon virus disease. The type column says whether a row counts all disease cases or neuroinvasive disease cases only. CDC's case definition (which CSTE arboviral definition, confirmed and probable cases or not) is not in the file or on the page (see openQuestions). Period is the year of illness onset, or the cumulative period on the total rows. No provisional flag: CDC calls the data finalized as of September 16, 2026."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+      - id: one_row_per_type_year_state
+        dimension: uniqueness
+        severity: warn
+        type: sql
+        description: "One row per type of case, year and state: observed on 2026-12-11 (no repeated type, year and state), and the map shows one count per state for one type and year, but not a key CDC states, so a warning."
+        query: "SELECT COUNT(*) FROM (SELECT type, year, state FROM {object} GROUP BY type, year, state HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: neuroinvasive_not_above_all_cases
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Neuroinvasive cases are some of all disease cases (the page: 'All disease cases' includes all reported neuroinvasive and non-neuroinvasive disease cases), so a state's neuroinvasive count for a year or period is never above its all-cases count, and never without one. Held on every row on 2026-12-11."
+        query: "SELECT COUNT(*) FROM (SELECT year, state, max(CASE WHEN type = 'All disease cases' THEN reported_cases END) AS all_cases, max(CASE WHEN type = 'Neuroinvasive disease cases' THEN reported_cases END) AS neuro FROM {object} GROUP BY year, state) WHERE neuro IS NOT NULL AND (all_cases IS NULL OR neuro > all_cases)"
+        mustBe: 0
+      - id: cumulative_rows_equal_their_years
+        dimension: accuracy
+        severity: warn
+        type: sql
+        description: "Each cumulative row ('2011-2025') equals the sum of the same state's and type's yearly rows: checked for every state and type on 2026-12-11, but not a rule CDC states, so a warning. This check adds yearly rows only to compare them with CDC's own total; no answer is built from the sum."
+        query: "SELECT COUNT(*) FROM (SELECT type, state, sum(CASE WHEN year LIKE '%-%' THEN reported_cases END) AS published_total, sum(CASE WHEN year NOT LIKE '%-%' THEN reported_cases END) AS yearly FROM {object} GROUP BY type, state) WHERE published_total IS NOT NULL AND (yearly IS NULL OR yearly <> published_total)"
+        mustBe: 0
+    properties:
+      - name: type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Which cases the row counts, as CDC writes it: 'All disease cases' (every reported Jamestown Canyon virus disease case, neuroinvasive and non-neuroinvasive) or 'Neuroinvasive disease cases' (neuroinvasive disease only). The map's 'Type of case' filter."
+        enum: [{value: "All disease cases"}, {value: "Neuroinvasive disease cases"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Type}
+      - name: year
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The year of illness onset as CDC writes it, kept as text: '2011' to '2025', or '2011-2025' on CDC's cumulative rows for the whole period (totalRows)."
+        examples: ["2011", "2025", "2011-2025"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Year}
+        quality:
+          - id: year_is_a_year_or_the_period
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every year is four digits, or two years joined by a hyphen for the cumulative rows (an exact structural fact of the file on 2026-12-11); anything else would be read neither as a year nor as a total."
+            query: "SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(year, '[0-9]{4}(-[0-9]{4})?')"
+            mustBe: 0
+      - name: state
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The patient's state of residence by its two-letter postal code as CDC writes it. Residence, not where the infection was acquired (CDC: 'reported by county of residence, not the location ... of exposure')."
+        examples: ["MI", "NY"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: State}
+      - name: reported_cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Human Jamestown Canyon virus disease cases of the row's type reported to ArboNET for residents of the state with illness onset in the year (or in the whole cumulative period), as published."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Reported Cases}
+          - {property: unit, value: "cases"}
+          - property: measureMeaning
+            value:
+              is: "CDC's count of human Jamestown Canyon virus disease cases reported to ArboNET for residents of one state, for one year of illness onset (or CDC's cumulative 2011-2025 period), either all disease cases or neuroinvasive disease cases only, as published (finalized as of September 16, 2026)."
+              isNot: "Not infections (many are mild or asymptomatic and never reported), not deaths or hospitalizations, and not cases by where the infection was acquired. Not an incidence: CDC publishes no state rate in this file. Non-neuroinvasive disease is under-reported, so all-cases counts are not for comparing places or years. Never added across types of case or to the cumulative row."
+        quality:
+          - id: total_cases_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of reported cases, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds types of case and the cumulative rows together)."
+          - id: cases_at_least_one
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 1}
+            dimension: conformity
+            severity: warn
+            description: "Only states with a case have a row, so a count is at least one (observed minimum 1 on 2026-12-11); a warning, since CDC states no rule."
+      - name: legend_categories
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The colour band CDC's map puts the count in, as CDC writes it ('1 to 3', '4 to 6', '7 to 10', '>10'): a display band for the map, kept as published and never used in place of the count."
+        enum: [{value: "1 to 3"}, {value: "4 to 6"}, {value: "7 to 10"}, {value: ">10"}]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: Legend categories}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the address of the file this row was read from."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the sha256 fingerprint of the file's raw bytes, as kept in the lake's raw store."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by CDC: when the file was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. Jamestown Canyon virus: Historic Data (2011-2025). ArboNET. Atlanta: U.S. Department of Health and Human Services. https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete file as a dated, append-only load: CDC finalizes each season the following year and replaces the file at the same address (finalized as of September 16, 2026, on 2026-12-11), so earlier years can change."
+  - {property: geographyBasis, value: "the patient's state of residence (CDC: 'Surveillance data are reported by county of residence, not the location (county or state) of exposure'); the states as present"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the file suppresses no count. CDC's advice that non-neuroinvasive disease is under-reported and not for comparisons across places or years is a caveat on every answer."}}
+  - property: openQuestions
+    value:
+      - "Freshness: the publisher's own update date is not stored, so load_within_refresh times our latest load against the annual cadence."
+      - "Licence: neither the file nor the page states a licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
+      - "Codebook: the file has no column descriptions and CDC publishes no data dictionary for it. Column meanings come from the page, its dashboard config and the file's own structure."
+      - "Case definition: which CSTE arboviral case definition applies, and whether the counts are confirmed and probable cases together, is not stated on the page or in the file. Maintainer to read ArboNET's surveillance guidance and add it."
+      - "Year: the page's charts are by year of illness onset; this file's year is read the same way (the map shares their filters), not stated for the file itself."
+      - "A state with no row for a year: zero reported cases, or not reported? CDC prints no zero rows; answers say there is no published count."
+      - "Non-neuroinvasive cases are not published as their own rows. They could be read as all cases minus neuroinvasive cases, but that is a figure computed here; no series offers it until a maintainer decides it should."
+      - "Legend bands: CDC's bands are '1 to 3', '4 to 6', '7 to 10' and '>10'; display only, never read in place of the count."
+      - "One file per disease: West Nile (cdc_arbonet_wnv) and the other ArboNET diseases each have their own file at their own address, so each is its own dataset. Reading them as one dataset with a disease column would need an adapter that reads several files."
+      - "GBD: GBD 2023 has no Jamestown Canyon virus cause (the IHME connector, 11 Dec 2026). Mapping neuroinvasive disease to GBD's 'Encephalitis' would be a guess, so none is made. Maintainer to decide."

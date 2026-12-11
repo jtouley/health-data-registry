@@ -1,0 +1,72 @@
+id: cdc_arbonet_jcv
+title: "ArboNET Jamestown Canyon virus disease: human cases by state of residence and year, all cases and neuroinvasive disease, 2011-2025"
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for Emerging and Zoonotic Infectious Diseases (NCEZID), Division of Vector-Borne Diseases (ArboNET)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [vector_borne]
+years: {start: 2011, end: 2025}
+geography: [state]
+shape: surveillance_series
+grain: "One row is one type of case (all Jamestown Canyon virus disease cases, or neuroinvasive disease cases only), one year of illness onset (or CDC's cumulative 2011-2025 row) and one state of residence (a state), giving the human disease cases reported to ArboNET, as CDC publishes them behind its Jamestown Canyon virus historic data map."
+refresh: annual
+licence:
+  # Neither the file nor the historic data page states a licence (read 2026-12-11); public-domain-us-federal is
+  # assumed from its being a CDC work (17 USC 105), as for cdc_arbonet_wnv. The contract carries it as an open
+  # question for the maintainer.
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Jamestown Canyon virus: Historic Data (2011-2025). ArboNET. Atlanta: U.S. Department of Health and Human Services. https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.), title [Data set], publisher, retrieval date and URL. <retrieved_at> is filled
+# from the snapshot's fetch time.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: https_file
+  host: www.cdc.gov
+  dataset: jcv-human-historic-by-state
+  # The historic data page's map 'Jamestown Canyon virus disease cases reported by state of residence from year(s) and type of case selected above' reads this file: the page's dashboard config
+  # (/jamestown-canyon/statistics/final-pages/data-visuals/explore-human-data.json, read 2026-12-11) names it as the map's dataUrl. The same layout as cdc_arbonet_wnv's file.
+  landing_url: https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html
+  api_url: https://www.cdc.gov/wcms/vizdata/live/ncezid_dvbd/JCV/jcv_hum_historic%20-%20Historic%20Sta.csv
+  https_file:
+    format: csv
+codebook_url: https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html
+caveats:
+  - "Neuroinvasive disease is a subset of all disease cases: each 'All disease cases' row includes the neuroinvasive cases of the same state and year (CDC: \"The 'Type of case' selection option 'All disease cases' includes all reported neuroinvasive and non-neuroinvasive disease cases\"). The two rows are never added."
+  - "CDC: 'Cases of mild illness (non-neuroinvasive disease) are more likely to be underreported compared to more severe disease (neuroinvasive) cases ... Surveillance data for non-neuroinvasive disease should not be used to make comparisons of disease activity between different locations or over time.' Compare places and years with the neuroinvasive rows."
+  - "CDC: 'Surveillance data are reported by county of residence, not the location (county or state) of exposure.' The state is where the patient lives."
+  - "Only states that reported at least one case appear for a year: a state with no row has no published count for that year (CDC prints no zero rows). Whether a missing state means none were reported is not stated."
+  - "The '2011-2025' rows are CDC's cumulative counts for the whole period; they equal the sum of the yearly rows (checked for every state and type on 2026-12-11) and sit beside them, never added again."
+  - "CDC: 'All data are finalized as of September 16, 2026.' Year is the year of illness onset (the page's charts are by onset). The current season (2026) is preliminary and is not in this file."
+  - "Counts only: CDC publishes no state incidence in this file. A rate per 100,000 here is computed from the Census population of the state of residence; with so few cases a year, read any rate with care."
+gbd:
+  location_column: state
+  causes: []
+  no_cause: "GBD 2023 has no Jamestown Canyon virus cause: the IHME GBD connector's lookup_term found none on 11 Dec 2026. Neuroinvasive disease spans encephalitis, meningitis and acute flaccid paralysis, so no single GBD cause is assumed."
+conditions:
+  dimension: null
+  # Provenance: the whole file is Jamestown Canyon virus disease (its address and the page's map title, read 2026-12-11).
+  source: "The whole file is CDC's ArboNET Jamestown Canyon virus disease human cases (the map title 'Jamestown Canyon virus disease cases reported by state of residence' on CDC's historic data page, checked 11 Dec 2026)."
+  labels:
+    - "Jamestown Canyon virus disease"
+  aliases:
+    - alias: "Jamestown Canyon virus"
+      label: "Jamestown Canyon virus disease"
+      source: "https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html (CDC's historic data page: 'The visuals on this dashboard display Jamestown Canyon virus data from 2011 – 2025'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "Jamestown Canyon"
+      label: "Jamestown Canyon virus disease"
+      source: "https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html (CDC's page path /jamestown-canyon/ for the same data; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "Jamestown Canyon virus neuroinvasive disease"
+      label: "Jamestown Canyon virus disease"
+      source: "https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html (the map's 'Type of case' filter names 'Neuroinvasive disease cases' of Jamestown Canyon virus disease; read 2026-12-11)"
+      review: publisher_codebook
+contract: contracts/cdc_arbonet_jcv.odcs.yaml
+semantic_model: semantic/cdc_arbonet_jcv.yaml
+status: draft
+hosting: public
