@@ -4,6 +4,9 @@
 (template/.claude/skills/<name>/SKILL.md), the plugin (plugin/), its marketplace (.claude-plugin/marketplace.json)
 and the tool lists in README.md, docs/tools.md and CLAUDE.md.
 Skill folders that no longer match a workflow are removed.
+`--check` writes nothing and fails, listing each file, if any of those files differs from what `make docs` would
+write (the pre-commit hook `generated-current`, through `scripts/commit_checks.py generated`; the same check as CI's
+"Generated files are current" step).
 
 `make kit` (--kit DIR) builds the Claude Projects kit into DIR (default dist/projects-kit, ignored by git): the
 Project instructions, the knowledge files and one upload zip per skill. DIR is emptied first.
@@ -11,6 +14,7 @@ Project instructions, the knowledge files and one upload zip per skill. DIR is e
 
 import argparse
 import shutil
+import sys
 from pathlib import Path
 
 from health_data_registry import distribution
@@ -36,14 +40,53 @@ def write_docs() -> None:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding="utf-8")
         print(f"wrote {rel}")
-    table = distribution.tool_table()
-    for rel in distribution.TOOL_LIST_FILES:
+    for rel, new in tool_lists().items():
         path = root / rel
-        text = path.read_text(encoding="utf-8")
-        new = distribution.with_tool_table(text, table)
-        if new != text:
+        if new != path.read_text(encoding="utf-8"):
             path.write_text(new, encoding="utf-8")
             print(f"wrote the tool list in {rel}")
+
+
+def tool_lists() -> dict[str, str]:
+    """Each file that carries the generated tool list, as `make docs` would leave it."""
+    table = distribution.tool_table()
+    return {
+        rel: distribution.with_tool_table((root / rel).read_text(encoding="utf-8"), table)
+        for rel in distribution.TOOL_LIST_FILES
+    }
+
+
+def stale_skill_dirs() -> list[Path]:
+    keep = {w.name for w in SKILLS}
+    found: list[Path] = []
+    for skills_dir in (root / SKILLS_DIR, root / distribution.PLUGIN_DIR / "skills"):
+        if skills_dir.is_dir():
+            found += sorted(d for d in skills_dir.iterdir() if d.is_dir() and d.name not in keep)
+    return found
+
+
+def docs_drift() -> list[str]:
+    """What `make docs` would change, one line per file; empty when every generated file is current."""
+    out = [f"{d.relative_to(root)}/ matches no workflow, so make docs removes it" for d in stale_skill_dirs()]
+    expected = {**generated_files(), **distribution.plugin_files(root), **tool_lists()}
+    for rel, text in expected.items():
+        path = root / rel
+        if not path.is_file():
+            out.append(f"{rel} is missing")
+        elif path.read_text(encoding="utf-8") != text:
+            out.append(f"{rel} differs")
+    return out
+
+
+def check_docs() -> int:
+    drift = docs_drift()
+    if not drift:
+        return 0
+    print("Generated files are out of date (make docs would change them):", file=sys.stderr)
+    for line in drift:
+        print(f"  {line}", file=sys.stderr)
+    print("Run `make docs`, then stage what it wrote.", file=sys.stderr)
+    return 1
 
 
 def write_kit(out: Path) -> None:
@@ -59,7 +102,12 @@ def write_kit(out: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--kit", metavar="DIR", type=Path, help="build the Claude Projects kit into DIR")
+    parser.add_argument(
+        "--check", action="store_true", help="fail if make docs would change a file; write nothing"
+    )
     args = parser.parse_args()
+    if args.check:
+        sys.exit(check_docs())
     if args.kit:
         write_kit(args.kit if args.kit.is_absolute() else root / args.kit)
     else:

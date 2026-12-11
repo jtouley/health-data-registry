@@ -7,6 +7,7 @@ select
   "state_name" as "place",
   "state_usps" as "state_usps",
   "state_fips" as "state_fips",
+  case when regexp_full_match(cast("state_fips" as varchar), '[0-9]{2}') then 'US-' || "state_fips" else 'not keyed (state FIPS code ' || "state_fips" || ')' end as "place_key",
   "rate" as "rate",
   case when trim(cast("condition" as varchar)) = 'Congenital syphilis' then 'per 100,000 live births' else 'per 100,000 population' end as "rate_unit",
   "rate_flag" as "rate_flag",

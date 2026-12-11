@@ -4,6 +4,5 @@
 select
   stg.*,
   false AS "is_total_row",
-  CASE trim("rate_flag") WHEN 'NA' THEN 'no rate available: CDC''s map category for the row reads ''Unavailable''. The 2023 report gives the reasons: American Samoa and the Northern Mariana Islands began providing data in 2018, the US Virgin Islands'' 2018 data are not available, and Maryland''s 2021 data were suppressed after a network security incident (report pages 43, 98, 139 and 171). Never a zero.' ELSE NULL END AS "rate_flag_meaning",
-  false AS "rate_flag_not_reported"
+  CASE trim("rate_flag") WHEN 'NA' THEN 'no rate available: CDC''s map category for the row reads ''Unavailable''. The 2023 report gives the reasons: American Samoa and the Northern Mariana Islands began providing data in 2018, the US Virgin Islands'' 2018 data are not available, and Maryland''s 2021 data were suppressed after a network security incident (report pages 43, 98, 139 and 171). Never a zero.' ELSE NULL END AS "rate_flag_meaning"
 from {{ ref('stg_cdc_sti_state_rates') }} as stg

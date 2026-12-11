@@ -1,0 +1,196 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: readiness_runs
+name: Go-live readiness runs (control-plane export)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every go-live run (hard rule 17): one sealed, newly written question set, answered through the real MCP server and judged by an evaluator (the three-agent pipeline in eval/README.md, Go-live runs), for one dataset at one exact contract text. Numbered by seq in the order recorded."
+  usage: "The passing runs are the contract's review (hard rule 3 as of 2 Dec 2026). A dataset goes live (a published hub release, served by the hosted server) only when its contract text has as many passing runs, each from a different question set, as control_plane/golive.yaml requires (golive.py). Every reader checks the file against the sha256 in control_plane/readiness_runs/manifest.json, then the numbering, the count and every rule (golive.validate_export), before using any of it. Rows are only ever added, in a pull request that changes nothing else."
+  limitations: "Holds scores and counts only: never a question, an expected answer or a reply, which stay sealed (hard rule 14). A run says how one model answered one set on one day; it is not a measure of the data."
+servers:
+  - id: control_plane
+    server: repository
+    type: local
+    location: control_plane/readiness_runs/events.ndjson
+    description: "The control-plane export (ADR 0017), written by `health-data-registry readiness export` from the append-only log in the lake's ops folder and committed through a pull request of its own; $HDR_CONTROL_PLANE (an absolute path) overrides its folder."
+schema:
+  - name: readiness_runs
+    physicalName: readiness_runs
+    physicalType: table
+    logicalType: object
+    description: "One row per go-live run, numbered by seq in the order recorded."
+    customProperties:
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: seq
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The run's place in the log: 1 for the first, then one more for each run after it. Never reused and never renumbered."
+        customProperties: [{property: role, value: dimension}]
+      - name: dataset_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The catalogued dataset the question set was written for."
+        customProperties: [{property: role, value: dimension}]
+      - name: contract_version
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The dataset's contract version when the run was made."
+        customProperties: [{property: role, value: dimension}]
+      - name: contract_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 of the exact contract file the run was made against. A run counts only for this text: a changed contract needs new question sets and new runs."
+        customProperties: [{property: role, value: attribute}]
+      - name: set_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 of the sealed question set's plaintext (control_plane/readiness_runs/sets.jsonl names it). A set is used once: no two rows share one, whether the run passed or not."
+        customProperties: [{property: role, value: attribute}]
+      - name: questions
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "How many questions the set holds."
+        customProperties: [{property: role, value: attribute}]
+      - name: not_scored
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Questions the judge found the key wrong for (fix class key_error): left out of the score's denominator, and filed against the writer prompt."
+        customProperties: [{property: role, value: attribute}]
+      - name: answer_questions
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "How many of the questions expect an answer with numbers (expected class ANSWER); the rest expect a correct decline, hand-off or clarifying question."
+        customProperties: [{property: role, value: attribute}]
+      - name: correct
+        physicalType: DOUBLE
+        logicalType: number
+        required: true
+        description: "The credit eval/score.py computed from the judge's criteria (eval/rubric.md), over the scored questions: a correct question counts scoring.correct, a partly correct one scoring.partly_correct (control_plane/golive.yaml), anything else 0. The judge never scores."
+        customProperties: [{property: role, value: attribute}]
+      - name: answered
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "How many questions were answered: for a question expecting numbers, a finished reply that shows them; for one expecting a decline, hand-off or clarifying question, a reply that does exactly that. A refusal or an empty reply is not answered."
+        customProperties: [{property: role, value: attribute}]
+      - name: score
+        physicalType: DOUBLE
+        logicalType: number
+        required: true
+        description: "correct divided by the scored questions (questions minus not_scored), rounded to 4 decimals."
+        customProperties: [{property: role, value: attribute}]
+      - name: answered_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: true
+        description: "answered divided by the scored questions, rounded to 4 decimals."
+        customProperties: [{property: role, value: attribute}]
+      - name: writer_model
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The model that wrote the question set from its context pack (eval/golive/prompts/writer.md)."
+        customProperties: [{property: role, value: attribute}]
+      - name: answerer_model
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The model that answered the questions through the real MCP server, seeing only the questions and the server (eval/golive/prompts/answerer.md)."
+        customProperties: [{property: role, value: attribute}]
+      - name: evaluator_model
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The model that judged each answer against the set's expected answers and the full tool-call log (eval/golive/prompts/evaluator.md)."
+        customProperties: [{property: role, value: attribute}]
+      - name: prompts_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 of the three role prompts together (eval/golive/prompts/, golive_eval.prompts_sha256), as the run used them."
+        customProperties: [{property: role, value: attribute}]
+      - name: rubric_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 of the evaluator's rubric and output schema together (eval/golive/rubric.md and evaluation.schema.json), as the run used them."
+        customProperties: [{property: role, value: attribute}]
+      - name: server_commit
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The git commit of the server the questions were asked through."
+        customProperties: [{property: role, value: attribute}]
+      - name: checks
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The checks that passed for this dataset just before the run, comma-separated in a fixed order (golive.REQUIRED_CHECKS: validate, models, conformance, guard). A run is recorded only when all of them passed."
+        customProperties: [{property: role, value: attribute}]
+      - name: scorer_version
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "eval/score.py's version (SCORER_VERSION), which computed the score."
+        customProperties: [{property: role, value: attribute}]
+      - name: precheck_disagreements
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Questions where eval/scorer.py's rule-based fabrication check found a number no tool returned that the judge didn't list as invented; each scored 0 (the stricter check stands)."
+        customProperties: [{property: role, value: attribute}]
+      - name: fix_items
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "How many concrete fix items the evaluator listed (each classified by where the fix belongs: contract, semantic model or context, mart or dbt, tool code, or catalog). The items themselves stay with the run's files in the private ops dataset, since they can quote a sealed question."
+        customProperties: [{property: role, value: attribute}]
+      - name: fix_items_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 of the run's fix-item list (fix_items.json), so the list kept privately can be matched to this run."
+        customProperties: [{property: role, value: attribute}]
+      - name: input_tokens
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Input tokens billed at the full rate across every Claude API call of the run (its share of the writer's calls, the answerer's and the judge's), as the API reported them. The per-call figures are in the run's usage.json."
+        customProperties: [{property: role, value: attribute}]
+      - name: cache_read_input_tokens
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Input tokens read from the prompt cache across the run's API calls (prompt caching: the versioned prompt and the context pack or key come first and are cached)."
+        customProperties: [{property: role, value: attribute}]
+      - name: cache_creation_input_tokens
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Input tokens written to the prompt cache across the run's API calls."
+        customProperties: [{property: role, value: attribute}]
+      - name: run_at
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "When the run finished, as an ISO 8601 time in UTC. Kept as the text written; seq, not this time, orders runs."
+        customProperties: [{property: role, value: attribute}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None: runs are recorded, not measured."}}
+  - property: openQuestions
+    value:
+      - "domain: the registry requires one on every contract; infectious_disease names the project these runs govern, not a field of medicine these rows describe."

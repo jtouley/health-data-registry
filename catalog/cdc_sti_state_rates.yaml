@@ -23,6 +23,11 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention. Sexually Transmitted Infections Surveillance 2023. Atlanta: US Department of Health and Human Services; 2024. Data files: https://stacks.cdc.gov/view/cdc/255132 (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.), title [Data set], publisher, retrieval date and URL. <retrieved_at> is filled
+# from the snapshot's fetch time. No year is declared, so the citation carries the retrieval date, as every entry's does.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   type: https_file
   host: stacks.cdc.gov

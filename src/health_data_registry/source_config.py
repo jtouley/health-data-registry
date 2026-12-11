@@ -20,7 +20,15 @@ import functools
 import re
 from typing import Any, Final, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 # The closed set of adapter types (ADR 0016: a new type is a new ADR). adapters.TYPES registers one behaviour for
 # each, and a test checks that the two agree.
@@ -136,6 +144,20 @@ class SocrataConfig(Strict):
     """SODA 2.x: rows per page (this repo's default, 50,000; SODA itself returns 1,000 when no $limit is sent)."""
 
     page_size: int = cap(50_000, ceiling=50_000)
+    # Which columns each page asks for. "contract" names the contract's columns in $select, and a list too long for
+    # one link is refused. "all" sends no $select and fetches every column the publisher serves, for a contract too
+    # wide for one link (NHSN's 322); staging still reads only the contract's columns. Declared here, so a reviewer
+    # sees it and it is part of the source's method digest.
+    select: Literal["contract", "all"] = "contract"
+
+    @model_serializer(mode="wrap")
+    def _default_select_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # The default isn't written out, so the method digest (and so the snapshot identity) of every Socrata source
+        # that doesn't set it stays what it was before the setting existed.
+        data: dict[str, Any] = handler(self)
+        if self.select == "contract":
+            data.pop("select", None)
+        return data
 
 
 class ODataConfig(Strict):
@@ -323,6 +345,13 @@ class ListingConfig(Strict):
         return self
 
 
+# Fields an adapter adds to every row itself (adapters.DOCUMENT_FIELDS, and failed_checks when a source reconciles):
+# an html table's row_field can't take one of these names, or the load would refuse for a reason the catalog made.
+ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset(
+    {"document_url", "document_sha256", "document_retrieved_at", "failed_checks"}
+)
+
+
 class HtmlTableConfig(Strict):
     """HTML pages: one ``<table>`` by selector (shape table), or a listing of item pages (shape listing)."""
 
@@ -332,6 +361,9 @@ class HtmlTableConfig(Strict):
     header_separator: str | None = (
         None  # spanning header cells joined by this; unset: a spanning header is refused
     )
+    # Shape table: each body row also carries its 1-based position in the table under this field name, as
+    # metadata (hard rule 15), so rows the publisher printed alike (blank spacer rows) stay apart. Unset: none.
+    row_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,40}$")
     listing: ListingConfig | None = None
 
     @field_validator("table_selector")
@@ -345,6 +377,12 @@ class HtmlTableConfig(Strict):
             raise ValueError("shape table names a table_selector and no listing")
         if self.shape == "listing" and (self.listing is None or self.table_selector is not None):
             raise ValueError("shape listing gives a listing block and no table_selector")
+        if self.shape == "listing" and self.row_field is not None:
+            raise ValueError("row_field applies to shape table only")
+        if self.row_field is not None and self.row_field in ROW_FIELD_RESERVED:
+            raise ValueError(
+                f"row_field {self.row_field} is a field the adapter itself adds to every row; name it something else"
+            )
         return self
 
 

@@ -335,8 +335,3 @@ models:
       empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
-  - name: rate_flag_not_reported
-    data_type: boolean
-    description: 'Always false: the contract declares no rate_flag code as not reported.'
-    meta:
-      derived_from_contract: true

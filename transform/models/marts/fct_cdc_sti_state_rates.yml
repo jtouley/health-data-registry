@@ -21,8 +21,8 @@ models:
     - place
     conformed_dimensions:
       place:
-        column: state_fips
-        keyedBy: fips
+        column: place_key
+        keyedBy: key
       condition:
         column: condition
         keyedBy: label
@@ -102,6 +102,34 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The conformed place key, in dim_place''s key grammar (ADR 0020): US- and the two-digit state FIPS
+      code, such as ''US-26'' for Michigan or ''US-72'' for Puerto Rico. A row whose FIPS code is not two digits
+      is not keyed: its key says so, and it never joins as a state.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: state_fips
+            matches: '[0-9]{2}'
+          then:
+            concat:
+            - text: US-
+            - state_fips
+        otherwise:
+          concat:
+          - text: 'not keyed (state FIPS code '
+          - state_fips
+          - text: )
+    constraints:
+    - type: not_null
   - name: rate
     data_type: double
     description: Rate of reported cases as CDC published it, in the unit rate_unit names. Whole numbers for chlamydia,
@@ -127,10 +155,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: rate_unit
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: condition
+            equals: Congenital syphilis
+          then: per 100,000 live births
+        otherwise: per 100,000 population
     constraints:
     - type: not_null
     data_tests:
@@ -181,10 +216,17 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: rate_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: rate
+            filled: true
+          then: published
+        otherwise: 'not published: CDC wrote a code (see rate_flag and rate_flag_meaning)'
     constraints:
     - type: not_null
     data_tests:
@@ -228,10 +270,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: year
     constraints:
     - type: not_null
   - name: coverage_note
@@ -242,10 +286,13 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: coverage_note
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value:
+          sourceContract: geographyBasis
     constraints:
     - type: not_null
   - name: snapshot_id
