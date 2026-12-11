@@ -252,7 +252,8 @@ def test_raw_source_declares_fields_as_text_with_the_contract_version(tmp_path: 
     assert t["name"] == "toy_cases"
     assert t["meta"] == {"raw_contract_version": "0.1.0", "contract": "contracts/toy_cases.odcs.yaml",
                          "load": "snapshot", "load_key": [], "updated_field": None,
-                         "plugin": "hdr_raw", "source_fields": ["label", "m1", "m2", "states", "year"]}  # fmt: skip
+                         "plugin": "hdr_raw", "source_fields": ["label", "m1", "m2", "states", "year"],
+                         "live_only": False}  # fmt: skip
     assert [c["name"] for c in t["columns"]] == ["label", "m1", "m2", "states", "year", *PROVENANCE]
     assert {c["data_type"] for c in t["columns"]} == {"varchar"}
     cols = {c["name"]: c["description"] for c in t["columns"]}
