@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_covid_adult_coverage.odcs.yaml
     contract_id: cdc_covid_adult_coverage
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - geographic_name

@@ -1,7 +1,7 @@
 # CI timing probes: fixed, tiny synthetic changes, each with the jobs a pull request's run must select for it and
 # the time it must fit. Like the eval questions, they pin behaviour: tests/test_ci_probes.py checks every probe's
 # selection offline on every run that can affect it (scripts/ci_impact.py, scripts/mutate_changed.py), and
-# `python scripts/ci_probe.py apply NAME` makes the change in a checkout, for a live timing run on a pre-pr branch.
+# `python scripts/ci_probe.py apply NAME` makes the change in a checkout, for a live timing run on a draft pull request.
 #
 # Each probe:
 #   edit: append (a line at the end of `path`), function (a comment line as the first line of `function`'s body

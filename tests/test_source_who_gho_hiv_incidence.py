@@ -26,6 +26,8 @@ from health_data_registry.store import RawFetch
 ROOT = Path(__file__).resolve().parents[1]
 DS = "who_gho_hiv_incidence"
 URL = "https://ghoapi.azureedge.net/api/SDGHIV"
+# The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
+PROV = ("live-20260101T000000Z-test", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
 
 def _row(
@@ -74,13 +76,16 @@ def _table(out: Any) -> list[dict[str, Any]]:
     return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
 
 
-def test_read_live_never_stored_and_no_dbt_model() -> None:
+def test_read_live_never_stored_and_its_models_run_only_in_memory() -> None:
+    """Never stored, so its staging, intermediate and mart models are generated but switched off on the lake (the
+    maintainer's decision of 2 Dec 2026): they run in memory on each live read, from live_models.yml."""
     reg = load_registry(ROOT)
     ds = reg.get(DS)
     assert ds.entry.tier == "live" and not ds.entry.licence.redistribution and not ds.entry.hosted
-    files = transform_gen.generate(reg)
-    assert not any(DS in str(p) for p in files)
-    assert DS not in transform_gen.raw_sources(reg)
+    names = {f"stg_{DS}", f"int_{DS}", f"fct_{DS}"}
+    assert {p.stem for p in transform_gen.generate(reg) if p.suffix == ".sql"} >= names
+    assert transform_gen.live_model_names(reg) >= names
+    assert DS not in {d.id for d in transform_gen.stored(reg)}
 
 
 def test_both_sexes_with_its_bounds_and_whos_terms_on_every_answer(
@@ -133,13 +138,21 @@ def test_an_omitted_field_refuses_the_source_in_memory_only() -> None:
     reg = load_registry(ROOT)
     con = duckdb.connect()
     good = load_live(
-        con, reg.get(DS), [{k: (None if v is None else str(v)) for k, v in r.items()} for r in ROWS]
+        con,
+        reg.get(DS),
+        [{k: (None if v is None else str(v)) for k, v in r.items()} for r in ROWS],
+        provenance=PROV,
     )
     assert good.staging.row_count == len(ROWS)
     assert all(r["status"] == "pass" for r in good.quality.results), good.quality.results
     con.execute(f'DROP TABLE "{DS}"')
     with pytest.raises(ContractLayoutRefused):
-        load_live(con, reg.get(DS), [{k: str(v) for k, v in r.items() if k != "Dim1"} for r in ROWS])
+        load_live(
+            con,
+            reg.get(DS),
+            [{k: str(v) for k, v in r.items() if k != "Dim1"} for r in ROWS],
+            provenance=PROV,
+        )
 
 
 def test_an_estimate_outside_its_bounds_warns_and_is_shown_as_published() -> None:
@@ -147,7 +160,10 @@ def test_an_estimate_outside_its_bounds_warns_and_is_shown_as_published() -> Non
     con = duckdb.connect()
     bad = [*ROWS[:4], _row(9, "GLOBAL", "GLOBAL", 2024, "SEX_BTSX", 0.5, 0.15, 0.27)]
     got = load_live(
-        con, reg.get(DS), [{k: (None if v is None else str(v)) for k, v in r.items()} for r in bad]
+        con,
+        reg.get(DS),
+        [{k: (None if v is None else str(v)) for k, v in r.items()} for r in bad],
+        provenance=PROV,
     )
     status = {r["test"]: r["status"] for r in got.quality.results}
     assert status["bounds_hold_the_estimate"] == "warn"
@@ -179,6 +195,7 @@ def _statuses(rows: list[dict[str, Any]]) -> dict[str, str]:
         duckdb.connect(),
         reg.get(DS),
         [{k: (None if v is None else str(v)) for k, v in r.items()} for r in rows],
+        provenance=PROV,
     )
     assert not got.quality.rule_errors, got.quality.rule_errors
     return {str(r["test"]): str(r["status"]) for r in got.quality.results}
@@ -232,6 +249,7 @@ def test_a_row_without_a_sex_is_kept_and_its_check_fails() -> None:
         duckdb.connect(),
         reg.get(DS),
         [{k: (None if v is None else str(v)) for k, v in r.items()} for r in rows],
+        provenance=PROV,
     )
     assert got.staging.row_count == len(rows)
     assert {str(r["test"]): str(r["status"]) for r in got.quality.results}["every_row_has_a_sex"] == "fail"

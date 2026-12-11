@@ -4,9 +4,10 @@ models:
 - name: fct_cdc_nhsn_ar_hai
   description: 'One row per published cell of cdc_nhsn_ar_hai: every row of the latest load, none removed, none
     added. Grain: year x place level x place x infection type x phenotype x age group x sex x teaching status x
-    hospital size x facility type x procedure x unit type, the source contract''s granularity (unique over the full
-    table, 2,627,313 rows, checked live 2026-12-02). Each stratifier has an ''All ...'' margin value; a row is read
-    with every other stratifier pinned, never summed across one.'
+    hospital size x facility type x procedure x unit type, the source contract''s granularity: unique over the full
+    table (2,627,313 rows, checked live 2026-12-02) but not declared as a key, since the source contract declares
+    none; its candidateKey is watched by a warning-level dbt test until a maintainer confirms it. Each stratifier
+    has an ''All ...'' margin value; a row is read with every other stratifier pinned, never summed across one.'
   config:
     materialized: table
     contract:
@@ -18,19 +19,7 @@ models:
     contract_id: fct_cdc_nhsn_ar_hai
     contract_version: 0.1.0
     contract_status: draft
-    primary_key: &id001
-    - year
-    - place_level
-    - place
-    - infection_type
-    - phenotype
-    - age_group
-    - sex
-    - teaching_status
-    - hospital_size
-    - facility_type
-    - surgical_procedure
-    - unit_type
+    primary_key: []
     conformed_dimensions:
       place:
         column: place
@@ -43,14 +32,28 @@ models:
         column: year
         grain: year
   data_tests:
-  - one_row_per_key:
-      name: fct_cdc_nhsn_ar_hai_one_row_per_year_place_level_place_infection_type_phenotype_age_group_sex_teaching_status_hospital_size_facility_type_surgical_procedure_unit_type
-      arguments:
-        columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: fct_cdc_nhsn_ar_hai_rows_match_int_cdc_nhsn_ar_hai
       arguments:
         compare_model: ref('int_cdc_nhsn_ar_hai')
+  - one_row_per_key:
+      name: fct_cdc_nhsn_ar_hai_candidate_key_holds
+      arguments:
+        columns:
+        - year
+        - place_level
+        - place
+        - infection_type
+        - phenotype
+        - age_group
+        - sex
+        - teaching_status
+        - hospital_size
+        - facility_type
+        - surgical_procedure
+        - unit_type
+      config:
+        severity: warn
   columns:
   - name: year
     data_type: bigint
@@ -320,19 +323,46 @@ models:
       missing_codes: []
   - name: value_status
     data_type: varchar
-    description: 'Why percent_resistant is or isn''t there: ''published''; ''not calculated: fewer isolates tested
-      than CDC''s minimum for a percent'', where CDC published a count of tested isolates under the source contract''s
-      unreliableRule threshold (20: CDC calculates a percent only from 20 tested isolates, column description);
-      ''suppressed by CDC'', where CDC''s suppression indicator is true; or ''not published: CDC gives no count
-      and no reason'', where CDC published neither a percent nor a count and its suppression indicator is empty.
-      It qualifies the row and removes nothing.'
+    description: 'Why percent_resistant is or isn''t there, read in this order: ''published''; ''suppressed by CDC'',
+      where CDC''s suppression indicator is true (shown first, so CDC''s own flag is never hidden behind another
+      reason; isolates_tested still shows any count); ''not calculated: fewer isolates tested than CDC''s minimum
+      for a percent'', where CDC published a count of tested isolates under the source contract''s unreliableRule
+      threshold (20: CDC calculates a percent only from 20 tested isolates, column description); ''not published:
+      CDC gives a count of tested isolates but no percent and no reason'', where the count is 20 or more; ''not
+      published: CDC gives no count, and its suppression indicator says not suppressed'', where there is no count
+      and the indicator is false; or ''not published: CDC gives no count and no reason'', where there is no count
+      and the indicator is empty. It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: value_status
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_resistant
+            filled: true
+          then: published
+        - when:
+            column: suppressed
+            equals: true
+          then: suppressed by CDC
+        - when:
+            column: isolates_tested
+            below:
+              sourceContract: unreliableRule.threshold
+          then: 'not calculated: fewer isolates tested than CDC''s minimum for a percent'
+        - when:
+            column: isolates_tested
+            filled: true
+          then: 'not published: CDC gives a count of tested isolates but no percent and no reason'
+        - when:
+            column: suppressed
+            equals: false
+          then: 'not published: CDC gives no count, and its suppression indicator says not suppressed'
+        otherwise: 'not published: CDC gives no count and no reason'
     constraints:
     - type: not_null
     data_tests:
@@ -341,8 +371,10 @@ models:
         arguments:
           values:
           - '''published'''
-          - '''not calculated: fewer isolates tested than CDC''''s minimum for a percent'''
           - '''suppressed by CDC'''
+          - '''not calculated: fewer isolates tested than CDC''''s minimum for a percent'''
+          - '''not published: CDC gives a count of tested isolates but no percent and no reason'''
+          - '''not published: CDC gives no count, and its suppression indicator says not suppressed'''
           - '''not published: CDC gives no count and no reason'''
           quote: false
   - name: is_total_row
@@ -366,10 +398,12 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: period_grain
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: year
     constraints:
     - type: not_null
   - name: coverage_note
@@ -382,10 +416,13 @@ models:
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: coverage_note
+      source_field: null
       unit: null
       codes: []
       missing_codes: []
+      derived_by:
+        value: 'unresolved: the dataset doesn''t say whether places are by facility location or patient residence
+          (see the source contract''s openQuestions), so set them beside residence-based figures with care'
     constraints:
     - type: not_null
   - name: snapshot_id

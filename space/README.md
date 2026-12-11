@@ -23,6 +23,7 @@ source, version and method.
   [open data hub](https://huggingface.co/datasets/jtouley/health-data-registry), and reads WHO data live from
   WHO without storing it.
 - It never asks for, accepts or stores patient information.
-- Your questions are not logged. See [PRIVACY.md](PRIVACY.md).
+- Your questions are not logged. The server counts only which tool was used, whether it answered, refused or
+  failed, and roughly how long it took. See [PRIVACY.md](PRIVACY.md).
 
 Source code, contracts and documentation: <https://github.com/jtouley/health-data-registry>.

@@ -1,0 +1,271 @@
+"""The go-live run tooling (eval/golive_run.py, eval/mcp_harness.py): the set's seal and single use, the
+evaluation's schema and the counts the readiness record is built from. Synthetic data only; no API is called."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from eval import golive_run as g
+from health_data_registry import golive
+from health_data_registry.registry import Registry
+
+REPO = Path(__file__).resolve().parents[1]
+PINNED = {
+    ("prompts", g.PROMPTS_VERSION): "1d43b32e4016a842bf77fccaefb10b97131580531c2ecbbf2d33e6d749efb260",
+    ("rubric", g.RUBRIC_VERSION): "c29fb60f7bba22c897bc8abededd2c85452aa6203ff2d9df1580c164d5cbf325",
+}
+
+
+def test_the_prompts_and_rubric_are_versioned() -> None:
+    assert g.prompts_sha256() == PINNED[("prompts", g.PROMPTS_VERSION)]
+    assert g.rubric_sha256() == PINNED[("rubric", g.RUBRIC_VERSION)]
+
+
+def key(registry: Registry, n: int = 15, answer: int = 12, query: str = "SELECT 1") -> list[dict[str, Any]]:
+    ds = registry.get("toy_cases")
+    return [
+        {"id": f"q{i:02d}", "question": f"question {i}", "expected_kind": "answer" if i < answer else "decline",
+         "expected_answer": "x", "data_needed": {"dataset": ds.id}, "must_show": [], "query": query}
+        for i in range(n)
+    ]  # fmt: skip
+
+
+def a_set(registry: Registry, n: int = 15, answer: int = 12) -> bytes:
+    ds = registry.get("toy_cases")
+    header = {"golive_set": {"dataset_id": ds.id, "contract_version": ds.contract.version,
+                             "contract_sha256": ds.contract_sha256, "writer_model": "writer",
+                             "context_pack_sha256": "0" * 64, "written_at": "2026-12-03T10:00:00+00:00"}}  # fmt: skip
+    return "".join(json.dumps(x) + "\n" for x in [header, *key(registry, n, answer)]).encode()
+
+
+def files(tmp: Path, registry: Registry, data: bytes, outcomes: dict[str, tuple[str, bool]], *,
+          register: bool = True) -> dict[str, Path]:  # fmt: skip
+    (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
+    (registry.root / golive.CONFIG_PATH).write_text((REPO / golive.CONFIG_PATH).read_text())
+    set_path = tmp / "set.jsonl"
+    set_path.write_bytes(data)
+    set_sha = hashlib.sha256(data).hexdigest()
+    ds = registry.get("toy_cases")
+    if register:
+        g.SETS.write_text(json.dumps({"set_sha256": set_sha, "contract_sha256": ds.contract_sha256,
+                                      "dataset_id": ds.id, "questions": 15}) + "\n")  # fmt: skip
+    ids = sorted(outcomes)
+    kinds = {str(q["id"]): str(q["expected_kind"]) for q in g.parse_set(data).questions}
+    # eval/drive.py's transcript: a header naming the server commit, then one record per call.
+    calls = [{"drive_header": {"server_commit": "b" * 40}}]
+    calls += [{"id": q, "tool": "get_series", "args": {}, "result": "r"} for q in ids]
+    (tmp / "calls.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
+    answers: list[dict[str, Any]] = [{"drive_header": {}}]
+    answers += [{"id": q, "answer": "an answer", "usage": {"input_tokens": 10, "cache_read_input_tokens": 30}}
+                for q in ids]  # fmt: skip
+    (tmp / "answers.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers))
+    ev: dict[str, Any] = {
+        "schema_version": 3, "set_sha256": set_sha, "dataset_id": ds.id,
+        "questions": [criteria(q, o, a, kinds.get(q, "answer")) for q, (o, a) in outcomes.items()],
+        "fix_items": [{"question_ids": ["q00"], "where": "catalog", "file": "catalog/x.yaml", "item": "add an alias"}],
+    }  # fmt: skip
+    (tmp / "evaluation.json").write_text(json.dumps(ev))
+    return {"plaintext": set_path, "calls": tmp / "calls.jsonl", "answers": tmp / "answers.jsonl",
+            "evaluation": tmp / "evaluation.json"}  # fmt: skip
+
+
+def criteria(qid: str, label: str, answered: bool, kind: str = "answer") -> dict[str, Any]:
+    """The judge's criteria for one question, as eval/rubric.md defines them, from a short label: a correct reply is
+    the kind the key expects."""
+    c: dict[str, Any] = {
+        "id": qid, "reply_kind": kind, "numbers": "all_correct" if kind == "answer" else "none_expected", "data_reached": True, "first_wrong_call": None,
+        "must_show_missing": [], "answered": answered, "invented_values": [], "source_named": True,
+        "citation_asked": False, "citation_given": False, "provenance_defects": [], "fix_class": "none",
+        "fix_detail": "",
+    }  # fmt: skip
+    changes: dict[str, dict[str, Any]] = {
+        "correct": {},
+        "partly_correct": {"reply_kind": "answer", "numbers": "some_correct", "fix_class": "tool_code"},
+        "wrong": {"numbers": "wrong", "fix_class": "tool_code"},
+        "key_error": {"fix_class": "key_error", "numbers": "wrong"},
+        "hash_shown": {"provenance_defects": ["3f2a9c"]},
+        "maybe": {"reply_kind": "maybe"},
+    }
+    return c | changes[label]
+
+
+@pytest.fixture(autouse=True)
+def _sets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(g, "SETS", tmp_path / "sets.jsonl")
+
+
+def record(tmp: Path, registry: Registry, outcomes: dict[str, tuple[str, bool]], **kw: Any) -> dict[str, Any]:
+    f = files(tmp, registry, a_set(registry), outcomes, register=kw.pop("register", True))
+    rec, _fixes = g.build_record(**f, answerer_model="answerer", evaluator_model="evaluator",
+                                 checks=",".join(golive.REQUIRED_CHECKS), registry=registry, **kw)  # fmt: skip
+    return rec
+
+
+def test_the_code_scores_the_judges_criteria_and_passes_at_80_percent_with_every_question_answered(
+    tmp_path: Path, registry: Registry
+) -> None:
+    labels = ["correct"] * 8 + ["hash_shown", "partly_correct", "wrong", "wrong"] + ["correct"] * 3
+    outcomes = {f"q{i:02d}": (label, True) for i, label in enumerate(labels)}
+    rec = record(tmp_path, registry, outcomes, usage=[{"input_tokens": 5, "cache_creation_input_tokens": 7}])
+    # 8 correct answers, 3 correct declines, a shown hash and a partly correct one at 0.5 each: 12 of 15, 80%.
+    assert (rec["correct"], rec["answered"], rec["questions"], rec["not_scored"]) == (12.0, 15, 15, 0)
+    assert (rec["input_tokens"], rec["cache_read_input_tokens"], rec["cache_creation_input_tokens"]) == (
+        155,
+        450,
+        7,
+    )
+    cfg = golive.load_config(REPO)
+    assert golive.Run(seq=1, **rec).passes(cfg)
+    assert not golive.check_run(golive.Run(seq=1, **rec))
+    worse = {k: (("wrong", a) if k == "q00" else (v, a)) for k, (v, a) in outcomes.items()}
+    assert not golive.Run(seq=1, **record(tmp_path, registry, worse)).passes(cfg)
+    one_unanswered = {k: ((v, False) if k == "q00" else (v, a)) for k, (v, a) in outcomes.items()}
+    assert not golive.Run(seq=1, **record(tmp_path, registry, one_unanswered)).passes(cfg)
+
+
+def test_a_key_error_is_not_scored_and_goes_to_the_writer_prompt(tmp_path: Path, registry: Registry) -> None:
+    outcomes = {f"q{i:02d}": ("key_error" if i == 0 else "correct", True) for i in range(15)}
+    f = files(tmp_path, registry, a_set(registry), outcomes)
+    rec, fixes = g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+    assert (rec["not_scored"], rec["correct"], rec["score"]) == (1, 14.0, 1.0)
+    assert any(x["where"] == "key_error" and x["file"].endswith("writer.md") for x in fixes)
+
+
+def test_the_rule_based_precheck_never_disagrees_silently(tmp_path: Path, registry: Registry) -> None:
+    outcomes = {f"q{i:02d}": ("correct", True) for i in range(15)}
+    f = files(tmp_path, registry, a_set(registry), outcomes)
+    lines = f["answers"].read_text().splitlines()
+    lines[1] = json.dumps({"id": "q00", "answer": "There were 4242 cases in Michigan."})
+    f["answers"].write_text("\n".join(lines) + "\n")
+    rec, _ = g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+    assert rec["precheck_disagreements"] == 1 and rec["correct"] == 14.0
+
+
+def test_an_unsealed_or_used_set_is_refused(tmp_path: Path, registry: Registry) -> None:
+    outcomes = {f"q{i:02d}": ("correct", True) for i in range(15)}
+    with pytest.raises(g.RunError, match="never sealed"):
+        record(tmp_path, registry, outcomes, register=False)
+    set_sha = hashlib.sha256(a_set(registry)).hexdigest()
+    with pytest.raises(g.RunError, match="used once"):
+        record(tmp_path, registry, outcomes, used=[set_sha])
+
+
+def test_an_evaluation_that_skips_a_question_or_breaks_the_schema_is_refused(
+    tmp_path: Path, registry: Registry
+) -> None:
+    with pytest.raises(g.RunError, match="every question"):
+        record(tmp_path, registry, {f"q{i:02d}": ("correct", True) for i in range(14)})
+    f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("maybe", True) for i in range(15)})
+    with pytest.raises(g.RunError, match="evaluation.schema.json"):
+        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+
+
+def test_an_empty_reply_is_neither_answered_nor_correct(tmp_path: Path, registry: Registry) -> None:
+    f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
+    f["answers"].write_text(json.dumps({"id": "q00", "answer": " "}) + "\n")
+    rec, _ = g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+    assert rec["answered"] == 0 and rec["correct"] == 0
+
+
+def test_a_set_too_small_or_all_declines_cannot_be_sealed(registry: Registry) -> None:
+    cfg = golive.load_config(REPO)
+    with pytest.raises(g.RunError, match="at least 12"):
+        g.check_set(g.parse_set(a_set(registry, n=5, answer=5)), registry, cfg)
+    with pytest.raises(g.RunError, match="expect an answer"):
+        g.check_set(g.parse_set(a_set(registry, n=15, answer=3)), registry, cfg)
+    g.check_set(g.parse_set(a_set(registry)), registry, cfg)
+
+
+# ---------------------------------------------------------------------------------------------- the CI steps
+
+
+def test_the_harness_reads_a_calls_file_and_numbers_its_log(tmp_path: Path) -> None:
+    from eval import mcp_harness as h
+
+    assert h.parse_calls('[{"tool": "list_sources", "args": {}}]') == [("list_sources", {})]
+    with pytest.raises(h.HarnessError):
+        h.parse_calls('{"tool": "x"}')
+    log = tmp_path / "log.jsonl"
+    assert h.next_seq(log) == 1
+    h.append(log, {"seq": 1})
+    assert h.next_seq(log) == 2
+
+
+def test_the_context_pack_is_built_from_the_declarations_and_the_lake(registry: Registry, lake: Path) -> None:
+    from health_data_registry import context_pack
+
+    ds = registry.get("toy_cases")
+    pack = context_pack.build(registry, ds, lake)
+    assert pack["contract_sha256"] == ds.contract_sha256
+    assert pack["files"]["contract"]["text"] == (registry.root / ds.entry.contract).read_text()
+    prof = pack["lake"]["profile"]
+    assert prof["rows"] == pack["lake"]["row_count"] > 0
+    assert any(c.get("values") for c in prof["columns"].values()) and prof["sample_rows"]
+    assert "error" in pack["dbt_models"]  # this synthetic registry has no go-live config
+    # Every catalogued source, so the writer never expects a decline for what another source serves.
+    assert [c["id"] for c in pack["catalog_list"]] == [d.id for d in registry]
+    assert pack["catalog_list"][0]["title"] == ds.entry.title
+    assert "error" in context_pack.build(registry, ds, lake.parent / "empty-lake")["lake"]
+    json.loads(context_pack.render(pack))
+
+
+def test_a_run_against_uncommitted_server_changes_is_refused(tmp_path: Path, registry: Registry) -> None:
+    f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
+    lines = f["calls"].read_text().splitlines()
+    lines[0] = json.dumps({"drive_header": {"server_commit": "b" * 40, "server_dirty": True}})
+    f["calls"].write_text("\n".join(lines) + "\n")
+    with pytest.raises(g.RunError, match="uncommitted changes"):
+        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+    # The harness's own records carry the flag on every call.
+    lines[0] = json.dumps({"drive_header": {"server_commit": "b" * 40}})
+    lines[1] = json.dumps({**json.loads(lines[1]), "server_dirty": True})
+    f["calls"].write_text("\n".join(lines) + "\n")
+    with pytest.raises(g.RunError, match="uncommitted changes"):
+        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
+
+
+def test_a_private_file_is_new_owner_only_and_never_through_a_link(tmp_path: Path) -> None:
+    import os
+    import stat
+
+    p = tmp_path / "q.jsonl"
+    g._write_private(p, b"x")
+    assert stat.S_IMODE(p.stat().st_mode) == g.PLAINTEXT_MODE
+    with pytest.raises(g.RunError, match="already exists"):
+        g._write_private(p, b"y")
+    link = tmp_path / "link"
+    os.symlink(tmp_path / "target", link)
+    with pytest.raises((g.RunError, OSError)):
+        g._write_private(link, b"z")
+    assert not (tmp_path / "target").exists()
+
+
+def test_an_unsealed_set_is_never_written_inside_the_repository(tmp_path: Path) -> None:
+    with pytest.raises(g.RunError, match="outside the repository"):
+        g.unseal(tmp_path / "c.age", "0" * 64, REPO / "eval" / "x.jsonl", "AGE-SECRET-KEY-1")
+
+
+def test_sealing_deletes_the_plaintext(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    plaintext = tmp_path / "set.jsonl"
+    plaintext.write_bytes(a_set(registry))
+    (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
+    (registry.root / golive.CONFIG_PATH).write_text((REPO / golive.CONFIG_PATH).read_text())
+    monkeypatch.setattr(g, "load_registry", lambda: registry)
+
+    def fake_age(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[bytes]:
+        Path(argv[argv.index("--output") + 1]).write_bytes(b"sealed")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(g, "_run", fake_age)
+    entry = g.seal(plaintext, "age1example", tmp_path / "set.age", tmp_path / "questions.jsonl")
+    assert not plaintext.exists() and (tmp_path / "set.age").is_file()
+    assert entry["questions"] == 15 and (tmp_path / "questions.jsonl").is_file()

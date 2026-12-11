@@ -16,6 +16,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention. National Notifiable Diseases Surveillance System (NNDSS). NNDSS Weekly Data. https://data.cdc.gov/d/x9gk-5huc (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -35,12 +38,22 @@ caveats:
   - "New York (state) excludes New York City, which is reported as its own area."
   - "Reporting-area names are upper case for 2022-2024 and title case from 2025 (for example MICHIGAN versus Michigan)."
   - "Total rows include US residents, US territories and non-US residents; US RESIDENTS excludes territories."
+  # The NNDSS halves of these two caveats are the contract's (the week a case was reported; geographyBasis, residence,
+  # from the dataset notes). How other CDC pages count is not checked here, so it is said as a question to check,
+  # never as a fact about them (hard rule 1).
+  - "C. auris numbers can differ between CDC sources: NNDSS counts cases by the week they were reported. Other CDC pages, such as the C. auris tracking page and the AR Lab Network, may count by another date, or count isolates rather than cases; how they count is not checked here. Say which source a number is from, and check how each counts before comparing them."
+  - "NNDSS counts cases by state of residence. Other CDC tracking pages may count by the state of the facility; that is not checked here, so check before comparing them with NNDSS."
 gbd:
   location_column: states
   causes:
     - {condition: "Candida auris, clinical", cause: "Other infectious diseases", pathogen: "Candida spp."}
     - {condition: "Candida auris, screening", cause: "Other infectious diseases", pathogen: "Candida spp."}
     - {condition: "Legionellosis", cause: "Lower respiratory infections", pathogen: "Legionella spp"}
+    # "Measles" is GBD 2023's cause 341 (the IHME GBD connector's lookup_term, exact match, 4 Dec 2026). Whether GBD
+    # places an imported infection at the US state of residence, as NNDSS does, isn't stated anywhere here: a
+    # question for the maintainer before imported cases are read beside GBD's state incidence.
+    - {condition: "Measles, Imported", cause: "Measles", pathogen: null}
+    - {condition: "Measles, Indigenous", cause: "Measles", pathogen: null}
     - {condition: "Syphilis, Primary and secondary", cause: "Syphilis", pathogen: null}
     - {condition: "Syphilis, Congenital", cause: "Syphilis", pathogen: null}
     - {condition: "Tuberculosis", cause: "Tuberculosis", pathogen: null}

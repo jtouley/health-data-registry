@@ -142,6 +142,7 @@ class Source:
     path: str | None = None
     ds: Dataset | None = None  # live only: the contract that normalises the records
     records: list[dict[str, Any]] | None = None  # live only: held in memory, never written
+    provenance: tuple[str, str] | None = None  # live only: the read's snapshot id and raw sha256s (live.py)
 
 
 @dataclass(frozen=True)
@@ -183,7 +184,7 @@ def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> An
             con.execute(f"CREATE VIEW {_q(s.dataset_id)} AS SELECT * FROM read_parquet('{lit}')")  # noqa: S608 - quoted identifier, verified cache path
             parquet.append(s.path)
         elif s.kind == "live" and s.ds is not None:
-            load_live(con, s.ds, list(s.records or []))
+            load_live(con, s.ds, list(s.records or []), provenance=s.provenance)
         else:
             raise ValueError(f"unknown source kind {s.kind!r} for {s.dataset_id}")
     harden(con, allowed_paths=parquet, memory_limit=memory_limit)
@@ -490,7 +491,7 @@ class Isolation:
             (status, a, b), enforced = decode_reply(data)
             answer = ([str(c) for c in a], list(b)) if status == "ok" else None
         except Exception:  # noqa: BLE001 - the child is the untrusted side: any reply it can't decode is refused
-            raise IsolationRefused("query_failed", UNREADABLE) from None
+            raise IsolationRefused("engine_failed", UNREADABLE) from None
         if enforced is not None:
             self._enforced = enforced
         if answer is None:
@@ -503,7 +504,7 @@ class Isolation:
             ctx = self.context()
             reader, writer = ctx.Pipe(duplex=False)
         except Exception:  # noqa: BLE001 - out of descriptors, or no forkserver: one plain refusal
-            raise IsolationRefused("query_failed", NOT_STARTED) from None
+            raise IsolationRefused("engine_failed", NOT_STARTED) from None
         try:
             args = (job, writer, self.memory_mb * MIB, cap)
             proc = ctx.Process(target=child_main, args=args, daemon=True, name="hdr-query")
@@ -511,7 +512,7 @@ class Isolation:
         except Exception:  # noqa: BLE001 - fork refused (EAGAIN, ENOMEM) or the forkserver gone
             reader.close()
             writer.close()
-            raise IsolationRefused("query_failed", NOT_STARTED) from None
+            raise IsolationRefused("engine_failed", NOT_STARTED) from None
         writer.close()  # only the child writes: EOF here once it exits
         return reader, writer, proc
 
@@ -524,7 +525,7 @@ class Isolation:
             # A SIGKILL or SIGABRT the server didn't send: the kernel's out-of-memory kill, or an abort on an
             # allocation RLIMIT_AS refused.
             return "too_much_memory", TOO_MUCH_MEMORY
-        return "query_failed", STOPPED  # a crash (SIGSEGV and the like), an exit without a reply
+        return "engine_failed", STOPPED  # a crash (SIGSEGV and the like), an exit without a reply
 
     def _read(self, reader: Any, target: Any, wait: float, cap: int, killed: threading.Event) -> bytes | None:
         try:

@@ -98,10 +98,8 @@ def test_a_place_is_declined_because_the_figure_is_national(real: tuple[Registry
     reg, eng, _ = real
     out = tools.get_series(reg, eng, condition="RSV", locations=["Michigan"], source_id=DS, fmt="json")
     assert isinstance(out, dict)
-    assert out["rows"] == []
-    assert any(
-        "the United States as a whole" in n and "nothing is shown for Michigan" in n for n in out["notes"]
-    )
+    assert out["refused"] == "no_place_breakdown" and "nothing is shown for Michigan" in out["message"]
+    assert any("the United States as a whole" in n for n in out["nearest_served"])
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

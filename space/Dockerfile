@@ -57,6 +57,9 @@ COPY --from=source --chown=user /src/src ./src
 COPY --from=source --chown=user /src/catalog ./catalog
 COPY --from=source --chown=user /src/contracts ./contracts
 COPY --from=source --chown=user /src/semantic ./semantic
+# The control-plane exports (owner decisions, go-live runs and config): the wheel packs them, and the go-live gate
+# reads them (hard rule 17); without them nothing would be served.
+COPY --from=source --chown=user /src/control_plane ./control_plane
 COPY --from=source --chown=user /src/licenses ./licenses
 RUN uv sync --frozen --no-dev --no-editable
 
