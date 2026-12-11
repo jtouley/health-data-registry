@@ -20,6 +20,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "National Center for Immunization and Respiratory Diseases, U.S. Centers for Disease Control and Prevention. Weekly Cumulative COVID-19 Vaccinations and Intent, by Selected Demographics and Jurisdictions, Among Adults 18 Years and Older, by Season, United States. https://data.cdc.gov/d/ksfb-ug5d (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -38,6 +41,7 @@ gbd:
   # No GBD keys: a vaccination coverage percent is not a GBD measure (contract openQuestions, hard rule 1).
   location_column: geographic_name
   causes: []
+  no_cause: "vaccination coverage is a percent of people vaccinated, not a GBD measure"
 conditions:
   dimension: vaccine
   # Provenance: every distinct value of vaccine at https://data.cdc.gov/resource/ksfb-ug5d.json on 2026-11-25

@@ -103,7 +103,7 @@ def test_hai_abbreviations_reach_every_source_that_publishes_them(reg: Registry)
 @pytest.mark.parametrize(
     ("asked", "offered"),
     [
-        ("chlamidya", ["Chlamydia trachomatis infection"]),  # DEV q19
+        ("chlamidya", ["Chlamydia trachomatis infection", "Chlamydia"]),  # DEV q19 (NNDSS, STI Surveillance)
         ("pertusis", ["Pertussis"]),  # DEV q12
         ("gonorhea", ["Gonorrhea"]),  # DEV q22
     ],

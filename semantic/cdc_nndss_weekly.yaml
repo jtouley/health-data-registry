@@ -2,6 +2,8 @@ dataset: cdc_nndss_weekly
 # 0.2.0: weekly counts are added up for one condition label at a time, never across labels.
 # 0.3.0 (issue #173): weekly counts are never added up across weeks (mmwr_week is non-additive), and an empty
 # count flagged '-' is never counted as 0, so a group or year that has one has no total.
+# 0.3.1: mmwr_year and mmwr_week declare their grains (year, week), so the year is read on the MMWR calendar
+# (int_cdc_nndss_weekly_by_mmwr_year). No metric, measure or number changes.
 # 0.5.0: condition_synonyms, other names for CDC's labels from its own case-definition pages (MCP test, 2 Dec
 # 2026). (0.4.0 is taken by PR #288.)
 version: 0.5.0
@@ -12,8 +14,8 @@ version: 0.5.0
 # weekly counts add up to less than its year-to-date count at the last week (annual_cases reads that).
 dimensions:
   - {name: reporting_area, column: states, type: categorical, non_additive: false, description: "State, New York City, territory, census division or US summary area where the cases were reported (by residence)."}
-  - {name: mmwr_year, column: year, type: time, non_additive: false, description: "MMWR (epidemiological) year."}
-  - {name: mmwr_week, column: week, type: time, non_additive: true, non_additive_reason: "late reports reach only the year-to-date count, so a year's weekly counts add up to less than the year's own count", description: "MMWR week within the year (1-52 or 53)."}
+  - {name: mmwr_year, column: year, type: time, grain: year, non_additive: false, description: "MMWR (epidemiological) year."}
+  - {name: mmwr_week, column: week, type: time, grain: week, non_additive: true, non_additive_reason: "late reports reach only the year-to-date count, so a year's weekly counts add up to less than the year's own count", description: "MMWR week within the year (1-52 or 53)."}
   - name: condition
     column: label
     type: categorical

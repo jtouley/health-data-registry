@@ -1,0 +1,67 @@
+id: cdc_sti_annual
+title: "Sexually Transmitted Infections Surveillance, 2024 (Provisional): STI cases by year, United States, 2015-2024"
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention, Division of STD Prevention
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [stis]
+years: {start: 2015, end: 2024}
+geography: [nation]
+shape: surveillance_series
+grain: "One row is one sexually transmitted infection (chlamydia, gonorrhea or total syphilis) in one year, 2015 to 2024, with the number of cases reported in the United States, as CDC published it in the 2024 (provisional) STI Surveillance data files."
+refresh: annual
+licence:
+  # Neither the zip nor the page states a licence (read 2026-12-05); public-domain-us-federal is assumed from its
+  # being a CDC work (see the contract's openQuestions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Sexually Transmitted Infections Surveillance, 2024 (Provisional). Atlanta: U.S. Department of Health and Human Services; 2025. https://www.cdc.gov/sti-statistics/annual/index.html (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.), title [Data set], publisher, retrieval date and URL. <retrieved_at> is filled
+# from the snapshot's fetch time. No year is declared, so the citation carries the retrieval date, as every entry's does.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: https_file
+  host: www.cdc.gov
+  dataset: sti-surveillance-2024-provisional-cases-by-year
+  # The data-files zip the report page links ('STI-Surveillance-Report-2024-Provisional_data-files.zip', read
+  # 2026-12-05); one member of it is read, by exact path.
+  landing_url: https://www.cdc.gov/sti-statistics/annual/index.html
+  api_url: https://www.cdc.gov/sti-statistics/media/files/2025/09/STI-Surveillance-Report-2024-Provisional_data-files.zip
+  https_file:
+    format: xlsx
+    zip_member: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx"
+    sheet: Data
+    # The sheet ends with a blank row and CDC's note '* 2024 data are provisional as of August 14, 2025.' (read
+    # 2026-12-05): two footer rows, not data. The note's fact is in the contract (the year column's '*').
+    skip_footer_rows: 2
+    # The bytes read on 2026-12-11. The 2024 footnote ('2024 data are provisional as of August 14, 2025') is read
+    # only with this file: a changed file at the same address is refused until a maintainer reviews it.
+    expected_sha256: b02c137cd63cd25a49a896a7cbf0fcf0ca614b58e4ec09b86969b3fc65f82439
+codebook_url: https://www.cdc.gov/sti-statistics/annual/index.html
+caveats:
+  - "National figures only, the 50 states and DC (CDC: 'Cases and rates shown in this table include District of Columbia but exclude US territories'). No state, county or demographic rows: CDC postponed publishing 2024 NNDSS case data during its move to the One CDC Data Platform and published some national STI data as provisional."
+  - "2024 is provisional: CDC writes the year as '2024*', with the note '* 2024 data are provisional as of August 14, 2025.' CDC: 'Once finalized, case counts will likely change slightly but CDC does not anticipate substantial changes to rates and national trends.'"
+  - "Total syphilis includes cases of syphilis (all stages) and congenital syphilis (CDC's footnote to the same figures on the report page, whose 2020-2024 totals equal this file's). Chlamydia, gonorrhea and total syphilis are different infections and are never added together."
+  - "CDC: 'This report includes data from years that coincide with the COVID-19 pandemic, which introduced uncertainty and difficulty in interpreting case data.'"
+gbd:
+  location_column: null
+  causes:
+    - {condition: "Chlamydia", cause: "Chlamydial infection", pathogen: null}
+    - {condition: "Gonorrhea", cause: "Gonococcal infection", pathogen: null}
+    - {condition: "Total syphilis", cause: "Syphilis", pathogen: null}
+conditions:
+  dimension: sti
+  # Provenance: every value of the STI column in the zip member, read 2026-12-05 (an exact structural fact).
+  source: "CDC's own names in the STI column of 'STI - Cases by Year (US 2015-2024).xlsx', exactly as published in the 2024 (provisional) data files (checked 5 Dec 2026)."
+  labels:
+    - "Chlamydia"
+    - "Gonorrhea"
+    - "Total syphilis"
+contract: contracts/cdc_sti_annual.odcs.yaml
+semantic_model: semantic/cdc_sti_annual.yaml
+status: draft
+hosting: public

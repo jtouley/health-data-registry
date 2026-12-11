@@ -1,0 +1,114 @@
+dataset: cdc_beam_report
+# 0.1.0: first draft. Isolate counts are added only within one pathogen and one source type (a series pins both),
+# over months, isolation sites and serotypes, which split one pathogen's isolates into parts that don't overlap
+# (each row is one month, site and serotype: the table's key). Per-state outbreak counts are never added across
+# states (a multistate outbreak counts in each), and the national outbreak count is read as published.
+# Review round: per-state outbreak counts are never added at all: one state, month and pathogen can carry the count on
+# several rows (two isolation sites of one serotype), and whether those are one outbreak is an open question. The column
+# labelled '% Isolates with clinically important antimicrobial resistance' has no measure here: whether it is a
+# percent or a count is an open question in the contract, so it is read only as published, from the mart.
+# 0.2.0: condition_synonyms (Shiga toxin-producing E. coli, with the genus written out), moved here from the
+# catalog's aliases.
+version: 0.2.0
+dimensions:
+  - {name: pathogen, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "each pathogen is a different infection, so two pathogens' isolates are never added", description: "The pathogen: Salmonella, STEC (Shiga toxin-producing E. coli), Campylobacter, Shigella or Vibrio, as CDC labels it."}
+  - {name: source_type, column: source_type, type: categorical, non_additive: true, non_additive_reason: "isolates from people, food, animals and the environment count different things, so they are never added together", description: "Where the isolate came from: Human, Food, Animal or Environment."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The year the isolate was taken."}
+  - {name: month, column: month, type: categorical, non_additive: false, description: "The month the isolate was taken, 1 to 12."}
+  - {name: place, column: state, type: categorical, non_additive: false, description: "State or territory, by two-letter code (MI, OH, PR); a few rows carry other codes, kept as published."}
+  - {name: source_site, column: source_site, type: categorical, non_additive: false, description: "The specimen the isolate was grown from: Stool, Blood, Urine or Other."}
+  - {name: serotype, column: serotype_species, type: categorical, non_additive: false, description: "Serotype (Salmonella, STEC), species or subgroup (Shigella) or species (Campylobacter, Vibrio), as reported."}
+measures:
+  - {name: isolates, column: number_of_isolates, kind: count, unit: "isolates", description: "Number of isolates, not people or cases: one patient can give more than one isolate (stool and blood)."}
+  - {name: outbreak_isolates, column: outbreak_associated_isolates, kind: count, unit: "isolates", description: "Isolates associated with an outbreak."}
+  - {name: narms_isolates, column: number_of_sequenced_isolates_analyzed_by_narms, kind: count, unit: "isolates", description: "Isolates sequenced and analysed by NARMS for antimicrobial resistance."}
+  - {name: state_new_outbreaks, column: new_outbreaks, kind: count, unit: "outbreaks", description: "New multistate outbreaks associated with the state; one outbreak counts in every state it touches."}
+  - {name: us_new_outbreaks, column: new_outbreaks_us, kind: count, unit: "outbreaks", description: "Unique new multistate outbreaks across the US, as published on its row."}
+metrics:
+  - name: isolates
+    description: "Isolates of one pathogen from one source type, added over months, isolation sites and serotypes; never across pathogens or source types."
+    measure: isolates
+    aggregation: sum
+    exclude_total_rows: false
+    single_value_of: [pathogen, source_type]
+  - name: outbreak_associated_isolates
+    description: "Outbreak-associated isolates of one pathogen from one source type, added over months, sites and serotypes; empty cells are not counted as zero."
+    measure: outbreak_isolates
+    aggregation: sum
+    exclude_total_rows: false
+    single_value_of: [pathogen, source_type]
+  - name: isolates_analysed_by_narms
+    description: "Isolates of one pathogen from one source type sequenced and analysed by NARMS for antimicrobial resistance, added over months, sites and serotypes."
+    measure: narms_isolates
+    aggregation: sum
+    exclude_total_rows: false
+    single_value_of: [pathogen, source_type]
+  - name: new_multistate_outbreaks_in_state
+    description: "New multistate outbreaks of one pathogen associated with one state, read as published on its own row and never added: one outbreak counts in each state it touches, and one state's count can sit on several rows of one month (two isolation sites of one serotype), which CDC doesn't say are different outbreaks (open question)."
+    measure: state_new_outbreaks
+    aggregation: none
+    exclude_total_rows: false
+  - name: new_multistate_outbreaks_us
+    description: "Unique new multistate outbreaks across the US, read as published on its row and never added."
+    measure: us_new_outbreaks
+    aggregation: none
+    exclude_total_rows: false
+series:
+  - condition: "Salmonella"
+    label: "Salmonella isolates from people (CDC BEAM, PulseNet), by state and isolation year"
+    metric: isolates
+    measure: cases
+    filters: {pathogen: "Salmonella", source_type: "Human"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "STEC"
+    label: "STEC (Shiga toxin-producing E. coli) isolates from people (CDC BEAM, PulseNet), by state and isolation year"
+    metric: isolates
+    measure: cases
+    filters: {pathogen: "STEC", source_type: "Human"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Campylobacter"
+    label: "Campylobacter isolates from people (CDC BEAM, PulseNet), by state and isolation year"
+    metric: isolates
+    measure: cases
+    filters: {pathogen: "Campylobacter", source_type: "Human"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Shigella"
+    label: "Shigella isolates from people (CDC BEAM, PulseNet), by state and isolation year"
+    metric: isolates
+    measure: cases
+    filters: {pathogen: "Shigella", source_type: "Human"}
+    location_dimension: place
+    time_dimension: year
+  - condition: "Vibrio"
+    label: "Vibrio isolates from people (CDC BEAM, PulseNet), by state and isolation year"
+    metric: isolates
+    measure: cases
+    filters: {pathogen: "Vibrio", source_type: "Human"}
+    location_dimension: place
+    time_dimension: year
+# Any pathogen in the catalog (conditions.labels): isolates from people by state and year, added only within it.
+generic_series:
+  - metric: isolates
+    measure: cases
+    filters: {source_type: "Human"}
+    location_dimension: place
+    time_dimension: year
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "Shiga toxin-producing E. coli"
+    labels: ["STEC"]
+    kind: other_name
+    source: "https://www.cdc.gov/beam/about/index.html"
+    quote: "Shiga toxin-producing E. coli (STEC)"
+    note: "STEC is the abbreviation BEAM's pathogen column uses for Shiga toxin-producing E. coli."
+  - synonym: "Shiga toxin-producing Escherichia coli"
+    labels: ["STEC"]
+    kind: other_name
+    source: "https://www.cdc.gov/beam/about/index.html"
+    quote: "Shiga toxin-producing E. coli (STEC)"
+    note: "E. coli is Escherichia coli written short; STEC is the abbreviation BEAM's pathogen column uses for it."

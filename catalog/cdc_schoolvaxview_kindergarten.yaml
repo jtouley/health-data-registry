@@ -16,6 +16,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. Vaccination Coverage and Exemptions among Kindergartners, SchoolVaxView. https://data.cdc.gov/d/ijqb-a7ye (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -39,6 +42,7 @@ gbd:
   # is asserted here (hard rule 1).
   location_column: geography
   causes: []
+  no_cause: "vaccination coverage is not a GBD measure; the proposed cause mappings wait for a maintainer's review"
 conditions:
   # Provenance: every distinct value of the vaccine column at https://data.cdc.gov/resource/ijqb-a7ye.json, read
   # 2026-11-25 (an exact structural fact from the publisher). Exemption types sit in the dose column.

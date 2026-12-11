@@ -136,6 +136,9 @@ class Coverage:
     condition_words: frozenset[str]  # the specific words of the conditions it declares; empty means unknown
     year_start: int
     year_end: int | None
+    # Every word of the same declared labels, generic words ("weekly", "hospitalizations") kept: routing ranks by
+    # these among sources that fit as well, and never decides a fit on them.
+    label_words: frozenset[str] = frozenset()
 
     def holds(self, key: str) -> bool | None:
         """Does the declared coverage contain the place `key`? None when nothing is declared.
@@ -240,4 +243,5 @@ def declared_coverage(ds: Dataset) -> Coverage:
         condition_words=frozenset(w for w in words(" ".join(parts)) - not_conditions if not w.isdigit()),
         year_start=e.years.start,
         year_end=e.years.end,
+        label_words=frozenset(w for w in words(" ".join(parts)) - words(f"{e.agency} {place_words}")),
     )

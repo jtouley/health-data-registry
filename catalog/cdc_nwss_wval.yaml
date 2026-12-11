@@ -1,0 +1,72 @@
+id: cdc_nwss_wval
+title: CDC Wastewater Viral Activity Level for SARS-CoV-2, Influenza A and RSV
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Wastewater Surveillance System (NWSS)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years: {start: 2022, end: null}
+# Sampling sites only: every row is one wastewater sampling site (a treatment plant or an upstream location), named
+# by the state or territory it is in (Socrata metadata "Geographic Unit of Analysis: Sampling location",
+# https://data.cdc.gov/api/views/atcp-73re.json, read 2026-12-02). There is no state, regional or national row:
+# CDC's state and national levels on its website are medians of these sites and are not in this table.
+geography: [sewershed]
+shape: surveillance_series
+grain: "One row is one wastewater sampling site, one virus (SARS-CoV-2, influenza A or RSV) and one CDC/MMWR week (by its Saturday), holding CDC's wastewater viral activity level (WVAL) for the site and its category (Very Low to Very High), the state or territory, the counties and the estimated number of people the site serves, and which programs supplied the samples."
+refresh: weekly
+licence:
+  # The dataset's Socrata metadata names the licence: Public Domain U.S. Government (read 2026-12-02). Some rows'
+  # samples come from WastewaterSCAN, whose results CDC's sample-level NWSS tables (j9g8-acpt, xpxn-rzgz) say are
+  # under Stanford's CC BY-NC 4.0; this table's own metadata says nothing of that. Whether those terms reach CDC's
+  # WVAL is an open question for the maintainer (see the contract) before the source is reviewed.
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+# APA 7 parts: author (Centers for Disease Control and Prevention), title, the bracketed description [Data set],
+# publisher (National Wastewater Surveillance System), URL and the retrieval date, since the table changes weekly.
+# CDC's own suggested citation (Socrata metadata) is in the contract's customProperties.
+citation: "Centers for Disease Control and Prevention. (2026). CDC wastewater viral activity level for SARS-CoV-2, influenza A and RSV [Data set]. National Wastewater Surveillance System. Retrieved <retrieved_at>, from https://data.cdc.gov/d/atcp-73re"
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "National Wastewater Surveillance System"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: atcp-73re
+  landing_url: https://data.cdc.gov/d/atcp-73re
+  api_url: https://data.cdc.gov/resource/atcp-73re.json
+codebook_url: https://www.cdc.gov/wastewater/about/wval.html
+caveats:
+  - "Wastewater shows how much virus is in a community's sewage, not how many people are infected: it counts no cases, and it includes people who never see a doctor or get tested."
+  - "One row is one sampling site, not a state. There is no state or national figure in this table; CDC's state level on its website is the median of its sites, and it is never worked out here. Sites cluster in some parts of a state, so its sites may not stand for the whole state."
+  - "The activity level (WVAL) is how far the week's virus level is above the site's own usual low level, in standard deviations (CDC's WVAL methods page). It compares a site with itself over time; it is not a concentration, and it is never added or averaged across sites, viruses or weeks."
+  - "Each virus has its own cut-offs for Very Low to Very High, so the same WVAL can be Moderate for influenza A and Very High for RSV. The category is CDC's own, kept as written."
+  - "A new site is measured against its testing laboratory's baseline for its first 182 days (SARS-CoV-2) or 365 days (influenza A and RSV), so its early values compare with the laboratory's sites, not with its own past (date_included_in_wval says when a site started)."
+  - "CDC recalculates baselines twice a year for SARS-CoV-2 (1 April and 1 October) and once for influenza A and RSV (1 August), and revised the method on 14 August 2026, each time rewriting every earlier week. Each load is kept whole, so a figure can be traced to the load it came from."
+  - "A few sites have very large values (on 2 December 2026 the largest was about 2.7 × 10^21, for RSV). They are kept as published; what they mean is an open question in the contract."
+  - "Influenza A only: this table has no influenza B."
+  - "Some rows' samples come from WastewaterSCAN, an academic programme whose sample results CDC elsewhere describes as experimental and under Stanford's non-commercial licence (the source column names it). Whether those terms apply to CDC's activity level is an open question for the maintainer."
+gbd:
+  # Proposed GBD keys, not reviewed (hard rules 1 and 3): a wastewater activity level is not a GBD measure, so these
+  # key a row to a cause only. A maintainer confirms them on review. No GBD location: location_column is null,
+  # since every row is one sampling site, and a site's level is never the state's figure (state_territory is only
+  # the state the plant is in).
+  location_column: null
+  causes:
+    - {condition: "SARS-CoV-2 in wastewater", cause: "COVID-19", pathogen: null}
+    - {condition: "Influenza A virus in wastewater", cause: "Lower respiratory infections", pathogen: "Influenza"}
+    - {condition: "RSV in wastewater", cause: "Lower respiratory infections", pathogen: "Respiratory syncytial virus"}
+conditions:
+  dimension: pathogen
+  # Provenance: the dataset title and the three distinct values of pathogen_target at
+  # https://data.cdc.gov/api/views/atcp-73re.json (column cachedContents) on 2026-12-02.
+  source: "CDC's three viruses in this dataset (dataset title and the pathogen_target column on data.cdc.gov, checked 2 December 2026): SARS-CoV-2 (published as 'SARS-CoV-2'), influenza A ('Influenza A virus') and respiratory syncytial virus ('RSV')."
+  labels:
+    - "SARS-CoV-2"
+    - "Influenza A virus"
+    - "RSV"
+contract: contracts/cdc_nwss_wval.odcs.yaml
+semantic_model: semantic/cdc_nwss_wval.yaml
+status: draft
+hosting: public

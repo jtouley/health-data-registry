@@ -1,10 +1,13 @@
 dataset: cdc_nhanes_id_prevalence
 # 0.1.0: first draft. Every estimate is read from its one published cell with NCHS's 95% interval and flag; nothing is
 # ever added. Series are named for the antibody, so a seroprevalence percent never reads as a case count.
-# 0.2.0: condition_synonyms (HSV-1, HSV-2), moved here from the catalog's aliases.
-version: 0.2.0
+# 0.2.0: the time dimension declares its grain (survey_cycle), so the analysis tools read the period as declared.
+# 0.3.0: NCHS's subgroup estimates by sex and by age group, declared as breakdowns read through
+# seroprevalence_by_subgroup, so get_series answers a question about women or an age group from NCHS's own rows.
+# 0.4.0: condition_synonyms (HSV-1, HSV-2), moved here from the catalog's aliases.
+version: 0.4.0
 dimensions:
-  - {name: cycle, column: time_period, type: time, non_additive: false, description: "Two-year NHANES survey cycle, such as 2017-2018."}
+  - {name: cycle, column: time_period, type: time, grain: survey_cycle, non_additive: false, description: "Two-year NHANES survey cycle, such as 2017-2018."}
   - name: infection
     column: infection
     type: categorical
@@ -65,6 +68,21 @@ generic_series:
     measure: percent
     place_coverage: "the United States (NHANES national sample, adults aged 20-49)"
     time_dimension: cycle
+# NCHS publishes each estimate again by sex (population_group "Sex") and by age group (population_group "Age group"),
+# the subgroup named in the subgroup column, each with its own 95% interval.
+breakdowns:
+  - by: sex
+    dimension: subgroup
+    filters: {population_group: "Sex"}
+    metrics: {seroprevalence_all_adults_20_49: seroprevalence_by_subgroup}
+    label: "{label}, {value}"
+    source: "the contract's population_group column (value Sex) and subgroup column (Female, Male)"
+  - by: age_group
+    dimension: subgroup
+    filters: {population_group: "Age group"}
+    metrics: {seroprevalence_all_adults_20_49: seroprevalence_by_subgroup}
+    label: "{label}, ages {value}"
+    source: "the contract's population_group column (value Age group) and subgroup column (NCHS's age bands)"
 
 # Other names physicians use for the publisher's labels, each with the publisher's own page and words
 # (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).

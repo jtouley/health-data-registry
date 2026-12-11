@@ -1,0 +1,106 @@
+dataset: cdc_arln_cauris
+# 0.1.0: first draft. Every figure is read from its one published cell, never added. The share resistant is
+# published as a proportion from 0 to 1, so the series' measure is "estimate", not "percent" (a percent column beside
+# 0.0688 would understate it a hundredfold). Isolates tested are not cases or people: no series counts them as
+# cases, so the rate tools read the share as published and never make a rate per 100,000 people. A
+# resistance share names C. auris but is not a measure of the disease, so every series answers only a question that
+# asks about resistance, antifungals or the AR Lab Network (asked_with).
+# 0.2.0: condition_synonyms (C. auris, Candidozyma auris), moved here from the catalog's aliases.
+version: 0.2.0
+dimensions:
+  - {name: drug, column: drug, type: categorical, non_additive: true, non_additive_reason: "one isolate is tested against every drug, and the combined rows repeat the single-drug rows", description: "The antifungal (or CDC's combined category) resistance is read against."}
+  - {name: antifungal_class, column: antifungal_class, type: categorical, non_additive: true, non_additive_reason: "one isolate is tested against every class", description: "Azole, Echinocandin, Polyene, or Pan R."}
+  - {name: place, column: state_abbreviation, type: categorical, non_additive: true, non_additive_reason: "the United States row includes the states and the rows with no state", description: "A state or DC by postal code, or US for the United States; empty on the rows CDC attributes to no state (geography 354), which count in the United States total."}
+  - {name: arln_region, column: region, type: categorical, non_additive: true, non_additive_reason: "the National row includes every region", description: "The AR Lab Network region (not a census region), or National."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Year of specimen collection."}
+measures:
+  - {name: share_resistant, column: percent_resistant, kind: estimate, unit: "proportion of tested isolates (0 to 1) as published; the column is named percent", description: "Share of tested isolates resistant, as published (0 to 1)."}
+  - {name: isolates_tested, column: number_of_isolates, kind: count, unit: "isolates", description: "C. auris isolates tested against the drug."}
+  - {name: resistant_isolates, column: number_of_resistant_isolates, kind: count, unit: "isolates", description: "Tested isolates at or above CDC's tentative breakpoint."}
+metrics:
+  - name: share_resistant
+    description: "Share of the C. auris isolates the AR Lab Network tested in one year and place that were resistant to one drug (or CDC's combined category), as published (a proportion from 0 to 1) and never added up."
+    measure: share_resistant
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no confidence interval for these shares; the isolates are a convenience sample, so no interval is built here."
+  - name: isolates_tested
+    description: "Number of C. auris isolates the AR Lab Network tested against one drug in one year and place (published cell, never re-added): isolates, not people or cases."
+    measure: isolates_tested
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "A count of isolates tested; CDC publishes no interval for it."
+  - name: resistant_isolates
+    description: "Number of tested C. auris isolates resistant to one drug in one year and place (published cell, never re-added)."
+    measure: resistant_isolates
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "A count of isolates; CDC publishes no interval for it."
+series:
+  - condition: "Candida auris"
+    label: "C. auris isolates resistant to fluconazole (azole; resistant at MIC 32 µg/mL or more), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
+    metric: share_resistant
+    measure: estimate
+    filters: {drug: "Fluconazole"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+  - condition: "Candida auris"
+    label: "C. auris isolates resistant to an echinocandin (micafungin or anidulafungin; resistant at MIC 4 µg/mL or more), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
+    metric: share_resistant
+    measure: estimate
+    filters: {drug: "Micafungin Or Anidulafungin"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+  - condition: "Candida auris"
+    label: "C. auris isolates resistant to micafungin (echinocandin; MIC 4 µg/mL or more), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
+    metric: share_resistant
+    measure: estimate
+    filters: {drug: "Micafungin"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+  - condition: "Candida auris"
+    label: "C. auris isolates resistant to anidulafungin (echinocandin; MIC 4 µg/mL or more), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
+    metric: share_resistant
+    measure: estimate
+    filters: {drug: "Anidulafungin"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+  - condition: "Candida auris"
+    label: "C. auris isolates resistant to amphotericin B (polyene; MIC 2 µg/mL or more), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
+    metric: share_resistant
+    measure: estimate
+    filters: {drug: "Amphotericin B"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+  - condition: "Candida auris"
+    label: "C. auris isolates resistant to all three antifungal classes (pan-resistant), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
+    metric: share_resistant
+    measure: estimate
+    filters: {drug: "Pan Resistant"}
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "C. auris"
+    labels: ["Candida auris"]
+    kind: abbreviation
+    source: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris"
+    quote: "C. auris"
+    note: "C. auris is how CDC's AR Lab Network profile writes Candida auris throughout."
+  - synonym: "Candidozyma auris"
+    labels: ["Candida auris"]
+    kind: other_name
+    source: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris"
+    quote: "Candida auris (Candidozyma auris) is a yeast"
+    note: "Candidozyma auris is the organism's newer genus name; CDC's AR Lab Network labels it Candida auris."

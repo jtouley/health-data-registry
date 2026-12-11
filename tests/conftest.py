@@ -32,6 +32,7 @@ refresh: weekly
 licence: {id: public-domain-us-federal, redistribution: true, terms_url: "https://www.cdc.gov/other/agencymaterials.html"}
 hosting: public
 citation: "CDC. Toy table. https://data.cdc.gov/d/toy0-toy0"
+apa: {author: "Centers for Disease Control and Prevention", publisher: "U.S. Department of Health and Human Services"}
 source:
   portal: socrata
   host: data.cdc.gov
@@ -183,6 +184,54 @@ def _isolated_read_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("HDR_FETCH_AT_RUN_TIME", "0")
     monkeypatch.delenv("HDR_CONTROL_PLANE", raising=False)  # owner decisions: the export beside the registry
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data-home"))  # the default lake: never the user's own
+
+
+@pytest.fixture(autouse=True)
+def _golive_gate_passed(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests of everything but the go-live gate (hard rule 17) run with every synthetic dataset already through it,
+    so a synthetic registry needs no review decisions, sealed runs or dbt models of its own. tests/test_golive.py
+    asks for `golive_enforced` and runs the real gate."""
+    if "golive_enforced" in request.fixturenames:
+        return
+    from health_data_registry import golive
+
+    monkeypatch.setattr(golive, "assess", lambda ds, state: golive.GoLive(True))
+    monkeypatch.setattr(golive, "load_state", lambda root: golive.State())
+    monkeypatch.setattr(golive, "sets_problems", lambda root: [])
+    monkeypatch.setattr(golive, "at_release", lambda ds, root: ds.golive)
+    monkeypatch.setattr(golive, "stamp_problem", lambda ds, source_manifest: None)
+
+
+@pytest.fixture
+def golive_enforced() -> None:
+    """The real go-live gate, as production runs it (see _golive_gate_passed)."""
+
+
+@pytest.fixture(autouse=True)
+def _toy_live_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A toy live-only source in a test's own registry gets its staging and intermediate models compiled here, from
+    its contract, exactly as `make contracts` compiles the real ones into live_models.yml (transform_gen.live_sql),
+    and a mart that passes intermediate through: a toy has no mart model contract. A catalogued source always
+    reads the committed file, whose marts come from contracts/models (tests/test_live_models.py)."""
+    from health_data_registry import live
+    from health_data_registry import transform_gen as tg
+
+    packaged = live.models_for
+
+    def models_for(ds: Any) -> list[dict[str, str]]:
+        if ds.id in live.compiled_models():
+            return packaged(ds)
+        texts = (tg.staging_sql(ds), tg.intermediate_sql(ds))
+        layers = [
+            {"name": f"{layer}_{ds.id}", "materialized": m, "sql": tg.live_sql(ds, text)}
+            for (layer, _folder, m), text in zip(tg.LIVE_LAYERS, texts, strict=True)
+        ]
+        return [
+            *layers,
+            {"name": f"fct_{ds.id}", "materialized": "table", "sql": f'select * from "int_{ds.id}"'},
+        ]
+
+    monkeypatch.setattr(live, "models_for", models_for)
 
 
 @pytest.fixture(autouse=True)

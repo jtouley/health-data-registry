@@ -200,7 +200,7 @@ def test_describe_dataset(registry: Registry, lake: Path) -> None:
     assert "rate: rate (never added up)" in d["counts_and_rates"]
     assert d["open_questions"]
     text = tools.describe_dataset(registry, "toy_cases", eng)
-    assert "Legionellosis: cases; case status: confirmed and probable" in text
+    assert "Legionellosis (cases, case status confirmed and probable" in text
     assert "Use search_datasets" in tools.describe_dataset(registry, "nope")
 
 
@@ -241,10 +241,12 @@ def test_get_series_mixed_measures_warns(lake: Path, registry: Registry) -> None
 def test_get_series_refusals(lake: Path, registry: Registry) -> None:
     eng = Engine(registry=registry, lake=lake)
     assert tools.get_series(registry, eng, condition="mumps") == (
-        "No loaded source reports 'mumps'.\nNext step: Open describe_dataset for a source search_datasets lists, "
-        "pick one of its condition labels, and ask again with that label."
+        "No loaded source reports 'mumps'.\nrefused: unknown_condition\nnext_step: Open describe_dataset for a "
+        "source search_datasets lists, pick one of its condition labels, and ask again with that label."
     )
-    assert "both-sexes" in tools.get_series(registry, eng, condition="syphilis", sex="female")
+    # A source that declares no breakdown by sex says so for its own series, never that no source has one.
+    no_split = tools.get_series(registry, eng, condition="syphilis", sex="female")
+    assert "refused: no_breakdown" in no_split and "Syphilis isn't published by sex" in no_split
 
 
 def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
@@ -277,7 +279,7 @@ def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> N
     assert "CSTE 2005" in prov["notes"][0]
     cav = tools.list_caveats(registry, condition="syphilis", fmt="json")
     assert ["toy_cases", "not yet confirmed", "Is 'N' a true zero or not notifiable?"] in cav["rows"]
-    assert "isn't built yet" in tools.find_prior_work(registry, condition="C. auris")
+    assert "isn't built" in tools.find_prior_work(registry, condition="C. auris")
     assert "Use search_datasets" in tools.get_provenance(registry, eng, source_id="nope")
 
 

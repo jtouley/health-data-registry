@@ -8,13 +8,15 @@
 # 0.1.0 (2 Dec 2026): the general words and connectors moved here from tools.py unchanged; misspelling tolerance
 # added (MCP test of 2 Dec 2026: "chlamidya", "meningococal" and "rubeola" were not recognised or were offered a
 # different disease).
-version: 0.1.0
+# 0.2.0 (11 Dec 2026): 'serotype' is a general word: it qualifies a pathogen (a Haemophilus label's "Serotype b", a
+# pneumococcal vaccine serotype group) and never names a condition on its own.
+version: 0.2.0
 
 # Words too general to name a condition on their own: a label is matched by its specific words (the pathogen or
 # disease), never by these alone. "population" would otherwise pull in an indicator name, "acute" dozens of labels.
 general_words: [a, acute, all, and, case, cases, chronic, clinical, confirmed, disease, diseases, fever, for, in,
   infection, infections, invasive, of, other, per, population, probable, screening, syndrome, the, total,
-  unspecified, virus, viral, year]
+  unspecified, virus, viral, year, serotype]
 
 # Words that join a disease to a word like "deaths" without changing what is asked ("deaths from RSV" for
 # "RSV deaths").

@@ -15,6 +15,9 @@ licence:
   redistribution: true
   terms_url: https://www.census.gov/data/developers/about/terms-of-service.html
 citation: "U.S. Census Bureau, Population Division. Annual Resident Population Estimates for States and Counties: April 1, 2020 to July 1, 2025 (CO-EST2025-ALLDATA). Vintage 2025, released March 2026. https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/co-est2025-alldata.csv (accessed <retrieved_at>)."
+apa:
+  author: "U.S. Census Bureau"
+  publisher: "U.S. Department of Commerce"
 source:
   portal: https_csv
   host: www2.census.gov

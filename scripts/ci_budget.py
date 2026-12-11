@@ -12,7 +12,7 @@ It fails when a completed job ran longer than its budget or has no budget, or wh
 over the profile's `run` budget, and lists each slow job with its time. The run's running time is the critical
 path: the longest "Changes" job plus the longest of the jobs after it, so queue time (started minus created) is
 printed, never counted: it measures the runners, not the change. With --warn-only (every run but a pull
-request's or a pre-pr push's: the merge queue, main, nightly) it reports the same lines as warnings and passes:
+request's: the merge queue, main, nightly) it reports the same lines as warnings and passes:
 runner speed is not a reason to block a merge. When the job times cannot be read (an API error, no token) it warns
 and passes in either mode: the budget is unknown, not exceeded.
 

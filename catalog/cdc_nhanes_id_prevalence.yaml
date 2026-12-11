@@ -18,6 +18,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "National Center for Health Statistics. Division of Health and Nutrition Examination Surveys. NHANES Interactive Data Visualizations. DQS NHANES Select Infectious Diseases Prevalence Estimates. https://data.cdc.gov/d/v7tk-n6v3 (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov

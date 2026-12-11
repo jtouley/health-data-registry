@@ -24,6 +24,12 @@ LOCAL = ("detroit_dhd_epi_annual", "detroit_dhd_covid_archive_daily", "detroit_d
          "mdhhs_measles_county")  # fmt: skip
 ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
 
+# The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
+TEST_PROVENANCE = (
+    "live-20260101T000000Z-test",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+)
+
 
 @pytest.fixture(scope="module")
 def reg() -> Registry:
@@ -168,7 +174,10 @@ def test_a_gbd_measure_is_handed_to_the_gbd_connector(reg: Registry) -> None:
     assert {r[1] for r in rows.values()} == {"no"}
     for ds_id in ABSTRACTS:
         assert "years of life lost is a modelled GBD estimate" in rows[ds_id][2]
-    assert any(n.startswith("For years of life lost, ask the IHME GBD connector") for n in out["notes"])
+    # The IHME call is the first next step, then one line on what this registry holds (#185, 4 Dec baselines).
+    assert out["notes"][0].startswith("Next step: YLLs come from the Global Burden of Disease study")
+    assert out["notes"][1].startswith("This registry holds observed figures only")
+    assert any("measure='ylls'" in c for c in out["outside_registry"])
 
 
 # --------------------------------------------------------------------------------------------- literature (#106)
@@ -350,12 +359,12 @@ def test_a_federal_catchment_source_is_never_a_fit_for_a_state_it_may_not_cover(
     assert any(
         n.startswith("Next step: no source is marked as fitting because none declares") for n in out["notes"]
     )
-    # The EIP sites pooled into one figure are not the whole country either.
+    # The EIP sites pooled into one figure are not the whole country either: the catalog declares its geography as
+    # surveillance sites, so a national question is told so, and the row is still shown.
     cdi = verdicts(reg, "C. difficile infections in the United States 2020")["cdc_haicviz_cdi"]
-    assert cdi == (
-        "unknown",
-        "this source doesn't declare which places it covers yet, so it isn't known whether it covers United States",
-    )
+    # In plain words, never the catalog's token (hard rule 12).
+    assert cdi[0] == "no" and "pooled surveillance sites" in cdi[1] and "not nation" in cdi[1], cdi
+    assert "surveillance_sites" not in cdi[1], cdi
 
 
 def test_a_nationwide_declaration_is_unknown_for_a_city(reg: Registry) -> None:
@@ -369,7 +378,7 @@ def test_a_nationwide_declaration_is_unknown_for_a_city(reg: Registry) -> None:
     assert got["cdc_nndss_weekly"] == (
         "unknown",
         "covers the United States, but doesn't declare which cities it reports apart from their states, so not "
-        "whether it reports Detroit",
+        "whether it reports Detroit; the nearest place it reports is Michigan",
     )
     assert got["cdc_respnet"][0] == "no" and "cities" not in got["cdc_respnet"][1]  # its levels stop at state
 
@@ -573,7 +582,7 @@ def test_a_detroit_read_with_no_suppressed_count_loads(reg: Registry) -> None:
         for place, cases, rate in (("Detroit Case Rate", "44", "6.8"), ("Michigan Case Rate", "150", "1.5"))
     ]  # fmt: skip
     con = duckdb.connect(":memory:")
-    staged = load_live(con, ds, rows)
+    staged = load_live(con, ds, rows, provenance=TEST_PROVENANCE)
     assert staged.staging.row_count == 2
     _rules_ran_clean(staged, con, ds.id, ["cases_flag"])
 
@@ -598,9 +607,14 @@ def test_get_series_honours_source_id(reg: Registry, tmp_path: Path) -> None:
         tools.get_series(reg, eng, condition="Candida auris", source_id="census_county_pop", fmt="json")
     )
     assert census["refused"] == "unknown_condition"
-    assert census["message"] == "census_county_pop doesn't report 'Candida auris'."
+    # The whole catalog is checked first: the sources that do report it are named (served_elsewhere).
+    assert (
+        census["message"]
+        == "census_county_pop doesn't report 'Candida auris', but other sources here do (served_elsewhere)."
+    )
+    assert any("cdc_nndss_weekly" in x for x in census["served_elsewhere"])
     assert not census.get("nearest_served")  # never another source's labels
-    assert census["next_step"].startswith("Use describe_dataset on census_county_pop to see the conditions")
+    assert census["next_step"] == "Ask again without source_id to get the sources listed in served_elsewhere."
 
 
 def test_query_sql_on_a_private_source_offers_no_other_tool(reg: Registry, tmp_path: Path) -> None:
@@ -642,7 +656,7 @@ def test_an_mdhhs_read_with_no_suppressed_county_loads(reg: Registry) -> None:
         for county, total, outbreak in (("Wayne", "3", "2"), ("Kent", "1", "0"))
     ]  # fmt: skip
     con = duckdb.connect(":memory:")
-    staged = load_live(con, ds, rows)
+    staged = load_live(con, ds, rows, provenance=TEST_PROVENANCE)
     assert staged.staging.row_count == 2
     # Two synthetic counties, not Michigan's 83: every_county_once fails on purpose, and nothing else does.
     _rules_ran_clean(

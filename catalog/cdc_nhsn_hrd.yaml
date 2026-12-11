@@ -1,0 +1,63 @@
+id: cdc_nhsn_hrd
+title: Weekly Hospital Respiratory Data (HRD) Metrics by Jurisdiction (NHSN)
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion, National Healthcare Safety Network (NHSN)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years: {start: 2020, end: null}
+geography: [nation, region, state]
+shape: surveillance_series
+grain: "One row is one MMWR week (week ending Saturday) and one place: the United States (USA), one of CDC's ten regions, or a state, the District of Columbia or a territory, by postal code. Each row holds new hospital admissions of patients with confirmed COVID-19, influenza and RSV (by age group, as counts and per 100,000), patients in hospital and in the ICU with each virus, inpatient and ICU bed capacity and occupancy, CDC's changes from the prior week, and, for every figure, how many hospitals reported it and what percent of hospitals that is."
+refresh: weekly
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion, National Healthcare Safety Network. Weekly Hospital Respiratory Data (HRD) Metrics by Jurisdiction, National Healthcare Safety Network (NHSN). https://data.cdc.gov/d/ua7e-t2fy (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: ua7e-t2fy
+  landing_url: https://data.cdc.gov/d/ua7e-t2fy
+  api_url: https://data.cdc.gov/resource/ua7e-t2fy.json
+  # The contract reads all 322 columns, too many to name in one link, so every column is fetched (select: all);
+  # staging reads only the contract's. A row is then about 10 kB of JSON (1,000 rows were 10.1 MB on 2 Dec 2026),
+  # so the default page of 50,000 rows passes the fetcher's 50 MB response limit; 3,000 rows is about 30 MB.
+  socrata: {page_size: 3000, select: all}
+codebook_url: https://www.cdc.gov/nhsn/psc/hospital-respiratory-reporting.html
+caveats:
+  - "Counts of hospital admissions and patients with laboratory-confirmed COVID-19, influenza or RSV, from the hospitals that reported that week. Read every figure beside its percent of hospitals reporting: a low percent means hospitals are missing from the count, not that admissions fell."
+  - "Reporting rules changed: hospitals had to report until April 30, 2024, reported voluntarily from May 1 to October 31, 2024, and have had to report again since November 1, 2024. RSV was voluntary until November 1, 2024, so earlier RSV figures cover only the hospitals that chose to report."
+  - "Bed and patient counts were a weekly average before the week ending October 12, 2024 and a single Wednesday value after it, so the two periods are measured differently."
+  - "The USA and Region rows are CDC's own totals, never the sum of the states; age groups are never added to make a total; rates and percents are never added."
+  - "This is the table CDC calls final for each reporting week (published Fridays). Final figures can still change in later weeks as hospitals correct and backfill data; each load is kept."
+  - "An empty cell is never a zero. What it means (no hospital reported, a value CDC excluded, or not collected) is an open question in the contract."
+  - "Some of CDC's occupancy and ICU percents fall outside 0 to 100 and a few counts are negative in CDC's own table; they are kept as published and flagged by the contract's checks."
+  - "The population behind CDC's per 100,000 rates and the states in each region are not in the data."
+gbd:
+  # Proposed GBD keys, not reviewed (hard rules 1 and 3): a hospital admission count is not a GBD measure, so these
+  # key a row to a cause and place only. A maintainer confirms them on review.
+  location_column: jurisdiction
+  causes:
+    - {condition: "COVID-19", cause: "COVID-19", pathogen: null}
+    - {condition: "Influenza", cause: "Lower respiratory infections", pathogen: "Influenza"}
+    - {condition: "RSV", cause: "Lower respiratory infections", pathogen: "Respiratory syncytial virus"}
+conditions:
+  # One column per virus, so there is no condition column (dimension: null). Provenance: the column names and
+  # descriptions at https://data.cdc.gov/api/views/ua7e-t2fy.json, read 2026-12-02 ("confirmed COVID-19",
+  # "confirmed influenza", "confirmed RSV").
+  dimension: null
+  source: "CDC's names for the three viruses this table reports, from its column names and descriptions on data.cdc.gov (checked 2 Dec 2026): patients with confirmed COVID-19, influenza and RSV."
+  labels:
+    - "COVID-19"
+    - "Influenza"
+    - "RSV"
+contract: contracts/cdc_nhsn_hrd.odcs.yaml
+semantic_model: semantic/cdc_nhsn_hrd.yaml
+status: draft
+hosting: public

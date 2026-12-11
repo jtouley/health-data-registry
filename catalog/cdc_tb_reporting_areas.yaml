@@ -1,0 +1,77 @@
+id: cdc_tb_reporting_areas
+title: "Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas, 2023 and 2024"
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and Tuberculosis Prevention, Division of Tuberculosis Elimination (National Tuberculosis Surveillance System)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [tb]
+years: {start: 2023, end: 2024}
+# The United States, states and DC, New York City, and the territories and freely associated states, which GBD lists
+# as locations of their own.
+geography: [nation, state, city, country]
+shape: estimate_table
+grain: "One row is one reporting area (the United States, a state, the District of Columbia, New York City, New York State without New York City, or a U.S. territory or freely associated state) in one year, 2023 or 2024, with the number of verified tuberculosis disease cases CDC counted there and CDC's incidence rate per 100,000 population, as printed in Reported Tuberculosis in the United States, 2024."
+refresh: annual
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Reported Tuberculosis in the United States, 2024: Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas, 2023 and 2024. Atlanta, GA: U.S. Department of Health and Human Services, CDC; December 2025. https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: html_table
+  host: www.cdc.gov
+  dataset: tb-surveillance-report-2024-reporting-areas
+  landing_url: https://www.cdc.gov/tb-surveillance-report-2024/data/index.html
+  api_url: https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html
+  html_table:
+    shape: table
+    table_selector: "table"
+    # The table's own caption on the page (read 2026-12-02); a different caption is a different table.
+    caption: "CDC describes TB disease and incidence rates by U.S. reporting area in 2023 and 2024."
+    # The header has two rows: 'Cases', 'Incidence rates' and 'Population estimates' span the year columns
+    # below them. Joined with nothing, so 'Cases' over '2023' reads 'Cases2023' and the year can be pivoted.
+    header_separator: ""
+    # Each printed row's position in the table, kept as metadata: the two blank spacer rows are printed alike, and
+    # only their position tells them apart.
+    row_field: table_row
+  extensions:
+    - name: wide_to_long
+      hook: staging
+      args:
+        keep: ["Reporting area", "CasesPercentage change", "Incidence ratesPercentage change", "Population estimatesJuly 1, 2024"]
+        stubs: ["Cases", "Incidence rates"]
+        key_field: "Year"
+        key_pattern: "\\d{4}"
+        # The table's own header (read 2026-12-02): case and rate columns for 2023 and 2024, nothing else.
+        expected_keys: ["2023", "2024"]
+codebook_url: https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html
+caveats:
+  - "These are verified cases of TB disease counted by the National Tuberculosis Surveillance System, by the year a reporting area verified and counted each case (CDC technical notes). Latent TB infection is not reported to CDC and is not in these figures."
+  - "This table covers two years only, 2023 and 2024, as printed in the 2024 report. CDC updates earlier years in each edition with information reporting areas sent since ('Data for all years are updated through July 10, 2025'), so a 2023 figure here can differ from the same year in the 2023 report."
+  - "The United States row is the 50 states and the District of Columbia. American Samoa, the Federated States of Micronesia, Guam, the Republic of the Marshall Islands, the Northern Mariana Islands, Puerto Rico, the Republic of Palau and the U.S. Virgin Islands are listed below it but are not in the U.S. total (CDC's table footnote 1)."
+  - "New York State is shown without New York City, which reports on its own (CDC's table footnote 2). Neither row is the whole state of New York."
+  - "Cases are counted by the person's reported residence (CDC technical notes). Rates are cases per 100,000 resident population; CDC's denominators are U.S. Census Bureau July 1 estimates for states, DC and Puerto Rico, the International Data Base for the other territories, and the UN World Population Prospects 2024 for the freely associated states (the table's notes)."
+  - "CDC prints the rate to one decimal and gives no confidence interval. In places with few cases a rate moves a lot from one case more or fewer."
+  - "The percentage change columns are CDC's own 2023-to-2024 change, computed from unrounded figures; they describe the pair of years and are shown on both year rows."
+  - "The population column is CDC's July 1, 2024 estimate, the 2024 rate's denominator. It is printed once per area and shown on both year rows; it is not the 2023 denominator."
+  - "The table has blank spacer rows between the U.S. row, the states and the territories. They are kept as CDC printed them, with no place and no figures."
+  - "This is CDC's count of reported cases in the United States. WHO's estimate of TB incidence (source who_gho_tb_incidence) is a modelled estimate with uncertainty bounds for whole countries; the two measure different things and differ in method, so they are shown side by side, never one in place of the other."
+  - "Cases by origin of birth (U.S.-born and non-U.S.-born) are in a separate CDC table that this source does not read."
+gbd:
+  location_column: reporting_area
+  causes:
+    - {condition: "Tuberculosis", cause: "Tuberculosis", pathogen: null}
+conditions:
+  dimension: null
+  # Provenance: the contract's idDimensions (one condition throughout, no condition column).
+  source: "This source covers one condition only: tuberculosis disease, as CDC names it in the table title."
+  labels:
+    - "Tuberculosis"
+contract: contracts/cdc_tb_reporting_areas.odcs.yaml
+semantic_model: semantic/cdc_tb_reporting_areas.yaml
+status: draft
+hosting: public

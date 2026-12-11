@@ -1,11 +1,12 @@
 dataset: cdc_nhsn_ar_hai
-# 0.2.0: condition_synonyms (MRSA, VRE, CRE) from NHSN's phenotype definitions (MCP test, 2 Dec 2026).
-version: 0.2.0
+# 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
+# 0.3.0: condition_synonyms (MRSA, VRE, CRE) from NHSN's phenotype definitions (MCP test, 2 Dec 2026).
+version: 0.3.0
 # Years are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: geography, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States and census divisions sit beside the states they include", description: "United States, census division, or state (incl. DC and Puerto Rico)."}
   - {name: geographic_level, column: source, type: categorical, non_additive: true, non_additive_reason: "national and regional rows include the state rows", description: "national, region or state."}
-  - {name: year, column: year, type: time, non_additive: false, description: "Calendar year of the reported HAI isolates."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Calendar year of the reported HAI isolates."}
   - {name: phenotype, column: phenotype, type: categorical, non_additive: true, non_additive_reason: "each is a different organism and resistance pattern", description: "Organism and resistance pattern, e.g. MRSA, carbapenem-resistant Enterobacterales."}
   - {name: hai_type, column: event_type, type: categorical, non_additive: true, non_additive_reason: "all infection types combined sits beside each type", description: "CLABSI, CAUTI, SSI or all combined."}
   - {name: age_group, column: age_category, type: categorical, non_additive: true, non_additive_reason: "all ages sits beside each age group", description: "Adults, pediatric or all ages."}

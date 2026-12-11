@@ -1,10 +1,11 @@
 dataset: cdc_haicviz_mugsi
 # 0.1.0: first draft. Every figure is a rate read from its one published cell, for the EIP sites combined; nothing
 # is ever added.
-# 0.2.0: condition_synonyms: the spelled-out names of CRE and CRAB, moved here from the catalog's aliases.
-version: 0.2.0
+# 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
+# 0.3.0: condition_synonyms: the spelled-out names of CRE and CRAB, moved here from the catalog's aliases.
+version: 0.3.0
 dimensions:
-  - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
+  - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year."}
   - name: organism
     column: organism
     type: categorical
