@@ -792,19 +792,24 @@ def sets_problems(root: Path) -> list[str]:
 
 
 def kept_note(ds: Dataset) -> str:
-    """The note every answer from a grandfathered source carries."""
-    gf = ds.golive.grandfathered
-    version = gf.contract_version if gf else "an earlier version"
+    """The note every answer from a grandfathered source carries, in a physician's words: the copy's date, never a
+    release tag or a contract version (hard rule 17; both stay in the provenance line, which is never quoted)."""
+    tag = (ds.golive.grandfathered_from or "").rpartition("@")[2]
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", tag)
+    copy = (
+        f"the copy published on {int(m[3])} {_MONTHS[int(m[2]) - 1]} {m[1]}"
+        if m and 1 <= int(m[2]) <= 12
+        else "an earlier published copy"
+    )
     if ds.golive.ready:
         return (
-            f"Passed the go-live checks; these numbers are still served exactly as release "
-            f"{(ds.golive.grandfathered_from or '').rpartition('@')[2]} published them, built with version {version} "
-            f"of this dataset's contract (this server reads version {ds.contract.version}), until the next release "
-            "publishes it under the current contract."
+            f"These numbers are served from {copy}, read the way they were read then; the next update reads them "
+            "the current way."
         )
     return (
-        f"Live, not yet passed the go-live checks: these numbers are served exactly as release "
-        f"{(ds.golive.grandfathered_from or '').rpartition('@')[2]} published them, built with version {version} "
-        f"of this dataset's contract (this server reads version {ds.contract.version}), until the dataset passes "
-        "its review and question-set runs."
+        f"These numbers are served from {copy}, read the way they were read then, and this source hasn't yet "
+        "passed the project's question-set checks for going live."
     )
+
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

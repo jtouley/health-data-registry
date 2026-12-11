@@ -141,7 +141,8 @@ last fetched, its licence, and whether its contract has been reviewed.
 | `geography_level` | no | Only sources that go down to `nation`, `region`, `state`, `city`, `country` or `who_region` |
 
 **Returns:** `source_id`, `title`, `publisher`, `years`, `geography`, `updated`, `last_fetched`, `licence`,
-`review`. A note explains that `review = draft` means no maintainer has checked the contract yet.
+`review`. A note explains that `review = draft` means the project's maintainer hasn't yet checked how the source's
+figures are read from the publisher's files.
 
 **Try:** "Use health-data-registry: what data do you have on tuberculosis?"
 

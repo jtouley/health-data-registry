@@ -25,6 +25,7 @@ from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
+    DRAFT_NOTE,
     SQL_NEXT_STEP,
     SQL_NEXT_STEPS,
     Engine,
@@ -851,7 +852,8 @@ def list_sources(
         )  # fmt: skip
     notes = (
         [
-            "review = draft means no maintainer has checked this source's contract yet.",
+            "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
+            "the publisher's files; tell a physician that in plain words, never as a contract or a version.",
             "live says whether the source has passed the go-live checks (three runs of new physicians' questions, which "
             "are its review): 'live', 'live, not yet passed the gate' (served as it was until it "
             "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
@@ -2249,7 +2251,7 @@ def _dataset_notes(ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow]) -
         f"{ds.id}: {c}" for c in ds.entry.caveats
     ]  # every declared caveat, beside the rows it qualifies
     if ds.entry.status != "reviewed":
-        notes.append(f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet.")
+        notes.append(f"{ds.id}: {DRAFT_NOTE}")
     if m.partial:
         notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     if any(r.observation_type == "subsequent_year_restatement" for r in got):
@@ -3051,7 +3053,7 @@ def list_caveats(
                 ]
             )
         if ds.entry.status != "reviewed":
-            rows.append([ds.id, "review", "Contract is a draft; no maintainer has reviewed it yet."])
+            rows.append([ds.id, "review", DRAFT_NOTE])
         if not ds.golive.ready:
             rows.append([ds.id, "go-live", ds.golive.summary()])
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)

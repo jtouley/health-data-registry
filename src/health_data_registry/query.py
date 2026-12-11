@@ -131,6 +131,14 @@ def next_step_for(code: str | None) -> str:
     return NEXT_STEPS.get(code or "", DEFAULT_NEXT_STEP)
 
 
+# What an answer from a source whose catalog entry isn't marked reviewed says (hard rule 3), in a physician's words:
+# no "contract", no version (hard rule 17). The structured contract_status column still says "draft".
+DRAFT_NOTE = (
+    "Not yet reviewed: the project's maintainer hasn't yet checked how this source's figures are read from the "
+    "publisher's files. The figures are the publisher's own; say in plain words that this reading is unreviewed."
+)
+
+
 class QueryRefused(ValueError):
     """The question can't be answered this way; the message says why in plain words, next_step what to do."""
 
@@ -1424,9 +1432,7 @@ class Engine:
             printed = list(m.notes) if m.origin in ("publisher", "private") else []
             caveats += [f"{i}: {n}" for n in printed]
             if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-                caveats.append(
-                    f"{i}: this dataset's contract is a draft that no maintainer has reviewed yet."
-                )
+                caveats.append(f"{i}: {DRAFT_NOTE}")
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
         return {
             "columns": cols,
@@ -1490,7 +1496,7 @@ def envelope(
     out = [list(r) for r in rows[:MAX_ROWS]]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
     if ds.entry.status != "reviewed":  # the maintainer's recorded review (decisions.py)
-        notes.insert(0, "This dataset's contract is a draft that no maintainer has reviewed yet.")
+        notes.insert(0, DRAFT_NOTE)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.

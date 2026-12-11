@@ -16,6 +16,7 @@ from typing import Any, Literal
 from health_data_registry import geo, published, stats
 from health_data_registry.paging import paged
 from health_data_registry.query import (
+    DRAFT_NOTE,
     PART_COUNT_PERIODS,
     PART_YEAR,
     PERIOD_END_UNSTATED,
@@ -415,9 +416,7 @@ def _source_notes(engine: Engine, datasets: Sequence[Dataset]) -> list[str]:
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
         if ds.entry.status != "reviewed":
-            notes.append(
-                f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet."
-            )
+            notes.append(f"{ds.id}: {DRAFT_NOTE}")
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     return notes

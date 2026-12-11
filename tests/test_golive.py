@@ -297,7 +297,7 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_adds_only_what_passed(
     # Main's code reads it too, though its contract is now 0.2.0, with a note; and reads the one that passed.
     hub = Hub(url=str(out), cache=tmp_path / "cache")
     _, man = hub.snapshot(reg.get("toy_old"))
-    assert man.release_contract_version == "0.1.0" and any("not yet passed" in n for n in man.notes)
+    assert man.release_contract_version == "0.1.0" and any("hasn't yet passed" in n for n in man.notes)
     hub.snapshot(reg.get("toy_cases"))
     with pytest.raises(HubError) as e:
         hub.snapshot(reg.get("toy_new"))
@@ -446,7 +446,13 @@ def test_a_kept_dataset_stays_kept_after_it_passes_until_its_entry_is_removed(tm
     files = {"toy_cases/data/toy_cases.parquet": {"sha256": sha("data")}}
     # A release made before it passed still carries the kept copy: still read, with a note saying it passed.
     assert golive.grandfathered_match(ds, sm, files)
-    assert golive.kept_note(ds).startswith("Passed the go-live checks")
+    note = golive.kept_note(ds)
+    assert (
+        note.startswith("These numbers are served from the copy published on 25 Nov 2026")
+        and "current way" in note
+    )
+    # Hard rule 17: a physician's reply never names a release tag or a contract version.
+    assert "release" not in note and "version" not in note and "contract" not in note
     # A release that names another contract text for it is not the kept copy.
     other = {**sm, "contract": {"version": "0.1.0", "sha256": sha("another text")}}
     assert not golive.grandfathered_match(ds, other, files)
