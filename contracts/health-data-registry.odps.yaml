@@ -361,6 +361,7 @@ outputPorts:
     contractId: enteric_nndss_weekly
     customProperties:
       - {property: dataProduct, value: enteric_foodborne}
+      - {property: hosted, value: false}
   - name: vpd_nndss_weekly
     description: Vaccine-preventable diseases, first port. NNDSS weekly provisional cases of Haemophilus influenzae invasive disease, invasive pneumococcal disease, measles, meningococcal disease, mumps, pertussis, polio, rubella, tetanus and varicella, by reporting area and MMWR week, with this week's, the 52-week maximum, year-to-date and prior-year counts, each with CDC's flag and its meaning.
     type: tables
