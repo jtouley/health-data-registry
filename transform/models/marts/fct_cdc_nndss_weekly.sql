@@ -6,6 +6,7 @@ select
   "states_key" as "place_key",
   "states_label" as "place_label",
   "states_partial_note" as "partial_place_note",
+  case when trim(cast("states_key" as varchar)) = 'TOTAL' then 'all reported cases: US residents, territories and non-US residents' when trim(cast("states_key" as varchar)) = 'US RESIDENTS' then 'nation' when trim(cast("states_key" as varchar)) = 'US TERRITORIES' then 'territories combined' when trim(cast("states_key" as varchar)) = 'NON-US RESIDENTS' then 'non-US residents' when "is_total_row" = true then 'census division' when "states_partial_note" is not null then 'part of a state' when trim(cast("states_key" as varchar)) = 'NEW YORK CITY' then 'city' when trim(cast("states_printed_under" as varchar)) = 'US TERRITORIES' then 'territory' when trim(cast("states_printed_under" as varchar)) in ('TOTAL', 'US RESIDENTS', 'NON-US RESIDENTS') then 'not keyed: CDC printed this area under a summary row, not under a census division' when "states_printed_under" is not null then 'state' else 'not keyed: CDC printed this area under no heading row' end as "place_level",
   "location1" as "jurisdiction",
   "location2" as "summary_area",
   "is_total_row" as "is_total_row",
