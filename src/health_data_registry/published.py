@@ -679,6 +679,18 @@ def compare_rates(
         got, said = _compare_one(run, engine, ds, s, a_side, b_side, week, metric, crude)
         rows += got
         notes += said
+        if got and year != year_b:
+            between = [
+                y
+                for y, _ in case_definition_years(ds, s.condition)
+                if min(year, year_b) < y <= max(year, year_b)
+            ]
+            if between:
+                notes.insert(
+                    0,
+                    f"'{s.label}' ({ds.id}): the case definition changed in {', '.join(map(str, between))}, between "
+                    "the two years compared: part of any difference may be the definition, not the disease.",
+                )
         adj = s.publisher_age_adjusted
         if adj is not None and dim is not None and adj.by in (None, dim.name):
             # The publisher's age-adjusted figure for the same two groups, beside the crude comparison.
@@ -752,18 +764,37 @@ def get_trend(
             continue
         u = unit(ds, s)
         log_scale = scale_kind(ds, s) != "percent"
-        left: list[str] = []
         changes = case_definition_years(ds, s.condition)
+        split_at: set[int] = set()
+        crossed: set[int] = set()
         for place in dict.fromkeys(p.place for p in pts):
             every = [p for p in pts if p.place == place]
             weekly = all(p.when.weekly for p in every)
             weekly_any = weekly_any or weekly
-            for mine in _definition_parts(every[-span:] if weekly else every, changes):
-                rows.append(_published_trend_row(ds, s, place, mine, weekly, include_provisional, left))
-        if changes:
+            mine_all = every[-span:] if weekly else every
+            parts = _definition_parts(mine_all, changes, weekly=weekly)
+            # A week by its MMWR year; a year (or a span's middle) as _definition_parts reads it.
+            years = [
+                y for p in mine_all if (y := p.when.calendar_year if weekly else p.when.year) is not None
+            ]
+            inside = {y for y, _ in changes if years and min(years) < y <= max(years)}
+            if len(parts) > 1:
+                split_at |= inside
+            else:
+                crossed |= inside
+            for mine in parts:
+                # Each fitted part lists only its own points left out, never another part's or place's.
+                rows.append(_published_trend_row(ds, s, place, mine, weekly, include_provisional, []))
+        if split_at:
             notes.append(
-                f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)} (the contract's "
-                "caseDefinitions); the trend is split there and the parts are never joined."
+                f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(split_at)))}; the trend is "
+                "split there and the parts are never joined."
+            )
+        if crossed - split_at:
+            notes.append(
+                f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(crossed - split_at)))}, "
+                "within these weeks; this weekly trend is one fit across the change, so part of it may be the "
+                "definition, not the disease."
             )
         notes.append(
             f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({u}): {_what(ds, s)}. "
@@ -820,11 +851,14 @@ def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
     return years(ds, condition)
 
 
-def _definition_parts(points: Sequence[Point], changes: Sequence[tuple[int, str]]) -> list[list[Point]]:
+def _definition_parts(
+    points: Sequence[Point], changes: Sequence[tuple[int, str]], *, weekly: bool
+) -> list[list[Point]]:
     """A yearly series split where the contract's caseDefinitions say the case definition changed, so no line is
-    fitted across a change (analysis._segments for counts); a weekly series, or one with no recorded change, whole.
-    A point whose year can't be read stays in the first part, where it is listed as left out."""
-    if not changes or any(p.when.weekly for p in points):
+    fitted across a change (analysis._segments for counts); a weekly series (``weekly``, the caller's own test, so a
+    fit and its split never disagree), or one with no recorded change, whole. A point whose year can't be read stays
+    in the first part, where it is listed as left out."""
+    if not changes or weekly:
         return [list(points)]
     starts = [y for y, _ in changes]
     parts: dict[int | None, list[Point]] = {}
@@ -844,7 +878,8 @@ def _published_trend_row(
     include_provisional: bool,
     left: list[str],
 ) -> list[Any]:
-    """One fitted row: the least-squares trend through one place's published figures (one definition's years)."""
+    """One fitted row: the least-squares trend through one place's published figures (one definition's years);
+    ``left`` collects the points of this row left out of the fit."""
     u = unit(ds, s)
     log_scale = scale_kind(ds, s) != "percent"
     use: list[Point] = []

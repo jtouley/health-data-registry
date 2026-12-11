@@ -211,6 +211,10 @@ class JsonRecords(Strict):
     def _apart(self) -> JsonRecords:
         if set(self.arrays) & set(self.document_fields):
             raise ValueError("a top-level key is either an array of records or a document field, not both")
+        if self.array_field in self.document_fields:
+            raise ValueError(
+                "array_field names a field the adapter adds, so it can't also be a document field"
+            )
         return self
 
 
@@ -258,8 +262,8 @@ class HttpsFileConfig(Strict):
     max_rows: int = cap(1_000_000, ceiling=5_000_000)
     json_records: JsonRecords | None = None  # format json only, and required there
     query_years: QueryYears | None = None  # format json only: one document per year
-    # format json: a larger document is refused
-    max_document_bytes: int = cap(20_000_000, ceiling=100_000_000)
+    # format json: a larger document is refused; the ceiling is the fetcher's own cap on any body (fetch.get)
+    max_document_bytes: int = cap(20_000_000, ceiling=50_000_000)
 
     @field_validator("zip_member")
     @classmethod

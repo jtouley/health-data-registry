@@ -21,8 +21,10 @@ year is its own request and raw fetch, and a document that states a different ye
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
 header label, a CSV line with the wrong number of values, a merged cell in an xlsx header row, more rows than
 ``max_rows``, and anything archive.py or xlsx.py refuses; for JSON, a document that is not UTF-8 JSON, larger than
-``max_document_bytes`` or too deeply nested, a named array or document field that is missing or of the wrong kind,
-a record holding an object or a list, and a publisher field named like one the adapter adds.
+``max_document_bytes`` or too deeply nested, a repeated or blank key at any level (``json.loads`` would keep only
+the last value of a repeated key), a named array or document field that is missing, empty or of the wrong kind, a
+record holding an object or a list, a publisher field named like one the adapter adds, and more than ``max_rows``
+records across all of a source's documents together.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ import io
 import json
 from collections.abc import Iterator
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from health_data_registry.adapters import DOCUMENT_FIELDS, Fetcher, LayoutError, Page, Read, with_document
 from health_data_registry.adapters.archive import Caps, read_member
@@ -154,13 +156,33 @@ def _json_text(value: Any) -> str | None:
     return str(value)
 
 
+class _RepeatedKey(ValueError):
+    """A JSON object with a repeated or blank key: refused, never read as its last value."""
+
+
+def _distinct_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        twice = sorted({k for k in keys if keys.count(k) > 1})
+        raise _RepeatedKey(f"the key {', '.join(map(repr, twice))} appears more than once in one object")
+    if any(not k.strip() for k in keys):
+        raise _RepeatedKey("an object has an empty or blank key")
+    return dict(pairs)
+
+
 def _json_document(entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes) -> dict[str, Any]:
     if len(content) > cfg.max_document_bytes:
         raise LayoutError(f"{entry.id}: the document is larger than {cfg.max_document_bytes:,} bytes")
     try:
         doc = json.loads(
-            content.decode("utf-8"), parse_float=str, parse_int=str, parse_constant=_refuse_constant
+            content.decode("utf-8"),
+            parse_float=str,
+            parse_int=str,
+            parse_constant=_refuse_constant,
+            object_pairs_hook=_distinct_keys,
         )
+    except _RepeatedKey as e:
+        raise LayoutError(f"{entry.id}: {e}; which value the publisher meant can't be told") from e
     except (UnicodeDecodeError, ValueError, RecursionError) as e:
         raise LayoutError(f"{entry.id}: the document is not UTF-8 JSON that can be read") from e
     if not isinstance(doc, dict):
@@ -194,6 +216,10 @@ def json_records(
         items = doc.get(name)
         if not isinstance(items, list):
             raise LayoutError(f"{entry.id}: the document has no array {name!r}")
+        if not items:
+            raise LayoutError(
+                f"{entry.id}: array {name!r} is empty, so this document's {name} table would be missing without a word"
+            )
         for item in items:
             if not isinstance(item, dict):
                 raise LayoutError(f"{entry.id}: array {name!r} holds something other than records")
@@ -216,20 +242,39 @@ def json_documents(entry: CatalogEntry, cfg: HttpsFileConfig) -> list[tuple[str,
     q = cfg.query_years
     if q is None:
         return [(url, None)]
-    sep = "&" if "?" in url else "?"
-    return [(f"{url}{sep}{urlencode({q.param: y})}", y) for y in range(q.first, q.last + 1)]
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    if parts.fragment or any(k == q.param for k, _ in query):
+        raise LayoutError(
+            f"{entry.id}: api_url has a fragment or its own {q.param!r} parameter, so the year asked for "
+            "would not be the one sent"
+        )
+    return [
+        (urlunsplit(parts._replace(query=urlencode([*query, (q.param, str(y))]))), y)
+        for y in range(q.first, q.last + 1)
+    ]
+
+
+def _pinned(entry: CatalogEntry, cfg: HttpsFileConfig, sha256: str) -> None:
+    if cfg.expected_sha256 is not None and sha256 != cfg.expected_sha256:
+        raise LayoutError(
+            f"{entry.id}: the publisher's document changed (sha256 {sha256[:12]}..., not the pinned "
+            f"{cfg.expected_sha256[:12]}...); a maintainer reviews it before it is read"
+        )
 
 
 def _json_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
     left = read.max_rows
+    total = 0  # max_rows caps the whole load, every document together, as it caps one csv or xlsx file
     for url, year in json_documents(read.entry, cfg):
         raw = read.get(url)
-        if cfg.expected_sha256 is not None and raw.sha256 != cfg.expected_sha256:
-            raise LayoutError(
-                f"{read.entry.id}: the publisher's document changed (sha256 {raw.sha256[:12]}..., not the pinned "
-                f"{cfg.expected_sha256[:12]}...); a maintainer reviews it before it is read"
-            )
+        _pinned(read.entry, cfg, raw.sha256)
         recs = json_records(read.entry, cfg, raw.content, year=year)
+        total += len(recs)
+        if total > cfg.max_rows:
+            raise LayoutError(
+                f"{read.entry.id}: the documents hold more than {cfg.max_rows:,} records together"
+            )
         if left is not None:
             recs = recs[: max(0, left)]
             left -= len(recs)
@@ -267,7 +312,9 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     if cfg.format == "json":
         # The newest document: the fields it serves today.
         url, year = json_documents(entry, cfg)[-1]
-        recs = json_records(entry, cfg, get(url).content, year=year)
+        raw = get(url)
+        _pinned(entry, cfg, raw.sha256)
+        recs = json_records(entry, cfg, raw.content, year=year)
         spec = cfg.json_records
         added = {spec.array_field, *spec.document_fields} if spec is not None else set()
         return {k for r in recs for k in r} | added | set(DOCUMENT_FIELDS)

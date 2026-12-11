@@ -49,6 +49,10 @@ def test_each_table_is_laid_out_as_the_contract_says(live: list[dict[str, Any]])
         assert (t == "PathogenByAge") == ("Demographic" in r)
         assert (t == "PathogenCaseCounts") == ("NumberDeaths" in r)
         assert r["NumberOfCases"].isdigit() and r["Population"].isdigit()
+        if t == "PathogenCaseCounts":
+            # What the contract's error-level rule each_table_fills_its_own_fields asserts: a value, not only a key.
+            for k in ("NumberHospitalized", "NumberDeaths", "NumberOutbreak", "NumberTravel"):
+                assert r.get(k) not in (None, ""), (r["Pathogen"], k)
 
 
 def test_labels_and_age_groups_are_the_catalogued_ones(live: list[dict[str, Any]]) -> None:

@@ -277,10 +277,10 @@ models:
           quote: false
   - name: comparability_note
     data_type: varchar
-    description: 'Whether CDC says the row can be compared with earlier years: Campylobacter rows from 2024 carry
-      CDC''s footnote that FoodNet counts only culture-diagnosed Campylobacter infections from 2024 and they are
-      not comparable with earlier years; every other row says it is as published. It qualifies the row and removes
-      nothing.'
+    description: 'Whether CDC says the row can be compared with other years: Campylobacter rows carry CDC''s footnote
+      on both sides of its 2024 change (FoodNet counts only culture-diagnosed Campylobacter infections from 2024;
+      before 2024, infections diagnosed by culture or a culture-independent test), so a row read alone says which
+      side it is on; every other row says it is as published. It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -296,7 +296,8 @@ models:
               matches: (<i>)?Campylobacter(</i>)?
             - column: year
               below: 2024
-          then: as published
+          then: 'not comparable with 2024 onward: before 2024 FoodNet counted Campylobacter infections diagnosed
+            by culture or a culture-independent test, and from 2024 only by culture (CDC''s footnote)'
         - when:
             column: pathogen
             matches: (<i>)?Campylobacter(</i>)?
@@ -310,9 +311,11 @@ models:
         name: fct_cdc_foodnet_annual_comparability_note_declared
         arguments:
           values:
-          - '''as published'''
+          - '''not comparable with 2024 onward: before 2024 FoodNet counted Campylobacter infections diagnosed by
+            culture or a culture-independent test, and from 2024 only by culture (CDC''''s footnote)'''
           - '''not comparable with years before 2024: as of 2024 FoodNet counts only Campylobacter infections diagnosed
             by culture (CDC''''s footnote)'''
+          - '''as published'''
           quote: false
   - name: period_grain
     data_type: varchar
@@ -341,6 +344,33 @@ models:
       missing_codes: []
       derived_by:
         value: CDC gives no confidence interval for FoodNet Fast's annual summary figures
+    constraints:
+    - type: not_null
+  - name: document_url
+    data_type: varchar
+    description: The address of the one yearly FoodNet Fast document this row was read from (added by the adapter,
+      not by CDC), so a row can be traced to its own year's document.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: document_url
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
+  - name: document_sha256
+    data_type: varchar
+    description: 'The sha256 fingerprint of the raw bytes of that yearly document, as kept in the lake''s raw store:
+      the exact bytes CDC sent for this row''s year. CDC re-uploads earlier years, so this says which upload the
+      row came from.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: document_sha256
+      unit: null
+      codes: []
+      missing_codes: []
     constraints:
     - type: not_null
   - name: snapshot_id

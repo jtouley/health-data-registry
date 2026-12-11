@@ -438,11 +438,11 @@ def test_query_years_reads_one_document_per_year_and_checks_its_year() -> None:
         **JSON_BLOCK,
         "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
     }
-    doc = '{{"Year": {y}, "Totals": [{{"Pathogen": "X", "Cases": 1}}], "BySite": []}}'
+    doc = '{{"Year": {y}, "Totals": [{{"Pathogen": "X", "Cases": 1}}], "BySite": [{{"Site": "CA"}}]}}'
     site = Site({f"{URL}?year={y}": doc.format(y=y).encode() for y in (2023, 2024)})
     got = list(pages(entry("https_file", block), site))
     assert site.calls == [f"{URL}?year=2023", f"{URL}?year=2024"]
-    assert [r["Year"] for p in got for r in published(p)] == ["2023", "2024"]
+    assert [r["Year"] for p in got for r in published(p)] == ["2023", "2023", "2024", "2024"]
     # each year is its own raw fetch, with its own provenance on its rows
     assert [p.fetch.url for p in got] == site.calls
     # a publisher that answers an unasked year with another year's document is refused
@@ -465,7 +465,19 @@ def test_query_years_reads_one_document_per_year_and_checks_its_year() -> None:
         (b'{"Year": 1, "Totals": [], "BySite": [], "x": NaN}', "UTF-8 JSON"),
         (b'{"Totals": [], "BySite": []}', "top-level value 'Year'"),
         (b'{"Year": [1], "Totals": [], "BySite": []}', "top-level value 'Year'"),
-        (b'{"Year": 1, "Totals": []}', "no array 'BySite'"),
+        (b'{"Year": 1, "Totals": [{"a": 1}]}', "no array 'BySite'"),
+        (b'{"Year": 1, "Totals": [{"a": 1}], "BySite": []}', "array 'BySite' is empty"),
+        (b'{"Year": 1, "Totals": [{"a": 1, "a": 2}], "BySite": [{"a": 1}]}', "'a' appears more than once"),
+        (
+            b'{"Year": 1, "Year": 2, "Totals": [{"a": 1}], "BySite": [{"a": 1}]}',
+            "'Year' appears more than once",
+        ),
+        (
+            b'{"Year": 1, "Totals": [{"a": 1}], "Totals": [{"a": 2}], "BySite": [{"a": 1}]}',
+            "'Totals' appears",
+        ),
+        (b'{"Year": 1, "Totals": [{"": 1}], "BySite": [{"a": 1}]}', "empty or blank key"),
+        (b'{"Year": 1, "Totals": [{" ": 1}], "BySite": [{"a": 1}]}', "empty or blank key"),
         (b'{"Year": 1, "Totals": {"a": 1}, "BySite": []}', "no array 'Totals'"),
         (b'{"Year": 1, "Totals": [1], "BySite": []}', "other than records"),
         (b'{"Year": 1, "Totals": [{"a": {"b": 1}}], "BySite": []}', "object or a list"),
@@ -490,7 +502,7 @@ def test_json_caps_bytes_and_records() -> None:
 
 
 def test_json_row_level_records_are_refused_by_the_core_guard() -> None:
-    doc = b'{"Year": 1, "Totals": [{"Patient Name": "X", "Age": 40, "Sex": "F"}], "BySite": []}'
+    doc = b'{"Year": 1, "Totals": [{"Patient Name": "X", "Age": 40, "Sex": "F"}], "BySite": [{"Site": "CA"}]}'
     with pytest.raises(RowLevelRefused):
         list(pages(entry("https_file", JSON_BLOCK), Site({URL: doc})))
 
@@ -556,6 +568,14 @@ def test_json_publisher_fields_read_the_newest_year() -> None:
             "not both",
         ),
         ({**JSON_BLOCK, "max_document_bytes": 0}, "greater than or equal"),
+        ({**JSON_BLOCK, "max_document_bytes": 50_000_001}, "less than or equal"),
+        (
+            {
+                "format": "json",
+                "json_records": {"arrays": ["A"], "array_field": "tab", "document_fields": ["tab"]},
+            },
+            "array_field",
+        ),
     ],
 )
 def test_json_config_refusals(block: dict[str, Any], match: str) -> None:
@@ -563,3 +583,43 @@ def test_json_config_refusals(block: dict[str, Any], match: str) -> None:
 
     with pytest.raises(ValidationError, match=match):
         entry("https_file", block)
+
+
+def test_json_max_rows_caps_every_year_together() -> None:
+    """max_rows caps the whole load, as it caps one csv or xlsx file: never once per yearly document."""
+    block = {
+        **JSON_BLOCK,
+        "max_rows": 3,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    doc = '{{"Year": {y}, "Totals": [{{"Cases": 1}}], "BySite": [{{"Cases": 2}}]}}'
+    site = Site({f"{URL}?year={y}": doc.format(y=y).encode() for y in (2023, 2024)})
+    with pytest.raises(LayoutError, match="more than 3 records together"):
+        list(pages(entry("https_file", block), site))
+
+
+def test_query_years_builds_each_url_with_its_own_query() -> None:
+    from health_data_registry.adapters.https_file import json_documents
+
+    block = {
+        **JSON_BLOCK,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    e = entry("https_file", block)
+    with_query = e.model_copy(
+        update={"source": e.source.model_copy(update={"api_url": f"{URL}?format=json"})}
+    )
+    assert [u for u, _ in json_documents(with_query, with_query.source.config())] == [
+        f"{URL}?format=json&year=2023",
+        f"{URL}?format=json&year=2024",
+    ]
+    for bad in (f"{URL}#frag", f"{URL}?year=1999"):
+        odd = e.model_copy(update={"source": e.source.model_copy(update={"api_url": bad})})
+        with pytest.raises(LayoutError, match="would not be the one sent"):
+            json_documents(odd, odd.source.config())
+
+
+def test_json_publisher_fields_keep_the_pin() -> None:
+    pinned = entry("https_file", {**JSON_BLOCK, "expected_sha256": "0" * 64})
+    with pytest.raises(LayoutError, match="document changed"):
+        publisher_fields(pinned, Site({URL: DOC}))

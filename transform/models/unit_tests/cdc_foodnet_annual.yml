@@ -1,9 +1,9 @@
 # Hand-written dbt unit tests of cdc_foodnet_annual: the generated staging typing (staging.typed_select), the
 # intermediate total-row flag, and the fact generated from its model contract (fct_cdc_foodnet_annual). One file
 # per source. Synthetic values only. Staging: numbers become whole numbers and a rate, a site's fields stay empty
-# on an all-sites row. Intermediate: only CDC's case-count rows are total rows. Fact: every row is kept, a site row
-# says it is one site and never its state, and only Campylobacter from 2024 says it is not comparable with earlier
-# years (both of CDC's spellings of the pathogen).
+# on an all-sites row, and an empty count stays empty (NULL), never 0. Intermediate: only CDC's case-count rows are
+# total rows. Fact: every row is kept, a site row says it is one site and never its state, and Campylobacter rows say
+# which side of CDC's 2024 change they are on (both of CDC's spellings of the pathogen, on both sides).
 version: 2
 unit_tests:
 - name: stg_cdc_foodnet_annual_types_each_table_as_published
@@ -15,10 +15,13 @@ unit_tests:
       select 'PathogenCaseCounts' as "summary_table", '2023' as "Year", '<i>Campylobacter</i>' as "Pathogen", null as "StateFipsCode", null as "StateName", null as "DemographicId", null as "Demographic", '100' as "NumberOfCases", '500000' as "Population", '20.00' as "Incidence", '10' as "NumberHospitalized", '1' as "NumberDeaths", '2' as "NumberOutbreak", '3' as "NumberTravel", 'u' as "document_url", 'd' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
       select 'PathogenBySite', '2023', '<i>Campylobacter</i>', '6', 'CA', null, null, '30', '100000', '30.00', null, null, null, null, 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'PathogenCaseCounts', '2022', 'STEC', null, null, null, null, '5', '500000', '1.00', '', ' ', '', '', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
   expect:
     rows:
     - {summary_table: PathogenCaseCounts, year: 2023, pathogen: "<i>Campylobacter</i>", site: null, cases: 100, population: 500000, incidence: 20.0, deaths: 1}
     - {summary_table: PathogenBySite, year: 2023, pathogen: "<i>Campylobacter</i>", site: CA, cases: 30, population: 100000, incidence: 30.0, deaths: null}
+    - {summary_table: PathogenCaseCounts, year: 2022, pathogen: STEC, site: null, cases: 5, population: 500000, incidence: 1.0, deaths: null}
 - name: int_cdc_foodnet_annual_marks_only_the_case_count_rows_as_totals
   model: int_cdc_foodnet_annual
   given:
@@ -39,11 +42,13 @@ unit_tests:
     rows:
     - {summary_table: PathogenCaseCounts, year: 2023, pathogen: "<i>Campylobacter</i>", cases: 100, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
     - {summary_table: PathogenCaseCounts, year: 2024, pathogen: "<i>Campylobacter</i>", cases: 40, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {summary_table: PathogenByAge, year: 2023, pathogen: Campylobacter, age_group: "65+ years", cases: 12, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
     - {summary_table: PathogenByAge, year: 2025, pathogen: Campylobacter, age_group: "65+ years", cases: 9, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
     - {summary_table: PathogenBySite, year: 2024, pathogen: STEC, site: CA, cases: 7, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {year: 2023, pathogen: "<i>Campylobacter</i>", cases: 100, comparability_note: as published, place_scope: "all FoodNet surveillance sites together: not a state or the United States"}
+    - {year: 2023, pathogen: "<i>Campylobacter</i>", cases: 100, comparability_note: "not comparable with 2024 onward: before 2024 FoodNet counted Campylobacter infections diagnosed by culture or a culture-independent test, and from 2024 only by culture (CDC's footnote)", place_scope: "all FoodNet surveillance sites together: not a state or the United States"}
+    - {year: 2023, pathogen: Campylobacter, cases: 12, comparability_note: "not comparable with 2024 onward: before 2024 FoodNet counted Campylobacter infections diagnosed by culture or a culture-independent test, and from 2024 only by culture (CDC's footnote)", place_scope: "all FoodNet surveillance sites together: not a state or the United States"}
     - {year: 2024, pathogen: "<i>Campylobacter</i>", cases: 40, comparability_note: "not comparable with years before 2024: as of 2024 FoodNet counts only Campylobacter infections diagnosed by culture (CDC's footnote)", place_scope: "all FoodNet surveillance sites together: not a state or the United States"}
     - {year: 2025, pathogen: Campylobacter, cases: 9, comparability_note: "not comparable with years before 2024: as of 2024 FoodNet counts only Campylobacter infections diagnosed by culture (CDC's footnote)", place_scope: "all FoodNet surveillance sites together: not a state or the United States"}
     - {year: 2024, pathogen: STEC, cases: 7, comparability_note: as published, place_scope: "one FoodNet site: that state's FoodNet surveillance catchment, not the whole state"}
