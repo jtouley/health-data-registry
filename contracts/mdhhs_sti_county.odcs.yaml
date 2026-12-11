@@ -50,11 +50,12 @@ schema:
   dataGranularityDescription: place x statistic x printed row (infection x sex) x year
   customProperties:
   - property: totalRows
-    value: "sex = 'Total' OR area_type = 'S'"
+    value: "sex = 'Total' OR (area_type = 'S' AND sex IN ('Male', 'Female'))"
     description: "Two kinds of total, each kept and never added again: a Total row is both sexes including unknown sex (MDHHS's\
       \ notes: 'Total (Both Sexes) category includes records with unknown sex'), so it is more than Male plus Female when\
-      \ any sex is unknown; Michigan's rows (area_type S) are MDHHS's statewide figures, never the sum of the county rows\
-      \ (cases with no known county would be in Michigan's only)."
+      \ any sex is unknown; Michigan's Total, Male and Female rows (area_type S) are MDHHS's statewide figures, never the\
+      \ sum of the county rows (cases with no known county would be in Michigan's only). Michigan's Female/Male Ratio row\
+      \ is a ratio, not a total, and the blank footer row holds no figure."
   - property: tableShape
     value: frequency_table
   - property: conformedDimensions
@@ -95,8 +96,9 @@ schema:
     type: sql
     description: "The page's own heading names the place the catalog lists for its code: Michigan for S 0, and the county\
       \ in MDHHS's alphabetical order for C 1 to 83 (checked on 2026-12-11 for 0, 42 Keweenaw and 82 Wayne). A heading naming\
-      \ another place means the codes moved: every row still carries the place its own page names, and this rule stops the\
-      \ read so the list is corrected."
+      \ another place means the codes moved: every row still carries the place its own page names, and a failed check puts\
+      \ a caveat beside the answer (on a live read a failed rule qualifies the answer; it does not hold it back) so the\
+      \ list is corrected."
     query: "SELECT COUNT(*) FROM {object} WHERE NOT ends_with(regexp_replace(area_heading, ', \\d{4}-\\d{4}$', ''), CASE WHEN\
       \ area_type = 'S' AND area_code = '0' THEN ' by Sex Michigan Residents' ELSE ' by Sex ' || CASE area_code WHEN '1' THEN\
       \ 'Alcona County, Michigan Residents' WHEN '2' THEN 'Alger County, Michigan Residents' WHEN '3' THEN 'Allegan County,\
@@ -167,7 +169,16 @@ schema:
     severity: error
     type: sql
     description: A margin is printed only after a rate (the rate pages); a margin on a case page means the layout changed.
-    query: "SELECT COUNT(*) FROM {object} WHERE statistic = 'N' AND value_margin IS NOT NULL"
+    query: "SELECT COUNT(*) FROM {object} WHERE statistic = 'N' AND (value_margin IS NOT NULL OR value_margin_flag IS NOT\
+      \ NULL)"
+    mustBe: 0
+  - id: margins_are_numbers
+    dimension: conformity
+    severity: warn
+    type: sql
+    description: "Every margin MDHHS prints after a rate is a number. Text that isn't one is kept as printed in value_margin_flag\
+      \ (the row and its rate are kept) and named here, since MDHHS's notes describe no code for the margin."
+    query: "SELECT COUNT(*) FROM {object} WHERE value_margin_flag IS NOT NULL"
     mustBe: 0
   properties:
   - name: area_type
@@ -444,6 +455,22 @@ schema:
       value: attribute
     - property: sourceField
       value: cell_margin
+  - name: value_margin_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The text printed after a rate where it isn't a number, kept as printed (value_margin is then empty);\
+      \ empty wherever the margin is a number or none is printed. MDHHS's notes describe no code for the margin, so the\
+      \ rule margins_are_numbers names any such text."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cell_margin
+    - property: flagFor
+      value: value_margin
+    - property: inlineCodes
+      value: true
   - name: document_url
     physicalType: VARCHAR
     logicalType: string

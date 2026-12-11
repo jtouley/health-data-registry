@@ -100,7 +100,8 @@ models:
           checks: 'The page''s own heading names the place the catalog lists for its code: Michigan for S 0, and
             the county in MDHHS''s alphabetical order for C 1 to 83 (checked on 2026-12-11 for 0, 42 Keweenaw and
             82 Wayne). A heading naming another place means the codes moved: every row still carries the place its
-            own page names, and this rule stops the read so the list is corrected.'
+            own page names, and a failed check puts a caveat beside the answer (on a live read a failed rule qualifies
+            the answer; it does not hold it back) so the list is corrected.'
   - odcs_check:
       name: mdhhs_sti_county_some_figures_printed
       arguments:
@@ -145,7 +146,8 @@ models:
   - odcs_check:
       name: mdhhs_sti_county_margins_only_on_rates
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE statistic = 'N' AND value_margin IS NOT NULL
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE statistic = 'N' AND (value_margin IS NOT NULL OR value_margin_flag
+          IS NOT NULL)
         condition: measured = 0
       config:
         severity: error
@@ -155,6 +157,20 @@ models:
           contract: contracts/mdhhs_sti_county.odcs.yaml
           checks: A margin is printed only after a rate (the rate pages); a margin on a case page means the layout
             changed.
+  - odcs_check:
+      name: mdhhs_sti_county_margins_are_numbers
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE value_margin_flag IS NOT NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: margins_are_numbers
+          contract: contracts/mdhhs_sti_county.odcs.yaml
+          checks: Every margin MDHHS prints after a rate is a number. Text that isn't one is kept as printed in
+            value_margin_flag (the row and its rate are kept) and named here, since MDHHS's notes describe no code
+            for the margin.
   - odcs_check:
       name: mdhhs_sti_county_figures_not_negative
       arguments:
@@ -358,6 +374,18 @@ models:
     meta:
       logical_type: number
       physical_type: DOUBLE
+      source_field: cell_margin
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: value_margin_flag
+    data_type: varchar
+    description: The text printed after a rate where it isn't a number, kept as printed (value_margin is then empty);
+      empty wherever the margin is a number or none is printed. MDHHS's notes describe no code for the margin, so
+      the rule margins_are_numbers names any such text.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
       source_field: cell_margin
       unit: null
       codes: []

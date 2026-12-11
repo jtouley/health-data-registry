@@ -112,6 +112,8 @@ def test_a_dash_is_marked_zero_and_an_asterisk_withheld_never_a_number(reg: Regi
     assert all(value is None for _f, value, _s in got)  # never 0, never a guessed figure
     meanings = {flag: status for flag, _v, status in got}
     assert "indicates quantity zero" in meanings["-"] and "reliability or precision" in meanings["*"]
+    # MDHHS published a zero as a dash: that is a published figure kept as printed, not a withheld one.
+    assert meanings["-"].startswith("published as a dash: ") and meanings["*"].startswith("not published: ")
 
 
 @pytest.mark.parametrize(

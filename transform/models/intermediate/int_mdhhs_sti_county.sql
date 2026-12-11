@@ -4,6 +4,6 @@
 {{ config(enabled=var('live_only_models', false)) }}
 select
   stg.*,
-  coalesce((sex = 'Total' OR area_type = 'S'), false) AS "is_total_row",
+  coalesce((sex = 'Total' OR (area_type = 'S' AND sex IN ('Male', 'Female'))), false) AS "is_total_row",
   CASE trim("value_flag") WHEN '*' THEN 'MDHHS''s notes: ''Asterisk (*) indicates that data do not meet standards of reliability or precision''; no figure is printed in its place' WHEN '-' THEN 'MDHHS''s notes: ''A dash ("–") indicates quantity zero''; the cell prints a dash, not the number 0' ELSE NULL END AS "value_flag_meaning"
 from {{ ref('stg_mdhhs_sti_county') }} as stg
