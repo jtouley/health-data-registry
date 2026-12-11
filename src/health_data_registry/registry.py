@@ -47,6 +47,8 @@ _SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 # A publisher field name goes into generated SQL and dbt Jinja: braces, quotes, backslashes and control
 # characters are refused rather than escaped in every place it lands.
 _UNSAFE_FIELD = re.compile(r"[{}\\'\"`\x00-\x1f\x7f]")
+# A dateFormat: strptime's year, month, day and time fields only, with plain separators between them.
+_DATE_FORMAT = re.compile(r"(%[YmdHMS]|[-/.: T])+")
 
 DUCKDB_TYPES = frozenset({"VARCHAR", "BIGINT", "INTEGER", "DOUBLE", "DATE", "BOOLEAN", "TIMESTAMP"})
 # The ODCS logicalType each physical type may carry: the two must say the same thing about a column.
@@ -839,6 +841,10 @@ class Column:
     # of age grouped into the 2000 US standard population's eleven age groups. A metric grouped or filtered by the
     # column reads the group's label (query.value_band_sql); the stored values are never changed.
     value_bands: tuple[tuple[str, int, int | None], ...] = ()
+    # customProperties.dateFormat on a DATE or TIMESTAMP column: how the publisher writes the date, as a strptime
+    # format (CMS: '%m/%d/%Y'), an exact structural fact of the publisher's text. Staging reads the date with it;
+    # the raw layer keeps the text as sent (hard rule 15). Without it, staging reads ISO dates only.
+    date_format: str | None = None
     # customProperties.printedUnder on a place column: the publisher prints each row under a heading row of the
     # same table (NNDSS: each state under its census division, each territory under 'US TERRITORIES'), an exact
     # structural fact of the table's printed order. (heading column, order column, columns one printed table is
@@ -1243,6 +1249,17 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 "mark the publisher writes after a period to its footnote's words"
             )
         bands = _value_bands(cp.get("valueBands"), ptype, role, f"{expected_id}.{name}")
+        date_format = cp.get("dateFormat")
+        if date_format is not None and (
+            ptype not in ("DATE", "TIMESTAMP")
+            or not isinstance(date_format, str)
+            or not _DATE_FORMAT.fullmatch(date_format)
+            or "%Y" not in date_format
+        ):
+            raise RegistryError(
+                f"{expected_id}.{name}: dateFormat goes on a DATE or TIMESTAMP column and is a strptime format of "
+                "%Y, %m, %d, %H, %M and %S with '/', '-', '.', ':', 'T' or space between them (e.g. '%m/%d/%Y')"
+            )
         printed = _printed_under(cp.get("printedUnder"), ptype, role, f"{expected_id}.{name}")
         through = cp.get("periodThrough")
         if through is not None and (not isinstance(through, str) or role != "dimension" or marks):
@@ -1287,6 +1304,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
                 value_bands=bands,
+                date_format=date_format,
                 printed_under=printed,
                 period_through=through,
             )
@@ -1424,8 +1442,10 @@ class Dimension(_Strict):
     additive_measures: list[str] = Field(default_factory=list)
     # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
     # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
-    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
-    grain: Literal["week", "year", "season", "school_year", "survey_cycle"] | None = None
+    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016), period_end (a reporting period named by the date
+    # of its last day, such as CMS's 12-month window: read as the year it ends in). The marts carry the same
+    # declaration.
+    grain: Literal["week", "year", "season", "school_year", "survey_cycle", "period_end"] | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
@@ -1586,6 +1606,11 @@ class Series(_Strict):
     # The metric that reads this series' figure for each published group (age, sex, onset), where the series'
     # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
     group_metric: str | None = None
+    # The metric whose figure this series is a published confidence limit of, where the publisher writes each limit
+    # as a row of its own (CMS's CILOWER and CIUPPER rows) rather than beside the figure. get_series and get_rate
+    # return it beside its figure; compare_rates, get_trend and check_signal leave it out, since a ratio, trend or
+    # signal of a limit is not a finding about the figure.
+    limit_of: str | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -1852,6 +1877,10 @@ class SemanticModel(_Strict):
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a {kind}")
             if ser.measure in ("rate", "percent", "estimate") and kind in COUNT_KINDS:
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a count")
+            if ser.limit_of is not None and (ser.limit_of not in metrics or ser.limit_of == ser.metric):
+                raise ValueError(
+                    f"series {ser.condition}: limit_of {ser.limit_of} is not another metric of this model"
+                )
             if ser.group_metric is not None and (
                 ser.group_metric not in metrics or metrics[ser.group_metric].measure != met.measure
             ):
