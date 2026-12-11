@@ -43,6 +43,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The viral hepatitis data product: `contracts/products/viral_hepatitis.odps.yaml` answers "Acute and chronic
+  hepatitis A, B and C, and how many carry it?" with two generated data product views: `us_hepatitis_cases` (the
+  first port: CDC HepTracker's reported cases by year and group; its death rows are left out, since a death is not
+  a case) and `hepatitis_nndss_weekly` (NNDSS weekly rows for sixteen hepatitis labels, each its own series). No
+  source on main yet says how many people carry hepatitis B or C; Detroit's hepatitis C joins once the live read
+  runs views (#589).
+
 - The first topic data product, STI (and mpox): `contracts/products/sti.odps.yaml` answers "Syphilis, gonorrhea,
   chlamydia: US, Michigan, Detroit?" with two output ports, each a data product view generated from its ODCS
   contract (`make contracts`) over one mart: `sti_nndss_weekly` (the first port: NNDSS weekly rows for chancroid,

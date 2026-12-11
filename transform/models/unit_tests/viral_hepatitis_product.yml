@@ -1,0 +1,30 @@
+# Hand-written dbt unit tests for the viral hepatitis data product's views (contracts/products/viral_hepatitis.odps.yaml).
+# 1. us_hepatitis_cases keeps HepTracker's case rows and leaves out its death rows (a death is not a case), whatever
+#    the condition: 'Hepatitis A' names both. A count CDC replaced with a code stays empty with its status.
+# 2. hepatitis_nndss_weekly keeps both of CDC's spellings of acute hepatitis B as two rows, never one summed row.
+version: 2
+unit_tests:
+- name: us_hepatitis_cases_keeps_cases_and_leaves_out_deaths
+  model: us_hepatitis_cases
+  given:
+  - input: ref('fct_cdc_heptracker')
+    rows:
+    - {condition: Hepatitis A, place: United States, year: 2022, grouping: Area, stratum: Total, case_or_death: Case, reported_count: 2265, count_flag: null, count_status: published, is_total_row: true, snapshot_id: s1}
+    - {condition: Hepatitis A, place: United States, year: 2022, grouping: Area, stratum: Total, case_or_death: Death, reported_count: 100, count_flag: null, count_status: published, is_total_row: true, snapshot_id: s1}
+    - {condition: Acute Hepatitis C, place: Wyoming, year: 2022, grouping: Area, stratum: Wyoming, case_or_death: Case, reported_count: null, count_flag: S, count_status: "not published: suppressed", is_total_row: false, snapshot_id: s1}
+  expect:
+    rows:
+    - {source_id: cdc_heptracker, condition: Hepatitis A, case_or_death: Case, reported_count: 2265, count_flag: null, count_status: published, is_total_row: true}
+    - {source_id: cdc_heptracker, condition: Acute Hepatitis C, case_or_death: Case, reported_count: null, count_flag: S, count_status: "not published: suppressed", is_total_row: false}
+- name: hepatitis_nndss_weekly_keeps_each_spelling_its_own_series
+  model: hepatitis_nndss_weekly
+  given:
+  - input: ref('fct_cdc_nndss_weekly')
+    rows:
+    - {reporting_area: Michigan, condition: "Hepatitis B, acute", mmwr_year: 2024, mmwr_week: 52, week_cases: 3, week_cases_status: published}
+    - {reporting_area: Michigan, condition: "Hepatitis, B, acute", mmwr_year: 2024, mmwr_week: 52, week_cases: 4, week_cases_status: published}
+    - {reporting_area: Michigan, condition: Legionellosis, mmwr_year: 2024, mmwr_week: 52, week_cases: 7, week_cases_status: published}
+  expect:
+    rows:
+    - {source_id: cdc_nndss_weekly, condition: "Hepatitis B, acute", week_cases: 3}
+    - {source_id: cdc_nndss_weekly, condition: "Hepatitis, B, acute", week_cases: 4}
