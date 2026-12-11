@@ -437,7 +437,7 @@ def build_server(
             fmt,
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @paged_tool
     def find_prior_work(
         condition: str | None = None,
         dataset: str | None = None,
@@ -450,11 +450,14 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Conference abstracts already presented (IDWeek, SHEA Spring, APIC, ICID): title, conference, year, DOI
-        link and our word-rule tags, each with where its record came from. condition is a topic or tag (e.g.
-        "C. auris"), dataset a data set used (e.g. "GBD"), geography a place, years e.g. "2023-2025".
-        count_by (conference, year, tag) counts them instead. with_text adds the text of CC BY or CC0 abstracts
-        only. Says which years each conference covers; never a partial list passed off as complete."""
+        """Conference abstracts already presented at IDWeek, SHEA Spring, APIC and ICID, found by topic, data set
+        used, place or years, or counted, each with its DOI link and where its record came from.
+
+        Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
+        used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
+        SHEA, APIC or ICID. count_by (conference, year, tag) counts the abstracts instead of listing them.
+        with_text adds the text of CC BY or CC0 abstracts only, with their authors, journal and licence. The
+        answer says which years each conference covers and never presents a partial list as complete."""
         return safe(
             "find_prior_work",
             lambda: tools.find_prior_work(reg, eng, condition=condition, dataset=dataset, geography=geography,

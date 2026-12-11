@@ -104,10 +104,14 @@ RULE_SETS: tuple[tuple[str | None, dict[str, tuple[str, ...]]], ...] = (
 
 
 def rules_for(term: str) -> list[tuple[str | None, str, tuple[str, ...], bool]]:
-    """The tags a search term names: those whose word rules match the term itself, or whose name it is.
+    """The tags a search term names: the tag it is the name of, or whose word rule matches the whole term.
 
-    Each is (stored tag column or None, tag, patterns, case_sensitive), so a search finds an abstract by its stored
-    tag and by the same fixed rules read over its title and text (ADR 0006: rules, never a model)."""
+    A rule that matches only part of the term never counts, so a longer term narrows the search instead of
+    widening it ("Candida auris bloodstream infection" is not every sepsis abstract). When a named data set's rule
+    matches (NHSN, NHANES, MarketScan), the broader kind-of-data tags whose rules also match it (surveillance,
+    national_survey, claims) are dropped, so "NHSN" is not every surveillance abstract. Each is (stored tag column
+    or None, tag, patterns, case_sensitive), so a search finds an abstract by its stored tag and by the same fixed
+    rules read over its title and text (ADR 0006: rules, never a model)."""
     words = term.strip()
     name = words.lower().replace(" ", "_").replace("-", "_")
     out = []
@@ -115,8 +119,10 @@ def rules_for(term: str) -> list[tuple[str | None, str, tuple[str, ...], bool]]:
         for tag, patterns in rules.items():
             sensitive = column == "geography_tags" and tag in _CASE_SENSITIVE_PLACES
             flags = 0 if sensitive else re.I
-            if tag == name or any(re.search(p, words, flags) for p in patterns):
+            if tag == name or any(re.fullmatch(p, words, flags) for p in patterns):
                 out.append((column, tag, patterns, sensitive))
+    if any(column is None for column, *_ in out):
+        out = [t for t in out if t[0] is None or t[1] == name]
     return out
 
 

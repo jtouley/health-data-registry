@@ -73,11 +73,16 @@ def test_counted_by_year_says_which_years_the_index_holds(journey: Journey) -> N
     out = journey.call(
         "find_prior_work", dataset="GBD", conference="IDWeek", years="2023-2026", count_by=["year"]
     )
-    assert client.table_rows(out) == [{"year": "2023", "abstracts": "1"}, {"year": "2025", "abstracts": "1"}]
+    # 2024 is held and searched with no match: 0. 2026 isn't held: no row, and a note says so.
+    assert client.table_rows(out) == [
+        {"year": "2023", "abstracts": "1"},
+        {"year": "2024", "abstracts": "0"},
+        {"year": "2025", "abstracts": "1"},
+    ]
     assert "no abstracts for 2026" in out and "never 0" in out
 
 
 def test_a_conference_the_index_lacks_is_refused_with_what_it_holds(journey: Journey) -> None:
     out = journey.call("find_prior_work", dataset="GBD", conference="CROI")
     assert "refused: conference_not_indexed" in out and "next_step:" in out
-    assert "IDWeek: 2014-2025" in out
+    assert "IDWeek: catalogued for 2014-2025" in out

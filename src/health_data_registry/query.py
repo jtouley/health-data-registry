@@ -62,7 +62,7 @@ NEXT_STEPS: dict[str, str] = {
     "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
     "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
     "bad_years": "Ask again with a year (2024) or a span of years (2023-2025).",
-    "bad_count_by": "Ask again with count_by set to conference, year or tag.",
+    "bad_count_by": "Ask again with count_by set to conference, year or tag (or several).",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
     "nothing_to_compare": "Ask again with other_location or other_year.",

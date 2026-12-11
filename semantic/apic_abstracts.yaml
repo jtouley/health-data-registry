@@ -25,22 +25,22 @@ dimensions:
 - name: condition
   column: condition_tags
   type: categorical
-  description: Conditions named, by our word rules; one value is an abstract's whole set of tags, joined with '; ' (find_prior_work counts by single tag).
+  description: Conditions named, by our word rules; one value lists all of an abstract's tags, so find_prior_work counts by single tag.
   non_additive: false
 - name: design
   column: design_tags
   type: categorical
-  description: Study designs named, by our word rules; one value is an abstract's whole set of tags, joined with '; '.
+  description: Study designs named, by our word rules; one value lists all of an abstract's tags.
   non_additive: false
 - name: data_source
   column: data_source_tags
   type: categorical
-  description: Kinds of data named, by our word rules; one value is an abstract's whole set of tags, joined with '; '.
+  description: Kinds of data named, by our word rules; one value lists all of an abstract's tags.
   non_additive: false
 - name: geography
   column: geography_tags
   type: categorical
-  description: Countries and regions named, by our word rules; one value is an abstract's whole set of tags, joined with '; '.
+  description: Countries and regions named, by our word rules; one value lists all of an abstract's tags.
   non_additive: false
 measures:
 - name: abstracts
