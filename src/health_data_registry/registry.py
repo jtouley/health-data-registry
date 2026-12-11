@@ -377,6 +377,12 @@ class Source(_Strict):
         """The hosts this one source is fetched from: its publisher host and, for a doi source, its enrich hosts."""
         return frozenset((self.host, *self.enrich_hosts))
 
+    @property
+    def resolves_link(self) -> bool:
+        """The file's link comes from publisher metadata (a resolve extension), so every hop to it is checked
+        against ``scope_paths`` alone by the type, and the getter follows no redirect for this source itself."""
+        return any(u.hook == "resolve" for u in self.extensions)
+
     @field_validator("enrich_hosts")
     @classmethod
     def _lower_hosts(cls, v: list[str]) -> list[str]:
@@ -457,6 +463,25 @@ class Source(_Strict):
         from health_data_registry.adapters.extensions import check_uses
 
         check_uses(kind, self.extensions)
+        if self.resolves_link and not self.scope_paths:
+            # A resolved link (and every redirect from it) must match one of scope_paths whole; the paths under
+            # api_url and landing_url don't count for it (https_file). Without them every resolved link would be
+            # refused at fetch time, so say so at load instead.
+            raise ValueError(
+                "a source that resolves its file's link (a resolve extension) declares the paths that link may "
+                "take (scope_paths)"
+            )
+        if self.resolves_link and getattr(self.config(), "request", None) is not None:
+            # Two ways of choosing the file: the link a resolve extension reads from metadata, or the answers to a
+            # declared request (ADR 0021). A source takes one.
+            raise ValueError(
+                "a source finds its file one way: a resolve extension or a declared request (request), not both"
+            )
+        if self.resolves_link and getattr(self.config(), "format", None) == "json":
+            # A JSON source reads its own api_url, or one URL per year (query_years); a resolver would be ignored.
+            raise ValueError(
+                "a resolve extension names one csv or xlsx file; a json source reads its own api_url"
+            )
         if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
             raise ValueError(
                 "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"
