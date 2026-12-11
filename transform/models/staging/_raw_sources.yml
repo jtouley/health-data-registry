@@ -9,8 +9,9 @@ sources:
   - name: ahead_ehe_indicators
     description: 'Raw records of AHEAD: Ending the HIV Epidemic indicators by state (America''s HIV Epidemic Analysis
       Dashboard, State totals) as the adapter hands them on, every value as text: the publisher''s own fields, or
-      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
-      dataset''s LATEST pointer names is read.'
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009):
+      never in the lake. The server reads it from the publisher on each question and runs these models in memory;
+      dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
       raw_contract_version: 0.1.0
       contract: contracts/ahead_ehe_indicators.odcs.yaml
@@ -36,6 +37,7 @@ sources:
       - relative_standard_error
       - state
       - year
+      live_only: true
     columns:
     - name: count
       data_type: varchar
@@ -60,7 +62,7 @@ sources:
       data_type: varchar
       description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
         raw store.; read into document_sha256 (Added by the adapter, not by AHEAD: the sha256 fingerprint of the
-        workbook''s raw bytes, as kept in the lake''s raw store.)'
+        workbook''s raw bytes, held in memory only for a live read.)'
     - name: document_url
       data_type: varchar
       description: 'Added by the adapter: the address of the document this row was read from, with any access key

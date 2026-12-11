@@ -17,13 +17,16 @@ refresh: annual
 licence:
   # AHEAD's own Dataset record (schema.org JSON-LD on https://ahead.hiv.gov/, checked again 2026-12-11) declares
   # "license": "https://creativecommons.org/publicdomain/zero/1.0/", creator U.S. Department of Health and Human
-  # Services (Office of Infectious Disease and HIV/AIDS Policy): an HHS work (17 USC 105) dedicated to the public
-  # domain. Its PrEP numerators are estimated from IQVIA pharmacy data (note XIV.b); whether CC0 covers
-  # republishing them is an open question, so hosting stays private (no hub release) until a maintainer decides.
-  id: public-domain-us-federal
-  # The plain name clinicians see with every result: it states the PrEP exception rather than the bare id.
-  name: "HHS work dedicated to the public domain (CC0); PrEP counts are estimated from IQVIA pharmacy data, whose reuse terms are not yet confirmed"
-  redistribution: true
+  # Services (Office of Infectious Disease and HIV/AIDS Policy). Its PrEP numerators are estimated from IQVIA
+  # pharmacy data (note XIV.b), and whether CC0 covers republishing them is not confirmed. Until a maintainer
+  # decides, the source is read live from AHEAD per question and never stored or published (ADR 0009; the
+  # maintainer's ask that new sources stay private): every catalog entry is hosted exactly when its licence allows
+  # redistribution, so "stored but not hosted" is not a tier. A reviewed change sets redistribution: true and
+  # hosting: public once CC0 is confirmed to cover the PrEP counts.
+  id: cc0-iqvia-terms-pending
+  # The plain name clinicians see with every result: it states the PrEP exception rather than a bare id.
+  name: "HHS's CC0 public-domain dedication; PrEP counts are estimated from IQVIA pharmacy data, whose reuse terms are not yet confirmed, so the data are read live from AHEAD and never copied"
+  redistribution: false
   terms_url: https://creativecommons.org/publicdomain/zero/1.0/
 citation: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, State totals. https://ahead.hiv.gov/ (accessed <retrieved_at>)."
 # APA 7 (data set): author, (n.d.: the workbook is replaced in place), title [Data set], publisher, retrieval date and URL.

@@ -14,22 +14,26 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
 from health_data_registry import tools
 from health_data_registry.adapters import with_document
 from health_data_registry.adapters.https_file import read_records
-from health_data_registry.quality import QualityBlocked
+from health_data_registry.crawl import LiveOnly, refresh_dataset
+from health_data_registry.live import load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import HttpsFileConfig
 from health_data_registry.staging import PublisherDataRefused
-from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
+from health_data_registry.store import RawFetch
 from tests.adapters.helpers import xlsx_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "ahead_ehe_indicators"
 URL = "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"
+# The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
+PROV = ("live-20261211T120000Z-test", "c" * 64)
 HEADER = [
     "state", "year", "indicator", "metric", "count", "count_lower_confidence_bound",
     "count_upper_confidence_bound", "rate_per_100000", "percentage", "percentage_lower_confidence_bound",
@@ -103,15 +107,36 @@ def _records(body: bytes) -> tuple[list[dict[str, Any]], dict[str, str], RawFetc
     return with_document(recs, fetch), provenance, fetch
 
 
+def _get(body: bytes) -> Any:
+    """A fake ahead-files.hiv.gov that serves `body` as the workbook."""
+
+    def get(url: str) -> RawFetch:
+        assert url == URL, url
+        return RawFetch(
+            url, body, hashlib.sha256(body).hexdigest(), datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+        )
+
+    return get
+
+
 def _store(tmp_path: Path, body: bytes) -> tuple[Registry, Engine, Path]:
+    """The server's live read: the workbook fetched per question and its models run in memory, never stored."""
     reg = load_registry(ROOT)
-    records, provenance, fetch = _records(body)
     lake = tmp_path / "lake"
-    lake.mkdir()
-    f = tmp_path / "p.ndjson"
-    write_ndjson(f, records)
-    build_snapshot(lake, reg.get(DS), [fetch], [f], provenance=provenance)
-    return reg, Engine(registry=reg, lake=lake), lake
+    return reg, Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=True, getter=_get(body)), lake
+
+
+def _loaded(body: bytes) -> Any:
+    """The live load of one workbook, in an in-memory DuckDB, as the server runs it."""
+    records, _provenance, _fetch = _records(body)
+    rows = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in records]
+    return load_live(duckdb.connect(), load_registry(ROOT).get(DS), rows, provenance=PROV)
+
+
+def _statuses(body: bytes) -> dict[str, str]:
+    got = _loaded(body)
+    assert not got.quality.rule_errors, got.quality.rule_errors
+    return {str(r["test"]): str(r["status"]) for r in got.quality.results}
 
 
 @pytest.fixture
@@ -132,13 +157,19 @@ def _csv(out: Any) -> list[dict[str, str]]:
 # ------------------------------------------------------------------------------------------------- catalog
 
 
-def test_stored_but_never_hosted_until_a_maintainer_decides() -> None:
-    """CC0 and an HHS work, so the lake may keep it; PrEP's IQVIA origin keeps it off the hub (hosting: private)."""
+def test_read_live_and_never_stored_until_a_maintainer_decides(tmp_path: Path) -> None:
+    """AHEAD declares CC0, but its PrEP counts come from IQVIA, whose reuse terms aren't confirmed: read live per
+    question, never stored or published, until a maintainer decides (hard rule 10; new sources stay private)."""
     ds = load_registry(ROOT).get(DS)
-    assert ds.entry.tier == "public" and ds.entry.licence.redistribution
+    assert ds.entry.tier == "live" and not ds.entry.licence.redistribution
     assert not ds.entry.hosted and ds.entry.hosting == "private"
+    assert "IQVIA" in (ds.entry.licence.name or "")
     assert ds.entry.id_areas == ["hiv"] and ds.entry.conditions.labels == ["HIV"]
     assert {m.aggregation for m in ds.semantic.metrics} == {"none"}
+    lake = tmp_path / "lake"
+    with pytest.raises(LiveOnly, match="no copy is ever stored"):
+        refresh_dataset(ds, lake, _get(_workbook(ROWS)), max_rows=200)
+    assert not lake.exists() or not any(lake.rglob("*"))
 
 
 def test_the_footer_and_the_header_row_come_from_the_catalog() -> None:
@@ -204,22 +235,17 @@ def test_a_longer_footer_leaves_a_blank_row_as_data_and_the_load_is_refused(tmp_
     """AHEAD's notes grow by one row: the catalog still skips 58, so a blank row before the notes is read as data,
     with no state, and the load is refused rather than served with a row that isn't AHEAD's."""
     with pytest.raises(PublisherDataRefused, match="empty value in state"):
-        _store(tmp_path, _workbook(ROWS, footer=59))
+        _loaded(_workbook(ROWS, footer=59))
 
 
-def test_a_shorter_footer_cuts_a_data_row_and_the_completeness_rule_blocks(tmp_path: Path) -> None:
-    """AHEAD's notes shrink by one row: the last data row is skipped as if it were a note, and the rule names it."""
-    with pytest.raises(QualityBlocked, match="every_indicator_year_has_every_place"):
-        _store(tmp_path, _workbook(ROWS, footer=57))
+def test_a_shorter_footer_cuts_a_data_row_and_the_completeness_rule_fails() -> None:
+    """AHEAD's notes shrink by one row: the last data row is skipped as if it were a note, and the rule names it.
+    A live read serves what it has with the failed check as a caveat (as for WHO's live sources), never silently."""
+    assert _statuses(_workbook(ROWS))["every_indicator_year_has_every_place"] == "pass"
+    assert _statuses(_workbook(ROWS, footer=57))["every_indicator_year_has_every_place"] == "fail"
 
 
 # ------------------------------------------------------------------------- each contract rule, on its row
-
-
-def _blocked_by(tmp_path: Path, rows: list[dict[str, Any]]) -> str:
-    with pytest.raises(QualityBlocked) as err:
-        _store(tmp_path, _workbook(rows))
-    return str(err.value)
 
 
 @pytest.mark.parametrize(
@@ -235,11 +261,10 @@ def _blocked_by(tmp_path: Path, rows: list[dict[str, Any]]) -> str:
         ({2: {"relative_standard_error": 61.0}}, "nothing_shown_above_rse_50"),
     ],
 )
-def test_each_error_rule_blocks_the_load_it_names(
-    tmp_path: Path, change: dict[int, dict[str, Any]], rule: str
-) -> None:
+def test_each_error_rule_fails_on_the_row_it_names(change: dict[int, dict[str, Any]], rule: str) -> None:
+    assert _statuses(_workbook(ROWS))[rule] == "pass"
     rows = [{**r, **change.get(i, {})} for i, r in enumerate(ROWS)]
-    assert rule in _blocked_by(tmp_path, rows)
+    assert _statuses(_workbook(rows))[rule] == "fail"
 
 
 def test_one_empty_diagnoses_cell_is_kept_and_does_not_block_the_rest(tmp_path: Path) -> None:

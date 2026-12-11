@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: fct_ahead_ehe_indicators
-  description: 'One row per published cell of ahead_ehe_indicators: every row of the latest load, none removed,
-    none added. Grain: state x year x indicator, the source''s granularity (unique on 2026-12-11 but not a key AHEAD
+  description: 'One row per published cell of ahead_ehe_indicators: every row of the live read, none removed, none
+    added. Grain: state x year x indicator, the source''s granularity (unique on 2026-12-11 but not a key AHEAD
     states); a warning-level test watches it as a candidate key.'
   config:
     materialized: table
@@ -11,6 +11,7 @@ models:
       enforced: true
     tags:
     - marts
+    - live_only
   meta:
     contract: contracts/models/fct_ahead_ehe_indicators.odcs.yaml
     contract_id: fct_ahead_ehe_indicators
@@ -528,8 +529,8 @@ models:
     - type: not_null
   - name: snapshot_id
     data_type: varchar
-    description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
-      address, retrieval time and dataset version that go with every answer built on this row.
+    description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
+      provenance gives the publisher''s address, the retrieval time and the dataset version for it.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -541,7 +542,8 @@ models:
     - type: not_null
   - name: raw_sha256
     data_type: varchar
-    description: 'The sha256 fingerprint of the workbook the row was parsed from: the exact bytes AHEAD sent.'
+    description: 'The sha256 fingerprint of the workbook the row was parsed from: the exact bytes AHEAD sent, held
+      in memory only.'
     meta:
       logical_type: string
       physical_type: VARCHAR

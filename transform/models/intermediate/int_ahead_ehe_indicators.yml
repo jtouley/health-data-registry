@@ -11,6 +11,7 @@ models:
       enforced: true
     tags:
     - intermediate
+    - live_only
   meta:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
@@ -366,19 +367,6 @@ models:
           contract: contracts/ahead_ehe_indicators.odcs.yaml
           checks: 'No row has a value for AHEAD''s own label for the denominator: ''Total persons alive'', ''Living
             diagnosed or undiagnosed'', ''Total diagnoses'', ''Living diagnosed'' or ''Number with PrEP indications''.'
-  - dbt_expectations.expect_table_row_count_to_equal_other_table:
-      name: ahead_ehe_indicators_rows_staging_to_intermediate
-      arguments:
-        compare_model: ref('stg_ahead_ehe_indicators')
-      config:
-        severity: error
-        meta:
-          dimension: consistency
-          rule: rows_staging_to_intermediate
-          contract: contracts/ahead_ehe_indicators.odcs.yaml
-          check: row_count_matches
-          checks: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each
-            staging row (an exact structural fact). It checks our code, not the publisher''s data.'
   columns:
   - name: state
     data_type: varchar
@@ -555,8 +543,8 @@ models:
       missing_codes: []
   - name: document_sha256
     data_type: varchar
-    description: 'Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook''s raw bytes, as kept
-      in the lake''s raw store.'
+    description: 'Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook''s raw bytes, held
+      in memory only for a live read.'
     meta:
       logical_type: string
       physical_type: VARCHAR

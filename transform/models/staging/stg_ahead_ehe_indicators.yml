@@ -11,41 +11,13 @@ models:
       enforced: true
     tags:
     - staging
+    - live_only
   meta:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
     contract_version: 0.1.0
     contract_status: draft
     primary_key: []
-  data_tests:
-  - dbt_expectations.expect_table_row_count_to_equal_other_table:
-      name: ahead_ehe_indicators_rows_raw_to_staging
-      arguments:
-        compare_model: source('raw', 'ahead_ehe_indicators')
-      config:
-        severity: error
-        meta:
-          dimension: consistency
-          rule: rows_raw_to_staging
-          contract: contracts/ahead_ehe_indicators.odcs.yaml
-          check: row_count_matches
-          checks: 'Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an
-            exact structural fact of the generated staging model).'
-  - dbt_expectations.expect_row_values_to_have_recent_data:
-      name: ahead_ehe_indicators_load_within_refresh
-      arguments:
-        column_name: try_strptime(left(_snapshot_id, 16), '%Y%m%dT%H%M%SZ')
-        datepart: year
-        interval: 1
-      config:
-        severity: warn
-        meta:
-          dimension: timeliness
-          rule: load_within_refresh
-          contract: contracts/ahead_ehe_indicators.odcs.yaml
-          check: load_within_sla
-          checks: The latest load is no older than the annual cadence in slaProperties frequency. It times our copy,
-            not AHEAD's last update (see openQuestions); a warning, never a hold.
   columns:
   - name: state
     data_type: varchar
@@ -282,8 +254,8 @@ models:
     - type: not_null
   - name: document_sha256
     data_type: varchar
-    description: 'Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook''s raw bytes, as kept
-      in the lake''s raw store.'
+    description: 'Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook''s raw bytes, held
+      in memory only for a live read.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -57,27 +57,6 @@ schema:
         description: "Every indicator AHEAD publishes for a year has a row for every place on the sheet (52 rows for each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). The sheet's data end where AHEAD's notes begin, read by a fixed footer length (catalog skip_footer_rows): if the notes ever shrink, the last data rows would be cut off, and this rule fails on exactly that."
         query: "SELECT COUNT(*) FROM (SELECT year, indicator FROM {object} GROUP BY year, indicator HAVING COUNT(*) <> (SELECT COUNT(DISTINCT state) FROM {object}))"
         mustBe: 0
-      - id: rows_raw_to_staging
-        type: custom
-        engine: dbt-expectations
-        implementation: {check: row_count_matches, model: staging, compare: raw}
-        dimension: consistency
-        severity: error
-        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
-      - id: rows_staging_to_intermediate
-        type: custom
-        engine: dbt-expectations
-        implementation: {check: row_count_matches, model: intermediate, compare: staging}
-        dimension: consistency
-        severity: error
-        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It checks our code, not the publisher's data."
-      - id: load_within_refresh
-        type: custom
-        engine: dbt-expectations
-        implementation: {check: load_within_sla, model: staging, sla: frequency}
-        dimension: timeliness
-        severity: warn
-        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not AHEAD's last update (see openQuestions); a warning, never a hold."
     properties:
       - name: state
         physicalType: VARCHAR
@@ -349,7 +328,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook's raw bytes, as kept in the lake's raw store."
+        description: "Added by the adapter, not by AHEAD: the sha256 fingerprint of the workbook's raw bytes, held in memory only for a live read."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: document_sha256}
@@ -361,21 +340,17 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: document_retrieved_at}
-slaProperties:
-  - {property: frequency, value: 1, unit: y, driver: analytics}
 customProperties:
-  - {property: licence, value: public-domain-us-federal}
+  - {property: licence, value: cc0-iqvia-terms-pending}
+  - {property: redistribution, value: false}
   - {property: citation, value: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, State totals. https://ahead.hiv.gov/"}
   - {property: refresh, value: annual}
-  - property: rawLoad
-    value: {mode: snapshot}
-    description: "Each refresh stores the complete workbook as a dated, append-only load. AHEAD replaces the file in place, so the raw bytes kept in the lake are the only record of past releases."
   - {property: geographyBasis, value: "residence at diagnosis for diagnoses and linkage to care (notes VII.a, VII.b) and most recent known address at the end of the year for viral suppression (notes VII.c, XI.a); AHEAD does not say for incidence, knowledge of status or PrEP coverage"}
   - {property: rateDenominator, value: "Diagnoses and incidence rates are per 100,000 of the population AHEAD labels 'Total persons alive', given in the denominator column (all indicators count people aged 13 and over, except PrEP at 16 and over, note V.a)."}
   - {property: unreliableRule, value: {kind: publisher_suppressed, threshold: 50, description: "AHEAD: estimates with a relative standard error over 50% are statistically unreliable and not displayed; 30-50% are displayed but should be interpreted with caution (note X.a). Empty cells are 'data incomplete, not reported, or suppressed due to high level of uncertainty' (note IX.a)."}}
   - property: openQuestions
     value:
-      - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is stored in the lake but hosting stays private, so nothing reaches a hub release. The rows are kept and qualified (hard rules 2 and 15), not withheld."
+      - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is read live from AHEAD per question and never stored or published (redistribution: false): the registry has no stored-but-unhosted tier, since every entry is hosted exactly when its licence allows redistribution. The rows are kept and qualified (hard rules 2 and 15), not withheld. Once CC0 is confirmed to cover them, a reviewed change makes it stored and public (redistribution: true, hosting: public)."
       - "Suppression flag: the workbook has no flag column; its only marker is the empty cell, which note IX.a defines as 'incomplete, not reported, or suppressed', three reasons the file can't tell apart."
       - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (228 on 2026-12-11). The workbook doesn't say so; maintainer to confirm these are the rate's 95% interval. Until then they are returned with the rate, labelled as such, never dropped."
       - "Part year: 2026 diagnoses are through June and linkage through March 2026 (note I.a), but no column marks a row as a part year. Should the series end at the last full year, or carry a part-year flag? No filter is applied until a maintainer decides; the read path's support for such a status is issue #594."
