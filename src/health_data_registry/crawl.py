@@ -12,7 +12,7 @@ import random
 import tempfile
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -657,6 +657,12 @@ POST_NEXT_STEP = (
 )
 
 
+def without_bytes(f: RawFetch) -> RawFetch:
+    """``f`` with its bytes dropped (they are on disk already), every other field kept: the URL, hashes, capture URL
+    and, for a declared request, its method, index and body sha256, which the manifest records (ADR 0021)."""
+    return replace(f, content=b"")
+
+
 def _posts_to(source: Source, url: str) -> bool:
     """Whether ``url`` is the api_url of a source that declares a request (ADR 0021)."""
     from health_data_registry.access import ScopeRefused, normalise
@@ -771,15 +777,7 @@ def _refresh(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None) -> M
             f = page.fetch
             layouts.update(page.layout)
             provenance.update(page.provenance)
-            fetches.append(
-                RawFetch(
-                    url=f.url,
-                    content=b"",
-                    sha256=f.sha256,
-                    retrieved_at=f.retrieved_at,
-                    capture_url=f.capture_url,
-                )
-            )
+            fetches.append(without_bytes(f))
             nd = Path(tmp) / f"page-{i:05d}.ndjson"
             write_ndjson(nd, page.records)
             files.append(nd)
