@@ -72,9 +72,10 @@ def test_places_asked_of_a_pooled_source_return_nothing_with_a_plain_note(
     # Only the state-level series answers; the pooled figure is never passed off as Michigan.
     assert {r[2] for r in out["rows"]} == {"Michigan"}
     assert (
-        "toy_cases: Syphilis (pooled sites) from this source is one figure for the toy sites combined, not by "
-        "state, so nothing is shown for Michigan." in " ".join(out["notes"])
+        "Also served, as one figure for a whole area rather than by place (ask again without places to see it): "
+        "Syphilis (pooled sites) (toy_cases)." in out["notes"]
     )
+    assert not any("nothing is shown for Michigan" in n for n in out["notes"])
     series = _json(tools.get_series(reg, eng, condition="syphilis", locations=["Michigan"], fmt="json"))
     assert all(r[9] == "Syphilis" for r in series["rows"])
 
@@ -154,7 +155,8 @@ def test_a_result_over_the_cap_is_refused_not_cut(
     out = _json(tools.get_series(reg, eng, condition="legionellosis", measure="cases", fmt="json"))
     assert out["rows"] == []
     assert (
-        "toy_cases: Legionellosis has more than 1 rows for this question (every place, every period), so nothing "
+        "toy_cases: Toy notifiable condition cases by state and year also reports this, but couldn't be read: "
+        "Legionellosis has more than 1 rows for this question (every place, every period), so nothing "
         "is shown rather than a table cut off part way. Ask again for fewer places or a shorter span of years."
     ) in out["notes"]
     raw = eng.query_metric("toy_cases", "case_count", group_by=["state", "condition"])
@@ -190,9 +192,13 @@ def test_caveats_name_the_c_auris_source_and_the_unreliable_rule(setup: tuple[Re
     reg, eng = setup
     rows = _json(tools.list_caveats(reg, fmt="json"))["rows"]
     assert ["toy_cases", "unreliable values", "Rates from fewer than 20 cases are flagged."] in rows
-    text = " ".join(r[2] for r in rows)
-    assert "counts cases by the week they were reported" in text and "isolates, not cases" in text
-    assert "specimen collection date" in text
+    # The C. auris note is NNDSS's own caveat, in its catalog entry: listed for that source, never for every one.
+    nndss = _json(tools.list_caveats(load_registry(), source_id="cdc_nndss_weekly", fmt="json"))["rows"]
+    text = " ".join(r[2] for r in nndss)
+    assert "counts cases by the week they were reported" in text and "isolates rather than cases" in text
+    # Other CDC pages' counting is not checked here, so it is said as something to check, never as a fact.
+    assert "how they count is not checked here" in text
+    assert "C. auris tracking page" not in " ".join(r[2] for r in rows)
     info = _json(tools.describe_dataset(reg, "toy_cases", eng, fmt="json"))
     assert info["unreliable_values"] == "Rates from fewer than 20 cases are flagged."
     plain = load_registry(write_registry(Path(str(reg.root) + "-plain")))

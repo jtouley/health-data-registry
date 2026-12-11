@@ -1,0 +1,18 @@
+# Hand-written dbt unit test of the generated is_total_row in int_cdc_arln_cauris (the contract's totalRows,
+# state_abbreviation = 'US'). The United States row is the total; a state row is not, and neither is a row with no
+# state (CDC's geography 354), whose empty postal code reads false, never empty.
+version: 2
+unit_tests:
+- name: int_cdc_arln_cauris_marks_only_the_us_row_as_the_total
+  model: int_cdc_arln_cauris
+  given:
+  - input: ref('stg_cdc_arln_cauris')
+    rows:
+    - {drug: Fluconazole, year: 2024, state_abbreviation: US, geographyid: 69}
+    - {drug: Fluconazole, year: 2024, state_abbreviation: MI, geographyid: 62}
+    - {drug: Fluconazole, year: 2024, state_abbreviation: null, geographyid: 354}
+  expect:
+    rows:
+    - {geographyid: 69, is_total_row: true}
+    - {geographyid: 62, is_total_row: false}
+    - {geographyid: 354, is_total_row: false}

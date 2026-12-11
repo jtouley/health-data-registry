@@ -1,4 +1,4 @@
-"""scripts/merge_queue.py and its wiring: a PR narrows its run, and reuses a verdict, only with a merge queue."""
+"""scripts/merge_queue.py and its wiring: a PR narrows its run only with a merge queue."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def test_a_bad_repository_name_never_narrows(mq: ModuleType, capsys: pytest.Capt
 
 
 @reads_workflows
-def test_without_a_queue_a_pr_runs_everything_and_reuses_nothing() -> None:
+def test_without_a_queue_a_pr_runs_everything() -> None:
     jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
     changes = jobs["changes"]
     steps = {s.get("id"): s for s in changes["steps"]}
@@ -73,8 +73,8 @@ def test_without_a_queue_a_pr_runs_everything_and_reuses_nothing() -> None:
         'if [ "${queue}" != "true" ]; then queue=false; fi' in steps["queue"]["run"]
     )  # anything else: no queue
     order = [s.get("id") for s in changes["steps"]]
-    assert order.index("queue") < order.index("reuse") < order.index("impact")
-    assert "steps.queue.outputs.queue == 'true'" in steps["reuse"]["if"]
+    assert order.index("queue") < order.index("impact")
+    assert "reuse" not in order  # no other run's verdict stands in for the PR's own
     assert steps["impact"]["env"]["QUEUE"] == "${{ steps.queue.outputs.queue }}"
 
 
@@ -112,14 +112,14 @@ def _run_impact_step(tmp_path: Path, event: str, ref: str, queue: str) -> tuple[
     ("event", "ref", "queue", "narrowed"),
     [
         ("pull_request", "refs/pull/1/merge", "true", True),
-        ("push", "refs/heads/pre-pr/x", "true", True),
         ("pull_request", "refs/pull/1/merge", "false", False),  # no queue: nothing would run the rest
-        ("push", "refs/heads/pre-pr/x", "", False),
+        ("pull_request", "refs/pull/1/merge", "", False),  # the queue step's doubt: everything
+        ("push", "refs/heads/main", "true", False),  # only a pull request is narrowed
         ("merge_group", "refs/heads/gh-readonly-queue/main/x", "", False),
         ("push", "refs/heads/main", "", False),
     ],
 )
-def test_only_a_pr_or_pre_pr_run_with_a_queue_is_narrowed(
+def test_only_a_pr_run_with_a_queue_is_narrowed(
     tmp_path: Path, event: str, ref: str, queue: str, narrowed: bool
 ) -> None:
     out, uv_args = _run_impact_step(tmp_path, event, ref, queue)
@@ -129,7 +129,7 @@ def test_only_a_pr_or_pre_pr_run_with_a_queue_is_narrowed(
     else:
         assert "--full" in uv_args and "--base" not in uv_args
         assert 'pythons=["3.12","3.13"]\n' in out
-    is_pr = event == "pull_request" or ref.startswith("refs/heads/pre-pr/")
+    is_pr = event == "pull_request"
     # The ratchet and the contract-version check still compare; the merge queue compares with the main it merges
     # into, so they run on the merged tree before it lands.
     compares = is_pr or event == "merge_group"

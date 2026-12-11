@@ -86,7 +86,7 @@ def test_audit74_padLength_small_allowed(sql: str) -> None:
         ("SELECT group_concat(state) FROM deaths", "too_large"),
         ("SELECT list(state) FROM deaths", "too_large"),
         ("SELECT array_agg(state) FROM deaths", "too_large"),
-        ("SELECT levenshtein(state, state) FROM deaths", "too_slow"),
+        ("SELECT levenshtein(state, state) FROM deaths", "slow_function"),
         (
             "WITH RECURSIVE r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 5) SELECT n FROM r",
             "too_large",
@@ -226,7 +226,7 @@ def test_audit74_bypassSiblings_refused(sql: str) -> None:
     ("sql", "code"),
     [
         ("SELECT max(reporting_area, 5) FROM toy_cases", "too_large"),
-        ("SELECT levenshtein(reporting_area, reporting_area) FROM toy_cases", "too_slow"),
+        ("SELECT levenshtein(reporting_area, reporting_area) FROM toy_cases", "slow_function"),
     ],
 )
 def test_audit74_querySql_keepsSpecificNextStep(lake: Path, registry: Registry, sql: str, code: str) -> None:
