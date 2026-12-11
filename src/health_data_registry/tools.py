@@ -279,7 +279,8 @@ def _geography_words(levels: list[str]) -> str:
 
 
 def _years(ds: Dataset) -> str:
-    return f"{ds.entry.years.start}-{ds.entry.years.end or 'present'}"
+    y = ds.entry.years
+    return str(y.start) if y.end == y.start else f"{y.start}-{y.end or 'present'}"
 
 
 def _years_overlap(ds: Dataset, start: int | None, end: int | None) -> bool:
@@ -404,22 +405,37 @@ def series_for(
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
         return s_kind == kind and (measure is None or s.measure == measure)
 
-    def named(s: Series) -> bool:
+    def named(ds: Dataset, s: Series) -> bool:
         if _names_match(want, {s.condition, s.label}):
             return True
         # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
         # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
-        # "RSV deaths" never names a combined series whose condition merely holds "RSV".
+        # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
+        # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
+        # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
+        # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
         gate = _gate_words(s)
+        rest = said - gate - _CONNECTORS
+        if not gate or not rest:
+            return False
+        # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
+        # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
         core = set(norm_label(s.condition).split()) - gate - _CONNECTORS
-        return bool(gate) and bool(core) and core == said - gate - _CONNECTORS
+        aliases = [
+            a.alias
+            for a in ds.entry.conditions.aliases
+            if set(norm_label(a.label).split()) - gate - _CONNECTORS == core
+        ]
+        return any(
+            set(norm_label(text).split()) - gate - _CONNECTORS == rest for text in (s.condition, *aliases)
+        )
 
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if asked(s) and named(s)]
+        matched = [s for s in ds.semantic.series if asked(s) and named(ds, s)]
         if matched:
             found += [(ds, s) for s in matched if fits(s)]
             continue
@@ -1200,12 +1216,6 @@ COVARIATE_ALONE = (
 )
 
 
-def _span(ds: Dataset) -> str:
-    """A source's years in words: "2022" for one year, else as _years gives them ("2018-2022", "2026-present")."""
-    y = ds.entry.years
-    return str(y.start) if y.end == y.start else _years(ds)
-
-
 def _named(ids: Sequence[str], most: int = 3) -> str:
     """Up to `most` source ids, saying how many more were left out."""
     shown = list(ids[:most]) + ([f"{len(ids) - most} more"] if len(ids) > most else [])
@@ -1261,7 +1271,7 @@ def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> Non
         why += [x for x in own if x != first[2]]  # its own unknowns, each said once
         if not timed:
             why.append(
-                f"it covers {_span(cov)} only and {first[0]} covers {_span(registry.get(first[0]))}; which "
+                f"it covers {_years(cov)} only and {first[0]} covers {_years(registry.get(first[0]))}; which "
                 "year's rate an edition sits beside is yours to state (an open question in its contract)"
             )
         r[2] = "; ".join([f"may fit beside {_named([d[0] for d in partners])}", *why, COVARIATE_NOTE])
@@ -1777,6 +1787,7 @@ def suggest_datasets(
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
     rows: list[list[Any]] = []
+    partly_of: dict[str, tuple[str, str]] = {}  # by source id: the asked years it holds, and those it lacks
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -1829,6 +1840,8 @@ def suggest_datasets(
             )
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
+        elif years and (gap := cov.years_outside(y0, y1)):
+            partly_of[e.id] = (cov.held_words, _listed(gap, "or"))
         if asks_deaths and not asks_cases and hits and not gbd_measure and not _holds_deaths(registry, ds):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
         gated = _only_when_asked_with(ds)
@@ -1848,9 +1861,17 @@ def suggest_datasets(
         can = "no" if why_not else "unknown" if unknown else "yes"
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
         context = len(described & cov.label_words)
+        years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
         rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
-                     (len(unknown), -len(hits), -context), *provenance_fields(ds, engine).values()])  # fmt: skip
+                     (len(unknown), -len(hits), -context, -years_held), *provenance_fields(ds, engine).values()])  # fmt: skip
     _covariates_beside_disease(registry, rows)
+    # The asked years a fitting or unknown source lacks, beside its verdict: added after the covariates are judged,
+    # so neither a partner's gap nor "fits" enters a covariate's reason.
+    for r in rows:
+        if r[1] != "no" and r[0] in partly_of:
+            holds, lacking = partly_of[r[0]]
+            lacks = f"holds {holds} only, so nothing for {lacking}"
+            r[2] = f"fits, but {lacks}" if r[2] == "fits" else f"{r[2]}; {lacks}"
     rank = {"yes": 0, "unknown": 1, "no": 2}
     # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
     rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))

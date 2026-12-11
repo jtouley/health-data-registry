@@ -17,9 +17,10 @@ description:
     counts into a year (use ytd_cases), never add a total row to its parts, never count a flagged count as 0, and never add
     these counts to HepTracker''s (us_hepatitis_cases). Built by transform/models/marts/hepatitis_nndss_weekly.sql, generated
     from this contract''s view of fct_cdc_nndss_weekly.'
-  limitations: 'The limits of fct_cdc_nndss_weekly and its source contract: provisional reported cases by jurisdiction of
-    residence, revised in later weeks; states, New York City and territories only, no counties or cities; reported cases,
-    not how many people carry the infection.'
+  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence,
+    revised in later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are
+    open questions there. States, New York City and territories only, no cities; reported cases, not how many people
+    carry the infection.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml

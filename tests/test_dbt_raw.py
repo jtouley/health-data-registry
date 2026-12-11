@@ -40,7 +40,7 @@ def _rows(sql: str) -> list[tuple[object, ...]]:
 
 def test_reads_only_the_load_latest_names_with_its_snapshot_link(tmp_path: Path) -> None:
     lake, (old, new) = _lake(tmp_path)
-    sql, warning = load_sql(lake, "toy_cases", FIELDS)
+    sql, warning = load_sql(lake, "toy_cases", FIELDS, live_only=False)
     assert warning is None
     rows = _rows(sql)
     assert len(rows) == len(RECORDS)
@@ -51,7 +51,7 @@ def test_reads_only_the_load_latest_names_with_its_snapshot_link(tmp_path: Path)
     assert ("Legionellosis", "300", "3.0", "MICHIGAN", "2022", new) == rows[0][:-1]
     # A maintainer rolls LATEST back: dbt follows it, as the server does.
     (lake / "datasets" / "toy_cases" / "LATEST").write_text(old + "\n")
-    sql, warning = load_sql(lake, "toy_cases", FIELDS)
+    sql, warning = load_sql(lake, "toy_cases", FIELDS, live_only=False)
     assert warning is None and {r[-2] for r in _rows(sql)} == {old} and len(_rows(sql)) == 1
 
 
@@ -62,21 +62,21 @@ def test_no_load_to_read_gives_an_empty_source_and_a_plain_warning(tmp_path: Pat
     names = [d[0] for d in duckdb.connect().execute(empty_sql(FIELDS)).description]
     assert names == [*FIELDS, *PROVENANCE]
 
-    sql, warning = load_sql(tmp_path / "nowhere", "toy_cases", FIELDS)
+    sql, warning = load_sql(tmp_path / "nowhere", "toy_cases", FIELDS, live_only=False)
     assert sql == empty_sql(FIELDS)
     assert warning == (
         f"toy_cases has no load in the lake at {tmp_path / 'nowhere'} yet, so stg_toy_cases is empty. "
         "Run `health-data-registry refresh toy_cases` to fill it."
     )
     (lake / "raw_records" / "toy_cases" / f"{new}.ndjson").unlink()
-    sql, warning = load_sql(lake, "toy_cases", FIELDS)
+    sql, warning = load_sql(lake, "toy_cases", FIELDS, live_only=False)
     assert sql == empty_sql(FIELDS)
     assert warning == (
         f"toy_cases: LATEST names {new}, whose records were not kept for dbt, so stg_toy_cases is empty. "
         "Run `health-data-registry refresh toy_cases` to keep them."
     )
     (lake / "datasets" / "toy_cases" / "LATEST").write_text("not a snapshot id\n")
-    sql, warning = load_sql(lake, "toy_cases", FIELDS)
+    sql, warning = load_sql(lake, "toy_cases", FIELDS, live_only=False)
     assert sql == empty_sql(FIELDS)
     assert warning is not None and warning.startswith(
         "toy_cases: the lake's LATEST pointer or its snapshot can't"
@@ -95,7 +95,7 @@ def test_a_partial_latest_is_not_read(tmp_path: Path) -> None:
     p = build_snapshot(
         lake, ds, [raw_fetch("https://data.cdc.gov/x.json", RECORDS, when)], [page], partial=True
     )
-    sql, warning = load_sql(lake, "toy_cases", FIELDS)
+    sql, warning = load_sql(lake, "toy_cases", FIELDS, live_only=False)
     assert sql == empty_sql(FIELDS)
     assert warning == (
         f"toy_cases: LATEST names {p.snapshot_id}, a partial sample, and dbt reads only full loads, so "
@@ -105,7 +105,7 @@ def test_a_partial_latest_is_not_read(tmp_path: Path) -> None:
 
 def test_field_names_and_paths_are_quoted(tmp_path: Path) -> None:
     lake, (_, new) = _lake(tmp_path)
-    sql, _ = load_sql(lake, "toy_cases", ['we"ird', "it's"])
+    sql, _ = load_sql(lake, "toy_cases", ['we"ird', "it's"], live_only=False)
     assert '"we""ird"' in sql and "'it''s': 'VARCHAR'" in sql
     assert _rows(sql)[0][:2] == (None, None)
     assert '"we""ird"' in empty_sql(['we"ird']) and _rows(empty_sql(['we"ird', "it's"])) == []
@@ -124,7 +124,7 @@ def test_plugin_hands_dbt_the_latest_load_and_warns_when_there_is_none(
         identifier="toy_cases",
         schema="raw",
         database=None,
-        meta={"source_fields": FIELDS},
+        meta={"source_fields": FIELDS, "live_only": False},
         tags=[],
     )
     with pytest.raises(RuntimeError, match="no DuckDB connection yet"):
@@ -141,7 +141,9 @@ def test_plugin_hands_dbt_the_latest_load_and_warns_when_there_is_none(
         new,
     )
     assert capsys.readouterr().err == ""
-    other = SourceConfig(name="raw", identifier="toy_other", schema="raw", database=None, meta={}, tags=[])
+    other = SourceConfig(
+        name="raw", identifier="toy_other", schema="raw", database=None, meta={"live_only": False}, tags=[]
+    )
     assert plugin.load(other).fetchall() == []
     assert capsys.readouterr().err.startswith("WARNING: toy_other has no load in the lake at ")
     assert Plugin(name="x", plugin_config={}).lake == Path("../lake")

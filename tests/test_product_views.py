@@ -60,6 +60,21 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
         "column": "case_or_death",
         "in": ["Case"],
     }
+    hai = products["hai_amr"]
+    assert hai.question == "How common are C. diff, resistant organisms and C. auris?"
+    assert hai.outputs[0].contract_id == "nhsn_percent_resistant"
+
+
+def test_the_c_auris_ports_keep_the_four_counts_apart() -> None:
+    # NNDSS clinical and screening cases are two labels in one port, each its own series; AR Lab Network isolates
+    # are another port from another mart. No view sums, so none of the four counts is ever added to another.
+    nndss = tg.mart_view(MODELS["cauris_nndss_weekly"]) or {}
+    assert nndss["where"]["in"] == ["Candida auris, clinical", "Candida auris, screening"]
+    assert (tg.mart_view(MODELS["cauris_arln_resistance"]) or {})["model"] == "fct_cdc_arln_cauris"
+    for view in ("cauris_nndss_weekly", "cauris_arln_resistance"):
+        mart, ds = tg.view_mart(MODELS[view], MODELS, REGISTRY)
+        sql = tg.view_sql(MODELS[view], "x", mart, ds).lower()
+        assert "sum(" not in sql and "group by" not in sql and "union" not in sql
 
 
 def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:
@@ -230,6 +245,22 @@ def test_a_label_the_catalog_does_not_list_is_refused() -> None:
             ),
             "declares its conformedDimensions",
         ),
+        (
+            lambda d: _custom(d, "conformedDimensions")["value"].update(
+                condition={"column": "condition", "keyedBy": "key"}
+            ),
+            "declares fct_cdc_nndss_weekly's conformedDimensions",
+        ),
+        (
+            lambda d: d["description"].update(limitations="Provisional counts."),
+            "limitations carry fct_cdc_nndss_weekly's word for word",
+        ),
+        (
+            lambda d: d["schema"][0]["customProperties"].append(
+                {"property": "candidateKey", "value": ["nope"]}
+            ),
+            "candidateKey lists distinct columns of the view",
+        ),
     ],
 )
 def test_a_view_that_does_not_match_its_mart_is_refused(change: Any, message: str) -> None:
@@ -310,6 +341,21 @@ def _product(**kw: Any) -> Product:
             {"m": ("1.0.0", None), "n": ("1.0.0", None), "v": ("0.1.0", "m")},
             "p: input port n is read by none of its views",
         ),
+        (
+            {"p": _product(inputs=(TopicPort("m", "m", "1.0.0"), TopicPort("w", "w", "0.1.0")))},
+            {"m": ("1.0.0", None), "w": ("0.1.0", "m"), "v": ("0.1.0", "m")},
+            "p: input port w is a view, not a mart",
+        ),
+        (
+            {"p": _product(inputs=(TopicPort("m", "m", "1.0.0"), TopicPort("m", "m", "1.0.0")))},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: lists input port m more than once",
+        ),
+        (
+            {"p": _product(outputs=())},
+            {"m": ("1.0.0", None)},
+            "p: has no output port, so it serves nothing",
+        ),
     ],
 )
 def test_product_problems_name_each_mismatch(
@@ -329,3 +375,42 @@ def test_load_products_refuses_a_file_that_is_not_its_own_product(tmp_path: Path
     (folder / "sti.odps.yaml").write_text("kind: DataContract\nid: sti\n", encoding="utf-8")
     with pytest.raises(ValueError, match="id is its file name"):
         load_products(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- a\n",
+        "kind: DataProduct\nid: sti\ninputPorts: [fct_cdc_sti_annual]\n",
+        "kind: DataProduct\nid: sti\noutputPorts: {name: x}\n",
+    ],
+)
+def test_load_products_refuses_a_document_or_port_that_is_not_a_mapping(tmp_path: Path, text: str) -> None:
+    folder = tmp_path / "contracts" / "products"
+    folder.mkdir(parents=True)
+    (folder / "sti.odps.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="sti.odps.yaml"):
+        load_products(tmp_path)
+
+
+def test_a_view_candidate_key_is_its_marts_or_its_own_when_the_mart_has_none() -> None:
+    # The mart declares a key: the view's must be the same one, or the warn test would watch a key it doesn't state.
+    doc = _doc("sti_us_annual")
+    doc["schema"][0]["customProperties"].append({"property": "candidateKey", "value": ["year"]})
+    _refused(doc, r"candidateKey is fct_cdc_sti_annual's, with its own column names: \['sti', 'year'\]")
+    # The mart declares none: the view's own key is watched.
+    view = MODELS["cauris_nndss_weekly"]
+    mart, _ds = tg.view_mart(view, MODELS, REGISTRY)
+    tests, _columns = tg.view_tests(view, mart)
+    key = next(t["one_row_per_key"] for t in tests if "one_row_per_key" in t)
+    assert key["arguments"]["columns"] == ["reporting_area", "mmwr_year", "mmwr_week", "condition"]
+    assert key["config"] == {"severity": "warn"}
+
+
+def test_a_view_header_says_which_rows_it_keeps() -> None:
+    for name, words in (
+        ("sti_us_annual", "every row of fct_cdc_sti_annual,"),
+        ("sti_nndss_weekly", "its where keeps"),
+    ):
+        mart, ds = tg.view_mart(MODELS[name], MODELS, REGISTRY)
+        assert words in tg.view_sql(MODELS[name], "x", mart, ds)

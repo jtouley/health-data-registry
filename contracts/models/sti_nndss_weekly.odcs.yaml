@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: sti_nndss_weekly
 name: Data product view - STI weekly cases from NNDSS
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -15,10 +15,11 @@ description:
   usage: Read one infection, area and week, or the latest week of a year for its year-to-date count. Never add infections
     together, never add weekly counts into a year (use ytd_cases), never add a total row to its parts, and never count a flagged
     count as 0. Built by transform/models/marts/sti_nndss_weekly.sql, generated from this contract's view of fct_cdc_nndss_weekly.
-  limitations: 'The limits of fct_cdc_nndss_weekly and its source contract: provisional reported cases by jurisdiction of
-    residence, revised in later weeks; states, New York City and territories only, no counties or cities, so Detroit is not
-    here; no rates, ages or sexes. CDC''s STI Surveillance national counts (sti_us_annual) are finalised annual counts of
-    different case groupings: the two are shown side by side, never added or ranked.'
+  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
+    in later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open
+    questions there. States, New York City and territories only, no cities, so Detroit is not here. CDC''s STI
+    Surveillance national counts (sti_us_annual) are finalised annual counts of different case groupings: the two are
+    shown side by side, never added or ranked.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml

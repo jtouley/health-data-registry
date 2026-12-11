@@ -18,9 +18,9 @@ description:
     chronic and perinatal counts into one hepatitis B or C total, and never add these counts to NNDSS's weekly ones (hepatitis_nndss_weekly).
     A code is never a zero. Built by transform/models/marts/us_hepatitis_cases.sql, generated from this contract's view of
     fct_cdc_heptracker.
-  limitations: 'The limits of fct_cdc_heptracker and its source contract: reported cases, not all infections, so not how many
-    people carry hepatitis B or C; case definitions, denominators and code thresholds are open questions there. Deaths are
-    not in this port.'
+  limitations: 'The same limits as the source contract: reported cases, not all infections; case definitions,
+    denominators and code thresholds are open questions there. Reported cases are not how many people carry hepatitis
+    B or C. Deaths are not in this port.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_heptracker.odcs.yaml

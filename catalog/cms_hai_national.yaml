@@ -1,0 +1,144 @@
+id: cms_hai_national
+title: "Healthcare Associated Infections - National (CMS Care Compare): national standardized infection ratios"
+agency: CMS
+publisher: Centers for Medicare & Medicaid Services (CMS), Provider Data Catalog (Care Compare); measures developed by CDC and collected through the National Healthcare Safety Network (NHSN)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hais_amr]
+# The file names one 12-month reporting period per release (01/01/2025 to 12/31/2025 in the October 2026 release,
+# read 2026-12-11); CMS: "Collection period: 12 months. Refreshed quarterly." Earlier periods are earlier releases.
+years: {start: 2025, end: null}
+geography: [nation]
+shape: estimate_table
+grain: "One row is one healthcare-associated infection measure (CLABSI, CAUTI, SSI after colon surgery, SSI after abdominal hysterectomy, MRSA bacteremia or C. difficile) for the nation, with the national standardized infection ratio CMS publishes for its 12-month reporting period. No confidence limits are published for the national rows."
+refresh: quarterly
+licence:
+  # The dataset's metadata names no licence and no restriction (accessLevel "public"; read 2026-12-11 at
+  # https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/yd3s-jyhd). CMS's own API FAQ on
+  # data.cms.gov: "Works of the U.S. Government are in the public domain and you don't need permission to reuse
+  # them" and "Some datasets may have license agreements restricting the use of the data". The contract carries it
+  # as an open question for the maintainer.
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://data.cms.gov/sites/default/files/2022-12/API%20Guide%20Formatted%201_2_0.pdf
+citation: "Centers for Medicare & Medicaid Services. Healthcare Associated Infections - National. Provider Data Catalog. https://data.cms.gov/provider-data/dataset/yd3s-jyhd (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.: the file is replaced each quarter), title [Data set], retrieval date and URL. CMS
+# is both author and publisher, so the publisher is left out.
+apa:
+  author: "Centers for Medicare & Medicaid Services"
+source:
+  type: https_file
+  host: data.cms.gov
+  dataset: yd3s-jyhd
+  landing_url: https://data.cms.gov/provider-data/dataset/yd3s-jyhd
+  # The dataset's metadata record: it names the current file, whose link changes with every release.
+  api_url: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/yd3s-jyhd
+  # The only path the resolved link may take: CMS's resource folder (a 32-hex-digit hash, an underscore and a
+  # 10-digit release stamp, as in .../a87585b27c50c3899eec6a857958a5f0_1792599613/), and this file's own name.
+  scope_paths:
+    - "/provider-data/sites/default/files/resources/[0-9a-f]{32}_[0-9]{10}/Healthcare_Associated_Infections-National\\.csv"
+  extensions:
+    - {name: metastore_url, hook: resolve, args: {dataset_id: yd3s-jyhd, media_type: text/csv, file_name: Healthcare_Associated_Infections-National.csv}}
+  https_file:
+    format: csv
+    max_rows: 1000
+codebook_url: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+caveats:
+  - "A standardized infection ratio (SIR) is observed infections divided by the infections CDC's NHSN models predict (CDC's NHSN SIR guide). It is a ratio, not a rate per patient-day, device-day or person, and not a count."
+  - "Every national SIR in the October 2026 release is exactly 1 (read 2026-12-11). Whether that is the national SIR observed for the period or the national benchmark of 1.0 that hospitals and states are compared with is not stated; it is kept as published and never read as a measured national result without that answer."
+  - "CMS publishes no confidence limits and no observed or predicted counts for the national rows."
+  - "One 12-month reporting period per release (01/01/2025 to 12/31/2025 when read on 2026-12-11), refreshed quarterly. Each load keeps its own start and end dates."
+  - "The national rows sit beside CMS's state rows (cms_hai_state); SIRs are never averaged, summed or pooled across places, infections or periods."
+gbd:
+  # One place, the United States; no place column to key.
+  location_column: null
+  causes:
+    - {condition: "Clostridium Difficile (C.Diff) SIR", cause: "Diarrheal diseases", pathogen: "Clostridium difficile"}
+    - {condition: "MRSA Bacteremia SIR", cause: "Other infectious diseases", pathogen: "Staphylococcus aureus"}
+conditions:
+  dimension: measure
+  # Provenance: every distinct value of Measure Name in Healthcare_Associated_Infections-National.csv (October 2026
+  # release, read 2026-12-11), an exact structural fact: one SIR row per measure.
+  source: "CMS's own Measure Name values, exactly as published in Healthcare_Associated_Infections-National.csv (Provider Data Catalog yd3s-jyhd, read 11 Dec 2026). Each is the measure's national standardized infection ratio."
+  labels:
+    - "Central Line Associated Bloodstream Infection (ICU + select Wards)"
+    - "Catheter Associated Urinary Tract Infections (ICU + select Wards)"
+    - "SSI - Colon Surgery"
+    - "SSI - Abdominal Hysterectomy"
+    - "MRSA Bacteremia"
+    - "Clostridium Difficile (C.Diff)"
+  # CMS's own fuller names for each measure, from its data dictionary (October 2026, 'Healthcare_Associated_
+  # Infections–Hospital.csv' Measure ID table, p. 87), each pointing at the SIR's label.
+  aliases:
+    - alias: "CLABSI"
+      label: "Central Line Associated Bloodstream Infection (ICU + select Wards)"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Central line-associated bloodstream infections (CLABSI) in ICUs and select wards (alternate Measure ID: HAI_1_SIR)'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "central line-associated bloodstream infection"
+      label: "Central Line Associated Bloodstream Infection (ICU + select Wards)"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Central line-associated bloodstream infections (CLABSI) in ICUs and select wards'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "CAUTI"
+      label: "Catheter Associated Urinary Tract Infections (ICU + select Wards)"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Catheter-associated urinary tract infections (CAUTI) in ICUs and select wards (alternate Measure ID: HAI_2_SIR)'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "catheter-associated urinary tract infection"
+      label: "Catheter Associated Urinary Tract Infections (ICU + select Wards)"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Catheter-associated urinary tract infections (CAUTI) in ICUs and select wards'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "SSI: Colon"
+      label: "SSI - Colon Surgery"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Surgical Site Infection from colon surgery (SSI: Colon) (alternate Measure ID: HAI_3_SIR)'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "surgical site infection from colon surgery"
+      label: "SSI - Colon Surgery"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Surgical Site Infection from colon surgery (SSI: Colon)'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "SSI: Hysterectomy"
+      label: "SSI - Abdominal Hysterectomy"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Surgical Site Infection from abdominal hysterectomy (SSI: Hysterectomy) (alternate Measure ID: HAI_4_SIR)'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "surgical site infection from abdominal hysterectomy"
+      label: "SSI - Abdominal Hysterectomy"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Surgical Site Infection from abdominal hysterectomy (SSI: Hysterectomy)'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "MRSA bloodstream infection"
+      label: "MRSA Bacteremia"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Methicillin-resistant Staphylococcus aureus (or MRSA) blood laboratory-identified events (bloodstream infections) (alternate Measure ID: HAI_5_SIR)'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "Methicillin-resistant Staphylococcus aureus bacteremia"
+      label: "MRSA Bacteremia"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Methicillin-resistant Staphylococcus aureus (or MRSA) blood laboratory-identified events (bloodstream infections)'; read 2026-12-11)"
+      review: pending_maintainer_review
+    - alias: "C. diff"
+      label: "Clostridium Difficile (C.Diff)"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections) (alternate Measure ID: HAI_6_SIR)'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "C. difficile"
+      label: "Clostridium Difficile (C.Diff)"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)'; read 2026-12-11)"
+      review: pending_maintainer_review
+    - alias: "Clostridium difficile"
+      label: "Clostridium Difficile (C.Diff)"
+      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)'; read 2026-12-11)"
+      review: publisher_codebook
+    - alias: "Clostridioides difficile infection"
+      label: "Clostridium Difficile (C.Diff)"
+      source: "https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf (CDC's NHSN SIR guide lists 'Clostridioides difficile infections (CDI)' among the HAI types with an SIR; read 2026-12-11)"
+      review: pending_maintainer_review
+  # A ratio of observed to predicted infections, not people. Keyed by CMS's label (each series' condition is that
+  # label with its gate word, ' SIR'; a limit series shares its SIR's condition). What keeps the rate tools from
+  # making a rate per 100,000 today is each series' measure (estimate: read as published); analysis.no_rate_reason
+  # looks this up by the series' long label only, so it doesn't take effect yet (#645).
+  not_a_human_case_count:
+    "Clostridium Difficile (C.Diff)": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"
+    "MRSA Bacteremia": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"
+    "Central Line Associated Bloodstream Infection (ICU + select Wards)": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"
+    "Catheter Associated Urinary Tract Infections (ICU + select Wards)": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"
+    "SSI - Colon Surgery": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"
+    "SSI - Abdominal Hysterectomy": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"
+contract: contracts/cms_hai_national.odcs.yaml
+semantic_model: semantic/cms_hai_national.yaml
+status: draft
+hosting: public
