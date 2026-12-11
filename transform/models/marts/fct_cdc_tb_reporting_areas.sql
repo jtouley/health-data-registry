@@ -6,6 +6,7 @@ select
   "year" as "year",
   "reporting_area" as "reporting_area",
   "reporting_area_key" as "place_key",
+  case when nullif(trim(cast("reporting_area" as varchar)), '') is null then 'not keyed: a blank spacer row in CDC''s table' when "is_total_row" = true then 'nation' when trim(cast("reporting_area" as varchar)) in ('American Samoa', 'Federated States of Micronesia', 'Guam', 'Republic of the Marshall Islands', 'Northern Mariana Islands', 'Puerto Rico', 'Republic of Palau', 'U.S. Virgin Islands') then 'territory or freely associated state' when "reporting_area_partial_note" is not null then 'part of a state' when trim(cast("reporting_area" as varchar)) = 'New York City' then 'city' else 'state' end as "place_level",
   "reporting_area_label" as "place_label",
   "reporting_area_partial_note" as "partial_place_note",
   case when nullif(trim(cast("reporting_area" as varchar)), '') is null then 'a blank spacer row in CDC''s table: no place and no figures' else 'reporting area' end as "row_kind",
