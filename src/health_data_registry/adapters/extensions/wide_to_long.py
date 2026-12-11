@@ -178,11 +178,10 @@ def _split_sql(split: Split, relation: str) -> str:
         f"a value in {split.value} has {split.separator!r} more than once, so it can't be split in two"
     )
     count = f"(length({v}) - length(replace({v}, {sep}, ''))) // length({sep})"
-    return (
-        f"(SELECT * EXCLUDE ({v}), "  # noqa: S608 - quoted identifiers and literals
-        f"CASE WHEN {count} > 1 THEN error({many}) ELSE split_part({v}, {sep}, 1) END AS {before}, "
-        f"CASE WHEN strpos({v}, {sep}) > 0 THEN split_part({v}, {sep}, 2) END AS {after} FROM {relation})"
-    )
+    # DuckDB's FROM-first form: the relation, then the columns it keeps and the two it makes.
+    first = f"CASE WHEN {count} > 1 THEN error({many}) ELSE split_part({v}, {sep}, 1) END AS {before}"
+    second = f"CASE WHEN strpos({v}, {sep}) > 0 THEN split_part({v}, {sep}, 2) END AS {after}"
+    return f"(FROM {relation} SELECT * EXCLUDE ({v}), {first}, {second})"
 
 
 EXTENSION = register(

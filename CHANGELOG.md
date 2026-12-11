@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Mutation tests block nothing (hard rule 13): the v-tag release, the Space deploy and the weekly hub publish no
+  longer wait for a nightly mutation run. Instead each waits for one shared check
+  (`.github/workflows/verify-main-ci.yml`): its commit is on main and CI passed on it, and, for the release and the
+  deploy, the ref is a `vX.Y.Z` tag. The v-tag release had no such check before, and the hub publish now has one
+  too.
 - `query_sql` counts rows in more ways and adds up the counts a source says add up, and nothing else (sql_guard
   stays one read-only SELECT with allowlisted functions). A sum whose every row gives only 0 or 1, such as
   `SUM(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END)` or `SUM((x)::INT)`, counts rows like `COUNT(*)`, so it may
@@ -70,6 +75,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Abstract questions (#166): the first question in a session no longer takes about a minute: a private or live
+  table now loads into memory in a few statements instead of one per row (a 4,000-row conference year: 10 s to
+  under half a second). Each caveat line is printed once; a private source's caveats were printed twice. In an
+  answer that combines sources, each caveat and licence line now names the source it is about.
 - The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
   branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
   fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main
