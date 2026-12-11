@@ -1,0 +1,50 @@
+dataset: cdc_hiv_surveillance_report
+# 0.1.0: first draft. One year (2024), one row per area; every figure is read from its one published cell, and
+# CDC's Subtotal and Total rows are never added to the areas beside them. Diagnoses answer an HIV question;
+# persons living with diagnosed HIV (prevalence) answer only a question that asks about prevalence or people
+# living with HIV (asked_with), so a plain HIV question never reads a prevalence count as new diagnoses.
+version: 0.1.0
+dimensions:
+  - {name: area, column: area, type: categorical, non_additive: true, non_additive_reason: "CDC's Subtotal and Total rows sit beside the areas they total", description: "A state, DC, a U.S. territory or freely associated state, or CDC's Subtotal or Total."}
+  - {name: year, column: diagnosis_year, type: time, grain: year, non_additive: false, description: "The diagnosis year (2024), read from the table's title."}
+measures:
+  - {name: diagnoses, column: diagnoses_total, kind: count, unit: "persons", description: "HIV diagnoses in the year, all ages."}
+  - {name: diagnosis_rate, column: diagnoses_total_rate, kind: rate, unit: "per 100,000 population", description: "CDC's rate of HIV diagnoses, all ages."}
+  - {name: prevalence, column: prevalence_total, kind: count, unit: "persons", description: "Persons living with diagnosed HIV at year-end, all ages."}
+  - {name: prevalence_rate, column: prevalence_total_rate, kind: rate, unit: "per 100,000 population", description: "CDC's rate of persons living with diagnosed HIV, all ages."}
+metrics:
+  - name: hiv_diagnoses
+    description: "HIV diagnoses in one area and year, all ages, by residence at diagnosis, as published (never added across areas)."
+    measure: diagnoses
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "A count of reported diagnoses; CDC publishes no interval for it."
+  - name: hiv_diagnosis_rate
+    description: "CDC's rate of HIV diagnoses per 100,000 in one area and year, all ages, as published."
+    measure: diagnosis_rate
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for its rates."
+  - name: hiv_prevalence
+    description: "Persons living with diagnosed HIV at year-end in one area, all ages, by most recent known address, as published."
+    measure: prevalence
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "A count; CDC publishes no interval for it."
+series:
+  - condition: "HIV"
+    label: "HIV diagnoses, all ages, by area of residence at diagnosis (CDC NHSS, 2024)"
+    metric: hiv_diagnoses
+    measure: cases
+    location_dimension: area
+    time_dimension: year
+  - condition: "HIV prevalence"
+    label: "Persons living with diagnosed HIV at year-end, all ages (CDC NHSS, 2024; preliminary death data)"
+    metric: hiv_prevalence
+    measure: cases
+    location_dimension: area
+    time_dimension: year
+    asked_with: ["prevalence", "living with", "persons living", "people living"]

@@ -136,6 +136,13 @@ outputPorts:
     contractId: cdc_heptracker
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_hiv_surveillance_report
+    description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_hiv_surveillance_report
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_lyme_county
     description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2022 onward (2022 case definition).
     type: tables

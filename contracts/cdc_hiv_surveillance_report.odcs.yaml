@@ -1,0 +1,373 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_hiv_surveillance_report
+name: "HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024), by area of residence (NHSS Table 16)"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "HIV diagnoses in 2024 and persons living with diagnosed HIV at year-end 2024 for each state, DC and U.S. territory or freely associated state, as counts and CDC's rates per 100,000, for persons aged 13 and older, children under 13 and in total, from CDC's National HIV Surveillance System data release."
+  usage: "Read one area's count or rate. Never add CDC's Subtotal or Total rows to the areas they sum, and never add diagnoses to prevalence."
+  limitations: "One year (2024); diagnoses may rise in later releases (reporting delay); 2024 prevalence uses preliminary death data."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html", description: "The data release page (read 2026-12-05)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx", description: "The workbook: Table 16's notes and the Technical Notes sheet (read 2026-12-05)"}
+servers:
+  - id: www_cdc_gov
+    server: www.cdc.gov
+    type: https
+    location: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
+schema:
+  - name: cdc_hiv_surveillance_report
+    physicalName: cdc_hiv_surveillance_report
+    physicalType: table
+    logicalType: object
+    description: "One row per printed row of Table 16: 51 rows for the states and DC, a Subtotal, a heading row for the territories and freely associated states (no figures), their 7 rows, a Subtotal and the Total; 62 rows on 2026-12-05."
+    dataGranularityDescription: "area of residence (sheet row)"
+    customProperties:
+      - property: totalRows
+        value: "area IN ('Subtotal', 'Total')"
+        description: "CDC's two Subtotal rows (the 50 states and DC; the territories and freely associated states) and its Total (both). Read from the sheet's layout on 2026-12-05: the first Subtotal follows Wyoming, the second the U.S. Virgin Islands, and Total ends the table."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: diagnosis_year
+          provisionalFlag: null
+        description: "The whole table is HIV infection. A diagnosis is 'a diagnosis of HIV infection regardless of stage of disease (stage 0, 1, 2, 3 [AIDS], or unknown)' (Technical Notes). Period: the diagnosis year and the prevalence year-end, read from the table's title."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update; a warning, never a hold."
+      - id: totals_are_age_groups_together
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Each Total column equals the persons aged 13 and older plus the children under 13 (Table 16's own layout: 'Total' beside the two age groups; held on every row on 2026-12-05). A warning, since CDC states no such rule."
+        query: "SELECT COUNT(*) FROM {object} WHERE diagnoses_total <> diagnoses_13_plus + diagnoses_children OR prevalence_total <> prevalence_13_plus + prevalence_children"
+        mustBe: 0
+    properties:
+      - name: area
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The area of residence as CDC prints it: a state, the District of Columbia, a U.S. territory or freely associated state, 'Subtotal', 'Total', or the heading row 'U.S. territories and freely associated states'."
+        examples: ["Michigan", "Puerto Rico", "Subtotal", "Total"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Area of residence"}
+      - name: diagnoses_13_plus
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "HIV diagnoses in 2024 among persons aged 13 and older, by residence at diagnosis. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Diagnosis, 2024a | Persons aged \u2265\u200913 years | No."}
+          - {property: unit, value: "persons"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+        quality:
+          - id: total_diagnoses_13_plus_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of diagnoses_13_plus, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds the subtotal and total rows to their parts)."
+          - id: diagnoses_13_plus_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of persons, so never below zero."
+      - name: diagnoses_13_plus_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's rate of HIV diagnoses in 2024 among persons aged 13 and older, per 100,000 population. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Diagnosis, 2024a | Persons aged \u2265\u200913 years | Rateb"}
+          - {property: unit, value: "per 100,000 population"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+      - name: diagnoses_children
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "HIV diagnoses in 2024 among children under 13, by residence at diagnosis. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Diagnosis, 2024a | Children (<\u200913 years) | No."}
+          - {property: unit, value: "persons"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+        quality:
+          - id: total_diagnoses_children_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of diagnoses_children, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds the subtotal and total rows to their parts)."
+          - id: diagnoses_children_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of persons, so never below zero."
+      - name: diagnoses_children_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's rate of HIV diagnoses in 2024 among children under 13, per 100,000 population. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Diagnosis, 2024a | Children (<\u200913 years) | Rateb"}
+          - {property: unit, value: "per 100,000 population"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+      - name: diagnoses_total
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "HIV diagnoses in 2024, all ages, by residence at diagnosis. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Diagnosis, 2024a | Total | No."}
+          - {property: unit, value: "persons"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+          - property: measureMeaning
+            value:
+              is: "CDC's count of HIV diagnoses in 2024 among people of all ages, by residence at diagnosis: diagnoses of HIV infection regardless of stage (stage 0, 1, 2, 3 [AIDS] or unknown) reported to the National HIV Surveillance System, as CDC published them in Table 16."
+              isNot: "Not new infections (incidence): a diagnosis can come years after infection. Not people living with HIV, not AIDS alone, not deaths, and not final: reports arrive late, so 2024 counts may rise in later releases. Never added to prevalence or to CDC's Subtotal and Total rows."
+        quality:
+          - id: total_diagnoses_total_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of diagnoses_total, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds the subtotal and total rows to their parts)."
+          - id: diagnoses_total_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of persons, so never below zero."
+      - name: diagnoses_total_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's rate of HIV diagnoses in 2024, all ages, per 100,000 population. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Diagnosis, 2024a | Total | Rateb"}
+          - {property: unit, value: "per 100,000 population"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+      - name: prevalence_13_plus
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Persons aged 13 and older living with diagnosed HIV at the end of 2024, by most recent known address. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Prevalence of diagnosed HIV, year-end 2024 | Persons aged \u2265\u200913 years | No."}
+          - {property: unit, value: "persons"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+        quality:
+          - id: total_prevalence_13_plus_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of prevalence_13_plus, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds the subtotal and total rows to their parts)."
+          - id: prevalence_13_plus_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of persons, so never below zero."
+      - name: prevalence_13_plus_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's rate of persons aged 13 and older living with diagnosed HIV at year-end 2024, per 100,000 population. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Prevalence of diagnosed HIV, year-end 2024 | Persons aged \u2265\u200913 years | Rateb"}
+          - {property: unit, value: "per 100,000 population"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+      - name: prevalence_children
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Children under 13 living with diagnosed HIV at the end of 2024. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Prevalence of diagnosed HIV, year-end 2024 | Children (<\u200913 years) | No."}
+          - {property: unit, value: "persons"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+        quality:
+          - id: total_prevalence_children_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of prevalence_children, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds the subtotal and total rows to their parts)."
+          - id: prevalence_children_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of persons, so never below zero."
+      - name: prevalence_children_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's rate of children under 13 living with diagnosed HIV at year-end 2024, per 100,000 population. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Prevalence of diagnosed HIV, year-end 2024 | Children (<\u200913 years) | Rateb"}
+          - {property: unit, value: "per 100,000 population"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+      - name: prevalence_total
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Persons living with diagnosed HIV at the end of 2024, all ages, by most recent known address. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Prevalence of diagnosed HIV, year-end 2024 | Total | No."}
+          - {property: unit, value: "persons"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+          - property: measureMeaning
+            value:
+              is: "CDC's count of people of all ages living with diagnosed HIV at the end of 2024, by most recent known address, as CDC published it in Table 16; CDC says 2024 prevalence should be read with caution because it uses preliminary death data."
+              isNot: "Not new diagnoses or infections in 2024, and not everyone living with HIV: people with undiagnosed HIV are not counted. Never added to diagnoses or to CDC's Subtotal and Total rows."
+        quality:
+          - id: total_prevalence_total_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of prevalence_total, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds the subtotal and total rows to their parts)."
+          - id: prevalence_total_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of persons, so never below zero."
+      - name: prevalence_total_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's rate of persons living with diagnosed HIV at year-end 2024, all ages, per 100,000 population. As published; empty on CDC's heading row for the territories, whose cells CDC writes as a single space."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Prevalence of diagnosed HIV, year-end 2024 | Total | Rateb"}
+          - {property: unit, value: "per 100,000 population"}
+          - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+      - name: sheet_row
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Added by the adapter, not by CDC: the row's 1-based row in the sheet. It keeps apart the two rows CDC prints as 'Subtotal'."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: sheet_row}
+        quality:
+          - id: one_row_per_sheet_row
+            dimension: uniqueness
+            severity: error
+            type: sql
+            description: "Each printed row is one record (an exact structural fact of the adapter's row number)."
+            query: "SELECT COUNT(*) FROM (SELECT sheet_row FROM {object} GROUP BY sheet_row HAVING COUNT(*) > 1)"
+            mustBe: 0
+      - name: diagnosis_year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Added by the adapter from the table's title, not a column of CDC's: the year of the diagnoses ('Table 16. HIV diagnoses, 2024, ...')."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: diagnosis_year}
+      - name: prevalence_year_end
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Added by the adapter from the table's title: the year at whose end prevalence is counted ('... year-end 2024, ...')."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: prevalence_year_end}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the address of the file this row was read from."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the sha256 fingerprint of the file's raw bytes, as kept in the lake's raw store."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by CDC: when the file was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. HIV diagnoses, deaths, and prevalence, 2020-2024. Published May 18, 2026. https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete workbook as a dated, append-only load: CDC's counts for a year rise in later releases as reports arrive."
+  - {property: geographyBasis, value: "residence: diagnoses by residence at diagnosis, prevalence by most recent known address at year-end (Table 16 note a and the Technical Notes)"}
+  - {property: unreliableRule, value: {kind: none, description: "CDC withholds nothing; its Table 16 note says 'Numbers less than 12, and rates based on these numbers, should be interpreted with caution' (a caveat on every answer; whether to declare it as a rule is an open question)."}}
+  - property: openQuestions
+    value:
+      - "Freshness: the publisher's own update date is not stored, so load_within_refresh times our latest load against the annual cadence."
+      - "Licence: the workbook and page state no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
+      - "Next release: the 2025 data release will be a new workbook at a new address (this one is under media/files/2026/04/). Its title pattern, sheet name and layout are a maintainer's update; the printed_fields patterns refuse a title that doesn't read as 2024's."
+      - "Which Subtotal is which: read from the sheet's layout (row order), not stated as a label. A later layout could move them; a rule on the row order is a maintainer's decision."
+      - "Only Table 16 is read. The workbook's other 37 sheets (diagnoses by year 2020-2024, by age, sex, race/ethnicity and transmission category, deaths, metropolitan areas) each need their own catalog entry and contract."
+      - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted, since no catalogued source yet declares a caution-only rule (test_analysis). Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
+      - "Proposed GBD key (catalog gbd.causes): HIV to 'HIV/AIDS'. Maintainer to confirm."
