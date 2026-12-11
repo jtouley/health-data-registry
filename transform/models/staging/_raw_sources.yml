@@ -410,6 +410,76 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_arbonet_wnv
+    description: 'Raw records of ArboNET West Nile virus human disease cases by state of residence and year, all
+      cases and neuroinvasive disease, 1999-2025 as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
+      the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_arbonet_wnv.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Legend categories
+      - Reported Cases
+      - State
+      - Type
+      - Year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+    columns:
+    - name: Legend categories
+      data_type: varchar
+      description: 'Publisher field Legend categories, as text; read into legend_categories (The colour band CDC''s
+        map puts the count in, as CDC writes it (''1 to 6'', ''7 to 16'', ''17 to 49'', ''>50''): a display band
+        for the map, kept as published and never used in place of the count. Not required: CDC states no rule that
+        every row has one, and a blank band never holds back the counts.)'
+    - name: Reported Cases
+      data_type: varchar
+      description: Publisher field Reported Cases, as text; read into reported_cases (Human West Nile virus disease
+        cases of the row's type reported to ArboNET for residents of the state in the year (probably by illness
+        onset; not stated for the file) or in the whole cumulative period, as published.)
+    - name: State
+      data_type: varchar
+      description: 'Publisher field State, as text; read into state (The patient''s state of residence by its two-letter
+        postal code as CDC writes it: a state, DC or PR (Puerto Rico). Residence, not where the infection was acquired
+        (CDC: ''reported by county of residence, not the location ... of exposure'').)'
+    - name: Type
+      data_type: varchar
+      description: 'Publisher field Type, as text; read into type (Which cases the row counts, as CDC writes it:
+        ''All disease cases'' (every reported West Nile virus disease case, neuroinvasive and non-neuroinvasive)
+        or ''Neuroinvasive disease cases'' (neuroinvasive disease only). The map''s ''Type of case'' filter.)'
+    - name: Year
+      data_type: varchar
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
+        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
+        ''1999'' to ''2025'', or ''1999-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CDC: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CDC: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
+        read from.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_arln_cauris
     description: 'Raw records of ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris) as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
