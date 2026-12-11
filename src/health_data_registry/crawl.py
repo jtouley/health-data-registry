@@ -486,7 +486,9 @@ def fetcher(
             )
         if src is None or not src.browser:
             accept = {"Accept": kind.accept if kind is not None else "application/json"}
-            if kind is None or kind.follows_redirects:
+            # A source whose link comes from publisher metadata (a resolve extension) follows no redirect either:
+            # its type checks each hop against the entry's scope_paths before asking for it.
+            if kind is None or (kind.follows_redirects and not (src is not None and src.resolves_link)):
                 return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout)
             # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
             return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0)
