@@ -302,6 +302,10 @@ schema:
           - {property: sourceField, value: "Prevalence of diagnosed HIV, year-end 2024 | Total | Rateb"}
           - {property: unit, value: "per 100,000 population"}
           - {property: missingCodes, value: [" "], description: "CDC writes a single space in every cell of its heading row for the territories (Table 16, read 2026-12-05): a heading with no figures, read as empty, never as zero."}
+          - property: measureMeaning
+            value:
+              is: "CDC's rate of people of all ages living with diagnosed HIV at the end of 2024 per 100,000 population, by most recent known address, as CDC published it in Table 16 (on the Census Bureau's Vintage 2024 estimates, or its International Data Base for the smaller territories); CDC says 2024 prevalence should be read with caution because it uses preliminary death data."
+              isNot: "Not a rate of new diagnoses or infections in 2024, and not of everyone living with HIV: people with undiagnosed HIV are not counted. Not a rate computed here on another denominator, and never added to the diagnosis rate or to CDC's Subtotal and Total rows."
       - name: sheet_row
         physicalType: BIGINT
         logicalType: integer
