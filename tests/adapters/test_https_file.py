@@ -409,6 +409,226 @@ def test_skipped_footer_rows_are_recorded() -> None:
     assert got[0].provenance["skipped_footer_rows"] == "1" and len(got[0].records) == 1
 
 
+# ------------------------------------------------------------------------------------------------ format json
+
+JSON_BLOCK: dict[str, Any] = {
+    "format": "json",
+    "json_records": {
+        "arrays": ["Totals", "BySite"],
+        "array_field": "summary_table",
+        "document_fields": ["Year"],
+    },
+}
+DOC = b'{"Year": 2024, "Totals": [{"Pathogen": "<i>X</i>", "Cases": 10, "Rate": 8.30, "Flag": null, "Ok": true}], "BySite": [{"Pathogen": "<i>X</i>", "Site": "CA", "Cases": 4}], "Other": [{"a": 1}]}'
+
+
+def test_json_records_keep_each_number_as_the_document_writes_it() -> None:
+    got = list(pages(entry("https_file", JSON_BLOCK), Site({URL: DOC})))
+    assert len(got) == 1 and got[0].fetch.content == DOC
+    assert published(got[0]) == [
+        # 8.30 stays "8.30" (never re-read through a float); null stays empty; the arrays not named are not read
+        {"Pathogen": "<i>X</i>", "Cases": "10", "Rate": "8.30", "Flag": None, "Ok": "true", "Year": "2024",
+         "summary_table": "Totals"},
+        {"Pathogen": "<i>X</i>", "Site": "CA", "Cases": "4", "Year": "2024", "summary_table": "BySite"},
+    ]  # fmt: skip
+
+
+def test_query_years_reads_one_document_per_year_and_checks_its_year() -> None:
+    block = {
+        **JSON_BLOCK,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    doc = '{{"Year": {y}, "Totals": [{{"Pathogen": "X", "Cases": 1}}], "BySite": [{{"Site": "CA"}}]}}'
+    site = Site({f"{URL}?year={y}": doc.format(y=y).encode() for y in (2023, 2024)})
+    got = list(pages(entry("https_file", block), site))
+    assert site.calls == [f"{URL}?year=2023", f"{URL}?year=2024"]
+    assert [r["Year"] for p in got for r in published(p)] == ["2023", "2023", "2024", "2024"]
+    # each year is its own raw fetch, with its own provenance on its rows
+    assert [p.fetch.url for p in got] == site.calls
+    # a publisher that answers an unasked year with another year's document is refused
+    wrong = Site(
+        {f"{URL}?year=2023": doc.format(y=2024).encode(), f"{URL}?year=2024": doc.format(y=2024).encode()}
+    )
+    with pytest.raises(LayoutError, match="asked for 2023"):
+        list(pages(entry("https_file", block), wrong))
+    # max_rows stops before the next year is fetched
+    one = Site({f"{URL}?year=2023": doc.format(y=2023).encode()})
+    assert sum(len(p.records) for p in pages(entry("https_file", block), one, max_rows=1)) == 1
+    assert one.calls == [f"{URL}?year=2023"]
+
+
+@pytest.mark.parametrize(
+    ("content", "match"),
+    [
+        (b"\xff\xfe", "UTF-8 JSON"),
+        (b"[1, 2]", "not a JSON object"),
+        (b'{"Year": 1, "Totals": [], "BySite": [], "x": NaN}', "UTF-8 JSON"),
+        (b'{"Totals": [], "BySite": []}', "top-level value 'Year'"),
+        (b'{"Year": [1], "Totals": [], "BySite": []}', "top-level value 'Year'"),
+        (b'{"Year": 1, "Totals": [{"a": 1}]}', "no array 'BySite'"),
+        (b'{"Year": 1, "Totals": [{"a": 1}], "BySite": []}', "array 'BySite' is empty"),
+        (b'{"Year": 1, "Totals": [{"a": 1, "a": 2}], "BySite": [{"a": 1}]}', "'a' appears more than once"),
+        (
+            b'{"Year": 1, "Year": 2, "Totals": [{"a": 1}], "BySite": [{"a": 1}]}',
+            "'Year' appears more than once",
+        ),
+        (
+            b'{"Year": 1, "Totals": [{"a": 1}], "Totals": [{"a": 2}], "BySite": [{"a": 1}]}',
+            "'Totals' appears",
+        ),
+        (b'{"Year": 1, "Totals": [{"": 1}], "BySite": [{"a": 1}]}', "empty or blank key"),
+        (b'{"Year": 1, "Totals": [{" ": 1}], "BySite": [{"a": 1}]}', "empty or blank key"),
+        (b'{"Year": 1, "Totals": {"a": 1}, "BySite": []}', "no array 'Totals'"),
+        (b'{"Year": 1, "Totals": [1], "BySite": []}', "other than records"),
+        (b'{"Year": 1, "Totals": [{"a": {"b": 1}}], "BySite": []}', "object or a list"),
+        (b'{"Year": 1, "Totals": [{"summary_table": "x"}], "BySite": []}', "a name the adapter adds"),
+        (b'{"Year": 1, "Totals": [{"Year": 2}], "BySite": []}', "a name the adapter adds"),
+        (b'{"Year": 1, "Totals": [{"document_url": "x"}], "BySite": []}', "a name the adapter adds"),
+        (b"[" * 100_000 + b"]" * 100_000, "UTF-8 JSON"),
+    ],
+)
+def test_json_layout_refusals(content: bytes, match: str) -> None:
+    with pytest.raises(LayoutError, match=match):
+        list(pages(entry("https_file", JSON_BLOCK), Site({URL: content})))
+
+
+def test_json_caps_bytes_and_records() -> None:
+    big = entry("https_file", {**JSON_BLOCK, "max_document_bytes": 10})
+    with pytest.raises(LayoutError, match="larger than"):
+        list(pages(big, Site({URL: DOC})))
+    few = entry("https_file", {**JSON_BLOCK, "max_rows": 1})
+    with pytest.raises(LayoutError, match="more than 1 records"):
+        list(pages(few, Site({URL: DOC})))
+
+
+def test_json_row_level_records_are_refused_by_the_core_guard() -> None:
+    doc = b'{"Year": 1, "Totals": [{"Patient Name": "X", "Age": 40, "Sex": "F"}], "BySite": [{"Site": "CA"}]}'
+    with pytest.raises(RowLevelRefused):
+        list(pages(entry("https_file", JSON_BLOCK), Site({URL: doc})))
+
+
+def test_json_publisher_fields_read_the_newest_year() -> None:
+    block = {
+        **JSON_BLOCK,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    site = Site({f"{URL}?year=2024": DOC})
+    fields = publisher_fields(entry("https_file", block), site)
+    assert site.calls == [f"{URL}?year=2024"]
+    assert fields == {
+        "Pathogen",
+        "Cases",
+        "Rate",
+        "Flag",
+        "Ok",
+        "Site",
+        "Year",
+        "summary_table",
+        *DOCUMENT_FIELDS,
+    }
+
+
+@pytest.mark.parametrize(
+    ("block", "match"),
+    [
+        ({"format": "json"}, "json_records"),
+        ({"format": "csv", "json_records": JSON_BLOCK["json_records"]}, "json_records"),
+        ({**JSON_BLOCK, "zip_member": "a.json"}, "csv and xlsx only"),
+        ({**JSON_BLOCK, "header_row": 2}, "csv and xlsx only"),
+        (
+            {
+                "format": "csv",
+                "query_years": {"param": "y", "first": 2020, "last": 2021, "echo_field": "Year"},
+            },
+            "json document only",
+        ),
+        (
+            {
+                **JSON_BLOCK,
+                "expected_sha256": "0" * 64,
+                "query_years": {"param": "y", "first": 2020, "last": 2021, "echo_field": "Year"},
+            },
+            "one pin",
+        ),
+        (
+            {**JSON_BLOCK, "query_years": {"param": "y", "first": 2020, "last": 2021, "echo_field": "Other"}},
+            "echo_field",
+        ),
+        (
+            {**JSON_BLOCK, "query_years": {"param": "y", "first": 2021, "last": 2020, "echo_field": "Year"}},
+            "at most 60",
+        ),
+        ({"format": "json", "json_records": {"arrays": ["a b"], "array_field": "tab"}}, "plain top-level"),
+        ({"format": "json", "json_records": {"arrays": [], "array_field": "tab"}}, "at least 1"),
+        (
+            {
+                "format": "json",
+                "json_records": {"arrays": ["A"], "array_field": "tab", "document_fields": ["A"]},
+            },
+            "not both",
+        ),
+        ({**JSON_BLOCK, "max_document_bytes": 0}, "greater than or equal"),
+        (
+            {**JSON_BLOCK, "request": {"method": "POST", "encoding": "json", "bodies": [{"a": "b"}]}},
+            "applies to csv and xlsx",
+        ),
+        ({**JSON_BLOCK, "max_document_bytes": 50_000_001}, "less than or equal"),
+        (
+            {
+                "format": "json",
+                "json_records": {"arrays": ["A"], "array_field": "tab", "document_fields": ["tab"]},
+            },
+            "array_field",
+        ),
+    ],
+)
+def test_json_config_refusals(block: dict[str, Any], match: str) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match=match):
+        entry("https_file", block)
+
+
+def test_json_max_rows_caps_every_year_together() -> None:
+    """max_rows caps the whole load, as it caps one csv or xlsx file: never once per yearly document."""
+    block = {
+        **JSON_BLOCK,
+        "max_rows": 3,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    doc = '{{"Year": {y}, "Totals": [{{"Cases": 1}}], "BySite": [{{"Cases": 2}}]}}'
+    site = Site({f"{URL}?year={y}": doc.format(y=y).encode() for y in (2023, 2024)})
+    with pytest.raises(LayoutError, match="more than 3 records together"):
+        list(pages(entry("https_file", block), site))
+
+
+def test_query_years_builds_each_url_with_its_own_query() -> None:
+    from health_data_registry.adapters.https_file import json_documents
+
+    block = {
+        **JSON_BLOCK,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    e = entry("https_file", block)
+    with_query = e.model_copy(
+        update={"source": e.source.model_copy(update={"api_url": f"{URL}?format=json"})}
+    )
+    assert [u for u, _ in json_documents(with_query, with_query.source.config())] == [
+        f"{URL}?format=json&year=2023",
+        f"{URL}?format=json&year=2024",
+    ]
+    for bad in (f"{URL}#frag", f"{URL}?year=1999"):
+        odd = e.model_copy(update={"source": e.source.model_copy(update={"api_url": bad})})
+        with pytest.raises(LayoutError, match="would not be the one sent"):
+            json_documents(odd, odd.source.config())
+
+
+def test_json_publisher_fields_keep_the_pin() -> None:
+    pinned = entry("https_file", {**JSON_BLOCK, "expected_sha256": "0" * 64})
+    with pytest.raises(LayoutError, match="document changed"):
+        publisher_fields(pinned, Site({URL: DOC}))
+
+
 # A header printed over three rows, as CDC's HIV surveillance tables print it: a merged group label over a merged
 # age label over 'No.' and 'Rate', and two rows printed alike ('Subtotal') that only their position tells apart.
 HEADED = xlsx_bytes(

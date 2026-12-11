@@ -1,0 +1,66 @@
+id: nchs_covid_deaths_week_state
+title: Provisional COVID-19 Death Counts by Week Ending Date and State
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Center for Health Statistics (NCHS), National Vital Statistics System"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+years: {start: 2020, end: null}
+# The United States, the 50 states, the District of Columbia, New York City (apart from New York State) and Puerto
+# Rico: 54 jurisdictions (every distinct value of state at https://data.cdc.gov/resource/r8kw-7aab.json, read
+# 2026-12-11).
+geography: [nation, state, city]
+shape: surveillance_series
+grain: "One row is one jurisdiction where deaths occurred (the United States, a state, the District of Columbia, New York City or Puerto Rico) and one period: an MMWR week, a calendar month, a calendar year, or the whole span since January 2020 (the group column says which). Each row holds that period's deaths from all causes and the deaths involving COVID-19, pneumonia, influenza, pneumonia with COVID-19, and pneumonia, influenza or COVID-19, from death certificates, with NCHS's percent of expected deaths."
+refresh: weekly
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "National Center for Health Statistics. Provisional COVID-19 Death Counts by Week Ending Date and State. https://data.cdc.gov/d/r8kw-7aab (accessed <retrieved_at>)."
+apa:
+  author: "National Center for Health Statistics"
+  publisher: "Centers for Disease Control and Prevention"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: r8kw-7aab
+  landing_url: https://data.cdc.gov/d/r8kw-7aab
+  api_url: https://data.cdc.gov/resource/r8kw-7aab.json
+codebook_url: https://www.cdc.gov/nchs/nvss/vsrr/covid19/index.htm
+caveats:
+  - "Death counts from death certificates, by when the death occurred, not cases: a death 'involving' a cause has it anywhere on the certificate, not only as the underlying cause, so one death can count under COVID-19, pneumonia and influenza at once. The five cause columns are never added together."
+  - "Provisional and lagged: NCHS says it can take 1 to 8 weeks or more for a death certificate to reach it, so the latest weeks, months and the current year are incomplete and later loads raise them. NCHS calls all 2020 to 2026 data provisional."
+  - "The current year runs only to the latest week NCHS has counted (its last date of the data period), so its count is part of a year, and every answer for it says how far it runs. A crude rate for it covers part of the year only."
+  - "Places are where the death occurred (NCHS: jurisdiction of occurrence), not where the person lived, while Census populations count residents; a rate per 100,000 residents can be off where many people die in a neighbouring state's hospitals."
+  - "New York excludes New York City, which NCHS reports as its own jurisdiction, so New York is not the whole state. The United States row is the 50 states, the District of Columbia and New York City; Puerto Rico is published but is not in it."
+  - "NCHS suppresses death counts from 1 to 9 for confidentiality: the cell is empty, never zero, and the row carries NCHS's suppression note."
+  - "Weekly, monthly, yearly and whole-span rows sit side by side in one table (the group column); a figure is read for one kind of period and never added across kinds."
+  - "Percent of expected deaths is NCHS's own figure: deaths from all causes in the period compared with the average for the same period in 2017-2019. It is shown as published and never recomputed; NCHS uses it as a rough guide to how complete the provisional counts are."
+  - "All ages and both sexes together: there are no age groups here, so no age-adjusted rate can be made from this source; for counts by age group and state, 2020 to September 2023, NCHS's discontinued 'Provisional COVID-19 Deaths by Sex and Age' table is the one to use."
+gbd:
+  # GBD 2023 causes (the IHME GBD connector's names, as cdc_nhsn_hrd and cdc_nrevss_positivity key them). Pneumonia
+  # deaths here are a multiple-cause count (J12-J18) of any organism, not GBD's lower respiratory infections as an
+  # underlying cause; the pairing is a hand-off to the connector and the contract's open questions say so.
+  location_column: state
+  causes:
+    - {condition: "COVID-19 deaths", cause: "COVID-19", pathogen: null}
+    - {condition: "Influenza deaths", cause: "Lower respiratory infections", pathogen: "Influenza"}
+    - {condition: "Pneumonia deaths", cause: "Lower respiratory infections", pathogen: null}
+conditions:
+  # One column per cause, so there is no condition column (dimension: null). Provenance: the column names and
+  # descriptions at https://data.cdc.gov/api/views/r8kw-7aab.json, read 2026-12-11.
+  dimension: null
+  source: "NCHS's causes in this table, from its column names and descriptions on data.cdc.gov (checked 11 Dec 2026): deaths involving COVID-19 (ICD-10 U07.1), pneumonia (J12.0-J18.9), influenza (J09-J11), pneumonia and COVID-19, and pneumonia, influenza or COVID-19. Deaths from all causes are published beside them and are not a condition here."
+  labels:
+    - "COVID-19 deaths"
+    - "Pneumonia deaths"
+    - "Influenza deaths"
+    - "Deaths with pneumonia and COVID-19"
+    - "Deaths with pneumonia, influenza or COVID-19"
+  aliases: []
+contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
+semantic_model: semantic/nchs_covid_deaths_week_state.yaml
+status: draft
+hosting: public

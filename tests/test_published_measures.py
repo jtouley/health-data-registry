@@ -412,3 +412,47 @@ def test_compare_rates_between_two_groups_gives_crude_and_age_adjusted_ratios(
     bad = analysis.compare_rates(reg, eng, condition="FluSurv-NET", location="Overall", year=2025,
                                  group_by="colour", group="a", other_group="b")  # fmt: skip
     assert "no group dimension 'colour'" in _text(bad) and "race_ethnicity" in _text(bad)
+
+
+def test_a_published_trend_is_split_where_the_case_definition_changed() -> None:
+    """published._definition_parts: yearly points part at each recorded change (the contract's caseDefinitions), so
+    no line is fitted across one; a weekly series and one with no change stay whole; a point whose year can't be
+    read stays in the first part, where the fit lists it as left out. Whether the series is weekly is the caller's
+    test, so a yearly fit with one weekly point among its years is still split."""
+    from datetime import date
+
+    from health_data_registry.published import Period, Point, _definition_parts
+
+    def pt(label: str, year: float | None, day: date | None = None) -> Point:
+        return Point("P", Period(label, day, year), 1.0, None, None, "")
+
+    yearly = [pt("2022", 2022), pt("2023", 2023), pt("2024", 2024), pt("2025", 2025), pt("?", None)]
+    parts = _definition_parts(yearly, [(2024, "culture only")], weekly=False)
+    assert [[p.when.label for p in part] for part in parts] == [["2022", "2023", "?"], ["2024", "2025"]]
+    assert _definition_parts(yearly, [], weekly=False) == [yearly]
+    two = _definition_parts(yearly[:4], [(2023, "a"), (2025, "b")], weekly=False)
+    assert [[p.when.label for p in part] for part in two] == [["2022"], ["2023", "2024"], ["2025"]]
+    weekly = [pt("w1", 2024, date(2024, 1, 6)), pt("w2", 2024, date(2024, 1, 13))]
+    assert _definition_parts(weekly, [(2024, "x")], weekly=True) == [weekly]
+    mixed = [pt("2023", 2023), pt("w1", 2024, date(2024, 1, 6)), pt("2025", 2025)]
+    halves = _definition_parts(mixed, [(2024, "x")], weekly=False)
+    assert [[p.when.label for p in part] for part in halves] == [["2023"], ["w1", "2025"]]
+
+
+def test_a_weekly_trend_across_a_definition_change_says_it_was_not_split(
+    real: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A weekly published series is fitted whole, so a dated case-definition change inside its weeks is named as
+    crossed, never as a split; weeks that don't reach the change get no note about it."""
+    reg, eng = real
+    monkeypatch.setattr(
+        published, "case_definition_years", lambda ds, condition: [(2026, "a new definition")]
+    )
+    out = analysis.get_trend(
+        reg, eng, condition="FluSurv-NET", location="Overall", year_start=2025, year_end=2026, weeks=60
+    )
+    [row] = _rows(out)
+    assert "percent change per week" in row["change_is"]
+    assert "one fit across the change" in _text(out) and "split there" not in _text(out)
+    inside = analysis.get_trend(reg, eng, condition="FluSurv-NET", location="Overall", weeks=4)
+    assert "case definition changed" not in _text(inside)

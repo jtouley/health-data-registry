@@ -48,6 +48,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Source `nchs_covid_deaths_week_state`: NCHS's Provisional COVID-19 Death Counts by Week Ending Date and State
+  (data.cdc.gov r8kw-7aab, updated weekly). Deaths involving COVID-19, pneumonia and influenza, and deaths from all
+  causes, for each state, the District of Columbia, New York City, Puerto Rico and the United States, by week, month,
+  year and since 2020, with NCHS's percent of expected deaths as published. The yearly rows feed get_rate,
+  compare_rates and get_trend as crude, all-ages death rates with Census denominators (no age groups, so nothing
+  is age-adjusted). Counts from 1 to 9 are suppressed by NCHS and kept empty with its note, never zero. New York
+  without New York City is never rated against the whole state. Catalog entry, draft ODCS contract (0.1.0),
+  semantic model, ODPS port, generated staging, intermediate and fact (fct_nchs_covid_deaths_week_state, keyed to
+  state FIPS place keys), dbt unit tests, a synthetic fixture, offline tests and a live check.
+- Contracts can declare `periodThrough` on a year column: the date column holding the last day each row's figure
+  covers. A year whose figure stops before 31 December (NCHS's year in progress) then says "provisional: covers only
+  through <date>, not the whole year" on every answer row, get_rate's and a suppressed row's included; the figure is
+  never changed. get_trend leaves that year out of the fit and shows it on its own row, as it does a running total,
+  and get_rate and compare_rates say that its rate sets part of a year's count against a whole year's population.
+  `validate` refuses periodThrough beside periodMarks or on a column that is not a yearly time dimension.
+- A count measure's suppression note (the semantic model's `suppressed.flag`, such as NCHS's row-level footnote) is
+  that measure's flag only where its own cell is empty, so a published count never carries a note about another
+  cell, and every suppressed cause carries it.
 - ADR 0020 (proposed, for the maintainer's review): answer with what we hold, through contracted layers, one
   ontology, one quality engine and a router. The router would fall back layer by layer and reply "no data held"
   only when nothing held can answer the question, and the evaluation would track that share. Every answer would read
@@ -300,6 +318,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_foodnet_annual`, CDC FoodNet's laboratory-diagnosed infections
+  and incidence per 100,000 for Campylobacter, Cryptosporidium (to 2017), Cyclospora, Listeria, Salmonella, Shigella,
+  STEC, Vibrio and Yersinia, 1996-2024, for all FoodNet sites, by site and by age group, from FoodNet Fast's annual
+  summaries (wwwn.cdc.gov, one JSON document per year). Every answer names the FoodNet surveillance sites and says
+  they are never a state or the nation. Its series are gated (incidence, rate, FoodNet, active surveillance), so a
+  plain pathogen question still goes to NNDSS, BEAM and NORS. CDC's 2024 Campylobacter change (culture-diagnosed
+  only, not comparable with earlier years) is the first dated `caseDefinitions` entry, and get_trend now splits a
+  publisher's own rates at such a change, as it already did for counts. The `https_file` type gains a `json` format
+  (named arrays of flat records, every number kept as the document's text) and `query_years` (one document per
+  year, each checked to state the year asked); a repeated or blank key, an empty named array, or more than
+  `max_rows` records across all the years together is refused. compare_rates across two years of a publisher's own
+  rates now says when a dated case-definition change falls between them. Mart `fct_cdc_foodnet_annual`, generated
+  from its model contract, with each row's own yearly document address and sha256. The new defaulted `https_file`
+  config fields change the method digest of `cdc_sti_annual` and `cdc_svi_county`, so their next refresh builds a
+  new snapshot with the same values (#603).
 - New source, draft (contract not yet reviewed): `cdc_arbonet_wnv`, human West Nile virus disease cases reported to
   CDC's ArboNET by state of residence and year (probably of illness onset), 1999-2025, for all disease cases and for
   neuroinvasive disease cases, from the CSV behind the state map of CDC's West Nile virus historic data page, read
@@ -354,6 +387,15 @@ All notable changes to this project are documented here. The format follows
   places; and the registry refuses a covariate with a series, conditions or a disease area. Ranks are read as
   published, -999 becomes no value, and the `dim_cdc_svi_county` mart keys them by county FIPS with the edition
   and ranking scope on every row; a load from any file but the SVI 2022 U.S. county file fails its contract.
+- New source, draft: `cdc_adult_vax_coverage`, AdultVaxView (BRFSS) pneumococcal, tetanus (Td or Tdap, and Tdap)
+  and shingles vaccination coverage among adults, by place (nation, HHS region, state, local area, county), survey
+  year, age group and race and Hispanic origin (data.cdc.gov aetd-68ew). Read as published and never added; the
+  symbols '*' and 'NR' are no value, never zero, kept beside the number; the 95% interval stays as published text
+  (#172). It answers only vaccination questions: a plain "tetanus" question doesn't get it.
+- Mart `fct_cdc_adult_vax_coverage`: every row kept, the published estimate and interval as sent, and a
+  `value_status` that names the symbol CDC published instead of a number (trimmed, or 'nothing' for an empty text).
+  Two warnings watch the `dose` field the series match exactly: a row that leaves it out, and a dose on a
+  non-tetanus row.
 - New source, draft (contract not yet reviewed): `cdc_abcs_pneumococcal`, CDC's Active Bacterial Core surveillance figures
   for invasive Streptococcus pneumoniae disease since 1997 (case and death rates, vaccine serotype-group rates,
   counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
