@@ -1,7 +1,9 @@
 # Hand-written dbt unit test of the generated int_cdc_abcs_group_b_strep total-row flag (the contract's totalRows,
 # hard rule 2: totals are never added). It pins the labels CDC marks as totals against their neighbours: view
-# Overall is a total in every topic but the counts, where Overall (to 2019) names the view for all patients, so a
-# Number of deaths row there is a part, not a total; Total cases is a total under Overall and under ALL. It also pins
+# Overall is a total only in the rate topics (Case rates, and Death Rates and Death rates under both spellings).
+# Elsewhere Overall names the view for all patients: in the counts (to 2019) a Number of deaths row there is a part,
+# and in Syndromes, Serotypes and Antibiotic resistance each Overall row is one syndrome, serotype or antibiotic
+# share, not a total. Total cases is a total under Overall and under ALL. It also pins
 # the NULL path: a row with no viewby2 (the antibiotic Number of isolates) must read false, never NULL. Inputs are
 # SQL so the staging model needn't be built first.
 version: 2
@@ -34,6 +36,14 @@ unit_tests:
       union all
       select cast(2024 as bigint), 'group B Streptococcus', 'Serotypes', 'Overall', 'Ia', 'Percent', cast(0.214 as double), 's1', 'h1'
       union all
+      select cast(2024 as bigint), 'group B Streptococcus', 'Syndromes', 'Overall', 'Meningitis', 'Percent', cast(0.05 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group B Streptococcus', 'Antibiotic resistance', 'Overall', 'Vancomycin', 'Percent', cast(0.0 as double), 's1', 'h1'
+      union all
+      select cast(2018 as bigint), 'group B Streptococcus', 'Death Rates', 'Overall', cast(null as varchar), 'Per 100,000 population', cast(0.5 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group B Streptococcus', 'Death rates', 'Overall', cast(null as varchar), 'Per 100,000 population', cast(0.4 as double), 's1', 'h1'
+      union all
       select cast(2024 as bigint), 'group B Streptococcus', 'Serotypes', 'Infants, early-onset disease', 'III', 'Percent', cast(0.5 as double), 's1', 'h1'
       union all
       select cast(2024 as bigint), 'group B Streptococcus', 'Antibiotic resistance', 'Number of isolates', cast(null as varchar), 'Counts', cast(1977 as double), 's1', 'h1'
@@ -49,6 +59,10 @@ unit_tests:
     - {topic: Number of cases and deaths, viewby: Overall, viewby2: Number of deaths, is_total_row: false}
     - {topic: Number of cases and deaths, viewby: ALL, viewby2: Total cases, is_total_row: true}
     - {topic: Number of cases and deaths, viewby: Infants, viewby2: Early-onset cases, is_total_row: false}
-    - {topic: Serotypes, viewby: Overall, viewby2: Ia, is_total_row: true}
+    - {topic: Serotypes, viewby: Overall, viewby2: Ia, is_total_row: false}
     - {topic: Serotypes, viewby: "Infants, early-onset disease", viewby2: III, is_total_row: false}
+    - {topic: Syndromes, viewby: Overall, viewby2: Meningitis, is_total_row: false}
+    - {topic: Antibiotic resistance, viewby: Overall, viewby2: Vancomycin, is_total_row: false}
+    - {topic: Death Rates, viewby: Overall, viewby2: null, is_total_row: true}
+    - {topic: Death rates, viewby: Overall, viewby2: null, is_total_row: true}
     - {topic: Antibiotic resistance, viewby: Number of isolates, viewby2: null, is_total_row: false}

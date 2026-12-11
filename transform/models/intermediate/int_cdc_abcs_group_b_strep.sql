@@ -3,5 +3,5 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  coalesce(((viewby = 'Overall' AND topic <> 'Number of cases and deaths') OR viewby2 IN ('Overall', 'Total cases')), false) AS "is_total_row"
+  coalesce(((topic IN ('Case rates', 'Death Rates', 'Death rates') AND viewby = 'Overall') OR viewby2 IN ('Overall', 'Total cases')), false) AS "is_total_row"
 from {{ ref('stg_cdc_abcs_group_b_strep') }} as stg

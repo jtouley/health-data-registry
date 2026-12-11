@@ -16,7 +16,7 @@ dimensions:
     type: categorical
     non_additive: true
     non_additive_reason: "Overall sits beside the age, race and sex breakdowns of the same patients, and each serogroup is its own rate"
-    description: "The first breakdown: Overall, Age, Race or Sex; a serogroup (B, C, Y, Other); or All/ALL for counts and syndromes."
+    description: "The first breakdown: Overall, Age, Race or Sex; a serogroup (B, C, Y, Other); or All/ALL for counts and syndromes (All for Total cases, deaths and survivals in every year)."
   - name: stratum
     column: viewby2
     type: categorical
@@ -32,7 +32,7 @@ dimensions:
 measures:
   - {name: imd_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive meningococcal disease cases or deaths per 100,000 population, as CDC publishes it (read as the ABCs surveillance areas)."}
   - {name: imd_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive meningococcal disease cases, deaths or survivals, as published (whether observed in the ABCs surveillance areas or estimated for the United States is an open question)."}
-  - {name: imd_share, column: value, kind: percent, unit: "as labelled (Percent)", description: "The share of cases with a syndrome, as CDC sends it under the label Percent (whether a fraction or a percent is not yet confirmed; never rescaled)."}
+  - {name: imd_share, column: value, kind: estimate, unit: "as labelled (Percent)", description: "The share of cases with a syndrome, as CDC sends it under the label Percent (whether a fraction or a percent is not yet confirmed; never rescaled)."}
 metrics:
   - name: imd_case_rate
     description: "Invasive meningococcal disease cases per 100,000 population, all ages, races and sexes, from the published Overall row (read as the ABCs surveillance areas); never added."
@@ -89,13 +89,15 @@ metrics:
     measure: imd_count
     aggregation: none
     exclude_total_rows: false
-    # viewby is All before 2019 and ALL from 2019, so the cell is pinned by viewby2 alone (unique within the topic).
+    # The count view is All in every year, but the table also writes it ALL (syndromes, NNDSS Total cases from 2019), so
+    # the cell is pinned by viewby2 alone; the contract's one_total_case_count_per_year keeps it one cell per year.
     filters: ["topic = 'Number of Cases and Deaths'", "viewby2 = 'Total cases'", "units = 'Counts'"]
   - name: imd_deaths
     description: "Number of deaths among invasive meningococcal disease cases in a year, from the published cell."
     measure: imd_count
     aggregation: none
     exclude_total_rows: false
+    # Pinned by viewby2 alone, as imd_cases is; the contract's one_death_count_per_year keeps it one cell per year.
     filters: ["topic = 'Number of Cases and Deaths'", "viewby2 = 'Number of deaths'", "units = 'Counts'"]
   - name: imd_syndrome_share
     description: "The share of invasive meningococcal disease cases with one syndrome (meningitis, bacteremia with pneumonia, bacteremia without focus), as CDC sends it under the label Percent (whether a fraction or a percent is not yet confirmed); one row per syndrome, never added."
@@ -117,14 +119,14 @@ series:
     label: "Invasive meningococcal disease cases (ABCs Total cases, all ages)"
     metric: imd_cases
     measure: cases
-    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States; whether the count is estimated for the United States is not yet confirmed)"
+    place_coverage: "ABCs figure: whether for the ABCs surveillance areas or an estimate for the United States is not stated"
     time_dimension: year
     case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "Neisseria meningitidis"
     label: "Invasive meningococcal disease deaths (ABCs, all ages)"
     metric: imd_deaths
     measure: deaths
-    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States; whether the count is estimated for the United States is not yet confirmed)"
+    place_coverage: "ABCs figure: whether for the ABCs surveillance areas or an estimate for the United States is not stated"
     time_dimension: year
     case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.

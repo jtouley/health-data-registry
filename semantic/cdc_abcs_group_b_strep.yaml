@@ -25,7 +25,7 @@ dimensions:
     column: viewby2
     type: categorical
     non_additive: true
-    non_additive_reason: "Overall sits beside its groups, Total cases beside deaths, survivals and the infant onset counts, and each serotype, protein group, syndrome or antibiotic is its own share"
+    non_additive_reason: "Overall sits beside its groups, Total cases beside deaths and survivals, and each serotype, protein group, syndrome or antibiotic is its own share"
     description: "The second breakdown: an age group or race (or Overall), Early-onset or Late-onset, a count (Total cases, Number of deaths, Number of survivals, Early-onset cases, Late-onset cases), a syndrome, a serotype, an alpha-like protein group, an antibiotic, or Number of isolates."
   - name: unit
     column: units

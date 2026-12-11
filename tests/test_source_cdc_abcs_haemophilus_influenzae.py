@@ -247,6 +247,23 @@ def test_each_value_rule_fails_on_the_record_it_exists_to_catch(bad: dict[str, s
     assert _statuses([*RECORDS, record])[rule] == "fail"
 
 
+def test_a_percent_above_1_warns_that_cdc_changed_the_scale() -> None:
+    """Every Percent value was published between 0 and 1, and the notes rest on that: a value rescaled to 0 to 100
+    still passes the label's own bound but trips the warning, so the answer says a data check failed."""
+    record = {
+        "year": "2022",
+        "bacteria": BUG,
+        "value": "43.0",
+        "units": PCT,
+        "topic": "Syndromes",
+        "viewby": "ALL",
+        "viewby2": "Meningitis",
+    }
+    got = _statuses([*RECORDS, record])
+    assert got["percents_between_0_and_100"] == "pass"
+    assert got["percents_still_published_0_to_1"] == "warn"
+
+
 def test_an_all_empty_unit_fails_its_fill_rate_rule() -> None:
     """A range check passes on a unit with no values, so each unit's fill-rate rule must fail instead."""
     blanked = [{k: v for k, v in r.items() if not (k == "value" and r["units"] == PCT)} for r in RECORDS]

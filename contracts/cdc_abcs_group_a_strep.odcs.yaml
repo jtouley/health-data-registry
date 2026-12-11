@@ -141,6 +141,13 @@ schema:
             description: "A value the publisher's units column gives as Percent (an emm type's share, or the share of isolates not susceptible to an antibiotic) lies between 0 and 100. Every such value was between 0 and 1 on 2026-12-11; this rule asserts only what the unit label implies, not the narrower range, which is an open question."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
+          - id: percents_still_published_0_to_1
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every value the publisher's units column gives as Percent lay between 0 and 1 on 2026-12-11 (an exact structural fact of the full table), and the notes, descriptions and open questions on its scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either way."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1"
+            mustBe: 0
           - id: rates_and_counts_not_negative
             dimension: conformity
             severity: error

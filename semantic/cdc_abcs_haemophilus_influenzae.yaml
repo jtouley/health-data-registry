@@ -32,7 +32,7 @@ dimensions:
 measures:
   - {name: hi_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive Haemophilus influenzae disease cases or deaths per 100,000 population (ABCs surveillance areas; whether crude or projected is not yet confirmed)."}
   - {name: hi_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive Haemophilus influenzae disease cases, deaths or survivals as CDC publishes it (whether counted in the surveillance areas or estimated for the United States is not yet confirmed)."}
-  - {name: hi_share, column: value, kind: percent, unit: "proportion of cases (0 to 1) as published; the units column says Percent", description: "Share of invasive Haemophilus influenzae cases with one syndrome, as published (a proportion between 0 and 1, never multiplied by 100)."}
+  - {name: hi_share, column: value, kind: estimate, unit: "proportion of cases (0 to 1) as published; the units column says Percent", description: "Share of invasive Haemophilus influenzae cases with one syndrome, as published (a proportion between 0 and 1, never multiplied by 100)."}
 metrics:
   - name: hi_case_rate
     description: "Invasive Haemophilus influenzae disease cases per 100,000 population in the ABCs surveillance areas, all ages, races and sexes, from the published Overall row; never added."

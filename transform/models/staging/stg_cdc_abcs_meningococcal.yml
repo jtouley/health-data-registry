@@ -58,8 +58,9 @@ models:
   - name: viewby
     data_type: varchar
     description: 'The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates; Overall
-      for the death rate; the serogroup (B, C, Y or Other) for Serogroups; All (1997 to 2018) or ALL (2019 on) for
-      counts and syndromes, written both ways by CDC and kept as sent.'
+      for the death rate; the serogroup (B, C, Y or Other) for Serogroups; All for counts (every year for Total
+      cases, Number of deaths and Number of survivals; to 2018 for NNDSS Total cases), ALL for NNDSS Total cases
+      from 2019, and All (1997 to 2018) or ALL (2019 on) for syndromes, written both ways by CDC and kept as sent.'
     meta:
       logical_type: string
       physical_type: VARCHAR

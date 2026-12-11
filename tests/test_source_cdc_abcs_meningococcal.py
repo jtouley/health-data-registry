@@ -34,11 +34,14 @@ RECORDS = [
     {"year": "2019", "value": "0.12", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Sex",
      "viewby2": "Female"},
     {"year": "2019", "value": "0.04", "units": RATE, "bacteria": BUG, "topic": "Serogroups", "viewby": "Y"},
-    # CDC writes the count rows' first breakdown All before 2019 and ALL from 2019: both are read.
+    # CDC writes the count view All in every year, but writes ALL on other rows (syndromes, NNDSS Total cases from
+    # 2019): a Total cases row under either spelling is read.
     {"year": "2018", "value": "330", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
      "viewby": "All", "viewby2": "Total cases"},
     {"year": "2019", "value": "370", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
      "viewby": "ALL", "viewby2": "Total cases"},
+    {"year": "2018", "value": "38", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
+     "viewby": "All", "viewby2": "Number of deaths"},
     {"year": "2019", "value": "40", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
      "viewby": "All", "viewby2": "Number of deaths"},
     {"year": "2019", "value": "300", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
@@ -90,11 +93,11 @@ def test_rate_and_count_are_each_read_from_one_published_cell(real: tuple[Regist
     reg, eng, _ = real
     found = {s.metric: s for _, s in tools.series_for(reg, BUG, source_id=DS)}
     assert {"imd_case_rate", "imd_cases", "imd_deaths"} <= set(found)
-    # imd_cases reads Total cases whether CDC wrote the view All (2018) or ALL (2019), and never the NNDSS row.
+    # imd_cases reads Total cases whether the view is written All (2018) or ALL (2019), and never the NNDSS row.
     for metric, want in (
         ("imd_case_rate", [(2018, 0.12), (2019, 0.11)]),
         ("imd_cases", [(2018, 330), (2019, 370)]),
-        ("imd_deaths", [(2019, 40)]),
+        ("imd_deaths", [(2018, 38), (2019, 40)]),
     ):
         out = eng.query_metric(DS, metric, group_by=["year"])
         assert "sum(" not in out["sql"], metric
@@ -194,6 +197,12 @@ def test_every_contract_rule_passes_on_publisher_shaped_records() -> None:
         ({"value": "7.0", "units": "Percentage", "topic": "Syndromes", "viewby": "ALL", "viewby2": "Bacteremia"},
          "units_is_a_known_unit"),
         ({"value": "7.0", "units": RATE, "topic": "Case Rates", "viewby": "Overall"}, "topic_is_a_known_topic"),
+        # The grain key is case-sensitive, so a second Total cases or death count under the other spelling of the
+        # view passes it; the per-year guards catch it.
+        ({"value": "331", "units": COUNT, "topic": "Number of Cases and Deaths", "viewby": "ALL",
+          "viewby2": "Total cases"}, "one_total_case_count_per_year"),
+        ({"value": "41", "units": COUNT, "topic": "Number of Cases and Deaths", "viewby": "ALL",
+          "viewby2": "Number of deaths"}, "one_death_count_per_year"),
     ],
 )  # fmt: skip
 def test_each_value_rule_fails_on_the_record_it_exists_to_catch(bad: dict[str, str], rule: str) -> None:
@@ -201,6 +210,23 @@ def test_each_value_rule_fails_on_the_record_it_exists_to_catch(bad: dict[str, s
     failure, never as a rule that could not run."""
     record = {"year": "2018", "bacteria": BUG, **bad}
     assert _statuses([*RECORDS, record])[rule] == "fail"
+
+
+def test_a_percent_above_1_warns_that_cdc_changed_the_scale() -> None:
+    """Every Percent value was published between 0 and 1, and the notes rest on that: a value rescaled to 0 to 100
+    still passes the label's own bound but trips the warning, so the answer says a data check failed."""
+    record = {
+        "year": "2018",
+        "bacteria": BUG,
+        "value": "38.0",
+        "units": PCT,
+        "topic": "Syndromes",
+        "viewby": "ALL",
+        "viewby2": "Bacteremia",
+    }
+    got = _statuses([*RECORDS, record])
+    assert got["percents_between_0_and_100"] == "pass"
+    assert got["percents_still_published_0_to_1"] == "warn"
 
 
 def test_an_all_empty_unit_fails_its_fill_rate_rule() -> None:

@@ -122,13 +122,16 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of cases and deaths): whether it is for the surveillance areas or CDC's estimate for the United States is not stated (#683). Every other row: the ABCs surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed."
+        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of cases and deaths): whether it is for the surveillance areas or CDC's estimate for the United States is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates (Counts outside that topic): from ABCs, not by state. Every other row, a rate: the ABCs surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
             description: "The source contract's geographyBasis and open questions, and the catalog's first and third caveats: the counts of cases and deaths are rounded (every one a multiple of 5 on 2026-12-11), and CDC's dataset description says the ABCs reports describe 'estimated numbers in the United States'."
             value:
-              cases: [{when: {column: topic, equals: "Number of cases and deaths"}, then: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state"}]
+              cases:
+                - {when: {column: topic, equals: "Number of cases and deaths"}, then: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state"}
+                - {when: {column: units, equals: Percent}, then: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
+                - {when: {column: units, equals: Counts}, then: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
               otherwise: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed"
       - name: period_grain
         physicalType: VARCHAR

@@ -32,7 +32,7 @@ dimensions:
 measures:
   - {name: igas_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive group A streptococcal disease cases or deaths, or cases with one syndrome, per 100,000 population in the ABCs surveillance areas."}
   - {name: igas_count, column: value, kind: count, unit: "cases, deaths, survivals or isolates", description: "Number of invasive group A streptococcal disease cases, deaths or survivals, or of isolates tested, as CDC publishes it (the case and death numbers are rounded; whether they are for the surveillance areas or estimates for the United States is not stated)."}
-  - {name: igas_share, column: value, kind: percent, unit: "a share between 0 and 1 as CDC sends it (labelled Percent; not rescaled)", description: "The share of typed isolates that are one emm type, or of isolates not susceptible to one antibiotic as CDC reports it, as CDC sends it: a value between 0 and 1 that CDC labels Percent (whether 0.25 means 25% is not yet confirmed)."}
+  - {name: igas_share, column: value, kind: estimate, unit: "a share between 0 and 1 as CDC sends it (labelled Percent; not rescaled)", description: "The share of typed isolates that are one emm type, or of isolates not susceptible to one antibiotic as CDC reports it, as CDC sends it: a value between 0 and 1 that CDC labels Percent (whether 0.25 means 25% is not yet confirmed)."}
 metrics:
   - name: igas_case_rate
     description: "Invasive group A streptococcal disease cases per 100,000 population in the ABCs surveillance areas, all ages, races and sexes, from the published Overall row; never added."

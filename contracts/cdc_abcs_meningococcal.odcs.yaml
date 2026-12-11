@@ -92,7 +92,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other) for Serogroups; All (1997 to 2018) or ALL (2019 on) for counts and syndromes, written both ways by CDC and kept as sent."
+        description: "The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other) for Serogroups; All for counts (every year for Total cases, Number of deaths and Number of survivals; to 2018 for NNDSS Total cases), ALL for NNDSS Total cases from 2019, and All (1997 to 2018) or ALL (2019 on) for syndromes, written both ways by CDC and kept as sent."
         examples: ["Overall", "Age", "Race", "Sex", "B", "Y", "All", "ALL"]
         customProperties:
           - {property: role, value: dimension}
@@ -140,6 +140,13 @@ schema:
             type: sql
             description: "A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies between 0 and 100. This holds whether the values are percents or fractions; which they are is an open question."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
+            mustBe: 0
+          - id: percents_still_published_0_to_1
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every value the publisher's units column gives as Percent lay between 0 and 1 on 2026-12-11 (an exact structural fact of the full table), and the notes, descriptions and open questions on its scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either way."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1"
             mustBe: 0
           - id: rates_and_counts_not_negative
             dimension: conformity
@@ -191,6 +198,20 @@ schema:
         description: "Grain: one published figure per year, topic, view and stratum (an exact structural fact of the full table, 756 rows, on 2026-12-11). The unit is left out of the key, so two figures for one cell in different units are caught too. A repeat would mean two figures for one cell."
         query: "SELECT COUNT(*) FROM (SELECT year, topic, viewby, viewby2 FROM {object} GROUP BY year, topic, viewby, viewby2 HAVING COUNT(*) > 1)"
         mustBe: 0
+      - id: one_total_case_count_per_year
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "One Total cases count per year: CDC writes the count view as All, and the view is written ALL on other rows of the table, but the grain key is case-sensitive, so it would let one year carry a Total cases row under each spelling. The case-count metric reads the Total cases cell without pinning the view, so two in one year would make it return two figures."
+        query: "SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE topic = 'Number of Cases and Deaths' AND viewby2 = 'Total cases' GROUP BY year HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: one_death_count_per_year
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "One Number of deaths count per year, for the same reason as one_total_case_count_per_year: the death-count metric reads the cell without pinning the view."
+        query: "SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE topic = 'Number of Cases and Deaths' AND viewby2 = 'Number of deaths' GROUP BY year HAVING COUNT(*) > 1)"
+        mustBe: 0
 customProperties:
   - {property: licence, value: public-domain-us-federal}
   - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-12-11); attribution CDC, https://www.cdc.gov/abcs/bact-facts/index.html. A CDC work on data.cdc.gov, a US federal work under 17 USC 105. A maintainer confirms the wording (see openQuestions)."}
@@ -212,7 +233,7 @@ customProperties:
       - "Are the rates crude rates for the surveillance areas, and are the Total cases, Number of deaths and Number of survivals counts observed in the areas or estimated for the United States? The dataset description says ABCs reports describe how rates and estimated numbers in the United States are calculated. Which ones is this table? Until confirmed, nothing here is called a national figure."
       - "Is the denominator the bridged-race or a Vintage Census population, and which vintage for each year?"
       - "The revision policy for recent years: are the latest years revised in later releases?"
-      - "viewby is 'All' from 1997 to 2018 and 'ALL' from 2019 for the count and syndrome rows (2026-12-11). Kept as sent (hard rule 15); every metric filters on viewby2 so it reads both. Is the change only a relabel?"
+      - "viewby is 'All' from 1997 to 2018 and 'ALL' from 2019 for the syndrome rows and for NNDSS Total cases, while Total cases, Number of deaths and Number of survivals stay 'All' in every year, 1997 to 2024 (2026-12-11). Kept as sent (hard rule 15); every metric filters on viewby2 so it reads both. Is the change only a relabel?"
       - "What the serogroup 'Other' includes (for example serogroup W, nongroupable and unknown isolates) is not in the data."
       - "The topic and units value lists (quality rules topic_is_a_known_topic and units_is_a_known_unit) are every distinct value on the full table on 2026-12-11, not a list the publisher publishes. A maintainer confirms they are the intended sets."
       - "Case definition: invasive meningococcal disease as ABCs defines it and its effective years are in the ABCs reports, not the data; add as caseDefinitions after a maintainer reads them."

@@ -31,8 +31,8 @@ schema:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/95m5-agj4.json"}
     customProperties:
       - property: totalRows
-        value: "(viewby = 'Overall' AND topic <> 'Number of cases and deaths') OR viewby2 IN ('Overall', 'Total cases')"
-        description: "Rows that sum or contain the rows beside them, labelled so by CDC (every distinct topic, viewby and viewby2 checked on the full table, 3,600 rows, 2026-12-11): viewby 'Overall' (all ages and races, or all patients) in every topic but the counts, viewby2 'Overall' inside the Age, Race and onset-by-race views, and 'Total cases' beside Number of deaths, Number of survivals and the infant onset counts. In the counts topic viewby 'Overall' (to 2019, and on the 2020 to 2022 survivals) and 'ALL' (from 2020) name the view for all patients, not a total, so a Number of deaths row there is a part. Whether the parts add up to these rows is not stated; nothing here is ever added."
+        value: "(topic IN ('Case rates', 'Death Rates', 'Death rates') AND viewby = 'Overall') OR viewby2 IN ('Overall', 'Total cases')"
+        description: "Rows that sum or contain the rows beside them, labelled so by CDC (every distinct topic, viewby and viewby2 checked on the full table, 3,600 rows, 2026-12-11): viewby 'Overall' in the rate topics (the rate for all ages and races, beside the Age and Race views), viewby2 'Overall' inside the Age, Race and onset-by-race views, and 'Total cases' beside Number of deaths and Number of survivals in the view for all patients. Elsewhere viewby 'Overall' names the view for all patients, not a total: in the counts topic (Overall to 2019, and on the 2020 to 2022 survivals; ALL from 2020) a Number of deaths row there is a part, and in Syndromes, Serotypes, ALPH and Antibiotic resistance each Overall row is one syndrome, serotype, protein group or antibiotic for all patients, a share beside the others, not their total (as in the H. influenzae table's Serotypes). Whether the parts add up to these rows is not stated; nothing here is ever added."
       - {property: tableShape, value: rate_table}
       - property: idDimensions
         value:
@@ -101,7 +101,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "The second breakdown: the age group or race (or Overall) for rates, Early-onset or Late-onset for infant rates; Total cases, Number of deaths, Number of survivals (Number of Survivals in 2023 and 2024), Early-onset cases or Late-onset cases for counts; the syndrome for Syndromes; the serotype (Ia, Ib, II, III, IV, V, VI, VI, VIII, VI, VII, VIII or IX, Non-typeable) or Number of isolates for Serotypes; the alpha-like protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number of isolates for ALPH; the antibiotic (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin, Penicillin, Vancomycin, with footnote marks whose meaning is not in the data) for Antibiotic resistance. Empty on the overall rate rows and the antibiotic Number of isolates rows."
+        description: "The second breakdown: the age group or race (or Overall) for rates, Early-onset or Late-onset for infant rates; Total cases, Number of deaths, Number of survivals (Number of Survivals in 2023 and 2024), Early-onset cases or Late-onset cases for counts; the syndrome for Syndromes; the serotype (Ia, Ib, II, III, IV, V or Non-typeable, or one group of the rarer serotypes, labelled 'VI, VII, VIII or IX', 'VI, VIII' or 'VI' by view) or Number of isolates for Serotypes; the alpha-like protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number of isolates for ALPH; the antibiotic (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin, Penicillin, Vancomycin, with footnote marks whose meaning is not in the data) for Antibiotic resistance. Empty on the overall rate rows and the antibiotic Number of isolates rows."
         examples: ["≥65 years old", "Overall", "Early-onset", "Total cases", "Early-onset cases", "Meningitis", "Ia", "RIB", "Clindamycin**", "Number of isolates"]
         customProperties:
           - {property: role, value: dimension}
@@ -140,6 +140,13 @@ schema:
             type: sql
             description: "A value the publisher's units column gives as Percent (of cases with a syndrome, of isolates with a serotype or protein group, or of isolates not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11; this rule asserts only the label's own bound, since the scale is an open question."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
+            mustBe: 0
+          - id: percents_still_published_0_to_1
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every value the publisher's units column gives as Percent lay between 0 and 1 on 2026-12-11 (an exact structural fact of the full table), and the notes, descriptions and open questions on its scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either way."
+            query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1"
             mustBe: 0
           - id: rates_and_counts_not_negative
             dimension: conformity

@@ -96,7 +96,7 @@ schema:
         physicalType: BOOLEAN
         logicalType: boolean
         required: true
-        description: "True for the rows CDC labels as totals (the source contract's totalRows): view Overall (all ages and races, or all patients) in every topic but the counts, stratum Overall inside the Age, Race and onset-by-race views, and Total cases beside Number of deaths, Number of survivals and the infant onset counts. A total sits beside its parts and is never added to them."
+        description: "True for the rows CDC labels as totals (the source contract's totalRows): view Overall in the rate topics (all ages and races), stratum Overall inside the Age, Race and onset-by-race views, and Total cases beside Number of deaths and Number of survivals. View Overall in the counts, Syndromes, Serotypes, ALPH and Antibiotic resistance names the view for all patients: each row there is one count, syndrome, serotype, protein group or antibiotic, not a total. A total sits beside its parts and is never added to them."
         customProperties: [{property: role, value: attribute}]
       - name: unit_note
         physicalType: VARCHAR
@@ -138,13 +138,16 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of cases and deaths): whether it is for the surveillance areas or CDC's estimate for the United States is not stated (#683). Every other row: the ABCs surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed."
+        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of cases and deaths): whether it is for the surveillance areas or CDC's estimate for the United States is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates (Counts outside that topic): from ABCs, not by state. Every other row, a rate: the ABCs surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
             description: "The source contract's geographyBasis and open question on the counts (CDC's description says ABCs reports calculate estimated numbers in the United States; the counts in topic Number of cases and deaths, about 28,000 cases in 2024, are far larger than the areas' rate would give)."
             value:
-              cases: [{when: {column: topic, equals: "Number of cases and deaths"}, then: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state"}]
+              cases:
+                - {when: {column: topic, equals: "Number of cases and deaths"}, then: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state"}
+                - {when: {column: units, equals: Percent}, then: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
+                - {when: {column: units, equals: Counts}, then: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
               otherwise: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed"
       - name: period_grain
         physicalType: VARCHAR

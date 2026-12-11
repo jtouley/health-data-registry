@@ -79,10 +79,11 @@ models:
     description: 'The second breakdown: the age group or race (or Overall) for rates, Early-onset or Late-onset
       for infant rates; Total cases, Number of deaths, Number of survivals (Number of Survivals in 2023 and 2024),
       Early-onset cases or Late-onset cases for counts; the syndrome for Syndromes; the serotype (Ia, Ib, II, III,
-      IV, V, VI, VI, VIII, VI, VII, VIII or IX, Non-typeable) or Number of isolates for Serotypes; the alpha-like
-      protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number of isolates for ALPH; the antibiotic (Cefotaxime, Clindamycin**
-      or Clindamycin***, Erythromycin, Penicillin, Vancomycin, with footnote marks whose meaning is not in the data)
-      for Antibiotic resistance. Empty on the overall rate rows and the antibiotic Number of isolates rows.'
+      IV, V or Non-typeable, or one group of the rarer serotypes, labelled ''VI, VII, VIII or IX'', ''VI, VIII''
+      or ''VI'' by view) or Number of isolates for Serotypes; the alpha-like protein group (ALP1, ALP23, ALPHA,
+      RIB, neg) or Number of isolates for ALPH; the antibiotic (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin,
+      Penicillin, Vancomycin, with footnote marks whose meaning is not in the data) for Antibiotic resistance. Empty
+      on the overall rate rows and the antibiotic Number of isolates rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR

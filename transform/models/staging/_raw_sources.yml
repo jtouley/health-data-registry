@@ -258,11 +258,12 @@ sources:
       description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group or
         race (or Overall) for rates, Early-onset or Late-onset for infant rates; Total cases, Number of deaths,
         Number of survivals (Number of Survivals in 2023 and 2024), Early-onset cases or Late-onset cases for counts;
-        the syndrome for Syndromes; the serotype (Ia, Ib, II, III, IV, V, VI, VI, VIII, VI, VII, VIII or IX, Non-typeable)
-        or Number of isolates for Serotypes; the alpha-like protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number
-        of isolates for ALPH; the antibiotic (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin, Penicillin,
-        Vancomycin, with footnote marks whose meaning is not in the data) for Antibiotic resistance. Empty on the
-        overall rate rows and the antibiotic Number of isolates rows.)'
+        the syndrome for Syndromes; the serotype (Ia, Ib, II, III, IV, V or Non-typeable, or one group of the rarer
+        serotypes, labelled ''VI, VII, VIII or IX'', ''VI, VIII'' or ''VI'' by view) or Number of isolates for Serotypes;
+        the alpha-like protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number of isolates for ALPH; the antibiotic
+        (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin, Penicillin, Vancomycin, with footnote marks
+        whose meaning is not in the data) for Antibiotic resistance. Empty on the overall rate rows and the antibiotic
+        Number of isolates rows.)'
     - name: year
       data_type: varchar
       description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11;
@@ -380,8 +381,9 @@ sources:
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
         topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other)
-        for Serogroups; All (1997 to 2018) or ALL (2019 on) for counts and syndromes, written both ways by CDC and
-        kept as sent.)'
+        for Serogroups; All for counts (every year for Total cases, Number of deaths and Number of survivals; to
+        2018 for NNDSS Total cases), ALL for NNDSS Total cases from 2019, and All (1997 to 2018) or ALL (2019 on)
+        for syndromes, written both ways by CDC and kept as sent.)'
     - name: viewby2
       data_type: varchar
       description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race

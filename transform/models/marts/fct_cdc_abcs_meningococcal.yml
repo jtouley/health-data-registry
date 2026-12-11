@@ -87,7 +87,8 @@ models:
     data_type: varchar
     description: 'The first breakdown, exactly as CDC labels it (viewby in the source), which depends on the topic:
       Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other) for
-      serogroup rates; or All (1997 to 2018) or ALL (2019 on) for counts and syndromes, as CDC writes it.'
+      serogroup rates; or All for counts (ALL for NNDSS Total cases from 2019) and All (1997 to 2018) or ALL (2019
+      on) for syndromes, as CDC writes it.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -224,8 +225,11 @@ models:
     data_type: varchar
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
       or survivals (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC''s estimate
-      for the United States is not stated (#683). Every other row: the ABCs surveillance areas, selected counties
-      in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed.'
+      for the United States is not stated (#683). The NNDSS Total cases row: what place and cases it covers is not
+      stated. A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates
+      (Counts outside that topic): from ABCs, not by state. Every other row, a rate: the ABCs surveillance areas,
+      selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected
+      not yet confirmed.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -236,10 +240,25 @@ models:
       derived_by:
         cases:
         - when:
+            column: viewby2
+            matches: NNDSS Total cases.*
+          then: 'a count CDC published beside the ABCs counts, labelled NNDSS: what place and cases it covers is
+            not stated; not by state'
+        - when:
             column: topic
             equals: Number of Cases and Deaths
           then: 'a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''s estimate for
-            the United States is not stated; not by state; what the NNDSS Total cases row covers is not stated'
+            the United States is not stated; not by state'
+        - when:
+            column: units
+            equals: Percent
+          then: 'a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
+            in selected counties of some states, pooled): not by state'
+        - when:
+            column: units
+            equals: Counts
+          then: 'a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
+            pooled): not by state'
         otherwise: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether
           the rates are crude for the areas or projected is not yet confirmed'
     constraints:
@@ -249,8 +268,14 @@ models:
         name: fct_cdc_abcs_meningococcal_coverage_note_declared
         arguments:
           values:
+          - '''a count CDC published beside the ABCs counts, labelled NNDSS: what place and cases it covers is not
+            stated; not by state'''
           - '''a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''''s estimate for
-            the United States is not stated; not by state; what the NNDSS Total cases row covers is not stated'''
+            the United States is not stated; not by state'''
+          - '''a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
+            in selected counties of some states, pooled): not by state'''
+          - '''a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
+            pooled): not by state'''
           - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
             rates are crude for the areas or projected is not yet confirmed'''
           quote: false

@@ -127,6 +127,22 @@ models:
             Every one lay between 0 and 1 on 2026-12-11; this rule asserts only the label's own bound, since the
             scale is an open question.
   - odcs_check:
+      name: cdc_abcs_group_b_strep_percents_still_published_0_to_1
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: percents_still_published_0_to_1
+          contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
+          checks: 'Every value the publisher''s units column gives as Percent lay between 0 and 1 on 2026-12-11
+            (an exact structural fact of the full table), and the notes, descriptions and open questions on its
+            scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data
+            check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either
+            way.'
+  - odcs_check:
       name: cdc_abcs_group_b_strep_rates_and_counts_not_negative
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE units IN ('Per 100,000 population', 'Counts') AND value
@@ -222,10 +238,11 @@ models:
           checks: 'No row has a value for the second breakdown: the age group or race (or Overall) for rates, Early-onset
             or Late-onset for infant rates; Total cases, Number of deaths, Number of survivals (Number of Survivals
             in 2023 and 2024), Early-onset cases or Late-onset cases for counts; the syndrome for Syndromes; the
-            serotype (Ia, Ib, II, III, IV, V, VI, VI, VIII, VI, VII, VIII or IX, Non-typeable) or Number of isolates
-            for Serotypes; the alpha-like protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number of isolates for
-            ALPH; the antibiotic (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin, Penicillin, Vancomycin,
-            with footnote marks whose meaning is not in the data) for Antibiotic resistance.'
+            serotype (Ia, Ib, II, III, IV, V or Non-typeable, or one group of the rarer serotypes, labelled ''VI,
+            VII, VIII or IX'', ''VI, VIII'' or ''VI'' by view) or Number of isolates for Serotypes; the alpha-like
+            protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number of isolates for ALPH; the antibiotic (Cefotaxime,
+            Clindamycin** or Clindamycin***, Erythromycin, Penicillin, Vancomycin, with footnote marks whose meaning
+            is not in the data) for Antibiotic resistance.'
   - odcs_check:
       name: cdc_abcs_group_b_strep_fill_rate_value
       arguments:
@@ -296,10 +313,11 @@ models:
     description: 'The second breakdown: the age group or race (or Overall) for rates, Early-onset or Late-onset
       for infant rates; Total cases, Number of deaths, Number of survivals (Number of Survivals in 2023 and 2024),
       Early-onset cases or Late-onset cases for counts; the syndrome for Syndromes; the serotype (Ia, Ib, II, III,
-      IV, V, VI, VI, VIII, VI, VII, VIII or IX, Non-typeable) or Number of isolates for Serotypes; the alpha-like
-      protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number of isolates for ALPH; the antibiotic (Cefotaxime, Clindamycin**
-      or Clindamycin***, Erythromycin, Penicillin, Vancomycin, with footnote marks whose meaning is not in the data)
-      for Antibiotic resistance. Empty on the overall rate rows and the antibiotic Number of isolates rows.'
+      IV, V or Non-typeable, or one group of the rarer serotypes, labelled ''VI, VII, VIII or IX'', ''VI, VIII''
+      or ''VI'' by view) or Number of isolates for Serotypes; the alpha-like protein group (ALP1, ALP23, ALPHA,
+      RIB, neg) or Number of isolates for ALPH; the antibiotic (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin,
+      Penicillin, Vancomycin, with footnote marks whose meaning is not in the data) for Antibiotic resistance. Empty
+      on the overall rate rows and the antibiotic Number of isolates rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR

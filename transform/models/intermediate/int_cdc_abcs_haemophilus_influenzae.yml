@@ -110,6 +110,22 @@ models:
             between 0 and 100. On 2026-12-11 every one lay between 0 and 1 (a proportion); this rule checks only
             the labelled range, and the proportion reading is an open question.
   - odcs_check:
+      name: cdc_abcs_haemophilus_influenzae_percents_still_published_0_to_1
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: percents_still_published_0_to_1
+          contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
+          checks: 'Every value the publisher''s units column gives as Percent lay between 0 and 1 on 2026-12-11
+            (an exact structural fact of the full table), and the notes, descriptions and open questions on its
+            scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data
+            check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either
+            way.'
+  - odcs_check:
       name: cdc_abcs_haemophilus_influenzae_rates_and_counts_not_negative
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE units IN ('Per 100,000 population', 'Counts') AND value

@@ -45,6 +45,36 @@ models:
             full table, 756 rows, on 2026-12-11). The unit is left out of the key, so two figures for one cell in
             different units are caught too. A repeat would mean two figures for one cell.'
   - odcs_check:
+      name: cdc_abcs_meningococcal_one_total_case_count_per_year
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE topic = 'Number of Cases and Deaths'
+          AND viewby2 = 'Total cases' GROUP BY year HAVING COUNT(*) > 1)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: uniqueness
+          rule: one_total_case_count_per_year
+          contract: contracts/cdc_abcs_meningococcal.odcs.yaml
+          checks: 'One Total cases count per year: CDC writes the count view as All, and the view is written ALL
+            on other rows of the table, but the grain key is case-sensitive, so it would let one year carry a Total
+            cases row under each spelling. The case-count metric reads the Total cases cell without pinning the
+            view, so two in one year would make it return two figures.'
+  - odcs_check:
+      name: cdc_abcs_meningococcal_one_death_count_per_year
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE topic = 'Number of Cases and Deaths'
+          AND viewby2 = 'Number of deaths' GROUP BY year HAVING COUNT(*) > 1)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: uniqueness
+          rule: one_death_count_per_year
+          contract: contracts/cdc_abcs_meningococcal.odcs.yaml
+          checks: 'One Number of deaths count per year, for the same reason as one_total_case_count_per_year: the
+            death-count metric reads the cell without pinning the view.'
+  - odcs_check:
       name: cdc_abcs_meningococcal_bacteria_is_meningococcus
       arguments:
         measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("bacteria" IS NULL OR trim(CAST("bacteria" AS
@@ -109,6 +139,22 @@ models:
           checks: A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies
             between 0 and 100. This holds whether the values are percents or fractions; which they are is an open
             question.
+  - odcs_check:
+      name: cdc_abcs_meningococcal_percents_still_published_0_to_1
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: percents_still_published_0_to_1
+          contract: contracts/cdc_abcs_meningococcal.odcs.yaml
+          checks: 'Every value the publisher''s units column gives as Percent lay between 0 and 1 on 2026-12-11
+            (an exact structural fact of the full table), and the notes, descriptions and open questions on its
+            scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data
+            check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either
+            way.'
   - odcs_check:
       name: cdc_abcs_meningococcal_rates_and_counts_not_negative
       arguments:
@@ -256,8 +302,9 @@ models:
   - name: viewby
     data_type: varchar
     description: 'The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates; Overall
-      for the death rate; the serogroup (B, C, Y or Other) for Serogroups; All (1997 to 2018) or ALL (2019 on) for
-      counts and syndromes, written both ways by CDC and kept as sent.'
+      for the death rate; the serogroup (B, C, Y or Other) for Serogroups; All for counts (every year for Total
+      cases, Number of deaths and Number of survivals; to 2018 for NNDSS Total cases), ALL for NNDSS Total cases
+      from 2019, and All (1997 to 2018) or ALL (2019 on) for syndromes, written both ways by CDC and kept as sent.'
     meta:
       logical_type: string
       physical_type: VARCHAR
