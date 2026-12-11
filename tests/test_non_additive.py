@@ -494,7 +494,8 @@ def _ruled(sql: str) -> Any:
 
 def test_a_sum_of_ones_follows_the_tables_sum_rules_and_count_if_does_not() -> None:
     """A row-count sum passes the non-additive check as count_if does, but it is still a sum: on a table with total
-    rows it leaves them out and says so, so no area is counted twice. count_if is not a sum and counts them (#166).
+    rows it takes them in and says so, with the count without them beside it (ADR 0018). count_if is not a sum and
+    counts them (#166).
     """
     for sql in (
         "SELECT sum(CASE WHEN m1 > 0 THEN 1 ELSE 0 END) FROM n",
@@ -506,10 +507,10 @@ def test_a_sum_of_ones_follows_the_tables_sum_rules_and_count_if_does_not() -> N
         assert "ERROR(" not in q.sql  # m1 is only tested, so an empty m1 doesn't stop the count
     plain = _ruled("SELECT count_if(m1 > 0) FROM n")
     assert "FILTER" not in plain.sql and not plain.notes
-    # A sum that adds m1 itself is still checked against every rule.
-    with pytest.raises(SqlRefused) as e:
-        _ruled("SELECT sum(CASE m1 WHEN 0 THEN m1 ELSE 0 END) FROM n")
-    assert e.value.code == "weekly_sum"
+    # A sum that adds m1 itself is still checked against every rule: across weeks it is worked out with the
+    # weekly-count note (ADR 0018), never treated as a row count.
+    added = _ruled("SELECT sum(CASE m1 WHEN 0 THEN m1 ELSE 0 END) FROM n")
+    assert any("adds up weekly counts (m1) across weeks" in n for n in added.notes)
     # A row-count sum over an inner query of a ruled table can't be checked against its total rows, so it is
     # refused, as any sum is there.
     with pytest.raises(SqlRefused) as e:
