@@ -24,7 +24,7 @@ from datetime import date, datetime
 from typing import Any
 
 from health_data_registry import geo, stats
-from health_data_registry.query import RUNNING_RATE_AS_PUBLISHED, RUNNING_TOTAL_SO_FAR, Engine, QueryRefused
+from health_data_registry.query import PART_PERIODS, Engine, QueryRefused
 from health_data_registry.registry import Dataset, Registry, Series, Uncertainty
 from health_data_registry.tools import (
     Fmt,
@@ -111,7 +111,7 @@ def incomplete_period(status: str) -> str:
     or a comparison and shown on its own row with this reason, never treated as a whole period.
     """
     low = status.lower()
-    if low.startswith(("incomplete", "no number", RUNNING_TOTAL_SO_FAR, RUNNING_RATE_AS_PUBLISHED)):
+    if low.startswith(("incomplete", "no number", *PART_PERIODS)):
         return status
     return ""
 

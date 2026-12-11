@@ -806,6 +806,11 @@ class Column:
         mark = self.period_mark(text)
         return text[: -len(mark[0])] if mark else text
 
+    # customProperties.periodThrough on a year dimension column: the DATE column holding the last day each row's
+    # figure covers (NCHS's 'Last date of data period'). A year whose figure stops before 31 December (the year in
+    # progress) says so on every answer row (query.period_through_sql); the figure itself is never changed.
+    period_through: str | None = None
+
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
         notes = {label_key(k): v for k, v in self.partial_places}
@@ -1124,6 +1129,12 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: dateFormat goes on a DATE or TIMESTAMP column and is a strptime format of "
                 "%Y, %m, %d, %H, %M and %S with '/', '-', '.', ':', 'T' or space between them (e.g. '%m/%d/%Y')"
             )
+        through = cp.get("periodThrough")
+        if through is not None and (not isinstance(through, str) or role != "dimension" or marks):
+            raise RegistryError(
+                f"{expected_id}.{name}: periodThrough belongs on a dimension column without periodMarks and names "
+                "the date column holding the last day each row's figure covers"
+            )
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
             raise RegistryError(
@@ -1161,11 +1172,19 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
                 date_format=date_format,
+                period_through=through,
             )
         )
     if not cols:
         raise RegistryError(f"{expected_id}: contract declares no properties")
     _check_inline_codes(expected_id, cols)
+    dates = {c.name for c in cols if c.physical_type == "DATE"}
+    for c in cols:
+        if c.period_through is not None and c.period_through not in dates:
+            raise RegistryError(
+                f"{expected_id}.{c.name}: periodThrough names {c.period_through!r}, which is not a DATE column of "
+                "this contract"
+            )
     names = [c.name for c in cols]
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
@@ -2201,6 +2220,13 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
         _check_suppressed(entry.id, contract, m)
+    years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain in (None, "year")}
+    for c in contract.columns:
+        if c.period_through is not None and c.name not in years:
+            raise RegistryError(
+                f"{entry.id}: {c.name} declares periodThrough, which only a yearly time dimension of the semantic "
+                "model reads, and no such dimension uses it"
+            )
     loc = entry.gbd.location_column
     if loc is not None and loc not in cols:
         raise RegistryError(f"{entry.id}: gbd.location_column {loc} is not a contract column")
