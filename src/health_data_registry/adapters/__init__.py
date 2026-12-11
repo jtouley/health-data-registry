@@ -231,39 +231,80 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Scoped:
     return Scoped(entry=entry, check=checked, inner=inner, declarer=declarer)
 
 
-# Redirects followed for a resolving source's metadata or file, each a request checked on its own (fetch_resolved).
+# Redirects followed for a resolving source's metadata or file, each a request checked on its own (resolve_file).
 MAX_RESOLVE_HOPS = 3
 
 
-def fetch_resolved(entry: CatalogEntry, get: Fetcher, url: str, *, strict: bool) -> RawFetch:
-    """``url`` for a source with a ``resolve`` extension, whose getter follows no redirect (crawl): every hop is
-    checked here before it is asked for, and the URL asked for is the normalised one that was checked.
+def resolve_file(entry: CatalogEntry, get: Fetcher) -> tuple[RawFetch, RawFetch] | None:
+    """The metadata at ``api_url`` and the file the source's ``resolve`` extension (the catalog allows one) names in
+    it, as (metadata, file); None when the source names no resolve extension.
 
-    ``strict`` (the link the metadata names) holds each hop to the entry's own hosts and ``scope_paths`` alone
-    (access.in_scope declared_only); otherwise (the metadata at ``api_url``) to the entry's whole scope. Every type
-    that takes the ``resolve`` hook fetches through here, so the stricter check can't be skipped by a type that calls
-    its getter directly (ADR 0016 section 4; tests/adapters/test_metastore_url.py checks each one does).
+    The whole resolve step happens here, so a type that takes the ``resolve`` hook never holds the link and has no
+    way to fetch it with a wider check (ADR 0016 section 4). The metadata is held to the entry's whole scope, the
+    link to its own hosts and ``scope_paths`` alone (access.in_declared_scope); every hop of each is checked before
+    it is asked for, and the address each answer came from is checked again after
+    (tests/adapters/test_metastore_url.py holds every type that takes ``resolve`` to this).
     """
-    from health_data_registry.access import ScopeRefused, in_scope, normalise, redact_url
+    from health_data_registry.access import in_declared_scope, in_scope
+    from health_data_registry.adapters.extensions import resolved
+
+    found = resolved(entry.source.extensions, "resolve")
+    if not found:
+        return None
+    ext, args = found[0]
+    own = adapter_type(entry).own_paths(entry)
+    index = _hops(
+        entry,
+        get,
+        entry.source.api_url,
+        lambda u: in_scope(entry.source, u, own_paths=own),
+        "its own hosts, catalogued URLs and declared paths",
+    )
+    link = ext.run(args, index.content, index.url)
+    if not isinstance(link, str):
+        raise LayoutError(f"{entry.id}: extension {ext.name} gave no link to read")
+    file = _hops(
+        entry,
+        get,
+        link,
+        lambda u: in_declared_scope(entry.source, u),
+        "its own hosts and the paths it declares for a link the publisher's metadata names",
+    )
+    return index, file
+
+
+def _hops(
+    entry: CatalogEntry, get: Fetcher, url: str, allowed: Callable[[str], bool], scope: str
+) -> RawFetch:
+    """``url`` through a getter that follows no redirect (crawl binds it so for a resolving source): each hop is
+    checked by ``allowed`` before it is asked for, the URL asked for is the normalised one that was checked, and
+    the address the answer came from is checked too, so a getter that followed a redirect itself can't land
+    outside."""
+    from health_data_registry.access import ScopeRefused, normalise, redact_url
     from health_data_registry.fetch import FetchRefused
 
-    own = () if strict else adapter_type(entry).own_paths(entry)
+    def refuse(u: str) -> ScopeRefused:
+        return ScopeRefused(
+            f"{redact_url(u)} is outside what the catalog entry {entry.id} may read ({scope}), so it was not fetched"
+        )
+
     for _hop in range(MAX_RESOLVE_HOPS + 1):
         try:
             norm = normalise(url)
         except ScopeRefused:
-            norm = None
-        if norm is None or not in_scope(entry.source, norm, own_paths=own, declared_only=strict):
-            raise ScopeRefused(
-                f"{redact_url(url)} is outside what the catalog entry {entry.id} may read (its own hosts and "
-                "declared paths), so it was not fetched"
-            )
+            raise refuse(url) from None
+        if not allowed(norm):
+            raise refuse(url)
         try:
-            return get(norm)
+            raw = get(norm)
         except FetchRefused as e:
             if e.code != "too_many_redirects" or e.location is None:
                 raise
             url = e.location
+            continue
+        if not allowed(raw.url):
+            raise refuse(raw.url)
+        return raw
     raise LayoutError(f"{entry.id}: the publisher redirected more than {MAX_RESOLVE_HOPS} times")
 
 

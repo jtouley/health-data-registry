@@ -57,7 +57,7 @@ from health_data_registry.adapters import (
     Page,
     Read,
     Scoped,
-    fetch_resolved,
+    resolve_file,
     with_document,
 )
 from health_data_registry.adapters.archive import Caps, read_member
@@ -307,21 +307,13 @@ def _json_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
 
 
 def _resolved_file(read_entry: CatalogEntry, get: Fetcher) -> tuple[RawFetch, Page] | None:
-    """The file a ``resolve`` extension (the catalog allows one) names in the metadata fetched at ``api_url``, and
-    that metadata as a page of its own (no records); None when the source names no resolve extension.
-
-    ``get`` is the source's scoped getter (adapters.scoped); the resolved link is also held to ``scope_paths`` alone,
-    hop by hop, when it is fetched (adapters.fetch_resolved).
-    """
-    found = resolved(read_entry.source.extensions, "resolve")
-    if not found:
+    """The file a ``resolve`` extension names (adapters.resolve_file, which fetches and checks both), and the
+    metadata it was named in as a page of its own (no records); None when the source names no resolve extension."""
+    found = resolve_file(read_entry, get)
+    if found is None:
         return None
-    ext, args = found[0]
-    index = fetch_resolved(read_entry, get, read_entry.source.api_url, strict=False)
-    link = ext.run(args, index.content, index.url)
-    if not isinstance(link, str):
-        raise LayoutError(f"{read_entry.id}: extension {ext.name} gave no link to read")
-    return fetch_resolved(read_entry, get, link, strict=True), Page(fetch=index, records=[])
+    index, raw = found
+    return raw, Page(fetch=index, records=[])
 
 
 def _downloads(
