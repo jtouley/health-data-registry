@@ -1,0 +1,54 @@
+# ODPS data product: enteric and foodborne diseases, one of the topic products in the maintainer's source map.
+# Each output port is one data product view (ADR 0020, proposed): a model in transform/models/marts/ generated
+# from the ODCS contract in contracts/models/ whose id is the port's contractId. Each input port is a mart a
+# view reads. Counts from different sources are separate ports, never added or ranked (hard rule 2, ADR 0004).
+# `health-data-registry validate` checks every port against the model contracts (product.product_problems).
+# Follows the Bitol ODPS v1.1.0.
+apiVersion: v1.1.0
+kind: DataProduct
+id: enteric_foodborne
+name: Enteric and foodborne diseases
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'Answers "Salmonella, STEC, Shigella trends and outbreaks?" from the sources already loaded: CDC''s NNDSS weekly
+    provisional counts by state for the enteric and foodborne diseases, with each count''s flag and snapshot on every row.'
+  usage: Read one port at a time. Within a port, never add labels together (confirmed and probable are separate counts; HUS
+    and STEC may count the same patients), never add weekly counts into a year, and never add a total row to the rows it sums.
+    Reported cases, outbreaks and laboratory isolates are different counted units, never added, divided or ranked.
+  limitations: 'Reported cases only: NORS outbreaks and BEAM isolates are later ports. No counties or cities, so Detroit is
+    not here. Every contract is a draft until the maintainer reviews it.'
+tags:
+- infectious-disease
+- enteric
+- foodborne
+- salmonella
+- stec
+- shigella
+- surveillance
+inputPorts:
+- name: fct_cdc_nndss_weekly
+  version: 0.2.0
+  contractId: fct_cdc_nndss_weekly
+outputPorts:
+- name: enteric_nndss_weekly
+  description: Weekly provisional cases of the enteric and foodborne diseases (Salmonella, STEC, Shigella, Campylobacter,
+    Listeria, Vibrio, Cryptosporidium, Cyclospora and others) by state, New York City and territory (CDC NNDSS), each with
+    CDC's flag and what it means.
+  type: tables
+  version: 0.1.0
+  contractId: enteric_nndss_weekly
+  customProperties:
+  - property: firstPort
+    value: true
+customProperties:
+- property: question
+  value: Salmonella, STEC, Shigella trends and outbreaks?
+- property: laterSources
+  description: Sources this product will read once each is on main and its view can be built.
+  value:
+  - source: cdc_nors_outbreaks
+    why: outbreaks, a later port; never added to case counts
+  - source: cdc_beam_report
+    why: laboratory isolates, a later port; never added to case counts
