@@ -64,8 +64,8 @@ metrics:
   filters:
   - "statistic = 'R'"
   uncertainty: none
-  uncertainty_reason: "MDHHS prints a margin after each rate but doesn't say what it is (the contract's open questions), so\
-    \ no interval is shown; the margin is in value_margin."
+  uncertainty_reason: "MDHHS prints a margin after each rate but doesn't say what it is, so no interval is shown here; the\
+    \ margin is kept exactly as MDHHS printed it."
 series:
 - condition: Chlamydia
   label: "Chlamydia, reported cases, Michigan residents by county of residence (MDHHS)"

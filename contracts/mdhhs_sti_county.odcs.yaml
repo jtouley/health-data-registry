@@ -57,6 +57,18 @@ schema:
       \ (cases with no known county would be in Michigan's only)."
   - property: tableShape
     value: frequency_table
+  - property: conformedDimensions
+    description: "The place this source covers (coverage.declared_coverage reads it): Michigan (US-26), whose 83 counties\
+      \ lie within it; the mart keys each county by its FIPS code (fct_mdhhs_sti_county.place_key). A question about another\
+      \ state or the whole country is not read from MDHHS."
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Michigan:
+            key: US-26
+            level: state
   - property: idDimensions
     value:
       condition: section
