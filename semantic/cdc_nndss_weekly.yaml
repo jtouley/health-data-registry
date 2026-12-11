@@ -27,8 +27,8 @@ dimensions:
 measures:
   - {name: cases_this_week, column: m1, kind: count, unit: "cases", description: "Cases reported in the MMWR week."}
   - {name: max_weekly_cases_prior_52_weeks, column: m2, kind: maximum, unit: "cases", description: "Highest weekly count in the previous 52 weeks; a maximum, never added up."}
-  - {name: cases_year_to_date, column: m3, kind: running_count, unit: "cases", description: "Cumulative cases in the MMWR year up to the week; a running total, read at one week (added across weeks only when asked, with a note that each case is then counted again in every later week)."}
-  - {name: cases_prior_year_to_date, column: m4, kind: running_count, unit: "cases", description: "Cumulative cases in the previous MMWR year up to the same week; a running total, read at one week (added across weeks only when asked, with a note that each case is then counted again in every later week)."}
+  - {name: cases_year_to_date, column: m3, kind: running_count, unit: "cases", description: "Cumulative cases in the MMWR year up to the week; a running total, read at one week (added across weeks only when asked, with a note that a case is then counted again in every later week)."}
+  - {name: cases_prior_year_to_date, column: m4, kind: running_count, unit: "cases", description: "Cumulative cases in the previous MMWR year up to the same week; a running total, read at one week (added across weeks only when asked, with a note that a case is then counted again in every later week)."}
 metrics:
   - name: weekly_cases
     description: "Number of cases of one notifiable condition label reported in a given week, added across the chosen places (total rows left out); one row per label and per week. Added across weeks only when asked, with a note that weekly counts undercount the year (late reports reach only the year-to-date count, which annual_cases reads) and the year-to-date count at the last week asked for beside the sum."
@@ -37,14 +37,14 @@ metrics:
     exclude_total_rows: true
     filters: []
   - name: year_to_date_cases
-    description: "Cases so far this year as of one MMWR week, normally the latest. Read at one week; added across weeks only when asked, with a note that each case is then counted again in every later week."
+    description: "Cases so far this year as of one MMWR week, normally the latest. Read at one week; added across weeks only when asked, with a note that a case is then counted again in every later week."
     measure: cases_year_to_date
     aggregation: sum
     exclude_total_rows: true
     single_value_of: [mmwr_week]
     filters: []
   - name: prior_year_to_date_cases
-    description: "Cases in the previous year up to the same week, as revised in the current week's table. Read at one week; added across weeks only when asked, with a note that each case is then counted again in every later week."
+    description: "Cases in the previous year up to the same week, as revised in the current week's table. Read at one week; added across weeks only when asked, with a note that a case is then counted again in every later week."
     measure: cases_prior_year_to_date
     aggregation: sum
     exclude_total_rows: true

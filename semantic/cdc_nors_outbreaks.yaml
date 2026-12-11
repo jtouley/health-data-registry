@@ -25,12 +25,12 @@ metrics:
     aggregation: sum
     exclude_total_rows: false
   - name: outbreak_hospitalizations
-    description: "People hospitalized in reported outbreaks, added up over the outbreaks that reported it; the answer says how many outbreaks asked for did not."
+    description: "People hospitalized in reported outbreaks, added up over the outbreaks that reported it; the answer gives the number of outbreaks asked for that did not."
     measure: hospitalizations
     aggregation: sum
     exclude_total_rows: false
   - name: outbreak_deaths
-    description: "Deaths in reported outbreaks, added up over the outbreaks that reported it; the answer says how many outbreaks asked for did not."
+    description: "Deaths in reported outbreaks, added up over the outbreaks that reported it; the answer gives the number of outbreaks asked for that did not."
     measure: deaths
     aggregation: sum
     exclude_total_rows: false
