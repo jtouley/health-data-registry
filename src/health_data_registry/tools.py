@@ -404,22 +404,37 @@ def series_for(
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
         return s_kind == kind and (measure is None or s.measure == measure)
 
-    def named(s: Series) -> bool:
+    def named(ds: Dataset, s: Series) -> bool:
         if _names_match(want, {s.condition, s.label}):
             return True
         # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
         # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
-        # "RSV deaths" never names a combined series whose condition merely holds "RSV".
+        # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
+        # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
+        # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
+        # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
         gate = _gate_words(s)
+        rest = said - gate - _CONNECTORS
+        if not gate or not rest:
+            return False
+        # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
+        # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
         core = set(norm_label(s.condition).split()) - gate - _CONNECTORS
-        return bool(gate) and bool(core) and core == said - gate - _CONNECTORS
+        aliases = [
+            a.alias
+            for a in ds.entry.conditions.aliases
+            if set(norm_label(a.label).split()) - gate - _CONNECTORS == core
+        ]
+        return any(
+            set(norm_label(text).split()) - gate - _CONNECTORS == rest for text in (s.condition, *aliases)
+        )
 
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if asked(s) and named(s)]
+        matched = [s for s in ds.semantic.series if asked(s) and named(ds, s)]
         if matched:
             found += [(ds, s) for s in matched if fits(s)]
             continue
