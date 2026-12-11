@@ -20,6 +20,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. Vaccination Coverage among Adults (18+ Years), AdultVaxView. https://data.cdc.gov/d/aetd-68ew (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov

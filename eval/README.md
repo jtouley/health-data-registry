@@ -17,6 +17,12 @@ differences are listed below, so a later run can be compared with it.
 | `sealed_run.py` | The checks the sealed TEST workflow runs around decrypting, scoring and the use count |
 | `label_check.py` | Lists the items whose labels depend on catalog entries changed between two commits |
 | `dev/dev.jsonl` | The DEV questions: 29 expected records, no answers |
+| `golive_run.py` | Go-live runs: seals a newly written question set, opens it for the evaluator, and writes the readiness record |
+| `mcp_harness.py` | The go-live answerer's MCP client: runs tool calls through the real stdio server and logs each one in full |
+| `routing.py` | The routing check: compares main's and a change's rankings question by question ([The routing check](#the-routing-check)) |
+| `routing_rank.py` | Asks `search_datasets` and `suggest_datasets` each routing question and writes the rankings; runs any checkout's code |
+| `dev/routing_dev.jsonl` | The routing check's DEV questions: 60, each with its expected source ids |
+| `golive/` | The go-live prompts (`prompts/`), the evaluator's rubric and output schema, and `sets.jsonl` (sealed sets, sha256 only) |
 
 Quick start, on DEV: drive the questions through the server ([Driving a run](#driving-a-run)), score the run
 into `run.jsonl` ([Running a report](#running-a-report)), then
@@ -114,7 +120,9 @@ rules:
   returned, rounded to the decimals the reply shows. A percentage also matches a fraction (12.5% and 0.125).
   A sign is read ("-35%"), and both ends of a range ("120-150"). A year counts only as a year: "in 2024"
   must match a year somewhere in the transcript, and "2024 cases" must match a returned count, never a year
-  in the call arguments or a year column. Sums the rubric allows pass and are listed apart as derived
+  in the call arguments or a year column. A written date ("week ending November 21, 2026", "28 Nov 2026") is a
+  date, not a value: it must appear in a tool result or argument, as an ISO date or as written, and only its year
+  is checked as a number. The two-digit end of a season label ("2025–26") is part of the label. Sums the rubric allows pass and are listed apart as derived
   numbers: weekly counts added across neighbouring weeks, and counts added across places without total rows,
   over the whole table, a run of rows, or places the call's filter or the reply names. Each row records how
   many candidate sums were tried (`sums_tried`). Sums it forbids (year-to-date across weeks, a total row
@@ -291,7 +299,7 @@ blocked." when it finds one; the DEV report only counts them.
 
 [`.github/workflows/sealed-test.yml`](../.github/workflows/sealed-test.yml) runs TEST at release milestones only,
 never on a pull request. It is started by hand from main, and its jobs read their secrets from the GitHub
-environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)).
+environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)). The maintainer decided on 9 Dec 2026 that the sealed sets are never run by hand; moving this workflow to runs after merge and at night is [#491](https://github.com/jtouley/health-data-registry/issues/491).
 
 | Input | What it is |
 |---|---|
@@ -350,3 +358,256 @@ the issue "Sealed TEST use log": date, mode, wave, server and harness commits, a
 sha256s, and the link to the run attempt. So the count can run high, never low. The use-log job's summary gives
 the number of evaluation runs of those labels, counting the run of TEST v1 before the log existed (`PRIOR_USES`),
 and, apart, the number of label-check decryptions.
+
+## Go-live runs
+
+Hard rule 17 (the maintainer's rule of 2 Dec 2026): a dataset goes live, meaning it is in a published hub release
+and served by the hosted server, only when its contract, semantic model and dbt models are in and pass validate,
+the conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
+different, newly written question set, each at least 80% correct with every question answered. The passing runs are the
+contract's review (the maintainer, 2 Dec 2026: "If it's not in CI for new datasets then it's never going to get
+done, this is why we have eval, why would I review these"); `decide review` is available but not required. The thresholds and the model paths are control-plane config (`control_plane/golive.yaml`);
+`health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
+needs.
+
+The five datasets served before the gate (`grandfathered` in that config) stay live, carried forward unchanged from
+release-2026-11-25, until each passes.
+
+### By hand: three agents
+
+The same pipeline can be run as three Claude Code subagents, with the harness below in place of `eval/drive.py`. Each role's
+prompt is in `golive/prompts/`; the three together have one sha256 (`golive_run.prompts_sha256`), and the rubric
+and output schema another (`rubric_sha256`). Both are pinned in `tests/test_golive_run.py`: change a file, bump
+`PROMPTS_VERSION` or `RUBRIC_VERSION`, and pin the new hash. Every run records both.
+
+1. **Question writer** (Sonnet, `prompts/writer.md`). It is given the dataset's context pack and nothing else:
+
+   ```sh
+   uv run health-data-registry context-pack <dataset> --out <private dir>/pack.json
+   ```
+
+   The pack holds the catalog entry, contract and semantic model, the schema of each dbt model the config
+   requires, the GBD alignment, and a profile of the lake's snapshot: each column's type, empty cells and
+   distinct values, the frequent values, the ranges and a sample of rows. It is built from the declarations and
+   the lake, with nothing about any dataset written in code. The writer may query the snapshot read-only to compute
+   expected answers. It never uses the MCP tools, the server's code or other sets. It writes about 15 questions,
+   each with its expected answer and the data that should be used (dataset, mart or series, filters, places,
+   years, numbers and the SQL it ran).
+
+2. **Seal** (the lead, before anyone answers):
+
+   ```sh
+   uv run python -m eval.golive_run seal <private dir>/set.jsonl --recipient <maintainer's age public key> \
+     --ciphertext <private dir>/set.age --questions-out <private dir>/questions.jsonl
+   ```
+
+   The set is checked: a catalogued dataset at its current contract text, at least `min_questions` questions, and
+   at least `min_answer_share` of them expecting numbers. Then it is encrypted with age and its sha256 is registered
+   in `control_plane/readiness_runs/sets.jsonl`. That file is committed and holds no question. The questions alone go to
+   `questions.jsonl` for the answerer. Upload the ciphertext to the private ops dataset
+   `<owner>/health-data-registry-ops-eval` under `golive/<dataset>/<set sha256>.age`, then delete the plaintext.
+   Builders never read a set (hard rule 14). A set is used once, pass or fail; a new contract text needs new sets.
+
+3. **Answerer** (Sonnet, `prompts/answerer.md`). It sees only `questions.jsonl` and the server. It answers
+   through the real stdio server with the harness, which logs every call, its arguments and the full response:
+
+   ```sh
+   uv run python -m eval.mcp_harness --server-dir . --log <run>/calls.jsonl tools
+   uv run python -m eval.mcp_harness --server-dir . --log <run>/calls.jsonl call get_series '{"condition": "..."}' --question q01
+   ```
+
+   It writes its final answers to `<run>/answers.jsonl`, `{"id", "answer"}` per line.
+
+4. **Evaluator** (Opus, `prompts/evaluator.md`). The set is opened for it alone, with the maintainer's age
+   identity on standard input:
+
+   ```sh
+   uv run python -m eval.golive_run unseal <private dir>/set.age --set-sha256 <sha256> --out <private dir>/set.jsonl
+   ```
+
+   It reads the set, the call log and the answers. It fills in each question's criteria by `eval/rubric.md` (it never scores; `eval/score.py` does): did the answerer
+   reach the right data, did the marts hold what was needed, did the descriptions and synonyms lead it right, is
+   the answer correct with its provenance, flags and caveats, and did it answer or wrongly refuse. It writes
+   `evaluation.json` in the shape `golive/evaluation.schema.json` gives, with fix items, each classified by where the
+   fix belongs (contract, semantic model or context, mart or dbt, tool code, catalog).
+
+5. **Record** (the lead):
+
+   ```sh
+   uv run python -m eval.golive_run record --set <private dir>/set.jsonl --calls <run>/calls.jsonl \
+     --answers <run>/answers.jsonl --evaluation <run>/evaluation.json --answerer-model <id> \
+     --evaluator-model <id> --server-dir . --out <run>
+   uv run health-data-registry readiness record <run>/record.json
+   ```
+
+   `record` refuses a set that was never sealed, was used before, or was written for another contract text, and an
+   evaluation that doesn't follow its schema or misses a question. It runs the dataset's checks first (validate, its
+   models, `tests/conformance -k <dataset>` and `scripts/hardcode_guard.py check`) and refuses unless all pass. It
+   counts `correct` (the evaluator's verdict, with a non-empty reply) and `answered`, and writes `record.json`
+   (dataset, contract sha256, set sha256, the three models, the prompt and rubric hashes, the server commit,
+   score, answered rate, how many fix items there are and their sha256) and `fix_items.json`. The fix items can
+   quote a question, so they stay with the run's files in the private ops dataset, never in git. `readiness
+   record` appends the run to the ops log (`<lake>/ops/readiness/`).
+
+6. **Export** (in a pull request that changes nothing else): `uv run health-data-registry readiness export`
+   rewrites `control_plane/readiness_runs/` from the ops log. The export only grows, and `make contract-versions`
+   refuses one that lost or changed a run, or that changes beside anything else.
+
+The record is written by `golive_run record`, from the run's files.
+
+### Scoring
+
+The judge never scores. It fills in the fixed criteria of [`rubric.md`](rubric.md) for each question (kind of
+reply, numbers within the declared tolerance, data reached and the first wrong call, must-show items, answered,
+invented values, the source named in plain words, a citation when one is asked for, hashes or ids shown, and the fix
+class), as JSON against `golive/evaluation.schema.json`. [`score.py`](score.py) computes the score from those
+criteria, with the weights and pass rules in `control_plane/golive.yaml`: a correct question counts 1, a partly
+correct one 0.5, and a run passes at 80% with every question answered. A question whose key the judge finds wrong
+(`key_error`) is not scored, and becomes a fix item against the writer prompt; the judge never overrides the key.
+
+There is one scorer for go-live runs: `score.py`. `scorer.py` stays the behaviour scorer of the DEV and TEST sets
+above; for go-live it runs only its rule-based fabrication check, as a cheap pre-check that never disagrees silently.
+A number it can't match to a tool result, which the judge didn't list as invented, scores the question 0 and is
+counted in the run's `precheck_disagreements`.
+
+### Who enforces it
+
+- `export-public` publishes a ready dataset from the lake, stamped with what made it ready (`golive` in its source
+  manifest). It carries a grandfathered one forward byte for byte from the release it was kept from, and lists
+  every other one with what it still needs. The weekly refresh, scheduled or by hand, publishes nothing else.
+- The release gate records the live, kept and not-live datasets with each verdict.
+- `hub.py` refuses a source whose release stamp or readiness doesn't hold. The hosted server refuses any dataset
+  that hasn't passed and isn't kept live, in plain words.
+- The local stdio server still reads every dataset. `list_sources` and `list_caveats` mark each one "live", "live,
+  not yet passed the gate" or "not yet live" with what it is missing.
+
+## The routing check
+
+A fast check of the first step a client takes: finding the dataset. For each question, `search_datasets` and
+`suggest_datasets` rank the catalogued datasets, once with main's code and once with the change's, and the check
+compares where each question's expected datasets land. It takes seconds, needs no Claude API key and no lake, and
+stores no baseline: both rankings are computed in the same run. It doesn't replace the TEST run above, which scores
+whole answers.
+
+### What it scores
+
+`routing_rank.py` asks each tool the whole question, as a client could:
+
+- `search_datasets(topic=<question>, limit=20)`, its rows in order. The MCP tool's default limit is 5; 20 (the
+  tool's cap) keeps ranks below 5 visible to MRR.
+- `suggest_datasets(<question>)`, its rows in order, keeping only those marked `yes` or `unknown`. A `no` row says
+  the source can't answer, so it never counts as found. The literature branch (abstracts, meetings) is read the
+  same way, by `source_id`.
+
+A refusal, or a tool that raises, is an empty ranking. For each question and tool, `routing.py` computes recall@5,
+hit@1 and MRR (1 over the rank of the first expected dataset). A question is **worse** when any of the three falls
+by more than 1e-9, even if another rises. The check fails when any question is worse on either tool, when the
+change's code raised, or when no question could be scored. Ties are broken as the tools break them (search by id, alphabetically), because that is the
+order a client sees: a change to a tie-break that moves an expected dataset down fails the check.
+
+Catalog changes are handled so a stale label fails as stale, not as a routing regression:
+
+- Each side's catalog is the list of `catalog/*.yaml` file names in its checkout, read by main's code
+  (`--base-root`, `--head-root`). If the catalog a ranker reports differs from it (an entry its code skipped
+  without raising, or a rankings file rewritten by code under test), the run is void and the check fails.
+- An expected dataset that is in only one of the two catalogs (removed or renamed) makes the question **stale**.
+  It is left out and counted.
+- A dataset the change adds is taken out of the change's ranking before scoring. A question where a new dataset
+  ranks above an expected one is counted as **displaced**. Both are reasons to re-audit the labels; neither fails
+  the check, unless every question is stale: a run that scored nothing fails.
+- A change to an expected dataset's own entry (its conditions, aliases or places) is compared as usual: that is
+  what the check is for.
+
+Question ids are the first 12 hex digits of the question's sha256.
+
+### The two sets
+
+- **DEV** (`dev/routing_dev.jsonl`, sha256 pinned as `DEV_SHA256` in `routing.py`): the 60 questions the GraphRAG
+  lab (branch `wip/graphrag-demo`, `labs/graphrag`) wrote from catalog/ alone. They were committed in plaintext,
+  so they are no longer held out. Read them and tune against them. Per-question rows are printed for DEV only.
+- **The sealed set**: 60 to 80 clinician-style questions written fresh by agents that read only catalog/ and were
+  told to use clinicians' own words (lay names, abbreviations, synonyms the catalog doesn't use). It is encrypted
+  with age to the same recipient as TEST, kept in the private ops dataset under `routing/`, and never committed or
+  printed. `SEALED` in `routing.py` names its path and both sha256s; it is `None` until a reviewed pull request
+  registers one, and until then the workflow runs DEV only. Its output is pass or fail, the worse, same and better
+  counts, and the mean metrics: `require_dev` raises `SealedSplitError` for per-question rows, as `report.py` does.
+  Hard rule 14 applies: never change tools, synonyms or the catalog because of a sealed result.
+
+### Running it on DEV
+
+From the repo root, with main checked out beside it (`git worktree add ../hdr-main origin/main`):
+
+```sh
+uv run --project ../hdr-main python -P eval/routing_rank.py --root ../hdr-main \
+  --questions eval/dev/routing_dev.jsonl --out ../routing-main.json
+uv run python -P eval/routing_rank.py --root . --questions eval/dev/routing_dev.jsonl --out ../routing-change.json
+uv run python -m eval.routing compare --labels eval/dev/routing_dev.jsonl --split dev \
+  --base ../routing-main.json --head ../routing-change.json --base-root ../hdr-main --head-root . --questions
+```
+
+`routing_rank.py` imports `health_data_registry` from whichever environment runs it, so `--project` picks the code.
+It prints counts only. `compare` exits 0 on a pass, 1 on a fail and 2 when it can't run. `python -m eval.routing
+check-labels --labels <file>` checks any label file's format and expected datasets against the catalog, printing
+counts only. DEV is read only at its pinned hash: no `--expect-sha` stands in for it, so no other file can be
+printed as DEV.
+
+### In CI
+
+`.github/workflows/routing.yml` runs on a pull request into main and on the push to main when it merges, each time
+`scripts/ci_impact.py` sets `routing` (a module the two tools run, listed in `ROUTING_MODULES`; the check itself; or
+catalog/, semantic/, contracts/, control_plane/), and every night whatever changed. There is no manual run: a person
+and an agent act through the same GitHub account, so a run by hand can't be told apart from probing the sealed set
+(the maintainer's decision of 9 Dec 2026).
+
+- **A pull request**: GitHub's test merge commit against its first parent, main. It runs the **DEV set only**, on
+  the plain `pull_request` trigger.
+- **A push to main**: the new tip against the tip before the push, so every commit the push brought is in one
+  comparison. If the earlier tip can't be used (a new branch's all-zero sha, a forced push, or a sha that is not on
+  the tip's first-parent line), only the newest commit is compared, with its first parent, and the run says so. DEV
+  and, once a sealed set is registered, the **sealed set**.
+- **The nightly run**: main's tip against its first parent, DEV and the sealed set, whatever the change touched.
+
+No baseline is stored, so a change to a module outside `ROUTING_MODULES` that moves a ranking is caught only if it
+is main's newest commit at the nightly run.
+
+Scoring on held-out questions means the code under test must read them, and the key must reach the run. So the
+sealed set runs only after merge: no pull request's code sees the sealed questions before it is reviewed and merged,
+and no approval is needed. A fork's pull request gets no secrets and a read-only token. A branch of this repository
+is different: its run uses the branch's own copy of the workflow, so it could ask for any repository or
+organization secret. What keeps `EVAL_TEST_KEY` from it is the `eval` environment (the one the TEST run uses): its
+main-only deployment rule, which GitHub enforces whatever the workflow says, and the key being stored there and
+nowhere else. Two checks make a slip loud:
+
+- The plan job refuses to read the sealed set unless `eval` allows main only.
+- The DEV job fails first if `EVAL_TEST_KEY` or `EVAL_HF_TOKEN` is visible to it, which means one of them is set as
+  a repository or organization secret. It passes on only whether each is set, never its value.
+
+Beyond that:
+
+- Each commit is checked out with links as plain files and Git LFS off, for `ci_impact.py` to read as text, for
+  `routing.py` to list its catalog file names, and for containers to run.
+- The code under test's dependencies are installed as wheels only (`uv sync --no-build`: no build code of the project
+  or of any dependency runs) in a container with the runner's uid and no capabilities, which ends before anything is
+  decrypted. It ranks in a second container with no network, a read-only root and no capabilities, given the
+  questions alone, never the labels (`scripts/routing_container.sh`). The harness reads the one file it writes as
+  untrusted data: a regular file, size-capped, with at most one error per tool call and exactly the labels'
+  questions. Its output is never printed on the sealed run; on DEV it is printed with workflow commands stopped. On
+  a pull request the containers are not a security boundary (a branch can edit the workflow), but DEV runs the same
+  path the sealed run uses, so a break shows before merge.
+- `EVAL_TEST_KEY` is set only on the decrypt step and `EVAL_HF_TOKEN` only on the fetch step; both run main's
+  `sealed_run.py`. The plaintext and everything made from it are deleted at the end.
+
+What the sealed run reports, and to whom: pass or fail and totals, in the run summary, for the maintainer. Never
+per question, and nothing reaches a clinician-facing tool or doc. Every number in it is the harness's own tally of
+the labels, apart from whether the code under test raised, which is printed only as none or some. A failed run on
+main (a push or the nightly run) adds one comment to the issue "Routing check failures on main", naming the commits,
+the run and the jobs that failed; the totals stay in the run. Hard rule 14 applies to what anyone does next.
+
+The log of sealed decryptions is main's run history: each sealed job is a deployment to `eval`, listed under the
+environment's deployments with its commit and run. They are not written to the sealed TEST use log, which counts
+uses of the TEST labels only. `EVAL_TEST_KEY` also unlocks TEST, so the same care covers both.
+
+To register a sealed set: write it as JSON lines (`id`, `question`, `expected_source_ids`, optional `basis`), check
+it with `check-labels`, encrypt it with `age --encrypt --recipient <TEST's recipient>`, upload the ciphertext to the
+ops dataset under `routing/<ciphertext sha256>.age`, delete the plaintext, and set `SEALED` in a reviewed pull
+request. A new set replaces the old one; never edit one.

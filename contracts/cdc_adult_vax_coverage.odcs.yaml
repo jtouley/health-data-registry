@@ -175,6 +175,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: coverage_estimate}
           - {property: unit, value: "%"}
+          - property: measureMeaning
+            value:
+              is: "The percent of adults in the place, age group and group who reported in CDC's telephone survey (the Behavioral Risk Factor Surveillance System) that they had the vaccine (and, for tetanus, the dose shown), as CDC published it for the survey year."
+              isNot: "Not a count or rate of pneumococcal disease, tetanus or shingles: it is vaccination, as adults reported it in a survey, and it is never added across vaccines, doses, places, groups or years."
+            description: "From this column's description (column 'Estimate (%)', BRFSS), the contract's limitations (self-reported survey estimates) and the geography basis (a telephone survey). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
           - {property: missingCodes, value: ["*", "NR"], description: "Column description, https://data.cdc.gov/api/views/aetd-68ew.json: 'Non-numeric data are present in this column, such as \"*\". These symbols indicate if data were not collected,' (the description stops there). NR (2,766 rows on 2026-11-25) is also published but not defined (open question 'Estimate codes'). Neither is a number, so each is stored as no value, never as zero, and the published text is kept in estimate_as_published. A symbol not listed here refuses the load rather than being guessed at (#188)."}
         quality:
           - id: coverage_is_a_percent

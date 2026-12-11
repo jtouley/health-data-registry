@@ -23,6 +23,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention, Division of Vector-Borne Diseases. Lyme disease public use aggregated data with geography, 1992-2007. https://data.cdc.gov/d/84rx-ksgd (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -42,6 +45,7 @@ gbd:
   # to a GBD cause. States are written as postal codes, which geo.py resolves to the GBD state names.
   location_column: state
   causes: []
+  no_cause: "GBD 2023 has no Lyme disease cause: the IHME GBD connector's lookup_term found none on 25 Nov 2026"
 conditions:
   dimension: null
   # Provenance: the dataset title on data.cdc.gov ("Lyme disease public use aggregated data with geography").
@@ -53,9 +57,3 @@ contract: contracts/cdc_lyme_county_1992_2007.odcs.yaml
 semantic_model: semantic/cdc_lyme_county_1992_2007.yaml
 status: draft
 hosting: public
-# Every source gets staging, intermediate and mart models, its mart keyed to the conformed dimensions
-# (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Its mart is hand-written (through the shared macro lyme_county_fact, so it names int_<id> as a macro argument rather than with ref()) and not yet keyed to the conformed place, condition and time dimensions (conformedDimensions); it moves to a generated mart once dim_place, dim_condition and dim_time land."

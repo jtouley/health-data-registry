@@ -1,0 +1,75 @@
+# Hand-written dbt unit tests for the generated marts of the live-only sources (never stored, ADR 0009). The server
+# runs the same SQL in memory on each live read (live_models.yml), so these pin what a clinician's answer says.
+# Like the models, they run only where the var live_only_models is true (make transform, on synthetic rows).
+# 1. A count the publisher suppressed keeps its marker and says what it means, quoted from the contract's flagCodes;
+#    it is never a zero, and a published count beside it says 'published'. A rate with no number and no flag says
+#    the cell is empty.
+# 2. A flag code the contract quotes no meaning for is shown as written, in plain words, never dropped.
+# 3. WHO's region rows are total rows (the contract's totalRows), kept beside the countries and marked, never removed.
+# 4. A missing WHO number says what WHO wrote in its place (e.g. 'No data'), quoted as written and never read as an
+#    empty cell; only a row with no text at all says the cell is empty.
+version: 2
+unit_tests:
+- name: fct_detroit_dhd_epi_annual_says_why_a_count_is_missing
+  model: fct_detroit_dhd_epi_annual
+  config:
+    enabled: "{{ var('live_only_models', false) }}"
+  given:
+  - input: ref('int_detroit_dhd_epi_annual')
+    format: sql
+    rows: |
+      select 'Epi' as "view", 'Legionellosis' as "worksheet", 'Detroit' as "location_label", cast(2023 as bigint) as "year", cast(null as bigint) as "cases", cast(null as double) as "rate", '<6' as "cases_flag", false as "is_total_row", 'fewer than 6 cases' as "cases_flag_meaning", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Epi', 'Legionellosis', 'Michigan', cast(2023 as bigint), cast(900 as bigint), cast(9.0 as double), cast(null as varchar), false, cast(null as varchar), 's1', 'h1'
+  expect:
+    rows:
+    - {location_label: Detroit, cases: null, cases_flag: "<6", cases_status: "not published: fewer than 6 cases", rate_status: "not published: the publisher's cell is empty", snapshot_id: s1, raw_sha256: h1}
+    - {location_label: Michigan, cases: 900, cases_flag: null, cases_status: published, rate_status: published, snapshot_id: s1, raw_sha256: h1}
+- name: fct_mdhhs_measles_county_shows_an_unexplained_code_as_written
+  model: fct_mdhhs_measles_county
+  config:
+    enabled: "{{ var('live_only_models', false) }}"
+  given:
+  - input: ref('int_mdhhs_measles_county')
+    format: sql
+    rows: |
+      select 'Measles' as "view", 'County Map' as "worksheet", 'County A' as "county", cast(null as varchar) as "case_indicator", cast(null as bigint) as "total_cases", cast(null as bigint) as "outbreak_cases", '*' as "total_cases_flag", cast(null as varchar) as "outbreak_cases_flag", false as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Measles', 'County Map', 'County B', 'Cases', cast(3 as bigint), cast(0 as bigint), cast(null as varchar), cast(null as varchar), false, 's1', 'h1'
+  expect:
+    rows:
+    - {county: County A, total_cases_status: "not published: the publisher wrote '*' in its place, a code the contract quotes no meaning for", outbreak_cases_status: "not published: the publisher's cell is empty"}
+    - {county: County B, total_cases_status: published, outbreak_cases_status: published}
+- name: int_who_gho_tb_incidence_keeps_region_rows_as_total_rows
+  model: int_who_gho_tb_incidence
+  config:
+    enabled: "{{ var('live_only_models', false) }}"
+  given:
+  - input: ref('stg_who_gho_tb_incidence')
+    format: sql
+    rows: |
+      select cast(1 as bigint) as "id", 'MDG_0000000020' as "indicator_code", 'COUNTRY' as "spatial_dim_type", 'AAA' as "spatial_dim", 'XAA' as "parent_location_code", 'Region' as "parent_location", cast(2022 as bigint) as "time_dim", '12 [10-15]' as "value_text", cast(12.0 as double) as "numeric_value", cast(10.0 as double) as "low", cast(15.0 as double) as "high", cast(null as varchar) as "comments", cast(null as varchar) as "date", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select cast(2 as bigint), 'MDG_0000000020', 'REGION', 'XAA', cast(null as varchar), cast(null as varchar), cast(2022 as bigint), 'No data', cast(null as double), cast(null as double), cast(null as double), cast(null as varchar), cast(null as varchar), 's1', 'h1'
+  expect:
+    rows:
+    - {spatial_dim: AAA, numeric_value: 12.0, is_total_row: false}
+    - {spatial_dim: XAA, numeric_value: null, is_total_row: true}
+- name: fct_who_gho_tb_incidence_quotes_what_who_wrote_for_a_missing_number
+  model: fct_who_gho_tb_incidence
+  config:
+    enabled: "{{ var('live_only_models', false) }}"
+  given:
+  - input: ref('int_who_gho_tb_incidence')
+    format: sql
+    rows: |
+      select cast(1 as bigint) as "id", 'MDG_0000000020' as "indicator_code", 'COUNTRY' as "spatial_dim_type", 'AAA' as "spatial_dim", 'XAA' as "parent_location_code", 'Region' as "parent_location", cast(2022 as bigint) as "time_dim", '12 [10-15]' as "value_text", cast(12.0 as double) as "numeric_value", cast(10.0 as double) as "low", cast(15.0 as double) as "high", cast(null as varchar) as "comments", cast(null as varchar) as "date", 's1' as "_snapshot_id", 'h1' as "_raw_sha256", false as "is_total_row"
+      union all
+      select cast(2 as bigint), 'MDG_0000000020', 'COUNTRY', 'BBB', 'XAA', 'Region', cast(2022 as bigint), 'No data', cast(null as double), cast(null as double), cast(null as double), 'A comment', cast(null as varchar), 's1', 'h1', false
+      union all
+      select cast(3 as bigint), 'MDG_0000000020', 'COUNTRY', 'CCC', 'XAA', 'Region', cast(2022 as bigint), cast(null as varchar), cast(null as double), cast(null as double), cast(null as double), cast(null as varchar), cast(null as varchar), 's1', 'h1', false
+  expect:
+    rows:
+    - {spatial_dim: AAA, numeric_value_status: published, low_status: published}
+    - {spatial_dim: BBB, numeric_value_status: "not published as a number: the publisher's text for this row reads 'No data'", low_status: "not published as a number: the publisher's text for this row reads 'No data'"}
+    - {spatial_dim: CCC, numeric_value_status: "not published: the publisher's cell is empty", high_status: "not published: the publisher's cell is empty"}

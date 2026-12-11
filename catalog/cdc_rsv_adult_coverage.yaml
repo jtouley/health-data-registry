@@ -18,6 +18,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "National Center for Immunization and Respiratory Diseases, U.S. Centers for Disease Control and Prevention. Weekly Cumulative RSV Vaccination and Intent, by Selected Demographics and Jurisdictions, Among Adults 75 Years and Older and 50-74 Years with High-Risk Conditions Ever Vaccinated with RSV Vaccine, United States. https://data.cdc.gov/d/qeq7-f3ir (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -36,6 +39,7 @@ gbd:
   # No GBD keys: a vaccination coverage share is not a GBD measure (contract openQuestions, hard rule 1).
   location_column: geography_name
   causes: []
+  no_cause: "vaccination coverage is a share of people vaccinated, not a GBD measure"
 conditions:
   dimension: vaccine
   # Provenance: every distinct value of vaccine at https://data.cdc.gov/resource/qeq7-f3ir.json on 2026-11-25
@@ -48,9 +52,3 @@ contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
 semantic_model: semantic/cdc_rsv_adult_coverage.yaml
 status: draft
 hosting: public
-# Every source gets staging, intermediate and mart models, its mart keyed to the conformed dimensions
-# (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Its mart is hand-written and not yet keyed to the conformed place, condition and time dimensions (conformedDimensions); it moves to a generated mart once dim_place, dim_condition and dim_time land."
