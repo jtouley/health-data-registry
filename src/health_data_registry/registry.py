@@ -15,7 +15,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import IO, Any, Final, Literal, get_args
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -1928,7 +1928,7 @@ QUESTION_WORDS = Path("semantic") / "_question_words.yaml"
 @functools.cache
 def _read_question_words(path: Path) -> QuestionWords:
     try:
-        return QuestionWords.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+        return QuestionWords.model_validate(load_yaml(path.read_text(encoding="utf-8")))
     except (OSError, yaml.YAMLError, ValidationError) as e:
         raise RegistryError(f"{path}: {e}") from e
 
@@ -1954,9 +1954,34 @@ def default_root() -> Path:
     return here.parent / "_registry"
 
 
+# Reading YAML: what yaml.safe_load returns, parsed by libyaml's C parser where PyYAML was built with it.
+# SafeLoader and CSafeLoader share the same constructor (SafeConstructor) and resolver; only the parser differs, so
+# they build the same Python objects from the same text and raise yaml.YAMLError on the same bad input (the wording
+# of the message differs). The pure-Python parser was most of the time spent loading the registry and generating
+# transform/, in the server and in the offline tests. PyYAML's wheels ship libyaml; a build without it falls back to
+# the pure-Python parser. Every YAML read in the package goes through load_yaml, except the Trusted gate's
+# (ratchet.py), which changes only in a pull request of its own. Private and Final: nothing may swap in another
+# loader; load_yaml still checks it is one of the two safe ones before it parses.
+_YAML_LOADER: Final[type[yaml.SafeLoader] | type[yaml.CSafeLoader]] = getattr(
+    yaml, "CSafeLoader", yaml.SafeLoader
+)
+_SAFE_LOADERS: Final = (yaml.SafeLoader, getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+
+
+def load_yaml(stream: str | bytes | IO[str] | IO[bytes]) -> Any:
+    """What yaml.safe_load(stream) returns: yaml.load's own body, with the safe loader fixed."""
+    if _YAML_LOADER not in _SAFE_LOADERS:
+        raise TypeError(f"YAML is read only with PyYAML's safe loaders, not {_YAML_LOADER!r}")
+    loader = _YAML_LOADER(stream)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 def _yaml(path: Path) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return load_yaml(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
@@ -2290,6 +2315,7 @@ def load_registry(root: Path | None = None) -> Registry:
 
 
 logger = logging.getLogger(__name__)
+
 
 DECISIONS_UNREADABLE = (
     "The record of maintainer decisions couldn't be read, so this dataset's contract is shown as a draft and only "

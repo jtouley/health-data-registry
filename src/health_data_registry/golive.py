@@ -179,9 +179,11 @@ class Config(BaseModel):
 
 
 def load_config(root: Path) -> Config:
+    from health_data_registry.registry import load_yaml  # registry imports this module
+
     path = root / CONFIG_PATH
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc = load_yaml(path.read_text(encoding="utf-8"))
         return Config.model_validate(doc)
     except (OSError, yaml.YAMLError, ValidationError) as e:
         raise GoLiveError(
@@ -689,7 +691,9 @@ def now_utc() -> str:
 
 def contract_version(root: Path) -> str:
     """The export contract's version, written into each export manifest."""
-    doc = yaml.safe_load((root / EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}
+    from health_data_registry.registry import load_yaml  # registry imports this module
+
+    doc = load_yaml((root / EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}
     return str(doc.get("version", ""))
 
 
