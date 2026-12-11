@@ -238,7 +238,7 @@ when the change:
 | hooks | adds the no-verify flag, the n flag of `git commit`, a hooks-path override or pre-commit's skip or allow-no-config variables; removes a hook from `.pre-commit-config.yaml` | only prose in Markdown, and a removed hook |
 | allowlist, gate files | changes the allowlist with anything else; changes the gate's own files with anything but files under `docs/` and `CHANGELOG.md` | no |
 | budgets | loosens `ci/budgets.yml`: raises a time budget, adds a key (a new budget is a new allowance), removes one, or deletes the file | no |
-| mutation | weakens a job that runs, gathers or checks mutation tests, in any workflow (the PR shards, the nightly run, the release gate's mutation check): removes it, makes it or a step conditional, adds continue-on-error, drops a mutation command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release job, an aggregate) waiting for it | yes, except continue-on-error |
+| mutation | weakens a job that runs, gathers or checks mutation tests, in any workflow (the PR shards, the nightly run): removes it, makes it or a step conditional, adds continue-on-error, drops a mutation command from its steps, takes a schedule away from its workflow, or stops a job that waited for it (a release job, an aggregate) waiting for it | yes, except continue-on-error |
 
 The gate's own files are `trusted-gate.yml`, `src/health_data_registry/ratchet.py`, `tests/test_ratchet.py` and
 `src/health_data_registry/__init__.py`. Note that `SECURITY.md`, `CLAUDE.md` and this repository's other root
@@ -466,12 +466,10 @@ change is skipped. A red run never moves the base: the next run covers its range
   function, or else its file. Kill each survivor with a test, or explain in the issue why it is equivalent, then
   close the issue. A closed issue that already lists the same survivors is not reopened.
 - **The run's own failure** (a red run) shows on the run, and the next run covers the same range.
-- **The release gate.** A release waits for `scripts/mutation_nightly.py gate`: the latest completed nightly run
-  on main whose commit is the released commit or an ancestor of it must be green, no file under
-  `src/health_data_registry/` or `eval/` may have changed since that commit, and no `mutation-survivors` issue may
-  be open. `release.yml` (v-tags), `deploy-space.yml` (the Space) and `refresh.yml` (the hub publish) each run it
-  as a `mutation-gate` job before the job that publishes. Any doubt, an API error included, blocks the release.
-  Until the first nightly run, nothing can be released: start one by hand.
+- **Mutation blocks nothing** (hard rule 13; the maintainer's decisions of 2 Dec 2026). No data refresh, hub
+  publish, v-tag release or Space deploy waits for a mutation run; survivors are followed up in their issues.
+  `scripts/mutation_nightly.py gate` still reports, by hand, whether the latest nightly run covering a commit is
+  green, no mutated file changed since and no survivor issue is open; no workflow runs it.
 
 ## Smoke journey
 
