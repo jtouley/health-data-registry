@@ -23,7 +23,7 @@ from typing import Any
 
 import yaml
 
-from health_data_registry import load_yaml
+from health_data_registry.registry import load_yaml
 
 CONFIG = Path("contracts/_change_classes.yaml")
 CONTRACTS = Path("contracts")

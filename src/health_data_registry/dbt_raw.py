@@ -45,7 +45,6 @@ import duckdb
 from dbt.adapters.duckdb.plugins import BasePlugin
 from dbt.adapters.duckdb.utils import SourceConfig
 
-from health_data_registry import load_yaml
 from health_data_registry.build_manifest import (
     BUILD_ID_ENV,
     SNAPSHOT_ID,
@@ -54,6 +53,7 @@ from health_data_registry.build_manifest import (
     read_pin,
     records_path,
 )
+from health_data_registry.registry import load_yaml
 from health_data_registry.store import latest_snapshot
 
 # The provenance columns on every raw and staging row, after the publisher's fields.

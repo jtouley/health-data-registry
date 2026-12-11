@@ -41,7 +41,6 @@ from typing import Any
 
 import yaml
 
-from health_data_registry import load_yaml
 from health_data_registry.contract_changes import (
     CONFIG,
     CONTRACTS,
@@ -53,6 +52,7 @@ from health_data_registry.contract_changes import (
     parse_config,
     problems,
 )
+from health_data_registry.registry import load_yaml
 
 
 def _git(root: Path, *args: str) -> bytes:

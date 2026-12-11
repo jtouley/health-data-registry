@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry
+from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -606,7 +606,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
     and nothing is written."""
     from datetime import UTC, datetime
 
-    from health_data_registry import decisions, load_yaml
+    from health_data_registry import decisions
     from health_data_registry.contract_changes import classify, load_config, most_severe
 
     ops = decisions.ops_dir(lake, a.ops)

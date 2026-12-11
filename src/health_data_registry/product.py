@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import load_yaml
+from health_data_registry.registry import load_yaml
 
 PRODUCT_FILE = Path("contracts") / "health-data-registry.odps.yaml"
 

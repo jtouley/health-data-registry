@@ -261,7 +261,7 @@ def transform_files(root: Path) -> dict[str, str]:
 
 
 def dbt_vars(root: Path) -> dict[str, Any]:
-    from health_data_registry import load_yaml
+    from health_data_registry.registry import load_yaml
 
     doc = load_yaml((root / DBT_PROJECT).read_text(encoding="utf-8")) or {}
     return dict(doc.get("vars") or {})

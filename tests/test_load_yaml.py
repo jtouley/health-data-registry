@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-import health_data_registry as hdr
+from health_data_registry import registry as hdr
 
 ROOT = Path(__file__).resolve().parents[1]
 

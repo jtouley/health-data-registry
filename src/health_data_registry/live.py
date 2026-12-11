@@ -29,8 +29,7 @@ from typing import Any
 
 import duckdb
 
-from health_data_registry import load_yaml
-from health_data_registry.registry import Dataset
+from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
 from health_data_registry.store import Manifest, RawFetch
 

@@ -51,7 +51,6 @@ from typing import Any
 
 import yaml
 
-from health_data_registry import load_yaml
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
@@ -63,6 +62,7 @@ from health_data_registry.registry import (
     label_key,
     label_key_sql,
     load_registry,
+    load_yaml,
     parse_contract,
 )
 from health_data_registry.staging import raw_fields, silver_schema, staged_source, typed_select

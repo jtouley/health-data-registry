@@ -28,7 +28,7 @@ from functools import cache
 from importlib import resources
 from typing import Any, Literal
 
-from health_data_registry import load_yaml
+from health_data_registry.registry import load_yaml
 from health_data_registry.tools import Result, message
 
 Fmt = Literal["csv", "json"]

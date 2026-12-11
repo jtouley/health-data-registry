@@ -57,7 +57,7 @@ from typing import Any
 import duckdb
 import yaml
 
-from health_data_registry import golive, load_yaml
+from health_data_registry import golive
 from health_data_registry.build_manifest import (
     MANIFEST_FILE as BUILD_FILE,
 )
@@ -70,7 +70,7 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
-from health_data_registry.registry import Dataset, Registry
+from health_data_registry.registry import Dataset, Registry, load_yaml
 from health_data_registry.store import SNAPSHOT_FILES, Manifest, judge_snapshot, latest_snapshot, sha256_file
 
 HF_PREFIX = "hf://datasets/"

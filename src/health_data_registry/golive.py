@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from health_data_registry import decisions, load_yaml
+from health_data_registry import decisions
 
 if TYPE_CHECKING:
     from health_data_registry.registry import Dataset
@@ -179,6 +179,8 @@ class Config(BaseModel):
 
 
 def load_config(root: Path) -> Config:
+    from health_data_registry.registry import load_yaml  # registry imports this module
+
     path = root / CONFIG_PATH
     try:
         doc = load_yaml(path.read_text(encoding="utf-8"))
@@ -689,6 +691,8 @@ def now_utc() -> str:
 
 def contract_version(root: Path) -> str:
     """The export contract's version, written into each export manifest."""
+    from health_data_registry.registry import load_yaml  # registry imports this module
+
     doc = load_yaml((root / EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}
     return str(doc.get("version", ""))
 

@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from health_data_registry import load_yaml
+from health_data_registry.registry import load_yaml
 
 MAX_WRONG = 0.02
 MIN_RIGHT = 0.80

@@ -26,8 +26,8 @@ from dataclasses import dataclass
 from importlib import resources
 from typing import Any
 
-from health_data_registry import geo, load_yaml
-from health_data_registry.registry import Dataset
+from health_data_registry import geo
+from health_data_registry.registry import Dataset, load_yaml
 
 VOCABULARY_FILE = "routing_vocabulary.yaml"
 

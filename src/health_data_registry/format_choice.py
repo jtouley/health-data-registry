@@ -35,7 +35,8 @@ from typing import Any, Literal
 
 import yaml
 
-from health_data_registry import load_yaml, publication, stats
+from health_data_registry import publication, stats
+from health_data_registry.registry import load_yaml
 from health_data_registry.tools import message
 
 Fmt = Literal["csv", "json"]
