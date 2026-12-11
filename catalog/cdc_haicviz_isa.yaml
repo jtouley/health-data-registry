@@ -35,7 +35,6 @@ caveats:
   - "Whether these figures are for methicillin-resistant S. aureus (MRSA) only, or for all invasive S. aureus, is not stated in the table: CDC's iSA surveillance page says its reports were MRSA only through 2015 and cover MRSA and MSSA from 2016. Read them as CDC's HAICViz iSA figures until a maintainer confirms which."
   - "Rates are never added. The age, sex, race and epidemiologic-class groups each cover the same cases again, beside their 'All cases' row (the table's own layout: each view is a breakdown of the same cases)."
   - "The table states no unit; the rates are read as published (per 100,000 population is assumed, not confirmed), and the dialysis rate uses a different, unstated population (no unit or column description in the Socrata metadata, read 2026-11-25)."
-  # TODO(PR A, marts read path): reword "no tool reads them yet" against what PR A reads.
   - "Syndrome and PFGE strain-type rows are shares of cases with no stated unit; they are kept as published and no tool reads them yet."
   - "Data cover 2005 to 2021 (checked on data.cdc.gov 2026-12-04); 2021 has no race rows. Later years may not be published here yet."
   - "Small numbers for some topics or filters may make year-to-year changes difficult to interpret, and HAICViz figures may differ from other HAIC publications (dataset description)."

@@ -7,7 +7,6 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "One row per published cell of cdc_nhsn_ar_hai (pooled antimicrobial resistance among pathogens from CLABSI, CAUTI and SSI reported to CDC's NHSN), every row kept and qualified: the isolate counts, percent resistant and its published 95% confidence bounds as CDC sent them, CDC's suppression indicator, whether the row is a margin ('All ...') or national or regional total, and a status that says why a percent is empty."
-  # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
   usage: "Read percent resistant with its 95% confidence interval for one year, place and phenotype, pinning every other stratifier to its 'All ...' margin or to one value. Never add percents; never add a total or margin row to the rows beside it. Built by transform/models/marts/fct_cdc_nhsn_ar_hai.sql from int_cdc_nhsn_ar_hai; the source contract (contracts/cdc_nhsn_ar_hai.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
   limitations: "The same limits as the source contract: isolates from healthcare-associated infections only; a percent only where at least 20 isolates were tested; whether places are by facility or patient residence, and what an empty suppression indicator means, are open questions there."
   authoritativeDefinitions:
