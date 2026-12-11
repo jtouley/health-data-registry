@@ -3,5 +3,5 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  coalesce((area IN ('Subtotal', 'Total')), false) AS "is_total_row"
+  coalesce((trim(area) IN ('Subtotal', 'Total')), false) AS "is_total_row"
 from {{ ref('stg_cdc_hiv_surveillance_report') }} as stg

@@ -5,12 +5,12 @@ member read and its own sha256. Records are keyed by the header row's labels (``
 extension such as header_row_finder), every value as stored: CSV text as written, and for xlsx the cell's stored
 value with its number format beside it under ``<label> (number format)``, never the display string (xlsx.py).
 A header printed over several rows reads as one label per column (``header_rows_above``: the cells above the
-header row joined to it, a merged cell's text in every column it spans). Footer rows the config names
-(``skip_footer_rows``) are left out, and the number left out is recorded with the file's provenance
-(``skipped_footer_rows``). Two opt-in metadata fields: ``row_field``, each record's 1-based row number, and
-``printed_fields``, a value the file prints above its header (a title's year), read by a catalogued one-group
-pattern or refused. Nothing else is dropped, renamed or computed. Every column the file has
-is handed on, not only the ones the contract reads (hard rule 15).
+header row joined to it, a merged cell's text in every column it spans, and a column with no header-row cell
+refused). Footer rows the config names (``skip_footer_rows``) are left out, and the number left out is recorded
+with the file's provenance (``skipped_footer_rows``). Two opt-in metadata fields: ``row_field``, each record's
+1-based row number (a csv's record number as parsed), and ``printed_fields``, a value the file prints above its
+header (a title's year), read by a catalogued one-group pattern or refused. Nothing else is dropped, renamed or
+computed. Every column the file has is handed on, not only the ones the contract reads (hard rule 15).
 Every row carries its document's provenance (``document_url``, ``document_sha256``, ``document_retrieved_at``).
 
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
@@ -28,7 +28,7 @@ from collections.abc import Iterator
 from health_data_registry.adapters import DOCUMENT_FIELDS, Fetcher, LayoutError, Page, Read, with_document
 from health_data_registry.adapters.archive import Caps, read_member
 from health_data_registry.adapters.extensions import resolved
-from health_data_registry.adapters.xlsx import merged_in_row, merged_origin, read_sheet
+from health_data_registry.adapters.xlsx import merged_in_row, merged_origins, read_sheet
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import HttpsFileConfig, match_whole
 
@@ -86,22 +86,26 @@ def _labels(
 ) -> list[str]:
     """Each column's label: its header-row cell, or with ``header_rows_above``, its cells in those rows and the header
     row, top to bottom, each trimmed, the empty ones left out, joined by ``header_separator``. A merged cell above the
-    header row gives its text to every column it spans; the header row itself never has a merged cell (refused
-    above), so each label ends in the column's own cell."""
+    header row gives its text to every column it spans, once, in the merged range's own first row; a range that
+    starts above those rows gives none. The header row itself never has a merged cell (refused above), and a column
+    whose header-row cell is empty is refused, so each label ends in the column's own cell."""
     top = h - cfg.header_rows_above
     if top < 0:
         raise LayoutError(f"{entry.id}: the file has no {cfg.header_rows_above} rows above its header row")
     width = max((len(grid[r]) for r in range(top, h + 1)), default=0)
+    origins = merged_origins(merged, range(top, h), width)
 
     def cell(r: int, j: int) -> str:
-        r0, c0 = merged_origin(merged, r, j) if r < h else (r, j)
-        row = grid[r0]
+        r0, c0 = origins.get((r, j), (r, j))
+        if r0 != r:  # a lower row of a merged range, or a range begun above the rows the config names
+            return ""
+        row = grid[r]
         return (row[c0] or "").strip() if c0 < len(row) else ""
 
     labels = []
     for j in range(width):
         parts = [cell(r, j) for r in range(top, h + 1)]
-        labels.append(cfg.header_separator.join(p for p in parts if p))
+        labels.append(cfg.header_separator.join(p for p in parts if p) if parts[-1] else "")
     return labels
 
 
@@ -137,9 +141,10 @@ def read_records(
         raise LayoutError(f"{entry.id}: the header row has an empty label")
     if len(set(header)) != len(header):
         raise LayoutError(f"{entry.id}: the header row repeats a label")
-    added = [f for f in (cfg.row_field, *(p.field for p in cfg.printed_fields)) if f is not None]
-    for name in added:
-        if name in {*header, *DOCUMENT_FIELDS} or added.count(name) > 1:
+    # DuckDB reads names ignoring case, so 'Sheet_Row' in the file and an added 'sheet_row' would collide in dbt.
+    taken = {label.casefold() for label in (*header, *DOCUMENT_FIELDS)}
+    for name in (f for f in (cfg.row_field, *(p.field for p in cfg.printed_fields)) if f is not None):
+        if name.casefold() in taken:
             raise LayoutError(f"{entry.id}: the added field {name!r} is already a column of the file")
     printed = {p.field: _printed(entry, grid, h, p.row, p.pattern) for p in cfg.printed_fields}
     end = len(grid) - cfg.skip_footer_rows
@@ -160,7 +165,7 @@ def read_records(
             raise LayoutError(f"{entry.id}: row {i + 1} has a value past the last labelled column")
         rec = {label: row[j] if j < len(row) else None for j, label in enumerate(header)}
         if cfg.row_field is not None:
-            rec[cfg.row_field] = str(i + 1)  # metadata the adapter adds: the row's place in the file, 1-based
+            rec[cfg.row_field] = str(i + 1)  # metadata the adapter adds: the row (csv: record), 1-based
         rec.update(printed)
         if cfg.format == "xlsx":
             fmts = formats[i]

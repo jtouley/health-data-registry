@@ -44,29 +44,14 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "CDC's printed rows in Table 16 (read 2026-12-11): the seven areas printed between the heading 'U.S. territories and freely associated states' and the second Subtotal, and CDC's own Subtotal, Total and heading labels. Every other printed row is a state or the District of Columbia (an exact structural fact of the layout)."
+            description: "CDC's printed rows in Table 16 (read 2026-12-11): the seven areas printed between the heading 'U.S. territories and freely associated states' and the second Subtotal, and CDC's own Subtotal, Total and heading labels. Every other printed row is a state or the District of Columbia (an exact structural fact of the layout), which the source contract's error-level rule territories_sit_under_their_heading checks on every build. Labels are compared with surrounding spaces ignored, as the source contract's totalRows compares them."
             value:
               cases:
                 - {when: {column: area, equals: Total}, then: "all areas"}
                 - {when: {column: area, equals: Subtotal}, then: subtotal}
                 - {when: {column: area, equals: "U.S. territories and freely associated states"}, then: "heading, no figures"}
-                - {when: {column: area, matches: "American Samoa|Guam|Northern Mariana Islands|Puerto Rico|Republic of the Marshall Islands|Republic of Palau|U\\.S\\. Virgin Islands"}, then: "territory or freely associated state"}
+                - {when: {column: area, matches: "\\s*(?:American Samoa|Guam|Northern Mariana Islands|Puerto Rico|Republic of the Marshall Islands|Republic of Palau|U\\.S\\. Virgin Islands)\\s*"}, then: "territory or freely associated state"}
               otherwise: "state or DC"
-      - name: row_kind
-        physicalType: VARCHAR
-        logicalType: string
-        required: true
-        description: "What the row is: 'total' (CDC's Total: the states, DC and the territories), 'subtotal' (one of CDC's two Subtotal rows; sheet_row tells which), 'heading, no figures' (CDC's heading row for the territories), or 'area'. It qualifies the row and removes nothing."
-        customProperties:
-          - {property: role, value: attribute}
-          - property: derivedBy
-            description: "CDC's printed labels in Table 16 (read 2026-12-05)."
-            value:
-              cases:
-                - {when: {column: area, equals: Total}, then: total}
-                - {when: {column: area, equals: Subtotal}, then: subtotal}
-                - {when: {column: area, equals: "U.S. territories and freely associated states"}, then: "heading, no figures"}
-              otherwise: area
       - name: condition
         physicalType: VARCHAR
         logicalType: string

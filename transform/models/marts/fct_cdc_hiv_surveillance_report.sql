@@ -3,8 +3,7 @@
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 select
   "area" as "area",
-  case when trim(cast("area" as varchar)) = 'Total' then 'all areas' when trim(cast("area" as varchar)) = 'Subtotal' then 'subtotal' when trim(cast("area" as varchar)) = 'U.S. territories and freely associated states' then 'heading, no figures' when regexp_full_match(cast("area" as varchar), 'American Samoa|Guam|Northern Mariana Islands|Puerto Rico|Republic of the Marshall Islands|Republic of Palau|U\.S\. Virgin Islands') then 'territory or freely associated state' else 'state or DC' end as "place_level",
-  case when trim(cast("area" as varchar)) = 'Total' then 'total' when trim(cast("area" as varchar)) = 'Subtotal' then 'subtotal' when trim(cast("area" as varchar)) = 'U.S. territories and freely associated states' then 'heading, no figures' else 'area' end as "row_kind",
+  case when trim(cast("area" as varchar)) = 'Total' then 'all areas' when trim(cast("area" as varchar)) = 'Subtotal' then 'subtotal' when trim(cast("area" as varchar)) = 'U.S. territories and freely associated states' then 'heading, no figures' when regexp_full_match(cast("area" as varchar), '\s*(?:American Samoa|Guam|Northern Mariana Islands|Puerto Rico|Republic of the Marshall Islands|Republic of Palau|U\.S\. Virgin Islands)\s*') then 'territory or freely associated state' else 'state or DC' end as "place_level",
   'HIV' as "condition",
   "diagnosis_year" as "diagnosis_year",
   "prevalence_year_end" as "prevalence_year_end",

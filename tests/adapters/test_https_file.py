@@ -454,7 +454,7 @@ def test_row_field_keeps_rows_printed_alike_apart() -> None:
 
 def test_row_field_never_shadows_a_column_of_the_file() -> None:
     with pytest.raises(LayoutError, match="already a column"):
-        list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "document_url"}), Site({URL: HEADED})))
+        list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "area"}), Site({URL: HEADED})))
 
 
 def test_a_header_separator_with_no_visible_character_is_refused() -> None:
@@ -492,3 +492,93 @@ def test_a_printed_pattern_has_exactly_one_group() -> None:
             "https_file",
             {**HEADED_BLOCK, "printed_fields": [{"field": "t", "row": 1, "pattern": "Table 16"}]},
         )
+
+
+def _headed(rows: list[list[Any]], merged: list[str]) -> bytes:
+    return xlsx_bytes(rows, sheet="Table 16", merged=merged)
+
+
+_BODY = [("str", "Alabama", 0), ("n", "688", 0), ("n", "15.8", 0)]
+
+
+def test_a_column_with_no_header_row_cell_is_refused_not_named_by_the_rows_above() -> None:
+    blank_under_group = _headed(
+        [
+            [("str", "Title", 0)],
+            [None, ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Area", 0), None, ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["B2:C2", "B3:C3"],
+    )
+    with pytest.raises(LayoutError, match="empty label"):
+        list(pages(entry("https_file", HEADED_BLOCK), Site({URL: blank_under_group})))
+
+
+def test_a_merged_cell_gives_its_text_once_and_never_from_above_the_named_rows() -> None:
+    content = _headed(
+        [
+            [("str", "Table 16. Toy title", 0)],
+            [("str", "Area of residence", 0), ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Code", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["A1:C1", "A2:A3", "B2:C2", "B3:C3"],  # a title over row 1, a label over rows 2 and 3
+    )
+    got = list(pages(entry("https_file", HEADED_BLOCK), Site({URL: content})))
+    labels = [k for k in got[0].records[0] if not k.endswith(" (number format)")][:3]
+    d = "Diagnosis, 2024 | Aged 13+"
+    assert labels == ["Area of residence | Code", f"{d} | No.", f"{d} | Rate"]  # never 'Area ... | Area ...'
+    block = {**HEADED_BLOCK, "header_rows_above": 1}
+    one_row_above = list(pages(entry("https_file", block), Site({URL: content})))
+    assert "Code" in one_row_above[0].records[0]  # A2:A3 starts above row 3, so it names nothing there
+
+
+def test_two_merged_ranges_over_one_cell_are_refused() -> None:
+    content = _headed(
+        [
+            [("str", "Title", 0)],
+            [None, ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Area", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["B2:C2", "C2:C3"],
+    )
+    with pytest.raises(XlsxRefused, match="two merged ranges"):
+        list(pages(entry("https_file", HEADED_BLOCK), Site({URL: content})))
+
+
+def test_an_added_field_never_shadows_a_column_whatever_its_case() -> None:
+    content = _headed(
+        [
+            [("str", "Title", 0)],
+            [None, ("str", "Diagnosis, 2024", 0), None],
+            [None, ("str", "Aged 13+", 0), None],
+            [("str", "Sheet_Row", 0), ("str", "No.", 0), ("str", "Rate", 0)],
+            _BODY,
+        ],
+        ["B2:C2", "B3:C3"],
+    )
+    with pytest.raises(LayoutError, match="already a column"):
+        list(pages(entry("https_file", {**HEADED_BLOCK, "row_field": "sheet_row"}), Site({URL: content})))
+
+
+@pytest.mark.parametrize(
+    ("block", "match"),
+    [
+        ({"row_field": "year", "printed_fields": [{"field": "year", "row": 1, "pattern": "(T)"}]}, "twice"),
+        ({"printed_fields": [{"field": "t", "row": 1, "pattern": "(T)"}] * 2}, "twice"),
+        ({"row_field": "document_url"}, "adapter itself adds"),
+        ({"printed_fields": [{"field": "failed_checks", "row": 1, "pattern": "(T)"}]}, "adapter itself adds"),
+        ({"header_separator": "\x00|"}, "header_separator"),
+        ({"header_separator": " |\n"}, "header_separator"),
+    ],
+)
+def test_added_fields_and_the_separator_are_checked_when_the_catalog_loads(
+    block: dict[str, Any], match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        entry("https_file", {**HEADED_BLOCK, **block})

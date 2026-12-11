@@ -208,9 +208,11 @@ class HttpsFileConfig(Strict):
     # years' over 'No.'): each column's label is its cells in those rows and the header row, top to bottom, joined by
     # header_separator, a merged cell's text read in every column it spans. 0 reads the header row alone.
     header_rows_above: int = Field(default=0, ge=0, le=5)
-    header_separator: str = Field(default=" | ", min_length=1, max_length=10)
-    # Opt-in metadata: each record's 1-based row number in the sheet (or line in the csv) under this field name, for
-    # a file that prints two rows alike (two 'Subtotal' rows), which only their position tells apart.
+    # Printable ASCII only: it becomes part of column names and dbt identifiers.
+    header_separator: str = Field(default=" | ", pattern=r"^[ -~]{1,10}$")
+    # Opt-in metadata: each record's 1-based row number in the sheet (in a csv, its record number as parsed, the
+    # header's records counted: a quoted value over two lines is one record) under this field name, for a file that
+    # prints two rows alike (two 'Subtotal' rows), which only their position tells apart.
     row_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
     # Opt-in metadata read from text the file prints above its header (a title row naming the table's year): each
     # entry's pattern, matched whole against the first non-empty cell of its 1-based row, has one group, whose text
@@ -246,6 +248,16 @@ class HttpsFileConfig(Strict):
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
         if not self.header_separator.strip():
             raise ValueError("header_separator has a visible character, so joined labels stay readable")
+        added = [f for f in (self.row_field, *(p.field for p in self.printed_fields)) if f is not None]
+        for name in added:
+            if added.count(name) > 1:
+                raise ValueError(
+                    f"the config names the added field {name!r} twice (row_field, printed_fields)"
+                )
+            if name in ROW_FIELD_RESERVED:
+                raise ValueError(
+                    f"{name} is a field the adapter itself adds to every row; name it something else"
+                )
         return self
 
 
@@ -358,7 +370,7 @@ class ListingConfig(Strict):
 
 
 # Fields an adapter adds to every row itself (adapters.DOCUMENT_FIELDS, and failed_checks when a source reconciles):
-# an html table's row_field can't take one of these names, or the load would refuse for a reason the catalog made.
+# a row_field or printed field can't take one of these names, or the load would refuse for a reason the catalog made.
 ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset(
     {"document_url", "document_sha256", "document_retrieved_at", "failed_checks"}
 )

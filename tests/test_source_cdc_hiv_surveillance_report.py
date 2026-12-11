@@ -5,15 +5,16 @@ Synthetic records only (hard rule 5): the values below are made up; the field na
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import pytest
 
-from health_data_registry import quality, tools
+from health_data_registry import quality, registry, tools
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry, RegistryError, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 
@@ -64,17 +65,39 @@ def _table(out: Any) -> list[dict[str, Any]]:
 
 def test_an_hiv_question_reads_diagnoses_by_state(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
-    rows = _table(
-        tools.get_series(reg, eng, condition="HIV", locations=["Michigan"], source_id=DS, fmt="json")
-    )
+    out = tools.get_series(reg, eng, condition="HIV", locations=["Michigan"], measure="cases", fmt="json")
+    rows = [r for r in _table(out) if r["source_id"] == DS]
     assert [(r["location"], r["value"]) for r in rows] == [("Michigan", 701)]
 
 
+def _metrics(condition: str, measure: str | None = None) -> list[str]:
+    """The series a question reads from this source when it names no source (a question pinned to one source with
+    source_id reads that source's gated series too, by design)."""
+    return [s.metric for ds, s in tools.series_for(load_registry(ROOT), condition, measure) if ds.id == DS]
+
+
 def test_a_plain_hiv_question_never_reads_prevalence_as_diagnoses() -> None:
-    found = tools.series_for(load_registry(ROOT), "HIV", None, DS)
-    assert [s.metric for _, s in found] == ["hiv_diagnoses"]
-    asked = tools.series_for(load_registry(ROOT), "HIV prevalence", None, DS)
-    assert [s.metric for _, s in asked] == ["hiv_prevalence"]
+    assert _metrics("HIV") == ["hiv_diagnoses", "hiv_diagnosis_rate"]
+    assert _metrics("HIV prevalence") == ["hiv_prevalence", "hiv_prevalence_rate"]
+    assert _metrics("people living with HIV", "cases") == ["hiv_prevalence"]
+
+
+def test_cdcs_own_rates_are_series_and_prevalence_is_dated_by_its_year_end() -> None:
+    assert _metrics("HIV", "rate") == ["hiv_diagnosis_rate"]
+    assert _metrics("HIV prevalence", "rate") == ["hiv_prevalence_rate"]
+    sem = load_registry(ROOT).get(DS).semantic
+    columns = {d.name: d.column for d in sem.dimensions}
+    by_metric = {s.metric: s for s in sem.series}
+    assert columns[by_metric["hiv_diagnoses"].time_dimension] == "diagnosis_year"
+    assert columns[by_metric["hiv_prevalence"].time_dimension] == "prevalence_year_end"
+    assert columns[by_metric["hiv_prevalence_rate"].time_dimension] == "prevalence_year_end"
+
+
+def test_an_hiv_rate_question_reads_cdcs_published_rate(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = tools.get_series(reg, eng, condition="HIV", locations=["Michigan"], measure="rate", fmt="json")
+    rows = [r for r in _table(out) if r["source_id"] == DS]
+    assert [(r["location"], r["value"]) for r in rows] == [("Michigan", 7.0)]  # CDC's own, as published
 
 
 def test_every_printed_row_is_kept_and_the_heading_row_has_no_figures(real: tuple[Registry, Engine]) -> None:
@@ -112,6 +135,37 @@ def test_a_total_that_is_not_its_age_groups_warns() -> None:
     assert _status([{**_GOOD, "diagnoses_total": 702}], "totals_are_age_groups_together") == "warn"
 
 
+def _layout(*areas: str) -> list[dict[str, Any]]:
+    return [{**_GOOD, "area": a, "sheet_row": i} for i, a in enumerate(areas, start=1)]
+
+
+def test_a_territory_outside_its_heading_or_a_new_row_under_it_fails() -> None:
+    rule = "territories_sit_under_their_heading"
+    heading = "U.S. territories and freely associated states"
+    good = _layout("Ohio", "Subtotal", heading, "Guam", "Puerto Rico", "Subtotal", "Total")
+    assert _status(good, rule) == "pass"
+    assert _status(_layout("Ohio", "Subtotal", heading, " Guam ", "Subtotal", "Total"), rule) == "pass"
+    renamed = _layout("Ohio", "Subtotal", heading, "Commonwealth of the Northern Mariana Islands", "Subtotal")
+    assert _status(renamed, rule) == "fail"  # never labelled a state by the mart
+    assert _status(_layout("Guam", "Subtotal", heading, "Puerto Rico", "Subtotal"), rule) == "fail"
+    assert _status(_layout("Ohio", "Subtotal", "Guam", "Total"), rule) == "fail"  # no heading above it
+
+
+def test_the_fetch_is_https_to_the_catalogued_cdc_host() -> None:
+    entry = load_registry(ROOT).get(DS).entry
+    assert entry.source.host == "www.cdc.gov"
+    assert entry.source.api_url.startswith("https://www.cdc.gov/")
+
+
 def test_two_records_from_one_sheet_row_fail() -> None:
     assert _status([_GOOD, {**_GOOD, "area": "Subtotal", "sheet_row": 56}], "one_row_per_sheet_row") == "pass"
     assert _status([_GOOD, _GOOD], "one_row_per_sheet_row") == "fail"
+
+
+def test_each_printed_field_needs_a_typed_contract_column() -> None:
+    ds = load_registry(ROOT).get(DS)
+    without = dataclasses.replace(
+        ds.contract, columns=tuple(c for c in ds.contract.columns if c.source_field != "prevalence_year_end")
+    )
+    with pytest.raises(RegistryError, match="adds prevalence_year_end to every row"):
+        registry._check_load_metadata(ds.entry, without)

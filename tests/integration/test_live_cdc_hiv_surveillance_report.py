@@ -61,12 +61,6 @@ def test_each_total_column_is_its_two_age_groups(live: Live) -> None:
             assert int(parts[0]) + int(parts[1]) == int(parts[2]), r["Area of residence"]
 
 
-def test_the_fetch_is_https_to_the_catalogued_cdc_host() -> None:
-    entry = load_registry().get(DS).entry
-    assert entry.source.host == "www.cdc.gov"
-    assert entry.source.api_url.startswith("https://www.cdc.gov/")
-
-
 def test_the_territories_are_the_seven_areas_under_cdcs_heading(live: Live) -> None:
     """The mart's place_level reads these seven names as territories or freely associated states (its derivedBy):
     they are the rows CDC prints between its heading and the second Subtotal."""

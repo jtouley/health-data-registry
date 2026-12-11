@@ -26,7 +26,7 @@ schema:
     dataGranularityDescription: "area of residence (sheet row)"
     customProperties:
       - property: totalRows
-        value: "area IN ('Subtotal', 'Total')"
+        value: "trim(area) IN ('Subtotal', 'Total')"
         description: "CDC's two Subtotal rows (the 50 states and DC; the territories and freely associated states) and its Total (both). Read from the sheet's layout on 2026-12-05: the first Subtotal follows Wyoming, the second the U.S. Virgin Islands, and Total ends the table."
       - {property: tableShape, value: rate_table}
       - property: idDimensions
@@ -66,6 +66,13 @@ schema:
         type: sql
         description: "Each Total column equals the persons aged 13 and older plus the children under 13 (Table 16's own layout: 'Total' beside the two age groups; held on every row on 2026-12-05). A warning, since CDC states no such rule."
         query: "SELECT COUNT(*) FROM {object} WHERE diagnoses_total <> diagnoses_13_plus + diagnoses_children OR prevalence_total <> prevalence_13_plus + prevalence_children"
+        mustBe: 0
+      - id: territories_sit_under_their_heading
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "The rows printed after CDC's heading 'U.S. territories and freely associated states' and before the last Subtotal are exactly the seven areas the mart's place_level names as territories or freely associated states (American Samoa, Guam, Northern Mariana Islands, Puerto Rico, Republic of the Marshall Islands, Republic of Palau, U.S. Virgin Islands), and those names sit nowhere else (Table 16's layout, read 2026-12-11). A renamed or added area fails the build rather than being labelled a state."
+        query: "SELECT COUNT(*) FROM {object} WHERE coalesce(sheet_row > (SELECT max(sheet_row) FROM {object} WHERE trim(area) = 'U.S. territories and freely associated states') AND sheet_row < (SELECT max(sheet_row) FROM {object} WHERE trim(area) = 'Subtotal'), false) <> regexp_full_match(trim(area), 'American Samoa|Guam|Northern Mariana Islands|Puerto Rico|Republic of the Marshall Islands|Republic of Palau|U\\.S\\. Virgin Islands')"
         mustBe: 0
     properties:
       - name: area

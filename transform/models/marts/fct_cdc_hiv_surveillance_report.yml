@@ -82,8 +82,8 @@ models:
           then: heading, no figures
         - when:
             column: area
-            matches: American Samoa|Guam|Northern Mariana Islands|Puerto Rico|Republic of the Marshall Islands|Republic
-              of Palau|U\.S\. Virgin Islands
+            matches: \s*(?:American Samoa|Guam|Northern Mariana Islands|Puerto Rico|Republic of the Marshall Islands|Republic
+              of Palau|U\.S\. Virgin Islands)\s*
           then: territory or freely associated state
         otherwise: state or DC
     constraints:
@@ -98,45 +98,6 @@ models:
           - '''heading, no figures'''
           - '''territory or freely associated state'''
           - '''state or DC'''
-          quote: false
-  - name: row_kind
-    data_type: varchar
-    description: 'What the row is: ''total'' (CDC''s Total: the states, DC and the territories), ''subtotal'' (one
-      of CDC''s two Subtotal rows; sheet_row tells which), ''heading, no figures'' (CDC''s heading row for the territories),
-      or ''area''. It qualifies the row and removes nothing.'
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: null
-      unit: null
-      codes: []
-      missing_codes: []
-      derived_by:
-        cases:
-        - when:
-            column: area
-            equals: Total
-          then: total
-        - when:
-            column: area
-            equals: Subtotal
-          then: subtotal
-        - when:
-            column: area
-            equals: U.S. territories and freely associated states
-          then: heading, no figures
-        otherwise: area
-    constraints:
-    - type: not_null
-    data_tests:
-    - accepted_values:
-        name: fct_cdc_hiv_surveillance_report_row_kind_declared
-        arguments:
-          values:
-          - '''total'''
-          - '''subtotal'''
-          - '''heading, no figures'''
-          - '''area'''
           quote: false
   - name: condition
     data_type: varchar

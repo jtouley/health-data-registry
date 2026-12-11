@@ -45,6 +45,25 @@ models:
             own layout: ''Total'' beside the two age groups; held on every row on 2026-12-05). A warning, since
             CDC states no such rule.'
   - odcs_check:
+      name: cdc_hiv_surveillance_report_territories_sit_under_their_heading
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE coalesce(sheet_row > (SELECT max(sheet_row) FROM {object}
+          WHERE trim(area) = 'U.S. territories and freely associated states') AND sheet_row < (SELECT max(sheet_row)
+          FROM {object} WHERE trim(area) = 'Subtotal'), false) <> regexp_full_match(trim(area), 'American Samoa|Guam|Northern
+          Mariana Islands|Puerto Rico|Republic of the Marshall Islands|Republic of Palau|U\.S\. Virgin Islands')
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: territories_sit_under_their_heading
+          contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
+          checks: The rows printed after CDC's heading 'U.S. territories and freely associated states' and before
+            the last Subtotal are exactly the seven areas the mart's place_level names as territories or freely
+            associated states (American Samoa, Guam, Northern Mariana Islands, Puerto Rico, Republic of the Marshall
+            Islands, Republic of Palau, U.S. Virgin Islands), and those names sit nowhere else (Table 16's layout,
+            read 2026-12-11). A renamed or added area fails the build rather than being labelled a state.
+  - odcs_check:
       name: cdc_hiv_surveillance_report_one_row_per_sheet_row
       arguments:
         measure_sql: SELECT COUNT(*) FROM (SELECT sheet_row FROM {object} GROUP BY sheet_row HAVING COUNT(*) > 1)
