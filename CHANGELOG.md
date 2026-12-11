@@ -275,8 +275,10 @@ All notable changes to this project are documented here. The format follows
 - New source, draft (contract not yet reviewed): `cdc_sti_annual`, reported cases of chlamydia, gonorrhea and
   total syphilis (all stages and congenital) in the United States by year, 2015-2024, from the data files of CDC's
   Sexually Transmitted Infections Surveillance, 2024 (Provisional): one member of CDC's zip, read as config on the
-  `https_file` type. National only; the year stays as CDC writes it, and '2024*' reads as provisional from CDC's own
-  footnote, with a rule that fails any load from another edition's file. Mart `fct_cdc_sti_annual`, generated
+  `https_file` type. National only, so get_rate, get_trend and compare_rates answer for the United States with the
+  Census denominator. The year stays as CDC writes it: every answer row for '2024*' quotes CDC's footnote that 2024 is
+  provisional (a new contract property, `periodMarks`), and the analyses read it as 2024. The file's bytes are
+  pinned, and a rule fails any load from another address or changed bytes. Mart `fct_cdc_sti_annual`, generated
   from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_nwss_wval`, CDC's weekly wastewater viral activity level
   (WVAL) for SARS-CoV-2, influenza A and RSV at each NWSS sampling site, with CDC's category and per-virus
