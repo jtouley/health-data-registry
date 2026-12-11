@@ -34,13 +34,13 @@ caveats:
   - "Cases are split into healthcare-associated (HA) and community-associated (CA) by the EIP epidemiologic classification (the table's 'Epi Class' grouping)."
   - "Topic and grouping labels change spelling between years ('Number of Cases' vs 'Number of cases'; 'Epi Class' vs 'Epi class'); filters must ignore case (data.cdc.gov, checked 2026-11-25)."
   - "Counts and rates for the same series are separate rows (the table's topic column); rates are never added."
-  - "Age, sex and race views each cover the same cases (the table's own layout); never add across views."
+  - "Age, sex and race are separate breakdowns of the same year and topic (CDC's labels, checked on the full table on data.cdc.gov 2026-11-24); never add across them. Whether one breakdown's groups add up to the Total row is not stated (an open question in the contract)."
   - "CDC gives no confidence interval for any figure in this table (no interval column in the Socrata metadata)."
   - "Rates are published to up to 2 decimals in 2011-2017, 1 decimal in 2018-2021 and whole numbers in 2022 (data.cdc.gov, checked 2026-12-02), so a difference smaller than that rounding is not a real change."
-  - "Ribotype (strain type) rows exist only for 2012-2018 (checked 2026-12-02)."
-  - "Race is published only as White and Non-white, each for all cases and by onset class; there is no ethnicity field (checked 2026-12-02)."
+  - "Ribotype (strain type) rows exist only for 2012-2018 (data.cdc.gov, checked 2026-12-02 and 2026-12-11)."
+  - "Race is published only as White and Non-white, each for all cases and by onset class; there is no ethnicity field (data.cdc.gov, checked 2026-12-02 and 2026-12-11)."
   - "This dataset does not list which EIP sites or counties contribute; they are never named here from memory (an open question in the contract)."
-  - "Each year's count is that year's cases. Years are added together only when asked, and the answer then says it is a sum over years of separately published annual counts."
+  - "Each year's count is that year's cases (the table's yearname column, the surveillance year). Years are added together only when asked, and the answer then says it is a sum over years of separately published annual counts."
 gbd:
   location_column: null
   causes:
