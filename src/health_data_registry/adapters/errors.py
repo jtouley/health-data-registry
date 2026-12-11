@@ -42,5 +42,5 @@ class LiveReadTooLarge(ValueError):
 class PageScopeRefused(ValueError):
     """A read scoped to page parameters the catalog doesn't declare, or to values it doesn't list."""
 
-    code = "not_declared"
+    code = "page_not_declared"
     next_step = "Ask for a place, condition or year this source lists; describe_dataset shows what it covers."

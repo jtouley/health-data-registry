@@ -18,9 +18,15 @@ from health_data_registry.source_config import HtmlTableConfig
 from tests.adapters.helpers import HOST, Site, config_of, entry, published
 
 TEMPLATE = "https://{host}/toy/data/trends.asp?Type={area_type}&Code={area_code}&Stat={stat}"
-AREAS = {"fields": ["area_type", "area_code"], "values": [["S", "0"], ["C", "82"], ["C", "50"]]}
-STATS = {"fields": ["stat"], "values": [["N"], ["R"]]}
-SECTIONS = {"field": "section", "pattern": "(Number|Rate) of [A-Za-z ]+ Cases( \\(by age\\))?"}
+AREAS: dict[str, Any] = {
+    "fields": ["area_type", "area_code"],
+    "values": [["S", "0"], ["C", "82"], ["C", "50"]],
+}
+STATS: dict[str, Any] = {"fields": ["stat"], "values": [["N"], ["R"]]}
+SECTIONS: dict[str, Any] = {
+    "field": "section",
+    "pattern": "(Number|Rate) of [A-Za-z ]+ Cases( \\(by age\\))?",
+}
 
 
 def block(**over: Any) -> dict[str, Any]:
@@ -54,6 +60,13 @@ def trends(stat: str, n: int) -> bytes:
         '<html><body><table id="TC"><thead><tr><th>Gender</th><th> 2023 </th><th> 2024 </th></tr></thead>'
         f"<tbody>{body}</tbody></table></body></html>"
     ).encode()
+
+
+class PacedSite(Site):
+    """A publisher whose host the access policy paces at 10 seconds a page, as it does a government host."""
+
+    def pace_for(self, _host: str) -> float:
+        return 10.0
 
 
 def site() -> Site:
@@ -122,8 +135,7 @@ def test_a_live_read_over_its_page_budget_is_refused_before_any_request() -> Non
 
 
 def test_the_live_budget_follows_the_hosted_deadline_and_the_hosts_pace() -> None:
-    s = site()
-    s.pace_for = lambda _host: 10.0  # type: ignore[attr-defined]
+    s = PacedSite(site().pages)
     scope = {"area_code": frozenset({"82", "0"})}  # four pages
     with deadline.call_deadline(31.0), pytest.raises(LiveReadTooLarge, match="has time for 2"):
         list(pages(entry("html_table", block()), s, live=True, scope=scope))
@@ -152,7 +164,8 @@ def test_a_templated_page_outside_the_sources_paths_is_refused() -> None:
 
 def test_the_parameter_values_are_url_encoded_and_publisher_fields_name_them() -> None:
     e = entry("html_table", block())
-    assert template_pages(e, config_of(e, HtmlTableConfig).pages)[0][0] == url("S", "0", "N")  # type: ignore[arg-type]
+    tpl = config_of(e, HtmlTableConfig).pages
+    assert tpl is not None and template_pages(e, tpl)[0][0] == url("S", "0", "N")
     assert publisher_fields(e, site()) - {"document_url", "document_sha256", "document_retrieved_at"} == {
         "Gender", "2023", "2024", "section", "area_type", "area_code", "stat",
     }  # fmt: skip
