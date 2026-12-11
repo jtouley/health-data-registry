@@ -150,9 +150,13 @@ def read_series(
         else None
     )
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
+    # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
+    time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
     rows: list[Obs] = []
     for r in out["rows"]:
         status = str(r[at["period_status"]] or "") if "period_status" in at else ""
+        if not status and "period_mark" in at:
+            status = str(r[at["period_mark"]] or "")
         flag = r[at["flag"]] if "flag" in at else None
         if loc_col is not None:
             raw = str(r[0])
@@ -170,7 +174,7 @@ def read_series(
             Obs(
                 place,
                 raw,
-                int(year),
+                int(time_col.period_value(year)),
                 None if value is None else float(value),
                 status,
                 rest,
@@ -189,7 +193,7 @@ def read_series(
                 Obs(
                     place,
                     raw,
-                    int(year),
+                    int(time_col.period_value(year)),
                     None if restated is None else float(restated),
                     r_status,
                     rest,
