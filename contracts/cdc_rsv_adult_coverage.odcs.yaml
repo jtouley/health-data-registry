@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_rsv_adult_coverage
 name: "Weekly Cumulative RSV Vaccination Coverage and Intent Among Adults 75 and Older and 50-74 Years with High-Risk Conditions"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -177,6 +177,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: estimate}
           - {property: unit, value: "proportion of adults (0 to 1) as published; the column is labelled %"}
+          - property: measureMeaning
+            value:
+              is: "The share of adults in the age group, weighted to the population, who reported in CDC's telephone survey that they had ever been vaccinated against RSV, or who are in a vaccination and intent category; cumulative through the week, published as a proportion from 0 to 1."
+              isNot: "Not a count or rate of RSV cases, illness or deaths: it is vaccination, as adults reported it in a survey."
+            description: "From this column's description and the contract's limitations (self-reported vaccination in a telephone survey, weighted; published as a proportion though labelled %). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
         quality:
           - id: estimate_within_0_to_100
             dimension: conformity

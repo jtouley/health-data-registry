@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
     contract_id: cdc_schoolvaxview_kindergarten
-    contract_version: 0.1.2
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: []
   data_tests:

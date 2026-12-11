@@ -87,6 +87,27 @@ inputPorts:
         url: https://mdhhstableau-public.michigan.gov/
         description: MDHHS public dashboards.
 outputPorts:
+  - name: cdc_abcs_pneumococcal
+    description: ABCs invasive Streptococcus pneumoniae disease in the ABCs surveillance areas, 1997 onward (rates, counts, serotypes, syndromes, resistance).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_pneumococcal
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arln_cauris
+    description: AR Lab Network antifungal resistance among Candida auris isolates tested, by drug, year and state (isolates, not cases).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arln_cauris
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_fluvaxview_coverage
+    description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_fluvaxview_coverage
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
@@ -150,6 +171,13 @@ outputPorts:
     contractId: cdc_nhanes_id_prevalence
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nhsn_hrd
+    description: NHSN weekly hospital respiratory data by jurisdiction (final release) - new hospital admissions, patients and bed use for COVID-19, influenza and RSV, with the percent of hospitals reporting each figure.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nhsn_hrd
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
@@ -164,10 +192,17 @@ outputPorts:
     contractId: cdc_nssp_ed_trajectories
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nwss_wval
+    description: NWSS weekly wastewater viral activity level for SARS-CoV-2, influenza A and RSV, by sampling site.
+    type: tables
+    version: 0.2.0
+    contractId: cdc_nwss_wval
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_respnet
     customProperties:
       - {property: hosted, value: true}
@@ -188,29 +223,43 @@ outputPorts:
   - name: cdc_schoolvaxview_kindergarten
     description: SchoolVaxView vaccination coverage and exemptions among kindergartners, by state and school year.
     type: tables
-    version: 0.1.2
+    version: 0.2.1
     contractId: cdc_schoolvaxview_kindergarten
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_covid_adult_coverage
     description: NIS-FRVM weekly cumulative COVID-19 vaccination coverage and intent among adults 18 and older, by season, place and demographic group.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_covid_adult_coverage
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_rsv_adult_coverage
     description: NIS-FRVM weekly cumulative RSV vaccination coverage and intent among adults 75 and older and 50-74 with high-risk conditions, national and by HHS region.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_rsv_adult_coverage
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_tb_reporting_areas
+    description: CDC tuberculosis cases and incidence rates by U.S. reporting area, 2023 and 2024 (Reported Tuberculosis in the United States, 2024).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_tb_reporting_areas
     customProperties:
       - {property: hosted, value: true}
   - name: nchs_resp_deaths_pct
     description: NCHS provisional weekly percent of all deaths involving COVID-19, influenza and RSV, by age, sex and race and Hispanic origin, United States.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: nchs_resp_deaths_pct
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_nors_outbreaks
+    description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nors_outbreaks
     customProperties:
       - {property: hosted, value: true}
   - name: census_county_pop
@@ -218,6 +267,20 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: census_county_pop
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_sti_annual
+    description: Reported cases of chlamydia, gonorrhea and total syphilis in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_sti_annual
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_svi_county
+    description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_svi_county
     customProperties:
       - {property: hosted, value: true}
   - name: who_gho_hiv_incidence
@@ -266,6 +329,13 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
+  - name: cdc_beam_report
+    description: BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_beam_report
+    customProperties:
+      - {property: hosted, value: true}
 customProperties:
   - property: hub
     value: One Hugging Face dataset; each source in its own folder (<source>/data/<source>.parquet) with its card.

@@ -196,10 +196,10 @@ def rows_changed(was: int, now: int) -> QueryRefused:
 
 
 def provenance_lines(used: Sequence[tuple[Dataset, Manifest]]) -> list[str]:
-    """The provenance line (tools.provenance_note) for every source an answer read, so every page carries it."""
-    from health_data_registry.tools import provenance_note
+    """The citation and audit lines (tools.provenance_notes) for every source an answer read, so every page carries it."""
+    from health_data_registry.tools import provenance_notes
 
-    return [provenance_note(ds, m) for ds, m in used]
+    return [line for ds, m in used for line in provenance_notes(ds, m)]
 
 
 def download_lines(engine: Engine, used: Sequence[tuple[Dataset, Manifest]]) -> list[str]:

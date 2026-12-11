@@ -4,7 +4,8 @@ dataset: cdc_rsv_adult_coverage
 # RSV but is not a measure of the disease, so every series answers only a question that asks about vaccination.
 # The series' measure is "estimate", not "percent": the values read as proportions (0 to 1), so a measure column
 # saying percent beside 0.41 would understate coverage a hundredfold.
-version: 0.1.0
+# 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
+version: 0.2.0
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own share", description: "The vaccine: RSV."}
   - {name: age, column: age_group, type: categorical, non_additive: true, non_additive_reason: "each age group's coverage is its own share", description: "75+ years, or 50-74 years (high risk)."}
@@ -13,7 +14,7 @@ dimensions:
   - {name: group, column: demographic_name, type: categorical, non_additive: true, non_additive_reason: "shares for different groups can't be added", description: "The group, such as '75+ years' or 'Female'."}
   - {name: measure_kind, column: indicator_label, type: categorical, non_additive: true, non_additive_reason: "coverage and the vaccination and intent levels are different measures", description: "Up-to-date (coverage) or 4-level vaccination and intent."}
   - {name: category, column: indicator_category_label, type: categorical, non_additive: true, non_additive_reason: "categories of one measure are shares of the same adults and are never added here", description: "Yes for coverage, or a vaccination and intent level."}
-  - {name: week_ending, column: week_ending, type: time, non_additive: true, non_additive_reason: "each week's estimate is cumulative through that week, so weeks overlap", description: "The date the survey week ends."}
+  - {name: week_ending, column: week_ending, type: time, grain: week, non_additive: true, non_additive_reason: "each week's estimate is cumulative through that week, so weeks overlap", description: "The date the survey week ends."}
 measures:
   - {name: coverage_share, column: estimate, kind: estimate, unit: "proportion of adults (0 to 1) as published; the column is labelled %", description: "Weighted share of adults, cumulative through the week, as published (0 to 1)."}
 metrics:

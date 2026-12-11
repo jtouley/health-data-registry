@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_schoolvaxview_kindergarten
 name: Vaccination Coverage and Exemptions among Kindergartners
-version: 0.1.2
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -141,6 +141,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: coverage_estimate}
           - {property: unit, value: "%"}
+          - property: measureMeaning
+            value:
+              is: "The percent of children enrolled in kindergarten who had the vaccine and dose, or who had that exemption, as states assessed them and reported them to CDC."
+              isNot: "Not a count or rate of the disease the vaccine prevents: it is vaccination, or exemption, among kindergartners."
+            description: "From this column's description (column 'Estimate (%)') and the contract's limitations (state-reported assessments). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
           - {property: missingCodes, value: ["NA", "NReq", "Nreq", "NR"], description: "Column description, https://data.cdc.gov/api/views/ijqb-a7ye.json: 'Non-numeric data are present in this column, such as \"NA\" and \"NReq.\" These data indicate whether an estimate is not applicable or a vaccine is not required by a state for school entry (respectively).' Nreq (1 row) and NR (25 rows) are also published but not defined (open question 'Estimate codes'); none of the four is a number, so each is stored as no value, never as zero, and the published text is kept in estimate_as_published. Any other non-numeric estimate refuses the whole load (the typed projection can't read it as a number), so a new code is never guessed at: a maintainer adds it here with its meaning before the source refreshes again. The live check test_every_estimate_code_is_declared is the early warning."}
         quality:
           - id: coverage_is_a_percent
@@ -253,7 +258,6 @@ customProperties:
     value:
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the annual cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
       - "Freshness grace: how long past the annual cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. Maintainer to decide."
-      # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
       - "Survey type: survey_type differs by state and year (census, sample, voluntary response, mixed public/private). Can a sample-based state's estimate be set beside a census state's? CDC's methods must say so; until then answers show each row's survey type through query_sql and describe_dataset, and states are never ranked here."
       - "Footnote symbols: the footnote key (footnoteKey) gives the symbols' meanings, separately for coverage and exemption rows. Published symbols outside the key (≥, >=, and the replacement character where a symbol was garbled) have no stated meaning. A maintainer reads CDC's key and decides how each symbol is shown; nothing reads them into a number."
       - "Exemption count: is number_of_exemptions a count of children with an exemption, or of exemptions by type (medical, non-medical)? Footnote § says some states counted per vaccine, so a child can be counted more than once there."

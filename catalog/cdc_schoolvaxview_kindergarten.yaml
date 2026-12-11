@@ -16,6 +16,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. Vaccination Coverage and Exemptions among Kindergartners, SchoolVaxView. https://data.cdc.gov/d/ijqb-a7ye (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -28,7 +31,6 @@ caveats:
   - "CDC publishes no confidence intervals for these percentages, so none is shown; for sample-based states the sampling error is unknown here."
   - "NA means the estimate is not applicable and NReq that the vaccine is not required by the state for school entry (CDC's column description); both are shown as no value, never as zero. The publisher's own text is kept beside the number."
   - "The footnote symbols (†, ‡, §, ¶, ** and others) are kept exactly as published. CDC uses the same symbols with different meanings for coverage rows and for exemption rows; their meanings are in CDC's footnote key and are not interpreted here."
-  # TODO(PR A, marts read path): reword the read-path sentence below against what PR A reads.
   - "On exemption rows, CDC's footnote '<' means fewer than 0.1% of kindergartners had the exemption; the percent printed beside it (usually 0.1) is then an upper limit, not an estimate. get_series shows the number without the footnote, so check the footnote with query_sql (column foot_notes) before quoting a very small exemption percent."
   - "There are two national rows: 'United States' and 'U.S. Median'. The median is a median, as CDC labels it, not a national estimate. For the 2023-24 school year, CDC's MMWR says the national estimate covers all kindergartners and the median is the midpoint of state-level estimates, both from 49 states and DC with cities inside their states; for other school years what each row covers is not yet confirmed."
   - "New York City, the rest of New York State and the City of Houston report separately in some years ('NY-City of New York', 'NY-Rest of state', 'TX-City of Houston') and are listed beside New York and Texas. For the 2023-24 school year, CDC's MMWR says Houston's and New York City's data were also included in their state's; for other school years the overlap is not yet confirmed. A city's row is never added to or set against its state's."
@@ -40,6 +42,7 @@ gbd:
   # is asserted here (hard rule 1).
   location_column: geography
   causes: []
+  no_cause: "vaccination coverage is not a GBD measure; the proposed cause mappings wait for a maintainer's review"
 conditions:
   # Provenance: every distinct value of the vaccine column at https://data.cdc.gov/resource/ijqb-a7ye.json, read
   # 2026-11-25 (an exact structural fact from the publisher). Exemption types sit in the dose column.
