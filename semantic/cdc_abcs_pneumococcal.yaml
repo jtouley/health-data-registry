@@ -2,7 +2,9 @@ dataset: cdc_abcs_pneumococcal
 # 0.1.0: first draft. Every figure is read from its one published cell, for the ABCs surveillance areas; nothing is
 # added (rates never; counts only as published).
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: the shares CDC labels Percent are published from 0 to 1, so their measure is an estimate, not a percent (#692);
+# the case and death series no longer place their rounded counts in the surveillance areas (#683).
+version: 0.3.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the serotype and antibiotic resistance rows start in 1998, so a 1997 answer for them is empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Streptococcus pneumoniae."}
@@ -33,7 +35,7 @@ dimensions:
 measures:
   - {name: ipd_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive pneumococcal disease cases or deaths per 100,000 population in the ABCs surveillance areas."}
   - {name: ipd_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive pneumococcal disease cases, deaths or survivals in the ABCs surveillance areas, as published."}
-  - {name: ipd_percent, column: value, kind: percent, unit: "%", description: "Percent of cases with a syndrome, or percent of isolates not susceptible to an antibiotic as CDC reports it (resistant or nonsusceptible not yet confirmed)."}
+  - {name: ipd_percent, column: value, kind: estimate, unit: "a share between 0 and 1 as CDC sends it (labelled Percent; not rescaled)", description: "The share of cases with a syndrome, or of isolates not susceptible to an antibiotic as CDC reports it (resistant or nonsusceptible not yet confirmed), as CDC sends it: a value between 0 and 1 that CDC labels Percent (whether 0.25 means 25% is not yet confirmed)."}
 metrics:
   - name: ipd_case_rate
     description: "Invasive pneumococcal disease cases per 100,000 population in the ABCs surveillance areas, all ages and races, from the published Overall row; never added."
@@ -122,17 +124,17 @@ series:
     time_dimension: year
     case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "Streptococcus pneumoniae"
-    label: "Invasive pneumococcal disease cases (ABCs surveillance areas, all ages)"
+    label: "Invasive pneumococcal disease cases (ABCs, all ages)"
     metric: ipd_cases
     measure: cases
-    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    place_coverage: "ABCs figure: whether for the ABCs surveillance areas or an estimate for the United States is not stated"
     time_dimension: year
     case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "Streptococcus pneumoniae"
-    label: "Invasive pneumococcal disease deaths (ABCs surveillance areas, all ages)"
+    label: "Invasive pneumococcal disease deaths (ABCs, all ages)"
     metric: ipd_deaths
     measure: deaths
-    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    place_coverage: "ABCs figure: whether for the ABCs surveillance areas or an estimate for the United States is not stated"
     time_dimension: year
     case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.

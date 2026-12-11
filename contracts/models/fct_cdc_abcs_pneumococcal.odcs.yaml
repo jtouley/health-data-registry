@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_abcs_pneumococcal
 name: Fact - ABCs Streptococcus pneumoniae
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -79,8 +79,8 @@ schema:
           - {property: unit, value: "see unit: /100000, % or count"}
           - property: measureMeaning
             value:
-              is: "A figure CDC published for invasive Streptococcus pneumoniae disease in the ABCs surveillance areas pooled: a rate per 100,000, a count, or a percent, as the row's unit says."
-              isNot: "Not a figure for the United States or for any one state: the surveillance areas are selected counties in some states. Not pneumococcal pneumonia without invasive disease. No confidence interval is published."
+              is: "A figure CDC published from Active Bacterial Core surveillance for invasive Streptococcus pneumoniae disease: a rate per 100,000 or a share for the ABCs surveillance areas pooled, a number of isolates tested, or a rounded count of cases, deaths or survivals, as the row's unit says."
+              isNot: "Not a figure for any one state, and no rate or share here is a figure for the United States. Not a percent where CDC's Percent label sits on a value between 0 and 1 (0.25 is not 0.25%; whether it means 25% is not confirmed). Not confirmed as the surveillance areas' own count of cases, deaths or survivals: those are rounded and may be estimates for the United States (#683). Not pneumococcal pneumonia without invasive disease. No confidence interval is published."
       - name: value_status
         physicalType: VARCHAR
         logicalType: string
@@ -98,6 +98,19 @@ schema:
         required: true
         description: "True for the rows CDC labels as totals (the source contract's totalRows): view Overall (all ages and races), stratum Overall inside the Age and Race views, Total cases beside Number of deaths and Number of survivals, and All Serotypes beside the vaccine serotype groups it contains. A total sits beside its parts and is never added to them."
         customProperties: [{property: role, value: attribute}]
+      - name: unit_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What is not yet confirmed about the row's unit, on every row: a figure labelled Percent is published from 0 to 1, so its scale is open; every other row's unit is as CDC labels it. It qualifies the row and changes no value (#692)."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "An exact structural fact: every figure labelled Percent is between 0 and 0.735 on the full table (300 rows, read 2026-12-11), so the label and the values disagree on the scale; the source contract's open question."
+            value:
+              cases:
+                - {when: {column: units, equals: Percent}, then: "labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means 25% is not yet confirmed"}
+              otherwise: "as CDC labels it"
       - name: place
         physicalType: VARCHAR
         logicalType: string
@@ -122,12 +135,17 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figures come from, on every row so no answer leaves it out: the ABCs surveillance areas, selected counties in some states pooled, not a national estimate and not by state."
+        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC's estimate for the United States is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates tested (Counts outside that topic): from ABCs, not by state. Every other row, a rate: the ABCs surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "The source contract's geographyBasis and the catalog's first caveat."
-            value: {value: "the ABCs surveillance areas (selected counties in some states, pooled): not a national estimate and not by state"}
+            description: "The source contract's geographyBasis and open questions, and the catalog's first and second caveats: the counts of cases, deaths and survivals are rounded to tens (34,350 cases in 2024 on 2026-12-11), and CDC's dataset description says the ABCs reports describe 'estimated numbers in the United States' (#683)."
+            value:
+              cases:
+                - {when: {column: topic, equals: "Number of Cases and Deaths"}, then: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state"}
+                - {when: {column: units, equals: Percent}, then: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
+                - {when: {column: units, equals: Counts}, then: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
+              otherwise: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed"
       - name: period_grain
         physicalType: VARCHAR
         logicalType: string
@@ -154,7 +172,7 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "CDC's dataset description on data.cdc.gov (read 2026-11-25; the source contract's limitations and the catalog's second caveat): the handling of missing data changed in 2010, to multiple imputation."
+            description: "CDC's dataset description on data.cdc.gov (read 2026-11-25; the source contract's limitations and the catalog's fourth caveat): the handling of missing data changed in 2010, to multiple imputation."
             value:
               cases: [{when: {column: year, below: 2010}, then: "before CDC's 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution"}]
               otherwise: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution"

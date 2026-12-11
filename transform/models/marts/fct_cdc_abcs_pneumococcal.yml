@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_abcs_pneumococcal.odcs.yaml
     contract_id: fct_cdc_abcs_pneumococcal
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -189,6 +189,37 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: unit_note
+    data_type: varchar
+    description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is published
+      from 0 to 1, so its scale is open; every other row''s unit is as CDC labels it. It qualifies the row and changes
+      no value (#692).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: units
+            equals: Percent
+          then: 'labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25
+            means 25% is not yet confirmed'
+        otherwise: as CDC labels it
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_abcs_pneumococcal_unit_note_declared
+        arguments:
+          values:
+          - '''labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means
+            25% is not yet confirmed'''
+          - '''as CDC labels it'''
+          quote: false
   - name: place
     data_type: varchar
     description: 'Where the figures come from, the same on every row: the ABCs surveillance areas, CDC''s Emerging
@@ -223,8 +254,12 @@ models:
     - type: not_null
   - name: coverage_note
     data_type: varchar
-    description: 'Where the figures come from, on every row so no answer leaves it out: the ABCs surveillance areas,
-      selected counties in some states pooled, not a national estimate and not by state.'
+    description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
+      or survivals (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC''s estimate
+      for the United States is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs,
+      not by state. A number of isolates tested (Counts outside that topic): from ABCs, not by state. Every other
+      row, a rate: the ABCs surveillance areas, selected counties in some states pooled, not by state, with whether
+      the rates are crude for the areas or projected not yet confirmed.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -233,10 +268,40 @@ models:
       codes: []
       missing_codes: []
       derived_by:
-        value: 'the ABCs surveillance areas (selected counties in some states, pooled): not a national estimate
-          and not by state'
+        cases:
+        - when:
+            column: topic
+            equals: Number of Cases and Deaths
+          then: 'a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''s estimate for
+            the United States is not stated; not by state'
+        - when:
+            column: units
+            equals: Percent
+          then: 'a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
+            in selected counties of some states, pooled): not by state'
+        - when:
+            column: units
+            equals: Counts
+          then: 'a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
+            pooled): not by state'
+        otherwise: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether
+          the rates are crude for the areas or projected is not yet confirmed'
     constraints:
     - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_abcs_pneumococcal_coverage_note_declared
+        arguments:
+          values:
+          - '''a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''''s estimate for
+            the United States is not stated; not by state'''
+          - '''a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
+            in selected counties of some states, pooled): not by state'''
+          - '''a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
+            pooled): not by state'''
+          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
+            rates are crude for the areas or projected is not yet confirmed'''
+          quote: false
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', a surveillance (calendar) year.'

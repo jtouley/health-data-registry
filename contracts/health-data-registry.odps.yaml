@@ -88,9 +88,9 @@ inputPorts:
         description: MDHHS public dashboards.
 outputPorts:
   - name: cdc_abcs_pneumococcal
-    description: ABCs invasive Streptococcus pneumoniae disease in the ABCs surveillance areas, 1997 onward (rates, counts, serotypes, syndromes, resistance).
+    description: ABCs invasive Streptococcus pneumoniae disease, 1997 onward (rates in the ABCs surveillance areas, rounded case and death numbers, serotypes, syndromes, resistance).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_abcs_pneumococcal
     customProperties:
       - {property: hosted, value: true}

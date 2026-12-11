@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_pneumococcal
 name: Active Bacterial Core surveillance (ABCs) Streptococcus pneumoniae
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -207,6 +207,8 @@ customProperties:
       - "One table mixes rates, counts and percents (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure, and does 'Antibiotic resistance' Percent mean resistant or nonsusceptible (for penicillin these differ, since nonsusceptible includes intermediate isolates)? Until confirmed, every description says 'not susceptible as CDC reports it'."
       - "The viewby/viewby2 strata and their total rows: do the age groups and race groups add up to Overall, and do Number of deaths and Number of survivals add up to Total cases? Not stated; totalRows marks the labelled totals and nothing is added."
       - "Which ABCs sites and counties make up the surveillance areas each year, and when did they change? Must come from the ABCs methods (surveillance areas and populations page), not inferred."
+      - "Are the figures CDC labels Percent shares from 0 to 1 or percents? Every one lay between 0 and 0.735 on 2026-12-11 (300 rows); they are shown as sent and never rescaled, and whether 0.25 means 25% is not stated in the dataset."
+      - "Are the numbers of cases, deaths and survivals counts from the surveillance areas, or CDC's estimates for the United States? They are rounded to tens (34,350 cases in 2024), and the dataset description says ABCs reports describe 'estimated numbers in the United States'. Until confirmed, they are neither called the areas' counts nor national figures (#683)."
       - "Are the rates crude rates for the surveillance areas, or projected to the United States? ABCs reports publish both kinds. Which one is this table? Until confirmed, nothing here is called a national rate."
       - "Is the denominator the bridged-race or a Vintage Census population, and which vintage for each year?"
       - "The revision policy for recent years: are the latest years revised in later releases (rowsUpdatedAt 2026-04-22)?"
