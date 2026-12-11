@@ -1,0 +1,100 @@
+dataset: nchs_covid_deaths_week_state
+# 0.1.0: first draft. Every figure is read from its one published cell for one jurisdiction, kind of period and
+# cause; nothing is added across causes (a death can involve several), kinds of period (they overlap) or into the
+# United States row (the contract's totalRows). The series read the yearly rows, so get_rate can divide a year's
+# count by the Census population (crude, all ages: this table has no age groups, so nothing here is age-adjusted).
+# A year that stops before 31 December (the current one) says so on every answer row (the contract's periodThrough).
+version: 0.1.0
+dimensions:
+  - {name: place, column: state, type: categorical, non_additive: true, non_additive_reason: "the United States row is the sum of the 50 states, the District of Columbia and New York City, and New York excludes New York City; read one jurisdiction as published", description: "The jurisdiction where the deaths occurred: the United States, a state, the District of Columbia, New York City or Puerto Rico."}
+  - {name: period_kind, column: period_group, type: categorical, non_additive: true, non_additive_reason: "weekly, monthly, yearly and whole-span rows cover the same deaths several times over", description: "The kind of period: By Week, By Month, By Year or By Total (the whole span since January 2020)."}
+  - {name: year, column: year, type: time, grain: year, non_additive: true, non_additive_reason: "each year is its own count; the yearly rows are read one at a time", description: "The calendar year the deaths occurred in (yearly and monthly rows)."}
+measures:
+  - {name: covid_deaths, column: covid_19_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving COVID-19 (U07.1) in the period and jurisdiction, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: influenza_deaths, column: influenza_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving influenza (J09-J11) in the period and jurisdiction, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: pneumonia_deaths, column: pneumonia_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving pneumonia (J12.0-J18.9) in the period and jurisdiction, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: pneumonia_and_covid_deaths, column: pneumonia_and_covid_19_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving pneumonia and COVID-19 together in the period and jurisdiction, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: pic_deaths, column: pneumonia_influenza_or_covid_19_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths involving pneumonia, influenza or COVID-19 in the period and jurisdiction, as published; empty where NCHS suppressed a count from 1 to 9."}
+  - {name: all_cause_deaths, column: total_deaths, kind: count, unit: "deaths", suppressed: {low: 1, high: 9, flag: footnote}, description: "Deaths from all causes in the period and jurisdiction, as published."}
+  - {name: percent_of_expected, column: percent_of_expected_deaths, kind: percent, unit: "% of expected deaths", description: "NCHS's percent of expected deaths: deaths from all causes compared with the 2017-2019 average for the same period, as published."}
+metrics:
+  - name: yearly_covid_deaths
+    description: "COVID-19 deaths in one jurisdiction and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, jurisdictions or years. The current year runs only to the last day NCHS has counted."
+    measure: covid_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_influenza_deaths
+    description: "Influenza deaths in one jurisdiction and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, jurisdictions or years. The current year runs only to the last day NCHS has counted."
+    measure: influenza_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_pneumonia_deaths
+    description: "Pneumonia deaths in one jurisdiction and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, jurisdictions or years. The current year runs only to the last day NCHS has counted."
+    measure: pneumonia_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_pneumonia_and_covid_deaths
+    description: "Deaths with both pneumonia and COVID-19 in one jurisdiction and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, jurisdictions or years. The current year runs only to the last day NCHS has counted."
+    measure: pneumonia_and_covid_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_pic_deaths
+    description: "Pneumonia, influenza or COVID-19 deaths in one jurisdiction and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, jurisdictions or years. The current year runs only to the last day NCHS has counted."
+    measure: pic_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_all_cause_deaths
+    description: "Deaths from all causes in one jurisdiction and calendar year, read from NCHS's yearly row as published (empty where suppressed); never added across causes, jurisdictions or years. The current year runs only to the last day NCHS has counted."
+    measure: all_cause_deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+  - name: yearly_percent_of_expected
+    description: "NCHS's percent of expected deaths for one jurisdiction and calendar year, as published; never recomputed."
+    measure: percent_of_expected
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["period_group = 'By Year'"]
+    uncertainty: none
+    uncertainty_reason: "NCHS publishes no interval for its percent of expected deaths, and says the completeness it stands for is only a proxy."
+series:
+  - condition: "COVID-19 deaths"
+    label: "COVID-19 deaths by year and jurisdiction of occurrence (NCHS death certificates, all ages, provisional)"
+    metric: yearly_covid_deaths
+    measure: deaths
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Influenza deaths"
+    label: "Influenza deaths by year and jurisdiction of occurrence (NCHS death certificates, all ages, provisional)"
+    metric: yearly_influenza_deaths
+    measure: deaths
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Pneumonia deaths"
+    label: "Pneumonia deaths by year and jurisdiction of occurrence (NCHS death certificates, all ages, provisional)"
+    metric: yearly_pneumonia_deaths
+    measure: deaths
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Deaths with pneumonia and COVID-19"
+    label: "Deaths with pneumonia and COVID-19, by year and jurisdiction of occurrence (NCHS death certificates, all ages, provisional)"
+    metric: yearly_pneumonia_and_covid_deaths
+    measure: deaths
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
+  - condition: "Deaths with pneumonia, influenza or COVID-19"
+    label: "Deaths with pneumonia, influenza or COVID-19, by year and jurisdiction of occurrence (NCHS death certificates, all ages, provisional)"
+    metric: yearly_pic_deaths
+    measure: deaths
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["death", "deaths", "died", "mortality"]
