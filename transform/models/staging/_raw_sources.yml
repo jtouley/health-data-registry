@@ -5526,6 +5526,128 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: nchs_covid_deaths_week_state
+    description: 'Raw records of Provisional COVID-19 Death Counts by Week Ending Date and State as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - covid_19_deaths
+      - data_as_of
+      - end_date
+      - footnote
+      - group
+      - influenza_deaths
+      - mmwr_week
+      - month
+      - percent_of_expected_deaths
+      - pneumonia_and_covid_19_deaths
+      - pneumonia_deaths
+      - pneumonia_influenza_or_covid_19_deaths
+      - start_date
+      - state
+      - total_deaths
+      - week_ending_date
+      - year
+    columns:
+    - name: covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field covid_19_deaths, as text; read into covid_19_deaths (Deaths involving COVID-19
+        in the period and jurisdiction (column ''COVID-19 Deaths'': deaths involving COVID-19, ICD-10 code U07.1;
+        NCHS: confirmed or presumed COVID-19). Empty where NCHS suppressed a count from 1 to 9 (never shown as 0;
+        a published 0 is a real 0).)'
+    - name: data_as_of
+      data_type: varchar
+      description: 'Publisher field data_as_of, as text; read into data_as_of (The date NCHS drew these provisional
+        counts (column ''Data as of'': date of analysis); the same in every row of a load.)'
+    - name: end_date
+      data_type: varchar
+      description: 'Publisher field end_date, as text; read into end_date (The last day of the period (column ''End
+        Date'': last date of data period). For the current month, the current year and the whole span it is the
+        last day NCHS has counted, not the end of the calendar period: the current year''s row runs only to it.)'
+    - name: footnote
+      data_type: varchar
+      description: 'Publisher field footnote, as text; read into footnote (NCHS''s suppression note, exactly as
+        published (column ''Footnote'': suppressed counts (1-9)). When present, one or more death counts in the
+        row were suppressed and are empty.)'
+    - name: group
+      data_type: varchar
+      description: 'Publisher field group, as text; read into period_group (The kind of period the row counts (column
+        ''Group'': time period of reporting): ''By Week'', ''By Month'', ''By Year'' or ''By Total'' (the whole
+        span since 1 January 2020). Rows of different kinds overlap in time and are never added together.)'
+    - name: influenza_deaths
+      data_type: varchar
+      description: 'Publisher field influenza_deaths, as text; read into influenza_deaths (Deaths involving influenza
+        in the period and jurisdiction (column ''Influenza Deaths'': ICD-10 codes J09-J11). Empty where NCHS suppressed
+        a count from 1 to 9.)'
+    - name: mmwr_week
+      data_type: varchar
+      description: Publisher field mmwr_week, as text; read into mmwr_week (The MMWR week of a weekly row, 1 to
+        53 (column 'MMWR Week'); empty on other rows.)
+    - name: month
+      data_type: varchar
+      description: 'Publisher field month, as text; read into month (The calendar month of a monthly row, 1 to 12
+        (column ''Month'': month of reporting); empty on other rows.)'
+    - name: percent_of_expected_deaths
+      data_type: varchar
+      description: 'Publisher field percent_of_expected_deaths, as text; read into percent_of_expected_deaths (NCHS''s
+        percent of expected deaths (column ''Percent of Expected Deaths''): deaths from all causes in the period
+        compared with the average for the same period in 2017-2019 (index page note 2). Empty on the whole-span
+        rows. Shown as published, never recomputed.)'
+    - name: pneumonia_and_covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_and_covid_19_deaths, as text; read into pneumonia_and_covid_19_deaths
+        (Deaths involving both pneumonia and COVID-19 (column ''Pneumonia and COVID-19 Deaths'': ICD-10 codes J12.0-J18.9
+        and U07.1). Part of both the COVID-19 and the pneumonia counts. Empty where NCHS suppressed a count from
+        1 to 9.)'
+    - name: pneumonia_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_deaths, as text; read into pneumonia_deaths (Deaths involving pneumonia
+        in the period and jurisdiction (column ''Pneumonia Deaths'': ICD-10 codes J12.0-J18.9), any organism. Empty
+        where NCHS suppressed a count from 1 to 9.)'
+    - name: pneumonia_influenza_or_covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_influenza_or_covid_19_deaths, as text; read into pneumonia_influenza_or_covid_19_deaths
+        (Deaths involving pneumonia, influenza or COVID-19 (column ''Pneumonia, Influenza, or COVID-19 Deaths'':
+        ICD-10 codes J12.0-J18.9, J09-J11, U07.1). Empty where NCHS suppressed a count from 1 to 9.)'
+    - name: start_date
+      data_type: varchar
+      description: 'Publisher field start_date, as text; read into start_date (The first day of the period (column
+        ''Start Date'': first date of data period): a Sunday for a week, the 1st for a month, 1 January for a year,
+        and 1 January 2020 for the whole span.)'
+    - name: state
+      data_type: varchar
+      description: 'Publisher field state, as text; read into state (The jurisdiction where the deaths occurred,
+        as NCHS names it (column ''State'': jurisdiction of occurrence): the United States, a state, the District
+        of Columbia, New York City or Puerto Rico.)'
+    - name: total_deaths
+      data_type: varchar
+      description: Publisher field total_deaths, as text; read into total_deaths (Deaths from all causes in the
+        period and jurisdiction (column 'Total Deaths'). Empty where NCHS suppressed a count from 1 to 9 (on 2026-12-11,
+        Alaska's latest week).)
+    - name: week_ending_date
+      data_type: varchar
+      description: Publisher field week_ending_date, as text; read into week_ending_date (The Saturday that ends
+        the week of a weekly row (column 'Week Ending Date'); empty on other rows.)
+    - name: year
+      data_type: varchar
+      description: 'Publisher field year, as text; read into year (The year of the period, as NCHS writes it (column
+        ''Year'': year of reporting). A calendar year for monthly and yearly rows; for a week that starts in one
+        year and ends in the next NCHS writes both (''2025/2026''). Empty on the whole-span row.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: nchs_resp_deaths_pct
     description: 'Raw records of Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
       as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
