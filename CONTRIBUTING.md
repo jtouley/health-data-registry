@@ -4,6 +4,13 @@ Issues and pull requests are welcome. The project has one maintainer, so for any
 open an issue first to agree the change.
 
 - **Bugs, wrong numbers and dataset requests:** use the forms in `.github/ISSUE_TEMPLATE/`.
+- **Issues carry a type, an area and a priority.** Every issue an agent files carries a `type: ...`, an
+  `area: ...` and a `priority: ...` label (p0 only when a physician is misled or blocked today), and a phase label
+  when it belongs to the current plan. Other follow-ups and findings use the **Task or finding** form, which asks
+  for the type and area. An issue opened from the website or the API without all three gets `needs-triage`
+  ([`issue-triage.yml`](.github/workflows/issue-triage.yml)) until the maintainer labels it. Issues that the
+  repository's own workflows open (mutation survivors, drift and refresh reports) don't pass through it: GitHub
+  starts no workflow for them.
 - **Vulnerabilities:** don't open an issue. Follow [SECURITY.md](SECURITY.md).
 - **Conduct:** see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
@@ -14,14 +21,30 @@ contribution is licensed under the [Apache License 2.0](LICENSE).
 
 ```bash
 make install   # uv sync
-make hooks     # once per checkout: the pre-commit and pre-push hooks
-make check     # lint, type check, tests and mutation tests on changed functions (make precheck runs what CI runs)
+make hooks     # once per checkout: the pre-commit hooks
+make check     # lint, type check, tests and mutation tests on changed functions (make precheck: the full CI run, optional)
 make help      # every target
 ```
 
-`make hooks` installs both hook types from `.pre-commit-config.yaml` (a bare `pre-commit install` would need
-pre-commit on your PATH and skip the pre-push hook); every commit goes through them, never `--no-verify`. Tests marked `network` hit live
+`make hooks` installs the commit hooks from `.pre-commit-config.yaml` (a bare `pre-commit install` would need
+pre-commit on your PATH); every commit goes through them, and no commit skips them. There is no push hook any
+more: a checkout that ran `make hooks` before 9 Dec 2026 removes its old one with
+`uv run pre-commit uninstall -t pre-push`. Tests marked `network` hit live
 publishers and are left out of `make test`; run them with `make test-network`.
+
+The hooks block what CI's Checks job would fail on, each only when what it reads changes:
+
+- **At commit:** whitespace, YAML and TOML checks, merge markers, large files, private keys and data files; ruff
+  and mypy; actionlint with shellcheck on workflows; `uv.lock` in step with `pyproject.toml`; CI budgets only
+  tighten; every changed contract carries its version bump and owner decision (`make contract-versions`); the files
+  `make contracts` and `make docs` generate are current (run the target and stage what it wrote, and leave no
+  untracked file where they read); and
+  `health-data-registry validate`.
+- **In CI only:** the tests, the dbt build on the fixtures and the Projects kit. There is no push hook. Mutation
+  tests block no commit or merge; they run nightly.
+
+[The PR gate](docs/dev/README.md#what-blocks-at-commit-and-what-in-ci) lists each hook, what triggers it and what
+stays CI-only.
 
 ## Requirements for every pull request
 
@@ -32,28 +55,32 @@ publishers and are left out of `make test`; run them with `make test-network`.
   ([`mutation.yml`](.github/workflows/mutation.yml)). Survivors open an issue named after your pull request
   (label `mutation-survivors`); kill each with a test, or explain in the issue why it is equivalent, then close
   it. A release waits while one is open.
-- CI is green before the pull request: merge `origin/main`, `make precheck` passes, then the commit goes green
-  on `pre-pr/<branch>`, and only that commit goes to the PR branch ([the pre-PR gate](docs/dev/README.md#the-pre-pr-gate)).
+- Nothing red merges: merge `origin/main`, commit through the hooks, push the branch and open the PR. The PR's CI
+  is the one full run, and the PR merges only on a green "CI result"
+  ([the PR gate](docs/dev/README.md#the-pr-gate); the maintainer's decision, 9 Dec 2026). CI fails on generated
+  files or contract versions out of date, so after merging main, running `make docs`, `make contracts` or
+  `make contract-versions` saves a red run. `make precheck` is optional: the full CI run locally.
 - **New features and bug fixes add tests.** A bug fix includes a test that fails without it.
 - No data is committed. Snapshots live in the Hugging Face dataset, and only for sources whose terms allow it
   (see [licenses/README.md](licenses/README.md)). Small hand-written fixtures in `tests/` are the exception.
 - No patient data, anywhere: not in issues, tests, fixtures or examples.
-- The pull request template is filled in, including which skills were used and what each changed.
+- The pull request template is filled in.
 
 ## Review
 
 Every change, including the maintainer's, lands through a pull request; nothing is pushed straight to main. Each pull
 request gets one review round, then one round of fixes, and then it is merged. Each review comes from a fresh agent
-and is posted on the pull request in full, by that agent, unedited. If your change touches data (catalog entries,
-contracts, semantic models, adapters, storage or export code), data-quality rules and tests, the README and user docs,
-anything security-sensitive (fetchers, the SQL sandbox, workflows, tokens, the hosted server: a sharp-edges
-review), or CI and merge gating (workflows, the ruleset: deployment-pipeline-design and github-actions-templates
-reviews), you'll also see a separate posted review for each matching skill in
-[CLAUDE.md](CLAUDE.md#skills-and-how-to-use-them), in the same round. The fix round is one more fresh agent, started
-with `/fix-round <PR number>`, and it addresses every posted finding.
-Anything the fix round doesn't cover becomes a follow-up issue or a later pull request, which goes through the same
-cycle. There is no second review round, so expect a short, predictable path to merge rather than repeated
-back-and-forth. Every pull request is squash-merged into `main`, and its branch is deleted afterwards.
+that has seen only the pull request, so it reads the change without the author's reasoning, and that agent posts
+it on the pull request in full, unedited. A round is up to three reviews: a code review always, one area review
+chosen by the paths your change touches (security-sensitive code first, then data, then CI and merge gating, then
+docs), and a second area review only when the change spans two of those areas
+([CLAUDE.md](CLAUDE.md#review-round)). A change in none of those areas gets the code review only. For data changes,
+the evaluation's sealed question sets (`make eval` checks them) are the functional review. Then you, the builder,
+run the one fix round ([the fix-round skill](.claude/skills/fix-round/SKILL.md)): answer every posted finding by
+fixing it, filing it as a follow-up or saying why it is not a defect. Anything posted after the fix round starts
+becomes a follow-up issue or a later pull request, which goes through the same cycle. There is no second review
+round, so expect a short, predictable path to merge rather than repeated back-and-forth. Every pull request is
+squash-merged into `main`, and its branch is deleted afterwards.
 
 ## Adding a dataset
 

@@ -1,0 +1,80 @@
+id: cdc_beam_report
+title: BEAM Dashboard - Report Data
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Division of Foodborne, Waterborne, and Environmental Diseases (DFWED), BEAM (Bacteria, Enterics, Ameba, and Mycotics) Dashboard, from the System for Enteric Disease Response, Investigation, and Coordination (SEDRIC)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [enteric]
+# Isolation years 2018 to 2026 at https://data.cdc.gov/resource/jbhn-e8xn.json, read 2026-12-02.
+years: {start: 2018, end: null}
+# State only: the column is a two-letter state code (column description "State"). A few rows carry codes that are
+# not a US state or territory ('??', 'N/', 'NA', 'US', 'AB'); they are kept as published (contract open questions).
+geography: [state]
+shape: surveillance_series
+grain: "One row is one isolation month and year, one state, one source type (Human, Food, Animal or Environment), one isolation source site (Stool, Blood, Urine or Other), one pathogen (Salmonella, STEC, Campylobacter, Shigella or Vibrio) and one serotype or species, holding the number of isolates, the outbreak-associated isolates, new multistate outbreaks, isolates analysed by NARMS for antimicrobial resistance and CDC's figure for outbreak-associated isolates with clinically important antimicrobial resistance."
+refresh: monthly
+licence:
+  # From the publisher's metadata: license "Public Domain U.S. Government" (licenseId USGOV_WORKS), terms
+  # https://www.usa.gov/government-works (https://data.cdc.gov/api/views/jbhn-e8xn.json, read 2026-12-02).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+# APA 7: author, (year), title [Data set], publisher, URL. The publisher's own suggested citation (Socrata metadata,
+# "Suggested Citation") names the dashboard: "Centers for Disease Control and Prevention (CDC). BEAM (Bacteria,
+# Enterics, Amoeba, and Mycotics) Dashboard. Atlanta, Georgia: U.S. Department of Health and Human Services."
+citation: "Centers for Disease Control and Prevention, Division of Foodborne, Waterborne, and Environmental Diseases. (2026). BEAM Dashboard - Report Data [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/jbhn-e8xn (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention, Division of Foodborne, Waterborne, and Environmental Diseases"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: jbhn-e8xn
+  landing_url: https://data.cdc.gov/d/jbhn-e8xn
+  api_url: https://data.cdc.gov/resource/jbhn-e8xn.json
+codebook_url: https://data.cdc.gov/d/jbhn-e8xn
+caveats:
+  - "Counts laboratory isolates, not people or cases: one patient can give more than one isolate (for example from stool and from blood), and only infections that were cultured and sent to the public health laboratory are counted."
+  - "The state is a two-letter code. CDC does not say whether it is the patient's state of residence or the state of the submitting laboratory. A few rows carry codes that are not a US state ('??', 'N/', 'NA', 'US', Canadian provinces); they are kept as published. There is no national total in this table: the 'US' rows are single isolates, so a question about the United States gets only those."
+  - "Human isolates sit beside isolates from food, animals and the environment in the same table; a question about people reads the Human rows only, and the four source types are never added together."
+  - "The month and year are when the isolate was taken (column description 'Isolation month', 'Isolation year'). The latest months are still filling in; CDC does not say how far back they are revised."
+  - "Serotype or species is written as the laboratory reported it, so one serotype can appear under several spellings (for example several spellings of Paratyphi B var. L(+) tartrate+). Spellings are never merged here."
+  - "Salmonella includes the typhoidal serotypes (Typhi and Paratyphi) as well as non-typhoidal ones."
+  - "The column labelled '% Isolates with clinically important antimicrobial resistance' holds whole numbers that are never more than the outbreak-associated isolates and sometimes above 100, so whether it is a percent or a count is an open question; it is shown as published and never read as a percent."
+  - "New multistate outbreaks are counted per state (an outbreak touching three states counts in each) and, separately, once for the whole US in the 'New multistate outbreaks - US' column: the two are never added. A state's count can sit on more than one row of one month (two isolation sites of one serotype), and CDC doesn't say whether those are one outbreak, so it is shown row by row and never added up."
+gbd:
+  # Proposed GBD keys, not reviewed (hard rules 1 and 3): an isolate count is not a GBD measure, so these key a row
+  # to a cause only. GBD 2023's etiologies of Diarrheal diseases name Campylobacter, Shigella, Non-typhoidal
+  # Salmonella and Cholera (IHME connector, list_cause_pathogen_pairs, 2026-12-02). Salmonella here includes Typhi
+  # and Paratyphi, STEC has no GBD pathogen, and Vibrio is not only cholera, so those three key to the parent cause.
+  location_column: state
+  causes:
+    - {condition: "Campylobacter", cause: "Diarrheal diseases", pathogen: "Campylobacter"}
+    - {condition: "Shigella", cause: "Diarrheal diseases", pathogen: "Shigella"}
+    - {condition: "Salmonella", cause: "Enteric infections", pathogen: null}
+    - {condition: "STEC", cause: "Enteric infections", pathogen: null}
+    - {condition: "Vibrio", cause: "Enteric infections", pathogen: null}
+conditions:
+  dimension: pathogen
+  # Provenance: every distinct value of pathogen at https://data.cdc.gov/resource/jbhn-e8xn.json on 2026-12-02.
+  source: "CDC's five pathogens in the BEAM report data (data.cdc.gov jbhn-e8xn, every distinct value of the pathogen column, checked 2 Dec 2026): Salmonella, STEC (Shiga toxin-producing E. coli), Campylobacter, Shigella and Vibrio."
+  labels:
+    - "Salmonella"
+    - "STEC"
+    - "Campylobacter"
+    - "Shigella"
+    - "Vibrio"
+  aliases:
+    - alias: "Shiga toxin-producing E. coli"
+      label: "STEC"
+      source: "https://www.cdc.gov/beam/about/index.html (read 2026-12-02: 'Shiga toxin-producing E. coli (STEC)', the abbreviation the pathogen column uses)"
+      review: publisher_codebook
+    - alias: "Shiga toxin-producing Escherichia coli"
+      label: "STEC"
+      source: "The genus name written out in full (E. coli is Escherichia coli); a declaration for the maintainer to review"
+      review: pending_maintainer_review
+contract: contracts/cdc_beam_report.odcs.yaml
+semantic_model: semantic/cdc_beam_report.yaml
+status: draft
+hosting: public

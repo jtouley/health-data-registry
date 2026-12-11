@@ -39,12 +39,12 @@ import re
 import shutil
 import threading
 from collections import Counter
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import deadline
+from health_data_registry import deadline, golive
+from health_data_registry.build_manifest import BUILD_ID, SHA256
 from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import StagingReport
@@ -149,14 +149,6 @@ def hub_notes(snapshot: dict[str, Any]) -> list[str]:
     unlisted = {str(k): tuple(str(c) for c in v) for k, v in (silver.get("unlisted_codes") or {}).items()}
     report = StagingReport(row_count=int(silver.get("row_count") or 0), unlisted_codes=unlisted)
     return notes + [n for n in report.notes() if n not in notes]
-
-
-def carried_notes(source_manifest: Mapping[str, Any]) -> list[str]:
-    """A source the weekly refresh couldn't refresh is carried forward from the release before: its plain note
-    ("last good from <date>, today's refresh failed: <reason>") travels with every answer from it (publish.py)."""
-    stamp = source_manifest.get("carried_forward")
-    note = stamp.get("note") if isinstance(stamp, Mapping) else None
-    return [str(note)] if note else []
 
 
 def contract_compatible(ds: Dataset, release_version: str, release_sha256: str | None) -> bool:
@@ -307,6 +299,33 @@ def evict(root: Path, max_bytes: int, keep: set[Path]) -> list[Path]:
         p.unlink()
         removed.append(p)
     return removed
+
+
+def release_build(rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
+    """The build a source's release entry names ({build_id, manifest, sha256}), as the release states it: (None,
+    None) for a release made before build manifests. A build that is not a build id and a sha256, or that differs
+    from the release's own `build` or from the sha256 its file list gives build.json, is refused (HubError), so
+    provenance never repeats a claim the release contradicts."""
+    build = sm.get("build")
+    if build is None:
+        return None, None
+    build_id = build.get("build_id") if isinstance(build, dict) else None
+    sha = build.get("sha256") if isinstance(build, dict) else None
+    listed = ((rel.get("files") or {}).get("build.json") or {}).get("sha256")
+    if not (
+        isinstance(build_id, str)
+        and BUILD_ID.fullmatch(build_id)
+        and isinstance(sha, str)
+        and SHA256.fullmatch(sha)
+        and rel.get("build") == build
+        and listed == sha
+    ):
+        raise HubError(
+            "hub_bad_manifest",
+            "The hub release's manifest.json names its build inconsistently, so its sources were not used. Ask "
+            "the maintainer to publish the release again.",
+        )
+    return build_id, sha
 
 
 @dataclass
@@ -522,7 +541,13 @@ class Hub:
             )
         release_cv = str((sm.get("contract") or {}).get("version", ""))
         release_sha = (sm.get("contract") or {}).get("sha256")
-        if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
+        # The go-live gate (golive.py, hard rule 17). A dataset a maintainer kept live until it passes is read only
+        # as the release it was kept from holds it (same contract version, snapshot and data file), so its contract
+        # version is not compared: it was built with the earlier text on purpose. Anything else must have passed.
+        kept = golive.grandfathered_match(ds, sm, rel.get("files") or {})
+        if not kept and (why := golive.stamp_problem(ds, sm)):
+            raise HubError("not_live", golive.not_live_message(ds.entry.title, why))
+        if not kept and not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
             logger.warning(
                 "hub release %s was built with %s contract %s; the server reads %s", ref, ds.id, release_cv,
                 ds.contract.version,
@@ -549,6 +574,7 @@ class Hub:
         allowed = set(Manifest.__dataclass_fields__)
         snap = {k: v for k, v in dict(sm["snapshot"]).items() if k in allowed}
         files = {f"{ds.id}/{k}": str(v["sha256"]) for k, v in (sm.get("files") or {}).items()}
+        build_id, build_sha = release_build(rel, sm)
         m = Manifest(
             **{
                 **snap,
@@ -558,8 +584,10 @@ class Hub:
                 "run_date": str(rel.get("run_date", "")),
                 "release_contract_version": release_cv,
                 "release_files": files,
-                "notes": hub_notes(snap) + carried_notes(sm),
+                "notes": [*hub_notes(snap), *([golive.kept_note(ds)] if kept else [])],
                 "quality": dict(sm.get("quality") or {}),
+                "build_id": build_id,
+                "build_manifest_sha256": build_sha,
             }
         )
         return local, m

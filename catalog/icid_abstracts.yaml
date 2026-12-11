@@ -35,6 +35,9 @@ hosting: private
 private_store: true
 citation: <authors>. <title>. International Journal of Infectious Diseases <volume>(<issue>):<pages>. https://doi.org/<doi>
   (abstract, ICID <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "International Society for Infectious Diseases"
+  publisher: "Elsevier"
 source:
   portal: doi
   host: api.crossref.org
@@ -152,3 +155,8 @@ caveats:
 contract: contracts/icid_abstracts.odcs.yaml
 semantic_model: semantic/icid_abstracts.yaml
 status: draft
+# Every source gets staging, intermediate and mart models (docs/dev/README.md, Adding a dataset).
+dbt_models:
+  status: pending
+  tracked_in: "#283"
+  reason: "Private-store abstract index; its dbt models are being built on branch feat/abstracts-dbt, pull request not yet open."

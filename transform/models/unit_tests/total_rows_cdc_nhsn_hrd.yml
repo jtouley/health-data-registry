@@ -1,0 +1,24 @@
+# Hand-written dbt unit test of the generated is_total_row in int_cdc_nhsn_hrd (the contract's totalRows,
+# jurisdiction = 'USA' OR jurisdiction LIKE 'Region %'). The national row and every region row are CDC's own totals;
+# a state or territory row is not, and neither is a region-like word that isn't CDC's label.
+version: 2
+unit_tests:
+- name: int_cdc_nhsn_hrd_marks_national_and_regional_rows_as_total_rows
+  model: int_cdc_nhsn_hrd
+  given:
+  - input: ref('stg_cdc_nhsn_hrd')
+    rows:
+    - {jurisdiction: USA}
+    - {jurisdiction: Region 1}
+    - {jurisdiction: Region 10}
+    - {jurisdiction: MI}
+    - {jurisdiction: PR}
+    - {jurisdiction: Regional}
+  expect:
+    rows:
+    - {jurisdiction: USA, is_total_row: true}
+    - {jurisdiction: Region 1, is_total_row: true}
+    - {jurisdiction: Region 10, is_total_row: true}
+    - {jurisdiction: MI, is_total_row: false}
+    - {jurisdiction: PR, is_total_row: false}
+    - {jurisdiction: Regional, is_total_row: false}

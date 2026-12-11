@@ -60,10 +60,9 @@ What stands in for a human reviewer, and which parts aren't on yet (the ruleset 
   then one fix round addresses or files every finding before merge ([CLAUDE.md](CLAUDE.md), "How changes
   land"). Requiring every review thread to be resolved before merge is part of #138; until then it's a rule of the
   process, not a setting.
-- **The git hooks run on every commit**, and a `pre-push` hook refuses to move a pull request branch to a commit
-  whose CI hasn't passed on a `pre-pr/` branch. That hook runs on the contributor's machine and has gaps
-  ([docs/dev/README.md](docs/dev/README.md#the-pre-pr-gate)). The server-side rule meant to back it (a ruleset
-  requiring the CI result on every pull request branch) is part of #138.
+- **The git hooks run on every commit**, and a pull request merges only on a green "CI result", the required CI
+  check ([docs/dev/README.md](docs/dev/README.md#the-pr-gate)). The hooks run on the contributor's machine; CI on
+  the pull request is the one full run.
 
 ## Supported versions
 

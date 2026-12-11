@@ -9,6 +9,7 @@ import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -31,6 +32,7 @@ refresh: weekly
 licence: {id: public-domain-us-federal, redistribution: true, terms_url: "https://www.cdc.gov/other/agencymaterials.html"}
 hosting: public
 citation: "CDC. Toy table. https://data.cdc.gov/d/toy0-toy0"
+apa: {author: "Centers for Disease Control and Prevention", publisher: "U.S. Department of Health and Human Services"}
 source:
   portal: socrata
   host: data.cdc.gov
@@ -181,6 +183,54 @@ def _isolated_read_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 @pytest.fixture(autouse=True)
+def _golive_gate_passed(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests of everything but the go-live gate (hard rule 17) run with every synthetic dataset already through it,
+    so a synthetic registry needs no review decisions, sealed runs or dbt models of its own. tests/test_golive.py
+    asks for `golive_enforced` and runs the real gate."""
+    if "golive_enforced" in request.fixturenames:
+        return
+    from health_data_registry import golive
+
+    monkeypatch.setattr(golive, "assess", lambda ds, state: golive.GoLive(True))
+    monkeypatch.setattr(golive, "load_state", lambda root: golive.State())
+    monkeypatch.setattr(golive, "sets_problems", lambda root: [])
+    monkeypatch.setattr(golive, "at_release", lambda ds, root: ds.golive)
+    monkeypatch.setattr(golive, "stamp_problem", lambda ds, source_manifest: None)
+
+
+@pytest.fixture
+def golive_enforced() -> None:
+    """The real go-live gate, as production runs it (see _golive_gate_passed)."""
+
+
+@pytest.fixture(autouse=True)
+def _toy_live_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A toy live-only source in a test's own registry gets its staging and intermediate models compiled here, from
+    its contract, exactly as `make contracts` compiles the real ones into live_models.yml (transform_gen.live_sql),
+    and a mart that passes intermediate through: a toy has no mart model contract. A catalogued source always
+    reads the committed file, whose marts come from contracts/models (tests/test_live_models.py)."""
+    from health_data_registry import live
+    from health_data_registry import transform_gen as tg
+
+    packaged = live.models_for
+
+    def models_for(ds: Any) -> list[dict[str, str]]:
+        if ds.id in live.compiled_models():
+            return packaged(ds)
+        texts = (tg.staging_sql(ds), tg.intermediate_sql(ds))
+        layers = [
+            {"name": f"{layer}_{ds.id}", "materialized": m, "sql": tg.live_sql(ds, text)}
+            for (layer, _folder, m), text in zip(tg.LIVE_LAYERS, texts, strict=True)
+        ]
+        return [
+            *layers,
+            {"name": f"fct_{ds.id}", "materialized": "table", "sql": f'select * from "int_{ds.id}"'},
+        ]
+
+    monkeypatch.setattr(live, "models_for", models_for)
+
+
+@pytest.fixture(autouse=True)
 def _no_straggler_outlives_its_test() -> Iterator[None]:
     """A helper a test left running past its deadline (a slow fake download) is a straggler, which poisons every
     hosted guard; wait for it here so it can't fail whichever test runs next (mutmut runs tests in its own order)."""
@@ -210,3 +260,41 @@ def lake(tmp_path: Path, registry: Registry) -> Path:
         [f],
     )
     return lake
+
+
+# A synthetic code state for builds made in tests: the registry roots tests write are not git checkouts.
+TEST_CODE = {"commit": "0" * 40, "uv_lock_sha256": "1" * 64, "uncommitted_sha256": None}
+TEST_ENGINES = {"python": "3.12.0", "dbt-core": "1.12.7", "dbt-duckdb": "1.10.0", "duckdb": "1.4.0"}
+
+
+def pin_toy_build(registry: Registry, lake: Path) -> dict[str, Any]:
+    """The pinned part of a build of `lake`, with a minimal dbt project in the registry root if it has none."""
+    from health_data_registry import build_manifest as bm
+
+    project = registry.root / bm.DBT_PROJECT
+    if not project.is_file():
+        project.parent.mkdir(parents=True, exist_ok=True)
+        project.write_text("name: toy\nvars:\n  near_zero_ytd_max: 1\n")
+    return bm.pin(registry, lake, code=TEST_CODE, engine_versions=TEST_ENGINES)
+
+
+def pass_toy_build(registry: Registry, lake: Path, *, servable: bool = True) -> str:
+    """Record a build of `lake` that passed (or was held by) the gate, as the gate writes it; returns its id."""
+    from health_data_registry import build_manifest as bm
+    from health_data_registry import release_gate as rg
+
+    pinned = pin_toy_build(registry, lake)
+    build = rg.Build(
+        build_id=bm.build_id_of(pinned),
+        generated_at="2026-11-25T12:00:00Z",
+        dbt_version="1.12.7",
+        invocation_id="inv-toy",
+        models_built=1,
+        tests_passed=1,
+        passed=[{"test": "toy_cases_has_rows", "node": "test.toy.toy_cases_has_rows.1"}],
+        data_failures=[] if servable else [{"test": "toy_cases_codes", "failures": 2}],
+    )
+    bm.write_manifest(lake, bm.manifest_of(pinned, build))
+    if servable:
+        bm.point_latest(lake, build.build_id)
+    return build.build_id

@@ -5,9 +5,10 @@ dataset: cdc_nssp_ed_trajectories
 # Only the three single-virus state and national metrics feed a series (get_series). The combined metric and the
 # four *_hsa metrics are defined for the analysis path (Engine.query_metric) and for search; no tool serves them
 # yet, and query_sql reaches the same rows. Each is tested in tests/test_source_cdc_nssp_ed_trajectories.py.
-version: 0.1.0
+# 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
+version: 0.2.0
 dimensions:
-  - {name: week_ending, column: week_end, type: time, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the week the emergency department visits are counted in."}
+  - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the week the emergency department visits are counted in."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States row sits beside its states, and each state's own row beside its county rows", description: "The state (or District of Columbia) the row belongs to, or United States for the national row."}
   - {name: area_basis, column: trend_source, type: categorical, non_additive: true, non_additive_reason: "national, state and Health Service Area figures cover overlapping visits", description: "Which area the figures were computed for: State, United States, or HSA (the county's Health Service Area)."}
   - {name: county, column: county, type: categorical, non_additive: true, non_additive_reason: "counties of one Health Service Area carry the same shared figure, and All is the whole state", description: "The county the row is reported for, by name, or All on the state and national rows."}

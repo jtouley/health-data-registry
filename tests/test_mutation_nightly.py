@@ -303,34 +303,17 @@ def test_the_gate_fails_closed_on_any_error(mn: ModuleType, capsys: pytest.Captu
 
 
 @reads_workflows
-def test_mutation_blocks_no_data_or_code_release() -> None:
-    """The maintainer's decision of 2 Dec 2026 (hard rule 13): mutation blocks nothing, data or code; survivors
-    are issues. No release path runs the gate or waits for a job that does."""
+def test_every_release_path_waits_for_the_gate() -> None:
     wf = ROOT / ".github" / "workflows"
-    for name in ("release.yml", "deploy-space.yml", "refresh.yml"):
-        text = (wf / name).read_text(encoding="utf-8")
-        jobs = yaml.safe_load(text)["jobs"]
-        assert "mutation-gate" not in jobs, name
-        assert "mutation_nightly.py gate" not in text, name
-        for job in jobs.values():
-            needs = job.get("needs") or []
-            assert "mutation-gate" not in ([needs] if isinstance(needs, str) else needs), name
-
-
-@reads_workflows
-def test_mutation_runs_after_each_merge_to_main_and_nightly() -> None:
-    on = yaml.safe_load((ROOT / ".github" / "workflows" / "mutation.yml").read_text(encoding="utf-8"))[True]
-    assert on["push"] == {"branches": ["main"]}
-    assert on["schedule"]
-
-
-def test_the_advisory_gate_warns_and_never_fails(mn: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
-    def broken(path: str) -> Any:
-        raise OSError("api down")
-
-    assert mn.main(["gate", "--repo", REPO, "--sha", SHA, "--advisory"], broken, lambda *a: None) == 0
-    out = capsys.readouterr().out
-    assert "::warning::" in out and "::error::" not in out
+    for name, job in [("release.yml", "build"), ("deploy-space.yml", "deploy"), ("refresh.yml", "publish")]:
+        jobs = yaml.safe_load((wf / name).read_text(encoding="utf-8"))["jobs"]
+        needs = jobs[job]["needs"]
+        assert "mutation-gate" in ([needs] if isinstance(needs, str) else needs), name
+        gate = jobs["mutation-gate"]
+        assert gate["permissions"] == {"contents": "read", "actions": "read", "issues": "read"}, name
+        run = gate["steps"][-1]["run"]
+        assert run == 'python3 scripts/mutation_nightly.py gate --repo "${REPO}" --sha "${SHA}"', name
+        assert gate["steps"][-1]["env"]["SHA"] == "${{ github.sha }}", name
 
 
 @reads_workflows

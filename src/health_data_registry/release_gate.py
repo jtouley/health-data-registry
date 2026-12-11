@@ -21,25 +21,37 @@ model, one named test per contract quality rule, and each generated dbt-expectat
 test must pass, or warn when its rule is warn-severity. A missing or unreadable artifact holds it too. Every pass
 is kept too (Build.passed), by test and rule, so the build record says which rules qualified the data.
 
-The build id is a content hash of the build's inputs (build_inputs: each stored dataset's sorted raw sha256s,
-each contract's version and file hash, the dbt vars and the code commit), never of a snapshot id, dbt's run id,
-its thread count or the clock, so the same inputs always give the same id.
+The build id is the hash of the build's pinned inputs (build_manifest.py, ADR 0017 section 2): every snapshot id
+and raw sha256 dbt read, the contracts, semantic models and dbt project files, the code commit and uv.lock, the
+engine versions and the dbt vars. Never dbt's run id, its thread count or the clock, so the same inputs always give
+the same id. The CLI's check also re-derives the pin made before dbt ran from its own checkout, lake and installed
+engines and holds the release unless they match. With a pin, it also holds:
+
+    a build of uncommitted code;
+    a run record that does not name the pin's build id (metadata.env.HDR_BUILD_ID, which the dbt_raw plugin
+    checks against the pin it reads), so a run that read LATEST instead of the pin is never passed;
+    a run record from another dbt than the pinned one;
+    a run that was not a plain `dbt build` of the whole project: dbt vars, a selection or exclusion, --empty,
+    --sample, or deferral to another state on its command line;
+    a test the project declares with no result.
+
+On a pass it writes the build manifest, builds/<build_id>/build.json (the pinned part and this verdict,
+byte-identical on a rerun), and points builds/LATEST at it; export-public publishes that manifest with the release.
+A hold writes no build manifest and removes builds/LATEST.
 
 Two steps, so "served" is only ever recorded for a release that was uploaded:
 
-    check     `gate --target T --ops O`: records the build in ops/builds.jsonl and its verdict, pass or hold, in
+    check     `gate --target T --ops O`: records the build in ops/builds.jsonl (the run log: dbt's run id, its
+              time and thread count, and the build manifest's sha256) and its verdict, pass or hold, in
               ops/serving_log.jsonl. A hold exits 1, so the refresh uploads nothing and the release served
               before stays served. ops/SERVING is not touched.
     confirm   `gate --confirm <tag>`: after export-public has uploaded and tagged the release, records
               `serve` with the exact tag export-public created (release-<run date>, or release-<run date>.N for
               a correction) and swaps ops/SERVING to it. Only a build that passed the check can be confirmed.
 
-Per source (the weekly refresh, one job per source): each source's dbt build is scoped to that source
-(source_scope: every node whose only raw source is it, plus every node that reads no raw source, such as the
-reference models), and judged on its own: its expected models and tests (expected_for), its inputs (build_inputs
-with `only`), its build id. `gate --runs DIR --source ID ...` records one build and verdict per source, so a source
-that fails never holds another; `--confirm` then records the release served once, naming each source's build.
-Models that read more than one source (review queues) are not part of any source's build.
+The go-live gate (golive.py, hard rule 17) is recorded with every verdict: which `hosting: public` datasets passed
+it, which a maintainer kept live until they pass, and what each other one still needs (golive_summary). The
+release export leaves the not-ready ones out; the gate's log keeps why, beside the build.
 
 The three files live under the lake ($HDR_LAKE/ops by default) and never in git (hard rule 5). The weekly refresh
 keeps them between runs in the private ops dataset <owner>/health-data-registry-ops-release-gate
@@ -52,11 +64,14 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from health_data_registry import build_manifest as bm
+from health_data_registry.build_manifest import build_id_of
 
 BUILDS = "builds.jsonl"
 SERVING_LOG = "serving_log.jsonl"
@@ -91,131 +106,24 @@ class Expected:
 def expected_from(registry: Any) -> Expected:
     """The models and named tests the contracts say a build must have (transform_gen names them)."""
     from health_data_registry.quality import rules_for
-    from health_data_registry.transform_gen import dq_test_severities, generate, model_contracts, stored
+    from health_data_registry.transform_gen import (
+        dq_test_severities,
+        generate,
+        live_model_names,
+        model_contracts,
+        stored,
+    )
 
+    # A live-only source's models are disabled on the lake (they run in memory on each live read instead), so a
+    # lake build never has them; the fixture build in CI does.
     models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
     models |= {c.id for _path, c in model_contracts(registry.root)}
+    models -= live_model_names(registry)
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
     # The generated dbt-expectations checks: reconciliation, freshness and value ranges.
     for ds in stored(registry):
         tests |= dq_test_severities(ds)
     return Expected(frozenset(models), tests)
-
-
-def expected_for(registry: Any, dataset_id: str, scope_names: frozenset[str]) -> Expected:
-    """What one source's scoped build must have: the models generated from its contract, every model contract's
-    model in its scope (a shared reference, or a review queue that reads only this source), and its tests."""
-    from health_data_registry.quality import rules_for
-    from health_data_registry.transform_gen import dataset_models, dq_test_severities, model_contracts
-
-    ds = registry.get(dataset_id)
-    models = set(dataset_models(ds)) | {
-        c.id for _p, c in model_contracts(registry.root) if c.id in scope_names
-    }
-    tests = {f"{ds.id}_{r.id}": r.severity for r in rules_for(ds.contract)} | dq_test_severities(ds)
-    return Expected(frozenset(models), tests)
-
-
-def source_scope(manifest: Mapping[str, Any], dataset_id: str) -> frozenset[str]:
-    """The unique ids of one source's build, from dbt's manifest: every model, test and unit test whose only raw
-    source (transform_gen.RAW_SOURCE) is `dataset_id`, and every one that reads no raw source at all (the shared
-    references). A node that reads two raw sources belongs to no source's build. Empty when the manifest doesn't
-    declare the source."""
-    from health_data_registry.transform_gen import RAW_SOURCE
-
-    raw = {
-        uid
-        for uid, s in (manifest.get("sources") or {}).items()
-        if isinstance(s, Mapping) and s.get("source_name") == RAW_SOURCE
-    }
-    mine = {uid for uid in raw if (manifest["sources"][uid] or {}).get("name") == dataset_id}
-    if not mine:
-        return frozenset()
-    parents: Mapping[str, list[str]] = manifest.get("parent_map") or {}
-    memo: dict[str, frozenset[str]] = {}
-
-    def raw_of(uid: str, seen: frozenset[str] = frozenset()) -> frozenset[str]:
-        if uid in raw:
-            return frozenset({uid})
-        if uid in memo:
-            return memo[uid]
-        if uid in seen:  # a cycle can't come from dbt; read as no raw source rather than loop
-            return frozenset()
-        out: frozenset[str] = frozenset()
-        for p in parents.get(uid) or []:
-            out |= raw_of(p, seen | {uid})
-        memo[uid] = out
-        return out
-
-    nodes = {**(manifest.get("nodes") or {}), **(manifest.get("unit_tests") or {})}
-    return frozenset(uid for uid in nodes if raw_of(uid) <= mine)
-
-
-def scope_models(manifest: Mapping[str, Any], scope: frozenset[str]) -> list[str]:
-    """The model, seed and snapshot names in `scope`: what `dbt build --select` takes for one source (tests follow
-    with --indirect-selection buildable)."""
-    nodes = manifest.get("nodes") or {}
-    return sorted(
-        str(nodes[u].get("name")) for u in scope if u in nodes and _kind(u, nodes[u]) in BUILT_TYPES
-    )
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-DBT_PROJECT = Path("transform/dbt_project.yml")
-
-
-def build_inputs(registry: Any, lake: Path, commit: str, *, only: str | None = None) -> dict[str, Any]:
-    """Everything a build is made from, and nothing about how it ran, for its content-hash id: the code commit;
-    for each stored dataset the sorted sha256s of the raw bytes its LATEST snapshot was made from (an empty list
-    when the lake has none) and its contract's version and file hash; each model contract's file hash; the sha256 of
-    the owner-decision export (decisions.export_dir, the one place the registry and dbt's plugin read it from; None
-    when there is none); and the dbt project's vars. Not the snapshot id or retrieval time: fetching identical bytes
-    again gives the same id (the snapshot id stays in each row and manifest as provenance). Not dbt's run id, thread count or the clock.
-    Vars passed on dbt's command line (--vars) are not read: the workflow passes none, so a run that adds some
-    must add them here too. With `only`, the one stored dataset of a per-source build. Raises GateInputMissing when
-    a snapshot, contract or the dbt project can't be read."""
-    import yaml
-
-    from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
-    from health_data_registry.store import latest_snapshot
-    from health_data_registry.transform_gen import model_contracts, stored
-
-    datasets: dict[str, Any] = {}
-    try:
-        for ds in stored(registry):
-            if only is not None and ds.id != only:
-                continue
-            found = latest_snapshot(lake, ds.id)
-            datasets[ds.id] = {
-                "raw_sha256": sorted(found[1].raw_sha256) if found else [],
-                "contract_version": ds.contract.version,
-                "contract_sha256": _sha256(registry.root / ds.entry.contract),
-            }
-        models = {c.id: _sha256(registry.root / p) for p, c in model_contracts(registry.root)}
-        # The control-plane export dbt read (ADR 0017): the sha256 its manifest names, checked against the file.
-        export = read_export(export_dir(registry.root))
-        control_plane = {EXPORT_ID: export[1]["sha256"] if export else None}
-        project = registry.root / DBT_PROJECT
-        # A missing project can't have built anything: read_text raises, and the release is held.
-        dbt_vars = (yaml.safe_load(project.read_text(encoding="utf-8")) or {}).get("vars") or {}
-    except (OSError, ValueError, yaml.YAMLError) as e:
-        raise GateInputMissing(f"the build's inputs could not be read ({e}); the release is held") from e
-    return {
-        "commit": commit,
-        "datasets": datasets,
-        "model_contracts": models,
-        "control_plane": control_plane,
-        "dbt_vars": dbt_vars,
-    }
-
-
-def build_id_of(inputs: Mapping[str, Any]) -> str:
-    """The same inputs always give the same id."""
-    canonical = json.dumps(inputs, sort_keys=True, separators=(",", ":"))
-    return "build-" + hashlib.sha256(canonical.encode()).hexdigest()[:12]
 
 
 @dataclass(frozen=True)
@@ -233,6 +141,9 @@ class Build:
     warnings: list[dict[str, Any]] = field(default_factory=list)
     incomplete: list[str] = field(default_factory=list)
     tests_passed: int = 0
+    # What the build read does not match what it pinned, or can't be published (build_manifest.py).
+    input_problems: list[str] = field(default_factory=list)
+    threads: int | None = None  # run metadata, never in the build id or the build manifest
     # Every check that passed, by test name with its rule, dimension and severity (dbt's run_results.json), so an
     # answer can cite the rule that qualified it, not only the ones that failed.
     passed: list[dict[str, Any]] = field(default_factory=list)
@@ -240,7 +151,8 @@ class Build:
     @property
     def servable(self) -> bool:
         return not (
-            self.model_errors
+            self.input_problems
+            or self.model_errors
             or self.skipped
             or self.rule_errors
             or self.not_evaluated
@@ -250,7 +162,7 @@ class Build:
 
     def reason(self) -> str:
         """Why the build is held, in plain words; empty when it can be served."""
-        parts = list(self.incomplete)
+        parts = [*self.input_problems, *self.incomplete]
         if self.model_errors:
             parts.append(f"{len(self.model_errors)} model(s) failed to build")
         if self.skipped:
@@ -259,7 +171,7 @@ class Build:
             )
         if self.rule_errors:
             parts.append(f"{len(self.rule_errors)} check(s) could not run")
-        empty = [f["test"] for f in self.not_evaluated if f.get("reason") != "no_result"]
+        empty = [f["test"] for f in self.not_evaluated if f.get("reason") not in ("no_result", "not_run")]
         if empty:
             parts.append(
                 f"{len(empty)} check(s) could not be judged, having no values to check ({', '.join(empty)})"
@@ -267,6 +179,11 @@ class Build:
         absent = [f["test"] for f in self.not_evaluated if f.get("reason") == "no_result"]
         if absent:
             parts.append(f"{len(absent)} check(s) the contracts expect have no result ({', '.join(absent)})")
+        left_out = [f["test"] for f in self.not_evaluated if f.get("reason") == "not_run"]
+        if left_out:
+            parts.append(
+                f"{len(left_out)} check(s) the dbt project declares have no result ({', '.join(left_out)})"
+            )
         if self.data_failures:
             names = ", ".join(f["test"] for f in self.data_failures)
             parts.append(f"{len(self.data_failures)} error-severity check(s) failed ({names})")
@@ -294,20 +211,18 @@ def read_build(
     *,
     expected: Expected | None = None,
     inputs: Mapping[str, Any] | None = None,
-    scope: frozenset[str] | None = None,
+    problems: Sequence[str] = (),
 ) -> Build:
     """Sort one dbt build (target/run_results.json and target/manifest.json) into the gate's outcomes.
 
     With `expected`, every expected model must have built and every expected test must have passed (or warned,
-    for a warn-severity rule). With `inputs`, the build id is their content hash (build_id_of); without, it is a
-    hash of the run record (tests only). With `scope` (a source's build, source_scope), only those nodes are
-    judged: each must have run, and a result outside it is not this source's.
+    for a warn-severity rule). With `inputs` (the build's pinned part), the build id is their hash (build_id_of),
+    and the run must come from the pinned dbt and pass no dbt vars on its command line; without, the id is a hash
+    of the run record (tests only). `problems` are the caller's own reasons to hold (the pin doesn't match).
     """
     results = _read(target / "run_results.json")
     manifest = _read(target / "manifest.json")
     nodes: dict[str, Any] = {**(manifest.get("nodes") or {}), **(manifest.get("unit_tests") or {})}
-    if scope is not None:
-        nodes = {u: n for u, n in nodes.items() if u in scope}
     meta = results.get("metadata") or {}
     model_errors: list[dict[str, str]] = []
     skipped: list[dict[str, str]] = []
@@ -319,8 +234,6 @@ def read_build(
     built = passed = 0
     seen: set[str] = set()
     rows = results.get("results") or []
-    if scope is not None:
-        rows = [r for r in rows if str(r.get("unique_id", "")) in scope]
     for r in rows:
         uid, status = str(r.get("unique_id", "")), str(r.get("status", ""))
         seen.add(uid)
@@ -340,6 +253,7 @@ def read_build(
             test_meta = config.get("meta") or node.get("meta") or {}
             item = {
                 "test": name,
+                "node": uid,  # dbt's unique id: two tests may share a name (the build manifest keys by it)
                 "type": kind,
                 "severity": "error"
                 if kind == "unit_test"
@@ -364,15 +278,27 @@ def read_build(
                 if severity == "warn":
                     warnings.append({**item, "error": message})
                 else:
-                    unjudged.append({"test": name, "type": kind, "error": message})
+                    unjudged.append({"test": name, "node": uid, "type": kind, "error": message})
             else:  # error, or a status this gate does not know: the check did not run
-                rule_errors.append({"test": name, "type": kind, "error": message or status})
+                rule_errors.append({"test": name, "node": uid, "type": kind, "error": message or status})
         elif status != "success":  # any other resource type: fail closed on anything but success
             model_errors.append({"model": name, "type": kind, "error": message or status})
     for uid, node in nodes.items():  # a node the project declares but the run never reached
-        if _kind(uid, node) in BUILT_TYPES and uid not in seen:
+        if uid in seen:
+            continue
+        if _kind(uid, node) in BUILT_TYPES:
             model_errors.append(
                 {"model": str(node.get("name") or uid), "type": _kind(uid, node), "error": "not built"}
+            )
+        elif _kind(uid, node) in TEST_TYPES:  # a test left out of the run (--exclude) is never a pass
+            unjudged.append(
+                {
+                    "test": str(node.get("name") or uid),
+                    "node": uid,
+                    "type": _kind(uid, node),
+                    "error": "declared by the project, no result",
+                    "reason": "not_run",
+                }
             )
     incomplete = []
     if not rows:
@@ -394,10 +320,15 @@ def read_build(
             "one build"
         )
     if expected is not None:
-        _check_expected(expected, rows, nodes, model_errors, unjudged, failures)
+        project = str((manifest.get("metadata") or {}).get("project_name") or "")
+        _check_expected(expected, rows, nodes, project, model_errors, unjudged, failures)
     generated = str(meta.get("generated_at") or "")
+    raw_args = results.get("args")
+    args: Mapping[str, Any] = raw_args if isinstance(raw_args, Mapping) else {}
+    input_problems = list(problems) + _live_only_problems(nodes)
     if inputs is not None:
         build_id = build_id_of(inputs)
+        input_problems += _run_problems(meta, args, inputs)
     else:
         build_id = "build-" + hashlib.sha256(f"{invocation}|{generated}".encode()).hexdigest()[:12]
     return Build(
@@ -414,35 +345,139 @@ def read_build(
         warnings=warnings,
         incomplete=incomplete,
         tests_passed=passed,
+        input_problems=input_problems,
+        threads=_int(args.get("threads")),
         passed=passes,
     )
+
+
+def _int(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+# dbt flags that would let a run pass without building and testing every pinned row: a selection or exclusion,
+# --empty and --sample (sources and refs read no or some rows), and deferral to another state's relations.
+_NARROWING = (
+    "select",
+    "exclude",
+    "selector",
+    "resource_types",
+    "exclude_resource_types",
+    "empty",
+    "sample",
+    "defer",
+    "defer_state",
+    "state",
+    "favor_state",
+)
+
+
+def _run_problems(meta: Mapping[str, Any], args: Mapping[str, Any], pinned: Mapping[str, Any]) -> list[str]:
+    """A run that isn't the build its pin describes: one that did not read the pin, another dbt, vars the pin
+    doesn't record, or a run narrowed by its command line."""
+    out = []
+    env = meta.get("env")
+    recorded = env.get(bm.BUILD_ID_ENV) if isinstance(env, Mapping) else None
+    if recorded != build_id_of(pinned):
+        out.append(
+            f"dbt's run record names build {recorded or '(none)'}, not the pinned {build_id_of(pinned)}, so the "
+            "run may have read LATEST instead of the pin; run dbt with HDR_BUILD_PIN and "
+            f"DBT_ENV_CUSTOM_ENV_{bm.BUILD_ID_ENV} set from `health-data-registry pin-build`"
+        )
+    pinned_dbt = (pinned.get("engines") or {}).get("dbt-core")
+    ran = str(meta.get("dbt_version") or "")
+    if ran != pinned_dbt:
+        out.append(
+            f"dbt {ran or '(unknown)'} made the run record, but the build pinned dbt-core {pinned_dbt}"
+        )
+    cli_vars = args.get("vars")
+    if cli_vars not in (None, {}, "", "{}"):
+        out.append(
+            "the run was given dbt vars on its command line, which the build manifest does not pin; set them in "
+            f"transform/dbt_project.yml (never {LIVE_VAR}: a lake build leaves the live-only sources' models off)"
+        )
+    pinned_vars = pinned.get("vars")
+    if isinstance(pinned_vars, Mapping) and pinned_vars.get(LIVE_VAR) not in (
+        None,
+        False,
+        "false",
+        "False",
+        0,
+    ):
+        out.append(
+            f"the build pins the dbt var {LIVE_VAR} on, which builds the models of sources whose terms forbid "
+            "storing them (ADR 0009); remove it from transform/dbt_project.yml"
+        )
+    if args.get("which") != "build":
+        out.append(f"the run was `dbt {args.get('which') or '(unknown)'}`, not `dbt build`")
+    narrowed = sorted(k for k in _NARROWING if args.get(k) not in (None, False, "", [], {}))
+    if narrowed:
+        out.append(
+            "the run was narrowed on its command line ("
+            + ", ".join(f"--{k.replace('_', '-')}" for k in narrowed)
+            + "), so it did not build and test every pinned row"
+        )
+    return out
+
+
+# The tag and dbt var transform_gen gives a live-only source's models (its LIVE_TAG and LIVE_VAR), kept here so the
+# gate judges a run without importing the generator; a test checks the two agree.
+LIVE_TAG = "live_only"
+LIVE_VAR = "live_only_models"
+
+
+def _live_only_problems(nodes: Mapping[str, Any]) -> list[str]:
+    """A lake build never has a live-only source's models (ADR 0009: their publisher's data is never stored), so a
+    run whose manifest declares any, whatever turned them on, is held."""
+    found = sorted(
+        str(node.get("name") or uid)
+        for uid, node in nodes.items()
+        if isinstance(node, Mapping)
+        and LIVE_TAG in [*(node.get("tags") or []), *((node.get("config") or {}).get("tags") or [])]
+    )
+    if not found:
+        return []
+    shown = ", ".join(found[:5]) + (", ..." if len(found) > 5 else "")
+    return [
+        f"the run declares {len(found)} model(s) or test(s) of sources read live and never stored ({shown}), "
+        "which a lake build never has (ADR 0009)"
+    ]
 
 
 def _check_expected(
     expected: Expected,
     rows: list[Any],
     nodes: Mapping[str, Any],
+    project: str,
     model_errors: list[dict[str, str]],
     unjudged: list[dict[str, str]],
     failures: list[dict[str, Any]],
 ) -> None:
     """Every model and test the contracts expect must be in the run record with an acceptable status. An expected
     test with no result was never evaluated (issue #222): it holds the release under that label, apart from a
-    rule that ran and errored and from a data failure."""
-    status: dict[str, str] = {}
+    rule that ran and errored and from a data failure.
+
+    Results are matched by resource type, package and name, so a model and a test that share a name, or a node of
+    an installed package, never stand in for one another; an expected model must be a model and an expected test
+    a data test of this project (`project`, the manifest's project_name)."""
+    status: dict[tuple[str, str, str], list[str]] = {}
     for r in rows:
         uid = str(r.get("unique_id", ""))
-        status[str((nodes.get(uid) or {}).get("name") or uid.split(".")[-1])] = str(r.get("status", ""))
+        node = nodes.get(uid) or {}
+        parts = uid.split(".")
+        package = str(node.get("package_name") or (parts[1] if len(parts) > 2 else ""))
+        key = (_kind(uid, node), package, str(node.get("name") or parts[-1]))
+        status.setdefault(key, []).append(str(r.get("status", "")))
     for name in sorted(expected.models):
-        if name not in status:
+        if ("model", project, name) not in status:
             model_errors.append(
                 {"model": name, "type": "model", "error": "expected by the contracts, not built"}
             )
     for name, severity in sorted(expected.tests.items()):
-        got = status.get(name)
+        got = status.get(("test", project, name))
         if got is None:
             unjudged.append({"test": name, "type": "test", "error": NO_RESULT, "reason": "no_result"})
-        elif got == "warn" and severity != "warn":  # the run downgraded an error-severity rule
+        elif "warn" in got and severity != "warn":  # the run downgraded an error-severity rule
             failures.append(
                 {"test": name, "type": "test", "severity": severity, "dimension": None, "failures": None}
             )
@@ -487,13 +522,26 @@ def _now(now: datetime | None) -> str:
     return (now or datetime.now(UTC)).astimezone(UTC).isoformat()
 
 
+def golive_summary(registry: Any) -> dict[str, Any]:
+    """The go-live gate as this release judges it (golive.at_release), for every `hosting: public` dataset."""
+    from health_data_registry import golive
+
+    rows = {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}
+    return {
+        "live": sorted(k for k, v in rows.items() if v.status == "live"),
+        "kept_until_passed": sorted(k for k, v in rows.items() if v.status == "grandfathered"),
+        "not_live": {k: list(v.missing) for k, v in sorted(rows.items()) if v.status == "not_live"},
+    }
+
+
 def decide(
     ops: Path,
     build: Build,
     *,
     now: datetime | None = None,
     run_date: str | None = None,
-    source: str | None = None,
+    manifest_sha256: str | None = None,
+    golive: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Record the build and its verdict (pass or hold); returns the serving-log row written. SERVING is untouched:
     a passed build is served only once its upload is confirmed (confirm). A pass records the dbt run it judged
@@ -502,22 +550,30 @@ def decide(
     previous = serving(ops)
     read_log(ops, BUILDS)  # an unreadable log holds the release before anything is appended to it
     read_log(ops, SERVING_LOG)
-    named = {"source": source} if source else {}
-    _append(ops / BUILDS, {**asdict(build), "recorded_at": at, "servable": build.servable, **named})
+    _append(
+        ops / BUILDS,
+        {
+            **asdict(build),
+            "recorded_at": at,
+            "servable": build.servable,
+            "build_manifest_sha256": manifest_sha256,
+        },
+    )
     kept = previous["release_ref"] if previous else None
     if build.servable:
         row = {"at": at, "action": "pass", "build_id": build.build_id, "serving": kept,
                "warnings": len(build.warnings), "invocation_id": build.invocation_id,
-               "run_date": run_date, **named}  # fmt: skip
+               "run_date": run_date}  # fmt: skip
     else:
-        row = {"at": at, "action": "hold", "build_id": build.build_id, "kept": kept, "reason": build.reason(),
-               **named}  # fmt: skip
+        row = {"at": at, "action": "hold", "build_id": build.build_id, "kept": kept, "reason": build.reason()}
+    if golive is not None:
+        row["golive"] = dict(golive)
     _append(ops / SERVING_LOG, row)
     return row
 
 
-def _confirmable(ops: Path, build: Build, release_ref: str) -> None:
-    """Raises ValueError unless `build` passed the check for a run date that `release_ref` is a release of."""
+def confirm(ops: Path, build: Build, release_ref: str, *, now: datetime | None = None) -> dict[str, Any]:
+    """After the upload: record `serve` for the tag export-public created and swap SERVING to it."""
     if not RELEASE_TAG.fullmatch(release_ref):
         raise ValueError(
             f"{release_ref!r} is not a release tag (release-<run date>, or release-<run date>.N)"
@@ -549,55 +605,22 @@ def _confirmable(ops: Path, build: Build, release_ref: str) -> None:
         raise ValueError(
             f"{release_ref} is not a release of run date {run_date}, the run build {build.build_id} passed for"
         )
-
-
-def _serve(ops: Path, release_ref: str, build_id: str, row: dict[str, Any], extra: Mapping[str, Any]) -> None:
+    at = _now(now)
+    previous = serving(ops)
+    row = {"at": at, "action": "serve", "release_ref": release_ref, "build_id": build.build_id,
+           "previous": previous["release_ref"] if previous else None, "warnings": len(build.warnings)}  # fmt: skip
     ops.mkdir(parents=True, exist_ok=True)
     tmp = ops / f".{SERVING}.{os.getpid()}.tmp"
     tmp.write_text(
-        json.dumps({"release_ref": release_ref, "build_id": build_id, "since": row["at"], **extra}) + "\n",
+        json.dumps({"release_ref": release_ref, "build_id": build.build_id, "since": at}) + "\n",
         encoding="utf-8",
     )
     os.replace(tmp, ops / SERVING)
     _append(ops / SERVING_LOG, row)
-
-
-def confirm(ops: Path, build: Build, release_ref: str, *, now: datetime | None = None) -> dict[str, Any]:
-    """After the upload: record `serve` for the tag export-public created and swap SERVING to it."""
-    _confirmable(ops, build, release_ref)
-    previous = serving(ops)
-    row = {"at": _now(now), "action": "serve", "release_ref": release_ref, "build_id": build.build_id,
-           "previous": previous["release_ref"] if previous else None, "warnings": len(build.warnings)}  # fmt: skip
-    _serve(ops, release_ref, build.build_id, row, {})
     return row
 
 
-def release_build_id(builds: Mapping[str, str]) -> str:
-    """One id for a release made of per-source builds: the same builds always give the same id."""
-    return build_id_of({"sources": dict(sorted(builds.items()))})
-
-
-def confirm_sources(
-    ops: Path, builds: Mapping[str, Build], release_ref: str, *, now: datetime | None = None
-) -> dict[str, Any]:
-    """After the upload of a per-source release: every source refreshed in it must have passed for this run date;
-    SERVING then names each source's build. A source carried forward keeps the build it was served with."""
-    if not builds:
-        raise ValueError("no source's build was named, so nothing can be confirmed")
-    for b in builds.values():
-        _confirmable(ops, b, release_ref)
-    previous = serving(ops)
-    kept = dict((previous or {}).get("builds") or {})
-    ids = {**kept, **{s: b.build_id for s, b in builds.items()}}
-    build_id = release_build_id(ids)
-    row = {"at": _now(now), "action": "serve", "release_ref": release_ref, "build_id": build_id,
-           "previous": previous["release_ref"] if previous else None, "builds": ids,
-           "refreshed": sorted(builds), "warnings": sum(len(b.warnings) for b in builds.values())}  # fmt: skip
-    _serve(ops, release_ref, build_id, row, {"builds": ids})
-    return row
-
-
-def _hold(ops: Path, reason: str) -> None:
+def hold(ops: Path, reason: str) -> None:
     """Log a hold that has no build to record (no run record); never raises over unreadable ops state."""
     try:
         previous = serving(ops)
@@ -617,25 +640,62 @@ def run(
     expected: Expected | None = None,
     inputs: Mapping[str, Any] | None = None,
     run_date: str | None = None,
+    problems: Sequence[str] = (),
+    lake: Path | None = None,
+    golive: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
-    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release."""
+    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
+
+    With `inputs` (the pin) and `lake`, a build that passed is written to builds/<build_id>/build.json and
+    builds/LATEST points at it. A hold writes no build manifest (the run log records it), so a hold for a passing
+    reason never stops a later run of the same inputs, and it removes builds/LATEST, so nothing is published from
+    an earlier pass. A manifest already there with other bytes holds the build."""
     try:
-        build = read_build(target, expected=expected, inputs=inputs)
+        build = read_build(target, expected=expected, inputs=inputs, problems=problems)
     except GateInputMissing as e:
-        _hold(ops, str(e))
+        if lake is not None:
+            bm.clear_latest(lake)
+        hold(ops, str(e))
         return False, str(e)
+    written: Path | None = None
+    sha = None
+    if inputs is not None and lake is not None and build.servable:
+        try:
+            written = bm.write_manifest(lake, bm.manifest_of(inputs, build))
+            sha = bm.sha256_file(written)
+        except bm.BuildManifestError as e:
+            build = replace(build, input_problems=[*build.input_problems, str(e)])
+    if lake is not None and not build.servable:
+        bm.clear_latest(lake)
     try:
-        row = decide(ops, build, run_date=run_date)
+        row = decide(ops, build, run_date=run_date, manifest_sha256=sha, golive=golive)
     except GateStateUnreadable as e:
+        if lake is not None:
+            bm.clear_latest(lake)
         return False, f"The release is held: {e}. Restore the file from the ops dataset, then run again."
+    where = f" Its build manifest is {written}." if written else ""
     if row["action"] == "pass":
+        if written is not None and lake is not None:
+            bm.point_latest(lake, build.build_id)
         warn = f", with {len(build.warnings)} warning(s)" if build.warnings else ""
         return (
             True,
-            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.",
+            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.{where}"
+            + _golive_lines(golive),
         )
     kept = row["kept"] or "no release (none was served before)"
-    return False, f"Build {build.build_id} is held: {row['reason']}. Still serving {kept}."
+    return False, f"Build {build.build_id} is held: {row['reason'].rstrip('.')}. Still serving {kept}.{where}"
+
+
+def _golive_lines(golive: Mapping[str, Any] | None) -> str:
+    if not golive:
+        return ""
+    out = [
+        f"Live (passed the go-live checks): {', '.join(golive['live']) or 'none'}.",
+        f"Kept live until they pass, carried forward unchanged: {', '.join(golive['kept_until_passed']) or 'none'}.",
+    ]
+    out += [f"Not live, left out of the release: {k}: {'; '.join(v)}" for k, v in golive["not_live"].items()]
+    return "\n" + "\n".join(out)
 
 
 def run_confirm(
@@ -645,76 +705,19 @@ def run_confirm(
     *,
     expected: Expected | None = None,
     inputs: Mapping[str, Any] | None = None,
+    problems: Sequence[str] = (),
+    lake: Path | None = None,
 ) -> tuple[bool, str]:
-    """The CLI's confirm, after the upload: (recorded, plain-words message)."""
+    """The CLI's confirm, after the upload: (recorded, plain-words message). With `lake`, the build's manifest must
+    be on disk with a passing verdict."""
     try:
-        build = read_build(target, expected=expected, inputs=inputs)
-
+        build = read_build(target, expected=expected, inputs=inputs, problems=problems)
+        if lake is not None and build.servable:
+            recorded = bm.read_manifest(bm.build_dir(lake, build.build_id) / bm.MANIFEST_FILE)
+            if recorded["verdict"]["status"] != "pass":
+                raise ValueError(f"build {build.build_id}'s build manifest records a hold, not a pass")
         row = confirm(ops, build, release_ref)
     except (GateInputMissing, GateStateUnreadable, ValueError) as e:
         return False, f"{release_ref} was not recorded as served: {e}."
     previous = row["previous"] or "none"
     return True, f"{release_ref} is served (build {build.build_id}; before it: {previous})."
-
-
-def run_sources(
-    runs: Path,
-    ops: Path,
-    sources: list[str],
-    *,
-    registry: Any,
-    lake: Path,
-    commit: str,
-    run_date: str | None = None,
-    confirm_ref: str | None = None,
-    verdicts: Path | None = None,
-) -> tuple[bool, str]:
-    """The CLI's per-source gate. Without `confirm_ref`: judge and record each source's scoped build (runs/<id>),
-    writing {id: {passed, build_id, reason}} to `verdicts`; one source's hold never fails another, so this passes
-    unless the ops state itself can't be read. With it: confirm the release for every named source at once."""
-    judged: dict[str, Build] = {}
-    out: dict[str, dict[str, Any]] = {}
-    lines = []
-    for sid in sources:
-        target = runs / sid
-        try:
-            manifest = _read(target / "manifest.json")
-            scope = source_scope(manifest, sid)
-            if not scope:
-                raise GateInputMissing(f"{sid}: dbt's manifest doesn't declare it as a raw source")
-            names = frozenset(
-                str(n.get("name")) for u, n in (manifest.get("nodes") or {}).items() if u in scope
-            )
-            build = read_build(
-                target,
-                expected=expected_for(registry, sid, names),
-                inputs=build_inputs(registry, lake, commit, only=sid),
-                scope=scope,
-            )
-        except GateInputMissing as e:
-            out[sid] = {"passed": False, "build_id": None, "reason": str(e)}
-            lines.append(f"{sid}: held: {e}")
-            if confirm_ref is None:
-                _hold(ops, str(e))
-            continue
-        judged[sid] = build
-    if confirm_ref is not None:
-        try:
-            row = confirm_sources(ops, judged, confirm_ref)
-        except (GateStateUnreadable, ValueError) as e:
-            return False, f"{confirm_ref} was not recorded as served: {e}."
-        return (
-            True,
-            f"{confirm_ref} is served (builds of {', '.join(row['refreshed'])}; before it: {row['previous']}).",
-        )
-    for sid, build in judged.items():
-        try:
-            row = decide(ops, build, run_date=run_date, source=sid)
-        except GateStateUnreadable as e:
-            return False, f"The release is held: {e}. Restore the file from the ops dataset, then run again."
-        ok = row["action"] == "pass"
-        out[sid] = {"passed": ok, "build_id": build.build_id, "reason": "" if ok else build.reason()}
-        lines.append(f"{sid}: {'passed' if ok else 'held: ' + build.reason()} ({build.build_id})")
-    if verdicts is not None:
-        verdicts.write_text(json.dumps(out, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    return True, "\n".join(lines)
