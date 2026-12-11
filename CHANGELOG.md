@@ -43,6 +43,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_fluview_ilinet`, CDC's outpatient influenza-like illness
+  surveillance (ILINet) as FluView Interactive downloads it: each MMWR week's percent of outpatient visits for
+  influenza-like illness (weighted by state population, and unweighted), visits for ILI in all and by age group,
+  providers reporting and all visits, for the nation and HHS regions from 1997-98 and 55 states and jurisdictions from
+  2010-11. The first source read by a declared POST (ADR 0021): three fixed bodies on `https_file`, one per place
+  type, each asking for FluView's seasons 1997-98 to 2026-27; a new season is a reviewed catalog change. CDC's X is
+  kept beside the empty number wherever it stands in place of one, never a zero, and what X means is an open
+  question in the contract, as are empty cells. Caveats quote CDC that the percent's magnitude is not appropriate to
+  compare between regions and seasons, and the 2021-22 change to the case definition. CDC gives a week only as its
+  MMWR year and week number, so a new staging extension, `mmwr_week_ending`, adds the Saturday that ends it by CDC's
+  MMWR week rule beside the published values; get_series, get_trend and check_signal then read the weekly percent
+  (by state or HHS region the unweighted percent, for the United States CDC's weighted one). The mart
+  `fct_cdc_fluview_ilinet`, generated from its model contract, also carries each week's dates from the MMWR
+  calendar. ILI activity levels and census divisions are not fetched.
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no

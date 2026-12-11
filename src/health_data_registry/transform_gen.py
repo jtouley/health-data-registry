@@ -353,8 +353,9 @@ def staging_sql(ds: Dataset) -> str:
     reshape = (
         "-- Staging steps: "
         + ", ".join(ext.name for ext, _a in steps)
-        + f" (one raw row makes {rows_per_row} rows; they reshape, never compute or filter). The load checks the\n"
-        "-- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.\n"
+        + f" (one raw row makes {rows_per_row} rows; they reshape or add a declared field, never filter). The load\n"
+        "-- checks the file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only\n"
+        "-- that load.\n"
         if steps
         else ""
     )

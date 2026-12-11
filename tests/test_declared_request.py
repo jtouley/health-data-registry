@@ -153,11 +153,19 @@ def test_a_get_source_config_is_written_out_as_before_and_a_post_one_carries_its
     )  # a changed season range is a new snapshot
 
 
-def test_no_catalog_entry_today_writes_out_a_request() -> None:
-    # Every GET source keeps its method digest, so its snapshot id (ADR 0021 section 4).
+def test_no_get_catalog_entry_writes_out_a_request() -> None:
+    # Every GET source keeps its method digest, so its snapshot id (ADR 0021 section 4); only the sources that
+    # declare a request write one out.
     reg = load_registry(Path(__file__).resolve().parents[1])
+    posts = set()
     for ds in reg:
-        assert "request" not in ds.entry.source.config().model_dump(mode="json"), ds.id
+        dumped = ds.entry.source.config().model_dump(mode="json")
+        if getattr(ds.entry.source.config(), "request", None) is None:
+            assert "request" not in dumped, ds.id
+        else:
+            assert "request" in dumped, ds.id
+            posts.add(ds.id)
+    assert posts == {"cdc_fluview_ilinet"}
 
 
 def test_a_request_is_refused_on_browser_and_live_sources_and_on_other_types() -> None:

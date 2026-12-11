@@ -1,5 +1,6 @@
-"""Named extensions (header_row_finder, wide_to_long), the extension registry, and staging extensions in the one
-shared projection: the lake, the live read and the generated dbt staging model give the same rows.
+"""Named extensions (header_row_finder, wide_to_long, mmwr_week_ending), the extension registry, and staging
+extensions in the one shared projection: the lake, the live read and the generated dbt staging model give the same
+rows.
 
 Every extension test here runs with sockets disabled (``no_sockets``), so an impure extension fails.
 """
@@ -24,6 +25,7 @@ from health_data_registry.adapters.extensions import (
     resolved,
 )
 from health_data_registry.adapters.extensions import header_row_finder as hrf
+from health_data_registry.adapters.extensions import mmwr_week_ending as mwe
 from health_data_registry.adapters.extensions import wide_to_long as wtl
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.registry import Contract, Dataset, load_registry
@@ -118,6 +120,77 @@ def test_wide_to_long_several_stubs() -> None:
 def test_wide_to_long_arguments(args: dict[str, Any], match: str) -> None:
     with pytest.raises(ValidationError, match=match):
         wtl.Args.model_validate(args)
+
+
+# ------------------------------------------------------------------------------------------- mmwr_week_ending
+
+MWE = {"year_field": "YEAR", "week_field": "WEEK", "into": "week_end"}
+
+
+def test_mmwr_week_ending_gives_the_saturday_of_every_mmwr_week() -> None:
+    from datetime import date
+
+    from health_data_registry import stats
+
+    step = mwe.staging(mwe.Args.model_validate(MWE), "raw", ["YEAR", "WEEK", "N"])
+    assert (
+        step.rows_per_row == 1 and step.fields == ("YEAR", "WEEK", "N", "week_end") and step.key_fields == ()
+    )
+    rows = [{"YEAR": str(y), "WEEK": str(w), "N": "1"} for y in range(1995, 2031) for w in range(1, 54)]
+    got = _run(step.sql, rows)
+    dated = [(y, w, d) for y, w, _n, d in got if d is not None]
+    # 36 years of 52 weeks, and week 53 of the six 53-week years among them (1997, 2003, 2008, 2014, 2020, 2025)
+    assert len(dated) == 36 * 52 + 6
+    for y, w, d in dated:
+        day = date.fromisoformat(d)
+        assert day.weekday() == 5 and stats.mmwr_week(day) == (int(y), int(w)), (y, w, d)
+    assert ("2026", "1", "1", "2026-01-10") in got and ("2020", "53", "1", "2021-01-02") in got
+
+
+@pytest.mark.parametrize(
+    ("year", "week"),
+    [("2021", "53"), ("2026", "0"), ("2026", "54"), ("26", "1"), ("2026.0", "1"), ("X", "1"), ("2026", "X"),
+     ("2026", ""), ("2026", "-1"), (None, "1")],
+)  # fmt: skip
+def test_mmwr_week_ending_never_guesses_a_week_the_year_does_not_have(year: str | None, week: str) -> None:
+    step = mwe.staging(mwe.Args.model_validate(MWE), "raw", ["YEAR", "WEEK"])
+    assert _run(step.sql, [{"YEAR": year, "WEEK": week}]) == [(year, week, None)]
+
+
+def test_mmwr_week_ending_keeps_the_published_values_and_trims_edge_spaces() -> None:
+    step = mwe.staging(mwe.Args.model_validate(MWE), "raw", ["YEAR", "WEEK"])
+    assert _run(step.sql, [{"YEAR": " 2026 ", "WEEK": " 46"}]) == [(" 2026 ", " 46", "2026-11-21")]
+
+
+@pytest.mark.parametrize("taken", ["week_end", "_mmwr_week_ending_year", "_mmwr_week_ending_week"])
+def test_mmwr_week_ending_refuses_a_file_that_has_its_field(taken: str) -> None:
+    with pytest.raises(ExtensionRefused, match="would overwrite"):
+        mwe.staging(mwe.Args.model_validate(MWE), "raw", ["YEAR", "WEEK", taken])
+
+
+@pytest.mark.parametrize(
+    ("args", "match"),
+    [
+        ({**MWE, "into": "YEAR"}, "three different"),
+        ({**MWE, "week_field": "YEAR"}, "three different"),
+        ({**MWE, "into": 'a"b'}, "pattern"),
+        ({**MWE, "into": ""}, "pattern"),
+        ({**MWE, "extra": 1}, "Extra inputs"),
+        ({"year_field": "YEAR", "week_field": "WEEK"}, "into"),
+    ],
+)
+def test_mmwr_week_ending_arguments(args: dict[str, Any], match: str) -> None:
+    with pytest.raises(ValidationError, match=match):
+        mwe.Args.model_validate(args)
+
+
+def test_mmwr_week_ending_reads_and_explains_only_its_two_fields() -> None:
+    a = mwe.Args.model_validate(MWE)
+    assert mwe.input_fields(a) == ["YEAR", "WEEK"]
+    assert mwe.explain_input(a, "N") is None
+    into, words = mwe.explain_input(a, "YEAR") or ("", "")
+    assert into == "week_end" and "read with WEEK" in words
+    assert "read with YEAR" in (mwe.explain_input(a, "WEEK") or ("", ""))[1]
 
 
 # ------------------------------------------------------------------------------------------- the registry
@@ -341,17 +414,20 @@ def row_level_staging_is_refused(name: str) -> None:
     """A staging extension whose output fields are one row per person is refused by the core's guard."""
     from tests.adapters.helpers import entry
 
-    args = {"wide_to_long": {"keep": ["Age", "Sex"], "stubs": ["Onset "], "key_field": "Year",
-                             "expected_keys": ["2024"]}}[name]  # fmt: skip
+    args, present = {
+        "wide_to_long": ({"keep": ["Age", "Sex"], "stubs": ["Onset "], "key_field": "Year",
+                          "expected_keys": ["2024"]}, {"Age", "Sex", "Onset 2024"}),
+        "mmwr_week_ending": ({"year_field": "Year", "week_field": "Week", "into": "Onset date"},
+                             {"Age", "Sex", "Year", "Week"}),
+    }[name]  # fmt: skip
     e = entry("https_file", {"format": "csv"}, extensions=[{"name": name, "hook": "staging", "args": args}])
     with pytest.raises(RowLevelRefused):
-        stage_entry(
-            duckdb.connect(), e, cast(Contract, None), "raw", table="t", present={"Age", "Sex", "Onset 2024"}
-        )
+        stage_entry(duckdb.connect(), e, cast(Contract, None), "raw", table="t", present=present)
 
 
-def test_row_level_staging_output_is_refused() -> None:
-    row_level_staging_is_refused("wide_to_long")
+@pytest.mark.parametrize("name", ["wide_to_long", "mmwr_week_ending"])
+def test_row_level_staging_output_is_refused(name: str) -> None:
+    row_level_staging_is_refused(name)
 
 
 def test_no_staging_extensions_means_the_projection_is_unchanged(tmp_path: Path) -> None:

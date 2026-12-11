@@ -108,6 +108,13 @@ outputPorts:
     contractId: cdc_fluvaxview_coverage
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_fluview_ilinet
+    description: ILINet weekly outpatient visits for influenza-like illness (percent weighted and unweighted, visit counts by age group, providers and all visits), nation, HHS regions and states, 1997-98 onward (states from 2010-11), as FluView Interactive downloads it, with CDC's X kept.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_fluview_ilinet
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
