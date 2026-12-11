@@ -12,10 +12,12 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same PR cancels the superseded run. Pushes to main and scheduled runs
-# each get a group of their own (keyed by commit), so none is cancelled or dropped from the queue.
+# A newer push to the same PR cancels the superseded run. Pushes to main share one group without
+# cancel-in-progress: a running analysis always finishes, and a newer push replaces only one still waiting to start;
+# each analysis reads main's whole tree, so the newest covers every commit it replaced (as in ci.yml). Merge-queue
+# entries and scheduled runs each get a group of their own (keyed by commit), so none is cancelled or dropped.
 concurrency:
-  group: codeql-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: codeql-${{ github.event_name }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
