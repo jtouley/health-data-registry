@@ -1,6 +1,7 @@
 # 0016. Crawler factory: generic adapter types, per-source config, declared extensions
 
-- **Status:** Accepted (maintainer, 27 Nov 2026)
+- **Status:** Accepted (maintainer, 27 Nov 2026); amended by [ADR 0021](0021-declared-post-requests.md) (11 Dec 2026):
+  a declared POST request on `https_file`, sent through the shared fetch core (sections 2 and 4)
 - **Date:** 2026-11-25
 - **Spec:** "Crawling"; the maintainer's direction of 25 Nov 2026
 - **Supersedes in part:** [ADR 0013](0013-browser-fetcher-on-government-hosts.md)'s stop rule for a
