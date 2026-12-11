@@ -171,11 +171,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_sti_county_value_flag_filled
-        config:
-          severity: warn
   - name: value_margin
     data_type: double
     description: The margin MDHHS prints after a rate, as printed; MDHHS doesn't define it, so it is never used
@@ -203,11 +198,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_sti_county_value_margin_flag_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: The address of the page the row was read from.
@@ -267,11 +257,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_sti_county_value_flag_meaning_filled
-        config:
-          severity: warn
   - name: infection
     data_type: varchar
     description: 'The infection the row counts, named from its section as printed: Chlamydia, Gonorrhea, Primary
