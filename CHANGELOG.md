@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Mutation tests block nothing (hard rule 13): the v-tag release, the Space deploy and the weekly hub publish no
+  longer wait for a nightly mutation run. Instead each waits for one shared check
+  (`.github/workflows/verify-main-ci.yml`): its commit is on main and CI passed on it, and, for the release and the
+  deploy, the ref is a `vX.Y.Z` tag. The v-tag release had no such check before, and the hub publish now has one
+  too.
 - `query_sql` counts rows in more ways and adds up the counts a source says add up, and nothing else (sql_guard
   stays one read-only SELECT with allowlisted functions). A sum whose every row gives only 0 or 1, such as
   `SUM(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END)` or `SUM((x)::INT)`, counts rows like `COUNT(*)`, so it may
@@ -43,6 +48,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- ADR 0020 (proposed, for the maintainer's review): answer with what we hold, through contracted layers, one
+  ontology, one quality engine and a router. The router would fall back layer by layer and reply "no data held"
+  only when nothing held can answer the question, and the evaluation would track that share. Every answer would read
+  one gate-passed build and name its layer and its checks. Facts span all the data, and data products are curated
+  views. Checks at every layer come from one factory. `dim_place` and declared coverage are the only place keys.
+  Routing comes from each layer's declared question kinds. Sources a session finds that we don't hold are logged,
+  and an agent session drafts their pull requests through the factory (#285). Its context section describes
+  `main` as of 11 Dec 2026. No code changes (#283).
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
@@ -58,6 +71,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A stored raw file is never trusted for its name (#269). Whenever a refresh reuses `raw/<sha256>`, streamed
+  pages included, the file is hashed again, and one that no longer matches, is a link or is missing is refused in
+  plain words with a next step; the private raw area does the same. The build pin and the transform don't re-hash
+  raw files yet.
+- Abstract questions (#166): the first question in a session no longer takes about a minute: a private or live
+  table now loads into memory in a few statements instead of one per row (a 4,000-row conference year: 10 s to
+  under half a second). Each caveat line is printed once; a private source's caveats were printed twice. In an
+  answer that combines sources, each caveat and licence line now names the source it is about.
 - The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
   branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
   fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main
@@ -301,6 +322,14 @@ All notable changes to this project are documented here. The format follows
   provisional (a new contract property, `periodMarks`), and the analyses read it as 2024. The file's bytes are
   pinned, and a rule fails any load from another address or changed bytes. Mart `fct_cdc_sti_annual`, generated
   from its model contract.
+- New source, draft (contract not yet reviewed): `cdc_nndss_annual_tables`, NNDSS's finalized annual Table 2
+  for 2023 (Tables 2a to 2u), reported cases of each notifiable infectious disease by reporting area, read from
+  CDC's PDF documents on CDC Stacks. The `pdf_table` adapter now reads ruled tables with multi-level headers, and
+  a `printed_line` extension parses printed lines. Condition names are CDC's printed headers with their
+  footnote marks; CDC's legend codes are kept beside the count, and '—' reads as not reported, with no number filled in (whether CDC's totals count it as 0 is an open question).
+  C. auris screening counts are returned as published, with no rate per 100,000 (the same CDC case definition as
+  the weekly table). New York State excluding New York City is marked as a partial place. Mart
+  `fct_cdc_nndss_annual_tables`, generated from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_nwss_wval`, CDC's weekly wastewater viral activity level
   (WVAL) for SARS-CoV-2, influenza A and RSV at each NWSS sampling site, with CDC's category and per-virus
   cut-offs (data.cdc.gov atcp-73re), on the existing Socrata adapter, with a fact model `fct_cdc_nwss_wval`. Read
@@ -322,6 +351,15 @@ All notable changes to this project are documented here. The format follows
   places; and the registry refuses a covariate with a series, conditions or a disease area. Ranks are read as
   published, -999 becomes no value, and the `dim_cdc_svi_county` mart keys them by county FIPS with the edition
   and ranking scope on every row; a load from any file but the SVI 2022 U.S. county file fails its contract.
+- New source, draft: `cdc_adult_vax_coverage`, AdultVaxView (BRFSS) pneumococcal, tetanus (Td or Tdap, and Tdap)
+  and shingles vaccination coverage among adults, by place (nation, HHS region, state, local area, county), survey
+  year, age group and race and Hispanic origin (data.cdc.gov aetd-68ew). Read as published and never added; the
+  symbols '*' and 'NR' are no value, never zero, kept beside the number; the 95% interval stays as published text
+  (#172). It answers only vaccination questions: a plain "tetanus" question doesn't get it.
+- Mart `fct_cdc_adult_vax_coverage`: every row kept, the published estimate and interval as sent, and a
+  `value_status` that names the symbol CDC published instead of a number (trimmed, or 'nothing' for an empty text).
+  Two warnings watch the `dose` field the series match exactly: a row that leaves it out, and a dose on a
+  non-tetanus row.
 - New source, draft (contract not yet reviewed): `cdc_abcs_pneumococcal`, CDC's Active Bacterial Core surveillance figures
   for invasive Streptococcus pneumoniae disease since 1997 (case and death rates, vaccine serotype-group rates,
   counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
