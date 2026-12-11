@@ -73,9 +73,10 @@ models:
   - odcs_check:
       name: cdc_heptracker_risk_rows_are_acute_cases
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE grouping NOT IN ('Area', 'AgeGroups', 'Sex', 'SexAgeGroups',
-          'RaceEth', 'HHS') AND NOT (case_or_death = 'Case' AND condition IN ('Hepatitis A', 'Acute Hepatitis B',
-          'Acute Hepatitis C'))
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE grouping IN ('Dialysis patient', 'Household Contact', 'Injection
+          Drug Use', 'International Travel', 'MSM', 'Multi-Sex Partners', 'Needlestick', 'Occupational', 'Other
+          Contact', 'Sexual Contact', 'Surgery', 'Transfusion') AND NOT (case_or_death = 'Case' AND condition IN
+          ('Hepatitis A', 'Acute Hepatitis B', 'Acute Hepatitis C'))
         condition: measured = 0
       config:
         severity: warn
@@ -83,10 +84,10 @@ models:
           dimension: conformity
           rule: risk_rows_are_acute_cases
           contract: contracts/cdc_heptracker.odcs.yaml
-          checks: 'Observed, not from a codebook: on 2026-12-04 every risk or exposure grouping (every grouping
-            other than Area, AgeGroups, Sex, SexAgeGroups, RaceEth and HHS) held only cases of Hepatitis A, Acute
-            Hepatitis B and Acute Hepatitis C. A risk row for deaths or for chronic or perinatal infection would
-            be a new layout to review.'
+          checks: 'Observed, not from a codebook: on 2026-12-04 every risk or exposure grouping (the 12 that groupings_known
+            lists after HHS) held only cases of Hepatitis A, Acute Hepatitis B and Acute Hepatitis C. A risk row
+            for deaths or for chronic or perinatal infection would be a new layout to review. A grouping not in
+            this list is reported by groupings_known, not here.'
   - odcs_check:
       name: cdc_heptracker_conditions_known
       arguments:
@@ -307,10 +308,12 @@ models:
   - name: grouping
     data_type: varchar
     description: 'The grouping category (Character): Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups,
-      RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Structural,
-      from the table''s layout: each grouping is its own breakdown of the same condition, year and case or death,
-      so the groupings re-count the same cases and are never added to each other or to the Total row. Whether one
-      grouping''s groups add up to the Total is an open question.'
+      RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Each grouping
+      is its own breakdown of the same condition, year and case or death (structural, from the table''s key), and
+      each covers the same reported cases again (the dataset description gives them as breakdowns of the same cases
+      and deaths: by state, age group, sex, race and ethnicity, HHS region and risk exposure), so groupings are
+      never added to each other or to the Total row. Whether one grouping''s groups add up to the Total is an open
+      question.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -746,9 +746,9 @@ models:
       missing_codes: []
   - name: buildnumber
     data_type: varchar
-    description: The weekly build of the whole table this row came from, as CDC labels it (BuildNumber, one date
-      for every row of a load). Each rebuild can change earlier weeks, so each load keeps it. Kept as text exactly
-      as sent.
+    description: The weekly build of the whole table this row came from, as CDC labels it (BuildNumber; one date
+      on every row of the load read 2026-11-25, observed and not checked by a rule). Each rebuild can change earlier
+      weeks, so each load keeps it. Kept as text exactly as sent.
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -39,7 +39,7 @@ caveats:
   - "Weeks are by specimen collection date, and CDC says values for earlier weeks may change as more results arrive."
   - "COVID-19, influenza and RSV come from different laboratories and test panels: CDC says the three are not directly comparable, and they are never added or pooled."
   - "State is the patient's ZIP code of residence or, where that is missing, the ordering provider's ZIP code."
-  - "Laboratory coverage differs by state: Montana, North Dakota, South Dakota, Nebraska, Rhode Island, Hawaii, Guam and the US Virgin Islands had no published percent in any week (read 4 December 2026: no tests, or counts under CDC's suppression threshold), so a ranking of states covers only the states with a percent."
+  - "Laboratory coverage differs by state: some states and territories have no published percent in any week (no tests, or counts under CDC's suppression threshold), so a ranking of states covers only the states with a percent. Ask for a state's rows to see whether it has one."
   - "A week with 0 tests has no percent (nothing to divide by); CDC says zeros are not suppressed, so it is not a suppressed value."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): a test positivity percent is not a GBD measure, so these

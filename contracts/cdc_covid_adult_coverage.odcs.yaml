@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_adult_coverage
 name: "COVID-19 Vaccination Coverage, Overall and by Selected Demographics and Jurisdiction, Among Adults 18 Years and Older, by Season"
-version: 0.3.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -246,9 +246,6 @@ schema:
             mustBe: 0
             description: "A suppressed estimate is not published (footnotes), so a row flagged 1 with an estimate would mean the flag's meaning changed."
 customProperties:
-  - property: uncertainty
-    value: {kind: plus_minus_half_width, estimate: estimate, halfWidth: ci_half_width_95pct}
-    description: "CDC's 95% confidence interval is the estimate minus and plus ci_half_width_95pct: the column's description in this contract ('the interval is the estimate minus and plus this value'), both in percentage points (column '95% Confidence Interval Half Width'). A structural fact of how CDC states the interval, so the marts may give lower and upper bounds beside the estimate and the half width."
   - {property: licence, value: public-domain-us-federal}
   - {property: licenceSource, value: "Socrata metadata licence: Public Domain U.S. Government (https://www.usa.gov/government-works), read 2026-11-25."}
   - {property: refresh, value: weekly}
@@ -264,7 +261,7 @@ customProperties:
     value:
       - "Licence: the Socrata metadata licence is Public Domain U.S. Government; a maintainer confirms the wording."
       - "Suppression flag: the suppression_flag column has no description. On 2026-11-25 it was '1' exactly where the estimate was empty. Its codes are kept as published and not given a meaning until a maintainer reads CDC's documentation."
-      - "Half width: the interval is the estimate minus and plus ci_half_width_95pct (both in percentage points, by the column names). From 0.3.0 the contract declares this as its uncertainty (plus_minus_half_width), so the marts can give the bounds beside the estimate; until the tools read the marts, get_series shows no bounds (#172)."
+      - "Half width: the interval is the estimate minus and plus ci_half_width_95pct (both in percentage points, by the column names). get_series can't return a half width as lower and upper bounds yet, so the metrics say so and query_sql reads it; showing it as bounds waits for a declared staging extension (#172)."
       - "Week ending day: 545 rows of the 2023-2024 season end on a Sunday, every other week on a Saturday. Kept as published; no rule asserts the weekday."
       - "Up-to-date versus received: in the 4-level measure, 'Received a vaccination' differs from the Up-to-date 'Yes' estimate on 160 place, group and week combinations (2026-11-25). The series read the Up-to-date 'Yes' rows only; what makes the two differ is for CDC to say."
       - "Places: 'National' covers the 50 states, DC, Puerto Rico and the US Virgin Islands (footnotes). Substate rows (city or county and 'Rest of State') sit beside their state; never added to it."

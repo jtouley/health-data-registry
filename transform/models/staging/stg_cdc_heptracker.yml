@@ -55,10 +55,12 @@ models:
   - name: grouping
     data_type: varchar
     description: 'The grouping category (Character): Area (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups,
-      RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Structural,
-      from the table''s layout: each grouping is its own breakdown of the same condition, year and case or death,
-      so the groupings re-count the same cases and are never added to each other or to the Total row. Whether one
-      grouping''s groups add up to the Total is an open question.'
+      RaceEth, HHS region, or a risk exposure such as Injection Drug Use, MSM or Household Contact. Each grouping
+      is its own breakdown of the same condition, year and case or death (structural, from the table''s key), and
+      each covers the same reported cases again (the dataset description gives them as breakdowns of the same cases
+      and deaths: by state, age group, sex, race and ethnicity, HHS region and risk exposure), so groupings are
+      never added to each other or to the Total row. Whether one grouping''s groups add up to the Total is an open
+      question.'
     meta:
       logical_type: string
       physical_type: VARCHAR

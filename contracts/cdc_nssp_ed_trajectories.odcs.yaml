@@ -245,7 +245,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The weekly build of the whole table this row came from, as CDC labels it (BuildNumber, one date for every row of a load). Each rebuild can change earlier weeks, so each load keeps it. Kept as text exactly as sent."
+        description: "The weekly build of the whole table this row came from, as CDC labels it (BuildNumber; one date on every row of the load read 2026-11-25, observed and not checked by a rule). Each rebuild can change earlier weeks, so each load keeps it. Kept as text exactly as sent."
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: buildnumber}
@@ -367,6 +367,7 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset description says an area whose series has many weeks at 0% gets no model and is classed 'Sparse'; 'Limited Data' and 'Data Unavailable' are written in the trend and level columns but not defined in the data. Kept as written (see openQuestions)."}}
   - property: openQuestions
     value:
+      - "County coverage: which states' county rows carry a percent varies by week. For the week ending 2026-11-14 (read 2026-12-04), no county row in Ohio, Florida, Pennsylvania, Arkansas, South Dakota or Rhode Island had a percent, while other states had one for nearly every county. Why (no reporting facilities, or CDC's own rules) is not in the data; the catalog caveat states it generally because the list changes week to week."
       - "trend_source is HSA on every county row (681,597 rows on 2026-11-25). Does any county row ever carry the county's own data rather than its Health Service Area's? The dataset description says HSA values are reported for each county in the HSA, so several counties share one value and are never added; confirm there is no county-level case."
       - "What do the smoothed columns average over (how many weeks, centred or trailing, or the GAM fit the description names for trends)? Not in the data; the Companion Guide was not fetched."
       - "The cut-points behind ed_covid_level, ed_flu_level and ed_rsv_level (Very Low to Very High) and what they are computed from. Needed from CDC's methods page; never derived here."

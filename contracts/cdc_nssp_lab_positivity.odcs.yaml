@@ -206,6 +206,7 @@ customProperties:
       description: "Dataset description: 'counts and percent positivity are suppressed when the denominator (i.e., tests performed) or the number of positive tests is fewer than 10 tests. Zeros are not suppressed.' A suppressed cell is empty, never zero."
   - property: openQuestions
     value:
+      - "States with no percent: on 2026-12-04, Montana, North Dakota, South Dakota, Nebraska, Rhode Island, Hawaii, Guam and the US Virgin Islands had no published percent in any week (no tests, or counts under CDC's suppression threshold). The list can change with any load, so the catalog caveat states it generally."
       - "Licence: the Socrata metadata has no licence field (2026-11-25). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
       - "Empty column descriptions: every column description in the Socrata metadata is empty, so each column's meaning here comes from the dataset description, the About page attached to the dataset and the column names. test_count is settled as the percent's denominator (tests with a positive or negative result) by the About page (see evidence); a maintainer confirms the other columns on review."
       - "Zero tests: 2,304 rows on 2026-11-25 have test_count 0, positive_count 0 and no percent (nothing to divide by). Is a 0 a real zero (no test from the participating laboratories) or no report? The dataset description says only 'Zeros are not suppressed.' (re-read 2026-12-01). Kept as published."

@@ -230,7 +230,7 @@ outputPorts:
   - name: cdc_covid_adult_coverage
     description: NIS-FRVM weekly cumulative COVID-19 vaccination coverage and intent among adults 18 and older, by season, place and demographic group.
     type: tables
-    version: 0.3.0
+    version: 0.2.0
     contractId: cdc_covid_adult_coverage
     customProperties:
       - {property: hosted, value: true}
