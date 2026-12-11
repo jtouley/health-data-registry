@@ -870,7 +870,7 @@ def list_sources(
             "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
             "the publisher's files.",
             "live says whether the source has passed the go-live checks (three runs of new physicians' questions, which "
-            "are its review): 'live', 'live, not yet passed the gate' (served as it was until it "
+            "are its review): 'live', 'live, not yet passed the go-live checks' (served as it was until it "
             "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
         ]
         if rows

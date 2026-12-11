@@ -297,7 +297,9 @@ def test_a_scheduled_release_keeps_the_grandfathered_and_adds_only_what_passed(
     # Main's code reads it too, though its contract is now 0.2.0, with a note; and reads the one that passed.
     hub = Hub(url=str(out), cache=tmp_path / "cache")
     _, man = hub.snapshot(reg.get("toy_old"))
-    assert man.release_contract_version == "0.1.0" and any("hasn't yet passed" in n for n in man.notes)
+    assert man.release_contract_version == "0.1.0" and any(
+        "hasn't passed the go-live checks yet" in n for n in man.notes
+    )
     hub.snapshot(reg.get("toy_cases"))
     with pytest.raises(HubError) as e:
         hub.snapshot(reg.get("toy_new"))
@@ -448,7 +450,7 @@ def test_a_kept_dataset_stays_kept_after_it_passes_until_its_entry_is_removed(tm
     assert golive.grandfathered_match(ds, sm, files)
     note = golive.kept_note(ds)
     assert (
-        note.startswith("Passed the project's question-set checks")
+        note.startswith("This source has passed the go-live checks")
         and "copy published on 25 Nov 2026" in note
     )
     assert golive.copy_words("hf://x@release-2026-02-30") == "an earlier published copy"  # no such day

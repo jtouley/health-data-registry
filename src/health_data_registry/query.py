@@ -134,7 +134,7 @@ def next_step_for(code: str | None) -> str:
 # What an answer from a source whose catalog entry isn't marked reviewed says (hard rule 3), in a physician's words:
 # no "contract", no version (hard rule 17). The structured contract_status column still says "draft".
 DRAFT_NOTE = (
-    "Not yet reviewed: the project's maintainer hasn't yet checked how this source's figures are read from the "
+    "Not yet reviewed. The project's maintainer hasn't checked how this source's figures are read from the "
     "publisher's files; the figures themselves are the publisher's own."
 )
 

@@ -498,7 +498,7 @@ class GoLive:
             return "live"
         why = "; ".join(self.missing)
         if self.grandfathered is not None:
-            return f"live, not yet passed the gate (kept from {copy_words(self.grandfathered_from)}): {why}"
+            return f"live, not yet passed the go-live checks (kept from {copy_words(self.grandfathered_from)}): {why}"
         return "not yet live: " + why
 
 
@@ -808,10 +808,10 @@ def kept_note(ds: Dataset) -> str:
     copy = copy_words(ds.golive.grandfathered_from)
     if ds.golive.ready:
         return (
-            f"Passed the project's question-set checks for going live; these numbers are still served from {copy}, "
-            "read the way they were read then, until the next update reads them the current way."
+            f"This source has passed the go-live checks; these numbers are still served from {copy}, read the way "
+            "they were read then, so a figure quoted from them may change at the next update."
         )
     return (
-        f"These numbers are served from {copy}, read the way they were read then, and this source hasn't yet "
-        "passed the project's question-set checks for going live."
+        f"These numbers are served from {copy}, read the way they were read then, and this source hasn't passed "
+        "the go-live checks yet. Compare them with the publisher's page before relying on them."
     )
