@@ -115,11 +115,28 @@ def test_list_all_prints_every_module_as_json(mc: ModuleType, capsys: pytest.Cap
     assert modules == sorted(modules)
     assert not [m for m in modules if m.endswith("__init__")]
     assert mc.split_gaps(mods) == []
-    # Headroom under the matrix limit, checked on the same split rather than a second one.
-    assert len(mods) <= mc.MAX_SHARDS - mc.SHARD_HEADROOM, (
-        f"--list --all gives {len(mods)} shards, fewer than {mc.SHARD_HEADROOM} under MAX_SHARDS ({mc.MAX_SHARDS}): "
-        "raise SHARD_TARGET in scripts/mutate_changed.py in a PR of its own (every mutant still runs)"
+    # Headroom under the matrix limit, checked on the same split rather than a second one. The mutation-shards
+    # commit hook asks the same question (scripts/commit_checks.py) when a commit adds or deletes a module.
+    assert mc.headroom_failure(mods) is None, mc.headroom_failure(mods)
+
+
+def test_headroom_failure_counts_from_max_shards(mc: ModuleType) -> None:
+    room = mc.MAX_SHARDS - mc.SHARD_HEADROOM
+    assert mc.headroom_failure(["m"] * room) is None
+    said = mc.headroom_failure(["m"] * (room + 1))
+    assert said == (
+        f"--list --all gives {room + 1} shards, which leaves {mc.SHARD_HEADROOM - 1} below CI's limit of"
+        f" {mc.MAX_SHARDS}; at least {mc.SHARD_HEADROOM} must stay free. Raise SHARD_TARGET in"
+        " scripts/mutate_changed.py in a separate PR that changes nothing else (fewer, larger shards; every mutant"
+        " still runs). Once that PR merges, merge main into this branch and commit again."
     )
+
+
+@reads_real_sources
+def test_all_modules_is_what_list_all_mutates(mc: ModuleType) -> None:
+    mods = mc.all_modules()
+    assert "health_data_registry.tools" in mods and "scripts.branch_hygiene" in mods
+    assert mods == sorted(set(mods))
 
 
 def test_module_mode_needs_a_report_path(mc: ModuleType) -> None:

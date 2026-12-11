@@ -15,7 +15,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import IO, Any, Final, Literal, get_args
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -442,6 +442,14 @@ class Source(_Strict):
         missing = [name for name in REQUIRED_LEGACY.get(kind, ()) if not getattr(self, name)]
         if missing:
             raise ValueError(f"a {kind} source gives {', '.join(missing)}")
+        # ADR 0021: a declared POST goes to the source's own api_url by the plain fetcher, never the browser.
+        if getattr(self.config(), "request", None) is not None:
+            if self.browser:
+                raise ValueError("a declared request is never sent through the browser; drop browser: true")
+            if not self.api_url:
+                raise ValueError(
+                    "a declared request goes to the source's api_url, which this source doesn't give"
+                )
         if self.government_host and not is_government_host(self.host):
             raise ValueError(
                 f"government_host is accepted only for hosts on the reviewed list of government suffixes and "
@@ -462,6 +470,12 @@ class Source(_Strict):
             raise ValueError(
                 "a source that resolves its file's link (a resolve extension) declares the paths that link may "
                 "take (scope_paths)"
+            )
+        if self.resolves_link and getattr(self.config(), "request", None) is not None:
+            # Two ways of choosing the file: the link a resolve extension reads from metadata, or the answers to a
+            # declared request (ADR 0021). A source takes one.
+            raise ValueError(
+                "a source finds its file one way: a resolve extension or a declared request (request), not both"
             )
         if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
             raise ValueError(
@@ -663,6 +677,16 @@ class CatalogEntry(_Strict):
         if self.private_store:
             return "private"
         return "public" if self.licence.redistribution else "live"
+
+    @model_validator(mode="after")
+    def _declared_request_is_refreshed(self) -> CatalogEntry:
+        # ADR 0021: a declared POST is sent by a refresh, never on a clinician's question (a live read).
+        if self.tier == "live" and getattr(self.source.config(), "request", None) is not None:
+            raise ValueError(
+                "a declared request is sent only by a refresh; a source read live (its licence forbids "
+                "redistribution) can't declare one"
+            )
+        return self
 
     @model_validator(mode="after")
     def _live_only_has_its_models(self) -> CatalogEntry:
@@ -1942,7 +1966,7 @@ QUESTION_WORDS = Path("semantic") / "_question_words.yaml"
 @functools.cache
 def _read_question_words(path: Path) -> QuestionWords:
     try:
-        return QuestionWords.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+        return QuestionWords.model_validate(load_yaml(path.read_text(encoding="utf-8")))
     except (OSError, yaml.YAMLError, ValidationError) as e:
         raise RegistryError(f"{path}: {e}") from e
 
@@ -1968,9 +1992,34 @@ def default_root() -> Path:
     return here.parent / "_registry"
 
 
+# Reading YAML: what yaml.safe_load returns, parsed by libyaml's C parser where PyYAML was built with it.
+# SafeLoader and CSafeLoader share the same constructor (SafeConstructor) and resolver; only the parser differs, so
+# they build the same Python objects from the same text and raise yaml.YAMLError on the same bad input (the wording
+# of the message differs). The pure-Python parser was most of the time spent loading the registry and generating
+# transform/, in the server and in the offline tests. PyYAML's wheels ship libyaml; a build without it falls back to
+# the pure-Python parser. Every YAML read in the package goes through load_yaml, except the Trusted gate's
+# (ratchet.py), which changes only in a pull request of its own. Private and Final: nothing may swap in another
+# loader; load_yaml still checks it is one of the two safe ones before it parses.
+_YAML_LOADER: Final[type[yaml.SafeLoader] | type[yaml.CSafeLoader]] = getattr(
+    yaml, "CSafeLoader", yaml.SafeLoader
+)
+_SAFE_LOADERS: Final = (yaml.SafeLoader, getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+
+
+def load_yaml(stream: str | bytes | IO[str] | IO[bytes]) -> Any:
+    """What yaml.safe_load(stream) returns: yaml.load's own body, with the safe loader fixed."""
+    if _YAML_LOADER not in _SAFE_LOADERS:
+        raise TypeError(f"YAML is read only with PyYAML's safe loaders, not {_YAML_LOADER!r}")
+    loader = _YAML_LOADER(stream)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 def _yaml(path: Path) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return load_yaml(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
@@ -2304,6 +2353,7 @@ def load_registry(root: Path | None = None) -> Registry:
 
 
 logger = logging.getLogger(__name__)
+
 
 DECISIONS_UNREADABLE = (
     "The record of maintainer decisions couldn't be read, so this dataset's contract is shown as a draft and only "

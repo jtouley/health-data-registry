@@ -54,8 +54,16 @@ All notable changes to this project are documented here. The format follows
   (each matched exactly). The metadata is fetched by the core and kept in the raw store; metadata past `max_bytes`
   is refused once read (the download itself is under the fetcher's usual cap). The link, and every redirect from
   it, must be on the entry's own hosts and match one of its `scope_paths` whole, checked before each request, and a
-  resolver without `scope_paths` is refused when the catalog loads. The manifest, stored or live, names the
+  resolver without `scope_paths`, or beside a declared request (ADR 0021), is refused when the catalog loads. The manifest, stored or live, names the
   metadata (`resolved_from`, its sha256) after the file the rows came from.
+- ADR 0020 (proposed, for the maintainer's review): answer with what we hold, through contracted layers, one
+  ontology, one quality engine and a router. The router would fall back layer by layer and reply "no data held"
+  only when nothing held can answer the question, and the evaluation would track that share. Every answer would read
+  one gate-passed build and name its layer and its checks. Facts span all the data, and data products are curated
+  views. Checks at every layer come from one factory. `dim_place` and declared coverage are the only place keys.
+  Routing comes from each layer's declared question kinds. Sources a session finds that we don't hold are logged,
+  and an agent session drafts their pull requests through the factory (#285). Its context section describes
+  `main` as of 11 Dec 2026. No code changes (#283).
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
@@ -71,6 +79,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A stored raw file is never trusted for its name (#269). Whenever a refresh reuses `raw/<sha256>`, streamed
+  pages included, the file is hashed again, and one that no longer matches, is a link or is missing is refused in
+  plain words with a next step; the private raw area does the same. The build pin and the transform don't re-hash
+  raw files yet.
 - Abstract questions (#166): the first question in a session no longer takes about a minute: a private or live
   table now loads into memory in a few statements instead of one per row (a 4,000-row conference year: 10 s to
   under half a second). Each caveat line is printed once; a private source's caveats were printed twice. In an
