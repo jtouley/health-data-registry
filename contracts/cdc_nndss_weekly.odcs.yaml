@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.1.2
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -79,6 +79,9 @@ schema:
           - property: partialPlaces
             value: {"New York": "New York State excluding New York City, which NNDSS reports as its own area; not the whole state GBD models"}
             description: "The one declaration of areas that cover only part of the place of the same name: get_rate and get_trend refuse a rate against the whole place's population, and answers carry the note. From the dataset footnote that New York City is reported separately, and the structural check under totalRows (the 51 state/DC rows plus New York City add up to US RESIDENTS), so New York excludes New York City. Matched ignoring case and dots, so it covers 'NEW YORK' through 2024 and 'New York' from 2025."
+          - property: printedUnder
+            value: {heading: location2, orderBy: sort_order, within: [year, week, label]}
+            description: "CDC prints each week's table for a condition as heading rows (location2: US RESIDENTS, each census division, US TERRITORIES, NON-US RESIDENTS, TOTAL) with the single jurisdictions (location1) listed under them in the publisher's row order (sort_order): each state and DC under its census division, New York City under Middle Atlantic, and each territory under US TERRITORIES. An exact structural fact of the published table, checked live 2026-12-11 for Legionellosis 2024 week 52 and 2025 week 10: every sort_order is 11 digits (year, week and row position), so its text order is the printed order. The heading a row is printed under is what tells a state from a territory; it changes no value."
           - property: renamedLabels
             value: {"Commonwealth of Northern Mariana Islands": "Northern Mariana Islands"}
             description: "The 2025 tables name the territory by its official title, Commonwealth of the Northern Mariana Islands; 2022-2024 tables call it Northern Mariana Islands. Same jurisdiction, one row per table each year (live data, 2026-11-24)."

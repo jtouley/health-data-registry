@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -476,6 +476,13 @@ models:
     data_type: varchar
     description: Why the states label covers only part of the place it is named after (the contract's partialPlaces);
       empty for a whole place.
+    meta:
+      derived_from_contract: true
+  - name: states_printed_under
+    data_type: varchar
+    description: 'The heading row the publisher printed this states row under, as a key (the contract''s printedUnder):
+      the nearest row at or before it in sort_order order, within one year, week, label, whose location2 is filled;
+      a heading row is under itself. Empty when no heading row comes before it.'
     meta:
       derived_from_contract: true
   - name: m1_flag_meaning

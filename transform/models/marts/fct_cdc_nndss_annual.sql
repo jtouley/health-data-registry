@@ -5,6 +5,7 @@ select
   "reporting_area_key" as "place_key",
   "reporting_area" as "reporting_area",
   "reporting_area_partial_note" as "partial_place_note",
+  case when trim(cast("reporting_area_key" as varchar)) = 'TOTAL' then 'all reported cases: US residents, territories and non-US residents' when trim(cast("reporting_area_key" as varchar)) = 'US RESIDENTS' then 'nation' when trim(cast("reporting_area_key" as varchar)) = 'US TERRITORIES' then 'territories combined' when trim(cast("reporting_area_key" as varchar)) = 'NON-US RESIDENTS' then 'non-US residents' when "is_total_row" = true then 'census division' when "reporting_area_partial_note" is not null then 'part of a state' when trim(cast("reporting_area_key" as varchar)) = 'NEW YORK CITY' then 'city' when trim(cast("reporting_area_printed_under" as varchar)) = 'US TERRITORIES' then 'territory' when "reporting_area_printed_under" is not null then 'state' else 'not keyed: CDC printed this area under no heading row' end as "place_level",
   "condition_key" as "condition_key",
   "condition" as "condition",
   "mmwr_year" as "mmwr_year",

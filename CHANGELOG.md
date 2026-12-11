@@ -43,6 +43,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Each row of the TB-by-reporting-area and NNDSS weekly and yearly facts now says what kind of place it is
+  (`place_level`: nation, census division, state, part of a state, city, territory, and so on), read only from
+  the publisher's own table: CDC's United States row, its footnote 1 list of territories and freely associated
+  states, the partial-place notes, and, for NNDSS, the heading row CDC prints each state or territory under (a new
+  `printedUnder` declaration on the source contract). A row whose kind can't be read keeps its row and says why.
+  Every fact that declares a place level gets a warning when one place is read at two levels, so a comparison
+  never mixes a state with the nation unnoticed (#462).
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no

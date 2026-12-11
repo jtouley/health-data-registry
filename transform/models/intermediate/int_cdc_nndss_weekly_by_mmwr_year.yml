@@ -29,6 +29,10 @@ models:
     data_type: varchar
     description: Where the reporting_area covers only part of the place of the same name, what it covers (the contract's
       partialPlaces); empty otherwise.
+  - name: reporting_area_printed_under
+    data_type: varchar
+    description: The heading row the publisher printed the reporting_area under at the group's last mmwr_week in
+      the period, as a key (the contract's printedUnder); empty when none comes before it.
   - name: condition_key
     data_type: varchar
     description: 'The condition as the key it is matched on across mmwr_year values (label of int_cdc_nndss_weekly):

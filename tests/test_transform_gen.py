@@ -796,6 +796,12 @@ def test_a_mart_with_a_source_is_generated_whole_from_its_contract(tmp_path: Pat
         "arguments": {"columns": ["place", "year"]},
         "config": {"severity": "warn"},
     }
+    # A mart whose place declares a level warns when one place is read at two levels (#462).
+    assert tests[2]["one_level_per_place"] == {
+        "name": "fct_toy_one_level_per_place",
+        "arguments": {"place": "place", "level": "place"},
+        "config": {"severity": "warn"},
+    }
     status = next(c for c in model["columns"] if c["name"] == "status")
     assert status["data_tests"][-1]["accepted_values"]["arguments"] == {
         "values": ["'the publisher''s figure'", "'no condition'", "'code X'", "'small'", "'other'"],
@@ -865,6 +871,76 @@ def test_all_and_matches_conditions(tmp_path: Path) -> None:
     number = TOY_MART.replace("{column: condition, equals: X}", "{column: condition, matches: 12345}")
     with pytest.raises(ValueError, match="gives its regular expression as text"):
         tg.generate(load_registry(_toy_mart(tmp_path / "number", number)))
+
+
+def test_one_of_matches_a_listed_value_trimmed_and_refuses_anything_but_text(tmp_path: Path) -> None:
+    # A row is one of the values a publisher's footnote lists (TB's footnote 1, #462), compared trimmed like
+    # equals; a oneOf branch shows the column is filled, and an empty or non-text list is refused.
+    text = TOY_MART.replace("{column: condition, equals: X}", '{column: condition, oneOf: [X, "Y\'Z"]}')
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "ok", text)))[
+        tg.MODELS_DIR / "marts" / "fct_toy.sql"
+    ]
+    assert "when trim(cast(\"condition\" as varchar)) in ('X', 'Y''Z') then" in sql
+    for bad in ("[]", "[1, 2]", "X"):
+        broken = TOY_MART.replace("{column: condition, equals: X}", f"{{column: condition, oneOf: {bad}}}")
+        with pytest.raises(ValueError, match="oneOf lists the text values"):
+            tg.generate(load_registry(_toy_mart(tmp_path / f"bad{len(bad)}", broken)))
+
+
+PRINTED_UNDER = "{property: printedUnder, value: {heading: condition, orderBy: year, within: [condition]}}"
+
+
+def test_printed_under_reads_the_nearest_heading_row_before_each_row(tmp_path: Path) -> None:
+    # NNDSS prints each state under its census division and each territory under US TERRITORIES (#462): the
+    # heading a row is under is the nearest row at or before it, in the declared order and within one printed
+    # table, whose heading column is filled, read as a key.
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, " + PRINTED_UNDER + "]",
+    )
+    reg = load_registry(write_registry(tmp_path, contract=contract))
+    col = reg.get("toy_cases").contract.column("reporting_area")
+    assert col.printed_under == ("condition", "year", ("condition",))
+    sql = tg.intermediate_sql(reg.get("toy_cases"))
+    assert ('last_value(nullif(regexp_replace(upper(trim(CAST("condition" AS VARCHAR)') in sql and (
+        'ignore nulls) over (partition by "condition" order by "year" rows between unbounded preceding and '
+        'current row) AS "reporting_area_printed_under"'
+    ) in sql
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("{heading: condition, orderBy: year}", "holds exactly heading, orderBy and within"),
+        ("{heading: condition, orderBy: year, within: []}", "lists the columns one printed table is within"),
+        ("{heading: nowhere, orderBy: year, within: [condition]}", "names nowhere, which is not a column"),
+    ],
+)
+def test_printed_under_is_refused_unless_it_names_columns_of_the_contract(
+    tmp_path: Path, value: str, message: str
+) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: printedUnder, value: " + value + "}]",
+    )
+    with pytest.raises(RegistryError, match=message):
+        load_registry(write_registry(tmp_path, contract=contract))
+
+
+def test_printed_under_belongs_on_a_text_dimension(tmp_path: Path) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: m2}]", "{property: sourceField, value: m2}, " + PRINTED_UNDER + "]"
+    )
+    with pytest.raises(RegistryError, match="printedUnder belongs on a text"):
+        load_registry(write_registry(tmp_path, contract=contract))
+
+
+def test_the_nndss_year_model_carries_the_heading_each_area_is_printed_under() -> None:
+    # The yearly NNDSS fact keys its place level on the heading too, so the period model carries it.
+    files = tg.generate(load_registry(REPO))
+    sql = files[tg.MODELS_DIR / "intermediate" / "int_cdc_nndss_weekly_by_mmwr_year.sql"]
+    assert 'arg_max("states_printed_under", _ord) as "reporting_area_printed_under"' in sql
+    assert 'cur."reporting_area_printed_under",' in sql
 
 
 @pytest.mark.parametrize(

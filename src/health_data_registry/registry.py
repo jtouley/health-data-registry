@@ -750,6 +750,12 @@ class Column:
     # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
     # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
     period_marks: tuple[tuple[str, str], ...] = ()
+    # customProperties.printedUnder on a place column: the publisher prints each row under a heading row of the
+    # same table (NNDSS: each state under its census division, each territory under 'US TERRITORIES'), an exact
+    # structural fact of the table's printed order. (heading column, order column, columns one printed table is
+    # within): the heading a row is printed under is the nearest row at or before it, in that order and within
+    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under.
+    printed_under: tuple[str, str, tuple[str, ...]] | None = None
 
     def period_mark(self, value: object) -> tuple[str, str] | None:
         """The declared mark a period value ends with and what it means, or None."""
@@ -967,6 +973,42 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(k), str(v)) for k, v in value.items())
 
 
+def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, str, tuple[str, ...]] | None:
+    """customProperties.printedUnder: {heading, orderBy, within}, on a text dimension (a place column)."""
+    if value is None:
+        return None
+    if ptype != "VARCHAR" or role != "dimension":
+        raise RegistryError(f"{where}: printedUnder belongs on a text (VARCHAR) dimension column")
+    if not isinstance(value, Mapping) or set(value) != {"heading", "orderBy", "within"}:
+        raise RegistryError(f"{where}: printedUnder holds exactly heading, orderBy and within")
+    heading, order_by, within = value["heading"], value["orderBy"], value["within"]
+    if (
+        not isinstance(heading, str)
+        or not isinstance(order_by, str)
+        or not isinstance(within, list)
+        or not within
+        or not all(isinstance(w, str) for w in within)
+    ):
+        raise RegistryError(
+            f"{where}: printedUnder names its heading column and order column, and lists the columns one printed "
+            "table is within"
+        )
+    return heading, order_by, tuple(within)
+
+
+def _check_printed_under(contract_id: str, cols: list[Column]) -> None:
+    names = {c.name for c in cols}
+    for c in cols:
+        if c.printed_under is None:
+            continue
+        heading, order_by, within = c.printed_under
+        unknown = [n for n in (heading, order_by, *within) if n not in names]
+        if unknown:
+            raise RegistryError(
+                f"{contract_id}.{c.name}: printedUnder names {unknown[0]}, which is not a column"
+            )
+
+
 def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
     """customProperties.measureMeaning: {is, isNot}, both plain words, on a measure column only."""
     if value is None:
@@ -1069,6 +1111,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
                 "mark the publisher writes after a period to its footnote's words"
             )
+        printed = _printed_under(cp.get("printedUnder"), ptype, role, f"{expected_id}.{name}")
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
             raise RegistryError(
@@ -1105,11 +1148,13 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
+                printed_under=printed,
             )
         )
     if not cols:
         raise RegistryError(f"{expected_id}: contract declares no properties")
     _check_inline_codes(expected_id, cols)
+    _check_printed_under(expected_id, cols)
     names = [c.name for c in cols]
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")

@@ -14,13 +14,14 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_annual.odcs.yaml
     contract_id: fct_cdc_nndss_annual
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
         column: place_key
         keyedBy: key
+        level: place_level
       condition:
         column: condition_key
         keyedBy: label
@@ -39,6 +40,13 @@ models:
         - place_key
         - condition_key
         - mmwr_year
+      config:
+        severity: warn
+  - one_level_per_place:
+      name: fct_cdc_nndss_annual_one_level_per_place
+      arguments:
+        place: place_key
+        level: place_level
       config:
         severity: warn
   columns:
@@ -82,6 +90,79 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the row is, read from how CDC prints the table, so a comparison never mixes
+      kinds: nation (US RESIDENTS: the 50 states, DC and New York City, the source contract''s totalRows check),
+      census division (CDC''s other summary rows), state (a jurisdiction printed under a census division: a state
+      or DC), part of a state (New York without New York City, the source contract''s partialPlaces), city (New
+      York City), territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES),
+      non-US residents, or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed
+      under no heading keeps its row and says so here. Compare places of one level only.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: reporting_area_key
+            equals: TOTAL
+          then: 'all reported cases: US residents, territories and non-US residents'
+        - when:
+            column: reporting_area_key
+            equals: US RESIDENTS
+          then: nation
+        - when:
+            column: reporting_area_key
+            equals: US TERRITORIES
+          then: territories combined
+        - when:
+            column: reporting_area_key
+            equals: NON-US RESIDENTS
+          then: non-US residents
+        - when:
+            column: is_total_row
+            equals: true
+          then: census division
+        - when:
+            column: reporting_area_partial_note
+            filled: true
+          then: part of a state
+        - when:
+            column: reporting_area_key
+            equals: NEW YORK CITY
+          then: city
+        - when:
+            column: reporting_area_printed_under
+            equals: US TERRITORIES
+          then: territory
+        - when:
+            column: reporting_area_printed_under
+            filled: true
+          then: state
+        otherwise: 'not keyed: CDC printed this area under no heading row'
+    constraints:
+    - type: not_null
+    data_tests:
+    - accepted_values:
+        name: fct_cdc_nndss_annual_place_level_declared
+        arguments:
+          values:
+          - '''all reported cases: US residents, territories and non-US residents'''
+          - '''nation'''
+          - '''territories combined'''
+          - '''non-US residents'''
+          - '''census division'''
+          - '''part of a state'''
+          - '''city'''
+          - '''territory'''
+          - '''state'''
+          - '''not keyed: CDC printed this area under no heading row'''
+          quote: false
   - name: condition_key
     data_type: varchar
     description: The condition label the year is read for, exactly as CDC wrote it; a spelling CDC changed is its

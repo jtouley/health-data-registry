@@ -1,0 +1,83 @@
+# Hand-written dbt unit tests of the place level the NNDSS models read from how CDC prints its weekly table (#462):
+# the source contract's printedUnder on states (contracts/cdc_nndss_weekly.odcs.yaml) and the facts' place_level
+# (contracts/models/fct_cdc_nndss_weekly.odcs.yaml, fct_cdc_nndss_annual.odcs.yaml).
+# 1. int_cdc_nndss_weekly: each row's heading is the nearest heading row (location2) at or before it in sort_order,
+#    within one year, week and condition; a heading row is under itself; the heading is read as a key (upper case,
+#    dots removed), so 2025's 'U.S. Territories' reads as US TERRITORIES; a row with no heading before it has none.
+# 2. fct_cdc_nndss_weekly and fct_cdc_nndss_annual: every kind of row gets its level, and a row printed under no
+#    heading keeps its row and says why, so no place is dropped or guessed (hard rules 1 and 2).
+version: 2
+unit_tests:
+- name: int_cdc_nndss_weekly_reads_the_heading_each_area_is_printed_under
+  model: int_cdc_nndss_weekly
+  given:
+  - input: ref('stg_cdc_nndss_weekly')
+    rows:
+    - {states: Hawaii, year: 2025, week: 10, label: Legionellosis, location1: Hawaii, location2: null, sort_order: '20251003901'}
+    - {states: Pacific, year: 2025, week: 10, label: Legionellosis, location1: null, location2: Pacific, sort_order: '20251003977'}
+    - {states: Alaska, year: 2025, week: 10, label: Legionellosis, location1: Alaska, location2: null, sort_order: '20251003978'}
+    - {states: U.S. Territories, year: 2025, week: 10, label: Legionellosis, location1: null, location2: U.S. Territories, sort_order: '20251003983'}
+    - {states: Guam, year: 2025, week: 10, label: Legionellosis, location1: Guam, location2: null, sort_order: '20251003986'}
+    - {states: Guam, year: 2025, week: 10, label: Malaria, location1: Guam, location2: null, sort_order: '20251004086'}
+    - {states: MICHIGAN, year: 2024, week: 52, label: Legionellosis, location1: MICHIGAN, location2: null, sort_order: '20245204077'}
+    - {states: EAST NORTH CENTRAL, year: 2024, week: 52, label: Legionellosis, location1: null, location2: EAST NORTH CENTRAL, sort_order: '20245204074'}
+  expect:
+    rows:
+    - {states: Hawaii, label: Legionellosis, states_printed_under: null}
+    - {states: Pacific, label: Legionellosis, states_printed_under: PACIFIC}
+    - {states: Alaska, label: Legionellosis, states_printed_under: PACIFIC}
+    - {states: U.S. Territories, label: Legionellosis, states_printed_under: US TERRITORIES}
+    - {states: Guam, label: Legionellosis, states_printed_under: US TERRITORIES}
+    - {states: Guam, label: Malaria, states_printed_under: null}
+    - {states: MICHIGAN, label: Legionellosis, states_printed_under: EAST NORTH CENTRAL}
+    - {states: EAST NORTH CENTRAL, label: Legionellosis, states_printed_under: EAST NORTH CENTRAL}
+- name: fct_cdc_nndss_weekly_gives_every_row_its_place_level
+  model: fct_cdc_nndss_weekly
+  given:
+  - input: ref('int_cdc_nndss_weekly')
+    rows:
+    - {states: TOTAL, year: 2024, week: 52, label: Legionellosis, location2: TOTAL, is_total_row: true, states_key: TOTAL, states_printed_under: TOTAL}
+    - {states: US RESIDENTS, year: 2024, week: 52, label: Legionellosis, location2: US RESIDENTS, is_total_row: true, states_key: US RESIDENTS, states_printed_under: US RESIDENTS}
+    - {states: U.S. Territories, year: 2025, week: 1, label: Legionellosis, location2: U.S. Territories, is_total_row: true, states_key: US TERRITORIES, states_printed_under: US TERRITORIES}
+    - {states: Non-U.S. Residents, year: 2025, week: 1, label: Legionellosis, location2: Non-U.S. Residents, is_total_row: false, states_key: NON-US RESIDENTS, states_printed_under: NON-US RESIDENTS}
+    - {states: MIDDLE ATLANTIC, year: 2024, week: 52, label: Legionellosis, location2: MIDDLE ATLANTIC, is_total_row: true, states_key: MIDDLE ATLANTIC, states_printed_under: MIDDLE ATLANTIC}
+    - {states: NEW YORK, year: 2024, week: 52, label: Legionellosis, location1: NEW YORK, is_total_row: false, states_key: NEW YORK, states_partial_note: New York State excluding New York City, states_printed_under: MIDDLE ATLANTIC}
+    - {states: NEW YORK CITY, year: 2024, week: 52, label: Legionellosis, location1: NEW YORK CITY, is_total_row: false, states_key: NEW YORK CITY, states_printed_under: MIDDLE ATLANTIC}
+    - {states: PENNSYLVANIA, year: 2024, week: 52, label: Legionellosis, location1: PENNSYLVANIA, is_total_row: false, states_key: PENNSYLVANIA, states_printed_under: MIDDLE ATLANTIC}
+    - {states: Guam, year: 2025, week: 1, label: Legionellosis, location1: Guam, is_total_row: false, states_key: GUAM, states_printed_under: US TERRITORIES}
+    - {states: Hawaii, year: 2025, week: 1, label: Legionellosis, location1: Hawaii, is_total_row: false, states_key: HAWAII, states_printed_under: null}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2024, mmwr_week: 52, week_start: '2024-12-22', week_end: '2024-12-28'}
+    - {mmwr_year: 2025, mmwr_week: 1, week_start: '2024-12-29', week_end: '2025-01-04'}
+  expect:
+    rows:
+    - {place_key: TOTAL, place_level: 'all reported cases: US residents, territories and non-US residents'}
+    - {place_key: US RESIDENTS, place_level: nation}
+    - {place_key: US TERRITORIES, place_level: territories combined}
+    - {place_key: NON-US RESIDENTS, place_level: non-US residents}
+    - {place_key: MIDDLE ATLANTIC, place_level: census division}
+    - {place_key: NEW YORK, place_level: part of a state}
+    - {place_key: NEW YORK CITY, place_level: city}
+    - {place_key: PENNSYLVANIA, place_level: state}
+    - {place_key: GUAM, place_level: territory}
+    - {place_key: HAWAII, place_level: 'not keyed: CDC printed this area under no heading row'}
+- name: fct_cdc_nndss_annual_gives_every_row_its_place_level
+  model: fct_cdc_nndss_annual
+  given:
+  - input: ref('int_cdc_nndss_weekly_by_mmwr_year')
+    rows:
+    - {reporting_area_key: US RESIDENTS, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: true, reporting_area_printed_under: US RESIDENTS}
+    - {reporting_area_key: PACIFIC, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: true, reporting_area_printed_under: PACIFIC}
+    - {reporting_area_key: ALASKA, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: false, reporting_area_printed_under: PACIFIC}
+    - {reporting_area_key: GUAM, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: false, reporting_area_printed_under: US TERRITORIES}
+    - {reporting_area_key: NEW YORK, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: false, reporting_area_partial_note: New York State excluding New York City, reporting_area_printed_under: MIDDLE ATLANTIC}
+    - {reporting_area_key: HAWAII, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: false, reporting_area_printed_under: null}
+  expect:
+    rows:
+    - {place_key: US RESIDENTS, place_level: nation}
+    - {place_key: PACIFIC, place_level: census division}
+    - {place_key: ALASKA, place_level: state}
+    - {place_key: GUAM, place_level: territory}
+    - {place_key: NEW YORK, place_level: part of a state}
+    - {place_key: HAWAII, place_level: 'not keyed: CDC printed this area under no heading row'}
