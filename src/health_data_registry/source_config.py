@@ -178,6 +178,165 @@ def _member_path(v: str) -> str:
     return v
 
 
+# ------------------------------------------------------------------------------------ declared POST requests
+# ADR 0021: a publisher read endpoint that serves its data only to a POST is declared here, as data. The ceilings
+# are the type's own safety caps (as for every cap in this module), not thresholds a maintainer tunes.
+
+MAX_BODY_BYTES: Final = 16 * 1024  # the serialised body
+MAX_BODY_DEPTH: Final = 8  # nesting of objects and lists in a JSON body
+MAX_TEXT: Final = 512  # any one key or text value
+MAX_PARAM_VALUES: Final = 64  # values one parameter range expands to
+MAX_BODIES: Final = 8  # requests one source sends to its api_url
+MAX_PARAM_VALUE: Final = 1_000_000
+CONTENT_TYPES: Final[dict[str, str]] = {
+    "json": "application/json; charset=utf-8",
+    "form": "application/x-www-form-urlencoded",
+}
+_PARAM_NAME: Final = r"^[a-z][a-z0-9_]{0,30}$"
+# A placeholder fills a whole text value: "{season}" is the integer, "{season!s}" the same integer as text.
+_PLACEHOLDER: Final = re.compile(r"^\{([a-z][a-z0-9_]{0,30})(!s)?\}$")
+# Body keys that would carry a credential; a public read endpoint never needs one (ADR 0021: no credentials).
+_SECRET_KEY: Final = re.compile(r"(?i)(pass(word)?|secret|token|api[_-]?key|auth|cookie|session|credential)")
+EACH: Final = "$each"  # {"$each": "<param>", "$item": {...}}: a list, one item per value of the parameter
+ITEM: Final = "$item"
+
+
+class IntRange(Strict):
+    """A declared parameter: every integer from ``first`` to ``last``, at most MAX_PARAM_VALUES of them."""
+
+    first: int = Field(ge=0, le=MAX_PARAM_VALUE)
+    last: int = Field(ge=0, le=MAX_PARAM_VALUE)
+
+    @model_validator(mode="after")
+    def _bounded(self) -> IntRange:
+        if self.last < self.first:
+            raise ValueError(f"a parameter range ends ({self.last}) before it starts ({self.first})")
+        if self.last - self.first + 1 > MAX_PARAM_VALUES:
+            raise ValueError(f"a parameter range may hold at most {MAX_PARAM_VALUES} values")
+        return self
+
+    def values(self) -> range:
+        return range(self.first, self.last + 1)
+
+
+def _text(v: str, where: str) -> str:
+    if len(v) > MAX_TEXT:
+        raise ValueError(f"{where}: a text value may be at most {MAX_TEXT} characters")
+    if any(ch in v for ch in "\r\n\x00"):
+        raise ValueError(f"{where}: a text value may not hold a line break or NUL")
+    return v
+
+
+def _expand(value: Any, params: dict[str, IntRange], bound: dict[str, int], depth: int, where: str) -> Any:
+    """``value`` with every ``$each`` list expanded and every placeholder filled; anything else refused."""
+    if depth > MAX_BODY_DEPTH:
+        raise ValueError(f"{where}: the body nests deeper than {MAX_BODY_DEPTH} levels")
+    if isinstance(value, bool) or value is None or isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        raise ValueError(f"{where}: a body holds whole numbers only, not {value!r}")
+    if isinstance(value, str):
+        _text(value, where)
+        m = _PLACEHOLDER.match(value)
+        if m is None:
+            if "{" in value or "}" in value:
+                raise ValueError(
+                    f"{where}: {value!r} is not a placeholder ({{name}} or {{name!s}}) nor plain text"
+                )
+            return value
+        name = m.group(1)
+        if name not in bound:
+            raise ValueError(f"{where}: {value!r} names no parameter of an enclosing {EACH}")
+        return str(bound[name]) if m.group(2) else bound[name]
+    if isinstance(value, list):
+        return [_expand(v, params, bound, depth + 1, f"{where}[{i}]") for i, v in enumerate(value)]
+    if isinstance(value, dict):
+        if EACH in value or ITEM in value:
+            if set(value) != {EACH, ITEM}:
+                raise ValueError(f"{where}: a {EACH} block has exactly two keys, {EACH} and {ITEM}")
+            name = value[EACH]
+            if name not in params:
+                raise ValueError(f"{where}: {EACH} names {name!r}, which is not a declared parameter")
+            if name in bound:
+                raise ValueError(f"{where}: {EACH} {name!r} is already being expanded")
+            return [
+                _expand(value[ITEM], params, {**bound, name: n}, depth + 1, f"{where}[{name}={n}]")
+                for n in params[name].values()
+            ]
+        out: dict[str, Any] = {}
+        for k, v in value.items():
+            if not isinstance(k, str) or not k or k.startswith("$"):
+                raise ValueError(
+                    f"{where}: {k!r} is not a body key (keys are text, and $ starts {EACH} only)"
+                )
+            if _SECRET_KEY.search(k):
+                raise ValueError(f"{where}: {k!r} looks like a credential; a declared request carries none")
+            out[_text(k, where)] = _expand(v, params, bound, depth + 1, f"{where}.{k}")
+        return out
+    raise ValueError(f"{where}: {type(value).__name__} is not a JSON value")
+
+
+class PostRequest(Strict):
+    """A declared POST to the source's own ``api_url`` (ADR 0021): fixed bodies, expanded when the catalog loads.
+
+    Nothing here comes from a question, a tool argument, the environment, the clock or a response: the bodies are
+    data in the catalog, and parameters are declared integer ranges. The core sends them; an adapter picks a body
+    by its position, never by its bytes. No header, URL or method other than POST can be declared.
+    """
+
+    method: Literal["POST"]
+    encoding: Literal["json", "form"]
+    bodies: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_BODIES)
+    params: dict[str, IntRange] = Field(default_factory=dict, max_length=4)
+
+    @field_validator("params")
+    @classmethod
+    def _param_names(cls, v: dict[str, IntRange]) -> dict[str, IntRange]:
+        for name in v:
+            if not re.match(_PARAM_NAME, name):
+                raise ValueError(f"parameter name {name!r} must be lower-case letters, digits and _")
+        return v
+
+    @model_validator(mode="after")
+    def _payloads_checked(self) -> PostRequest:
+        self.payloads()  # every body expands, serialises and fits, or the catalog entry is refused
+        return self
+
+    @functools.cached_property
+    def _serialised(self) -> tuple[bytes, ...]:
+        import json
+        from urllib.parse import urlencode
+
+        out: list[bytes] = []
+        for i, body in enumerate(self.bodies):
+            where = f"request body {i + 1}"
+            if not body:
+                raise ValueError(f"{where} is empty (a POST with no body is a GET the endpoint should allow)")
+            expanded = _expand(body, self.params, {}, 1, where)
+            if self.encoding == "form":
+                if not all(isinstance(v, str) for v in expanded.values()):
+                    raise ValueError(f"{where}: a form body maps text to text only")
+                data = urlencode(expanded).encode("ascii")
+            else:
+                data = json.dumps(expanded, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            if len(data) > MAX_BODY_BYTES:
+                raise ValueError(
+                    f"{where} is {len(data):,} bytes; the most a body may be is {MAX_BODY_BYTES:,}"
+                )
+            out.append(data)
+        if len(set(out)) != len(out):
+            raise ValueError("two request bodies are the same; declare each once")
+        return tuple(out)
+
+    def payloads(self) -> tuple[bytes, ...]:
+        """The exact bytes of each body, in declared order: what is sent and what provenance hashes."""
+        return self._serialised
+
+    @property
+    def content_type(self) -> str:
+        return CONTENT_TYPES[self.encoding]
+
+
 class HttpsFileConfig(Strict):
     """One file over HTTPS: csv or xlsx, alone or as one named member of a zip archive.
 
@@ -198,6 +357,22 @@ class HttpsFileConfig(Strict):
     max_ratio: int = cap(100, ceiling=1_000)
     max_members: int = cap(1_000, ceiling=10_000)
     max_rows: int = cap(1_000_000, ceiling=5_000_000)
+    # A declared POST (ADR 0021), for a publisher whose download answers only a POST; absent: a GET, as before.
+    request: PostRequest | None = None
+
+    @model_serializer(mode="wrap")
+    def _request_digest(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Absent, ``request`` isn't written out, so every GET source's method digest (and snapshot id) stays as it
+        # was. Present, the sha256 of each body's exact bytes is written beside it: the digest sorts keys, and a
+        # body's key order is part of what is sent.
+        data: dict[str, Any] = handler(self)
+        if self.request is None:
+            data.pop("request", None)
+        else:
+            import hashlib
+
+            data["request_sha256"] = [hashlib.sha256(b).hexdigest() for b in self.request.payloads()]
+        return data
 
     @field_validator("zip_member")
     @classmethod

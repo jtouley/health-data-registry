@@ -385,6 +385,8 @@ class PoliteGetter:
     # The getter bound to one source (``for_source``): its redirects stay on that source's hosts and follow its
     # type's capabilities, whatever other entry's URL the address also starts with.
     bound: Callable[[Source], Getter] | None = None
+    # The sender bound to one source (``for_request``): sends that source's n-th declared POST body (ADR 0021).
+    sender: Callable[[Source], Callable[[int], RawFetch]] | None = None
 
     def __call__(self, url: str) -> RawFetch:
         return self.get(url)
@@ -392,6 +394,10 @@ class PoliteGetter:
     def for_source(self, source: Source) -> Getter:
         """This getter for one source's reads (adapters.scoped binds every adapter read with it)."""
         return self.bound(source) if self.bound is not None else self.get
+
+    def for_request(self, source: Source) -> Callable[[int], RawFetch] | None:
+        """Send one of ``source``'s declared request bodies by its position (ADR 0021), or None: no sender."""
+        return self.sender(source) if self.sender is not None else None
 
     def pace_for(self, host: str) -> float:
         """The wait this getter's access policy keeps between two requests to ``host``."""
@@ -429,7 +435,7 @@ def fetcher(
     """
     from health_data_registry import deadline
     from health_data_registry.access import redact_url
-    from health_data_registry.fetch import FetchRefused, fetch
+    from health_data_registry.fetch import MAX_REDIRECTS, FetchRefused, fetch
 
     hosts = registry.hosts if hosts is None else hosts
     policy = policy_for(registry, sleep=sleep) if robots is True else robots or None
@@ -438,7 +444,7 @@ def fetcher(
     overridden: list[str] = []
     robots_notes = policy.robots_overrides if policy is not None else []
 
-    def one(url: str, timeout: float, bound: Source | None = None) -> FetchResult:
+    def one(url: str, timeout: float, bound: Source | None = None, request: int | None = None) -> FetchResult:
         from health_data_registry.adapters import TYPES
 
         host = (urlsplit(url).hostname or "").lower()
@@ -446,15 +452,31 @@ def fetcher(
         kind = TYPES[src.kind] if src is not None else None
         # Every hop of a source's fetch stays on that source's own hosts, never another source's (access.py).
         reach = hosts & src.hosts if src is not None else hosts
-        if src is None or not src.browser:
-            # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
-            once = {} if kind is None or kind.follows_redirects else {"max_redirects": 0}
+        if request is None and src is not None and _posts_to(src, url):
+            # Its download answers only the declared POST: a plain GET would ask for something else (ADR 0021).
+            raise FetchRefused("undeclared_request", "This address is read only with the request its catalog entry "
+                               "declares, so a plain download was not sent.")  # fmt: skip
+        if request is not None:
+            body, content_type = _declared(bound, url, request)
+            # A declared POST (ADR 0021) is one request to the source's own api_url, never redirected.
             return fetch(
                 url,
                 allowed_hosts=reach,
                 headers={"Accept": kind.accept if kind is not None else "application/json"},
                 timeout=timeout,
-                **once,
+                max_redirects=0,
+                method="POST",
+                body=body,
+                content_type=content_type,
+            )
+        if src is None or not src.browser:
+            # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
+            return fetch(
+                url,
+                allowed_hosts=reach,
+                headers={"Accept": kind.accept if kind is not None else "application/json"},
+                timeout=timeout,
+                max_redirects=MAX_REDIRECTS if kind is None or kind.follows_redirects else 0,
             )
         from health_data_registry.browser_fetch import browser_fetch
 
@@ -480,14 +502,15 @@ def fetcher(
         else:
             blocked.add(host)
 
-    def get(url: str, bound: Source | None = None) -> RawFetch:
-        r = _get(url, bound)
+    def get(url: str, bound: Source | None = None, request: int | None = None) -> RawFetch:
+        r = _get(url, bound, request)
         # Provenance never carries a key or token the URL held (hard rule 8, sharp edges): the manifest, the fetch
         # log and every answer cite the address without it.
         return RawFetch(url=redact_url(r.url), content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
-                        capture_url=redact_url(r.capture_url) if r.capture_url else None)  # fmt: skip
+                        capture_url=redact_url(r.capture_url) if r.capture_url else None, method=r.method,
+                        request_sha256=r.request_sha256)  # fmt: skip
 
-    def _get(url: str, bound: Source | None = None) -> RawFetch:
+    def _get(url: str, bound: Source | None = None, request: int | None = None) -> RawFetch:
         shown = redact_url(url)
         host = (urlsplit(url).hostname or "").lower()
         note = None
@@ -517,7 +540,7 @@ def fetcher(
             when = datetime.now(UTC)
             budget = deadline.cap(FETCH_TIMEOUT_S)  # raises DeadlineExceeded when nothing is left
             try:
-                r = one(url, budget, bound)
+                r = one(url, budget, bound, request)
             except FetchRefused as e:
                 if e.status == RATE_LIMITED:
                     # Owner decision, 25 Nov 2026: a 429 is backed off and asked again on every host; the host is
@@ -587,18 +610,59 @@ def fetcher(
             capture = r.final_url if r.final_url != url else None
             if log is not None:
                 log.record(shown, ok=True, when=when, http_status=r.status, size=len(r.content), sha256=r.sha256,
-                           note=note, capture_url=capture)  # fmt: skip
+                           note=note, capture_url=capture, method=r.method,
+                           request_sha256=r.request_sha256)  # fmt: skip
             # The catalogued address is the source URL (hard rule 8): for a dashboard that is the view, never the
             # one-time session URL the data were captured from, which is kept beside it.
             return RawFetch(url=url, content=r.content, sha256=r.sha256, retrieved_at=r.retrieved_at,
-                            capture_url=capture)  # fmt: skip
+                            capture_url=capture, method=r.method, request_sha256=r.request_sha256)  # fmt: skip
 
     def bind(source: Source) -> Getter:
         return lambda url: get(url, source)
 
+    def sender(source: Source) -> Callable[[int], RawFetch]:
+        # Only the source's own api_url is ever posted to, and only with a body its catalog entry declares.
+        return lambda index: get(source.api_url, source, index)
+
     return PoliteGetter(
-        get=get, overridden=overridden, robots_overrides=robots_notes, policy=policy, bound=bind
+        get=get,
+        overridden=overridden,
+        robots_overrides=robots_notes,
+        policy=policy,
+        bound=bind,
+        sender=sender,
     )
+
+
+def _posts_to(source: Source, url: str) -> bool:
+    """Whether ``url`` is the api_url of a source that declares a request (ADR 0021)."""
+    from health_data_registry.access import ScopeRefused, normalise
+
+    if getattr(source.config(), "request", None) is None:
+        return False
+    try:
+        return normalise(url) == normalise(source.api_url)
+    except ScopeRefused:
+        return False
+
+
+def _declared(source: Source | None, url: str, index: int) -> tuple[bytes, str]:
+    """The exact bytes and content type of ``source``'s declared request number ``index`` (ADR 0021), sent only to
+    its own ``api_url`` and never through the browser; anything else is refused before a byte is sent."""
+    from health_data_registry.fetch import FetchRefused
+
+    request = getattr(source.config(), "request", None) if source is not None else None
+    if source is None or request is None:
+        raise FetchRefused("undeclared_request", "No catalog entry declares a request for this address, so nothing "
+                           "was sent.")  # fmt: skip
+    if source.browser:
+        raise FetchRefused("undeclared_request", "A declared request is never sent through the browser, so nothing "
+                           "was sent; the catalog entry needs a maintainer's review.")  # fmt: skip
+    payloads = request.payloads()
+    if not _posts_to(source, url) or isinstance(index, bool) or not 0 <= index < len(payloads):
+        raise FetchRefused("undeclared_request", "This request is not one the catalog entry declares for its own "
+                           "address, so nothing was sent.")  # fmt: skip
+    return payloads[index], request.content_type
 
 
 def _busy(registry: Registry, url: str, wait: float) -> str:

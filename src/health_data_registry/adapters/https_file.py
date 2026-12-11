@@ -9,6 +9,10 @@ file's provenance (``skipped_footer_rows``); nothing else is dropped, renamed or
 is handed on, not only the ones the contract reads (hard rule 15).
 Every row carries its document's provenance (``document_url``, ``document_sha256``, ``document_retrieved_at``).
 
+A source whose download answers only a POST declares its request in the config (``request``, ADR 0021). The core
+sends each declared body to the source's own ``api_url``; this reader picks bodies by position, in declared order,
+and reads each answer as its own file and page, with its own provenance (the method and the body's sha256 too).
+
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
 header label, a CSV line with the wrong number of values, a merged cell in an xlsx header row, more rows than
 ``max_rows``, and anything archive.py or xlsx.py refuses.
@@ -21,12 +25,21 @@ import hashlib
 import io
 from collections.abc import Iterator
 
-from health_data_registry.adapters import DOCUMENT_FIELDS, Fetcher, LayoutError, Page, Read, with_document
+from health_data_registry.adapters import (
+    DOCUMENT_FIELDS,
+    Fetcher,
+    LayoutError,
+    Page,
+    Read,
+    Scoped,
+    with_document,
+)
 from health_data_registry.adapters.archive import Caps, read_member
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.xlsx import merged_in_row, read_sheet
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import HttpsFileConfig
+from health_data_registry.store import RawFetch
 
 FORMAT_SUFFIX = " (number format)"
 
@@ -126,8 +139,18 @@ def read_records(
     return header, records, provenance
 
 
-def _download(read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher) -> tuple[bytes, Page]:
-    raw = get(read_entry.source.api_url)
+def _downloads(read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher) -> Iterator[tuple[bytes, Page]]:
+    """Each file the source serves: one GET of its api_url, or one answer per declared request body."""
+    if cfg.request is None:
+        yield _checked(read_entry, cfg, get(read_entry.source.api_url))
+        return
+    if not isinstance(get, Scoped):
+        raise LayoutError(f"{read_entry.id}: its declared request is sent only through the scoped getter")
+    for index in range(len(cfg.request.payloads())):
+        yield _checked(read_entry, cfg, get.send(index))
+
+
+def _checked(read_entry: CatalogEntry, cfg: HttpsFileConfig, raw: RawFetch) -> tuple[bytes, Page]:
     if cfg.expected_sha256 is not None and raw.sha256 != cfg.expected_sha256:
         raise LayoutError(
             f"{read_entry.id}: the publisher's file changed (sha256 {raw.sha256[:12]}..., not the pinned "
@@ -138,18 +161,24 @@ def _download(read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher) -> t
 
 def pages(read: Read) -> Iterator[Page]:
     cfg: HttpsFileConfig = read.config
-    content, page = _download(read.entry, cfg, read.get)
-    header, recs, provenance = read_records(read.entry, cfg, content)
-    if read.max_rows is not None:
-        recs = recs[: max(0, read.max_rows)]
-    yield Page(fetch=page.fetch, records=with_document(recs, page.fetch), provenance=provenance)
+    left = read.max_rows
+    for content, page in _downloads(read.entry, cfg, read.get):
+        header, recs, provenance = read_records(read.entry, cfg, content)
+        if left is not None:
+            recs = recs[: max(0, left)]
+            left -= len(recs)
+        yield Page(fetch=page.fetch, records=with_document(recs, page.fetch), provenance=provenance)
+        if left is not None and left <= 0:
+            return
 
 
 def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     cfg = entry.source.config()
     if not isinstance(cfg, HttpsFileConfig):  # registered for https_file only
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not https_file")
-    content, _page = _download(entry, cfg, get)
+    content, _page = next(
+        _downloads(entry, cfg, get)
+    )  # the first file: every declared body serves one layout
     header, _recs, _prov = read_records(entry, cfg, content)
     formats = {h + FORMAT_SUFFIX for h in header} if cfg.format == "xlsx" else set()
     return set(header) | formats | set(DOCUMENT_FIELDS)

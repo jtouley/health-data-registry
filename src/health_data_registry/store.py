@@ -78,6 +78,10 @@ class RawFetch:
     # Where the bytes were actually captured when that differs from ``url`` (a dashboard's data request); kept in
     # the fetch log beside the source URL, never cited.
     capture_url: str | None = None
+    # A declared POST (ADR 0021): the method and the sha256 of the exact body sent, beside the URL (hard rule 8).
+    # A GET leaves both at their defaults, and nothing about it is recorded differently.
+    method: str = "GET"
+    request_sha256: str | None = None
 
 
 @dataclass(frozen=True)
@@ -169,6 +173,8 @@ class FetchLog:
         error: str | None = None,
         note: str | None = None,
         capture_url: str | None = None,
+        method: str = "GET",
+        request_sha256: str | None = None,
     ) -> dict[str, Any]:
         """Append one attempt. ``note`` records an access-policy decision on it (e.g. a robots.txt override)."""
         row = {
@@ -182,6 +188,8 @@ class FetchLog:
             "error": None if ok else (error or "the fetch failed for an unknown reason"),
             **({"note": note} if note else {}),
             **({"capture_url": capture_url} if capture_url else {}),
+            # A POST names its method and body (ADR 0021); a GET's row is unchanged.
+            **({"method": method, "request_sha256": request_sha256} if method != "GET" else {}),
         }
         target = self.path(when)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -261,6 +269,18 @@ def write_raw(lake: Path, fetches: Sequence[RawFetch]) -> None:
             tmp.replace(target)
 
 
+def request_provenance(fetches: Sequence[RawFetch]) -> list[dict[str, str | None]]:
+    """For a source read with a declared POST (ADR 0021): each fetch's URL, method, body sha256 and response
+    sha256, in the order of the manifest's source_urls, since the URL alone no longer says what was asked. Empty
+    for a GET source, so its manifest is as it was."""
+    if all(f.method == "GET" for f in fetches):
+        return []
+    return [
+        {"url": f.url, "method": f.method, "request_sha256": f.request_sha256, "sha256": f.sha256}
+        for f in fetches
+    ]
+
+
 def build_snapshot(
     lake: Path,
     ds: Dataset,
@@ -286,7 +306,14 @@ def build_snapshot(
         raise ValueError("a snapshot needs at least one fetch")
     write_raw(lake, fetches)
     retrieved = max(f.retrieved_at for f in fetches).astimezone(UTC)
-    method = {"type": ds.entry.source.kind, "digest": method_digest(ds.entry), **(provenance or {})}
+    method: dict[str, Any] = {
+        "type": ds.entry.source.kind,
+        "digest": method_digest(ds.entry),
+        **(provenance or {}),
+    }
+    requests = request_provenance(fetches)
+    if requests:
+        method["requests"] = requests
     inputs = (
         "".join(f.sha256 for f in fetches)
         + f"|{ds.contract.version}|{ds.semantic.version}|{partial}|{method['digest']}"

@@ -436,6 +436,14 @@ class Source(_Strict):
         missing = [name for name in REQUIRED_LEGACY.get(kind, ()) if not getattr(self, name)]
         if missing:
             raise ValueError(f"a {kind} source gives {', '.join(missing)}")
+        # ADR 0021: a declared POST goes to the source's own api_url by the plain fetcher, never the browser.
+        if getattr(self.config(), "request", None) is not None:
+            if self.browser:
+                raise ValueError("a declared request is never sent through the browser; drop browser: true")
+            if not self.api_url:
+                raise ValueError(
+                    "a declared request goes to the source's api_url, which this source doesn't give"
+                )
         if self.government_host and not is_government_host(self.host):
             raise ValueError(
                 f"government_host is accepted only for hosts on the reviewed list of government suffixes and "

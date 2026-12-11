@@ -87,6 +87,8 @@ class AdapterType:
     own_paths: Callable[[CatalogEntry], list[str]] = lambda _entry: []
     # Metadata the type adds to every row it reads (hard rule 15): its contract declares a column reading each.
     adds_fields: tuple[str, ...] = ()
+    # Its config may declare a POST request (ADR 0021): the core sends it, and the type picks a body by position.
+    takes_request: bool = False
 
 
 TYPES: dict[str, AdapterType] = {}
@@ -160,7 +162,37 @@ def parse_page(content: bytes) -> Any:
         raise LayoutError(str(e)) from e
 
 
-def scoped(entry: CatalogEntry, get: Fetcher) -> Fetcher:
+class NoDeclaredRequest(LayoutError):
+    """A source's declared request can't be sent: the getter isn't bound to the source, or it declares none."""
+
+
+@dataclass(frozen=True)
+class Scoped:
+    """A getter checked against one source's scope (``scoped``), and the one way to send its declared request.
+
+    ``send(index)`` posts the source's own body number ``index`` to its own ``api_url`` (ADR 0021): the adapter
+    chooses which declared body, never its bytes, URL, headers or method.
+    """
+
+    entry: CatalogEntry
+    check: Callable[[str], str]
+    inner: Fetcher
+    sender: Callable[[int], RawFetch] | None
+
+    def __call__(self, url: str) -> RawFetch:
+        return self.inner(self.check(url))
+
+    def send(self, index: int) -> RawFetch:
+        if self.sender is None:
+            raise NoDeclaredRequest(
+                f"{self.entry.id}: its declared request is sent only by the access-policy getter bound to it, so "
+                "nothing was sent"
+            )
+        self.check(self.entry.source.api_url)
+        return self.sender(index)
+
+
+def scoped(entry: CatalogEntry, get: Fetcher) -> Scoped:
     """``get``, refusing before any request a URL outside this source's own hosts and declared paths.
 
     The URL fetched is the normalised one that was checked (access.normalise), never the string as given: a path
@@ -173,8 +205,11 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Fetcher:
     own = adapter_type(entry).own_paths(entry)
     bind = getattr(get, "for_source", None)
     inner: Fetcher = bind(entry.source) if callable(bind) else get
+    # Only a getter bound to this very source may send its declared request (never one found by URL prefix).
+    send_for = getattr(get, "for_request", None)
+    sender = send_for(entry.source) if callable(send_for) and callable(bind) else None
 
-    def checked(url: str) -> RawFetch:
+    def checked(url: str) -> str:
         try:
             norm = normalise(url)
         except ScopeRefused:
@@ -186,9 +221,9 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Fetcher:
                 f"{redact_url(url)} is outside what the catalog entry {entry.id} may read (its own hosts and "
                 "declared paths), so it was not fetched"
             )
-        return inner(norm)
+        return norm
 
-    return checked
+    return Scoped(entry=entry, check=checked, inner=inner, sender=sender)
 
 
 def pages(

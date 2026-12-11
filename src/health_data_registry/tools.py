@@ -2900,6 +2900,16 @@ def get_rate(
 # ------------------------------------------------------------------------------------------ provenance
 
 
+def with_requests(method: Any, rows: list[list[Any]]) -> list[list[Any]]:
+    """``rows`` (one per fetch, in the manifest's order), each with its request's method and body sha256 when the
+    source was read with a declared POST (ADR 0021): the URL alone doesn't say what was asked. A GET source's rows
+    come back as they are."""
+    requests = method.get("requests") if isinstance(method, dict) else None
+    if not requests or len(requests) != len(rows):
+        return rows
+    return [[*row, r.get("method"), r.get("request_sha256")] for row, r in zip(rows, requests, strict=True)]
+
+
 @paged("get_provenance")
 def get_provenance(
     registry: Registry, engine: Engine, *, source_id: str, year: int | None = None, fmt: Fmt = "csv"
@@ -2913,6 +2923,7 @@ def get_provenance(
         [ds.id, url, m.retrieved_at, sha, m.snapshot_id, m.contract_version]
         for url, sha in zip(m.source_urls, m.raw_sha256, strict=True)
     ]
+    rows = with_requests(m.method, rows)
     defs = [f"{s.label}: {s.case_definition}" for s in ds.semantic.series if s.case_definition]
     notes = [
         f"Case definitions: {'; '.join(defs)}" if defs else "Case definitions: see describe_dataset.",
@@ -2953,6 +2964,12 @@ def get_provenance(
         "audit_snapshot_id",
         "audit_contract_version",
     ]
+    if rows and len(rows[0]) > len(cols):
+        cols += ["audit_request_method", "audit_request_sha256"]
+        notes.append(
+            "The publisher serves this download only to a request with a body (POST); each row names the method and "
+            "the content hash of the exact body sent, which the catalog entry declares."
+        )
     return Result(cols, rows, notes)
 
 
