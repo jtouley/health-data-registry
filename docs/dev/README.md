@@ -580,7 +580,10 @@ live-only sources included, whose models run in memory on each live read:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
   (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals` or `below`, and whose
   values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
-  entry as `{catalog: conditions.labels}`). A `concat` reads only columns the source contract declares required,
+  entry as `{catalog: conditions.labels}`). A `cases` whose `otherwise` is a fallback the publisher's labels should
+  never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
+  giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
+  takes it (the row is kept). A `concat` reads only columns the source contract declares required,
   since one empty part would empty the whole value. Nothing about a source is written in code. The mart carries
   each flag with its meaning, the published interval bounds, the coverage note and the period grain as columns,
   and declares `conformedDimensions`: for each of place, condition and time, the column that will key it to the
