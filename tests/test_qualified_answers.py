@@ -297,3 +297,75 @@ def test_a_not_incidence_label_needs_its_declaration(tmp_path: Path) -> None:
     path.write_text(yaml.safe_dump(doc, sort_keys=False))
     with pytest.raises(RegistryError, match="notIncidenceLabel names 'Candida auris, clinical'"):
         load_registry(tmp_path)
+
+
+# ---------------------------------------------- the review round of 11 Dec 2026 (code-review and sharp-edges)
+
+
+def test_a_running_rate_is_never_added_up() -> None:
+    """code-review 1, sharp-edges 1: RESP-NET's cumulative rate asked for with nothing fixed is read for each
+    group on its own row, with the breakdown that tells the rows apart, never summed into one 'rate'."""
+    ds = load_registry(ROOT).get("cdc_respnet")
+    cm = compile_metric(ds, "season_hospitalization_rate", group_by=())
+    assert "sum(" not in cm.sql.casefold()
+    told = [c for c in cm.columns if c.startswith("breakdown_")]
+    assert told and cm.columns[0] == "season_hospitalization_rate"  # the figure first, as callers read it
+    assert "rates are never added up" in cm.method
+
+
+def test_the_week_is_let_through_only_when_held_or_its_sum_is_worked_out() -> None:
+    """code-review 4: a summed running total whose single_value_of names another dimension, asked with the week
+    left loose, is refused as an addition across weeks rather than summed with no note."""
+    from dataclasses import replace
+
+    from health_data_registry.query import QueryRefused
+
+    ds = load_registry(ROOT).get(NNDSS)
+    metrics = [m.model_copy(update={"single_value_of": ["condition"]}) if m.name == "year_to_date_cases" else m
+               for m in ds.semantic.metrics]  # fmt: skip
+    other = replace(ds, semantic=ds.semantic.model_copy(update={"metrics": metrics}))
+    with pytest.raises(QueryRefused) as e:
+        compile_metric(other, "year_to_date_cases", filters={"condition": LEGIO}, group_by=["reporting_area"])
+    assert e.value.code == "non_additive"
+    # With the week held, it is read as before.
+    held = compile_metric(other, "year_to_date_cases", filters={"condition": LEGIO, "mmwr_week": 20},
+                          group_by=["reporting_area"])  # fmt: skip
+    assert "sum(" in held.sql
+
+
+def test_a_complete_population_wins_over_a_partial_one(
+    served: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """code-review 3: a population that is the sum of its reported values only never hides a complete one from
+    another series, whichever comes first; a partial one is used only when nothing complete is loaded."""
+    reg, eng = served
+    pops = analysis._population_series(reg)[:1] * 3
+    answers = [(9_900_000.0, 1), (10_000_000.0, 0), (9_800_000.0, 2)]
+
+    def fake(*a: Any, **k: Any) -> tuple[list[analysis.Obs], list[str]]:
+        v, gaps = answers.pop(0)
+        return [analysis.Obs("Michigan", "MICHIGAN", 2023, v, "", suppressed=gaps)], []
+
+    monkeypatch.setattr(analysis, "read_series", fake)
+    found, _ = analysis.populations(eng, pops, ["Michigan"], 2023, 2023)
+    assert found[("Michigan", 2023)][0] == 10_000_000.0 and found[("Michigan", 2023)][2] == 0
+    answers[:] = [(9_900_000.0, 1), (9_800_000.0, 2)]
+    found, _ = analysis.populations(eng, pops[:2], ["Michigan"], 2023, 2023)
+    assert found[("Michigan", 2023)][:1] == (9_900_000.0,) and found[("Michigan", 2023)][2] == 1
+
+
+def test_check_signal_for_a_place_with_no_rows_says_so(served: tuple[Registry, Engine]) -> None:
+    """code-review 6: no rows at all for the place is a plain 'no counts for this place', not a baseline note."""
+    reg, eng = served
+    out = analysis.check_signal(reg, eng, condition=LEGIO, location="Guam", year=2024, week=12, fmt="json")
+    assert out["refused"] == "no_rows", out
+    assert "No weekly counts of" in out["message"] and "Guam" in out["message"]
+
+
+def test_compare_rates_qualifies_a_label_from_the_generic_series(served: tuple[Registry, Engine]) -> None:
+    """code-review 5: 'Rabies, Animal' comes from NNDSS's generic series, and the comparison's notes still say
+    it is not a rate of disease in people."""
+    reg, eng = served
+    out = analysis.compare_rates(reg, eng, condition="Rabies, Animal", location="Michigan", year=2024,
+                                 other_year=2023, fmt="json")  # fmt: skip
+    assert any("not a rate of disease in people" in n for n in out["notes"]), out

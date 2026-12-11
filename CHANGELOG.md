@@ -28,7 +28,9 @@ All notable changes to this project are documented here. The format follows
     with the clinical cases' rate beside it (the contract's new `incidenceCounterpart`); animal rabies is
     labelled as not a rate of disease in people; a count that covers only part of a place is labelled
     "catchment area only", and so are a rate ratio and difference built on it.
-  - When more than one published rate matches a group, each comes back on its own row with a note.
+  - When more than one published rate matches a group, each comes back on its own row with a note, and
+    `breakdown_…` columns say which row is which. A cumulative rate (RESP-NET) asked for across groups comes back
+    one row per group, never added up.
   - `check_signal` adds up the weeks that have a number, names those that don't and, where it can, gives the
     same check on the complete 4-week periods beside it. Its `signal` says when the current total may be too
     low, gives no verdict while a current week isn't in the data yet, and the method says how many historical

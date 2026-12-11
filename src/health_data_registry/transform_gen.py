@@ -1275,8 +1275,8 @@ def _period_columns(
         (
             "is_total_row",
             "boolean",
-            "True on the publisher's total and summary rows (the contract's totalRows): "
-            "never added to the rows they sum.",
+            "True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows; "
+            "adding one to the rows it totals counts those cases twice.",
         ),
     ]
     if pdim.grain:

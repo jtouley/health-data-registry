@@ -1211,8 +1211,9 @@ def _text(value: Any) -> str | None:
 
 # --------------------------------------------------------------------------------------------- semantic
 
-# count: a frequency count, added up. running_count: a running total (year to date), added across places only at
-# a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
+# count: a frequency count, added up. running_count: a running total (year to date), read at a single value of the
+# dimensions in the metric's single_value_of; asked across several, the running totals are added with a note that
+# each case is counted again for each value (ADR 0018). maximum: a published maximum, never added.
 # running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
 # cumulative_latest metric reads it at the period's last week, as it reads a running_count.
 MeasureKind = Literal[
@@ -1346,10 +1347,11 @@ class Metric(_Strict):
     uncertainty_reason: str | None = None
     order_by: str | None = None
     restated_by: Restatement | None = None
-    # Dimensions a summed running total must be filtered to one value of (NNDSS year to date: the week), so
-    # every week's running total is never added up. For a plain count, the dimensions whose values overlap or
-    # count different things (Detroit within Michigan; one condition and another): each answer row then holds one
-    # value of them, by a filter or by grouping. The compiler refuses the metric otherwise.
+    # Dimensions a summed running total is read at one value of (NNDSS year to date: the week). Asked across several,
+    # the compiler adds the running totals up with a note that each case is counted again for each value (ADR
+    # 0018; across weeks, the running total at the last week goes beside them). For a plain count, the dimensions whose values overlap
+    # or count different things (Detroit within Michigan; one condition and another): each answer row then holds
+    # one value of them, by a filter or by grouping, and the compiler refuses the metric otherwise.
     single_value_of: list[str] = Field(default_factory=list)
 
 

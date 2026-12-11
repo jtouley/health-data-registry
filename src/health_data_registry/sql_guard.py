@@ -1199,32 +1199,69 @@ def _select_item(select: exp.Select, node: exp.Expr) -> tuple[exp.Expr, str] | N
     return top, "_".join(["sum", *inside])
 
 
-def _replaced(column: exp.Column, top: exp.Expr) -> bool:
-    """True when, between the column and the sum `top`, the query swaps an empty value for something else
-    (coalesce or ifnull, or a CASE with a literal branch), as in sum(coalesce(m1, 0)): the sum then counts a value
-    with no number as that literal."""
-    node = column.parent
-    while node is not None and node is not top:
-        if isinstance(node, exp.Coalesce):
+# Operations that give an empty result for an empty input, so a value with no number stays empty through them. Any
+# other function or operator between a count and its sum may give a value where the count has none (coalesce,
+# ifnull, greatest, least, if, a CASE with a fixed value), so the guard says it may (an allowlist, never a list of
+# the replacements it knows: one it misses would make the note say the opposite of what the query did).
+_KEEPS_EMPTY: Final = _classes(
+    "Paren", "Cast", "TryCast", "Add", "Sub", "Mul", "Div", "Mod", "IntDiv", "Neg", "Abs", "Ceil", "Floor",
+    "Round", "Trunc", "Sqrt", "Cbrt", "Exp", "Ln", "Log", "Log2", "Log10", "Sign", "Nullif", "Distinct", "Alias",
+    "Filter", "Window",
+)  # fmt: skip
+
+
+def _in_condition(node: exp.Expr, top: exp.Expr) -> bool:
+    """True when `node` is read only in a test (a CASE's WHEN or operand, or if()'s condition) below `top`, so it
+    picks a branch rather than being the value."""
+    child, parent = node, node.parent
+    while parent is not None and parent is not top:
+        if isinstance(parent, exp.If | exp.Case) and child is parent.this:
             return True
-        if isinstance(node, exp.Case) and any(
-            isinstance(_bare(b), exp.Literal)
-            for b in [*(i.args.get("true") for i in node.args.get("ifs") or []), node.args.get("default")]
-            if b is not None
-        ):
-            return True
-        node = node.parent
+        child, parent = parent, parent.parent
     return False
 
 
-def _sum_replaced(node: exp.Expr, select: exp.Select) -> bool:
-    """True when a coalesce or ifnull around the sum (inside its select item) turns an empty sum into a number."""
+def _gives_value_for_empty(node: exp.Expr, top: exp.Expr) -> bool:
+    """True when, between `node` and `top`, the query may give a value where `node` is empty: any operation not in
+    _KEEPS_EMPTY, or a CASE or if() with a branch that is neither empty nor reads `node`."""
+    if _in_condition(node, top):
+        return False
     parent = node.parent
-    while parent is not None and parent is not select:
-        if isinstance(parent, exp.Coalesce):
+    while parent is not None and parent is not top:
+        if isinstance(parent, exp.If) and isinstance(parent.parent, exp.Case):
+            pass  # one WHEN of a CASE: its branches are read at the CASE
+        elif isinstance(parent, exp.Case | exp.If):
+            branches = (
+                [*(i.args.get("true") for i in parent.args.get("ifs") or []), parent.args.get("default")]
+                if isinstance(parent, exp.Case)
+                else [parent.args.get("true"), parent.args.get("false")]
+            )
+            if any(
+                b is not None and not isinstance(_bare(b), exp.Null) and not any(x is node for x in b.walk())
+                for b in branches
+            ):
+                return True
+        elif not isinstance(parent, _KEEPS_EMPTY):
             return True
         parent = parent.parent
     return False
+
+
+def _replaced(column: exp.Column, top: exp.Expr) -> bool:
+    """True when, between the column and the sum `top`, the query may swap an empty value for something else, as
+    in sum(coalesce(m1, 0)) or sum(least(m1, 10)): the sum then counts a value with no number as that value."""
+    return _gives_value_for_empty(column, top)
+
+
+def _sum_replaced(node: exp.Expr, select: exp.Select) -> bool:
+    """True when something around the sum in its output column (coalesce, ifnull, greatest and the like) may turn
+    an empty sum into a value. A sum read only in HAVING, QUALIFY or ORDER BY puts no value in the answer."""
+    item = node
+    while item.parent is not None and item.parent is not select:
+        item = item.parent
+    if item.parent is not select or not any(item is e for e in select.expressions):
+        return False
+    return _gives_value_for_empty(node, select)
 
 
 def _filtered(top: exp.Expr, agg: exp.Expr, predicate: exp.Expr) -> exp.Expr:
@@ -1301,9 +1338,15 @@ def _apply_sum_rules(
 
         # WHERE m1 IS NOT NULL (or m1 > 0) before sum(m1) can drop the counts with no number before the sum sees
         # them, so a count of them beside the sum would read 0 as fact: it is left empty instead.
+        # A JOIN's ON reads rows the same way, so it counts as well.
+        filters = [
+            *([where] if where is not None else []),
+            *(j.args["on"] for j in select.args.get("joins") or [] if j.args.get("on") is not None),
+        ]
         where_measures = {
             c.name.casefold()
-            for c in (where.find_all(exp.Column) if where is not None else ())
+            for f in filters
+            for c in f.find_all(exp.Column)
             if c.name.casefold() in rule.measures and own(c)
         }
         for n in sums:
@@ -1490,15 +1533,16 @@ def _sum_notes(
     if replaced:
         notes.append(
             f"This query replaces a count with no number inside the sum ({', '.join(replaced)}, with coalesce, "
-            "ifnull or a CASE with a fixed value), so the sum counts each such value as that value (for example 0) "
-            "instead of leaving it out, and a group whose counts all have no number shows that value, not an empty "
-            "sum. Ask without the replacement to see the sum of the reported values only."
+            "ifnull, greatest, least, if, a CASE with a fixed value or another function that can give a value for "
+            "an empty one), so the sum may count each such value as that value (for example 0) instead of leaving "
+            "it out, and a group whose counts all have no number may show that value, not an empty sum. Ask "
+            "without the replacement to see the sum of the reported values only."
         )
     if sum_replaced:
         notes.append(
-            "This query turns an empty sum into a number (coalesce or ifnull around the sum), so a group whose "
-            "counts all have no number shows that number, not an empty value. Ask without it to see which groups "
-            "have no number."
+            "This query may turn an empty sum into a number (coalesce, ifnull, greatest, least, if or another "
+            "function around the sum), so a group whose counts all have no number may show that number, not an "
+            "empty value. Ask without it to see which groups have no number."
         )
     return notes
 

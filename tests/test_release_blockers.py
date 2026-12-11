@@ -385,11 +385,34 @@ def test_query_sql_never_skips_an_empty_value_in_a_sum(served: tuple[Registry, E
     assert "replaces a count with no number inside the sum (m3" in method(out)
     assert "is empty when none has a number" not in method(out)
     out = tools.query_sql(eng, f"SELECT coalesce(sum(m3), 0) AS n {nj}", fmt="json")
-    assert rows(out)[0]["n"] == 0 and "turns an empty sum into a number" in method(out)
+    assert rows(out)[0]["n"] == 0 and "may turn an empty sum into a number" in method(out)
     # Counting the empty values tests them, it doesn't add them up: no count beside it.
     counted = rows(tools.query_sql(eng, f"SELECT sum(CASE WHEN m3 IS NULL THEN 1 ELSE 0 END) AS n {base}",
                                    fmt="json"))  # fmt: skip
     assert counted == [{"n": 1, "n_without_total_rows": 1}]
+
+
+@pytest.mark.parametrize(
+    "inner", ["if(m3 IS NULL, 0, m3)", "ifnull(m3, 0)", "greatest(m3, 0)", "least(m3, 1000000)"]
+)
+def test_any_function_that_can_fill_an_empty_count_is_named(
+    served: tuple[Registry, Engine], inner: str
+) -> None:
+    """sharp-edges 2 (11 Dec): the replacement check is an allowlist of operations that keep an empty value
+    empty, so if(), ifnull, greatest and least are named as replacing it, never 'the reported values only'."""
+    _reg, eng = served
+    nj = "FROM cdc_nndss_weekly WHERE label = 'Candida auris, clinical' AND year = 2024 AND week = 52 AND states = 'NEW JERSEY'"
+    out = tools.query_sql(eng, f"SELECT sum({inner}) AS n {nj}", fmt="json")
+    assert "replaces a count with no number inside the sum (m3" in method(out)
+    assert "is empty when none has a number" not in method(out)
+    out = tools.query_sql(eng, f"SELECT greatest(sum(m3), 0) AS n {nj}", fmt="json")
+    assert "may turn an empty sum into a number" in method(out)
+    # Arithmetic, casts and a CASE that keeps the count or nothing leave the empty value empty.
+    for kept in ("sum(m3 * 1)", "sum(CAST(m3 AS DOUBLE))", "sum(CASE WHEN week = 52 THEN m3 END)"):
+        out = tools.query_sql(eng, f"SELECT {kept} AS n {nj}", fmt="json")
+        assert "replaces a count" not in method(out) and "is empty when none has a number" in method(out), (
+            kept
+        )
 
 
 # ------------------------------------------------------------------------------- 4. no rate from screening
@@ -560,6 +583,11 @@ def test_the_guard_applies_each_sum_rule() -> None:
     other = _guard("SELECT sum(popestimate) FROM cdc_nndss_weekly AS n JOIN census_county_pop AS c "
                    "ON n.states = c.stname")  # fmt: skip
     assert not other.notes and "FILTER" not in other.sql
+    # A JOIN's ON that reads the count can drop its empty values before the sum, as a WHERE can: the count of them
+    # beside the sum is left empty, never a 0 read as fact (sharp-edges 3, 11 Dec).
+    on = _guard("SELECT sum(m3) AS s FROM cdc_nndss_weekly AS n JOIN census_county_pop AS c "
+                "ON n.states = c.stname AND n.m3 IS NOT NULL WHERE n.week = 52")  # fmt: skip
+    assert "CAST(NULL AS BIGINT)" in on.sql and "s_values_with_no_number" in on.sql
 
 
 def test_not_incidence_is_declared_on_the_condition_column_for_catalogued_labels(tmp_path: Path) -> None:

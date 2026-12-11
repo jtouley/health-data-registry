@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 from health_data_registry import geo, published, stats
 from health_data_registry.paging import paged
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine, QueryRefused, breakdown_words
 from health_data_registry.registry import BREAKDOWN_AGE_GROUP, Dataset, Registry, Series
 from health_data_registry.tools import (
     Fmt,
@@ -153,10 +153,14 @@ def read_series(
     # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
     time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
     rows: list[Obs] = []
-    for r in out["rows"]:
+    told = breakdown_words(out["rows"], out["columns"], n)
+    for r, apart in zip(out["rows"], told, strict=True):
         status = str(r[at["period_status"]] or "") if "period_status" in at else ""
         if not status and "period_mark" in at:
             status = str(r[at["period_mark"]] or "")
+        status = (
+            f"{status}{apart}" if status else apart.removeprefix("; ")
+        )  # which of two figures for one group
         flag = r[at["flag"]] if "flag" in at else None
         if loc_col is not None:
             raw = str(r[0])
@@ -438,8 +442,13 @@ def populations(
         rows, _ = read_series(engine, ds, s, locs if s.location_dimension else [], year_start, year_end)
         for o in rows:
             years.add(o.year)
-            if o.value is not None:  # an empty figure never hides a real one from another series
-                found.setdefault((o.place, o.year), (o.value, ds, o.suppressed))
+            if o.value is None:  # an empty figure never hides a real one from another series
+                continue
+            # A complete figure wins over one that is the sum of its reported values only, from whichever series:
+            # a partial population is used only when no complete one is loaded.
+            have = found.get((o.place, o.year))
+            if have is None or (have[2] and not o.suppressed):
+                found[(o.place, o.year)] = (o.value, ds, o.suppressed)
     return found, years
 
 
@@ -978,8 +987,8 @@ def _compare_rates_counts(
             "for each side.",
             "Next question: ask get_rate or get_series for the years and places that have both a count and a "
             "population, or compare with another year (other_year) or place (other_location).",
-            *_qualified_notes([(r.case_ds, s) for r in first for s in r.case_ds.semantic.series
-                               if s.label == r.label][:1]),
+            *_qualified_notes([(ds, sr) for r in first for ds, sr in matches
+                               if ds.id == r.case_ds.id and sr.label == r.label][:1]),
             *_deaths_notes([(r.label, r.measure) for r in first]),
             *notes,
         ]  # fmt: skip
@@ -1008,6 +1017,8 @@ def _compare_rates_counts(
                 if r.label == other.label and r.case_ds.id == ds.id and r.observation == a.observation
             ]
         except QueryRefused as e:
+            if e.code == "busy":  # a poisoned engine: the clinician is told, and nothing further is read
+                return refusal(e, fmt)
             # The figure beside the comparison is context: if it can't be read, the comparison still stands.
             side_notes.append(
                 f"The rates for '{other.label}' that would go beside these couldn't be read ({plain(e)}); ask "
@@ -1030,7 +1041,7 @@ def _compare_rates_counts(
         *_restatement_notes([x.observation for pair in pairs for x in pair]),
         *_deaths_notes([(a.label, a.measure)]),
         *(n for n in [a.unit_note] if n),
-        *_qualified_notes([(a.case_ds, sr) for sr in a.case_ds.semantic.series if sr.label == a.label][:1]),
+        *_qualified_notes(qualified[:1]),
         *side_notes,
     ]
     if a.year != b.year:
@@ -1582,6 +1593,15 @@ def _check_signal_counts(
     if not rows and unread.first is not None:
         return refusal(unread.first, fmt)
     s = matches[0][1]
+    if not rows:
+        return message(
+            f"No weekly counts of '{s.label}' for {location} are in {ds.entry.title} for {year - HISTORY_YEARS}-{year}, "
+            "so there is nothing to check.",
+            fmt,
+            refused="no_rows",
+            next_step="Use list_sources to see the places this source covers, or get_series for the counts it has "
+            f"for {location}.",
+        )
     try:
         notes = _source_notes(engine, [ds])
     except QueryRefused as e:
@@ -1672,6 +1692,7 @@ def _check_signal_counts(
                 + ". The rows are the weekly counts held for those weeks.",
                 "Next question: ask check_signal about an earlier week that has counts, or get_series for the "
                 "yearly figures.",
+                *unread.notes(),
                 *notes,
             ],
         )

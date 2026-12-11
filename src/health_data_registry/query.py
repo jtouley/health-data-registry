@@ -213,8 +213,12 @@ def compile_metric(
                 f"a state's count already includes its cities). Filter {d} to one value, or group by {d} to get one "
                 "row each.",
             )
-    # Weeks and the running total's own dimensions are handled above, each with its note.
-    pinned_within = [*on_within, *running_across]
+    # Weeks and the running total's own dimensions are handled above, each with its note: the week is let through
+    # the non-additive check only when the query holds it or the sum across weeks above is worked out with its note.
+    pinned_within = [
+        *(on_within if across_within or any(map(held, on_within)) else []),
+        *running_across,
+    ]
 
     def dim(name: str) -> str:
         if name not in dims:
@@ -370,7 +374,17 @@ def compile_metric(
                 f"again for each value (semantic model: {metric.name} is read at one {', '.join(running_across)})."
             )
     else:
-        # Rates, percents and estimates are read as published, one row each; several for one group are all shown.
+        # Rates, percents and estimates are read as published, one row each; several for one group are all shown,
+        # each with the breakdown that tells it apart (the dimensions the question neither groups by nor fixes),
+        # after the columns callers read by position.
+        fixed = {dims[g].column for g in group_by if g in dims}
+        fixed |= {dims[d].column for d, v in (filters or {}).items() if d in dims and is_single_value(v)}
+        fixed |= {dims[d].column for d in filter_pins(metric.filters, sem.dimensions)}
+        breakdown: list[tuple[str, str]] = []
+        for each_dim in sem.dimensions:
+            if each_dim.column not in fixed:
+                fixed.add(each_dim.column)
+                breakdown.append((each_dim.name, each_dim.column))
         sel = [*select_dims, f"{m_col} AS {_q(metric.name)}", *(f"{_q(c)} AS {_q(b)}" for b, c in bounds)]
         if flag:
             sel.append(f"{_q(flag.name)} AS flag")
@@ -381,8 +395,15 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
+        sel += [f"{_q(c)} AS {_q(BREAKDOWN_PREFIX + n)}" for n, c in breakdown]
+        out_cols = [*out_cols, *(BREAKDOWN_PREFIX + n for n, _ in breakdown)]
         sql = _select(sel, table, where_sql)
-        if group_cols:
+        if breakdown:
+            # Each group's rows together, then told apart by their breakdown.
+            sql += " ORDER BY " + ", ".join(
+                _q(c) for c in [*group_by, *(BREAKDOWN_PREFIX + n for n, _ in breakdown)]
+            )
+        elif group_cols:
             sql += " ORDER BY ALL"
         method = (
             f"{measure.name} as published ({measure.kind}); not summed. A row whose published cell is empty says "
@@ -395,6 +416,27 @@ def compile_metric(
             else ""
         )
     return CompiledMetric(sql=sql, params=params, columns=out_cols, method=method)
+
+
+# A published figure's breakdown columns (the dimensions a question neither groups by nor fixes to one value) are
+# named with this prefix, so two figures for one group are told apart (query_metric names them in its note).
+BREAKDOWN_PREFIX = "breakdown_"
+
+
+def breakdown_words(rows: Sequence[Sequence[Any]], columns: Sequence[str], n_keys: int) -> list[str]:
+    """For each row of a metric's answer, the breakdown that tells it apart from another row with the same first
+    `n_keys` columns ("; age_group: 65+"), or '' when no other row shares them."""
+    told = [
+        (i, c.removeprefix(BREAKDOWN_PREFIX)) for i, c in enumerate(columns) if c.startswith(BREAKDOWN_PREFIX)
+    ]
+    keys = [tuple(r[:n_keys]) for r in rows]
+    seen: dict[tuple[Any, ...], int] = {}
+    for k in keys:
+        seen[k] = seen.get(k, 0) + 1
+    return [
+        "; " + ", ".join(f"{name}: {r[i]}" for i, name in told) if told and seen[k] > 1 else ""
+        for r, k in zip(rows, keys, strict=True)
+    ]
 
 
 RUNNING_TOTAL_BESIDE = "year_to_date_at_last_week"
@@ -670,6 +712,21 @@ def _compile_cumulative(
         inner = _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, each, filters
         )
+        if is_rate:
+            # A rate is never added up: each group's cumulative rate comes back on its own row, as published,
+            # with the breakdown that tells the rows apart after the columns callers read by position (ADR 0018).
+            extra = each[len(group_by) :]
+            lead = [c for c in inner.columns if c not in extra]
+            told = [BREAKDOWN_PREFIX + d for d in extra]
+            sel = [*(_q(c) for c in lead), *(f"{_q(d)} AS {_q(t)}" for d, t in zip(extra, told, strict=True))]
+            return CompiledMetric(
+                sql=_select(sel, f"({inner.sql})") + " ORDER BY ALL",
+                params=inner.params,
+                columns=[*lead, *told],
+                method=inner.method
+                + f" Each {', '.join(extra)} value's cumulative rate is on its own row, as published ({', '.join(told)}"
+                " say which is which): rates are never added up.",
+            )
         return _added_across(
             ds, metric, inner, group_by, [*([tname] if tname not in group_by else []), *loose]
         )
@@ -1462,12 +1519,14 @@ class Engine:
         keys = [tuple(r[: len(group_by)]) for r in rows]
         if m.aggregation == "none" and len(keys) != len(set(keys)):
             # Every published figure is shown, each on its own row; none is added to, averaged with or picked over
-            # another (ADR 0018).
+            # another (ADR 0018). The breakdown columns say which row is which.
+            told = [c for c in cm.columns if c.startswith(BREAKDOWN_PREFIX)]
             cm_method += (
                 " More than one published figure matches some of the groups asked for: each is shown on its own row "
                 "as published, never added up or averaged, because they differ by a breakdown that wasn't chosen "
-                f"(the semantic model for {ds.id} reads this figure as published, never summed). describe_dataset "
-                "lists that breakdown's values."
+                f"(the semantic model for {ds.id} reads this figure as published, never summed)."
+                + (" The columns whose names start with breakdown_ say which row is which." if told else "")
+                + " describe_dataset lists that breakdown's values."
             )
         cm = replace(cm, method=cm_method)
         method = (

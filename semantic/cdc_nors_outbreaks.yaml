@@ -2,7 +2,9 @@ dataset: cdc_nors_outbreaks
 # 0.1.0: first draft. Each row is one outbreak, so its counts may be added across rows: illnesses, hospitalisations
 # and deaths are summed over the outbreaks a question picks (a pathogen, a state of exposure, a year). A sum with any
 # empty count has no total and says how many rows were empty (an empty count is never read as 0).
-version: 0.1.0
+# 0.1.1: a sum with an empty count adds the reported counts only, and suppressed_rows says how many outbreaks did not
+# report it (ADR 0018); an empty count is still never read as 0.
+version: 0.1.1
 dimensions:
   - {name: year, column: year, type: time, non_additive: false, description: "Year of the earliest reported illness onset in the outbreak."}
   - {name: month, column: month, type: categorical, non_additive: false, description: "Month (1 to 12) of the earliest reported illness onset."}
@@ -23,12 +25,12 @@ metrics:
     aggregation: sum
     exclude_total_rows: false
   - name: outbreak_hospitalizations
-    description: "People hospitalized in reported outbreaks, added up over the outbreaks asked for; no total where any outbreak did not report it."
+    description: "People hospitalized in reported outbreaks, added up over the outbreaks that reported it; the answer says how many outbreaks asked for did not."
     measure: hospitalizations
     aggregation: sum
     exclude_total_rows: false
   - name: outbreak_deaths
-    description: "Deaths in reported outbreaks, added up over the outbreaks asked for; no total where any outbreak did not report it."
+    description: "Deaths in reported outbreaks, added up over the outbreaks that reported it; the answer says how many outbreaks asked for did not."
     measure: deaths
     aggregation: sum
     exclude_total_rows: false

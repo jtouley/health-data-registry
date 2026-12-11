@@ -68,7 +68,7 @@ Every row says which kind of number it is, in its `measure` column. There are fo
     replaces an empty value itself (`coalesce(m, 0)`) is answered, with a note that the query made that 0.
   - Rates, percents and estimates come back exactly as published, never added up or averaged. If more than one
     published figure matches a group you asked for, each comes back on its own row, with a note that they differ
-    by a breakdown you didn't choose; `describe_dataset` lists its values.
+    by a breakdown you didn't choose, and the row says which one it is; `describe_dataset` lists its values.
 - **Measures never mix in one answer.** If a question matches series of different kinds (for example, a count from
   one source and a rate from another), the answer opens with a warning and the `measure` column tells them apart.
   A figure you ask for across measures comes back with a note that it is not a count, rate or estimate of

@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -154,11 +154,13 @@ def test_estimates_are_read_with_their_bounds_and_flag(est: tuple[Registry, Engi
                         period={"dimension": "week_ending", "start": "2025-01-05"})  # fmt: skip
     assert cm.sql == (
         'SELECT "place" AS "where", "day" AS "week_ending", "est" AS "est_value", "lo" AS "lower", "hi" AS "upper", '
-        '"est_flag" AS flag, "est" IS NULL AS not_published FROM "toy_cases" WHERE "day" >= CAST(? AS DATE) '
-        "ORDER BY ALL"
+        '"est_flag" AS flag, "est" IS NULL AS not_published, "season" AS "breakdown_season" FROM "toy_cases" '
+        'WHERE "day" >= CAST(? AS DATE) ORDER BY "where", "week_ending", "breakdown_season"'
     )
     assert cm.params == ["2025-01-05"]
-    assert cm.columns == ["where", "week_ending", "est_value", "lower", "upper", "flag", "not_published"]
+    assert cm.columns == [
+        "where", "week_ending", "est_value", "lower", "upper", "flag", "not_published", "breakdown_season"
+    ]  # fmt: skip
     assert cm.method == (
         "estimate as published (estimate); not summed. A row whose published cell is empty says so in "
         "not_published (suppressed or not published), never a blank read as a value. Lower and upper are the "
@@ -167,8 +169,8 @@ def test_estimates_are_read_with_their_bounds_and_flag(est: tuple[Registry, Engi
     out = eng.query_metric("toy_cases", "est_value", group_by=["where", "week_ending"],
                            period={"dimension": "week_ending", "start": "2025-01-05"})  # fmt: skip
     assert [r[:2] + r[2:] for r in out["rows"]] == [
-        ["A", out["rows"][0][1], 2.5, 2.0, 3.0, "*", False],
-        ["B", out["rows"][1][1], 0.5, 0.1, 0.9, None, False],
+        ["A", out["rows"][0][1], 2.5, 2.0, 3.0, "*", False, out["rows"][0][7]],
+        ["B", out["rows"][1][1], 0.5, 0.1, 0.9, None, False, out["rows"][1][7]],
     ]
     assert str(out["rows"][0][1]) == "2025-01-11"
     assert out["uncertainty"] == "Uncertainty bounds are shown only where the publisher gives them."
@@ -227,7 +229,9 @@ def test_rates_refusals_are_plain_words(est: tuple[Registry, Engine, Path]) -> N
         assert len(out["rows"]) > 1 and "est_value" not in note and "estimate" not in note
         assert "never added up or averaged" in note and "describe_dataset lists" in note
     one = eng.query_metric("toy_cases", "est_value", filters={"where": "B"})
-    assert one["rows"] == [[0.5, 0.1, 0.9, None, False]]
+    # The breakdown the question didn't fix comes after the figure, so each row says which one it is.
+    assert one["rows"] == [[0.5, 0.1, 0.9, None, False, date(2026, 1, 3), "2025-26"]]
+    assert one["columns"][-2:] == ["breakdown_week_ending", "breakdown_season"]
 
 
 def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> None:

@@ -220,8 +220,11 @@ def test_one_figure_for_a_whole_state_is_refused_not_made_from_its_sites(
         filters={"place": "Michigan", "week_ending": "2026-11-21"},
     )
     assert isinstance(out, dict), out
-    assert [r[0] for r in out["rows"]] == [25.78, 4.22, 0.0]
+    assert sorted(r[0] for r in out["rows"]) == [0.0, 4.22, 25.78]
     assert "never added up or averaged" in out["method"]
+    # Each row carries the breakdown that tells it apart from the others (the site), after the figure.
+    told = [i for i, c in enumerate(out["columns"]) if c.startswith("breakdown_")]
+    assert told and len({tuple(r[i] for i in told) for r in out["rows"]}) == len(out["rows"])
 
 
 def test_a_state_lists_its_sites_with_category_and_empty_counties_stay_empty(
