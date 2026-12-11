@@ -64,8 +64,9 @@ models:
     - type: not_null
   - name: year
     data_type: varchar
-    description: 'The year of illness onset as CDC writes it, kept as text: ''1999'' to ''2025'', or ''1999-2025''
-      on CDC''s cumulative rows for the whole period (totalRows).'
+    description: 'The year as CDC writes it, kept as text, probably the year of illness onset (the page''s charts
+      are by onset; not stated for this file, see openQuestions): ''1999'' to ''2025'', or ''1999-2025'' on CDC''s
+      cumulative rows for the whole period (totalRows).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -92,7 +93,8 @@ models:
   - name: reported_cases
     data_type: bigint
     description: Human West Nile virus disease cases of the row's type reported to ArboNET for residents of the
-      state with illness onset in the year (or in the whole cumulative period), as published.
+      state in the year (probably by illness onset; not stated for the file) or in the whole cumulative period,
+      as published.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -120,7 +122,8 @@ models:
   - name: legend_categories
     data_type: varchar
     description: 'The colour band CDC''s map puts the count in, as CDC writes it (''1 to 6'', ''7 to 16'', ''17
-      to 49'', ''>50''): a display band for the map, kept as published and never used in place of the count.'
+      to 49'', ''>50''): a display band for the map, kept as published and never used in place of the count. Not
+      required: CDC states no rule that every row has one, and a blank band never holds back the counts.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -128,8 +131,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: stg_cdc_arbonet_wnv_legend_categories_filled
+        config:
+          severity: warn
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the file this row was read from.'

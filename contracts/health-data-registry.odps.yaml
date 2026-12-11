@@ -330,7 +330,7 @@ outputPorts:
       - {property: hosted, value: false}
       - {property: tier, value: private}
   - name: cdc_arbonet_wnv
-    description: Human West Nile virus disease cases reported to ArboNET by state of residence and year of illness onset, 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
+    description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
     type: tables
     version: 0.1.0
     contractId: cdc_arbonet_wnv

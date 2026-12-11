@@ -81,6 +81,30 @@ def test_neuroinvasive_disease_is_its_own_series() -> None:
     assert sorted(s.filters["type_of_case"] for _d, s in both) == [ALL, NEURO]
 
 
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "Neuroinvasive West Nile virus disease",
+        "West Nile virus neuroinvasive disease",
+        "neuroinvasive West Nile",
+    ],
+)
+def test_a_neuroinvasive_wording_reads_only_the_neuroinvasive_series(asked: str) -> None:
+    """Every common wording of neuroinvasive disease names that series alone, never the all-cases series beside it
+    (an alias to the dataset's one label would return both)."""
+    reg = load_registry(ROOT)
+    for source_id in (DS, None):
+        found = [s for d, s in tools.series_for(reg, asked, None, source_id) if d.id == DS]
+        assert [s.filters for s in found] == [{"type_of_case": NEURO}], (asked, source_id)
+
+
+def test_a_neuroinvasive_wording_compares_years(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = analysis.compare_rates(reg, eng, condition="Neuroinvasive West Nile virus disease", location="Michigan",
+                                 year=2025, other_year=2024, fmt="json")  # fmt: skip
+    assert isinstance(out, dict) and "rows" in out and "refused" not in out, out
+
+
 def test_the_physicians_question_reads_each_year_for_michigan(real: tuple[Registry, Engine]) -> None:
     """'How many neuroinvasive West Nile cases did Michigan have each year?': one published count per year."""
     reg, eng = real
@@ -131,11 +155,24 @@ def _status(rows: list[tuple[str, str, str, int]], rule_id: str) -> str:
     return str(quality.run_rules(con, "t", rules).results[0]["status"])
 
 
-def test_neuroinvasive_above_all_cases_or_alone_fails() -> None:
+def test_neuroinvasive_above_all_cases_fails() -> None:
     rule = "neuroinvasive_not_above_all_cases"
     assert _status([(ALL, "2025", "MI", 5), (NEURO, "2025", "MI", 5)], rule) == "pass"
     assert _status([(ALL, "2025", "MI", 4), (NEURO, "2025", "MI", 5)], rule) == "fail"
-    assert _status([(NEURO, "2025", "MI", 5)], rule) == "fail"
+    assert _status([(NEURO, "2025", "MI", 5)], rule) == "pass"  # the warning below watches a lone row
+
+
+def test_a_neuroinvasive_row_alone_warns() -> None:
+    rule = "neuroinvasive_row_has_an_all_cases_row"
+    assert _status([(ALL, "2025", "MI", 5), (NEURO, "2025", "MI", 5)], rule) == "pass"
+    assert _status([(ALL, "2025", "MI", 5)], rule) == "pass"
+    assert _status([(NEURO, "2025", "MI", 5)], rule) == "warn"
+
+
+def test_a_type_cdc_does_not_publish_fails() -> None:
+    rule = "type_is_a_published_type"
+    assert _status([(ALL, "2025", "MI", 5), (NEURO, "2025", "MI", 5)], rule) == "pass"
+    assert _status([("Neuroinvasive cases", "2025", "MI", 5)], rule) == "fail"
 
 
 def test_a_cumulative_row_that_is_not_its_years_warns() -> None:

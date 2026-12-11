@@ -6,7 +6,7 @@ version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: "Human West Nile virus disease cases reported to ArboNET by state of residence and year of illness onset, 1999 to 2025, for all disease cases and for neuroinvasive disease cases, as CDC publishes them behind the state map of its West Nile virus historic data page."
+  purpose: "Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset; not stated for the file), 1999 to 2025, for all disease cases and for neuroinvasive disease cases, as CDC publishes them behind the state map of its West Nile virus historic data page."
   usage: "Read one type of case for one state and year. Neuroinvasive cases are part of all disease cases, so the two are never added; the cumulative 1999-2025 rows are never added to the yearly rows. Compare places and years with the neuroinvasive rows (CDC's advice)."
   limitations: "Counts by state of residence, not of exposure; only states with at least one case have a row; no state incidence; non-neuroinvasive disease is under-reported; finalized as of September 16, 2026; the file carries no column descriptions."
   authoritativeDefinitions:
@@ -37,7 +37,7 @@ schema:
           organismResistance: null
           period: year
           provisionalFlag: null
-        description: "The whole file is West Nile virus disease. The type column says whether a row counts all disease cases or neuroinvasive disease cases only. CDC's case definition (which CSTE arboviral definition, confirmed and probable cases or not) is not in the file or on the page (see openQuestions). Period is the year of illness onset, or the cumulative period on the total rows. No provisional flag: CDC calls the data finalized as of September 16, 2026."
+        description: "The whole file is West Nile virus disease. The type column says whether a row counts all disease cases or neuroinvasive disease cases only. CDC's case definition (which CSTE arboviral definition, confirmed and probable cases or not) is not in the file or on the page (see openQuestions). Period is the year (probably of illness onset; see openQuestions), or the cumulative period on the total rows. No provisional flag: CDC calls the data finalized as of September 16, 2026."
     quality:
       - id: rows_raw_to_staging
         type: custom
@@ -71,8 +71,15 @@ schema:
         dimension: consistency
         severity: error
         type: sql
-        description: "Neuroinvasive cases are some of all disease cases (the page: 'All disease cases' includes all reported neuroinvasive and non-neuroinvasive disease cases), so a state's neuroinvasive count for a year or period is never above its all-cases count, and never without one. Held on every row on 2026-12-11."
-        query: "SELECT COUNT(*) FROM (SELECT year, state, max(CASE WHEN type = 'All disease cases' THEN reported_cases END) AS all_cases, max(CASE WHEN type = 'Neuroinvasive disease cases' THEN reported_cases END) AS neuro FROM {object} GROUP BY year, state) WHERE neuro IS NOT NULL AND (all_cases IS NULL OR neuro > all_cases)"
+        description: "Neuroinvasive cases are some of all disease cases (the page: 'All disease cases' includes all reported neuroinvasive and non-neuroinvasive disease cases), so where a state has both rows for a year or period, its neuroinvasive count is never above its all-cases count. Held on every row on 2026-12-11."
+        query: "SELECT COUNT(*) FROM (SELECT year, state, max(CASE WHEN type = 'All disease cases' THEN reported_cases END) AS all_cases, max(CASE WHEN type = 'Neuroinvasive disease cases' THEN reported_cases END) AS neuro FROM {object} GROUP BY year, state) WHERE neuro > all_cases"
+        mustBe: 0
+      - id: neuroinvasive_row_has_an_all_cases_row
+        dimension: completeness
+        severity: warn
+        type: sql
+        description: "A state with a neuroinvasive row for a year or period also has an all-cases row: observed on every row on 2026-12-11, but it rests on CDC printing no zero rows, which CDC doesn't state (see openQuestions), so a warning."
+        query: "SELECT COUNT(*) FROM (SELECT year, state, max(CASE WHEN type = 'All disease cases' THEN 1 END) AS has_all, max(CASE WHEN type = 'Neuroinvasive disease cases' THEN 1 END) AS has_neuro FROM {object} GROUP BY year, state) WHERE has_neuro IS NOT NULL AND has_all IS NULL"
         mustBe: 0
       - id: cumulative_rows_equal_their_years
         dimension: accuracy
@@ -91,11 +98,19 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: Type}
+        quality:
+          - id: type_is_a_published_type
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every type is one of the two CDC's map offers in its 'Type of case' filter (the page's dashboard config, read 2026-12-11): both series filter on these exact words, so a relabelled type would empty a series without this check."
+            query: "SELECT COUNT(*) FROM {object} WHERE type IS NULL OR type NOT IN ('All disease cases', 'Neuroinvasive disease cases')"
+            mustBe: 0
       - name: year
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The year of illness onset as CDC writes it, kept as text: '1999' to '2025', or '1999-2025' on CDC's cumulative rows for the whole period (totalRows)."
+        description: "The year as CDC writes it, kept as text, probably the year of illness onset (the page's charts are by onset; not stated for this file, see openQuestions): '1999' to '2025', or '1999-2025' on CDC's cumulative rows for the whole period (totalRows)."
         examples: ["2002", "2025", "1999-2025"]
         customProperties:
           - {property: role, value: dimension}
@@ -121,14 +136,14 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: true
-        description: "Human West Nile virus disease cases of the row's type reported to ArboNET for residents of the state with illness onset in the year (or in the whole cumulative period), as published."
+        description: "Human West Nile virus disease cases of the row's type reported to ArboNET for residents of the state in the year (probably by illness onset; not stated for the file) or in the whole cumulative period, as published."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: Reported Cases}
           - {property: unit, value: "cases"}
           - property: measureMeaning
             value:
-              is: "CDC's count of human West Nile virus disease cases reported to ArboNET for residents of one state, for one year of illness onset (or CDC's cumulative 1999-2025 period), either all disease cases or neuroinvasive disease cases only, as published (finalized as of September 16, 2026)."
+              is: "CDC's count of human West Nile virus disease cases reported to ArboNET for residents of one state, for one year (probably of illness onset; not stated for the file) or CDC's cumulative 1999-2025 period, either all disease cases or neuroinvasive disease cases only, as published (finalized as of September 16, 2026)."
               isNot: "Not infections (most are asymptomatic and never reported), not blood donors found by screening, not deaths or hospitalizations, and not cases by where the infection was acquired. Not an incidence: CDC publishes no state rate in this file. Non-neuroinvasive disease is under-reported, so all-cases counts are not for comparing places or years. Never added across types of case or to the cumulative row."
         quality:
           - id: total_cases_staging_to_intermediate
@@ -148,12 +163,20 @@ schema:
       - name: legend_categories
         physicalType: VARCHAR
         logicalType: string
-        required: true
-        description: "The colour band CDC's map puts the count in, as CDC writes it ('1 to 6', '7 to 16', '17 to 49', '>50'): a display band for the map, kept as published and never used in place of the count."
+        required: false
+        description: "The colour band CDC's map puts the count in, as CDC writes it ('1 to 6', '7 to 16', '17 to 49', '>50'): a display band for the map, kept as published and never used in place of the count. Not required: CDC states no rule that every row has one, and a blank band never holds back the counts."
         enum: [{value: "1 to 6"}, {value: "7 to 16"}, {value: "17 to 49"}, {value: ">50"}]
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: Legend categories}
+        quality:
+          - id: legend_band_is_a_map_band
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every band is one of the four on CDC's map legend on 2026-12-11, or blank; a warning, since the band is for display only and CDC may change its bands."
+            query: "SELECT COUNT(*) FROM {object} WHERE legend_categories IS NOT NULL AND legend_categories NOT IN ('1 to 6', '7 to 16', '17 to 49', '>50')"
+            mustBe: 0
       - name: document_url
         physicalType: VARCHAR
         logicalType: string
@@ -188,7 +211,7 @@ customProperties:
     value: {mode: snapshot}
     description: "Each refresh stores the complete file as a dated, append-only load: CDC finalizes each season the following year and replaces the file at the same address (finalized as of September 16, 2026, on 2026-12-11), so earlier years can change."
   - {property: geographyBasis, value: "the patient's state of residence (CDC: 'Surveillance data are reported by county of residence, not the location (county or state) of exposure'); the 50 states, DC and Puerto Rico as present"}
-  - {property: unreliableRule, value: {kind: none, description: "None stated: the file suppresses no count. CDC's advice that non-neuroinvasive disease is under-reported and not for comparisons across places or years is a caveat on every answer."}}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the file suppresses no count. CDC's advice that non-neuroinvasive disease is under-reported and not for comparisons across places or years is in the catalog caveats (list_caveats, describe_dataset) and in the count's measureMeaning, which get_series shows; get_rate, compare_rates and get_trend don't carry it yet (a follow-up issue)."}}
   - property: openQuestions
     value:
       - "Freshness: the publisher's own update date is not stored, so load_within_refresh times our latest load against the annual cadence."
@@ -197,7 +220,7 @@ customProperties:
       - "Case definition: which CSTE arboviral case definition applies, and whether the counts are confirmed and probable cases together, is not stated on the page or in the file. Maintainer to read ArboNET's surveillance guidance and add it."
       - "Year: the page's yearly and monthly charts are 'by year of illness onset'; this file's year is read the same way (the map shares their filters), not stated for the file itself."
       - "A state with no row for a year: zero reported cases, or not reported? CDC prints no zero rows; answers say there is no published count."
-      - "Puerto Rico is in the file; DC too. Are other territories (e.g. Guam, USVI) ever reported here? None appear on 2026-12-11."
+      - "Puerto Rico is in the file; DC too. Are other territories (e.g. Guam, USVI) ever reported here? None appear on 2026-12-11; the fact's place_level calls any code other than the 50 states, DC and PR 'not stated'."
       - "Non-neuroinvasive cases are not published as their own rows. They could be read as all cases minus neuroinvasive cases, but that is a figure computed here; no series offers it until a maintainer decides it should."
       - "Legend bands: CDC's bands are '1 to 6', '7 to 16', '17 to 49' and '>50'; which band a count of exactly 50 falls in is not stated. Display only; never read in place of the count."
       - "The same file exists for Powassan, eastern equine encephalitis, La Crosse, St. Louis encephalitis and Jamestown Canyon virus disease (POW, EEE, LAC, SLE and JCV folders on www.cdc.gov, same columns); each is a separate address and would be its own dataset."
