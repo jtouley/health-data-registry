@@ -314,3 +314,19 @@ def test_load_products_refuses_a_file_that_is_not_its_own_product(tmp_path: Path
     (folder / "sti.odps.yaml").write_text("kind: DataContract\nid: sti\n", encoding="utf-8")
     with pytest.raises(ValueError, match="id is its file name"):
         load_products(tmp_path)
+
+
+def test_a_view_passes_its_marts_flags_through_without_a_fill_rate_test() -> None:
+    # #644: a view's flag and flag-meaning columns are its mart's, empty wherever the publisher flags nothing, so
+    # the view gives them no fill-rate test either, whether or not the view's contract marks them mayBeEmpty.
+    view = MODELS["sti_nndss_weekly"]
+    mart, _ds = tg.view_mart(view, MODELS, REGISTRY)
+    flags = tg.view_flag_columns(view, mart, REGISTRY)
+    assert flags == tg.mart_flag_columns(mart, REGISTRY)
+    assert {"week_cases_flag", "week_cases_flag_meaning"} <= flags and "week_cases" not in flags
+    doc = _doc("sti_nndss_weekly")
+    for name in ("week_cases_flag", "week_cases_flag_meaning"):
+        _prop(doc, name).pop("mayBeEmpty", None)
+    yml = tg._model_yml(_contract(doc), "sti_nndss_weekly", "x", ["marts"], flags=flags)
+    columns = {c["name"]: str(c.get("data_tests")) for c in yaml.safe_load(yml)["models"][0]["columns"]}
+    assert "not_all_empty" not in columns["week_cases_flag"] + columns["week_cases_flag_meaning"]

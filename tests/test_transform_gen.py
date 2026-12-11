@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from datetime import date, timedelta
@@ -14,7 +15,13 @@ import yaml
 from health_data_registry import transform_gen as tg
 from health_data_registry.dbt_raw import PROVENANCE
 from health_data_registry.live import load_live
-from health_data_registry.registry import DUCKDB_TYPES, RegistryError, load_registry
+from health_data_registry.registry import (
+    DUCKDB_TYPES,
+    RegistryError,
+    UnknownDataset,
+    load_registry,
+    parse_contract,
+)
 from health_data_registry.staging import (
     SILVER_METADATA_KEY,
     ContractLayoutRefused,
@@ -1303,3 +1310,45 @@ def test_a_flag_column_and_its_meaning_take_no_fill_rate_test_in_a_mart(tmp_path
     tests = {c["name"]: str(c.get("data_tests")) for c in model["columns"]}
     assert "not_all_empty" not in tests["flag"] and "not_all_empty" not in tests["flag_meaning"]
     assert "fct_flagged_cases_filled" in tests["cases"]
+
+
+def test_mart_flag_columns_reads_a_column_by_its_own_name_and_needs_a_source(tmp_path: Path) -> None:
+    root = write_registry(tmp_path / "reg", contract=FLAGGED)
+    reg = load_registry(root)
+    doc = yaml.safe_load(FLAG_MART)
+    props = doc["schema"][0]["properties"]
+    # A column with no sourceField reads the source column of its own name.
+    props.append(
+        {
+            "name": "cases_flag",
+            "physicalType": "VARCHAR",
+            "logicalType": "string",
+            "required": False,
+            "description": "The flag, by its own name.",
+            "customProperties": [{"property": "role", "value": "attribute"}],
+        }
+    )
+    contract = parse_contract(doc, expected_id="fct_flagged")
+    assert tg.mart_flag_columns(contract, reg) == {"flag", "flag_meaning", "cases_flag"}
+    # A model with no source has no source flags.
+    no_source = copy.deepcopy(doc)
+    no_source["schema"][0]["customProperties"] = [
+        p for p in no_source["schema"][0]["customProperties"] if p["property"] != "source"
+    ]
+    assert tg.mart_flag_columns(parse_contract(no_source, expected_id="fct_flagged"), reg) == frozenset()
+    # An unknown source is refused in the registry's words, naming the dataset.
+    typo = copy.deepcopy(doc)
+    next(p for p in typo["schema"][0]["customProperties"] if p["property"] == "source")["value"] = "typo_id"
+    with pytest.raises(UnknownDataset, match="unknown dataset 'typo_id'"):
+        tg.mart_flag_columns(parse_contract(typo, expected_id="fct_flagged"), reg)
+
+
+def test_a_flag_without_listed_codes_has_no_meaning_column_to_leave_out(tmp_path: Path) -> None:
+    # The intermediate model adds <flag>_meaning only for a flag whose codes the contract lists.
+    no_codes = FLAGGED.replace(
+        "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n", ""
+    )
+    assert no_codes != FLAGGED
+    reg = load_registry(write_registry(tmp_path / "reg", contract=no_codes))
+    contract = parse_contract(yaml.safe_load(FLAG_MART), expected_id="fct_flagged")
+    assert tg.mart_flag_columns(contract, reg) == {"flag"}

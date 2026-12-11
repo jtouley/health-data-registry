@@ -24,7 +24,9 @@ transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the
 whose contract names its `source` dataset is generated whole: its SQL (every row of int_<source>, each column
 renamed or derived as its contract declares; see MART_SOURCE) and its tests. A data product view, whose contract
 names the mart it reads as its `view`, is generated whole too: the mart's rows its declared labels keep, every column
-passed through (see VIEW), with its product tests. Any other model's SQL is hand-written beside its schema.
+passed through (see VIEW), with its product tests. A generated mart or view gives no fill-rate test to a column
+that carries its source's flag or that flag's meaning (mart_flag_columns, view_flag_columns), as staging gives none
+to a flag. Any other model's SQL is hand-written beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
 no seeds and no data files (owner decision, 25 Nov).
 
@@ -819,12 +821,26 @@ def mart_flag_columns(contract: Contract, registry: Registry) -> frozenset[str]:
     source = mart_source(contract)
     if source is None:
         return frozenset()
-    flag_cols = {c.name for c in registry.datasets[source].contract.columns if c.flag_for is not None}
-    fields = flag_cols | {f"{name}_meaning" for name in flag_cols}
+    flags = [c for c in registry.get(source).contract.columns if c.flag_for is not None]
+    # The intermediate model adds <flag>_meaning only where the contract lists the flag's codes (derived_columns).
+    fields = {c.name for c in flags} | {f"{c.name}_meaning" for c in flags if c.flag_codes}
+    return _reading(contract, frozenset(fields))
+
+
+def view_flag_columns(contract: Contract, mart: Contract, registry: Registry) -> frozenset[str]:
+    """A view's columns that pass through its mart's flag or flag meaning (mart_flag_columns), under the view's
+    own names."""
+    return _reading(contract, mart_flag_columns(mart, registry))
+
+
+def _reading(contract: Contract, fields: frozenset[str]) -> frozenset[str]:
+    """The model's columns that read one of ``fields`` (their sourceField, else their own name); a column the
+    model derives reads none."""
     return frozenset(
         str(p["name"])
         for p in _mart_properties(contract)
-        if str(_custom_props(p).get("sourceField") or p["name"]) in fields
+        if DERIVED_BY not in _custom_props(p)
+        and str(_custom_props(p).get("sourceField") or p["name"]) in fields
     )
 
 
@@ -2039,6 +2055,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 extra_tests=tests,
                 column_tests=column_tests,
                 meta={"conformed_dimensions": conformed_dimensions(contract), "view_of": mart.id},
+                flags=view_flag_columns(contract, mart, registry),
             )
             continue
         if mart_source(contract) is None:
