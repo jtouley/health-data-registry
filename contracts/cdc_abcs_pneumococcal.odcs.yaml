@@ -6,9 +6,9 @@ version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
-  purpose: "Annual figures for invasive Streptococcus pneumoniae disease from CDC's Active Bacterial Core surveillance in the ABCs surveillance areas since 1997: case and death rates, serotype-group rates, counts of cases and deaths, syndromes and antibiotic resistance (dataset description, https://data.cdc.gov/api/views/en3s-hzsr.json)."
-  usage: "Read one topic, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups or serotype groups, and never add rates. Name the place as the ABCs surveillance areas, never the United States."
-  limitations: "A surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by imputation from 2010); whether rates are crude or projected, the denominator population and the antibiotic footnotes are not in the data."
+  purpose: "Annual figures for invasive Streptococcus pneumoniae disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates, serotype-group rates, syndromes and antibiotic resistance for the ABCs surveillance areas, and rounded counts of cases and deaths that may be the areas' or CDC's US estimates (see openQuestions) (dataset description, https://data.cdc.gov/api/views/en3s-hzsr.json)."
+  usage: "Read one topic, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups or serotype groups, and never add rates. Name the place of a rate or share as the ABCs surveillance areas, never the United States; for a count of cases, deaths or survivals, say it is not stated whether it is the areas' count or CDC's US estimate (see openQuestions)."
+  limitations: "A surveillance catchment, not the whole country (the rounded counts may be CDC's US estimates; not stated); the areas and the methods changed over time (missing data handled by imputation from 2010); whether rates are crude or projected, the denominator population and the antibiotic footnotes are not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/en3s-hzsr", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/en3s-hzsr.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-11-25"}
@@ -25,7 +25,7 @@ schema:
     physicalName: cdc_abcs_pneumococcal
     physicalType: table
     logicalType: object
-    description: "Long table: one published figure for the ABCs surveillance areas (a catchment of selected counties, not the United States; the table has no place column) per year x topic x view x stratum, with its unit."
+    description: "Long table: one published figure from ABCs per year x topic x view x stratum, with its unit. The rates and shares are for the ABCs surveillance areas (a catchment of selected counties, not the United States); whether the rounded counts of cases, deaths and survivals are the areas' or CDC's US estimates is not stated (see openQuestions). The table has no place column."
     dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from topic and viewby (inside Antibiotic resistance, Number of isolates is Counts and every antibiotic is Percent), so it is not part of the key."
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/en3s-hzsr.json"}
@@ -128,7 +128,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The published figure, in the row's unit: a rate per 100,000 population, a percent, or a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero."
+        description: "The published figure, in the row's unit: a rate per 100,000 population, a figure CDC labels Percent (published from 0 to 1; see openQuestions), or a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: value}
@@ -138,7 +138,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates not susceptible to an antibiotic) lies between 0 and 100."
+            description: "A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11, so this bound holds on either reading of the scale; whether 0.25 means 25% is an open question."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
           - id: rates_and_counts_not_negative
@@ -152,7 +152,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a whole number. This assumes the counts are observed in the surveillance areas, not projected to the United States (a projected count need not be whole); it is reviewed with the open question on crude or projected figures."
+            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a whole number. A projected count need not be whole, but the published counts of cases, deaths and survivals are rounded to tens, so the rule holds whether they are the surveillance areas' counts or CDC's US estimates (open question, #683); it is reviewed with the open questions on crude or projected figures."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Counts' AND value <> floor(value)"
             mustBe: 0
           - id: percent_values_present

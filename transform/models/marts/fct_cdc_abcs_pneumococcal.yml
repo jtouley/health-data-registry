@@ -20,8 +20,9 @@ models:
     primary_key: []
     conformed_dimensions:
       place:
-        none: The figures cover the ABCs surveillance areas pooled, with no state values (place, place_level, coverage_note);
-          dim_place has no key for the ABCs catchment yet (#223).
+        none: The rates and shares cover the ABCs surveillance areas pooled, with no state values; a count of cases,
+          deaths or survivals is the areas' or CDC's US estimate, not stated which (#683), as coverage_note says
+          on each row (place, place_level, coverage_note); dim_place has no key for the ABCs catchment yet (#223).
       condition:
         column: bacterium
         keyedBy: label
@@ -130,14 +131,14 @@ models:
   - name: value
     data_type: double
     description: 'The published figure in the row''s unit, as CDC sent it, never rescaled: cases or deaths per 100,000
-      population, a percent of cases or of isolates, or a count of cases, deaths, survivals or isolates tested.
-      Empty where CDC''s cell is empty (5 antibiotic resistance percents on 2026-11-25, Tetracycline3 1998 to 2002),
-      never a zero.'
+      population, a share of cases or of isolates from 0 to 1 that CDC labels Percent (unit_note), or a count of
+      cases, deaths, survivals or isolates tested. Empty where CDC''s cell is empty (5 antibiotic resistance percents
+      on 2026-11-25, Tetracycline3 1998 to 2002), never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
-      unit: 'see unit: /100000, % or count'
+      unit: 'see unit: /100000, a share from 0 to 1 labelled Percent, or count'
       codes: []
       missing_codes: []
     data_tests:
@@ -222,9 +223,11 @@ models:
           quote: false
   - name: place
     data_type: varchar
-    description: 'Where the figures come from, the same on every row: the ABCs surveillance areas, CDC''s Emerging
-      Infections Program sites for Active Bacterial Core surveillance pooled into one figure. The table has no place
-      column; which counties are in the areas each year is not in the data.'
+    description: 'The surveillance program the figures come from, the same on every row: the ABCs surveillance areas,
+      CDC''s Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure. The
+      rates and shares are for these areas. A count of cases, deaths or survivals may instead be CDC''s estimate
+      for the United States, not stated which (#683): read coverage_note, which says so on each such row. The table
+      has no place column; which counties are in the areas each year is not in the data.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -238,9 +241,10 @@ models:
     - type: not_null
   - name: place_level
     data_type: varchar
-    description: 'What kind of place the place column names: ''pooled surveillance sites'', never a state or the
-      nation (the catalog''s geography, surveillance_sites). No answer reads these figures as a state''s or the
-      country''s.'
+    description: 'What kind of place the place column names: ''pooled surveillance sites'', never a state (the catalog''s
+      geography, surveillance_sites). No answer reads a rate or share as a state''s or the country''s; a count of
+      cases, deaths or survivals is the areas'' or CDC''s US estimate, not stated which (#683), as coverage_note
+      says on the row.'
     meta:
       logical_type: string
       physical_type: VARCHAR
