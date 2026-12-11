@@ -110,7 +110,9 @@ These hold for every change:
 - **Every change lands through a PR,** the maintainer's included; nothing is pushed straight to main.
 - **Commits go through the hooks; never `--no-verify`.** The hooks are CI's local twin, and skipping them moves a
   failure onto the PR or main. Unfinished work stays uncommitted or on a `wip/` branch until it passes them.
-  Every commit carries the required trailers.
+  Every commit carries the required trailers. One exception: the go-live eval's bot
+  (`.github/workflows/golive-eval.yml`) commits the readiness export alone to a `bot/golive-runs-*` branch without
+  trailers or hooks, and its PR's CI is its gate ([docs/dev/automation.md](docs/dev/automation.md)).
 - **Never rebase or force-push a PR branch.** Its reviews, replies and CI runs are tied to its commits;
   rewriting history cuts them loose. Merge main instead.
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
@@ -365,7 +367,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
     `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
     The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
-17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md)). Every new or changed contract gets 3 newly written question sets: a Sonnet
+17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md),
+    `.github/workflows/golive-eval.yml`). Every new or changed contract gets 3 newly written question sets: a Sonnet
     writer (from `context-pack` alone), a Sonnet answerer through the real MCP server, and an Opus judge on the
     fixed rubric (`eval/rubric.md`), with the score computed by `eval/score.py`, never by the judge. A dataset goes
     live (a published hub release, served by the hosted server) only when all 3 sets, for its exact contract text,

@@ -4,7 +4,7 @@
 MCP agent run with 3 separate newly created question sets must run and pass 80% and give answers." And, the same
 day: "If it's not in CI for new datasets then it's never going to get done, this is why we have eval, why would I
 review these". So the passing runs are the review: a contract is reviewed when its exact text passes this gate,
-and `decide review` is available but not required.
+and `decide review` is available but not required. The runs happen in CI (.github/workflows/golive-eval.yml).
 
 Live means in a published hub release and served by the hosted server. The local stdio server still shows a
 dataset that is not live, marked "not yet live" with what it is missing. Readiness is per dataset and per exact
@@ -147,6 +147,28 @@ class Scoring(BaseModel):
         return self
 
 
+class Ci(BaseModel):
+    """The CI pipeline (.github/workflows/golive-eval.yml): its models, and its cost and concurrency caps, are
+    config, not code. The writer, answerer and judge named here are the only ones whose runs count (Run.passes),
+    so the gate's reviewer changes only in a reviewed config pull request, never in a repository setting."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    writer_model: str = Field(min_length=1, pattern=r"^\S+$")
+    answerer_model: str = Field(min_length=1, pattern=r"^\S+$")
+    judge_model: str = Field(min_length=1, pattern=r"^\S+$")
+    max_datasets_per_run: int = Field(ge=1)
+    max_parallel: int = Field(ge=1)
+    max_issues_per_run: int = Field(ge=0)
+    writer_max_tokens: int = Field(ge=1000)
+    judge_max_tokens: int = Field(ge=1000)
+    query_timeout_s: float = Field(gt=0, le=120)
+    query_rows: int = Field(ge=1, le=1000)
+    query_memory_mb: int = Field(ge=64)
+    query_threads: int = Field(ge=1)
+    focuses: list[str] = Field(min_length=1)
+
+
 class Config(BaseModel):
     """control_plane/golive.yaml: strict, so a mistyped key never leaves a threshold at a default."""
 
@@ -157,6 +179,7 @@ class Config(BaseModel):
     models: dict[str, str] = Field(min_length=1)
     scoring: Scoring
     grandfathered: GrandfatheredSet | None = None
+    ci: Ci | None = None
 
     @field_validator("models")
     @classmethod
@@ -173,6 +196,16 @@ class Config(BaseModel):
                     f"models.{layer} must be a path under transform/ that names the dataset as {{id}}, got {pattern!r}"
                 )
         return v
+
+    @model_validator(mode="after")
+    def _a_focus_per_set(self) -> Config:
+        # The pipeline writes one set per focus: fewer focuses than required sets could never make a dataset live.
+        if self.ci is not None and len(self.ci.focuses) < self.question_sets.required_passing_sets:
+            raise ValueError(
+                f"ci.focuses has {len(self.ci.focuses)} focuses; it needs at least question_sets."
+                f"required_passing_sets ({self.question_sets.required_passing_sets}), one per set"
+            )
+        return self
 
     def model_paths(self, dataset_id: str) -> dict[str, Path]:
         return {layer: Path(p.replace("{id}", dataset_id)) for layer, p in self.models.items()}
@@ -239,6 +272,15 @@ class Run:
             and self.correct >= q.min_correct_rate * scored
             and self.answered >= q.min_answered_rate * scored
             and self.checks == ",".join(REQUIRED_CHECKS)
+            and self.models_are_configured(cfg)
+        )
+
+    def models_are_configured(self, cfg: Config) -> bool:
+        """With a ci block, a run counts only when its writer, answerer and judge are the ones it names."""
+        c = cfg.ci
+        return c is None or (
+            (self.writer_model, self.answerer_model, self.evaluator_model)
+            == (c.writer_model, c.answerer_model, c.judge_model)
         )
 
 
