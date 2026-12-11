@@ -122,80 +122,122 @@ def _safe(fn: Callable[[], Out], fmt: Fmt) -> Out:
 
 MAX_NAMES_SAID = 3  # unknown argument names repeated back, at most
 _SAFE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,39}")
+# What a JSON-schema type takes, in a physician's words.
+_TAKES = {"integer": "a whole number, such as 2023", "number": "a number", "string": "text",
+          "array": "a list, such as [\"Michigan\", \"Ohio\"]", "boolean": "true or false"}  # fmt: skip
+STEP_NAMES = "Ask again with the argument names the tool takes, as listed above."
+STEP_VALUE = "Ask again with that argument's value in the form named above."
+STEP_TOOL = "Ask again with one of the tools listed above."
 
 
 def _said(name: str) -> str:
-    """An argument name the caller sent, repeated only when it is a plain identifier of at most 40 characters: no
-    line breaks that could forge a refused: line, no size the result cap never sees."""
-    return f"'{name}'" if _SAFE_NAME.fullmatch(name) else "an argument with an unreadable name"
+    """A name the caller sent, repeated only when it is a plain identifier of at most 40 characters: no line breaks
+    that could forge a refused: line, no size the result cap never sees."""
+    return f"'{name}'" if _SAFE_NAME.fullmatch(name) else "an argument whose name isn't repeated here"
 
 
-def argument_problem(tool: str, schema: dict[str, Any], arguments: dict[str, Any]) -> str | None:
+def _takes(tool: str, props: dict[str, Any], required: list[str]) -> str:
+    return (
+        f"{tool} takes: {', '.join(props)}"
+        + (f" ({' and '.join(required)} required)" if required else "")
+        + "."
+    )
+
+
+def argument_problem(
+    tool: str, schema: dict[str, Any], arguments: dict[str, Any]
+) -> tuple[str, list[str]] | None:
     """A tool call's argument names checked against the tool's own parameters, in plain words (hard rule 12): a name
-    the tool doesn't take (with the nearest one it does), or a required one left out. None when the names are right.
-    An unknown name is never ignored: "location" for "locations" would otherwise answer for every place."""
+    the tool doesn't take, with the nearest ones it does (also returned, for did_you_mean), or a required one left
+    out. None when the names are right. An unknown name is never ignored: "location" for "locations" would
+    otherwise answer for every place."""
     props: dict[str, Any] = schema.get("properties") or {}
     required = [r for r in schema.get("required") or [] if r in props]
-    takes = ", ".join(props) + (f" ({' and '.join(required)} required)" if required else "")
     unknown = [a for a in arguments if a not in props]
     if unknown:
-        parts = []
-        for a in unknown[:MAX_NAMES_SAID]:
-            near = (
-                difflib.get_close_matches(a, list(props), n=1, cutoff=0.6) if _SAFE_NAME.fullmatch(a) else []
-            )
-            parts.append(_said(a) + (f" (did you mean '{near[0]}'?)" if near else ""))
+        near = [
+            n for a in unknown[:MAX_NAMES_SAID] if _SAFE_NAME.fullmatch(a)
+            for n in difflib.get_close_matches(a, list(props), n=1, cutoff=0.6)
+        ]  # fmt: skip
         more = len(unknown) - MAX_NAMES_SAID
-        said = ", ".join(parts) + (f" and {more} more" if more > 0 else "")
-        return f"{tool} has no argument {said}, so nothing was answered. {tool} takes: {takes}."
+        said = ", ".join(_said(a) for a in unknown[:MAX_NAMES_SAID]) + (
+            f" and {more} more" if more > 0 else ""
+        )
+        close = f" The nearest name {tool} takes: {', '.join(repr(n) for n in near)}." if near else ""
+        return (
+            f"{tool} has no argument {said}, so no numbers are shown.{close} {_takes(tool, props, required)}",
+            near,
+        )
     if missing := [r for r in required if r not in arguments]:
-        return f"{tool} needs {' and '.join(repr(m) for m in missing)}, so nothing was answered. It takes: {takes}."
+        need = " and ".join(repr(m) for m in missing)
+        return f"{tool} needs {need}, so no numbers are shown. {_takes(tool, props, required)}", []
     return None
 
 
 def _value_problem(tool: str, schema: dict[str, Any], e: ValidationError) -> str:
-    """Which argument's value couldn't be read, named as the caller typed it (the top-level name, never a nested path
-    or pydantic's own words), and never the value itself (it is the caller's)."""
-    props = schema.get("properties") or {}
+    """Which argument's value couldn't be read and what it takes (from the tool's own schema), named as the caller
+    typed it (the top-level name, never a nested path or pydantic's words), never the value itself (the caller's)."""
+    props: dict[str, Any] = schema.get("properties") or {}
     names = dict.fromkeys(
         str(err["loc"][0]) for err in e.errors() if err["loc"] and str(err["loc"][0]) in props
     )
-    which = " and ".join(f"'{n}'" for n in names) or "an argument"
-    return (
-        f"{tool} couldn't read the value given for {which}, so nothing was answered. Check its type and form."
-    )
 
+    def kind(name: str) -> str:
+        p = props[name]
+        types_ = [p.get("type")] + [a.get("type") for a in p.get("anyOf") or [] if a.get("type") != "null"]
+        said = [_TAKES[t] for t in types_ if t in _TAKES]
+        if p.get("enum"):
+            return "one of " + ", ".join(repr(v) for v in p["enum"])
+        return said[0] if said else "a value of another form"
 
-BAD_ARGUMENT_STEP = "Ask again with the argument names and values the tool takes, as listed above."
+    if not names:
+        return f"{tool} couldn't read the value given for an argument, so no numbers are shown."
+    parts = "; ".join(f"'{n}' takes {kind(n)}" for n in names)
+    return f"{tool} couldn't read the value given, so no numbers are shown: {parts}."
 
 
 class _Server(MCPServer):
-    """MCPServer whose tool calls never answer a misnamed, missing or unreadable argument with a raw validation
-    error or by silently dropping it: each becomes a plain-words decline naming the argument (hard rule 12), run
-    through the same guard as every tool body (`safe`), so the hosted server counts it and caps its size."""
+    """MCPServer whose tool calls never answer a misnamed, missing or unreadable argument, or an unknown tool, with
+    a raw error or by silently dropping an argument: each becomes a plain-words decline (hard rule 12), run through
+    the same guard as every tool body (`safe`, required), so the hosted server counts it and caps its size."""
 
-    safe: Callable[[str, Callable[[], Out], Fmt], Out] | None = None
+    def __init__(self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out], **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        self.safe = safe
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
         tool = self._tool_manager.get_tool(name)
-        if tool is not None and (problem := argument_problem(name, tool.parameters, arguments)):
-            return self._decline(name, problem, arguments)
+        if tool is None:
+            listed = ", ".join(t.name for t in self._tool_manager.list_tools())
+            said = f"'{name}'" if _SAFE_NAME.fullmatch(name) else "the tool asked for"
+            return self._decline(
+                "unknown_tool", f"This server has no tool {said}. Its tools: {listed}.", arguments, STEP_TOOL,
+                refused="unknown_tool",
+            )  # fmt: skip
+        if problem := argument_problem(name, tool.parameters, arguments):
+            text, near = problem
+            return self._decline(name, text, arguments, STEP_NAMES, did_you_mean=near)
         try:
             return await super().call_tool(name, arguments, context)
         except UnexpectedToolError:
             raise  # a fault inside the tool, never the caller's argument
         except ToolError as e:
-            if tool is not None and isinstance(e.__cause__, ValidationError):
-                return self._decline(name, _value_problem(name, tool.parameters, e.__cause__), arguments)
+            if isinstance(e.__cause__, ValidationError):
+                return self._decline(
+                    name, _value_problem(name, tool.parameters, e.__cause__), arguments, STEP_VALUE
+                )
             raise
 
-    def _decline(self, name: str, text: str, arguments: dict[str, Any]) -> types.CallToolResult:
+    def _decline(
+        self, name: str, text: str, arguments: dict[str, Any], step: str, *, refused: str = "bad_argument",
+        did_you_mean: list[str] | None = None,
+    ) -> types.CallToolResult:  # fmt: skip
         fmt: Fmt = "json" if arguments.get("fmt") == "json" else "csv"
 
         def answer() -> Out:
-            return tools.message(text, fmt, refused="bad_argument", next_step=BAD_ARGUMENT_STEP)
+            return tools.message(text, fmt, refused=refused, next_step=step, did_you_mean=did_you_mean or [])
 
-        out = self.safe(name, answer, fmt) if self.safe is not None else answer()
+        out = self.safe(name, answer, fmt)
         body = out if isinstance(out, str) else json.dumps(out)
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=body)],
@@ -214,12 +256,11 @@ def build_server(
 ) -> MCPServer:
     reg = registry or load_registry()
     eng = engine or Engine(registry=reg, lake=lake_root())
-    mcp = _Server("health-data-registry", version=__version__, instructions=INSTRUCTIONS)
 
     def safe(tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
         return guard(tool, fn, fmt) if guard is not None else _safe(fn, fmt)
 
-    mcp.safe = safe
+    mcp = _Server("health-data-registry", version=__version__, instructions=INSTRUCTIONS, safe=safe)
 
     def paged_tool(fn: Callable[..., Out]) -> Callable[..., Out]:
         """A tool that returns rows: its description says how long answers come in pages."""

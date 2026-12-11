@@ -250,7 +250,7 @@ GUARD_KINDS = frozenset({"busy", "poisoned", "too_large", "rate_limited"})
 # The tools' own decline codes. tests/test_hosted_units.py checks that every literal decline code in the source is
 # here; a code missing from it is counted as "other", never as itself.
 TOOL_KINDS = frozenset({
-    "age_groups_mismatch", "bad_argument", "bad_contract_rule", "bad_count", "bad_encoding", "bad_fit_on", "bad_header",
+    "age_groups_mismatch", "bad_argument", "unknown_tool", "bad_contract_rule", "bad_count", "bad_encoding", "bad_fit_on", "bad_header",
     "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable",
     "connect_failed", "crawl_delay_budget", "crawl_incomplete", "damaged", "dns_failed", "dormant", "duplicate_key",
     "empty", "empty_filter", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
