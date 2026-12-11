@@ -1431,7 +1431,7 @@ def _suggest_literature(
     held = {m for ds in registry if (m := _meeting_of(ds))}
     notes = [
         f"Read as: a literature question (papers, abstracts or prior work) about '{search or 'no topic named'}', "
-        f"meetings {_listed(meetings) or 'any'}, years {_year_years(years)}.",
+        f"meetings {_listed(meetings) or 'any'}, years {_year_span(years)}.",
         f"For published papers, {SEARCH_PUBMED}"
         + (f" for '{search}'" if search else "")
         + ". This server lists conference abstracts (title, DOI and link), not papers.",
@@ -1787,7 +1787,7 @@ def suggest_datasets(
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
     rows: list[list[Any]] = []
-    partly_of: dict[str, str] = {}  # the asked years a source lacks, by source id
+    partly_of: dict[str, tuple[str, str]] = {}  # by source id: the asked years it holds, and those it lacks
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -1841,7 +1841,7 @@ def suggest_datasets(
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
         elif years and (gap := cov.years_outside(y0, y1)):
-            partly_of[e.id] = f"covers {_years(ds)} only, so not {gap}"
+            partly_of[e.id] = (cov.held_words, _listed(gap, "or"))
         if asks_deaths and not asks_cases and hits and not gbd_measure and not _holds_deaths(registry, ds):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
         gated = _only_when_asked_with(ds)
@@ -1865,19 +1865,19 @@ def suggest_datasets(
         rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
                      (len(unknown), -len(hits), -context, -years_held), *provenance_fields(ds, engine).values()])  # fmt: skip
     _covariates_beside_disease(registry, rows)
-    for (
-        r
-    ) in rows:  # the asked years a fitting or unknown source lacks, beside its verdict (after the covariates
-        if (
-            r[1] != "no" and r[0] in partly_of
-        ):  # are judged, so neither a partner's gap nor "fits" enters theirs)
-            r[2] = f"{r[2]}; {partly_of[r[0]]}"
+    # The asked years a fitting or unknown source lacks, beside its verdict: added after the covariates are judged,
+    # so neither a partner's gap nor "fits" enters a covariate's reason.
+    for r in rows:
+        if r[1] != "no" and r[0] in partly_of:
+            holds, lacking = partly_of[r[0]]
+            lacks = f"holds {holds} only, so nothing for {lacking}"
+            r[2] = f"fits, but {lacks}" if r[2] == "fits" else f"{r[2]}; {lacks}"
     rank = {"yes": 0, "unknown": 1, "no": 2}
     # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
     rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))
     notes = [
         f"Read as: condition words {_listed(sorted(specific)) or 'none'}, places {_listed(place_names) or 'none'}, "
-        f"years {_year_years(years)}.",
+        f"years {_year_span(years)}.",
         "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
         NO_PATIENT_DATA,
     ]
@@ -1956,7 +1956,7 @@ def suggest_datasets(
     ).render(fmt)
 
 
-def _year_years(years: Sequence[int]) -> str:
+def _year_span(years: Sequence[int]) -> str:
     """The years a question asks about, as the span it is read as: "any", "2024" or "2019 to 2021"."""
     return (
         "any"
