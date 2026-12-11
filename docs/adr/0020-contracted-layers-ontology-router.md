@@ -117,10 +117,11 @@ The maintainer flagged four things that are drifting apart. This is where each s
      shipped in the package, not taken from a gate-passed build. Private-tier sources are still staged in Python
      (`staging.stage_checked`).
    - Builds are pinned and gated. `pin-build` pins every input before dbt runs (`build_manifest.py`, ADR 0017
-     section 2), and `dbt_raw` reads only the loads the pin names (the gate holds a run that read `LATEST` instead). The `gate` command (`release_gate.py`) passes
-     a hub release only after a complete, clean `dbt build` of those inputs and writes `builds/<build_id>/build.json`;
-     `export-public` publishes it with the release, and `get_provenance` names it. So a release says which build
-     passed, but the data files it serves are still the snapshot tables, not that build's models.
+     section 2), and `dbt_raw` reads only the loads the pin names; the gate holds a run that read `LATEST`
+     instead. The `gate` command (`release_gate.py`) passes a hub release only after a complete, clean
+     `dbt build` of those inputs, and writes `builds/<build_id>/build.json`. `export-public` publishes it with the
+     release, and `get_provenance` names it. So a release says which build passed, but the data files it serves
+     are still the snapshot tables, not that build's models.
 2. **Quality.** Contract rules run through two engines. `quality.run_rules` measures them in Python on every lake
    snapshot (`staging.check_snapshot`) and on every live and private read (`staging.check_rules`, which a live-only
    source runs on its intermediate model, as dbt does). `transform_gen.quality_tests` turns the same `measure_sql`
@@ -338,9 +339,9 @@ snapshots stay raw inputs that builds read by hash (hard rule 15).
   dbt-built ontology. No synonym list lives in routing code.
 - **Coverage is declared in each contract** as a typed `coverage` block (#223): kind, places with `valid_from` and
   `valid_to`, the denominator, and the publisher page that states it. It replaces `geographyBasis` prose and
-  the untyped place keys `coverage.py` reads from `conformedDimensions` today. `registry.py` validates it and fails the load on a bad key. dbt builds it
-  into `dim_dataset_coverage` (slowly changing, on the publisher's timeline) and
-  `fct_dataset_place_year_coverage`, as #223 designs them.
+  the untyped place keys `coverage.py` reads from `conformedDimensions` today. `registry.py` validates it and
+  fails the load on a bad key. dbt builds it into `dim_dataset_coverage` (slowly changing, on the publisher's
+  timeline) and `fct_dataset_place_year_coverage`, as #223 designs them.
 - **The catalog's `geography` is derived**, not kept: `list_sources`, `search_datasets` and the catalog card read
   the levels of each source's declared places.
 - **"United States" means the publisher's own national scope** (maintainer decision of 27 Nov 2026). Each source's
@@ -584,7 +585,7 @@ router answers from the fallback meanwhile.
   wake event (a GitHub `repository_dispatch`, or a watched URL) that starts an agent session. An hourly scheduled
   drain stays as the fallback for any wake that was lost. The agent session, in its own sandbox, does the rest:
   1. **Triage**, before any fetch, against the hard rules: rule 2 (ADR 0018: rows, flags and uncertainty ranges
-     can be kept as sent), rule 3 (contracts stay drafts until a maintainer reviews them), rule 4 (no
+     can be kept as sent), rule 3 (contracts stay drafts until reviewed), rule 4 (no
      record-level data that could re-identify anyone), rule 6 (a primary publisher, ADR 0002, over HTTPS), rule
      10 (the licence decides mirroring) and rule 11 (infectious disease, a denominator, or a covariate under
      ADR 0019). A rejection is an event with its reason.
@@ -603,8 +604,9 @@ router answers from the fallback meanwhile.
   active orchestration session, the current one or any later one, reviews it and starts the review round
   (maintainer, 28 Nov 2026). Nothing self-merges.
 - **The pull request lands like any other.** "How changes land" in CLAUDE.md applies: the pull request's own CI
-  is the gate, then one review round by fresh agents and one fix round by the builder. The contracts stay drafts until a maintainer reviews them (hard rule 3).
-  Merging adds `ingested`, and the router can use the source from the next build.
+  is the gate, then one review round by fresh agents and one fix round by the builder. The contracts stay drafts
+  until reviewed: a maintainer's review, or for going live, the go-live gate's passing runs (hard rules 3 and
+  17). Merging adds `ingested`, and the router can use the source from the next build.
 - **The router answers from the fallback meanwhile** (decision 0), and says the source has been proposed and is
   being reviewed.
 - **Nothing is fetched at question time from an uncatalogued host.** `fetch.py`'s catalogued-host rule is
