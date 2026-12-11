@@ -95,14 +95,16 @@ class LocalHttpsSource:
             def log_message(self, format: str, *args: object) -> None:  # noqa: A002
                 return
 
-            def do_POST(self) -> None:  # noqa: N802
+            def answer_post(self) -> None:
                 # A declared request (ADR 0021): the bytes received are recorded beside the headers.
                 size = int(self.headers.get("Content-Length") or 0)
-                body = self.rfile.read(size)
-                source.posts.append(body)
-                self.do_GET(method="POST")
+                source.posts.append(self.rfile.read(size))
+                self.answer("POST")
 
-            def do_GET(self, method: str = "GET") -> None:  # noqa: N802
+            def do_GET(self) -> None:  # noqa: N802
+                self.answer("GET")
+
+            def answer(self, method: str) -> None:
                 seen = {"path": self.path, **{k.lower(): v for k, v in self.headers.items()}}
                 source.requests.append({**seen, "method": method} if method != "GET" else seen)
                 canned = source.routes.get(self.path, Canned(status=404, body=b"no such file"))
@@ -130,6 +132,7 @@ class LocalHttpsSource:
                 except (BrokenPipeError, ConnectionResetError, ssl.SSLError, OSError):
                     return
 
+        Handler.do_POST = Handler.answer_post  # http.server's own method name for a POST
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
