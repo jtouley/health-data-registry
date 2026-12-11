@@ -214,11 +214,17 @@ def test_the_comparison_reads_each_catalog_from_its_checkout() -> None:
 
 
 def test_the_image_is_the_digest_the_space_pins() -> None:
-    script = SCRIPT.read_text(encoding="utf-8")
-    image = re.search(r'IMAGE="(python:3\.12-slim@sha256:[0-9a-f]{64})"', script)
-    assert image, "routing_container.sh pins the image by digest"
+    # The Space's Dockerfile decides the Python version and digest (Dependabot bumps it); the routing container
+    # follows it, so the routing check runs the interpreter the hosted server runs.
     space = (ROOT / "space" / "Dockerfile").read_text(encoding="utf-8")
-    assert f"FROM {image.group(1)}" in space
+    froms = set(re.findall(r"^FROM (python:(\d+\.\d+)-slim@sha256:[0-9a-f]{64})", space, flags=re.MULTILINE))
+    assert len(froms) == 1, "both stages of space/Dockerfile use one python slim image, pinned by digest"
+    ((space_image, version),) = froms
+    script = SCRIPT.read_text(encoding="utf-8")
+    image = re.search(r'IMAGE="(python:\d+\.\d+-slim@sha256:[0-9a-f]{64})"', script)
+    assert image, "routing_container.sh pins the image by digest"
+    assert image.group(1) == space_image
+    assert f"-e UV_PYTHON=/usr/local/bin/python{version} " in script
 
 
 def test_the_dev_job_fails_first_if_either_secret_is_visible_outside_the_environment() -> None:
