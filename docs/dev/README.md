@@ -389,6 +389,12 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
 actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
 
+**Runs on main don't pile up.** A push to main never cancels a running CI or CodeQL run, but it replaces one still
+waiting to start: each run checks main's whole tree, so the newest covers the commits it replaced. A replaced
+commit has no CI run of its own, and the Space deploys a release tag only when CI passed on that exact commit
+(`deploy-space.yml`), so tag a commit whose run finished. Merge-queue, nightly and manual runs are never replaced.
+The routing check keeps one run per push to main, because it compares each push's tip with the tip before it.
+
 **Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 3.
 These catch a hung job; they are not time targets, and time never decides a CI run (#345). The 45 minutes are three
 times the slowest full Tests run seen when Tests were still cancelled at 15 minutes (#489).

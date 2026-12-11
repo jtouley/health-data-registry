@@ -25,10 +25,15 @@ permissions:
   contents: read
 
 # A newer push to the same PR cancels the superseded run, its queued jobs included.
-# Every other run (main, a merge-queue entry, nightly) gets a group of its own, keyed by commit and event, so it is
+# Pushes to main share one group without cancel-in-progress: a running main run always finishes, and a newer push
+# replaces only a run still waiting to start (GitHub keeps one pending run per group). Each run tests main's whole
+# tree, so the newest covers every commit it replaced. A replaced commit has no CI run of its own, and
+# deploy-space.yml deploys a tag only when CI passed on its exact commit, so tag a commit whose run finished. The
+# maintainer's decision of 11 Dec 2026, after quick merges queued one full run each.
+# Every other run (a merge-queue entry, nightly, by hand) gets a group of its own, keyed by commit and event, so it is
 # never cancelled, nor dropped from the queue by a later one.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.event_name }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
