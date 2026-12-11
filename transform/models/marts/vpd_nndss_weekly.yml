@@ -47,6 +47,16 @@ models:
           ACWY'', ''Meningococcal disease, Unknown serogroup'', ''Mumps'', ''Pertussis'', ''Poliomyelitis, paralytic'',
           ''Poliovirus infection, nonparalytic'', ''Rubella'', ''Rubella, congenital syndrome'', ''Tetanus'', ''Varicella
           disease'', ''Varicella morbidity'')'
+  - one_row_per_key:
+      name: vpd_nndss_weekly_candidate_key_holds
+      arguments:
+        columns:
+        - reporting_area
+        - mmwr_year
+        - mmwr_week
+        - condition
+      config:
+        severity: warn
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: vpd_nndss_weekly_no_respelt_condition_left_out
       arguments:

@@ -18,8 +18,9 @@ description:
   usage: Read one port at a time. Within a port, never add labels together (they overlap or are separate series), never add
     weekly counts into a year, and never add a total row to the rows it sums. Case counts and vaccination coverage are different
     measures, never combined, divided or ranked.
-  limitations: 'Case counts only: vaccination coverage is a later port. No counties or cities, so Detroit is not here. Every
-    contract is a draft until the maintainer reviews it.'
+  limitations: 'Case counts only so far: vaccination coverage and CDC''s ABCs counts of invasive pneumococcal, Haemophilus
+    influenzae and meningococcal disease are loaded but are not ports of this product yet (#748). No counties, and no cities
+    other than New York City, so Detroit is not here. Every contract is a draft until the maintainer reviews it.'
 tags:
 - infectious-disease
 - vaccine-preventable
@@ -34,7 +35,9 @@ outputPorts:
 - name: vpd_nndss_weekly
   description: Weekly provisional cases of Haemophilus influenzae invasive disease, invasive pneumococcal disease, measles,
     meningococcal disease, mumps, pertussis, polio, rubella and congenital rubella syndrome, tetanus and varicella by state,
-    New York City and territory (CDC NNDSS), each with CDC's flag and what it means.
+    New York City and territory (CDC NNDSS), each with CDC's flag and what it means, plus CDC's summary rows (the US total,
+    US residents, US territories, the census divisions and non-US residents); is_total_row marks the rows that sum others,
+    never added to the rows they sum.
   type: tables
   version: 0.1.0
   contractId: vpd_nndss_weekly
@@ -45,7 +48,17 @@ customProperties:
 - property: question
   value: Is measles or pertussis rising, and what is coverage?
 - property: laterSources
-  description: Sources this product will read once each is on main and its view can be built.
+  description: Sources on main this product will read, each as its own port, once its view is built.
   value:
-  - source: vaccination coverage
-    why: a later port; never combined with case counts
+  - source: cdc_schoolvaxview_kindergarten
+    why: coverage at kindergarten entry, a percent, never combined with case counts; its view is not built yet (#748)
+  - source: cdc_adult_vax_coverage
+    why: coverage among adults, a percent, never combined with case counts; its mart is hand-written, and a view reads only
+      a generated mart (#283)
+  - source: cdc_abcs_pneumococcal
+    why: ABCs surveillance of invasive pneumococcal disease, a different count from NNDSS; its view is not built yet (#748)
+  - source: cdc_abcs_haemophilus_influenzae
+    why: ABCs surveillance of invasive Haemophilus influenzae disease, a different count from NNDSS; its view is not built
+      yet (#748)
+  - source: cdc_abcs_meningococcal
+    why: ABCs surveillance of meningococcal disease, a different count from NNDSS; its view is not built yet (#748)
