@@ -4,21 +4,26 @@ Usage:
   python scripts/live_checks_nightly.py run [--summary FILE] [--github-output FILE] [--report FILE]
   python scripts/live_checks_nightly.py issue --repo OWNER/NAME --run-url URL --sha SHA --job-result RESULT
 
-run: the `network` tests in tests/integration (what `make test-network` runs), in a child pytest that records each
+run: every `network` test under tests/ (what `make test-network` runs), in a child pytest that records each
 failed check's test id and the one-line message pytest gives for it. A failed check is run once more, and only
 once; one that passes then is listed as "passed on retry" (network flakiness) and does not fail the run. A module
-that cannot be collected is a failed check too, and the others still run. HDR_LAKE points at a new, empty
-temporary directory; the run fails if the checks wrote anything there or changed the checkout (`git status`), since
-live checks fetch at test time and write nothing (hard rule 5). The report (counts, failed ids and messages, the
-ids that passed on retry) goes to the job summary and, as one line of JSON, to the step output `report`. Exit 1
-when any check failed.
+that cannot be collected is a failed check too, and the others still run. A skipped check counts as passed, and
+the report says how many skipped. HDR_LAKE points at a new, empty temporary directory; the run fails if the checks
+wrote anything there, or added, removed or rewrote any file in the checkout, ignored files included (every file's
+size and modification time, before and after), since live checks fetch at test time and write nothing (hard rule
+5). Writes elsewhere ($TMPDIR, ~/.cache) are not checked. The report (counts, failed ids and messages, the ids
+that passed on retry) goes to the job summary and, as one line of JSON, to the step output `report`. Exit 1 when
+any check failed.
 
-issue: one tracking issue, found by its label `live-checks-failing` among the open issues github-actions opened (a
-title alone never identifies it). When the live job failed, or ended without a report, the issue is opened, or
-its body is replaced with this run's failures and a comment links the run. When the job passed, every such issue
-is closed with a comment linking the green run. Test ids and messages only: never a response body or a row.
-Messages are cut to one line of at most MESSAGE_MAX characters and shown as code, so they cannot mention anyone
-or render as markup.
+issue: one tracking issue, found among the open issues github-actions opened by its label `live-checks-failing`
+and the marker ISSUE_MARK that only this script writes in the body (a title or a label alone never identifies
+it). When the live job failed, or ended without a report, the issue is opened, or its body is replaced with this
+run's failures and a comment links the run; any second open tracking issue is closed as a duplicate. A cancelled
+job counts as a failure, since GitHub may report a timeout as a cancel too. When the job passed, every such issue
+is closed with a comment linking the green run; a passed job whose report was lost leaves the issue alone. Test ids
+and pytest's one-line messages only, never a whole response body: each message is cut to one line of at most
+MESSAGE_MAX characters and shown as code, so it cannot mention anyone or render as markup, though an assertion
+message can quote that much of a value the publisher sent.
 
 The token is the run's own GITHUB_TOKEN (scripts/_github_api.py: https only, never sent on a redirect).
 Standard library only, apart from pytest in the child run.
@@ -43,11 +48,13 @@ from typing import Any
 import _github_api
 
 ROOT = Path(__file__).resolve().parents[1]
-TESTS = "tests/integration"
+TESTS = "tests"
 MARKER = "network"
 LABEL = "live-checks-failing"
 LABEL_COLOR = "b60205"
 TITLE = "Live publisher checks failing"
+# Written in every tracking issue's body by this script only; a label alone can be added to any issue.
+ISSUE_MARK = "<!-- live-checks-nightly -->"
 BOT = "github-actions[bot]"
 MESSAGE_MAX = 200
 MAX_LISTED = 50
@@ -92,6 +99,7 @@ class Recorder:
     def __init__(self) -> None:
         self.collected = 0
         self.failed: dict[str, str] = {}
+        self.skipped: set[str] = set()
 
     def pytest_collection_finish(self, session: Any) -> None:
         self.collected = len(session.items)
@@ -103,6 +111,8 @@ class Recorder:
     def pytest_runtest_logreport(self, report: Any) -> None:
         if report.failed:
             self.failed.setdefault(report.nodeid, crash_message(report))
+        elif report.skipped:
+            self.skipped.add(report.nodeid)
 
 
 def child(results: Path, args: list[str]) -> int:
@@ -111,7 +121,8 @@ def child(results: Path, args: list[str]) -> int:
 
     rec = Recorder()
     code = int(pytest.main(args, plugins=[rec]))
-    results.write_text(json.dumps({"exit": code, "collected": rec.collected, "failed": rec.failed}), "utf-8")
+    data = {"exit": code, "collected": rec.collected, "failed": rec.failed, "skipped": len(rec.skipped)}
+    results.write_text(json.dumps(data), "utf-8")
     return code
 
 
@@ -123,6 +134,7 @@ class Attempt:
     exit: int
     collected: int
     failed: dict[str, str]
+    skipped: int = 0
 
 
 @dataclass
@@ -130,11 +142,13 @@ class Report:
     collected: int = 0
     failed: dict[str, str] = field(default_factory=dict)
     passed_on_retry: list[str] = field(default_factory=list)
+    skipped: int = 0
 
     def as_json(self) -> dict[str, Any]:
         failed = sorted(self.failed.items())
         return {
             "collected": self.collected,
+            "skipped": self.skipped,
             "failed": [{"id": one_line(i, 300), "message": one_line(m)} for i, m in failed[:MAX_LISTED]],
             "failed_total": len(failed),
             "passed_on_retry": [one_line(i, 300) for i in sorted(self.passed_on_retry)[:MAX_LISTED]],
@@ -159,7 +173,10 @@ def attempt(root: Path, lake: Path, tmp: Path, name: str, selection: list[str]) 
     try:
         data = json.loads(results.read_text("utf-8"))
         return Attempt(
-            int(data["exit"]), int(data["collected"]), {str(k): str(v) for k, v in data["failed"].items()}
+            int(data["exit"]),
+            int(data["collected"]),
+            {str(k): str(v) for k, v in data["failed"].items()},
+            int(data.get("skipped", 0)),
         )
     except (OSError, ValueError, KeyError, TypeError):
         return Attempt(
@@ -167,13 +184,27 @@ def attempt(root: Path, lake: Path, tmp: Path, name: str, selection: list[str]) 
         )
 
 
-def git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout
+def _tree(root: Path) -> dict[str, tuple[int, int]]:
+    """Every file under `root` but .git, ignored ones included: its size and modification time."""
+    state: dict[str, tuple[int, int]] = {}
+    for top, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if not (Path(top) == root and d == ".git")]
+        for name in files:
+            path = Path(top) / name
+            try:
+                st = path.lstat()
+            except OSError:
+                continue
+            state[path.relative_to(root).as_posix()] = (st.st_size, st.st_mtime_ns)
+    return state
 
 
-def _git_status(root: Path) -> set[str]:
-    out = git(root, "status", "--porcelain=v1", "--untracked-files=all")
-    return {line for line in out.splitlines() if line.strip()}
+def _tree_changes(before: dict[str, tuple[int, int]], after: dict[str, tuple[int, int]]) -> list[str]:
+    """Files added, removed or rewritten between two `_tree` snapshots."""
+    added = [f"added {p}" for p in after.keys() - before.keys()]
+    removed = [f"removed {p}" for p in before.keys() - after.keys()]
+    rewritten = [f"rewrote {p}" for p in before.keys() & after.keys() if before[p] != after[p]]
+    return sorted(added + removed + rewritten, key=lambda c: c.split(" ", 1)[1])
 
 
 def _run_failure(a: Attempt) -> str | None:
@@ -189,13 +220,13 @@ def _run_failure(a: Attempt) -> str | None:
 
 def run_checks(root: Path = ROOT, tests: str = TESTS) -> Report:
     """Run the live checks, retry each failed one once, and check nothing was written."""
-    before = _git_status(root)
+    before = _tree(root)
     with tempfile.TemporaryDirectory(prefix="live-checks-") as tmp_name:
         tmp = Path(tmp_name)
         lake = tmp / "lake"
         lake.mkdir()
         first = attempt(root, lake, tmp, "first", [tests])
-        report = Report(collected=first.collected)
+        report = Report(collected=first.collected, skipped=first.skipped)
         why = first.failed.get(RUN_ID) or _run_failure(first)
         if why:
             report.failed[RUN_ID] = why
@@ -216,9 +247,9 @@ def run_checks(root: Path = ROOT, tests: str = TESTS) -> Report:
             if again:
                 report.failed.setdefault(RUN_ID, f"the retry: {again}")
         written = sorted(str(p.relative_to(lake)) for p in lake.rglob("*"))
-    changed = sorted(_git_status(root) - before)
+    changed = _tree_changes(before, _tree(root))
     if written or changed:
-        listed = [f"lake: {p}" for p in written[:5]] + [f"checkout: {c.strip()}" for c in changed[:5]]
+        listed = [f"lake: {p}" for p in written[:5]] + [f"checkout: {c}" for c in changed[:5]]
         report.failed[WRITES_ID] = "the live checks wrote files, which they must never do: " + "; ".join(
             listed
         )
@@ -230,8 +261,9 @@ def summary(report: Report) -> str:
     lines = [
         "## Live publisher checks",
         "",
-        f"{data['collected']} live checks collected; {data['failed_total']} failed. Each failed check is retried"
-        " once, at most, so a passing retry (network flakiness) does not fail the run.",
+        f"{data['collected']} live checks collected; {data['skipped']} skipped (counted as passed);"
+        f" {data['failed_total']} failures. Each failed check is retried once, at most, so a passing retry"
+        " (network flakiness) does not fail the run.",
         "",
     ]
     if data["failed"]:
@@ -260,6 +292,7 @@ def parse_report(raw: str) -> dict[str, Any] | None:
         ]
         return {
             "collected": int(data["collected"]),
+            "skipped": int(data.get("skipped", 0)),
             "failed": failed,
             "failed_total": max(int(data["failed_total"]), len(failed)),
             "passed_on_retry": [one_line(i, 300) for i in data["passed_on_retry"][:MAX_LISTED]],
@@ -278,7 +311,9 @@ def issue_body(report: dict[str, Any] | None, job_result: str, run_url: str, sha
         rows = "\n".join(f"- `{f['id']}`: `{f['message']}`" for f in report["failed"])
         more = report["failed_total"] - len(report["failed"])
         listed = (
-            f"Failed after one retry ({report['failed_total']} of {report['collected']} checks):\n\n{rows}"
+            f"{report['failed_total']} failures after one retry, among {report['collected']} checks collected"
+            f" ({report['skipped']} skipped, counted as passed). A module that could not be collected, the run"
+            f" itself and the writes check each count as one failure too:\n\n{rows}"
         )
         if more > 0:
             listed += f"\n- and {more} more: see the run"
@@ -291,12 +326,13 @@ def issue_body(report: dict[str, Any] | None, job_result: str, run_url: str, sha
         "A publisher may have renamed a field, added a code or moved a file. Reproduce with `make test-network`,"
         " then update the adapter, catalog entry or contract in a pull request. This issue closes itself on the"
         " next green run.\n\n"
-        f"---\n_Opened by the nightly live checks (.github/workflows/live-checks.yml), label `{LABEL}`._"
+        f"---\n_Opened by the nightly live checks (.github/workflows/live-checks.yml), label `{LABEL}`._\n"
+        f"{ISSUE_MARK}"
     )
 
 
 def tracking_issues(get: _github_api.GetJson, repo: str) -> list[dict[str, Any]]:
-    """Open issues with this workflow's label that github-actions opened; oldest first."""
+    """Open issues github-actions opened with this workflow's label and marker; oldest first."""
     query = urllib.parse.urlencode(
         {
             "labels": LABEL,
@@ -314,6 +350,7 @@ def tracking_issues(get: _github_api.GetJson, repo: str) -> list[dict[str, Any]]
         if "pull_request" not in i
         and (i.get("user") or {}).get("login") == BOT
         and LABEL in {str((label or {}).get("name")) for label in i.get("labels") or []}
+        and ISSUE_MARK in str(i.get("body") or "")
     ]
 
 
@@ -342,6 +379,9 @@ def sync_issue(
     """Open, update or close the tracking issue; one line per action."""
     if job_result == "skipped":
         return ["The live job was skipped: no issue changed."]
+    if job_result == "success" and report is None:
+        # The job passes only when no check failed, so this is a lost report, not a failure.
+        return ["::warning::The live job passed but its report was lost: no issue changed."]
     issues = tracking_issues(get, repo)
     green = job_result == "success" and report is not None and not report["failed"]
     if green:
@@ -361,7 +401,15 @@ def sync_issue(
         number = int(issues[0]["number"])
         send("PATCH", f"/repos/{repo}/issues/{number}", {"body": body})
         send("POST", f"/repos/{repo}/issues/{number}/comments", {"body": f"Failed again: {run_url}"})
-        return [f"updated #{number}"]
+        done = [f"updated #{number}"]
+        for extra in issues[1:]:
+            dup = int(extra["number"])
+            send(
+                "POST", f"/repos/{repo}/issues/{dup}/comments", {"body": f"Duplicate of #{number}. Closing."}
+            )
+            send("PATCH", f"/repos/{repo}/issues/{dup}", {"state": "closed", "state_reason": "not_planned"})
+            done.append(f"closed #{dup} as a duplicate of #{number}")
+        return done
     ensure_label(send, repo)
     made = send("POST", f"/repos/{repo}/issues", {"title": TITLE, "body": body, "labels": [LABEL]})
     return [f"opened #{(made or {}).get('number', '?')}"]

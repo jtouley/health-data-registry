@@ -216,7 +216,8 @@ re-enable it once in the Actions tab.
 
 ### Nightly live checks (`live-checks.yml`)
 
-The `network` tests in `tests/integration` (what `make test-network` runs) ask each publisher for a small slice
+Every `network` test under `tests/` (what `make test-network` runs: the checks in `tests/integration` and the
+fetcher's own live test) asks each publisher for a small slice
 and check it against the contract: every field the contract reads is still served, required fields are filled,
 codes are the catalogued ones, and a few published figures come out the same two ways. They run every night on
 main, so a publisher-side change (a renamed field, a new code, a moved file) shows up the next day rather than at
@@ -227,20 +228,29 @@ the Friday drift check or the Tuesday refresh.
    and pytest's one-line message, and keeps going past a module that can't be collected (that module counts as a
    failed check). **Each failed check is retried once, at most**; one that passes then is listed as "passed on
    retry" in the job summary and does not fail the run, so a dropped connection doesn't open an issue, while a
-   check that fails twice does. `HDR_LAKE` is a new, empty temporary directory: the job fails if the checks wrote
-   anything there, or changed the checkout (`git status`), since live checks fetch at test time and write
-   nothing (hard rule 5). The report goes to the job summary and, as one line of JSON, to the job's output.
+   check that fails twice does. The retry starts at once, so it does not cover a publisher's rate limit. A
+   skipped check counts as passed; the summary says how many skipped. `HDR_LAKE` is a new, empty temporary
+   directory: the job fails if the checks wrote anything there, or added, removed or rewrote any file in the
+   checkout, ignored files such as `lake/`, Parquet and DuckDB included (each file's size and modification time,
+   before and after), since live checks fetch at test time and write nothing (hard rule 5). Writes outside the
+   lake and the checkout (`$TMPDIR`, `~/.cache`) are not checked. The report goes to the job summary and, as one
+   line of JSON, to the job's output.
 2. **report** (main only, `issues: write` on this job only; it installs nothing and runs only the script's
-   standard-library half) finds the tracking issue by its label `live-checks-failing` among the open issues that
-   `github-actions[bot]` opened, never by title. If the live job failed, or ended without a report (a timeout, a
+   standard-library half, on `ubuntu-24.04`'s own Python 3.12) finds the tracking issue among the open issues that
+   `github-actions[bot]` opened by its label `live-checks-failing` and a hidden marker that only the script writes
+   in the body, never by title or label alone. If the live job failed, or ended without a report (a timeout, a
    cancelled run, a broken install), it opens the issue "Live publisher checks failing", or replaces the open
-   one's body with this run's failures and comments with the run link. If the live job passed, it closes the
-   issue with a comment linking the green run. The issue lists test ids and one-line messages only, cut to 200
-   characters and shown as code: never a response body or a row of data.
+   one's body with this run's failures and comments with the run link, and closes any second tracking issue as a
+   duplicate. A run cancelled by hand counts as a failure too, since GitHub may report a timeout as a cancel. If
+   the live job passed, it closes the issue with a comment linking the green run; if it passed but its report was
+   lost, it leaves the issue alone. The issue lists test ids and pytest's one-line messages only, never a whole
+   response body: each message is cut to one line of at most 200 characters and shown as code, though an
+   assertion message can quote that much of a value the publisher sent.
 
 The workflow is in the weekly keep-alive list. To reproduce a failure locally, run `make test-network`; to run
 the nightly job by hand, `gh workflow run live-checks.yml` (from another branch it runs the checks but leaves the
-issue alone).
+issue alone). Runs are one at a time per branch: a running job is never cancelled, but a newer queued run on the
+same branch replaces an older pending one.
 
 ### Fuzzing (`cflite_pr.yml`, `cflite_batch.yml`)
 

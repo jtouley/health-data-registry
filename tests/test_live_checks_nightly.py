@@ -2,7 +2,8 @@
 
 The workflow's safety rules are the ones a later edit could drop without any run failing: scheduled and manual
 triggers only, a read-only token except for the one job that writes the tracking issue, no secrets, actions pinned
-by commit sha, checkouts without credentials, a timeout on every job and a concurrency group that never cancels.
+by commit sha, checkouts without credentials, a timeout on every job and a per-branch concurrency group that never
+cancels a running job.
 The script is run on tiny synthetic checks in a temporary git repository: nothing here reaches a publisher.
 """
 
@@ -108,8 +109,9 @@ def test_the_repo_pins_are_reused(wf: dict[Any, Any]) -> None:
             assert s["uses"] in others, s["uses"]
 
 
-def test_every_job_has_a_timeout_and_the_group_never_cancels(wf: dict[Any, Any]) -> None:
-    assert wf["concurrency"] == {"group": "live-checks", "cancel-in-progress": False}
+def test_every_job_has_a_timeout_and_the_group_is_per_branch_and_never_cancels(wf: dict[Any, Any]) -> None:
+    assert wf["concurrency"] == {"group": "live-checks-${{ github.ref }}", "cancel-in-progress": False}
+    assert wf["jobs"]["report"]["runs-on"] == "ubuntu-24.04"
     for job, j in wf["jobs"].items():
         assert 0 < int(j["timeout-minutes"]) <= 30, job
 
@@ -187,9 +189,7 @@ def _repo(lc: ModuleType, tmp_path: Path, files: dict[str, str]) -> Path:
     (repo / "checks").mkdir(parents=True)
     for name, text in files.items():
         (repo / "checks" / name).write_text(text, encoding="utf-8")
-    (repo / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
-    lc.git(repo, "init", "-q")
-    lc.git(repo, "add", "-A")
+    (repo / ".gitignore").write_text("__pycache__/\nlake/\n*.parquet\n", encoding="utf-8")
     return repo
 
 
@@ -242,7 +242,37 @@ def test_a_check_that_writes_to_the_lake_or_the_checkout_fails(lc: ModuleType, t
     repo = _repo(lc, tmp_path, {"test_writes.py": writes})
     report = lc.run_checks(repo, "checks")
     assert list(report.failed) == [lc.WRITES_ID]
-    assert "lake: raw/x" in report.failed[lc.WRITES_ID] and "stray.csv" in report.failed[lc.WRITES_ID]
+    assert "lake: raw/x" in report.failed[lc.WRITES_ID] and "added stray.csv" in report.failed[lc.WRITES_ID]
+
+
+def test_the_writes_check_sees_ignored_files_and_rewrites_of_files_already_there(
+    lc: ModuleType, tmp_path: Path
+) -> None:
+    writes = (
+        "from pathlib import Path\nimport pytest\npytestmark = pytest.mark.network\n\n"
+        "def test_writes():\n"
+        "    Path('lake').mkdir(exist_ok=True)\n"
+        "    Path('lake/x.ndjson').write_text('x')\n"
+        "    Path('y.parquet').write_text('y')\n"
+        "    Path('dirty.txt').write_text('rewritten, and longer')\n"
+    )
+    repo = _repo(lc, tmp_path, {"test_writes.py": writes})
+    (repo / "dirty.txt").write_text("already here", encoding="utf-8")
+    message = lc.run_checks(repo, "checks").failed[lc.WRITES_ID]
+    for change in ("added lake/x.ndjson", "added y.parquet", "rewrote dirty.txt"):
+        assert change in message, change
+
+
+def test_a_skipped_check_counts_as_passed_and_is_counted(lc: ModuleType, tmp_path: Path) -> None:
+    skips = (
+        "import pytest\npytestmark = pytest.mark.network\n\n"
+        "def test_ok():\n    pass\n\n"
+        "def test_skips():\n    pytest.skip('no key')\n"
+    )
+    repo = _repo(lc, tmp_path, {"test_skips.py": skips})
+    report = lc.run_checks(repo, "checks")
+    assert not report.failed and report.collected == 2 and report.skipped == 1
+    assert report.as_json()["skipped"] == 1 and "1 skipped (counted as passed)" in lc.summary(report)
 
 
 def test_the_run_command_writes_the_summary_and_one_line_of_output(
@@ -283,12 +313,16 @@ class Api:
         return {"number": 77}
 
 
-def _issue(number: int, login: str = BOT, **extra: Any) -> dict[str, Any]:
-    return {"number": number, "user": {"login": login}, "labels": [{"name": "live-checks-failing"}], **extra}
+def _issue(
+    number: int, login: str = BOT, body: str = "old body\n<!-- live-checks-nightly -->", **extra: Any
+) -> dict[str, Any]:
+    labels = [{"name": "live-checks-failing"}]
+    return {"number": number, "user": {"login": login}, "labels": labels, "body": body, **extra}
 
 
 FAILED = {
     "collected": 25,
+    "skipped": 0,
     "failed": [
         {"id": "tests/integration/test_live_x.py::test_contract_structure", "message": "field gone @someone"}
     ],
@@ -310,19 +344,25 @@ def test_a_failure_opens_one_labelled_issue(lc: ModuleType) -> None:
     body = issue["body"]
     assert "`tests/integration/test_live_x.py::test_contract_structure`: `field gone @someone`" in body
     assert RUN_URL in body and SHA[:12] in body and "test_live_y.py::test_z" in body
+    assert "1 failures after one retry, among 25 checks collected" in body
+    assert body.endswith(lc.ISSUE_MARK)
     # A mention can appear only inside a code span, where GitHub does not notify anyone.
     assert all(part.count("`") % 2 == 1 for part in body.split("@")[:-1])
 
 
-def test_a_failure_updates_the_open_issue_and_ignores_others(lc: ModuleType) -> None:
-    api = Api([_issue(3, login="someone"), _issue(4, pull_request={}), _issue(5), _issue(9)])
+def test_a_failure_updates_the_open_issue_closes_duplicates_and_ignores_others(lc: ModuleType) -> None:
+    others = [_issue(3, login="someone"), _issue(4, pull_request={}), _issue(6, body="Sealed TEST use log")]
+    api = Api([*others, _issue(5), _issue(9)])
     done = lc.sync_issue(api.get, api.send, REPO, "failure", FAILED, RUN_URL, SHA)
-    assert done == ["updated #5"]
+    assert done == ["updated #5", "closed #9 as a duplicate of #5"]
     assert [(m, p) for m, p, _ in api.sent] == [
         ("PATCH", f"/repos/{REPO}/issues/5"),
         ("POST", f"/repos/{REPO}/issues/5/comments"),
+        ("POST", f"/repos/{REPO}/issues/9/comments"),
+        ("PATCH", f"/repos/{REPO}/issues/9"),
     ]
     assert "test_contract_structure" in api.sent[0][2]["body"] and RUN_URL in api.sent[1][2]["body"]
+    assert api.sent[3][2] == {"state": "closed", "state_reason": "not_planned"}
 
 
 def test_a_job_that_ended_without_a_report_still_opens_the_issue(lc: ModuleType) -> None:
@@ -332,8 +372,14 @@ def test_a_job_that_ended_without_a_report_still_opens_the_issue(lc: ModuleType)
     assert "ended 'cancelled' before it reported" in body
 
 
+def test_a_passed_job_whose_report_was_lost_changes_nothing(lc: ModuleType) -> None:
+    api = Api([_issue(5)])
+    done = lc.sync_issue(api.get, api.send, REPO, "success", None, RUN_URL, SHA)
+    assert api.sent == [] and done[0].startswith("::warning::")
+
+
 def test_a_green_run_closes_the_issue(lc: ModuleType) -> None:
-    api = Api([_issue(5), _issue(6, login="someone")])
+    api = Api([_issue(5), _issue(6, login="someone"), _issue(7, body="a mutation-survivors issue")])
     green = {"collected": 25, "failed": [], "failed_total": 0, "passed_on_retry": []}
     assert lc.sync_issue(api.get, api.send, REPO, "success", green, RUN_URL, SHA) == ["closed #5"]
     assert api.sent == [
