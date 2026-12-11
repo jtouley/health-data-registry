@@ -31,6 +31,13 @@ models:
       name: fct_cdc_fluview_ilinet_rows_match_int_cdc_fluview_ilinet
       arguments:
         compare_model: ref('int_cdc_fluview_ilinet')
+  - one_level_per_place:
+      name: fct_cdc_fluview_ilinet_one_level_per_place
+      arguments:
+        place: place_name
+        level: place_kind
+      config:
+        severity: warn
   columns:
   - name: place_kind
     data_type: varchar
