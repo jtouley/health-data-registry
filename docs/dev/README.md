@@ -307,8 +307,8 @@ bytes, hash-addressed → contract-driven normalise → snapshot + manifest → 
 The MCP surface (`server.py`):
 
 - **Tools** (all read-only): `list_sources`, `search_datasets`, `describe_dataset`, `suggest_datasets`,
-  `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` (returns
-  "index not built yet") and `query_sql`, the guarded escape hatch. Results are CSV by default; `fmt="json"` gives
+  `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` (the
+  conference abstract index) and `query_sql`, the guarded escape hatch. Results are CSV by default; `fmt="json"` gives
   structured output.
 - **Helpers** (MCP prompts): `start_here`, `research_story`, `scope_an_area`, `find_opportunities`,
   `refine_hypothesis`, `build_story`, `help_me_fix_it`, `walk_me_through_install`, `set_up_my_project`; the same
@@ -580,7 +580,10 @@ live-only sources included, whose models run in memory on each live read:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
   (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals` or `below`, and whose
   values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
-  entry as `{catalog: conditions.labels}`). A `concat` reads only columns the source contract declares required,
+  entry as `{catalog: conditions.labels}`). A `cases` whose `otherwise` is a fallback the publisher's labels should
+  never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
+  giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
+  takes it (the row is kept). A `concat` reads only columns the source contract declares required,
   since one empty part would empty the whole value. Nothing about a source is written in code. The mart carries
   each flag with its meaning, the published interval bounds, the coverage note and the period grain as columns,
   and declares `conformedDimensions`: for each of place, condition and time, the column that will key it to the

@@ -1373,9 +1373,12 @@ def _text(value: Any) -> str | None:
 # count: a frequency count, added up. running_count: a running total (year to date), added across places only at
 # a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
 # running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
-# cumulative_latest metric reads it at the period's last week, as it reads a running_count.
+# cumulative_latest metric reads it at the period's last week, as it reads a running_count. record_count: how many
+# records there are, one per distinct value of its column (the record's key, e.g. an abstract's DOI), never a
+# number the publisher sent; summed by counting those values.
 MeasureKind = Literal[
     "count",
+    "record_count",
     "running_count",
     "maximum",
     "rate",
@@ -1572,6 +1575,11 @@ class Series(_Strict):
     # The metric that reads this series' figure for each published group (age, sex, onset), where the series'
     # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
     group_metric: str | None = None
+    # Why no GBD measure counts what this series counts, in plain words, where its series measure alone would
+    # suggest one (a count of hospitalized patients is a `cases` figure, but not GBD incidence).
+    # get_aligned_with_gbd then names the GBD cause but suggests no call, and says this. None: the measure's
+    # declared GBD measure (_question_words.yaml gbd_measure_for_series_measure) applies.
+    no_gbd_measure: str | None = None
     # The metric whose figure this series is a published confidence limit of, where the publisher writes each limit
     # as a row of its own (CMS's CILOWER and CIUPPER rows) rather than beside the figure. get_series and get_rate
     # return it beside its figure; compare_rates, get_trend and check_signal leave it out, since a ratio, trend or
@@ -1582,6 +1590,18 @@ class Series(_Strict):
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @field_validator("no_gbd_measure")
+    @classmethod
+    def _no_gbd_measure_says_why(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("no_gbd_measure must say why no GBD measure matches, or be left out")
+        return v
+
+    def gbd_measure(self, declared: Mapping[str, str]) -> str | None:
+        """The GBD measure that counts what this series counts: the one declared for its series measure, unless
+        the series says why none does (no_gbd_measure)."""
+        return None if self.no_gbd_measure else declared.get(self.measure)
 
     def held_dimensions(self) -> list[str]:
         """The dimensions each answer row of this series holds at one value: filtered to one value
@@ -1713,7 +1733,7 @@ class SemanticModel(_Strict):
                 raise ValueError(f"metric {metric.name} names unknown measure {metric.measure}")
             # The spec's core rule: sum a frequency count, never sum a rate, an estimate or a maximum; a running
             # total only at one value of its order (single_value_of).
-            if metric.aggregation == "sum" and m.kind not in ("count", "running_count"):
+            if metric.aggregation == "sum" and m.kind not in ("count", "running_count", "record_count"):
                 raise ValueError(f"metric {metric.name} would sum a {m.kind}; only counts may be summed")
             if metric.aggregation == "sum" and m.kind == "running_count" and not metric.single_value_of:
                 raise ValueError(
@@ -2316,7 +2336,16 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     for m in semantic.measures:
         if m.column not in cols:
             raise RegistryError(f"{entry.id}: measure {m.name} uses unknown column {m.column}")
-        if contract.column(m.column).role != "measure":
+        if m.kind == "record_count":
+            # A record count counts distinct keys, so its column is the contract's one-column primary key.
+            keys = [str(p.get("name")) for o in contract.raw.get("schema") or [] for p in o.get("properties") or []
+                    if p.get("primaryKey") is True]  # fmt: skip
+            if keys != [m.column]:
+                raise RegistryError(
+                    f"{entry.id}: record_count measure {m.name} must count the contract's one-column primary key, "
+                    f"not {m.column}"
+                )
+        elif contract.column(m.column).role != "measure":
             raise RegistryError(
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
