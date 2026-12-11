@@ -726,6 +726,27 @@ def list_shards(mods: list[str]) -> list[str]:
     return out
 
 
+def all_modules() -> list[str]:
+    """Every module `--all` mutates: each file of PACKAGES and MUTATED_SCRIPTS that select_modules keeps."""
+    return select_modules(
+        [_module(str(p.relative_to(ROOT))) for pkg in PACKAGES for p in pkg.rglob("*.py")]
+        + [_module(s) for s in MUTATED_SCRIPTS]
+    )
+
+
+def headroom_failure(shards: list[str]) -> str | None:
+    """Why `--list --all`'s shards leave too little room under MAX_SHARDS, or None when at least SHARD_HEADROOM
+    remain. tests/test_mutate_changed.py and the mutation-shards commit hook (scripts/commit_checks.py) both ask."""
+    if len(shards) <= MAX_SHARDS - SHARD_HEADROOM:
+        return None
+    return (
+        f"--list --all gives {len(shards)} shards, which leaves {MAX_SHARDS - len(shards)} below CI's limit of"
+        f" {MAX_SHARDS}; at least {SHARD_HEADROOM} must stay free. Raise SHARD_TARGET in scripts/mutate_changed.py"
+        " in a separate PR that changes nothing else (fewer, larger shards; every mutant still runs). Once that PR"
+        " merges, merge main into this branch and commit again."
+    )
+
+
 def list_json(mods: list[str]) -> str:
     """The `--list` output: one JSON array of shard ids on one line, ready for a CI matrix."""
     return json.dumps(list_shards(mods), separators=(",", ":"))
@@ -1229,12 +1250,7 @@ def main(argv: list[str] | None = None) -> int:
 
     base = a.base or "origin/main"
     try:
-        mods = select_modules(
-            [_module(str(p.relative_to(ROOT))) for pkg in PACKAGES for p in pkg.rglob("*.py")]
-            + [_module(s) for s in MUTATED_SCRIPTS]
-            if a.all
-            else changed_modules(base)
-        )
+        mods = all_modules() if a.all else changed_modules(base)
         if not a.all:
             set_scope(mods, base)  # only the functions the change touches (--all: every function)
         if a.list:
