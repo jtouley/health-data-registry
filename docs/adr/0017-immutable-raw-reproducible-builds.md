@@ -54,6 +54,11 @@ a maintainer accepts or rejects them, and each change is exported as a new compl
   Otherwise nothing is written and the refusal says what failed and what to do, for example: "Raw file
   `raw/<sha256>` already holds different bytes; nothing was written. Check the fetch log for this source; if the
   stored file was edited, restore it from the private raw archive."
+- **Reuse re-hashes, as built so far ([#269](https://github.com/jtouley/health-data-registry/issues/269)).** Until
+  `put_raw` lands, `store.write_raw` re-hashes an existing `raw/<sha256>` whenever it is reused, streamed pages
+  included, and refuses a mismatch, a link or a missing file in plain words (`RawObjectCorrupt`);
+  `private.write_raw_private` does the same in the private area. `pin-build` still takes each snapshot's raw
+  sha256s from its manifest without re-hashing the raw files.
 - **Streamed fetches use the same writer.** `crawl.refresh_dataset` writes each page as it arrives and later hands
   `build_snapshot` a fetch with empty content. Both steps go through `put_raw`; when the content is empty because
   the bytes were already streamed, `put_raw` re-hashes the stored file and refuses a mismatch, instead of skipping
