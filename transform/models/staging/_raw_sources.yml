@@ -6,6 +6,136 @@ sources:
     LATEST full load by the dbt_raw plugin (profiles.yml).
   schema: raw
   tables:
+  - name: ahead_ehe_indicators
+    description: 'Raw records of AHEAD: Ending the HIV Epidemic indicators by state (America''s HIV Epidemic Analysis
+      Dashboard, State totals) as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009):
+      never in the lake. The server reads it from the publisher on each question and runs these models in memory;
+      dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/ahead_ehe_indicators.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - count
+      - count_lower_confidence_bound
+      - count_upper_confidence_bound
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - indicator
+      - metric
+      - percentage
+      - percentage_lower_confidence_bound
+      - percentage_upper_confidence_bound
+      - population
+      - population_description
+      - rate_per_100000
+      - relative_standard_error
+      - state
+      - year
+      live_only: true
+    columns:
+    - name: count
+      data_type: varchar
+      description: Publisher field count, as text; read into count (The number of people the row counts (see counted).
+        For diagnoses, linkage and viral suppression a count from case surveillance; for incidence and knowledge
+        of status a modelled estimate (incidence rounded to the nearest 10 or 100, note XII.b); for PrEP an estimate
+        from IQVIA pharmacy data (note XIV.b). Empty when incomplete, not reported or suppressed (note IX.a), never
+        zero.)
+    - name: count_lower_confidence_bound
+      data_type: varchar
+      description: Publisher field count_lower_confidence_bound, as text; read into count_lower_95 (Lower bound
+        of the 95% interval around the count. Published only for estimated incidence (2026-12-11).)
+    - name: count_upper_confidence_bound
+      data_type: varchar
+      description: Publisher field count_upper_confidence_bound, as text; read into count_upper_95 (Upper bound
+        of the 95% interval around the count. Published only for estimated incidence (2026-12-11).)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by AHEAD: when the workbook was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by AHEAD: the sha256 fingerprint of the
+        workbook''s raw bytes, held in memory only for a live read.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by AHEAD: the address of the workbook this row
+        was read from.)'
+    - name: indicator
+      data_type: varchar
+      description: 'Publisher field indicator, as text; read into indicator (Which EHE indicator the row holds:
+        new HIV diagnoses, estimated new infections (incidence), the share of people with HIV who know their status,
+        the share linked to care within a month of diagnosis, the share with a suppressed viral load, or the share
+        of people with PrEP indications prescribed PrEP.)'
+    - name: metric
+      data_type: varchar
+      description: 'Publisher field metric, as text; read into counted (What the count column counts for this indicator,
+        in AHEAD''s words: new diagnoses; estimated incidence; people living with diagnosed HIV; people with at
+        least one CD4 or viral load test within a month of diagnosis (note III.a); people with a viral load below
+        200 copies/mL (note XI.b); people prescribed PrEP. One label per indicator (2026-12-11).)'
+    - name: percentage
+      data_type: varchar
+      description: 'Publisher field percentage, as text; read into percentage (The indicator as a percentage of
+        its denominator: knowledge of status, linkage to care, viral suppression or PrEP coverage. PrEP coverage
+        is people prescribed PrEP divided by the estimated number with PrEP indications (note XIV.d). Kept as stored,
+        so some values carry float noise (e.g. 73.90000000000001 for 73.9).)'
+    - name: percentage_lower_confidence_bound
+      data_type: varchar
+      description: Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
+        bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
+        rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions).)
+    - name: percentage_upper_confidence_bound
+      data_type: varchar
+      description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
+        bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate
+        per 100,000 on incidence rows (see openQuestions).)'
+    - name: population
+      data_type: varchar
+      description: 'Publisher field population, as text; read into denominator (The number of people the rate or
+        percentage is out of, as named in denominator_description: the population aged 13 and over (diagnoses and
+        incidence), people living with diagnosed or undiagnosed HIV (knowledge of status, an estimate), people newly
+        diagnosed (linkage), people living with diagnosed HIV (viral suppression), or people with PrEP indications
+        (PrEP, an estimate rounded to the nearest 10, note XIV.c). Empty for 2025 and 2026 diagnoses.)'
+    - name: population_description
+      data_type: varchar
+      description: 'Publisher field population_description, as text; read into denominator_description (AHEAD''s
+        own label for the denominator: ''Total persons alive'', ''Living diagnosed or undiagnosed'', ''Total diagnoses'',
+        ''Living diagnosed'' or ''Number with PrEP indications''.)'
+    - name: rate_per_100000
+      data_type: varchar
+      description: Publisher field rate_per_100000, as text; read into rate_per_100000 (New diagnoses or estimated
+        new infections per 100,000 people in the denominator column (the population aged 13 and over, which AHEAD
+        labels 'Total persons alive'). Published for diagnoses and incidence only; empty for 2025 and 2026 diagnoses
+        (2026-12-11). Kept as stored, so some values carry float noise (e.g. 69.40000000000001).)
+    - name: relative_standard_error
+      data_type: varchar
+      description: Publisher field relative_standard_error, as text; read into relative_standard_error (Relative
+        standard error of the estimate, in percent, for incidence and knowledge of status. Under 30% meets the standard
+        of reliability; 30-50% should be used with caution; over 50% is not shown (note X.a).)
+    - name: state
+      data_type: varchar
+      description: Publisher field state, as text; read into state (State, District of Columbia or Puerto Rico,
+        by name as AHEAD writes it.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Calendar year of the figures, 2017 on. 2025 and
+        2026 are preliminary; 2026 runs through June 2026 for diagnoses and through March 2026 for linkage to care,
+        and PrEP coverage data run through June 2023 (note I.a).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_abcs_pneumococcal
     description: 'Raw records of Active Bacterial Core surveillance (ABCs) Streptococcus pneumoniae as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
@@ -1361,7 +1491,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
       load: snapshot
       load_key: []
@@ -4481,7 +4611,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_respnet.odcs.yaml
       load: snapshot
       load_key: []
