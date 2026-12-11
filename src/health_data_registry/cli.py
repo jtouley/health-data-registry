@@ -65,6 +65,14 @@ def validate(registry: Registry, lake: Path) -> int:
                 f"warn {ds.id}: source.portal is the older name of source.type and is read for one more release; "
                 f"write type: {ds.entry.source.kind}"
             )
+    missing_apa = [ds.id for ds in registry if ds.entry.apa is None]
+    if missing_apa:
+        print(
+            f"FAIL {', '.join(missing_apa)}: no apa block, so no APA citation can be built; add apa.author "
+            "(and apa.publisher where it isn't the author)",
+            file=sys.stderr,
+        )
+        return 1
     try:
         models = model_contracts(registry.root)
     except RegistryError as e:
@@ -156,7 +164,10 @@ def pin_build(a: Any) -> int:
     try:
         registry = load_registry()
         pinned = bm.pin(
-            registry, lake_root(), code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA"))
+            registry,
+            lake_root(),
+            code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA")),
+            live_only_fixtures=a.live_only_fixtures,
         )
         build_id = bm.write_pin(a.out, pinned)
     except (RegistryError, bm.BuildManifestError) as e:
@@ -274,6 +285,7 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
     need the browser extra). A run that reads no publisher at all (nothing selected, or every source selected
     skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
+    from health_data_registry.staging import raw_fields
 
     which = f"with hosting: {hosting}" if hosting else "in the catalog"
     datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
@@ -294,7 +306,10 @@ def check_contracts(registry: Registry, hosting: str | None = None) -> int:
             bad += 1
             print(f"FAIL {ds.id}: could not read publisher metadata: {e}", file=sys.stderr)
             continue
-        missing = sorted({c.source_field for c in ds.contract.columns} - served)
+        # The raw fields a load reads: the contract's own, except those a staging extension makes (a pivot's
+        # year), and the fields each extension reads in their place.
+        reads = raw_fields(ds.entry, [c.source_field for c in ds.contract.columns])
+        missing = sorted(set(reads) - served)
         if missing:
             bad += 1
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
@@ -870,6 +885,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--id-only",
         action="store_true",
         help="print only the build id on standard output (for DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID), the rest on stderr",
+    )
+    pb.add_argument(
+        "--live-only-fixtures",
+        action="store_true",
+        help="CI's synthetic fixture lake only (make transform): also pin the live-only sources' synthetic loads, "
+        "so their models are built and tested; any other load of them is refused",
     )
     dc = sub.add_parser(
         "decide",

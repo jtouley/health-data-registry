@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_resp_deaths_pct
 name: Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -242,6 +242,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_deaths}
           - {property: unit, value: "%"}
+          - property: measureMeaning
+            value:
+              is: "The percent of all deaths in the week and age group that involved the virus, from NCHS's provisional death counts."
+              isNot: "Not a count of cases or deaths and not a death rate per population: it is a share of all deaths that week, and it counts deaths involving the virus, not only those it caused."
+            description: "From this column's description (column 'Percent of deaths due to pathogen') and the contract's limitations (provisional counts; deaths involving a virus, not only those it caused). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
         quality:
           - id: percent_between_0_and_100
             dimension: conformity

@@ -477,3 +477,61 @@ def test_the_hub_states_a_build_only_when_the_release_names_it_consistently() ->
     ):
         with pytest.raises(HubError, match="names its build inconsistently"):
             release_build(rel_bad, sm_bad)
+
+
+FIXTURE_LAKE = Path(__file__).parent / "fixtures" / "transform"
+
+
+def test_live_only_fixture_loads_are_pinned_only_when_asked() -> None:
+    """CI's fixture build pins each live-only source's synthetic load (so its models are built and tested); a
+    plain pin never names a live-only source."""
+    from health_data_registry.transform_gen import live_only
+
+    reg = load_registry()
+    live = {ds.id for ds in live_only(reg)}
+    assert "who_gho_hiv_incidence" in live
+    assert not live & set(bm.resolve_inputs(reg, FIXTURE_LAKE))
+    pinned = bm.resolve_inputs(reg, FIXTURE_LAKE, live_only_fixtures=True)
+    assert live <= set(pinned)
+    for ds_id in live:
+        assert pinned[ds_id]["records"] is not None, ds_id
+
+
+def test_a_live_only_load_that_is_not_synthetic_is_refused(tmp_path: Path) -> None:
+    """A restricted source is never stored (ADR 0009), so a lake load of one that isn't a synthetic fixture is
+    refused rather than pinned."""
+    import shutil
+
+    reg = load_registry()
+    lake = tmp_path / "lake"
+    for part in ("datasets", "raw_records"):
+        shutil.copytree(FIXTURE_LAKE / part / "who_gho_hiv_incidence", lake / part / "who_gho_hiv_incidence")
+    found = latest_snapshot(lake, "who_gho_hiv_incidence")
+    assert found is not None
+    path = next((lake / "datasets" / "who_gho_hiv_incidence").glob("run_date=*/*/manifest.json"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["licence"] = "WHO-dataset-terms"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(bm.BuildManifestError, match="never stored"):
+        bm.resolve_inputs(reg, lake, live_only_fixtures=True)
+    assert "who_gho_hiv_incidence" not in bm.resolve_inputs(reg, lake)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("licence", "WHO-dataset-terms"),
+        ("contract_version", "1.0.0"),
+        ("semantic_version", "1.0.0"),
+        ("source_urls", ["https://ghoapi.azureedge.net/api/MDG_0000000020"]),
+        ("source_urls", ["https://example.invalid/a", "https://ghoapi.azureedge.net/api/x"]),
+        ("source_urls", []),
+    ],
+)
+def test_one_synthetic_marker_alone_is_not_a_synthetic_fixture(field: str, value: Any) -> None:
+    """A licence id of 'synthetic' is free text a real load's manifest could carry, so every marker must agree."""
+    found = latest_snapshot(FIXTURE_LAKE, "who_gho_hiv_incidence")
+    assert found is not None
+    m = found[1]
+    assert isinstance(m, Manifest) and bm.is_synthetic_fixture(m)
+    assert not bm.is_synthetic_fixture(replace(m, **{field: value}))

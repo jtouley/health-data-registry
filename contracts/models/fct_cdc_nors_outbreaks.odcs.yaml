@@ -1,0 +1,223 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nors_outbreaks
+name: Fact - NORS foodborne, waterborne and enteric disease outbreaks
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of CDC's National Outbreak Reporting System table (cdc_nors_outbreaks) as one fact per outbreak, with clinical column names and a status that says why a hospitalisation or death count is empty."
+  usage: "Built by make contracts into transform/models/marts/fct_cdc_nors_outbreaks.sql from int_cdc_nors_outbreaks. Read outbreaks by pathogen, state of exposure, year, mode or setting, or add up their illnesses, hospitalisations and deaths: each row is a separate outbreak. Every row is kept, outbreaks with no etiology, several etiologies or a non-infectious one included."
+  limitations: "Outbreak-associated illnesses only; voluntary, under-reported; modes other than food and water only from 2009; place of exposure or 'Multistate'; no outbreak identifier is published."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_nors_outbreaks.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
+schema:
+  - name: fct_cdc_nors_outbreaks
+    physicalName: fct_cdc_nors_outbreaks
+    physicalType: table
+    logicalType: object
+    description: "One row per reported outbreak: every row of int_cdc_nors_outbreaks, none removed and no published value changed, generated from this contract by make contracts, each with hospitalized_status and deaths_status. No key: CDC publishes no outbreak identifier (see the source contract's open questions)."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: source, value: cdc_nors_outbreaks}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. dim_place (#223) and dim_condition join on these columns once they land."
+        value:
+          place: {column: place, keyedBy: label}
+          condition: {column: etiology, keyedBy: label}
+          time: {column: year, grain: "year of the earliest reported illness onset"}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: record_level}
+    properties:
+      - name: year
+        physicalType: INTEGER
+        logicalType: integer
+        required: true
+        description: "Year of the earliest reported illness onset in the outbreak."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+      - name: month
+        physicalType: INTEGER
+        logicalType: integer
+        required: true
+        description: "Month (1 to 12) of the earliest reported illness onset in the outbreak."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: month}
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The state where the exposure occurred, by full name as CDC writes it, or 'Multistate' when exposure was in more than one state (an outbreak of its own, not a total of states). Territories and District of Columbia are kept as published. Where people were exposed, not where they live."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: state}
+      - name: transmission_mode
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Primary mode of transmission, as CDC labels it: Food, Water, Person-to-person, Animal contact, Environmental contamination other than food/water, or Indeterminate/unknown. Modes other than food and water are reported only from 2009."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: primary_mode}
+      - name: etiology
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The etiology or etiologies as CDC writes them (genus and species, a toxin or chemical, or Unknown), several separated by a semicolon. Empty when none was reported."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: etiology}
+      - name: serotype_or_genotype
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Serotype or genotype of the etiology (e.g. Enteritidis, O157:H7, GII.4 Sydney), several separated by a semicolon. Empty when none was reported."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: serotype_or_genotype}
+      - name: etiology_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Whether each etiology was laboratory 'Confirmed' or 'Suspected', in the same order as etiology. Empty when no etiology was reported."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: etiology_status}
+      - name: setting
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Setting where exposure occurred (for foodborne outbreaks, where the food was prepared), as published; several separated by a semicolon. Empty when not reported."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: setting}
+      - name: illnesses
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Estimated total primary cases in the outbreak, laboratory-confirmed and probable, by the outbreak's own case definition. A count for the whole outbreak, never for one person."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: illnesses}
+      - name: hospitalized
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Primary cases who were hospitalized, among those with hospitalization information; empty when not reported, never zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: hospitalizations}
+      - name: cases_with_hospital_information
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Primary cases for whom information on hospitalization is available: the number hospitalized is counted among. Empty when not reported."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: info_on_hospitalizations}
+      - name: deaths
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Primary cases who died, among those with information on survival; empty when not reported, never zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: deaths}
+      - name: cases_with_survival_information
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Primary cases for whom information on survival is available: the number of deaths is counted among. Empty when not reported."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: info_on_deaths}
+      - name: food_vehicle
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Foodborne outbreaks only: the implicated food, free text as the health department wrote it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: food_vehicle}
+      - name: food_contaminated_ingredient
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Foodborne outbreaks only: the contaminated ingredient."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: food_contaminated_ingredient}
+      - name: ifsac_category
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Foodborne outbreaks only: the IFSAC food category of the contaminated ingredient, or 'Multiple'; 'N/A' is kept as published."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: ifsac_category}
+      - name: water_exposure
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Waterborne outbreaks only: the type of water exposure (drinking, treated or untreated recreational, other/environmental, undetermined)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: water_exposure}
+      - name: water_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Waterborne outbreaks only: the venue, water system or device that carried the exposure."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: water_type}
+      - name: animal_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Animal contact outbreaks only: the type of animal involved."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: animal_type}
+      - name: hospitalized_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Why hospitalized is or isn't there: 'published', or 'not reported' where the count is empty (never read as 0). It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value: {cases: [{when: {column: hospitalizations, filled: true}, then: published}], otherwise: not reported}
+      - name: deaths_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Why deaths is or isn't there: 'published', or 'not reported' where the count is empty (never read as 0). It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value: {cases: [{when: {column: deaths, filled: true}, then: published}], otherwise: not reported}
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source address, retrieval time and dataset version."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: _snapshot_id}
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: _raw_sha256}
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None of its own: CDC marks no value unreliable, and hospitalized_status and deaths_status say on each row when a count was not reported."}}
+  - property: openQuestions
+    value:
+      - "The source contract's open questions: no outbreak identifier, several etiologies in one outbreak, freshness."
+      - "The condition key is not yet joinable to dim_condition: conformedDimensions keys condition on etiology by label, but etiology is CDC's semicolon list (787 distinct values on 2026-12-05, such as 'Norovirus Genogroup II;Norovirus Genogroup II' and 'Norovirus unknown'), so a label join would leave most outbreaks unmatched. A pathogen group column, set once in the intermediate model from the series rules, would be the key; until a maintainer decides that, this key is not joined."

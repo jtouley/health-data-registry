@@ -26,8 +26,13 @@ beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
 no seeds and no data files (owner decision, 25 Nov).
 
-Sources read live only (licence.redistribution: false, e.g. WHO GHO) get no dbt model: they are never stored
-(ADR 0009), so there is nothing on disk for dbt to read. Their in-memory staging uses the same projection.
+Sources read live only (licence.redistribution: false and no private store, e.g. WHO GHO) get the same staging and
+intermediate models, and a generated mart, fct_<id> (the maintainer's decision of 2 Dec 2026; ADR 0009's note).
+They are never stored, so these models never run on the lake: each is disabled unless the dbt var
+live_only_models is true (only `make transform`, on the synthetic fixture lake, sets it), and each carries the
+live_only tag. The server runs them in memory on each live read instead (live.py), from
+src/health_data_registry/live_models.yml: each model's SQL compiled here, once, with its relations named for the
+in-memory read, so the hosted server never runs dbt.
 
 `make contracts` writes the files; `check` (and tests/test_transform_gen.py in CI) fails when the committed
 files differ from what the contracts generate. It deletes only files it generated (they start with the generated
@@ -64,6 +69,8 @@ from health_data_registry.staging import raw_fields, silver_schema, staged_sourc
 MODELS_DIR = Path("transform/models")
 STAGING_DIR = MODELS_DIR / "staging"
 INTERMEDIATE_DIR = MODELS_DIR / "intermediate"
+# The live read's compiled models (live.py): written here, read by the server, never by dbt.
+LIVE_MODELS_FILE = Path("src/health_data_registry/live_models.yml")
 TOTAL_ROW = "is_total_row"
 SOURCES_FILE = STAGING_DIR / "_raw_sources.yml"
 MODEL_CONTRACTS = Path("contracts/models")
@@ -112,8 +119,34 @@ class NotGenerated(ValueError):
 
 
 def stored(registry: Registry) -> list[Dataset]:
-    """The sources dbt reads: those whose licence lets them be stored."""
+    """The sources dbt reads from the lake: those whose licence lets them be stored."""
     return [ds for ds in registry if ds.entry.licence.redistribution]
+
+
+def live_only(registry: Registry) -> list[Dataset]:
+    """The sources read live from the publisher on each question and never stored (ADR 0009): their models run in
+    memory on each live read, and in dbt only on CI's synthetic fixture lake."""
+    return [ds for ds in registry if ds.entry.tier == "live"]
+
+
+def modelled(registry: Registry) -> list[Dataset]:
+    """Every source with generated dbt models, stored or live-only, in registry order."""
+    return [ds for ds in registry if ds.entry.licence.redistribution or ds.entry.tier == "live"]
+
+
+def is_live_only(ds: Dataset) -> bool:
+    return ds.entry.tier == "live"
+
+
+def live_model_names(registry: Registry) -> set[str]:
+    """The dbt models that are disabled on the lake: every live-only source's staging, intermediate and mart, and
+    its period models (int_<id>_by_<period>), which read its intermediate."""
+    return {
+        path.stem
+        for ds in live_only(registry)
+        for path in [*(p for p, _m in live_model_files(registry, ds)), *period_models(ds)]
+        if path.suffix == ".sql"
+    }
 
 
 def source_fields(contract: Contract) -> list[str]:
@@ -158,7 +191,7 @@ def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) ->
 
 def raw_sources(registry: Registry) -> str:
     tables = []
-    for ds in stored(registry):
+    for ds in modelled(registry):
         fields = raw_fields(ds.entry, source_fields(ds.contract))
         read_into: dict[str, list[str]] = {}
         for c in ds.contract.columns:
@@ -179,20 +212,28 @@ def raw_sources(registry: Registry) -> str:
             else "the publisher's own fields, or for a wide table the adapter's structural reshaping of them (see "
             "the staging model)"
         )
+        where = (
+            LIVE_RAW_NOTE
+            if is_live_only(ds)
+            else "Only the full load the dataset's LATEST pointer names is read."
+        )
+        meta: dict[str, Any] = {
+            "raw_contract_version": ds.contract.version,
+            "contract": ds.entry.contract,
+            "load": ds.contract.raw_load.mode,
+            "load_key": list(ds.contract.raw_load.key),
+            "updated_field": ds.contract.raw_load.updated_field,
+            "plugin": "hdr_raw",
+            "source_fields": fields,
+        }
+        if is_live_only(ds):
+            meta["live_only"] = True
         tables.append(
             {
                 "name": ds.id,
                 "description": f"Raw records of {ds.entry.title} as the adapter hands them on, every value as "
-                f"text: {held}. Only the full load the dataset's LATEST pointer names is read.",
-                "meta": {
-                    "raw_contract_version": ds.contract.version,
-                    "contract": ds.entry.contract,
-                    "load": ds.contract.raw_load.mode,
-                    "load_key": list(ds.contract.raw_load.key),
-                    "updated_field": ds.contract.raw_load.updated_field,
-                    "plugin": "hdr_raw",
-                    "source_fields": fields,
-                },
+                f"text: {held}. {where}",
+                "meta": meta,
                 "columns": columns,
             }
         )
@@ -209,6 +250,16 @@ def raw_sources(registry: Registry) -> str:
         ],
     }
     return _dump(HEADER.format(src="contracts/"), doc)
+
+
+LIVE_RAW_NOTE = (
+    "Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these "
+    "models in memory; dbt reads it only from CI's synthetic fixture lake, with the var live_only_models set."
+)
+LIVE_TAG = "live_only"
+LIVE_VAR = "live_only_models"
+# The first line of every live-only model's body: off on the lake, on where the var says so (make transform).
+LIVE_CONFIG = f"{{{{ config(enabled=var('{LIVE_VAR}', false)) }}}}"
 
 
 CONTROL_PLANE_CONTRACTS = Path("contracts/control_plane")
@@ -307,14 +358,35 @@ def staging_sql(ds: Dataset) -> str:
         if steps
         else ""
     )
+    reads = (
+        "-- Types the live read's records (live-only: never stored; see live.py); every business rule lives in\n"
+        "-- intermediate models.\n"
+        if is_live_only(ds)
+        else "-- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.\n"
+    )
+    kept = (
+        "-- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.\n"
+        if primary_key(ds.contract)
+        else "-- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.\n"
+    )
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
-        "-- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.\n"
+        f"{reads}"
         f"{reshape}"
-        "-- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.\n"
+        f"{kept}"
+        f"{_live_config(ds)}"
         f"select\n  {typed_select(ds.contract)},\n  {provenance}\n"
         f"from {sql}\n"
     )
+
+
+def _live_config(ds: Dataset) -> str:
+    """The config line a live-only model starts with (disabled on the lake), or nothing for a stored source."""
+    return LIVE_CONFIG + "\n" if is_live_only(ds) else ""
+
+
+def _tags(ds: Dataset, layer: str) -> list[str]:
+    return [layer, LIVE_TAG] if is_live_only(ds) else [layer]
 
 
 def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
@@ -449,7 +521,7 @@ def staging_yml(ds: Dataset) -> str:
         ds.contract,
         f"stg_{ds.id}",
         ds.entry.contract,
-        ["staging"],
+        _tags(ds, "staging"),
         provenance=True,
         extra_tests=dq_tests(ds, "staging"),
         column_tests=dq_column_tests(ds, "staging"),
@@ -492,7 +564,9 @@ def model_layer(contract: Contract) -> str:
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>}
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
-# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value). A value is a
+# (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), below (c < value), matches (c,
+# exactly as sent and untrimmed, matches the whole regular expression: stricter than equals, so a value that passes
+# can go into a concat as it is), or {all: [<condition>, ...]} (every one holds). A value is a
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
 # contract declares (its document-level customProperties), or {catalog: <field>.<field>} for one the source's
 # catalog entry declares (a one-item list reads as its item). Nothing about any source is written in this code.
@@ -615,6 +689,13 @@ def _value_sql(value: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> 
 
 
 def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
+    if "all" in cond:
+        if set(cond) != {"all"}:
+            raise ValueError(f"a derivedBy all stands alone, with its conditions inside it: {dict(cond)!r}")
+        parts = cond["all"]
+        if not isinstance(parts, list) or len(parts) < 2:
+            raise ValueError(f"a derivedBy all lists two or more conditions: {dict(cond)!r}")
+        return "(" + " and ".join(_condition_sql(c, ds) for c in parts) + ")"
     tests = sorted(set(cond) - {"column"})
     if "column" not in cond or len(tests) != 1:
         raise ValueError(f"a derivedBy condition names its column and one test: {dict(cond)!r}")
@@ -630,7 +711,11 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
         return f"{target} = {_value_sql(value, ds)}"
     if test == "below":
         return f"{col} < {_value_sql(value, ds)}"
-    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below)")
+    if test == "matches":
+        if not isinstance(value, str):
+            raise ValueError(f"a derivedBy matches gives its regular expression as text: {dict(cond)!r}")
+        return f"regexp_full_match(cast({col} as varchar), {_lit(value)})"
+    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, below, matches, all)")
 
 
 def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> str:
@@ -651,8 +736,11 @@ def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> st
 
 
 def _filled_when_true(cond: Mapping[str, Any]) -> set[str]:
-    """The columns a condition shows are filled when it holds (filled: true, or equals a value)."""
-    if cond.get("filled") is True or "equals" in cond:
+    """The columns a condition shows are filled when it holds (filled: true, equals or matches a value, or each
+    part of an all)."""
+    if set(cond) == {"all"} and isinstance(cond["all"], list):
+        return set().union(*(_filled_when_true(c) for c in cond["all"] if isinstance(c, Mapping)))
+    if cond.get("filled") is True or "equals" in cond or "matches" in cond:
         return {str(cond.get("column"))}
     return set()
 
@@ -915,6 +1003,7 @@ def intermediate_sql(ds: Dataset) -> str:
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         "-- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.\n"
         "-- Nothing is removed or changed: each rule adds a column beside the published values.\n"
+        f"{_live_config(ds)}"
         f"select\n  stg.*,\n  {derived}\nfrom {{{{ ref('stg_{ds.id}') }}}} as stg\n"
     )
 
@@ -1039,7 +1128,7 @@ def intermediate_yml(ds: Dataset) -> str:
     entry = {
         "name": f"int_{ds.id}",
         "description": str(schema.get("description") or ds.entry.title).strip(),
-        "config": {"materialized": "view", "contract": {"enforced": True}, "tags": ["intermediate"]},
+        "config": {"materialized": "view", "contract": {"enforced": True}, "tags": _tags(ds, "intermediate")},
         "meta": {
             "contract": ds.entry.contract,
             "contract_id": ds.contract.id,
@@ -1413,12 +1502,14 @@ def period_models(ds: Dataset) -> dict[Path, str]:
         name = f"int_{ds.id}_by_{spec[0]}"
         cols, sql = _period_columns(ds, spec)
         semantic = f"semantic/{ds.id}.yaml"
-        out[INTERMEDIATE_DIR / f"{name}.sql"] = (
+        text = (
             f"-- {HEADER.format(src=f'{ds.entry.contract} and {semantic}')}\n"
             f"-- One row per group and {spec[0]}: the running total {spec[2]} read at its last {spec[1]} with a "
             "number, beside the whole table's\n-- reach in the period; nothing is added up across groups or "
             f"{spec[1]}s.\n" + sql
         )
+        # A live-only source's period model reads its disabled int_<id>, so it is off on the lake too.
+        out[INTERMEDIATE_DIR / f"{name}.sql"] = _with_live_config(text) if is_live_only(ds) else text
         keys = [c[0] for c in cols if c[0].endswith("_key")] + [spec[0]]
         grain = ds.semantic.dimension(spec[0]).grain if ds.semantic else None
         tested: dict[str, tuple[str, list[Any], bool, str]] = {
@@ -1443,7 +1534,11 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             "name": name,
             "description": f"One row per group and {spec[0]} of int_{ds.id}: the running total {spec[2]} read "
             f"once per {spec[0]} (see the generated SQL's header), with whether the {spec[0]} is complete.",
-            "config": {"materialized": "view", "contract": {"enforced": True}, "tags": ["intermediate"]},
+            "config": {
+                "materialized": "view",
+                "contract": {"enforced": True},
+                "tags": _tags(ds, "intermediate"),
+            },
             "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
             "columns": [
                 {"name": n, "data_type": t, "description": d}
@@ -1464,10 +1559,105 @@ def _accepted(name: str, values: list[Any], quote: bool, severity: str) -> dict[
     return {"accepted_values": test}
 
 
+LIVE_RAW = "_live_raw_{id}"
+LIVE_LAYERS = (("stg", STAGING_DIR, "table"), ("int", INTERMEDIATE_DIR, "view"))
+
+
+def live_sql(ds: Dataset, text: str) -> str:
+    """A live-only model's SQL as the live read runs it: the dbt model's text with its config line removed and each
+    relation named for the in-memory read (the raw source as the read's raw table, each ref as that model's name).
+    Refuses anything else Jinja would render, so the two can't differ in more than relation names."""
+    out = text.replace(LIVE_CONFIG + "\n", "")
+    out = out.replace(f"{{{{ source('raw', '{ds.id}') }}}}", _q(LIVE_RAW.format(id=ds.id)))
+    for layer in ("stg", "int"):
+        out = out.replace(f"{{{{ ref('{layer}_{ds.id}') }}}}", _q(f"{layer}_{ds.id}"))
+    if "{{" in out or "{%" in out:
+        raise ValueError(f"{ds.id}: a live-only model may use only source(), ref() and its config line")
+    return out
+
+
+def live_mart(registry: Registry, ds: Dataset) -> tuple[Path, Contract]:
+    """The one generated mart a live-only source's reads answer from: the model contract whose source is the
+    dataset, in the marts layer. Refused when there is none or more than one, so the read never guesses."""
+    found = [
+        (path, c)
+        for path, c in model_contracts(registry.root)
+        if mart_source(c) == ds.id and model_layer(c) == "marts"
+    ]
+    if len(found) != 1:
+        raise ValueError(
+            f"{ds.id} is read live, so exactly one mart model contract declares it as its source "
+            f"(contracts/models/, customProperties source); found {len(found)}"
+        )
+    if found[0][1].id != f"fct_{ds.id}":
+        # live.models_for refuses compiled models whose mart is not fct_<id>, so a stale file can't pass for this.
+        raise ValueError(
+            f"{ds.id} is read live, so its mart model contract's id is fct_{ds.id}, not {found[0][1].id}"
+        )
+    return found[0]
+
+
+def live_model_files(registry: Registry, ds: Dataset) -> list[tuple[Path, str]]:
+    """A live-only source's models in build order, each as (its dbt SQL file, how dbt materialises it): staging,
+    intermediate, then its mart."""
+    _path, mart = live_mart(registry, ds)
+    return [
+        *((folder / f"{layer}_{ds.id}.sql", m) for layer, folder, m in LIVE_LAYERS),
+        (MODELS_DIR / model_layer(mart) / f"{mart.id}.sql", "table"),
+    ]
+
+
+def _with_live_config(sql: str) -> str:
+    """A generated model's SQL with the live-only config line after its header comments."""
+    lines = sql.split("\n")
+    at = next(i for i, line in enumerate(lines) if not line.startswith("--"))
+    return "\n".join([*lines[:at], LIVE_CONFIG, *lines[at:]])
+
+
+def live_models_file(registry: Registry, files: Mapping[Path, str]) -> str:
+    """Every live-only source's models, compiled for the in-memory read: written by `make contracts`, read by
+    live.py. Each names its contract version, so a contract changed without regenerating is refused at read."""
+    datasets = {}
+    for ds in live_only(registry):
+        datasets[ds.id] = {
+            "contract": ds.entry.contract,
+            "contract_version": ds.contract.version,
+            "raw_fields": raw_fields(ds.entry, source_fields(ds.contract)),
+            "models": [
+                {
+                    "name": path.stem,
+                    "dbt_model": path.as_posix(),
+                    "materialized": materialized,
+                    "sql": live_sql(ds, files[path]),
+                }
+                for path, materialized in live_model_files(registry, ds)
+            ],
+        }
+    body = yaml.dump(
+        {"raw_relation": LIVE_RAW, "provenance_columns": list(PROVENANCE), "datasets": datasets},
+        Dumper=_LiteralDumper,
+        sort_keys=False,
+        allow_unicode=True,
+        width=1000,
+    )
+    return f"# {HEADER.format(src='contracts/ (the live-only sources)')}\n{body}"
+
+
+class _LiteralDumper(yaml.SafeDumper):
+    """Writes multi-line SQL as YAML literal blocks, so the file reads as the SQL it runs."""
+
+
+def _literal(dumper: yaml.SafeDumper, value: str) -> yaml.Node:
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style="|" if "\n" in value else None)
+
+
+_LiteralDumper.add_representer(str, _literal)
+
+
 def generate(registry: Registry) -> dict[Path, str]:
     """Every generated file, keyed by its path relative to the repo root."""
     out: dict[Path, str] = {SOURCES_FILE: raw_sources(registry)}
-    for ds in stored(registry):
+    for ds in modelled(registry):
         out[STAGING_DIR / f"stg_{ds.id}.sql"] = staging_sql(ds)
         out[STAGING_DIR / f"stg_{ds.id}.yml"] = staging_yml(ds)
         out[INTERMEDIATE_DIR / f"int_{ds.id}.sql"] = intermediate_sql(ds)
@@ -1476,6 +1666,7 @@ def generate(registry: Registry) -> dict[Path, str]:
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
     if control_plane_contracts(registry.root):
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
+    live_ids = {ds.id for ds in live_only(registry)}
     for path, contract in model_contracts(registry.root):
         layer = model_layer(contract)
         if mart_source(contract) is None:
@@ -1485,16 +1676,20 @@ def generate(registry: Registry) -> dict[Path, str]:
             continue
         tests, column_tests = mart_tests(contract)
         conformed = conformed_dimensions(contract)
-        out[MODELS_DIR / layer / f"{contract.id}.sql"] = mart_sql(contract, str(path), registry)
+        live = mart_source(contract) in live_ids  # off on the lake, run in memory on each live read
+        sql = mart_sql(contract, str(path), registry)
+        out[MODELS_DIR / layer / f"{contract.id}.sql"] = _with_live_config(sql) if live else sql
         out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
             contract,
             contract.id,
             str(path),
-            [layer],
+            [layer, LIVE_TAG] if live else [layer],
             extra_tests=tests,
             column_tests=column_tests,
             meta={"conformed_dimensions": conformed} if conformed else None,
         )
+    if live_ids:
+        out[LIVE_MODELS_FILE] = live_models_file(registry, out)
     return out
 
 
@@ -1580,12 +1775,59 @@ def write(root: Path, files: Mapping[Path, str]) -> list[str]:
     return changed
 
 
+_COMPILED_RELATION = r'"[^"]+"\."{schema}"\."{name}"'
+
+
+def compiled_differences(registry: Registry, target: Path) -> list[str]:
+    """Each live-only model whose SQL, as dbt compiled it in `target` (target/compiled after `dbt build`), differs
+    from what the live read runs (live_models.yml) in more than its relation names: dbt's database and schema
+    qualify each relation, and its config line compiles to an empty line. A missing compiled model differs too."""
+    import re
+
+    files = generate(registry)
+    compiled = target / "compiled" / "health_data_registry"
+    out = []
+    for ds in live_only(registry):
+        for model, _m in live_model_files(registry, ds):
+            found = compiled / model.relative_to(Path("transform"))
+            if not found.is_file():
+                out.append(f"{model}: dbt compiled no SQL for it in {target} (was it built with --vars "
+                           f"'{{{LIVE_VAR}: true}}'?)")  # fmt: skip
+                continue
+            got = found.read_text(encoding="utf-8")
+            got = re.sub(_COMPILED_RELATION.format(schema="raw", name=re.escape(ds.id)),
+                         _q(LIVE_RAW.format(id=ds.id)), got)  # fmt: skip
+            for ref in ("stg", "int"):
+                got = re.sub(_COMPILED_RELATION.format(schema="[^\"]+", name=f"{ref}_{re.escape(ds.id)}"),
+                             _q(f"{ref}_{ds.id}"), got)  # fmt: skip
+            want = live_sql(ds, files[model].replace(LIVE_CONFIG, ""))
+            if got.rstrip("\n") != want.rstrip("\n"):
+                out.append(f"{model}: dbt's compiled SQL differs from the live read's ({LIVE_MODELS_FILE})")
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true", help="fail if the committed files differ; write nothing")
+    ap.add_argument(
+        "--check-compiled",
+        type=Path,
+        metavar="TARGET",
+        help="after a dbt build with the live-only models on: fail if the SQL dbt compiled for them in TARGET "
+        "differs from what the live read runs; write nothing",
+    )
     ap.add_argument("--root", type=Path, default=Path.cwd())
     args = ap.parse_args(argv)
     registry = load_registry(args.root)
+    if args.check_compiled is not None:
+        differ = compiled_differences(registry, args.check_compiled)
+        for line in differ:
+            print(line, file=sys.stderr)
+        if not differ:
+            print(
+                f"the live read runs the SQL dbt compiled for all {len(live_only(registry)) * 3} live-only models"
+            )
+        return 1 if differ else 0
     files = generate(registry)
     if args.check:
         committed = args.root / SOURCES_FILE

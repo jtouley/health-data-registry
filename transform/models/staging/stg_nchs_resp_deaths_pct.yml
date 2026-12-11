@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/nchs_resp_deaths_pct.odcs.yaml
     contract_id: nchs_resp_deaths_pct
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - weekending_date

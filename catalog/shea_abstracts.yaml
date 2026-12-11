@@ -29,6 +29,9 @@ hosting: private
 private_store: true
 citation: <authors>. <title>. Antimicrobial Stewardship & Healthcare Epidemiology <volume>(<issue>):<pages>. https://doi.org/<doi>
   (abstract, SHEA Spring <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "Society for Healthcare Epidemiology of America"
+  publisher: "Cambridge University Press"
 source:
   portal: doi
   host: api.crossref.org
