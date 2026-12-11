@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import yaml
+from health_data_registry.registry import load_yaml
 
 if TYPE_CHECKING:
     from health_data_registry.registry import Contract
@@ -57,7 +57,7 @@ def _document(root: Path) -> dict[str, Any] | None:
     path = root / PRODUCT_FILE
     if not path.is_file():
         return None
-    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    doc = load_yaml(path.read_text(encoding="utf-8")) or {}
     if doc.get("kind") != "DataProduct":
         raise ValueError(f"{path}: kind must be DataProduct")
     return dict(doc)

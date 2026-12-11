@@ -6,6 +6,11 @@ from {{ ref('int_cdc_abcs_pneumococcal') }}
 where "bacteria" is not null and "bacteria" not in ('Streptococcus pneumoniae')
 group by "bacteria"
 union all
+select 'cdc_adult_vax_coverage' as dataset, "vaccine" as label, count(*) as row_count
+from {{ ref('int_cdc_adult_vax_coverage') }}
+where "vaccine" is not null and "vaccine" not in ('Pneumococcal', 'Tetanus', 'Zoster (Shingles)')
+group by "vaccine"
+union all
 select 'cdc_beam_report' as dataset, "pathogen" as label, count(*) as row_count
 from {{ ref('int_cdc_beam_report') }}
 where "pathogen" is not null and "pathogen" not in ('Salmonella', 'STEC', 'Campylobacter', 'Shigella', 'Vibrio')
