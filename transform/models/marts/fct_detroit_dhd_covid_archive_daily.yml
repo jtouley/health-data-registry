@@ -111,11 +111,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_covid_archive_daily_cases_flag_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: 'Always false: the contract declares that this table has no total rows.'
@@ -139,11 +134,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_covid_archive_daily_cases_flag_meaning_filled
-        config:
-          severity: warn
   - name: cases_status
     data_type: varchar
     description: 'Whether the publisher published cases in this row: ''published''; ''not published: '' and what

@@ -136,6 +136,277 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_abcs_group_a_strep
+    description: 'Raw records of Active Bacterial Core surveillance (ABCs) Group A Streptococcus as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - bacteria
+      - topic
+      - units
+      - value
+      - viewby
+      - viewby2
+      - year
+      live_only: false
+    columns:
+    - name: bacteria
+      data_type: varchar
+      description: 'Publisher field bacteria, as text; read into bacteria (The bacterium: group A Streptococcus,
+        written ''group A Streptococcus'' or (on 168 rows of 2019 to 2022) ''Group A Streptococcus''; one bacterium
+        either way.)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the figure measures: Case rates, Death
+        rates or Syndromes (rates per 100,000), Number of cases and deaths (counts), an emm type (emm 1 to emm 92)
+        or Other (the share of typed isolates of that emm type, or of all other types), or Antibiotic resistance
+        (the share of isolates not susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not
+        yet confirmed; or the number of isolates).)'
+    - name: units
+      data_type: varchar
+      description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
+        100,000 population, Percent (whose values here lie between 0 and 1, see openQuestions), or Counts.)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit, never
+        rescaled: a rate per 100,000 population, a value CDC labels Percent (between 0 and 1 on every such row on
+        2026-12-11), or a count. Every row had a value on 2026-12-11; an empty one would be kept, never read as
+        zero.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
+        topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ALL for counts; the syndrome
+        for Syndromes; the antibiotic (as CDC writes it, e.g. Clindamycin**, with a footnote mark whose meaning
+        is not in the data) or Number of isolates for Antibiotic resistance; and for an emm type or Other, a whole
+        number whose meaning is not stated (see openQuestions).)'
+    - name: viewby2
+      data_type: varchar
+      description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race
+        or sex (or Overall) for case and death rates, or Total cases, Number of deaths or Number of survivals (written
+        ''Number of Survivals'' in 2023 and 2024) for counts. Empty where there is no second breakdown.)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11;
+        syndrome rows from 2001, the number of isolates tested from 2006).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_abcs_group_b_strep
+    description: 'Raw records of Active Bacterial Core surveillance (ABCs) Group B Streptococcus as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - bacteria
+      - topic
+      - units
+      - value
+      - viewby
+      - viewby2
+      - year
+      live_only: false
+    columns:
+    - name: bacteria
+      data_type: varchar
+      description: 'Publisher field bacteria, as text; read into bacteria (The bacterium, as CDC writes it: group
+        B Streptococcus (most rows) or Group B Streptococcus (2019 to 2022, and the overall syndrome rows of 1998
+        to 2018). Both name the one bacterium of this table''s title.)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the figure measures, as CDC labels it:
+        Case rates, Death Rates (to 2018) or Death rates (from 2019) (rates per 100,000), Number of cases and deaths
+        (counts), Syndromes (a figure labelled Percent of cases with the syndrome), Serotypes and ALPH (a figure
+        labelled Percent of isolates with the serotype or alpha-like protein group, or the number of isolates),
+        or Antibiotic resistance (a figure labelled Percent of isolates not susceptible to the antibiotic as CDC
+        reports it, or the number of isolates).)'
+    - name: units
+      data_type: varchar
+      description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
+        100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions).)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit as
+        CDC labels it, never rescaled: a rate per 100,000 population, a figure labelled Percent (between 0 and 1
+        on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would be
+        kept empty, never read as zero.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
+        topic: Overall, Age, Race, Infants, early and late-onset, or Early-onset, by race and Late-onset, by race
+        for case rates; Overall or Age for death rates; Overall, ALL or Infants for counts; Overall, Infants, early-onset
+        disease, Infants, late-onset disease, or an adult age group (Adults, 18-64 years old; Adults, ≥ 65 years
+        old or Adults, ≥65 years old, as CDC writes it) for syndromes, serotypes, ALPH and antibiotic resistance;
+        or Number of isolates for antibiotic resistance.)'
+    - name: viewby2
+      data_type: varchar
+      description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group or
+        race (or Overall) for rates, Early-onset or Late-onset for infant rates; Total cases, Number of deaths,
+        Number of survivals (Number of Survivals in 2023 and 2024), Early-onset cases or Late-onset cases for counts;
+        the syndrome for Syndromes; the serotype (Ia, Ib, II, III, IV, V or Non-typeable, or one group of the rarer
+        serotypes, labelled ''VI, VII, VIII or IX'', ''VI, VIII'' or ''VI'' by view) or Number of isolates for Serotypes;
+        the alpha-like protein group (ALP1, ALP23, ALPHA, RIB, neg) or Number of isolates for ALPH; the antibiotic
+        (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin, Penicillin, Vancomycin, with footnote marks
+        whose meaning is not in the data) for Antibiotic resistance. Empty on the overall rate rows and the antibiotic
+        Number of isolates rows.)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11;
+        syndromes from 1998, ALPH from 2015).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_abcs_haemophilus_influenzae
+    description: 'Raw records of Active Bacterial Core surveillance (ABCs) Haemophilus influenzae as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - bacteria
+      - topic
+      - units
+      - value
+      - viewby
+      - viewby2
+      - year
+      live_only: false
+    columns:
+    - name: bacteria
+      data_type: varchar
+      description: 'Publisher field bacteria, as text; read into bacteria (The bacterium: Haemophilus influenzae
+        (the only value).)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the figure measures: Case rates, Death
+        rates, Serotypes or Age and Serotypes (rates per 100,000), Number of cases and deaths (counts), or Syndromes
+        (share of cases with the syndrome, labelled Percent but published as a proportion between 0 and 1).)'
+    - name: units
+      data_type: varchar
+      description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
+        100,000 population, Percent, or Counts. The Percent rows (Syndromes) hold proportions between 0 and 1.)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit, never
+        rescaled: a rate per 100,000 population, a count, or (Syndromes, labelled Percent) a proportion of cases
+        between 0 and 1. Every row had a value on 2026-12-11; an empty one would never be read as zero.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
+        topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ''a through f'' or Overall
+        for serotype rates; the age group for Age and Serotypes; ALL for counts and syndromes.)'
+    - name: viewby2
+      data_type: varchar
+      description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race,
+        sex (or Overall) for case and death rates; the serotype (Hia, Hib, Hic, Hid, Hie, Hif) under ''a through
+        f'', or Hib, Non-b or Non-typeable under Overall, for serotype rates; the serotype or Non-typeable for Age
+        and Serotypes; Total cases, Number of deaths or Number of survivals for counts; the syndrome for Syndromes.
+        Empty where there is no second breakdown (the overall case and death rate rows).)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11;
+        the Age and Serotypes rows are 2024 only).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_abcs_meningococcal
+    description: 'Raw records of Active Bacterial Core surveillance (ABCs) Neisseria meningitidis as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_meningococcal.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - bacteria
+      - topic
+      - units
+      - value
+      - viewby
+      - viewby2
+      - year
+      live_only: false
+    columns:
+    - name: bacteria
+      data_type: varchar
+      description: 'Publisher field bacteria, as text; read into bacteria (The bacterium: Neisseria meningitidis
+        (the only value).)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the figure measures: Case rates, Death
+        rates or Serogroups (rates per 100,000), Number of Cases and Deaths (counts), or Syndromes (the share of
+        cases with the syndrome, labelled Percent).)'
+    - name: units
+      data_type: varchar
+      description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
+        100,000 population, Percent, or Counts.)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit: a
+        rate per 100,000 population, a count, or a Syndromes share labelled Percent (between 0.05 and 0.58 on 2026-12-11,
+        so whether it is a fraction or a percent is an open question; never rescaled). Every one of the 756 rows
+        had a value on 2026-12-11; an empty one would be kept empty, never read as zero.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
+        topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other)
+        for Serogroups; All for counts (every year for Total cases, Number of deaths and Number of survivals; to
+        2018 for NNDSS Total cases), ALL for NNDSS Total cases from 2019, and All (1997 to 2018) or ALL (2019 on)
+        for syndromes, written both ways by CDC and kept as sent.)'
+    - name: viewby2
+      data_type: varchar
+      description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race
+        group or sex (or Overall) for case rates; Total cases, Number of deaths, Number of survivals or NNDSS Total
+        cases (NNDSS Total cases† before 2019) for counts; or the syndrome (Meningitis, Bacteremia with pneumonia,
+        Bacteremia without focus) for Syndromes. Empty where there is no second breakdown (the overall rate rows
+        and Serogroups).)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11,
+        every topic in every year).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_abcs_pneumococcal
     description: 'Raw records of Active Bacterial Core surveillance (ABCs) Streptococcus pneumoniae as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
@@ -155,6 +426,7 @@ sources:
       - viewby
       - viewby2
       - year
+      live_only: false
     columns:
     - name: bacteria
       data_type: varchar
@@ -222,6 +494,7 @@ sources:
       - population_sample_size
       - vaccine
       - year_season
+      live_only: false
     columns:
     - name: _95_ci
       data_type: varchar
@@ -312,6 +585,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: Legend categories
       data_type: varchar
@@ -385,6 +659,7 @@ sources:
       - region
       - state_abbreviation
       - year
+      live_only: false
     columns:
     - name: antifungal_class
       data_type: varchar
@@ -476,6 +751,7 @@ sources:
       - source_type
       - state
       - year
+      live_only: false
     columns:
     - name: month
       data_type: varchar
@@ -591,6 +867,7 @@ sources:
       - unweighted_sample_size
       - vaccine
       - week_ending
+      live_only: false
     columns:
     - name: ci_half_width_95pct
       data_type: varchar
@@ -699,6 +976,7 @@ sources:
       - population_sample_size
       - vaccine
       - year_season
+      live_only: false
     columns:
     - name: _95_ci
       data_type: varchar
@@ -976,6 +1254,7 @@ sources:
       - document_sha256
       - document_url
       - summary_table
+      live_only: false
     columns:
     - name: Demographic
       data_type: varchar
@@ -1070,12 +1349,72 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_haicviz_candidemia
+    description: 'Raw records of HAICViz - Candidemia: Candida bloodstream infections in CDC''s Emerging Infections
+      Program sites, 2009-2019 as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
+      dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_haicviz_candidemia.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - series
+      - topic
+      - value
+      - viewby
+      - yearname
+      live_only: false
+    columns:
+    - name: series
+      data_type: varchar
+      description: 'Publisher field series, as text; read into series (The group the value is for, as CDC labels
+        it: ''All cases'', an age group (''< 1 year'', ''1-18 years'', ''19-44 years'', ''45-64 years'', ''> 65
+        years''), a sex, a race group (''Black'', ''Non-black''), a site by its state, a Candida species (''C. albicans''
+        ...), or an antifungal (''Echinocandin'', ''Fluconazole'', ''Voriconazole'', ''Multi-drug''). The enum lists
+        every label in the full table on 2026-12-11 (no C. auris among them); a new label is flagged by the staging
+        code-list check and noted on every answer.)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the value measures, as CDC labels it:
+        Incidence (cases per 100,000 population, CDC''s candidemia page), Mortality, Species (the species mix) or
+        Drug resistance. The unit of the last three is not stated (openQuestions).)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, as CDC sent it, never
+        rescaled. Incidence: candidemia cases per 100,000 population (CDC''s candidemia data page; 6.78 for all
+        cases in 2019 matches the page''s ''approximately 7 cases per 100,000''). Mortality, Species and Drug resistance:
+        CDC states no unit (openQuestions); the species values for one site and year add to about 1 (0.98 to 1.08
+        on 2026-12-11), an observation, not a stated unit.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The breakdown, as CDC labels it. Incidence:
+        ''All cases'', ''Age'', ''Sex'', ''Race'' or ''Area''. Mortality: ''48-hour mortality'' or ''At hospital
+        discharge''. Species: ''Area: All'' (all sites) or ''Area: <state>'' (one site). Drug resistance: a species
+        (''Candida albicans'' ...) or a site by its state (''Georgia'' ...). A state is that state''s EIP catchment,
+        never the whole state. The enum lists every label in the full table on 2026-12-11; a new label (a new site,
+        species or pooled row) is flagged by the staging code-list check and noted on every answer, and the fact''s
+        place_scope calls it not known rather than guessing.)'
+    - name: yearname
+      data_type: varchar
+      description: Publisher field yearname, as text; read into yearname (Surveillance year (2009 to 2019 on 2026-12-11).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_haicviz_cdi
     description: 'Raw records of HAICViz - CDI as the adapter hands them on, every value as text: the publisher''s
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_haicviz_cdi.odcs.yaml
       load: snapshot
       load_key: []
@@ -1088,6 +1427,7 @@ sources:
       - value
       - viewby
       - yearname
+      live_only: false
     columns:
     - name: grouping
       data_type: varchar
@@ -1141,6 +1481,7 @@ sources:
       - value
       - viewby
       - yearname
+      live_only: false
     columns:
     - name: series
       data_type: varchar
@@ -1192,6 +1533,7 @@ sources:
       - value
       - viewby
       - yearname
+      live_only: false
     columns:
     - name: organism
       data_type: varchar
@@ -1232,7 +1574,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_heptracker.odcs.yaml
       load: snapshot
       load_key: []
@@ -1246,12 +1588,17 @@ sources:
       - type
       - value
       - year
+      live_only: false
     columns:
     - name: character
       data_type: varchar
       description: 'Publisher field character, as text; read into grouping (The grouping category (Character): Area
         (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth, HHS region, or a risk exposure such
-        as Injection Drug Use, MSM or Household Contact.)'
+        as Injection Drug Use, MSM or Household Contact. Each grouping is its own breakdown of the same condition,
+        year and case or death (structural, from the table''s key), and each covers the same reported cases again
+        (the dataset description gives them as breakdowns of the same cases and deaths: by state, age group, sex,
+        race and ethnicity, HHS region and risk exposure), so groupings are never added to each other or to the
+        Total row. Whether one grouping''s groups add up to the Total is an open question.)'
     - name: count
       data_type: varchar
       description: Publisher field count, as text; read into reported_count (Number of cases or deaths as CDC published
@@ -1312,6 +1659,7 @@ sources:
       - sex
       - state
       - year
+      live_only: false
     columns:
     - name: age_cat_yrs
       data_type: varchar
@@ -1371,6 +1719,7 @@ sources:
       - sex
       - state
       - year
+      live_only: false
     columns:
     - name: age_cat_yrs
       data_type: varchar
@@ -1430,6 +1779,7 @@ sources:
       - sex
       - state
       - year
+      live_only: false
     columns:
     - name: age_cat_yrs
       data_type: varchar
@@ -1495,6 +1845,7 @@ sources:
       - taxonomy
       - time_period
       - topic
+      live_only: false
     columns:
     - name: classification
       data_type: varchar
@@ -1569,7 +1920,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
       load: snapshot
       load_key: []
@@ -1595,6 +1946,7 @@ sources:
       - teaching_hospital
       - upper_confidence_interval
       - year
+      live_only: false
     columns:
     - name: age_category
       data_type: varchar
@@ -2023,6 +2375,7 @@ sources:
       - totalconfrsvnewadmperchosprepabove80pct
       - totalconfrsvnewadmperchosprepabove90pct
       - weekendingdate
+      live_only: false
     columns:
     - name: jurisdiction
       data_type: varchar
@@ -3990,6 +4343,7 @@ sources:
       - failed_checks
       - printed_table
       - table_year
+      live_only: false
     columns:
     - name: Reporting Area
       data_type: varchar
@@ -4059,7 +4413,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -4081,6 +4435,7 @@ sources:
       - states
       - week
       - year
+      live_only: false
     columns:
     - name: label
       data_type: varchar
@@ -4198,6 +4553,7 @@ sources:
       - water_exposure
       - water_type
       - year
+      live_only: false
     columns:
     - name: animal_type
       data_type: varchar
@@ -4319,6 +4675,7 @@ sources:
       - pathogen
       - percent_test_positivity
       - week_end
+      live_only: false
     columns:
     - name: pathogen
       data_type: varchar
@@ -4350,7 +4707,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
       load: snapshot
       load_key: []
@@ -4380,12 +4737,14 @@ sources:
       - percent_visits_smoothed_rsv
       - trend_source
       - week_end
+      live_only: false
     columns:
     - name: buildnumber
       data_type: varchar
       description: Publisher field buildnumber, as text; read into buildnumber (The weekly build of the whole table
-        this row came from, as CDC labels it (BuildNumber; 2026-11-25 on every row on 2026-11-25). Each rebuild
-        can change earlier weeks, so each load keeps it. Kept as text exactly as sent.)
+        this row came from, as CDC labels it (BuildNumber; one date on every row of the load read 2026-11-25, observed
+        and not checked by a rule). Each rebuild can change earlier weeks, so each load keeps it. Kept as text exactly
+        as sent.)
     - name: county
       data_type: varchar
       description: Publisher field county, as text; read into county (The county the row is reported for, by name
@@ -4511,7 +4870,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -4526,6 +4885,7 @@ sources:
       - percent_pos
       - positive_count
       - test_count
+      live_only: false
     columns:
     - name: geography_type
       data_type: varchar
@@ -4599,6 +4959,7 @@ sources:
       - source
       - state_territory
       - week_end
+      live_only: false
     columns:
     - name: counties_served
       data_type: varchar
@@ -4708,6 +5069,7 @@ sources:
       - sex
       - state
       - surveillance_network
+      live_only: false
     columns:
     - name: age_category
       data_type: varchar
@@ -4796,6 +5158,7 @@ sources:
       - unweighted_sample_size
       - vaccine
       - week_ending
+      live_only: false
     columns:
     - name: age_group
       data_type: varchar
@@ -4898,6 +5261,7 @@ sources:
       - survey_type
       - vaccine
       - year_season
+      live_only: false
     columns:
     - name: coverage_estimate
       data_type: varchar
@@ -5006,6 +5370,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: Cases
       data_type: varchar
@@ -5073,6 +5438,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: COUNTY
       data_type: varchar
@@ -5197,6 +5563,7 @@ sources:
       - document_sha256
       - document_url
       - table_row
+      live_only: false
     columns:
     - name: Cases2023
       data_type: varchar
@@ -5308,6 +5675,7 @@ sources:
       - STNAME
       - SUMLEV
       - YEAR
+      live_only: false
     columns:
     - name: COUNTY
       data_type: varchar
@@ -5347,6 +5715,162 @@ sources:
       data_type: varchar
       description: Publisher field YEAR, as text; read into year (Reference year of the estimate (population on
         July 1 of this year). Taken from the column name POPESTIMATE<year> by the structural pivot; 2020 to 2025.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cms_hai_national
+    description: 'Raw records of Healthcare Associated Infections - National (CMS Care Compare): national standardized
+      infection ratios as the adapter hands them on, every value as text: the publisher''s own fields, or for a
+      wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
+      LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cms_hai_national.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - End Date
+      - Footnote
+      - Measure ID
+      - Measure Name
+      - Score
+      - Start Date
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: End Date
+      data_type: varchar
+      description: Publisher field End Date, as text; read into end_date (Last day of CMS's 12-month reporting period,
+        read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text). The period is named by it.)
+    - name: Footnote
+      data_type: varchar
+      description: 'Publisher field Footnote, as text; read into footnote (CMS''s footnote code for the row, kept
+        as published (empty for none): it says why a value is missing or how to read it. The meanings are quoted
+        from CMS''s Footnote Crosswalk.)'
+    - name: Measure ID
+      data_type: varchar
+      description: 'Publisher field Measure ID, as text; read into measure_id (CMS''s code for the measure: HAI_1
+        CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal hysterectomy, HAI_5 MRSA bacteremia,
+        HAI_6 C. difficile (CMS''s data dictionary); SIR is the standardized infection ratio.)'
+    - name: Measure Name
+      data_type: varchar
+      description: Publisher field Measure Name, as text; read into measure_name (CMS's name for the measure, exactly
+        as published (e.g. 'Clostridium Difficile (C.Diff)'). CLABSI and CAUTI cover ICUs and select wards.)
+    - name: Score
+      data_type: varchar
+      description: Publisher field Score, as text; read into score (The national standardized infection ratio for
+        the measure, as CMS sent it (written '1' for every measure on 2026-12-11). Unitless. Empty where CMS writes
+        'Not Available', never a zero.)
+    - name: Start Date
+      data_type: varchar
+      description: Publisher field Start Date, as text; read into start_date (First day of CMS's 12-month reporting
+        period, read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text).)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CMS: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CMS: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CMS: the address of the file this row was
+        read from (the link CMS''s metadata named at the time).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cms_hai_state
+    description: 'Raw records of Healthcare Associated Infections - State (CMS Care Compare): standardized infection
+      ratios by state as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide
+      table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
+      LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cms_hai_state.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - End Date
+      - Footnote
+      - Measure ID
+      - Measure Name
+      - Score
+      - Start Date
+      - State
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: End Date
+      data_type: varchar
+      description: Publisher field End Date, as text; read into end_date (Last day of CMS's 12-month reporting period,
+        read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text). The period is named by it.)
+    - name: Footnote
+      data_type: varchar
+      description: 'Publisher field Footnote, as text; read into footnote (CMS''s footnote code for the row, kept
+        as published (empty for none): it says why a value is missing or how to read it. The meanings are quoted
+        from CMS''s Footnote Crosswalk.)'
+    - name: Measure ID
+      data_type: varchar
+      description: 'Publisher field Measure ID, as text; read into measure_id (CMS''s code for the measure and statistic:
+        HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal hysterectomy, HAI_5
+        MRSA bacteremia, HAI_6 C. difficile (CMS''s data dictionary), then SIR (the standardized infection ratio),
+        CILOWER (its lower confidence limit) or CIUPPER (its upper confidence limit).)'
+    - name: Measure Name
+      data_type: varchar
+      description: 'Publisher field Measure Name, as text; read into measure_name (CMS''s name for the measure and
+        statistic, exactly as published: the bare infection name is the SIR (e.g. ''Clostridium Difficile (C.Diff)'');
+        a name ending '': Lower Confidence Limit'' or '': Upper Confidence Limit'' is that SIR''s limit. CLABSI
+        and CAUTI cover ICUs and select wards.)'
+    - name: Score
+      data_type: varchar
+      description: 'Publisher field Score, as text; read into score (The published value of the row''s statistic,
+        as CMS sent it: the standardized infection ratio (observed infections / predicted infections) on a SIR row,
+        or its lower or upper confidence limit on a CILOWER or CIUPPER row. Unitless. Empty where CMS wrote ''Not
+        Available'' (the footnote says why), never a zero.)'
+    - name: Start Date
+      data_type: varchar
+      description: Publisher field Start Date, as text; read into start_date (First day of CMS's 12-month reporting
+        period, read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text).)
+    - name: State
+      data_type: varchar
+      description: Publisher field State, as text; read into state (The state, DC or territory, by its two-letter
+        postal code as CMS writes it (PR, GU, VI, AS and MP are territories). The figure pools that place's reporting
+        hospitals; whose state a hospital is counted in is an open question.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CMS: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CMS: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CMS: the address of the file this row was
+        read from (the link CMS''s metadata named at the time).)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -5541,7 +6065,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -5600,6 +6124,483 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_sti_county
+    description: 'Raw records of Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties,
+      2001-2024 (MDHHS) as the adapter hands them on, every value as text: the file exactly as the publisher laid
+      it out; staging reshapes it (wide_to_long). Live-only (ADR 0009): never in the lake. The server reads it from
+      the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
+      lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_sti_county.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - '2001'
+      - '2002'
+      - '2003'
+      - '2004'
+      - '2005'
+      - '2006'
+      - '2007'
+      - '2008'
+      - '2009'
+      - '2010'
+      - '2011'
+      - '2012'
+      - '2013'
+      - '2014'
+      - '2015'
+      - '2016'
+      - '2017'
+      - '2018'
+      - '2019'
+      - '2020'
+      - '2021'
+      - '2022'
+      - '2023'
+      - '2024'
+      - Gender
+      - area_code
+      - area_heading
+      - area_name
+      - area_type
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - section
+      - statistic
+      - table_row
+      live_only: true
+    columns:
+    - name: '2001'
+      data_type: varchar
+      description: 'Publisher field 2001, as text: the value of  for Year = 2001, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2002'
+      data_type: varchar
+      description: 'Publisher field 2002, as text: the value of  for Year = 2002, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2003'
+      data_type: varchar
+      description: 'Publisher field 2003, as text: the value of  for Year = 2003, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2004'
+      data_type: varchar
+      description: 'Publisher field 2004, as text: the value of  for Year = 2004, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2005'
+      data_type: varchar
+      description: 'Publisher field 2005, as text: the value of  for Year = 2005, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2006'
+      data_type: varchar
+      description: 'Publisher field 2006, as text: the value of  for Year = 2006, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2007'
+      data_type: varchar
+      description: 'Publisher field 2007, as text: the value of  for Year = 2007, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2008'
+      data_type: varchar
+      description: 'Publisher field 2008, as text: the value of  for Year = 2008, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2009'
+      data_type: varchar
+      description: 'Publisher field 2009, as text: the value of  for Year = 2009, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2010'
+      data_type: varchar
+      description: 'Publisher field 2010, as text: the value of  for Year = 2010, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2011'
+      data_type: varchar
+      description: 'Publisher field 2011, as text: the value of  for Year = 2011, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2012'
+      data_type: varchar
+      description: 'Publisher field 2012, as text: the value of  for Year = 2012, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2013'
+      data_type: varchar
+      description: 'Publisher field 2013, as text: the value of  for Year = 2013, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2014'
+      data_type: varchar
+      description: 'Publisher field 2014, as text: the value of  for Year = 2014, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2015'
+      data_type: varchar
+      description: 'Publisher field 2015, as text: the value of  for Year = 2015, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2016'
+      data_type: varchar
+      description: 'Publisher field 2016, as text: the value of  for Year = 2016, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2017'
+      data_type: varchar
+      description: 'Publisher field 2017, as text: the value of  for Year = 2017, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2018'
+      data_type: varchar
+      description: 'Publisher field 2018, as text: the value of  for Year = 2018, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2019'
+      data_type: varchar
+      description: 'Publisher field 2019, as text: the value of  for Year = 2019, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2020'
+      data_type: varchar
+      description: 'Publisher field 2020, as text: the value of  for Year = 2020, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2021'
+      data_type: varchar
+      description: 'Publisher field 2021, as text: the value of  for Year = 2021, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2022'
+      data_type: varchar
+      description: 'Publisher field 2022, as text: the value of  for Year = 2022, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2023'
+      data_type: varchar
+      description: 'Publisher field 2023, as text: the value of  for Year = 2023, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: '2024'
+      data_type: varchar
+      description: 'Publisher field 2024, as text: the value of  for Year = 2024, unpivoted in staging to one row
+        per Year (wide_to_long), into value (The figure as MDHHS prints it, read as a number: on the case pages
+        (statistic N) the number of reported cases of the row''s infection among Michigan residents of the place,
+        of the row''s sex, in the year; on the rate pages (statistic R) MDHHS''s rate per 100,000 population of
+        that sex in the place; on the Female/Male Ratio row, female cases per male case. Empty where MDHHS prints
+        a code instead (value_flag) or nothing (the footer row).); value_flag (The code MDHHS prints in place of
+        the figure, kept as printed: ''*'' (does not meet MDHHS''s standards of reliability or precision) or ''-''
+        (a quantity of zero, per MDHHS''s notes). Empty where a figure is printed.)'
+    - name: Gender
+      data_type: varchar
+      description: 'Publisher field Gender, as text; read into sex (The sex group as MDHHS prints it in the row''s
+        first cell: Total (both sexes, including unknown sex, per MDHHS''s notes), Male, Female, or, on the case
+        pages only, Female/Male Ratio (the number of female cases per male case). Empty only on the table''s blank
+        footer row.)'
+    - name: area_code
+      data_type: varchar
+      description: 'Publisher field area_code, as text; read into area_code (MDHHS''s code for the place in the
+        page''s address: 0 for Michigan, 1 to 83 for a county in alphabetical order (metadata the adapter adds).
+        The place itself is read from the page''s own heading (area_heading), never from this code; the rule area_heading_names_the_listed_place
+        checks the two agree.)'
+    - name: area_heading
+      data_type: varchar
+      description: 'Publisher field area_heading, as text; read into area_heading (The page''s heading as printed,
+        naming the statistic and the place: e.g. ''Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne
+        County, Michigan Residents, 2001-2024'' (metadata the adapter adds from the page''s one h2).)'
+    - name: area_name
+      data_type: varchar
+      description: 'Publisher field area_name, as text; read into place (The place, as the page''s heading prints
+        it before '' Residents'': ''Michigan'', or ''<name> County, Michigan'' (e.g. ''Wayne County, Michigan'').
+        Metadata the adapter adds: the part of the heading the catalog''s pattern keeps, exactly as printed; a heading
+        that doesn''t match stops the read.)'
+    - name: area_type
+      data_type: varchar
+      description: 'Publisher field area_type, as text; read into area_type (The kind of place the page is for,
+        as MDHHS''s address names it: S for the State of Michigan, C for a county (metadata the html_table adapter
+        adds from the page''s address parameters, not a value printed in the table).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the page was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the page''s bytes as MDHHS sent them, held
+        in memory only (metadata the adapter adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the page the row was read from (metadata the adapter adds).)'
+    - name: section
+      data_type: varchar
+      description: 'Publisher field section, as text; read into section (The infection and statistic block the row
+        sits under, as printed in the spanning row above it: e.g. ''Number of Chlamydia Cases (Numbers by Age)''
+        or ''Rate of Primary & Secondary Syphilis Cases (Rates by Age)'' (metadata the adapter adds; the ''(...
+        by Age)'' text is the label of a link to MDHHS''s age table).)'
+    - name: statistic
+      data_type: varchar
+      description: 'Publisher field statistic, as text; read into statistic (Which page the row was read from, as
+        MDHHS''s address names it: N for the number of cases, R for the rate per 100,000 (metadata the adapter adds).)'
+    - name: table_row
+      data_type: varchar
+      description: Publisher field table_row, as text; read into table_row (The row's position among the table's
+        body rows on its page, 1 for the first row under the first section (metadata the adapter adds). It keeps
+        apart rows MDHHS printed alike (the blank footer row) and keeps the printed order; compare reads on place,
+        statistic, section, sex and year, never on table_row.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: nchs_covid_deaths_age_state
+    description: 'Raw records of Provisional COVID-19 Deaths by Sex and Age (discontinued 27 September 2023) as
+      the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_group
+      - covid_19_deaths
+      - data_as_of
+      - end_date
+      - footnote
+      - group
+      - influenza_deaths
+      - month
+      - pneumonia_and_covid_19_deaths
+      - pneumonia_deaths
+      - pneumonia_influenza_or_covid
+      - sex
+      - start_date
+      - state
+      - total_deaths
+      - year
+      live_only: false
+    columns:
+    - name: age_group
+      data_type: varchar
+      description: 'Publisher field age_group, as text; read into age_group (Age group, as NCHS labels it (column
+        ''Age Group''): ''All Ages''; the eleven standard groups (Under 1 year, 1-4, 5-14, 15-24, 25-34, 35-44,
+        45-54, 55-64, 65-74, 75-84 years, 85 years and over), which add up to All Ages (checked for the 2022 United
+        States yearly row); and five wider groups (0-17, 18-29, 30-39, 40-49, 50-64 years) that cut across them.
+        Never add across the two sets.)'
+    - name: covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field covid_19_deaths, as text; read into covid_19_deaths (Deaths involving COVID-19
+        in the period, jurisdiction, sex and age group (column ''COVID-19 Deaths'': deaths involving COVID-19, ICD-10
+        code U07.1; NCHS: confirmed or presumed COVID-19). Empty where NCHS suppressed a count from 1 to 9 (never
+        shown as 0; a published 0 is a real 0).)'
+    - name: data_as_of
+      data_type: varchar
+      description: 'Publisher field data_as_of, as text; read into data_as_of (The date NCHS drew these provisional
+        counts (column ''Data As Of'': date of analysis): 27 September 2023 in every row, the day it stopped updating
+        the table.)'
+    - name: end_date
+      data_type: varchar
+      description: 'Publisher field end_date, as text; read into end_date (The last day of the period (column ''End
+        Date'': last date of data period). For September 2023, the 2023 year and the whole span it is 23 September
+        2023, the last day NCHS counted before it stopped the table, so those rows cover only up to it.)'
+    - name: footnote
+      data_type: varchar
+      description: 'Publisher field footnote, as text; read into footnote (NCHS''s suppression note, exactly as
+        published (column ''Footnote'': suppressed counts (1-9)). When present, one or more death counts in the
+        row were suppressed and are empty.)'
+    - name: group
+      data_type: varchar
+      description: 'Publisher field group, as text; read into period_group (The kind of period the row counts (column
+        ''Group'': whether data are measured by month, by year, or total): ''By Month'', ''By Year'' or ''By Total''
+        (the whole span from 1 January 2020). Rows of different kinds overlap in time and are never added together.)'
+    - name: influenza_deaths
+      data_type: varchar
+      description: 'Publisher field influenza_deaths, as text; read into influenza_deaths (Deaths involving influenza
+        in the period, jurisdiction, sex and age group (column ''Influenza Deaths'': ICD-10 codes J09-J11). Empty
+        where NCHS suppressed a count from 1 to 9.)'
+    - name: month
+      data_type: varchar
+      description: 'Publisher field month, as text; read into month (The calendar month of a monthly row, 1 to 12
+        (column ''Month'': month in which death occurred); empty on other rows.)'
+    - name: pneumonia_and_covid_19_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_and_covid_19_deaths, as text; read into pneumonia_and_covid_19_deaths
+        (Deaths involving both pneumonia and COVID-19 (column ''Pneumonia and COVID-19 Deaths'': ICD-10 codes J12.0-J18.9
+        and U07.1). Part of both the COVID-19 and the pneumonia counts. Empty where NCHS suppressed a count from
+        1 to 9.)'
+    - name: pneumonia_deaths
+      data_type: varchar
+      description: 'Publisher field pneumonia_deaths, as text; read into pneumonia_deaths (Deaths involving pneumonia
+        in the period, jurisdiction, sex and age group (column ''Pneumonia Deaths'': ICD-10 codes J12.0-J18.9),
+        any organism. Empty where NCHS suppressed a count from 1 to 9.)'
+    - name: pneumonia_influenza_or_covid
+      data_type: varchar
+      description: 'Publisher field pneumonia_influenza_or_covid, as text; read into pneumonia_influenza_or_covid
+        (Deaths involving pneumonia, influenza or COVID-19 (column ''Pneumonia, Influenza, or COVID-19 Deaths'':
+        ICD-10 codes J12.0-J18.9, J09-J11, U07.1). Empty where NCHS suppressed a count from 1 to 9.)'
+    - name: sex
+      data_type: varchar
+      description: 'Publisher field sex, as text; read into sex (Sex, as NCHS writes it (column ''Sex''): ''Female'',
+        ''Male'' or ''All Sexes''. All Sexes is Female plus Male (checked for the 2022 United States yearly all-ages
+        row: 3,288,942 deaths from all causes each way); they are never added together.)'
+    - name: start_date
+      data_type: varchar
+      description: 'Publisher field start_date, as text; read into start_date (The first day of the period (column
+        ''Start Date'': first date of data period): the 1st for a month, 1 January for a year, and 1 January 2020
+        for the whole span.)'
+    - name: state
+      data_type: varchar
+      description: 'Publisher field state, as text; read into state (The jurisdiction where the deaths occurred,
+        as NCHS names it (column ''State'': jurisdiction of occurrence): the United States, a state, the District
+        of Columbia, New York City or Puerto Rico.)'
+    - name: total_deaths
+      data_type: varchar
+      description: Publisher field total_deaths, as text; read into total_deaths (Deaths from all causes in the
+        period, jurisdiction, sex and age group (column 'Total Deaths'). Empty where NCHS suppressed a count from
+        1 to 9.)
+    - name: year
+      data_type: varchar
+      description: 'Publisher field year, as text; read into year (The calendar year the deaths occurred in (column
+        ''Year'': year in which death occurred), 2020 to 2023; empty on the whole-span rows.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: nchs_covid_deaths_week_state
     description: 'Raw records of Provisional COVID-19 Death Counts by Week Ending Date and State as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
@@ -5629,6 +6630,7 @@ sources:
       - total_deaths
       - week_ending_date
       - year
+      live_only: false
     columns:
     - name: covid_19_deaths
       data_type: varchar
@@ -5751,6 +6753,7 @@ sources:
       - total_deaths
       - weekending_date
       - year
+      live_only: false
     columns:
     - name: data_as_of
       data_type: varchar
