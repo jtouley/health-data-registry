@@ -22,6 +22,7 @@ import duckdb
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.deadline import DeadlineExceeded
+from health_data_registry.live import asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
@@ -2408,6 +2409,7 @@ def _conditions_named(
 
 
 @paged("get_series")
+@asks_places("locations")
 def get_series(
     registry: Registry,
     engine: Engine,
@@ -2720,6 +2722,7 @@ def gbd_call(
 
 
 @paged("get_aligned_with_gbd")
+@asks_places("locations")
 def get_aligned_with_gbd(
     registry: Registry,
     engine: Engine,

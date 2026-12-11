@@ -357,6 +357,12 @@ class PageParameters(Strict):
 
     fields: list[str] = Field(min_length=1, max_length=8)
     values: list[list[str]] = Field(min_length=1, max_length=MAX_PARAMETER_VALUES)
+    # The place each value tuple's page holds, as the publisher names it on that page (e.g. "Wayne County,
+    # Michigan"), one per value tuple in order: a live read then fetches only the pages for the places a question
+    # asks about. A declaration, checked against the page itself by the source's contract.
+    places: list[str] | None = None
+    # Places read with every place-scoped live read, for comparison (e.g. the state beside its county).
+    always: list[str] = Field(default_factory=list, max_length=4)
 
     @field_validator("fields")
     @classmethod
@@ -381,6 +387,15 @@ class PageParameters(Strict):
                     )
         if len({tuple(r) for r in self.values}) != len(self.values):
             raise ValueError(f"page parameter values for {self.fields} are listed twice")
+        if self.places is not None:
+            if len(self.places) != len(self.values):
+                raise ValueError("places names one place per value tuple, in the same order")
+            if any(not p.strip() or len(p) > 120 for p in self.places):
+                raise ValueError("each of places is a place's name, 1 to 120 characters")
+            if len({p.casefold() for p in self.places}) != len(self.places):
+                raise ValueError("places names each place once")
+        if self.always and (self.places is None or not set(self.always) <= set(self.places)):
+            raise ValueError("always names places from this set's places")
         return self
 
 
@@ -435,12 +450,18 @@ class PageTemplate(Strict):
             pages *= len(p.values)
         if pages > self.max_pages:
             raise ValueError(f"the parameter sets name {pages} pages, more than max_pages ({self.max_pages})")
+        if sum(1 for p in self.parameters if p.places is not None) > 1:
+            raise ValueError("one parameter set at most declares places")
         if self.live_max_pages > self.max_pages:
             raise ValueError("live_max_pages is at most max_pages")
         return self
 
     def fields(self) -> list[str]:
         return [f for p in self.parameters for f in p.fields]
+
+    def place_set(self) -> PageParameters | None:
+        """The one parameter set whose pages are each one place (it declares places), or None."""
+        return next((p for p in self.parameters if p.places is not None), None)
 
 
 class SectionRows(Strict):

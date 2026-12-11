@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from health_data_registry import geo, published, stats
+from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import BREAKDOWN_AGE_GROUP, Dataset, Registry, Series
@@ -1544,6 +1545,7 @@ def _check_signal_counts(
 
 
 @paged("get_rate")
+@asks_places("locations")
 def get_rate(
     registry: Registry,
     engine: Engine,
@@ -1584,6 +1586,7 @@ def get_rate(
 
 
 @paged("compare_rates")
+@asks_places("location", "other_location")
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -1622,6 +1625,7 @@ def compare_rates(
 
 
 @paged("get_trend")
+@asks_places("location")
 def get_trend(
     registry: Registry,
     engine: Engine,
@@ -1654,6 +1658,7 @@ def get_trend(
 
 
 @paged("age_adjust")
+@asks_places("location")
 def age_adjust(
     registry: Registry,
     engine: Engine,
@@ -1685,6 +1690,7 @@ def age_adjust(
 
 
 @paged("check_signal")
+@asks_places("location")
 def check_signal(
     registry: Registry,
     engine: Engine,

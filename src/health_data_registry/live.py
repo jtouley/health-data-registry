@@ -22,6 +22,9 @@ from __future__ import annotations
 import functools
 import hashlib
 import time
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC
 from importlib import resources
@@ -73,20 +76,96 @@ def attribution(ds: Dataset) -> str:
     )
 
 
+Scope = Mapping[str, frozenset[str]]
+
+# The places the current question asks about (a tool call sets it with `asking`): a source whose pages are one place
+# each (html_table pages with declared places) is read only for them, plus its declared comparison places.
+_ASKED: ContextVar[tuple[str, ...] | None] = ContextVar("hdr_asked_places", default=None)
+
+
+@contextmanager
+def asking(places: Iterable[str | None]) -> Iterator[None]:
+    """Run the body as one question about `places` (empty: no place named, so no page scope)."""
+    token = _ASKED.set(tuple(p for p in places if p and p.strip()) or None)
+    try:
+        yield
+    finally:
+        _ASKED.reset(token)
+
+
+def asked_places() -> tuple[str, ...] | None:
+    return _ASKED.get()
+
+
+def asks_places[**P, R](*params: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """A tool whose keyword arguments `params` name its question's places (one place, or a list): its body runs
+    inside `asking` them, so a live read fetches only their pages."""
+
+    def wrap(fn: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(fn)
+        def inner(*args: P.args, **kwargs: P.kwargs) -> R:
+            places: list[str | None] = []
+            for name in params:
+                v = kwargs.get(name)
+                if isinstance(v, list | tuple):
+                    places += [str(x) for x in v]
+                elif isinstance(v, str):
+                    places.append(v)
+            with asking(places):
+                return fn(*args, **kwargs)
+
+        return inner
+
+    return wrap
+
+
+def page_scope(ds: Dataset, places: Iterable[str] | None, key: Any) -> Scope | None:
+    """The pages a live read needs for `places`: the declared place set's values whose place matches one asked
+    (compared with `key`, the answer's own place matching), plus the set's `always` places. None reads every page:
+    the source declares no places, or the question names none. A question naming none of its places scopes to the
+    comparison places alone (the answer then says which places it has)."""
+    from health_data_registry.source_config import HtmlTableConfig
+
+    cfg = ds.entry.source.config()
+    tpl = cfg.pages if isinstance(cfg, HtmlTableConfig) else None
+    pset = tpl.place_set() if tpl is not None else None
+    asked = list(places or ())
+    if pset is None or pset.places is None or not asked:
+        return None
+    wanted = {key(p) for p in asked}
+    rows = [
+        row
+        for row, place in zip(pset.values, pset.places, strict=True)
+        if key(place) in wanted or place in pset.always
+    ]
+    return {f: frozenset(r[i] for r in rows) for i, f in enumerate(pset.fields)}
+
+
+def covers(held: Scope | None, wanted: Scope | None) -> bool:
+    """Does a read of `held` pages hold every page of `wanted`? (None is every page.)"""
+    if held is None:
+        return True
+    if wanted is None:
+        return False
+    return all(wanted.get(f, frozenset()) <= held.get(f, frozenset()) for f in set(held) | set(wanted))
+
+
 @dataclass(frozen=True)
 class LiveTable:
     records: list[dict[str, Any]]
     manifest: Manifest
     fetched: float  # time.monotonic() when fetched
     dashboard: bool = False  # read with the browser: kept for DASHBOARD_TTL_S rather than LIVE_TTL_S
+    scope: Scope | None = None  # the pages this read holds (page_scope); None: every page
 
     def fresh(self, now: float | None = None) -> bool:
         ttl = DASHBOARD_TTL_S if self.dashboard else LIVE_TTL_S
         return ((now if now is not None else time.monotonic()) - self.fetched) < ttl
 
 
-def fetch_live(ds: Dataset, get: Any) -> LiveTable:
-    """Page through the publisher in memory and describe the result; nothing touches the disk."""
+def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
+    """Page through the publisher in memory and describe the result; nothing touches the disk. With `scope`, only
+    those of the source's declared pages (html_table pages)."""
     from health_data_registry.adapters import method_digest, pages
     from health_data_registry.crawl import override_notes
 
@@ -94,7 +173,7 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
     records: list[dict[str, Any]] = []
     fetches: list[RawFetch] = []
     layouts: dict[str, str] = {}
-    for page in pages(ds.entry, get, fields=fields, live=True):
+    for page in pages(ds.entry, get, fields=fields, live=True, scope=scope):
         fetches.append(page.fetch)
         layouts.update(page.layout)
         records += [{k: (None if v is None else str(v)) for k, v in r.items()} for r in page.records]
@@ -120,7 +199,9 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
         layouts=layouts,
         method={"type": ds.entry.source.kind, "digest": method_digest(ds.entry)},
     )
-    return LiveTable(records=records, manifest=m, fetched=time.monotonic(), dashboard=ds.entry.source.browser)
+    return LiveTable(
+        records=records, manifest=m, fetched=time.monotonic(), dashboard=ds.entry.source.browser, scope=scope
+    )
 
 
 LIVE_MODELS = "live_models.yml"
