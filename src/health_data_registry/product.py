@@ -154,4 +154,6 @@ def product_problems(products: dict[str, Product], models: dict[str, tuple[str, 
                     f"{port.contract_id} is an output port of both {owner[port.contract_id]} and {product.id}"
                 )
             owner[port.contract_id] = product.id
+    for orphan in sorted(c for c, (_v, viewed) in models.items() if viewed is not None and c not in owner):
+        problems.append(f"{orphan}: a data product view that no product lists as an output port")
     return problems
