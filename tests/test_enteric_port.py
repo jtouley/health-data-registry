@@ -15,7 +15,9 @@ REPO = Path(__file__).resolve().parent.parent
 def test_the_enteric_port_keeps_each_catalogued_enteric_label_and_names_its_disease() -> None:
     reg = load_registry(REPO)
     port = {c.id: c for _p, c in tg.model_contracts(REPO)}["enteric_nndss_weekly"]
-    pattern = str(tg.rows_where(port)["matches"])  # type: ignore[index]
+    rows = tg.rows_where(port)
+    assert rows is not None
+    pattern = str(rows["matches"])
     labels = list(reg.get("cdc_nndss_weekly").entry.conditions.labels)
     kept = [label for label in labels if re.fullmatch(pattern, label)]
     prop = next(p for p in tg._mart_properties(port) if p["name"] == "disease")
