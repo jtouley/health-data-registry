@@ -1,0 +1,43 @@
+dataset: cdc_nndss_annual_tables
+# 0.1.0: first draft. CDC's finalized annual counts (NNDSS annual tables, Table 2), read one printed cell at a time.
+# reporting_area is additive only because the contract's totalRows drops the region, US-residents, US-territories and
+# Total rows from every sum that excludes totals; a cell with CDC's '—', N or U code has no number, so a sum that
+# meets one stops (the contract's noCasesCode). Conditions are never added together: some headers are Confirmed,
+# Probable and Total series of one condition side by side.
+version: 0.1.0
+dimensions:
+  - {name: reporting_area, column: reporting_area, type: categorical, non_additive: false, description: "State, New York City, District of Columbia, territory, census region, or a US summary row, where the cases were reported."}
+  - {name: table_year, column: table_year, type: time, grain: year, non_additive: false, description: "The year the annual table counts."}
+  - name: condition
+    column: condition
+    type: categorical
+    non_additive: true
+    non_additive_reason: "the headers overlap: some conditions are printed as Confirmed, Probable and Total series side by side"
+    description: "Nationally notifiable condition as printed in the table's column header."
+measures:
+  - {name: finalized_cases, column: cases, kind: count, unit: "cases", description: "Annual reported cases as printed in CDC's finalized annual table."}
+metrics:
+  - name: finalized_annual_cases
+    description: "CDC's finalized annual count of one notifiable condition, as printed in the NNDSS annual tables, added across the chosen places only (total rows left out); a place with CDC's '—', N or U code has no number and stops the sum. Shown beside the weekly tables' provisional figures (cdc_nndss_weekly), never in their place."
+    measure: finalized_cases
+    aggregation: sum
+    exclude_total_rows: true
+    filters: []
+  - name: printed_total_annual_cases
+    description: "CDC's finalized annual count of one condition from the table's own printed 'Total' row (US residents, US territories and non-US residents), as printed, never added."
+    measure: finalized_cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["reporting_area = 'Total'"]
+# Any catalogued condition header (catalog conditions.labels): the finalized count by area, and the printed Total.
+generic_series:
+  - metric: finalized_annual_cases
+    measure: cases
+    location_dimension: reporting_area
+    time_dimension: table_year
+    case_status: "as the printed header says (Table 2 has no separate case-status column)"
+  - metric: printed_total_annual_cases
+    measure: cases
+    time_dimension: table_year
+    place_coverage: "CDC's printed Total row: US residents, US territories and non-US residents"
+    case_status: "as the printed header says (Table 2 has no separate case-status column)"
