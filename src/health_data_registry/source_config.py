@@ -30,6 +30,8 @@ from pydantic import (
     model_validator,
 )
 
+from health_data_registry.fetch import MAX_POST_BODY
+
 # The closed set of adapter types (ADR 0016: a new type is a new ADR). adapters.TYPES registers one behaviour for
 # each, and a test checks that the two agree.
 TypeName = Literal["socrata", "odata", "https_csv", "https_file", "html_table", "pdf_table", "tableau", "doi"]
@@ -183,7 +185,9 @@ def _member_path(v: str) -> str:
 # are bounds of this schema (ADR 0021 section 2): they limit what a catalog entry may ask the core to send, and
 # raising one is a change to that record, not a config change.
 
-MAX_BODY_BYTES: Final = 16 * 1024  # each serialised body
+MAX_BODY_BYTES: Final = (
+    MAX_POST_BODY  # each serialised body: the fetcher's own ceiling, one constant for both
+)
 MAX_BODY_DEPTH: Final = 8  # nesting of objects and lists in a JSON body
 MAX_TEXT: Final = 512  # any one key or text value
 MAX_PARAM_VALUES: Final = 64  # values one parameter fills its list with
@@ -210,8 +214,11 @@ class BodyParam(Strict):
     @field_validator("each")
     @classmethod
     def _element(cls, v: ElementKind | dict[str, ElementKind]) -> ElementKind | dict[str, ElementKind]:
-        if isinstance(v, dict) and not 0 < len(v) <= MAX_ELEMENT_KEYS:
-            raise ValueError(f"an element shape has 1 to {MAX_ELEMENT_KEYS} keys")
+        if isinstance(v, dict):
+            if not 0 < len(v) <= MAX_ELEMENT_KEYS:
+                raise ValueError(f"an element shape has 1 to {MAX_ELEMENT_KEYS} keys")
+            # Its keys are body keys like any other: text of bounded length, never a credential's name.
+            _checked_value(dict.fromkeys(v, 0), 1, "a parameter's element shape")
         return v
 
     @model_validator(mode="after")
@@ -374,6 +381,11 @@ class HttpsFileConfig(Strict):
 
     @model_validator(mode="after")
     def _format_fields(self) -> HttpsFileConfig:
+        if self.expected_sha256 is not None and self.request is not None and len(self.request.bodies) > 1:
+            # One pinned sha256 can match only one answer: each declared body gets its own file.
+            raise ValueError(
+                "expected_sha256 pins one file, so it can't be used with a request that declares more than one body"
+            )
         if (self.format == "xlsx") != (self.sheet is not None):
             raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":

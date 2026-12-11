@@ -159,11 +159,43 @@ def _checked(read_entry: CatalogEntry, cfg: HttpsFileConfig, raw: RawFetch) -> t
     return raw.content, Page(fetch=raw, records=[])
 
 
+def _answers(
+    entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher
+) -> Iterator[tuple[list[str], list[dict[str, str | None]], dict[str, str], Page]]:
+    """Each file read, refusing what several declared answers (ADR 0021) can't be together: a header unlike the
+    first answer's (a column one answer lacks would load as empty for its rows), two answers with the same bytes and
+    rows (the same rows twice), or more rows in all than ``max_rows``."""
+    first: list[str] | None = None
+    seen: dict[str, int] = {}
+    total = 0
+    for content, page in _downloads(entry, cfg, get):
+        header, recs, provenance = read_records(entry, cfg, content)
+        n = page.fetch.request_index
+        which = f"the answer to request body {n + 1}" if n is not None else "the file"
+        if first is None:
+            first = header
+        elif header != first:
+            raise LayoutError(
+                f"{entry.id}: {which} has the header {header!r}, not the first answer's {first!r}; every declared "
+                "body is read as one layout"
+            )
+        if recs and page.fetch.sha256 in seen:
+            raise LayoutError(
+                f"{entry.id}: {which} is byte for byte the answer to request body {seen[page.fetch.sha256] + 1}, so "
+                "its rows would load twice; the publisher may have ignored the request"
+            )
+        if n is not None:
+            seen[page.fetch.sha256] = n
+        total += len(recs)
+        if total > cfg.max_rows:
+            raise LayoutError(f"{entry.id}: the declared answers hold more than {cfg.max_rows:,} rows in all")
+        yield header, recs, provenance, page
+
+
 def pages(read: Read) -> Iterator[Page]:
     cfg: HttpsFileConfig = read.config
     left = read.max_rows
-    for content, page in _downloads(read.entry, cfg, read.get):
-        header, recs, provenance = read_records(read.entry, cfg, content)
+    for _header, recs, provenance, page in _answers(read.entry, cfg, read.get):
         if left is not None:
             recs = recs[: max(0, left)]
             left -= len(recs)
@@ -176,9 +208,8 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     cfg = entry.source.config()
     if not isinstance(cfg, HttpsFileConfig):  # registered for https_file only
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not https_file")
-    content, _page = next(
-        _downloads(entry, cfg, get)
-    )  # the first file: every declared body serves one layout
-    header, _recs, _prov = read_records(entry, cfg, content)
+    # Every declared answer is read, so a body whose layout differs from the first's is refused here too (ADR 0021).
+    headers = [header for header, _recs, _prov, _page in _answers(entry, cfg, get)]
+    header = headers[0]
     formats = {h + FORMAT_SUFFIX for h in header} if cfg.format == "xlsx" else set()
     return set(header) | formats | set(DOCUMENT_FIELDS)

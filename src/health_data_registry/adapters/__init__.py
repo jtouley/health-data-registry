@@ -170,26 +170,26 @@ class NoDeclaredRequest(LayoutError):
 class Scoped:
     """A getter checked against one source's scope (``scoped``), and the one way to send its declared request.
 
-    ``declared()`` sends every body the source declares to its own ``api_url``, in declared order, and returns one
-    fetch per body (ADR 0021): the adapter never holds, picks or builds a body, URL, header or method.
+    ``declared()`` sends every body the source declares to its own ``api_url`` (the normalised address the scope
+    check passed), in declared order, and yields one fetch per body as it is read (ADR 0021): the adapter never
+    holds, picks or builds a body, URL, header or method.
     """
 
     entry: CatalogEntry
     check: Callable[[str], str]
     inner: Fetcher
-    declarer: Callable[[], list[RawFetch]] | None
+    declarer: Callable[[str], Iterator[RawFetch]] | None
 
     def __call__(self, url: str) -> RawFetch:
         return self.inner(self.check(url))
 
-    def declared(self) -> list[RawFetch]:
+    def declared(self) -> Iterator[RawFetch]:
         if self.declarer is None:
             raise NoDeclaredRequest(
                 f"{self.entry.id}: its declared request is sent only by the access-policy getter bound to it, so "
                 "nothing was sent"
             )
-        self.check(self.entry.source.api_url)
-        return self.declarer()
+        return self.declarer(self.check(self.entry.source.api_url))
 
 
 def scoped(entry: CatalogEntry, get: Fetcher) -> Scoped:
