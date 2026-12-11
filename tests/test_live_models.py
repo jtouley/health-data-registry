@@ -255,7 +255,9 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
                 continue
             code = (r[flag.name] or "").strip()
             if code in meanings.get(flag.name, {}):
-                assert r[name] == "not published: " + meanings[flag.name][code]
+                # The status quotes the contract's meaning for the code: 'not published: ' for a figure withheld, or
+                # a contract's own wording for a code that is a published figure (MDHHS's dash, its zero).
+                assert r[name].endswith(": " + meanings[flag.name][code])
     assert statuses == sum(1 for c in ds.contract.columns if c.role == "measure")  # one status per measure
     # Only the mart is left: staging, intermediate and the raw records are dropped once it is built.
     assert _relations(con) == {dataset_id}

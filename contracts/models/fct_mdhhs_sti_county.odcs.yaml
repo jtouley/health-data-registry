@@ -144,6 +144,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: value_margin_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The text MDHHS printed after a rate where it isn't a number, as printed; empty wherever the margin is a\
+      \ number or none is printed."
+    customProperties:
+    - property: role
+      value: attribute
   - name: document_url
     physicalType: VARCHAR
     logicalType: string
@@ -172,8 +181,8 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: "True on a Total row (both sexes, including unknown sex) and on Michigan's rows: totals kept as published\
-      \ and never added again."
+    description: "True on a Total row (both sexes, including unknown sex) and on Michigan's Total, Male and Female rows:\
+      \ totals kept as published and never added again. False on the Female/Male Ratio row, which is a ratio."
     customProperties:
     - property: role
       value: attribute
@@ -190,13 +199,18 @@ schema:
     logicalType: string
     required: true
     description: "The infection the row counts, named from its section as printed: Chlamydia, Gonorrhea, Primary and secondary\
-      \ syphilis, or All syphilis. The key to the condition dimension."
+      \ syphilis, or All syphilis; on the table's blank footer row, which counts nothing, none. The key to the condition\
+      \ dimension."
     customProperties:
     - property: role
       value: dimension
     - property: derivedBy
       value:
         cases:
+        - when:
+            column: sex
+            blank: true
+          then: "none: MDHHS's blank footer row, which names no infection"
         - when:
             column: section
             matches: "(Number|Rate) of Chlamydia Cases .*"
@@ -215,19 +229,25 @@ schema:
           then: All syphilis
         otherwise: "not named: the section row reads otherwise than the contract describes"
       description: "The section row's own words, as printed (the catalog's section_rows pattern refuses any other section\
-        \ before a row is read); 'Primary & Secondary Syphilis' is written out as 'Primary and secondary syphilis'."
+        \ before a row is read); 'Primary & Secondary Syphilis' is written out as 'Primary and secondary syphilis'. The\
+        \ table's blank footer row (no sex group, an exact structural fact of the page) still sits under the last section\
+        \ as read, so it is named as no infection rather than counted under that section."
   - name: measure
     physicalType: VARCHAR
     logicalType: string
     required: true
     description: "What value is: 'cases', 'rate per 100,000 population', or 'female cases per male case' on the Female/Male\
-      \ Ratio row."
+      \ Ratio row; none on the table's blank footer row."
     customProperties:
     - property: role
       value: dimension
     - property: derivedBy
       value:
         cases:
+        - when:
+            column: sex
+            blank: true
+          then: "none: MDHHS's blank footer row, which holds no figure"
         - when:
             column: sex
             equals: Female/Male Ratio
@@ -606,9 +626,10 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "Whether MDHHS printed a figure in this row: 'published'; 'not published: ' and what MDHHS's code means;\
-      \ or 'not published: the publisher's cell is empty' (the footer row). Every row is kept and qualified, never dropped\
-      \ or filled with a zero."
+    description: "Whether MDHHS printed a figure in this row: 'published'; 'published as a dash: ' and MDHHS's note that a\
+      \ dash is zero (the dash stays a dash, never the number 0); 'not published: ' and what MDHHS's code means ('*', a\
+      \ figure withheld); or 'not published: the publisher's cell is empty' (the footer row). Every row is kept and qualified,\
+      \ never dropped or filled with a zero."
     customProperties:
     - property: role
       value: attribute
@@ -619,6 +640,12 @@ schema:
             column: value
             filled: true
           then: published
+        - when:
+            column: value_flag
+            equals: "-"
+          # The dash's meaning as the source contract's flagCodes quote it (tests/test_live_models.py checks they agree).
+          then: "published as a dash: MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not\
+            \ the number 0"
         - when:
             column: value_flag
             blank: true

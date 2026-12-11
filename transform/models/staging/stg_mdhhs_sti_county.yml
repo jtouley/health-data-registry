@@ -230,6 +230,23 @@ models:
         name: stg_mdhhs_sti_county_value_margin_filled
         config:
           severity: warn
+  - name: value_margin_flag
+    data_type: varchar
+    description: The text printed after a rate where it isn't a number, kept as printed (value_margin is then empty);
+      empty wherever the margin is a number or none is printed. MDHHS's notes describe no code for the margin, so
+      the rule margins_are_numbers names any such text.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: cell_margin
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_mdhhs_sti_county_value_margin_flag_filled
+        config:
+          severity: warn
   - name: document_url
     data_type: varchar
     description: The address of the page the row was read from (metadata the adapter adds).

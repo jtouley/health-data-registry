@@ -40,7 +40,8 @@ source:
     # One page per place and statistic. AreaType S with AreaCode 0 is Michigan; AreaType C with AreaCode 1 to 83 is a
     # county, in MDHHS's alphabetical order (the order of the counties' FIPS codes, 26001 to 26165). The place each
     # row belongs to is read from the page's own heading (area_heading), never from this list: a code naming
-    # another county than listed here gives that county's rows under its own name, and a quality rule flags it.
+    # another county than listed here gives that county's rows under its own name, and a quality rule names it in a
+    # caveat beside the answer (a failed rule on a live read qualifies the answer; it doesn't hold it back).
     # Stat N is the number of cases, R the rate per 100,000.
     pages:
       url_template: "https://{host}/osr/std/STDMasterTrends.asp?AreaCode={area_code}&AreaType={area_type}&ActiveGender=T&Stat={statistic}"

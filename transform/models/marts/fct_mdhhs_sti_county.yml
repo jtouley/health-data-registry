@@ -192,6 +192,22 @@ models:
         name: fct_mdhhs_sti_county_value_margin_filled
         config:
           severity: warn
+  - name: value_margin_flag
+    data_type: varchar
+    description: The text MDHHS printed after a rate where it isn't a number, as printed; empty wherever the margin
+      is a number or none is printed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: value_margin_flag
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_mdhhs_sti_county_value_margin_flag_filled
+        config:
+          severity: warn
   - name: document_url
     data_type: varchar
     description: The address of the page the row was read from.
@@ -230,8 +246,8 @@ models:
     - type: not_null
   - name: is_total_row
     data_type: boolean
-    description: 'True on a Total row (both sexes, including unknown sex) and on Michigan''s rows: totals kept as
-      published and never added again.'
+    description: 'True on a Total row (both sexes, including unknown sex) and on Michigan''s Total, Male and Female
+      rows: totals kept as published and never added again. False on the Female/Male Ratio row, which is a ratio.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
@@ -259,7 +275,8 @@ models:
   - name: infection
     data_type: varchar
     description: 'The infection the row counts, named from its section as printed: Chlamydia, Gonorrhea, Primary
-      and secondary syphilis, or All syphilis. The key to the condition dimension.'
+      and secondary syphilis, or All syphilis; on the table''s blank footer row, which counts nothing, none. The
+      key to the condition dimension.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -269,6 +286,10 @@ models:
       missing_codes: []
       derived_by:
         cases:
+        - when:
+            column: sex
+            blank: true
+          then: 'none: MDHHS''s blank footer row, which names no infection'
         - when:
             column: section
             matches: (Number|Rate) of Chlamydia Cases .*
@@ -293,6 +314,7 @@ models:
         name: fct_mdhhs_sti_county_infection_declared
         arguments:
           values:
+          - '''none: MDHHS''''s blank footer row, which names no infection'''
           - '''Chlamydia'''
           - '''Gonorrhea'''
           - '''Primary and secondary syphilis'''
@@ -302,7 +324,7 @@ models:
   - name: measure
     data_type: varchar
     description: 'What value is: ''cases'', ''rate per 100,000 population'', or ''female cases per male case'' on
-      the Female/Male Ratio row.'
+      the Female/Male Ratio row; none on the table''s blank footer row.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -312,6 +334,10 @@ models:
       missing_codes: []
       derived_by:
         cases:
+        - when:
+            column: sex
+            blank: true
+          then: 'none: MDHHS''s blank footer row, which holds no figure'
         - when:
             column: sex
             equals: Female/Male Ratio
@@ -332,6 +358,7 @@ models:
         name: fct_mdhhs_sti_county_measure_declared
         arguments:
           values:
+          - '''none: MDHHS''''s blank footer row, which holds no figure'''
           - '''female cases per male case'''
           - '''cases'''
           - '''rate per 100,000 population'''
@@ -794,9 +821,10 @@ models:
           quote: false
   - name: value_status
     data_type: varchar
-    description: 'Whether MDHHS printed a figure in this row: ''published''; ''not published: '' and what MDHHS''s
-      code means; or ''not published: the publisher''s cell is empty'' (the footer row). Every row is kept and qualified,
-      never dropped or filled with a zero.'
+    description: 'Whether MDHHS printed a figure in this row: ''published''; ''published as a dash: '' and MDHHS''s
+      note that a dash is zero (the dash stays a dash, never the number 0); ''not published: '' and what MDHHS''s
+      code means (''*'', a figure withheld); or ''not published: the publisher''s cell is empty'' (the footer row).
+      Every row is kept and qualified, never dropped or filled with a zero.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -810,6 +838,11 @@ models:
             column: value
             filled: true
           then: published
+        - when:
+            column: value_flag
+            equals: '-'
+          then: 'published as a dash: MDHHS''s notes: ''A dash ("–") indicates quantity zero''; the cell prints
+            a dash, not the number 0'
         - when:
             column: value_flag
             blank: true

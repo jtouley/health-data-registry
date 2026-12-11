@@ -73,10 +73,40 @@ unit_tests:
     - {spatial_dim: AAA, numeric_value_status: published, low_status: published}
     - {spatial_dim: BBB, numeric_value_status: "not published as a number: the publisher's text for this row reads 'No data'", low_status: "not published as a number: the publisher's text for this row reads 'No data'"}
     - {spatial_dim: CCC, numeric_value_status: "not published: the publisher's cell is empty", high_status: "not published: the publisher's cell is empty"}
-# 5. MDHHS's STI tables (mdhhs_sti_county): a dash is MDHHS's zero and an asterisk a figure it withholds; each keeps
-#    its mark and MDHHS's meaning, and neither is ever written as a number. The infection comes from the section as
-#    printed, the place key from the place the page's heading names (Wayne County, Michigan is US-26163, Michigan
-#    US-26), and the Female/Male Ratio row is its own measure, never cases.
+# 5. MDHHS's STI tables (mdhhs_sti_county), the intermediate rules: a Total row and Michigan's Total, Male and Female
+#    rows are total rows, Michigan's Female/Male Ratio row and the blank footer row are not; a dash gets MDHHS's
+#    meaning (zero), an asterisk its meaning (withheld), and a code MDHHS's notes don't describe gets none.
+- name: int_mdhhs_sti_county_marks_total_rows_and_quotes_mdhhs_codes
+  model: int_mdhhs_sti_county
+  config:
+    enabled: "{{ var('live_only_models', false) }}"
+  given:
+  - input: ref('stg_mdhhs_sti_county')
+    format: sql
+    rows: |
+      select 'C' as "area_type", '82' as "area_code", 'N' as "statistic", cast(2 as bigint) as "table_row", cast(2024 as bigint) as "year", 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne County, Michigan Residents, 2001-2024' as "area_heading", 'Wayne County, Michigan' as "place", 'Number of Chlamydia Cases (Numbers by Age)' as "section", 'Total' as "sex", cast(1204 as double) as "value", cast(null as varchar) as "value_flag", cast(null as double) as "value_margin", cast(null as varchar) as "value_margin_flag", 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp' as "document_url", 'h1' as "document_sha256", cast('2026-12-11 00:00:00' as timestamp) as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'C', '82', 'N', cast(3 as bigint), cast(2024 as bigint), 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne County, Michigan Residents, 2001-2024', 'Wayne County, Michigan', 'Number of Chlamydia Cases (Numbers by Age)', 'Male', cast(null as double), '-', cast(null as double), cast(null as varchar), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), 's1', 'h1'
+      union all
+      select 'S', '0', 'R', cast(4 as bigint), cast(2024 as bigint), 'Rate of Chlamydia, Gonorrhea and Syphilis Cases by Sex Michigan Residents, 2001-2024', 'Michigan', 'Rate of Chlamydia Cases (Rates by Age)', 'Female', cast(null as double), '*', cast(null as double), cast(null as varchar), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), 's1', 'h1'
+      union all
+      select 'S', '0', 'N', cast(5 as bigint), cast(2024 as bigint), 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Michigan Residents, 2001-2024', 'Michigan', 'Number of Chlamydia Cases (Numbers by Age)', 'Female/Male Ratio', cast(1.7 as double), cast(null as varchar), cast(null as double), cast(null as varchar), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), 's1', 'h1'
+      union all
+      select 'S', '0', 'N', cast(17 as bigint), cast(2024 as bigint), 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Michigan Residents, 2001-2024', 'Michigan', 'Number of All Syphilis Cases (Numbers by Age)', cast(null as varchar), cast(null as double), cast(null as varchar), cast(null as double), cast(null as varchar), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), 's1', 'h1'
+      union all
+      select 'C', '82', 'R', cast(6 as bigint), cast(2024 as bigint), 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne County, Michigan Residents, 2001-2024', 'Wayne County, Michigan', 'Rate of Chlamydia Cases (Rates by Age)', 'Male', cast(null as double), 'x', cast(null as double), cast(null as varchar), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), 's1', 'h1'
+  expect:
+    rows:
+    - {area_type: C, table_row: 2, is_total_row: true, value_flag_meaning: null}
+    - {area_type: C, table_row: 3, is_total_row: false, value_flag_meaning: "MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not the number 0"}
+    - {area_type: S, table_row: 4, is_total_row: true, value_flag_meaning: "MDHHS's notes: 'Asterisk (*) indicates that data do not meet standards of reliability or precision'; no figure is printed in its place"}
+    - {area_type: S, table_row: 5, is_total_row: false, value_flag_meaning: null}
+    - {area_type: S, table_row: 17, is_total_row: false, value_flag_meaning: null}
+    - {area_type: C, table_row: 6, is_total_row: false, value_flag_meaning: null}
+# 6. MDHHS's STI tables, the mart: a dash is MDHHS's zero, published as a dash and never written as a number; an
+#    asterisk is a figure MDHHS withholds. The infection comes from the section as printed, the place key from the
+#    place the page's heading names (Wayne County, Michigan is US-26163, Michigan US-26), the Female/Male Ratio row
+#    is its own measure, never cases, and the blank footer row names no infection and no measure.
 - name: fct_mdhhs_sti_county_keeps_dashes_and_asterisks_and_keys_the_place
   model: fct_mdhhs_sti_county
   config:
@@ -85,16 +115,19 @@ unit_tests:
   - input: ref('int_mdhhs_sti_county')
     format: sql
     rows: |
-      select 'C' as "area_type", '82' as "area_code", 'N' as "statistic", cast(2 as bigint) as "table_row", cast(2024 as bigint) as "year", 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne County, Michigan Residents, 2001-2024' as "area_heading", 'Wayne County, Michigan' as "place", 'Number of Primary & Secondary Syphilis Cases (Numbers by Age)' as "section", 'Total' as "sex", cast(1204 as double) as "value", cast(null as varchar) as "value_flag", cast(null as double) as "value_margin", 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp' as "document_url", 'h1' as "document_sha256", cast('2026-12-11 00:00:00' as timestamp) as "document_retrieved_at", true as "is_total_row", cast(null as varchar) as "value_flag_meaning", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      select 'C' as "area_type", '82' as "area_code", 'N' as "statistic", cast(2 as bigint) as "table_row", cast(2024 as bigint) as "year", 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne County, Michigan Residents, 2001-2024' as "area_heading", 'Wayne County, Michigan' as "place", 'Number of Primary & Secondary Syphilis Cases (Numbers by Age)' as "section", 'Total' as "sex", cast(1204 as double) as "value", cast(null as varchar) as "value_flag", cast(null as double) as "value_margin", cast(null as varchar) as "value_margin_flag", 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp' as "document_url", 'h1' as "document_sha256", cast('2026-12-11 00:00:00' as timestamp) as "document_retrieved_at", true as "is_total_row", cast(null as varchar) as "value_flag_meaning", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
-      select 'C', '42', 'R', cast(3 as bigint), cast(2024 as bigint), 'Rate of Chlamydia, Gonorrhea and Syphilis Cases by Sex Keweenaw County, Michigan Residents, 2001-2024', 'Keweenaw County, Michigan', 'Rate of Gonorrhea Cases (Rates by Age)', 'Male', cast(null as double), '-', cast(null as double), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), false, 'MDHHS''s notes: ''A dash ("–") indicates quantity zero''; the cell prints a dash, not the number 0', 's1', 'h1'
+      select 'C', '42', 'R', cast(3 as bigint), cast(2024 as bigint), 'Rate of Chlamydia, Gonorrhea and Syphilis Cases by Sex Keweenaw County, Michigan Residents, 2001-2024', 'Keweenaw County, Michigan', 'Rate of Gonorrhea Cases (Rates by Age)', 'Male', cast(null as double), '-', cast(null as double), cast(null as varchar), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), false, 'MDHHS''s notes: ''A dash ("–") indicates quantity zero''; the cell prints a dash, not the number 0', 's1', 'h1'
       union all
-      select 'S', '0', 'R', cast(4 as bigint), cast(2023 as bigint), 'Rate of Chlamydia, Gonorrhea and Syphilis Cases by Sex Michigan Residents, 2001-2024', 'Michigan', 'Rate of All Syphilis Cases (Rates by Age)', 'Female', cast(null as double), '*', cast(null as double), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), true, 'MDHHS''s notes: ''Asterisk (*) indicates that data do not meet standards of reliability or precision''; no figure is printed in its place', 's1', 'h1'
+      select 'S', '0', 'R', cast(4 as bigint), cast(2023 as bigint), 'Rate of Chlamydia, Gonorrhea and Syphilis Cases by Sex Michigan Residents, 2001-2024', 'Michigan', 'Rate of All Syphilis Cases (Rates by Age)', 'Female', cast(null as double), '*', cast(null as double), cast(null as varchar), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), true, 'MDHHS''s notes: ''Asterisk (*) indicates that data do not meet standards of reliability or precision''; no figure is printed in its place', 's1', 'h1'
       union all
-      select 'C', '82', 'N', cast(5 as bigint), cast(2024 as bigint), 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne County, Michigan Residents, 2001-2024', 'Wayne County, Michigan', 'Number of Chlamydia Cases (Numbers by Age)', 'Female/Male Ratio', cast(1.7 as double), cast(null as varchar), cast(null as double), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), false, cast(null as varchar), 's1', 'h1'
+      select 'C', '82', 'N', cast(5 as bigint), cast(2024 as bigint), 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne County, Michigan Residents, 2001-2024', 'Wayne County, Michigan', 'Number of Chlamydia Cases (Numbers by Age)', 'Female/Male Ratio', cast(1.7 as double), cast(null as varchar), cast(null as double), cast(null as varchar), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), false, cast(null as varchar), 's1', 'h1'
+      union all
+      select 'C', '82', 'N', cast(17 as bigint), cast(2024 as bigint), 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne County, Michigan Residents, 2001-2024', 'Wayne County, Michigan', 'Number of All Syphilis Cases (Numbers by Age)', cast(null as varchar), cast(null as double), cast(null as varchar), cast(null as double), cast(null as varchar), 'https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp', 'h1', cast('2026-12-11 00:00:00' as timestamp), false, cast(null as varchar), 's1', 'h1'
   expect:
     rows:
     - {place: "Wayne County, Michigan", place_key: US-26163, infection: Primary and secondary syphilis, measure: cases, value: 1204.0, value_status: published, is_total_row: true}
-    - {place: "Keweenaw County, Michigan", place_key: US-26083, infection: Gonorrhea, measure: "rate per 100,000 population", value: null, value_flag: "-", value_status: "not published: MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not the number 0", is_total_row: false}
+    - {place: "Keweenaw County, Michigan", place_key: US-26083, infection: Gonorrhea, measure: "rate per 100,000 population", value: null, value_flag: "-", value_status: "published as a dash: MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not the number 0", is_total_row: false}
     - {place: Michigan, place_key: US-26, infection: All syphilis, measure: "rate per 100,000 population", value: null, value_flag: "*", value_status: "not published: MDHHS's notes: 'Asterisk (*) indicates that data do not meet standards of reliability or precision'; no figure is printed in its place", is_total_row: true}
     - {place: "Wayne County, Michigan", place_key: US-26163, infection: Chlamydia, measure: female cases per male case, value: 1.7, value_status: published, is_total_row: false}
+    - {place: "Wayne County, Michigan", place_key: US-26163, infection: "none: MDHHS's blank footer row, which names no infection", measure: "none: MDHHS's blank footer row, which holds no figure", value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false}
