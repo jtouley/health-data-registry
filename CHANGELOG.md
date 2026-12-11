@@ -48,6 +48,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_haicviz_candidemia`, CDC's Emerging Infections Program
+  candidemia surveillance (HAICViz - Candidemia, data.cdc.gov 34p9-h4us), 2009-2019: incidence per 100,000 for all
+  EIP sites together, by age group, sex, race and site, plus deaths, Candida species and antifungal resistance as
+  published. Only incidence is a series: CDC states no unit for the other figures, so they are shown as published
+  with that open question. Every answer names the EIP sites, never a state or the United States. The table has no
+  C. auris, which CDC covers separately; C. auris questions still go to the notifiable-disease tables.
+
 - Source `nchs_covid_deaths_week_state`: NCHS's Provisional COVID-19 Death Counts by Week Ending Date and State
   (data.cdc.gov r8kw-7aab, updated weekly). Deaths involving COVID-19, pneumonia and influenza, and deaths from all
   causes, for each state, the District of Columbia, New York City, Puerto Rico and the United States, by week, month,

@@ -1,0 +1,62 @@
+id: cdc_haicviz_candidemia
+title: "HAICViz - Candidemia: Candida bloodstream infections in CDC's Emerging Infections Program sites, 2009-2019"
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Emerging Infections Program, Healthcare-Associated Infections Community Interface (HAIC), Candida Bloodstream Infections Activity"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hais_amr]
+# Every distinct yearname at https://data.cdc.gov/resource/34p9-h4us.json, read 2026-12-11. CDC last updated the
+# rows on 2023-03-30 (Socrata rowsUpdatedAt), so 2019 is the last year published here, not an open series.
+years: {start: 2009, end: 2019}
+# EIP candidemia surveillance sites: pooled ('All cases', 'Area: All'), or one site's catchment named by its state;
+# never the state or the United States.
+geography: [surveillance_sites]
+shape: rate_table
+grain: "One row is one year and one published figure for candidemia (Candida bloodstream infection) in CDC's Emerging Infections Program candidemia surveillance sites: incidence for all cases or for one age group, sex, race group or site; a mortality figure (within 48 hours or at hospital discharge) for all sites or one site; the share of cases caused by one Candida species, for all sites or one site; or an antifungal resistance figure for one species or one site, as CDC published it."
+refresh: irregular
+licence:
+  # No licence field in the dataset's Socrata metadata (checked 2026-12-11). A CDC dataset on data.cdc.gov is a US
+  # federal work (17 USC 105); a maintainer confirms the wording on review (see the contract's open questions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention, Emerging Infections Program Healthcare-Associated Infections Community Interface. HAICViz - Candidemia [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/34p9-h4us (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 34p9-h4us
+  landing_url: https://data.cdc.gov/d/34p9-h4us
+  api_url: https://data.cdc.gov/resource/34p9-h4us.json
+codebook_url: https://www.cdc.gov/candidiasis/data-research/facts-stats/index.html
+caveats:
+  - "EIP candidemia surveillance sites only, never a state's or the nation's figure. CDC: 'trained professionals conduct active population- and laboratory-based surveillance in 10 EIP sites' (counties under surveillance, not whole states). A row that names a state is that state's EIP catchment."
+  - "The sites changed over time: the table has rows for Georgia and Maryland from 2009, Oregon and Tennessee from 2011, California, Colorado, Minnesota, New Mexico and New York from 2017, and Connecticut in 2019 only. A pooled figure across years mixes different sites."
+  - "Not current: the latest year is 2019, and CDC last updated the table on 30 March 2023. CDC's candidemia page reports later years (to 2021) that are not in this table."
+  - "No Candida auris: CDC says 'Candida auris is a species of Candida that is covered separately and is a nationally notifiable disease.' C. auris case counts are in the NNDSS sources and its antifungal resistance in the AR Lab Network source."
+  - "Incidence is per 100,000 population (CDC's candidemia data page). The table states no unit for the mortality, species and drug-resistance figures; which share or rate each is has not been confirmed with CDC (see the contract's open questions), so they are shown as published, with that said."
+  - "CDC gives no confidence interval for any figure in this table."
+  - "Every breakdown covers the same patients again, beside its 'All cases' row; groups, sites, species and drugs are never added together."
+gbd:
+  # No GBD key: GBD 2023 has no cause or pathogen for Candida bloodstream infection (it is not among the
+  # cause-pathogen pairs). location_column is null: the EIP sites are a catchment, never a GBD location.
+  location_column: null
+  causes: []
+conditions:
+  dimension: null
+  # Provenance: the contract's idDimensions (one condition throughout, no condition column).
+  source: "This source covers one condition only: candidemia (Candida bloodstream infection)."
+  labels:
+    - "Candidemia"
+  aliases:
+    - alias: "Candida bloodstream infection"
+      label: "Candidemia"
+      source: "https://www.cdc.gov/candidiasis/data-research/facts-stats/index.html (As part of CDC's Emerging Infections Program (EIP), the Candida Bloodstream Infections Activity monitors epidemiologic trends in candidemia; read 2026-12-11)"
+      review: publisher_codebook
+contract: contracts/cdc_haicviz_candidemia.odcs.yaml
+semantic_model: semantic/cdc_haicviz_candidemia.yaml
+status: draft
+hosting: public

@@ -1,0 +1,48 @@
+# Hand-written dbt unit tests of cdc_haicviz_candidemia: the generated staging typing, the intermediate total-row
+# flag, and the fact generated from its model contract (fct_cdc_haicviz_candidemia). Synthetic values only.
+# Fact: every row is kept; only Incidence carries a unit; a row naming a state is that site's catchment, never the
+# state, and species and drug resistance by species are all sites.
+version: 2
+unit_tests:
+- name: stg_cdc_haicviz_candidemia_types_the_year_and_value
+  model: stg_cdc_haicviz_candidemia
+  given:
+  - input: source('raw', 'cdc_haicviz_candidemia')
+    format: sql
+    rows: |
+      select '2019' as "yearname", 'Incidence' as "topic", 'All cases' as "viewby", 'All cases' as "series", '7.5' as "value", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {yearname: 2019, topic: Incidence, viewby: All cases, series: All cases, value: 7.5}
+- name: int_cdc_haicviz_candidemia_marks_only_all_cases_rows_as_totals
+  model: int_cdc_haicviz_candidemia
+  given:
+  - input: ref('stg_cdc_haicviz_candidemia')
+    rows:
+    - {yearname: 2019, topic: Incidence, viewby: Age, series: All cases, value: 7.5}
+    - {yearname: 2019, topic: Incidence, viewby: Age, series: "> 65 years", value: 20.1}
+  expect:
+    rows:
+    - {series: All cases, is_total_row: true}
+    - {series: "> 65 years", is_total_row: false}
+- name: fct_cdc_haicviz_candidemia_qualifies_unit_and_place
+  model: fct_cdc_haicviz_candidemia
+  given:
+  - input: ref('int_cdc_haicviz_candidemia')
+    rows:
+    - {yearname: 2019, topic: Incidence, viewby: All cases, series: All cases, value: 7.5, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {yearname: 2019, topic: Incidence, viewby: Area, series: Georgia, value: 8.2, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {yearname: 2019, topic: Mortality, viewby: At hospital discharge, series: Georgia, value: 2.1, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {yearname: 2019, topic: Species, viewby: "Area: All", series: C. albicans, value: 0.4, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {yearname: 2019, topic: Species, viewby: "Area: Georgia", series: C. albicans, value: 0.5, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {yearname: 2019, topic: Drug resistance, viewby: Candida glabrata, series: Fluconazole, value: 0.08, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {yearname: 2019, topic: Drug resistance, viewby: Georgia, series: Fluconazole, value: 0.05, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {topic: "Incidence", view: "All cases", stratum: "All cases", condition: Candidemia, unit_note: "cases per 100,000 population (CDC's candidemia data page)", place_scope: "all EIP candidemia sites together: not a state or the United States"}
+    - {topic: "Incidence", view: "Area", stratum: "Georgia", condition: Candidemia, unit_note: "cases per 100,000 population (CDC's candidemia data page)", place_scope: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
+    - {topic: "Mortality", view: "At hospital discharge", stratum: "Georgia", condition: Candidemia, unit_note: "CDC states no unit for this figure; shown as published (an open question in the source contract)", place_scope: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
+    - {topic: "Species", view: "Area: All", stratum: "C. albicans", condition: Candidemia, unit_note: "CDC states no unit for this figure; shown as published (an open question in the source contract)", place_scope: "all EIP candidemia sites together: not a state or the United States"}
+    - {topic: "Species", view: "Area: Georgia", stratum: "C. albicans", condition: Candidemia, unit_note: "CDC states no unit for this figure; shown as published (an open question in the source contract)", place_scope: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
+    - {topic: "Drug resistance", view: "Candida glabrata", stratum: "Fluconazole", condition: Candidemia, unit_note: "CDC states no unit for this figure; shown as published (an open question in the source contract)", place_scope: "all EIP candidemia sites together: not a state or the United States"}
+    - {topic: "Drug resistance", view: "Georgia", stratum: "Fluconazole", condition: Candidemia, unit_note: "CDC states no unit for this figure; shown as published (an open question in the source contract)", place_scope: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}

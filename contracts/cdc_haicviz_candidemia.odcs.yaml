@@ -1,0 +1,153 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_haicviz_candidemia
+name: "HAICViz - Candidemia: Candida bloodstream infections, EIP sites, 2009-2019"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Candidemia (Candida bloodstream infection) in CDC's Emerging Infections Program candidemia surveillance sites, 2009 to 2019: incidence for all cases and by age, sex, race and site; mortality within 48 hours and at hospital discharge; the species mix; and antifungal resistance by species and site, as CDC published them on data.cdc.gov."
+  usage: "Read one published figure for one year, topic, breakdown and group. Never add groups, sites, species or drugs together; the all-cases figure is CDC's own row. Only incidence has a stated unit (per 100,000 population)."
+  limitations: "EIP sites only (counties under surveillance), never a state or the United States; the sites changed over time; data end in 2019; no Candida auris; the table states no unit for mortality, species or resistance figures."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/34p9-h4us", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/34p9-h4us.json", description: "Socrata metadata (dataset description; the columns have no descriptions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/candidiasis/data-research/facts-stats/index.html", description: "CDC's Data and Statistics on Candidemia: the EIP candidemia surveillance, its unit for incidence and the C. auris note (read 2026-12-11)"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/34p9-h4us.json
+schema:
+  - name: cdc_haicviz_candidemia
+    physicalName: cdc_haicviz_candidemia
+    physicalType: table
+    logicalType: object
+    description: "Long table: one published value per year x topic x viewby x series (1,302 rows on 2026-12-11)."
+    dataGranularityDescription: "year x topic x viewby x series"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/34p9-h4us.json"}
+    customProperties:
+      - property: totalRows
+        value: "series = 'All cases'"
+        description: "CDC's all-cases rows: for Incidence the overall row (viewby 'All cases') and the 'All cases' row inside each of the Age, Sex, Race and Area views (the same figure each time, observed 2026-12-11); for Mortality the all-sites row of each view. The groups and sites beside them are never added to them, and CDC does not say they add up."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: viewby
+          period: yearname
+          provisionalFlag: null
+        description: "One condition throughout (candidemia), so no condition column. Species and antifungal resistance are in viewby and series for the Species and Drug resistance topics. CDC's case definition is not in the data (openQuestions)."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than slaProperties frequency. It times our copy, not the publisher's last update (2023-03-30, rowsUpdatedAt), which is not stored (see openQuestions); a warning, never a hold."
+      - id: one_row_per_year_topic_view_and_series
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "One row per year, topic, viewby and series: the table is laid out as one value per cell (an exact structural fact, no repeat in the full table, 2026-12-11)."
+        query: "SELECT COUNT(*) FROM (SELECT yearname, topic, viewby, series FROM {object} GROUP BY yearname, topic, viewby, series HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: topic_is_one_of_four
+        dimension: conformity
+        severity: error
+        type: sql
+        description: "Structural fact of the table (2026-12-11): every row is one of CDC's four topics. A new topic means the layout changed and its unit is unknown."
+        query: "SELECT COUNT(*) FROM {object} WHERE topic NOT IN ('Incidence', 'Mortality', 'Species', 'Drug resistance')"
+        mustBe: 0
+    properties:
+      - name: yearname
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Surveillance year (2009 to 2019 on 2026-12-11)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: yearname}
+      - name: topic
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the value measures, as CDC labels it: Incidence (cases per 100,000 population, CDC's candidemia page), Mortality, Species (the species mix) or Drug resistance. The unit of the last three is not stated (openQuestions)."
+        enum: [{value: Incidence}, {value: Mortality}, {value: Species}, {value: "Drug resistance"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: topic}
+      - name: viewby
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The breakdown, as CDC labels it. Incidence: 'All cases', 'Age', 'Sex', 'Race' or 'Area'. Mortality: '48-hour mortality' or 'At hospital discharge'. Species: 'Area: All' (all sites) or 'Area: <state>' (one site). Drug resistance: a species ('Candida albicans' ...) or a site by its state ('Georgia' ...). A state is that state's EIP catchment, never the whole state."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: viewby}
+      - name: series
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The group the value is for, as CDC labels it: 'All cases', an age group ('< 1 year', '1-18 years', '19-44 years', '45-64 years', '> 65 years'), a sex, a race group ('Black', 'Non-black'), a site by its state, a Candida species ('C. albicans' ...), or an antifungal ('Echinocandin', 'Fluconazole', 'Voriconazole', 'Multi-drug')."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: series}
+      - name: value
+        physicalType: DOUBLE
+        logicalType: number
+        required: true
+        description: "The published figure, as CDC sent it, never rescaled. Incidence: candidemia cases per 100,000 population (CDC's candidemia data page; 6.78 for all cases in 2019 matches the page's 'approximately 7 cases per 100,000'). Mortality, Species and Drug resistance: CDC states no unit (openQuestions); the species values for one site and year add to about 1 (0.98 to 1.08 on 2026-12-11), an observation, not a stated unit."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: value}
+          - {property: unit, value: "see topic: per 100,000 population (Incidence); not stated (Mortality, Species, Drug resistance)"}
+        quality:
+          - id: value_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "Every topic is a rate, share or count of cases or deaths, so never below zero."
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention, Emerging Infections Program HAIC. HAICViz - Candidemia. https://data.cdc.gov/d/34p9-h4us"}
+  - {property: refresh, value: irregular}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load."
+  - {property: geographyBasis, value: "the CDC Emerging Infections Program candidemia surveillance sites (counties under surveillance in up to 10 states, fewer before 2017): pooled on 'All cases' and 'Area: All' rows, or one site's catchment named by its state; never a whole state or the United States"}
+  - {property: rateDenominator, value: "the population of the EIP candidemia surveillance sites (or the group or site), per 100,000, for Incidence rows; which population estimates is not stated (openQuestions)"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: data.cdc.gov publishes no codebook or small-number rule for these EIP figures (see openQuestions)."}}
+  - property: openQuestions
+    value:
+      - "Freshness: the publisher's own last-update time (rowsUpdatedAt 2023-03-30) is not stored, so load_within_refresh times our latest load."
+      - "Licence: no licence field in the Socrata metadata; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
+      - "Units: the table states no unit for Mortality (values 0.2 to 4.9), Species (0 to 0.58) or Drug resistance (0 to 0.17). Are mortality values deaths per 100,000 population or a share of cases? Are species and resistance values proportions (0 to 1) of cases or of isolates tested? Until CDC's methods say, no series or analysis reads them and every answer that shows them says the unit is not stated."
+      - question: "Case definition: CDC's EIP candidemia case definition (a Candida species from a blood culture in a catchment resident, and the window that makes a new case) and whether it changed over 2009-2019 are not in the data. Maintainer to read the EIP methods and add caseDefinitions."
+        about: caseDefinitions
+      - "Sites by year: the table shows which sites have rows each year, but not which counties each site covered; CDC's page says 10 EIP sites. Maintainer to read CDC's site history."
+      - "Data after 2019: CDC's candidemia page reports incidence to 2021, but this table ends in 2019. Is a newer table published?"
+      - "Race: CDC publishes 'Black' and 'Non-black' only, with no ethnicity; how race was assigned is not stated."
+dataset: cdc_haicviz_candidemia

@@ -1,0 +1,66 @@
+dataset: cdc_haicviz_candidemia
+# 0.1.0: first draft. Only Incidence is served as a series: it is the one topic whose unit CDC states (cases per
+# 100,000 population, CDC's candidemia data page). Mortality, species and drug-resistance rows are kept and shown as
+# published (query_sql and the mart), with no series until their unit is confirmed (the contract's open question).
+# The all-cases figure is CDC's own row; the age and sex groups are read from CDC's rows through breakdowns.
+version: 0.1.0
+dimensions:
+  - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year, 2009 to 2019."}
+  - {name: topic, column: topic, type: categorical, non_additive: true, non_additive_reason: "incidence, mortality, species shares and resistance are different measures", description: "Incidence, Mortality, Species or Drug resistance."}
+  - {name: view, column: viewby, type: categorical, non_additive: true, non_additive_reason: "each breakdown covers the same patients again", description: "The breakdown: All cases, Age, Sex, Race, Area (a site), a mortality window, a species or a site."}
+  - {name: stratum, column: series, type: categorical, non_additive: true, non_additive_reason: "the all-cases row sits beside its groups, and CDC doesn't say the groups add up to it", description: "The group the figure is for: All cases, an age group, a sex, a race group, a site, a species or an antifungal."}
+measures:
+  - {name: candidemia_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Candidemia cases per 100,000 population in the EIP candidemia surveillance sites (Incidence rows only), as CDC published it."}
+metrics:
+  - name: candidemia_incidence
+    description: "Candidemia incidence per 100,000 population, all cases, all EIP candidemia sites together: CDC's published all-cases row, never re-added."
+    measure: candidemia_rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["topic = 'Incidence'", "viewby = 'All cases'", "series = 'All cases'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's HAICViz table gives no confidence interval for these rates."
+  - name: candidemia_incidence_by_age
+    description: "Candidemia incidence per 100,000 for one age group, all sites together, as published; never added."
+    measure: candidemia_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Incidence'", "viewby = 'Age'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's HAICViz table gives no confidence interval for these rates."
+  - name: candidemia_incidence_by_sex
+    description: "Candidemia incidence per 100,000 for one sex, all sites together, as published; never added."
+    measure: candidemia_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Incidence'", "viewby = 'Sex'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's HAICViz table gives no confidence interval for these rates."
+  - name: candidemia_incidence_by_group
+    description: "Candidemia incidence per 100,000 for one published group (age, sex, race or site), as published; never added. A site is that state's EIP catchment, never the state."
+    measure: candidemia_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["topic = 'Incidence'"]
+    uncertainty: none
+    uncertainty_reason: "CDC's HAICViz table gives no confidence interval for these rates."
+series:
+  - condition: "Candidemia"
+    label: "Candidemia, cases per 100,000 (EIP candidemia sites)"
+    metric: candidemia_incidence
+    measure: rate
+    place_coverage: "CDC's Emerging Infections Program candidemia surveillance sites combined (counties in up to 10 states; fewer before 2017): not a state and not the United States"
+    time_dimension: year
+    case_definition: "CDC EIP candidemia surveillance (Candida from a blood culture; CDC's exact definition is an open question in the contract)"
+    group_metric: candidemia_incidence_by_group
+breakdowns:
+  - by: age_group
+    dimension: stratum
+    metrics: {candidemia_incidence: candidemia_incidence_by_age}
+    label: "{label}, ages {value}"
+    source: "CDC's Age view of the Incidence topic (series: '< 1 year', '1-18 years', '19-44 years', '45-64 years', '> 65 years')"
+  - by: sex
+    dimension: stratum
+    metrics: {candidemia_incidence: candidemia_incidence_by_sex}
+    label: "{label}, {value}"
+    source: "CDC's Sex view of the Incidence topic (series: Female, Male)"
