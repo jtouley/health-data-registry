@@ -42,6 +42,13 @@ models:
         - geography_id
       config:
         severity: warn
+  - one_level_per_place:
+      name: fct_cdc_arln_cauris_one_level_per_place
+      arguments:
+        place: place
+        level: place_level
+      config:
+        severity: warn
   columns:
   - name: year
     data_type: bigint

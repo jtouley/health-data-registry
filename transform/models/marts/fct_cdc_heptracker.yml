@@ -43,6 +43,13 @@ models:
       name: fct_cdc_heptracker_rows_match_int_cdc_heptracker
       arguments:
         compare_model: ref('int_cdc_heptracker')
+  - one_level_per_place:
+      name: fct_cdc_heptracker_one_level_per_place
+      arguments:
+        place: place
+        level: place_level
+      config:
+        severity: warn
   columns:
   - name: condition
     data_type: varchar
