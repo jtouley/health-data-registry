@@ -40,7 +40,7 @@ def sha(text: str) -> str:
 def config_text(grandfathered: dict[str, Any] | None = None) -> str:
     doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
     doc.pop("grandfathered", None)
-    # The committed ci block names the real models, which runs recorded here don't use (Run.passes).
+    # A committed ci block names the real models, which runs recorded here don't use (Run.passes).
     doc.pop("ci", None)
     if grandfathered:
         doc["grandfathered"] = {

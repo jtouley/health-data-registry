@@ -49,7 +49,7 @@ def a_set(registry: Registry, n: int = 15, answer: int = 12) -> bytes:
     return "".join(json.dumps(x) + "\n" for x in [header, *key(registry, n, answer)]).encode()
 
 
-# The committed config without its ci block: the committed block names the real models, which the runs these tests
+# The committed config without its ci block: a committed block names the real models, which the runs these tests
 # record don't use (Run.passes), so each test sets the ci block it needs.
 def config_doc() -> dict[str, Any]:
     doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
@@ -419,10 +419,12 @@ def test_the_summary_and_issues_never_carry_the_judges_words(tmp_path: Path, reg
     )
     assert all(set(f) == {"key", "where", "file", "questions", "dataset_id", "set_sha256"} for f in fixes)
     assert fixes[2]["where"] == "unknown" and fixes[2]["file"] == ""
-    text = ci.summarize([rec], fixes, golive.load_config(REPO))
+    text = ci.summarize([rec], fixes, golive.Config.model_validate(config_doc()))
     out = ci.issues(fixes, limit=10)
     published = text + json.dumps(out)
-    assert "| toy_cases |" in text and "pass" in text
+    run_row = f"| toy_cases | {rec['set_sha256'][:12]} |"
+    rows = [line for line in text.splitlines() if line.startswith(run_row)]
+    assert len(rows) == 1 and "| pass |" in rows[0]
     assert "legionellosis" not in published and "@" not in published and "other words" not in published
     assert len(out) == 2 and "priority:high" in out[0]["labels"] and "golive-fix:" in out[0]["body"]
     assert ci.ops_path("toy_cases", rec["set_sha256"]) in out[0]["body"]
@@ -433,7 +435,7 @@ def test_summarize_with_no_run_files_writes_an_empty_summary(tmp_path: Path, reg
     assert ci.run_files(tmp_path / "missing", "record-*.json") == []
     (tmp_path / "golive-toy").mkdir()
     assert ci.run_files(tmp_path, "record-*.json") == []
-    assert "## Go-live runs" in ci.summarize([], [], golive.load_config(REPO))
+    assert "## Go-live runs" in ci.summarize([], [], golive.Config.model_validate(config_doc()))
 
 
 def test_the_harness_reads_a_calls_file_and_numbers_its_log(tmp_path: Path) -> None:
