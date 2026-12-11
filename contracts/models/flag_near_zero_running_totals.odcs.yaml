@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: flag_near_zero_running_totals
 name: Review queue - NNDSS year-to-date totals near zero after a normal year
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Lists NNDSS area, condition and year combinations whose year-to-date count at the year's latest week is at or below a small number while the year before had passed a larger one by the same MMWR week: a running total that may have been withdrawn, reset or left unreported (the Minnesota C. auris 2025 pattern in the NNDSS contract's open questions). A year in progress is compared week for week, so January is not set against a whole prior year."
-  usage: "A review queue for maintainers. It removes and changes nothing. The two thresholds are the dbt variables near_zero_ytd_max and near_zero_prior_year_min in transform/dbt_project.yml; they choose what to look at, never a number in an answer."
+  usage: "A review queue for maintainers. It removes and changes nothing. The two thresholds are the dbt variables near_zero_ytd_max and near_zero_prior_year_min in transform/dbt_project.yml; they choose what to look at, never a number in an answer. An empty year-to-date is treated as 0 only to choose rows for review; no answer counts it as 0."
   limitations: "A real fall to zero looks the same; only the publisher can say which it is."
 schema:
   - name: flag_near_zero_running_totals
@@ -72,4 +72,23 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: a review queue, not published numbers."}}
   - property: openQuestions
     value:
-      - "The thresholds (at most 1 this year after at least 10 the year before) are a starting point for review, not a codebook fact; a maintainer confirms or changes them."
+      - "The thresholds (at most 1 this year after at least 10 the year before) are a starting point for review, not a codebook fact; a maintainer confirms or changes them. Until then they stand as the lead's declaration below, pending maintainer review."
+  - property: declaration
+    value:
+      - declared: "2026-12-01"
+        by: "the lead (agent)"
+        status: "pending maintainer review"
+        declares: "The review-queue trigger: the dbt variables near_zero_ytd_max and near_zero_prior_year_min in transform/dbt_project.yml (values below; tests/test_flag_near_zero_declaration.py checks they agree). Not a codebook fact: the queue removes nothing and changes no number."
+        values: {near_zero_ytd_max: 1, near_zero_prior_year_min: 10}
+        reason: "NNDSS publishes no rule to adopt instead; the Readers' Guide (see evidence) says NNDSS cannot tell no cases from no reports."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-01"
+        url: https://www.cdc.gov/nndss/docs/Readers-Guide-WONDER-Tables-20210421-508.pdf
+        document: "Readers' Guide: Understanding Weekly and Annual National Notifiable Diseases Surveillance System WONDER Tables (rev. 12/10/2024, as printed on its cover; the file at this URL keeps its 2021 name)"
+        route: "Raw PDF saved by WebFetch (www.cdc.gov refuses direct fetches from the build environment); text read with pdftotext"
+        raw_sha256: 6b0954bb44cc7d916613c063ee178658cea2b317604872742169da4f1c2b6ed0
+        quotes:
+          - "NNDSS does not receive reports of zero cases and thus cannot distinguish whether no cases occurred or no cases are reported."
+        locations: "p. 10 (also pp. 12 and 18)"
+        supports: "Why a running total near zero is queued for review rather than read as zero cases. It does not set the thresholds, which are the declaration above."

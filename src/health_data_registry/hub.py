@@ -2,13 +2,20 @@
 
 Where the server reads each source from (query.Engine decides, in this order):
 
-1. The local lake ($HDR_LAKE), when it holds a snapshot: maintainers and CI, after `refresh`.
+1. The local lake (store.lake_root: $HDR_LAKE as a full path, else a per-user data folder, never the working
+   folder), when it holds a snapshot: maintainers and CI, after `refresh`. Each time the server connects, a lake
+   snapshot is checked (verify_lake_snapshot): dataset id, snapshot id, contract version, review status, owner,
+   and the sha256 of data.duckdb against its own manifest. One that fails is refused in plain words, never read.
+   The manifest sits beside the data, so this catches damage, not tampering.
 2. A redistributable source: the published release on the open data hub ($HDR_HUB, hf://datasets/<org>/<name>,
    read at an immutable release: pinned with @release-<run date>, or else the newest release tag; a branch such
    as main is refused; a local directory stands in for the Hub in tests). Only the Parquet file a question needs
    is downloaded, into a bounded local cache ($HDR_CACHE_MAX_GB, default 5, least recently used evicted), and it
-   is checked against the release manifest's sha256 before use. A release built with another contract version
-   than the installed contract is refused (fail closed). No token is needed for a public dataset.
+   is checked against the release manifest's sha256 before use, and again each time the server reconnects. A
+   release built with another contract version than the installed contract is refused (fail closed), unless a
+   maintainer's compatibility decision (decisions.py, read through the registry) lets the installed contract text
+   read the exact contract text (sha256) the release was built with.
+   No token is needed for a public dataset.
 3. A restricted source (licence.redistribution false, e.g. WHO GHO): served live by live.py, fetched from the
    publisher per request, held in memory only for a few minutes, and never written to disk.
 
@@ -36,11 +43,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import deadline
-from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id, sha256_file
+from health_data_registry import deadline, golive
+from health_data_registry.build_manifest import BUILD_ID, SHA256
+from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import StagingReport
-from health_data_registry.store import Manifest
+from health_data_registry.store import Manifest, sha256_file
 
 # The project's public hub. Until its first release-<run date> tag exists, reading from it is refused plainly.
 DEFAULT_HUB: str | None = "hf://datasets/jtouley/health-data-registry"
@@ -70,11 +78,6 @@ def hub_from_env() -> str | None:
 
 RELEASE_TAG = re.compile(r"^release-\d{4}-\d{2}-\d{2}(\.\d+)?$")
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
-
-# Releases whose contract version an installed contract can read safely, by dataset:
-# {dataset_id: {release_contract_version: {installed_contract_versions}}}. Empty on purpose: until a maintainer
-# reviews a pair and adds it here, any mismatch fails closed.
-COMPATIBLE_CONTRACTS: dict[str, dict[str, set[str]]] = {}
 
 DEFAULT_CACHE_MAX_BYTES = 5 * 1024**3
 MIN_CACHE_GB = 0.5
@@ -148,10 +151,128 @@ def hub_notes(snapshot: dict[str, Any]) -> list[str]:
     return notes + [n for n in report.notes() if n not in notes]
 
 
-def contract_compatible(dataset_id: str, release_version: str, installed_version: str) -> bool:
-    if release_version == installed_version:
+def contract_compatible(ds: Dataset, release_version: str, release_sha256: str | None) -> bool:
+    """The installed contract can read data built with `release_version`: the same version, or the exact earlier
+    text (version and sha256) a maintainer's decision in force allows (decisions.py, through the registry:
+    Dataset.compatible_from). There is no list in code; with no decision, or a release that doesn't record its
+    contract's sha256, any other version fails closed."""
+    if release_version == ds.contract.version:
         return True
-    return installed_version in COMPATIBLE_CONTRACTS.get(dataset_id, {}).get(release_version, set())
+    return release_sha256 is not None and (release_version, release_sha256) in ds.compatible_from
+
+
+def _semver_key(version: str) -> tuple[int, ...] | None:
+    try:
+        return tuple(int(x) for x in version.split("."))
+    except ValueError:
+        return None
+
+
+def mismatch_message(ds: Dataset, release_version: str) -> str:
+    """The clinician's refusal for a release built with another contract version, by which side is newer."""
+    built, installed = _semver_key(release_version), _semver_key(ds.contract.version)
+    if built is not None and installed is not None and built < installed:
+        return (
+            f"The open data release for {ds.entry.title} was built for an earlier version of how this dataset is "
+            "described, and hasn't been rebuilt yet. No numbers were read. Ask again after the next release, or "
+            "use list_sources to see what else is available."
+        )
+    return (
+        f"The open data release for {ds.entry.title} was built for a newer version of how this dataset is "
+        "described than this tool knows. No numbers were read. Update the tool (the Something's wrong helper shows "
+        "how), then ask again."
+    )
+
+
+LAKE_UNVERIFIED = "lake_unverified"
+# The files of a lake snapshot the server reads: only data.duckdb is attached. export-public also checks
+# data.parquet, the file it publishes (store.SNAPSHOT_FILES).
+READ_FILES = ("data.duckdb",)
+
+# sha256 of files already hashed in this process, by (path, device, inode, size, mtime, ctime). A file whose
+# stat stamp is unchanged is not hashed again on every reconnect; the first check in each process always hashes,
+# because this cache lives in memory only. A change that keeps every part of the stamp (including the inode
+# change time, which a program can't set) would go unseen until the server restarts.
+_HASHED: dict[tuple[str, int, int, int, int, int], str] = {}
+
+
+def fingerprint(path: Path) -> str:
+    """sha256_file(path), hashed once per process while the file's stat stamp stays the same."""
+    st = os.stat(path)
+    key = (str(path.resolve()), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    found = _HASHED.get(key)
+    if found is None:
+        found = _HASHED[key] = sha256_file(path)
+    return found
+
+
+def _owned_privately(path: Path) -> bool:
+    """On Unix: owned by this user and not writable by group or others. Always true where there are no owners."""
+    getuid = getattr(os, "getuid", None)
+    if getuid is None:  # Windows
+        return True
+    st = os.lstat(path)
+    return st.st_uid == getuid() and not st.st_mode & 0o022
+
+
+def verify_lake_snapshot(
+    ds: Dataset, path: Path, manifest: Manifest, files: tuple[str, ...] = READ_FILES
+) -> None:
+    """Check a local lake snapshot, as a hub file is checked, when the server connects (issue #74).
+
+    The manifest must name this dataset and this snapshot, be built with a contract version the installed one
+    can read, claim no review the catalogue doesn't record, and list a sha256 for each of ``files``; each file must
+    be a regular file (not a link) that matches it. On Unix the snapshot folder and its files must belong to this
+    user and not be writable by anyone else. Raises HubError (code LAKE_UNVERIFIED) with the reason in plain words.
+
+    When: Engine.connect calls this each time it (re)connects, checking data.duckdb, the one file it attaches;
+    export-public calls it with SNAPSHOT_FILES before publishing. DuckDB then reads the file by its path, so a
+    change made after the check is read until the next reconnect.
+
+    What it proves: that the files are the ones the manifest names, so a damaged or half-written snapshot is
+    caught. The manifest sits in the same folder as the data, so anyone who can write the snapshot can also write
+    matching fingerprints: these checks catch damage, not tampering. The defence against a planted lake is where
+    the lake is read from (store.lake_root: never the working folder) and the ownership check above.
+    """
+
+    def refuse(why: str) -> HubError:
+        return HubError(
+            LAKE_UNVERIFIED,
+            f"The local copy of {ds.entry.title} was not used, because {why}. No numbers were read from it.",
+        )
+
+    if manifest.dataset != ds.id or manifest.snapshot_id != path.name:
+        raise refuse("its manifest describes a different dataset or snapshot")
+    if not contract_compatible(ds, manifest.contract_version, manifest.contract_sha256):
+        raise refuse(
+            f"it was built with version {manifest.contract_version} of the {ds.id} contract, but this server "
+            f"reads version {ds.contract.version}, so the columns may not mean the same thing"
+        )
+    # A snapshot built with another (decided compatible) version may have been reviewed then; answers take their
+    # review state from the registry's decisions, never from the manifest, so only the same version is compared.
+    if (
+        manifest.contract_version == ds.contract.version
+        and manifest.catalog_status == "reviewed"
+        and ds.entry.status != "reviewed"
+    ):
+        raise refuse("it claims a maintainer review that the catalogue does not record")
+    listed = manifest.files
+    if not isinstance(listed, dict) or not all(isinstance(v, str) for v in listed.values()):
+        raise refuse("its manifest's list of fingerprints (sha256) is damaged")
+    try:
+        if not _owned_privately(path):
+            raise refuse("its folder belongs to another user or can be changed by other users")
+        for name in files:
+            expected = listed.get(name)
+            if not expected:
+                raise refuse(f"its manifest has no fingerprint (sha256) for {name}; it predates these checks")
+            file = path / name
+            if file.is_symlink() or not file.is_file() or fingerprint(file) != expected:
+                raise refuse(f"its {name} does not match the fingerprint (sha256) in its manifest")
+            if not _owned_privately(file):
+                raise refuse(f"its {name} belongs to another user or can be changed by other users")
+    except OSError as e:  # unreadable, or removed while being checked; the message never names the path
+        raise refuse("its files could not be read") from e
 
 
 def _split(url: str) -> tuple[str, str | None]:
@@ -180,6 +301,33 @@ def evict(root: Path, max_bytes: int, keep: set[Path]) -> list[Path]:
     return removed
 
 
+def release_build(rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
+    """The build a source's release entry names ({build_id, manifest, sha256}), as the release states it: (None,
+    None) for a release made before build manifests. A build that is not a build id and a sha256, or that differs
+    from the release's own `build` or from the sha256 its file list gives build.json, is refused (HubError), so
+    provenance never repeats a claim the release contradicts."""
+    build = sm.get("build")
+    if build is None:
+        return None, None
+    build_id = build.get("build_id") if isinstance(build, dict) else None
+    sha = build.get("sha256") if isinstance(build, dict) else None
+    listed = ((rel.get("files") or {}).get("build.json") or {}).get("sha256")
+    if not (
+        isinstance(build_id, str)
+        and BUILD_ID.fullmatch(build_id)
+        and isinstance(sha, str)
+        and SHA256.fullmatch(sha)
+        and rel.get("build") == build
+        and listed == sha
+    ):
+        raise HubError(
+            "hub_bad_manifest",
+            "The hub release's manifest.json names its build inconsistently, so its sources were not used. Ask "
+            "the maintainer to publish the release again.",
+        )
+    return build_id, sha
+
+
 @dataclass
 class Hub:
     """One open data hub, read at an immutable release.
@@ -198,6 +346,31 @@ class Hub:
     # Files this hub handed to a reader (a DuckDB view reads them by path). They are counted in the registry
     # shared by every Hub on this cache (_IN_USE) and never evicted until release_files() gives them back.
     _in_use: set[Path] = field(default_factory=set, repr=False)
+    # The sha256 each file handed out was checked against, so a reconnect can check it again (still_intact).
+    _verified: dict[Path, str] = field(default_factory=dict, repr=False)
+
+    def still_intact(self, local: Path) -> bool:
+        """A cached file handed out by snapshot() is still there and still has the sha256 it was checked against.
+
+        The cache is an ordinary folder another program can change after the first check, so the server checks
+        again whenever it reconnects (hashing again only when the file's stat stamp changed: see fingerprint). A
+        file that fails is removed, and downloaded and checked afresh on next use. Between reconnects DuckDB reads
+        the file by its path, so a change made after a check is read until the next reconnect.
+        """
+        key = local.resolve()
+        expected = self._verified.get(key)
+        try:
+            if expected is not None and local.is_file() and fingerprint(local) == expected:
+                return True
+        except OSError:
+            pass  # unreadable: treated as changed
+        self._verified.pop(key, None)
+        self._let_go(key)
+        try:
+            local.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("a changed file in the hub cache could not be removed")
+        return False
 
     def in_use(self) -> set[Path]:
         """Every file any Hub on this cache has handed to a reader and not given back."""
@@ -212,6 +385,17 @@ class Hub:
         shared = _in_use_at(self.cache / "hub")
         with _IN_USE_LOCK:
             shared[path] += 1
+
+    def _let_go(self, path: Path) -> None:
+        """Give back one file this hub held (it failed its re-check and is removed)."""
+        if path not in self._in_use:
+            return
+        self._in_use.discard(path)
+        shared = _in_use_at(self.cache / "hub")
+        with _IN_USE_LOCK:
+            shared[path] -= 1
+            if shared[path] <= 0:
+                del shared[path]
 
     def release_files(self) -> None:
         """Give back this hub's files (its engine is closed), so the cache may evict them again."""
@@ -343,8 +527,9 @@ class Hub:
     def snapshot(self, ds: Dataset) -> tuple[Path, Manifest]:
         """Download (or reuse) one source's Parquet file, verify it, and describe it as a Manifest.
 
-        Fails closed: a release built with another contract version than the installed one is refused unless
-        COMPATIBLE_CONTRACTS lists the pair, and a file whose sha256 differs from the manifest is never read.
+        Fails closed: a release built with another contract version than the installed one is refused unless a
+        maintainer's compatibility decision in force lets the installed contract text read the release's exact
+        contract text (contract_compatible), and a file whose sha256 differs from the manifest is never read.
         """
         ref = self.revision()
         rel = self.release()
@@ -355,13 +540,19 @@ class Hub:
                 f"{ds.entry.title} is not hosted in the open data hub release {rel.get('release_id', '')}.",
             )
         release_cv = str((sm.get("contract") or {}).get("version", ""))
-        if not contract_compatible(ds.id, release_cv, ds.contract.version):
-            raise HubError(
-                "contract_mismatch",
-                f"The hub release {ref} was built with version {release_cv} of the {ds.id} contract, but this "
-                f"server reads version {ds.contract.version}, so the columns may not mean the same thing. No "
-                "numbers were read. Update the tool (the Something's wrong helper shows how), then ask again.",
-            )
+        release_sha = (sm.get("contract") or {}).get("sha256")
+        # The go-live gate (golive.py, hard rule 17). A dataset a maintainer kept live until it passes is read only
+        # as the release it was kept from holds it (same contract version, snapshot and data file), so its contract
+        # version is not compared: it was built with the earlier text on purpose. Anything else must have passed.
+        kept = golive.grandfathered_match(ds, sm, rel.get("files") or {})
+        if not kept and (why := golive.stamp_problem(ds, sm)):
+            raise HubError("not_live", golive.not_live_message(ds.entry.title, why))
+        if not kept and not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
+            logger.warning(
+                "hub release %s was built with %s contract %s; the server reads %s", ref, ds.id, release_cv,
+                ds.contract.version,
+            )  # fmt: skip
+            raise HubError("contract_mismatch", mismatch_message(ds, release_cv))
         path = data_path(ds.id)
         meta = (rel.get("files") or {}).get(path)
         if not meta:
@@ -379,9 +570,11 @@ class Hub:
         with contextlib.suppress(OSError):
             local.chmod(0o444)
         self._hold(local.resolve())  # the server's views read this file from now on
+        self._verified[local.resolve()] = str(meta["sha256"])
         allowed = set(Manifest.__dataclass_fields__)
         snap = {k: v for k, v in dict(sm["snapshot"]).items() if k in allowed}
         files = {f"{ds.id}/{k}": str(v["sha256"]) for k, v in (sm.get("files") or {}).items()}
+        build_id, build_sha = release_build(rel, sm)
         m = Manifest(
             **{
                 **snap,
@@ -391,8 +584,10 @@ class Hub:
                 "run_date": str(rel.get("run_date", "")),
                 "release_contract_version": release_cv,
                 "release_files": files,
-                "notes": hub_notes(snap),
+                "notes": [*hub_notes(snap), *([golive.kept_note(ds)] if kept else [])],
                 "quality": dict(sm.get("quality") or {}),
+                "build_id": build_id,
+                "build_manifest_sha256": build_sha,
             }
         )
         return local, m

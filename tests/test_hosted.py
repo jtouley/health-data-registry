@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp.client.session import ClientSession
@@ -21,7 +21,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 from health_data_registry import cli, crawl, deadline, hosted, tools
 from health_data_registry.deadline import DeadlineExceeded, call_deadline
-from health_data_registry.fetch import FetchRefused
+from health_data_registry.fetch import PROXY_ENV, FetchRefused
 from health_data_registry.hosted import (
     CallGuard,
     HostedConfig,
@@ -49,7 +49,6 @@ def cfg(tmp_path: Path, **kw: Any) -> HostedConfig:
         "max_result_chars": 140_000,
         "rate_per_session": 30,
         "rate_global": 300,
-        "metrics_every_s": 3600,
     }
     return HostedConfig(**{**base, **kw})
 
@@ -134,7 +133,7 @@ def test_http_round_trip_with_the_sdk_client_and_no_logging(
     app, state = build_hosted(cfg(tmp_path), reg, hub_engine)
     with Running(app) as srv:
         names, series, refused = asyncio.run(_session_calls(srv.url))
-        health = httpx.get(srv.url + "/healthz").json()
+        health = httpx2.get(srv.url + "/healthz").json()
         state.metrics.flush()
     assert {"get_series", "query_sql", "list_sources"} <= names
     assert series.startswith("location,year,value")  # numbers from the hub release, over HTTP
@@ -146,6 +145,67 @@ def test_http_round_trip_with_the_sdk_client_and_no_logging(
     assert state.engine.manifests["toy_cases"].origin == "hub"  # read from the hub release, not a lake
 
 
+def _sentinel_arguments(schema: dict[str, Any], tag: str) -> dict[str, Any]:
+    """Every argument a tool takes, filled with a sentinel: text and lists of text carry SECRET, numbers a year."""
+    args: dict[str, Any] = {}
+    for name, prop in (schema.get("properties") or {}).items():
+        if name in ("fmt", "page", "pin"):
+            continue  # a page or a pin is checked before any work; fmt picks the answer's shape
+        kinds = {prop.get("type")} | {p.get("type") for p in prop.get("anyOf", [])}
+        choices = [v for p in (prop, *prop.get("anyOf", [])) for v in p.get("enum", [])]
+        if choices:  # a fixed choice: the SDK rejects anything else before the tool (and the guard) runs
+            args[name] = choices[0]
+        elif "string" in kinds:
+            args[name] = f"{SECRET}-{tag}-{name}"
+        elif "array" in kinds:
+            args[name] = [f"{SECRET}-{tag}-{name}"]
+        elif "integer" in kinds or "number" in kinds:
+            args[name] = 1987  # a year no fixture holds, so it can be told apart if it ever showed up
+        elif "boolean" in kinds:
+            args[name] = True
+    return args
+
+
+async def _sentinel_calls(url: str) -> dict[str, str]:
+    """Calls every tool the server lists with sentinel arguments; returns each tool's first content text."""
+    got: dict[str, str] = {}
+    async with streamable_http_client(url + "/mcp") as (read, write), ClientSession(read, write) as s:
+        await s.initialize()
+        for t in (await s.list_tools()).tools:
+            out = await s.call_tool(t.name, _sentinel_arguments(t.input_schema, t.name))
+            got[t.name] = getattr(out.content[0], "text", "") if out.content else ""
+    return got
+
+
+def test_no_argument_value_reaches_the_counters_or_the_log(
+    tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
+) -> None:
+    """The maintainer's decision of 9 Dec 2026: counters hold tool, outcome and latency only, never an argument."""
+    app, state = build_hosted(cfg(tmp_path, rate_per_session=100, rate_global=100), reg, hub_engine)
+    with Running(app) as srv:
+        answers = asyncio.run(_sentinel_calls(srv.url))
+        summary = state.metrics._summary()
+        state.metrics.flush()
+    assert set(answers) == state.metrics.tool_names  # every tool was called
+    assert any(
+        SECRET in a for a in answers.values()
+    )  # the sentinels did reach the tools (echoed in declines)
+    assert summary and sum(summary.values()) == len(answers)  # each call counted once
+    logged = log_stream.getvalue()
+    for text in (json.dumps(summary), logged):
+        assert SECRET not in text and "1987" not in text
+    for key in summary:
+        tool, outcome, bucket = key.split("|")
+        assert tool in state.metrics.tool_names and bucket in {"<1s", "1-5s", "5-30s", "30-120s", ">120s"}
+        kind = outcome.partition(":")[2]
+        assert outcome == "answered" or kind in hosted.REFUSAL_KINDS | hosted.FAILURE_KINDS | {"other"}
+    assert any(
+        k.startswith("get_series|refused:") for k in summary
+    )  # a decline is counted as one, with its kind
+    for line in logged.splitlines():  # no log line is timed finer than the hour
+        assert line[:17].endswith(":00Z"), line
+
+
 def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:
@@ -155,10 +215,10 @@ def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
     app, state = build_hosted(cfg(tmp_path), reg, hub_engine)
     with Running(app) as srv:
         _, series, _ = asyncio.run(_session_calls(srv.url))
-        health = httpx.get(srv.url + "/healthz")
+        health = httpx2.get(srv.url + "/healthz")
         state.guard._stuck.append(threading.Thread())  # stand-in for a worker that outlived its call
         state.guard._stuck[0].is_alive = lambda: True  # type: ignore[method-assign]
-        sick = httpx.get(srv.url + "/healthz")
+        sick = httpx2.get(srv.url + "/healthz")
     assert series.startswith("location,year,value")  # the same numbers, from a child process
     assert health.status_code == 200 and health.json()["poisoned"] is False
     iso = health.json()["query_isolation"]
@@ -191,7 +251,7 @@ def test_initialize_gets_an_opaque_session_id_and_rate_limits_answer_429(
         "method": "tools/call",
         "params": {"name": "list_caveats", "arguments": {}},
     }
-    with Running(app) as srv, httpx.Client(base_url=srv.url, headers=headers) as c:
+    with Running(app) as srv, httpx2.Client(base_url=srv.url, headers=headers) as c:
         another = c.post("/mcp", json=init).headers["mcp-session-id"]
         r = c.post("/mcp", json=init)
         sid = r.headers["mcp-session-id"]
@@ -228,7 +288,7 @@ def test_result_cap_replaces_a_long_answer_with_a_plain_message(tmp_path: Path) 
     j = guard("get_series", lambda: {"rows": ["x" * 600]}, "json")
     assert isinstance(j, dict) and j["refused"] == "too_large"
     assert guard("get_series", lambda: "short", "csv") == "short"
-    assert ("get_series", "too_large", "<1s") in guard.metrics.counts
+    assert ("other", "refused:too_large", "<1s") in guard.metrics.counts
 
 
 def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
@@ -246,7 +306,7 @@ def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
     finally:
         hosted.GRACE_S = monkey_grace
     assert isinstance(slow, str) and "more time than the hosted server allows" in slow
-    assert ("get_series", "timeout", "<1s") in guard.metrics.counts
+    assert ("other", "failed:timeout", "<1s") in guard.metrics.counts
     time.sleep(1)  # let the slow body finish and release the engine
 
 
@@ -327,15 +387,22 @@ def test_cache_dir_and_config_from_environment(tmp_path: Path, monkeypatch: pyte
 
 
 def test_metrics_summary_holds_only_counters(caplog: pytest.LogCaptureFixture) -> None:
-    now = [0.0]
-    m = Metrics(every_s=10, clock=lambda: now[0])
-    m.record("get_series", "ok", 0.2)
-    now[0] = 11
+    m = Metrics(frozenset({"get_series", "get_rate"}))
+    m.record("get_series", "answered", SECRET, 0.2)  # an answer has no kind, whatever is passed
+    m.record("get_rate", "refused", "no_denominator", 3)
+    m.record("get_rate", "refused", SECRET, 3)  # a code outside the enumeration: "other"
+    m.record(
+        SECRET, "failed", SECRET, 500
+    )  # a tool outside the server's list, a fault outside the enumeration
+    m.record("get_rate", "failed", "timeout", 40)
     with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
-        m.record("get_rate", "refused", 3)
+        m.flush()
     line = caplog.records[-1].getMessage()
-    assert json.loads(line.split(": ", 1)[1]) == {"get_rate|refused|1-5s": 1, "get_series|ok|<1s": 1}
-    assert not m.counts
+    assert json.loads(line.split(": ", 1)[1]) == {
+        "get_rate|failed:timeout|30-120s": 1, "get_rate|refused:no_denominator|1-5s": 1,
+        "get_rate|refused:other|1-5s": 1, "get_series|answered|<1s": 1, "other|failed:error|>120s": 1,
+    }  # fmt: skip
+    assert SECRET not in line and not m.counts
 
 
 @pytest.mark.parametrize("raw", ["0", "-5", "inf", "nan", "fast", "-inf"])
@@ -406,3 +473,146 @@ def test_deadline_words_and_edges(monkeypatch: pytest.MonkeyPatch) -> None:
         with pytest.raises(DeadlineExceeded):
             deadline.cap(30.0)
     assert deadline.cap(30.0) == 30.0
+
+
+# --- #270: fail closed under an egress proxy -------------------------------------------------------------------
+
+
+def test_no_proxy_starts_without_the_opt_in(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
+        hosted.check_egress({})
+        hosted.check_egress({PROXY_ENV: "   "})  # blank reads as unset, as fetch.py reads it
+    assert not caplog.records
+    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
+        hosted.check_egress({hosted.PROXY_OPT_IN_ENV: "1"})  # the opt-in alone starts, but says it is stale
+    assert any("the opt-in has nothing to vouch for" in r.getMessage() for r in caplog.records)
+
+
+def test_proxy_without_the_opt_in_refuses_to_start_in_plain_words() -> None:
+    """sharp-edges: under a proxy the private-address check is advisory, so the hosted server fails closed."""
+    with pytest.raises(hosted.StartRefused) as e:
+        hosted.check_egress({PROXY_ENV: "http://proxy.internal:3128"})
+    message = str(e.value)
+    assert message.startswith("The hosted server did not start: HDR_HTTPS_PROXY is set")
+    assert "private or loopback address" in message
+    assert "Next step: unset HDR_HTTPS_PROXY" in message
+    assert "HDR_PROXY_ENFORCES_ALLOWLIST=1" in message
+    assert "proxy.internal" not in message  # the refusal never echoes the proxy's address
+
+
+@pytest.mark.parametrize("opt_in", ["0", "false", "no", "true", "yes", " 1", "1 ", "01"])
+def test_an_opt_in_other_than_exactly_1_never_reads_as_yes(opt_in: str) -> None:
+    """sharp-edges: "0", "false" or a near miss must not switch the check off."""
+    with pytest.raises(
+        hosted.StartRefused,
+        match=r"which isn't a yes \(only '1' is\)\..* Next step: unset HDR_HTTPS_PROXY, or",
+    ):
+        hosted.check_egress({PROXY_ENV: "http://proxy.internal:3128", hosted.PROXY_OPT_IN_ENV: opt_in})
+
+
+def test_proxy_with_the_opt_in_starts_and_says_so(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
+        hosted.check_egress({PROXY_ENV: "http://proxy.internal:3128", hosted.PROXY_OPT_IN_ENV: "1"})
+    lines = [r.getMessage() for r in caplog.records]
+    assert any(
+        "HDR_PROXY_ENFORCES_ALLOWLIST=1 declares that the proxy at proxy.internal:3128" in line
+        and "HDR_EXTRA_CA_FILE (if set) is trusted for every publisher" in line
+        for line in lines
+    )
+
+
+def test_the_opt_in_warning_survives_the_privacy_filter(log_stream: io.StringIO) -> None:
+    """The warning is the one content line at start-up; the real handler must let it through whole."""
+    hosted.check_egress({PROXY_ENV: "http://proxy.internal:3128", hosted.PROXY_OPT_IN_ENV: "1"})
+    out = log_stream.getvalue()
+    assert "HDR_PROXY_ENFORCES_ALLOWLIST=1 declares that the proxy at proxy.internal:3128" in out
+    assert "details withheld" not in out
+
+
+@pytest.mark.parametrize(
+    "proxy",
+    ["socks5://proxy.internal:1080", "http://user:pw@proxy.internal:3128", "http://:3128", "http://[x"],
+)
+def test_a_bad_proxy_address_with_the_opt_in_stops_the_server_at_start(proxy: str) -> None:
+    """sharp-edges: a proxy fetch.py would refuse is refused at start-up, not at a clinician's first question."""
+    with pytest.raises(hosted.StartRefused) as e:
+        hosted.check_egress({PROXY_ENV: proxy, hosted.PROXY_OPT_IN_ENV: "1"})
+    message = str(e.value)
+    assert message.startswith("The hosted server did not start: HDR_HTTPS_PROXY ")
+    assert "Next step: set HDR_HTTPS_PROXY to http://host:port" in message
+    assert "proxy.internal" not in message and "pw" not in message  # never echoes the address or credentials
+
+
+def test_build_hosted_checks_the_egress_when_it_builds_the_live_engine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """sharp-edges: an entry point that calls build_hosted directly still gets the egress check."""
+    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
+    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
+    with pytest.raises(hosted.StartRefused, match="HDR_HTTPS_PROXY is set"):
+        hosted.build_hosted()
+
+
+def test_main_refuses_a_proxy_before_building_anything(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
+    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
+    monkeypatch.setattr(hosted, "configure_logging", lambda: None)  # leave other tests' logging alone
+    monkeypatch.setattr(hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server behind a proxy"))
+    with pytest.raises(hosted.StartRefused):
+        hosted.main()
+
+
+def test_main_starts_behind_a_proxy_with_the_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
+    monkeypatch.setenv(hosted.PROXY_OPT_IN_ENV, "1")
+    monkeypatch.setattr(hosted, "configure_logging", lambda: None)
+
+    class Built(Exception):
+        pass
+
+    def build(*a: Any, **k: Any) -> Any:
+        raise Built  # got past the egress check to building the server; stop before serving
+
+    monkeypatch.setattr(hosted, "build_hosted", build)
+    with pytest.raises(Built):
+        hosted.main()
+
+
+def test_cli_serve_http_prints_the_refusal_and_exits_2(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
+    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
+    monkeypatch.setattr(hosted, "configure_logging", lambda: None)
+    monkeypatch.setattr(hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server behind a proxy"))
+    assert cli.main(["serve", "--http"]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("The hosted server did not start:") and "Traceback" not in err
+
+
+def test_local_serve_is_unchanged_behind_a_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stdio server and the CLI fetches keep fetch.py's proxy mode (with its warning); only --http refuses."""
+    from health_data_registry import server
+
+    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
+    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
+    called: list[bool] = []
+    monkeypatch.setattr(server, "main", lambda: called.append(True))
+    assert cli.main(["serve"]) == 0 and called == [True]
+
+
+def test_cli_serve_http_prints_a_bad_limit_plainly_and_exits_2(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Hard rule 12: every startup refusal of serve --http is plain words, never a traceback."""
+    monkeypatch.delenv(PROXY_ENV, raising=False)
+    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
+    monkeypatch.setenv("HDR_PAGE_CHARS", "999999")
+    monkeypatch.setattr(hosted, "configure_logging", lambda: None)
+    monkeypatch.setattr(
+        hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server past a bad limit")
+    )
+    assert cli.main(["serve", "--http"]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("The hosted server did not start: HDR_PAGE_CHARS (999,999) is above")
+    assert "Traceback" not in err

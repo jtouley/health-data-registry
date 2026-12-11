@@ -134,6 +134,20 @@ answer would then be dropped instead of paged.
 - **Host checks.** `serve --http` binds to 127.0.0.1 unless `--host` says otherwise, and the Host and Origin
   headers are checked (the SDK's DNS-rebinding protection) whenever the address isn't the explicitly public
   `0.0.0.0` or `::`. The Space passes `--host 0.0.0.0` behind Hugging Face's proxy.
+- **No egress proxy unless it enforces the publisher allowlist.** `HDR_HTTPS_PROXY` sends every fetch through an
+  HTTP CONNECT proxy, which looks up the publisher's address itself, so the fetcher's refusal of private or
+  loopback addresses becomes advisory (`fetch.py`). `serve --http` therefore refuses to start while
+  `HDR_HTTPS_PROXY` is set, with a plain message that names the next step. The opt-in is
+  `HDR_PROXY_ENFORCES_ALLOWLIST=1`: set it only when the proxy itself allows nothing but the catalogued publisher
+  hosts on public addresses. While `HDR_HTTPS_PROXY` is set, its only accepted value is `1`; any other value
+  (`0`, `false`, `yes`) stops the server just as an unset opt-in does, so a typo never turns the check off. With
+  no proxy the opt-in is ignored, and the server logs a warning that it has nothing to vouch for, so a stale one
+  can be removed before a proxy is added later. With the opt-in, the proxy address must look like
+  `http://host:port` with no credentials, or the server doesn't start; it then logs one warning that names the
+  proxy's host and port. The opt-in also means `HDR_EXTRA_CA_FILE`, if set, is trusted for every publisher, as it
+  is in any proxy mode, so set that file only for a proxy that re-terminates TLS and that you control. Local use
+  (`serve` on stdio, `refresh`, `fetch`) is unchanged: it still fetches through the proxy and warns. The Space
+  sets no proxy.
 
 ## Privacy
 
@@ -141,12 +155,37 @@ From day one, and tested (`tests/test_hosted.py`):
 
 - No request body, tool argument, query string, prompt, session id or IP address is ever logged. uvicorn's
   access log is off and uvicorn doesn't set up logging of its own (`log_config=None`).
-- Every library log record (the MCP SDK, uvicorn, httpx, huggingface_hub) is cut to its logger name, level and
+- Every library log record (the MCP SDK, uvicorn, httpx2, huggingface_hub) is cut to its logger name, level and
   exception type, because a library message or exception can quote its input (a validation error does).
   Records below WARNING are dropped.
-- The only log lines with content are aggregate counters, once an hour (`HDR_METRICS_LOG_S`):
-  `tool|status|latency bucket: count`, for example `get_series|ok|<1s: 12`.
-- No analytics or telemetry: `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1` in the image.
+- Every log line is timed to the hour, in UTC (`2026-12-09T14:00Z`), never to the minute or second. That is
+  our own stamp only: the Space's log collector stamps each line with the time it arrives, and a few lines are
+  still written at the moment of a call (the `engine poisoned` warnings, and library warnings cut down by the
+  privacy filter). None of them names a tool or an argument.
+- **Usage counters** (the maintainer's decision of 9 Dec 2026), so we can see where the tools fail real users.
+  `Metrics` in `hosted.py` keeps them in memory and writes one summary line to the server's own log at the top of
+  every hour, then starts again from zero. The line is `tool calls in the hour from <hour>: {...}`, a JSON object
+  whose keys are `tool|outcome|latency` and whose values are counts, for example
+  `tool calls in the hour from 2026-12-09T07:00Z: {"get_rate|refused:no_denominator|<1s": 3, "get_series|answered|1-5s": 12}`.
+  The counts so far are also written when the server shuts down or restarts itself after being poisoned, so the
+  hour before a restart isn't lost; a crash that kills the process outright still loses them. What is counted:
+  - **Tool:** a name from the server's own tool list; any other name counts as `other`.
+  - **Outcome:** `answered`; `refused:<kind>`, the decline's code (`no_denominator`, `unknown_condition`,
+    `rate_limited`, `busy`, `too_large` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on
+    that list; or `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing
+    or giving an unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the
+    engine stopped at its deadline, code `too_slow`).
+  - **Latency:** one of `<1s`, `1-5s`, `5-30s`, `30-120s`, `>120s`.
+
+  Never counted or logged: argument values (conditions, places, years, SQL), question text, session ids, IP
+  addresses, user agents and tokens; the counters time nothing finer than the hour. Every label comes from a
+  fixed list in the code, so no argument can become a label and the number of labels stays small. The hourly
+  summary is written on a timer, never by a call, so its time says nothing about when a question came, and it
+  names the hour it covers. A test calls every tool with marked
+  arguments and checks that no mark reaches the counters or the log (`tests/test_hosted.py`). The counters stay on
+  the server; a call the MCP SDK rejects before the tool runs (an argument of the wrong type) is not counted.
+- No analytics or telemetry: nothing is sent off the server. `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1`
+  in the image.
 - Hugging Face, which runs the proxy in front of the Space, records visit information such as IP addresses (its
   [privacy policy](https://huggingface.co/privacy)); for claude.ai traffic the address is Anthropic's. The plain
   note for clinicians is [space/PRIVACY.md](../../space/PRIVACY.md).
@@ -183,9 +222,10 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    change it there and run `make docs`.
 
 Ongoing: publish a new hub release with `export-public`; restart the Space (or pin `HDR_HUB`) to move to it, since a
-running server keeps the release it resolved at start. Read the hourly counters in the Space's logs for refusals,
-timeouts and rate limits. A free Space sleeps after 48 hours without traffic and wakes on the next request; the
-first request after waking waits for the container to start.
+running server keeps the release it resolved at start. Read the hourly counters in the Space's logs (Logs, then
+Container; search for `tool calls in the hour from`) for refusals, failures, timeouts and rate limits. A free Space
+sleeps after 48 hours without traffic and wakes on the next request; the first request after waking waits for the
+container to start.
 
 ## Facts checked, with sources (24 Nov 2026)
 

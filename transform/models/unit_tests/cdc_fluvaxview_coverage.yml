@@ -1,0 +1,75 @@
+# Hand-written dbt unit tests for cdc_fluvaxview_coverage, one file per source like its siblings'.
+# 1. Staging (staging.typed_select): the estimate stays the number CDC sent; where CDC wrote a code (NR †, NA, a
+#    garbled mark) the estimate is empty, never zero and never a failed cast, and the code is kept trimmed in
+#    estimate_flag. The interval stays the text CDC wrote. CDC's garbled code arrives as 'NR â€' and a no-break
+#    space (bytes checked live 2026-12-05); trim removes that space as it removes ordinary ones. Inputs are SQL so the raw source needn't be loaded first.
+# 2. Intermediate: each listed code gets its meaning from the contract; an unlisted one gets none.
+# 3. The fact (marts): every row is kept; a missing estimate says why, naming a code the notes don't list; the
+#    interval's two ends are read only from 'lower to upper' text, optionally followed by ' ‡' (the source
+#    contract's interval_text_form), with the mark kept beside them, and kept as printed when below zero; any other
+#    text (a garbled mark, a new suffix) keeps both ends and the mark empty. A state or county row gets its FIPS
+#    place key, a county its survey-year grain, and CDC's own codes are not keyed.
+version: 2
+unit_tests:
+- name: stg_cdc_fluvaxview_coverage_keeps_estimates_codes_and_interval_text_as_published
+  model: stg_cdc_fluvaxview_coverage
+  given:
+  - input: source('raw', 'cdc_fluvaxview_coverage')
+    format: sql
+    rows: |
+      select 'Seasonal Influenza' as "vaccine", 'States/Local Areas' as "geography_type", 'Michigan' as "geography", '26' as "fips", '2024-25' as "year_season", '5' as "month", 'Age' as "dimension_type", '>=6 Months' as "dimension", '42.0' as "coverage_estimate", '40.4 to 43.6' as "_95_ci", '8282' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Seasonal Influenza' as "vaccine", 'States/Local Areas' as "geography_type", 'Michigan' as "geography", '26' as "fips", '2024-25' as "year_season", '7' as "month", 'Age' as "dimension_type", '>=6 Months' as "dimension", 'NR †' as "coverage_estimate", 'NR †' as "_95_ci", '8282' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Seasonal Influenza' as "vaccine", 'States/Local Areas' as "geography_type", 'Guam' as "geography", '66' as "fips", '2024-25' as "year_season", '5' as "month", 'Age' as "dimension_type", '>=6 Months' as "dimension", ' NA ' as "coverage_estimate", cast(null as varchar) as "_95_ci", cast(null as varchar) as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Seasonal Influenza' as "vaccine", 'Counties' as "geography_type", 'Adams' as "geography", '17001' as "fips", '2018' as "year_season", '1' as "month", 'Age' as "dimension_type", '>=18 Years' as "dimension", '0.0' as "coverage_estimate", '-0.2 to 1.6' as "_95_ci", '' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Seasonal Influenza' as "vaccine", 'States/Local Areas' as "geography_type", 'NY-City of New York' as "geography", '131' as "fips", '2024-25' as "year_season", '5' as "month", 'Age' as "dimension_type", '>=6 Months' as "dimension", 'NR â€' || chr(160) as "coverage_estimate", cast(null as varchar) as "_95_ci", '120' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {fips: "26", through_month: 5, coverage_estimate: 42.0, estimate_flag: null, ci_95: 40.4 to 43.6, sample_size: 8282, _snapshot_id: s1, _raw_sha256: h1}
+    - {fips: "26", through_month: 7, coverage_estimate: null, estimate_flag: "NR †", ci_95: "NR †", sample_size: 8282, _snapshot_id: s1, _raw_sha256: h1}
+    - {fips: "66", through_month: 5, coverage_estimate: null, estimate_flag: NA, ci_95: null, sample_size: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {fips: "17001", through_month: 1, coverage_estimate: 0.0, estimate_flag: null, ci_95: -0.2 to 1.6, sample_size: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {fips: "131", through_month: 5, coverage_estimate: null, estimate_flag: "NR â€", ci_95: null, sample_size: 120, _snapshot_id: s1, _raw_sha256: h1}
+- name: int_cdc_fluvaxview_coverage_explains_each_listed_code_and_no_other
+  model: int_cdc_fluvaxview_coverage
+  given:
+  - input: ref('stg_cdc_fluvaxview_coverage')
+    rows:
+    - {fips: "26", through_month: 5, coverage_estimate: 42.0, estimate_flag: null}
+    - {fips: "26", through_month: 7, coverage_estimate: null, estimate_flag: "NR *"}
+    - {fips: "66", through_month: 5, coverage_estimate: null, estimate_flag: NA}
+    - {fips: "36", through_month: 5, coverage_estimate: null, estimate_flag: "NR â€"}
+  expect:
+    rows:
+    - {fips: "26", through_month: 5, is_total_row: false, estimate_flag_meaning: null}
+    - {fips: "26", through_month: 7, is_total_row: false, estimate_flag_meaning: "CDC's footnote * (dataset notes): 'Estimates not reliable because sample size is <30'"}
+    - {fips: "66", through_month: 5, is_total_row: false, estimate_flag_meaning: "CDC's code NA, which the dataset's notes don't define"}
+    - {fips: "36", through_month: 5, is_total_row: false, estimate_flag_meaning: null}
+- name: fct_cdc_fluvaxview_coverage_keeps_every_row_states_each_estimate_and_reads_interval_ends
+  model: fct_cdc_fluvaxview_coverage
+  given:
+  - input: ref('int_cdc_fluvaxview_coverage')
+    rows:
+    - {geography_type: "States/Local Areas", fips: "26", through_month: 5, coverage_estimate: 42.0, estimate_flag: null, estimate_flag_meaning: null, ci_95: 40.4 to 43.6, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {geography_type: "States/Local Areas", fips: "26", through_month: 4, coverage_estimate: 22.5, estimate_flag: null, estimate_flag_meaning: null, ci_95: "10.0 to 35.0 ‡", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {geography_type: "States/Local Areas", fips: "26", through_month: 7, coverage_estimate: null, estimate_flag: "NR †", estimate_flag_meaning: "CDC's footnote † (dataset notes): 'Estimates not reliable because relative standard error is >0.3'", ci_95: "NR †", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {geography_type: "States/Local Areas", fips: "131", through_month: 5, coverage_estimate: null, estimate_flag: "NR â€", estimate_flag_meaning: null, ci_95: null, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {geography_type: "Counties", fips: "17001", through_month: 1, coverage_estimate: 0.7, estimate_flag: null, estimate_flag_meaning: null, ci_95: -0.2 to 1.6, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {geography_type: "States/Local Areas", fips: "48", through_month: 5, coverage_estimate: null, estimate_flag: null, estimate_flag_meaning: null, ci_95: "about 40", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {geography_type: "HHS Regions/National", fips: "100", through_month: 5, coverage_estimate: 55.5, estimate_flag: null, estimate_flag_meaning: null, ci_95: "42.5 to 69.1 â€¡", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {geography_type: "States/Local Areas", fips: "06", through_month: 5, coverage_estimate: 29.2, estimate_flag: null, estimate_flag_meaning: null, ci_95: "25.0 to 33.4 (revised)", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {geography_type: "States/Local Areas", fips: "06", through_month: 4, coverage_estimate: 28.0, estimate_flag: null, estimate_flag_meaning: null, ci_95: "  24.0 to 32.0 ‡ ", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {fips: "26", through_month: 5, place_key: US-26, period_grain: flu_season, value_status: published, ci_lower: 40.4, ci_upper: 43.6, ci_mark: null, snapshot_id: s1}
+    - {fips: "26", through_month: 4, place_key: US-26, period_grain: flu_season, value_status: published, ci_lower: 10.0, ci_upper: 35.0, ci_mark: "‡", snapshot_id: s1}
+    - {fips: "26", through_month: 7, place_key: US-26, period_grain: flu_season, value_status: "not published: CDC's footnote † (dataset notes): 'Estimates not reliable because relative standard error is >0.3'", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
+    - {fips: "131", through_month: 5, place_key: "not keyed (CDC's own place code 131, not a FIPS code)", period_grain: flu_season, value_status: "not published: CDC wrote 'NR â€', a code its dataset notes do not list", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
+    - {fips: "17001", through_month: 1, place_key: US-17001, period_grain: survey_year, value_status: published, ci_lower: -0.2, ci_upper: 1.6, ci_mark: null, snapshot_id: s1}
+    - {fips: "48", through_month: 5, place_key: US-48, period_grain: flu_season, value_status: "not published: the publisher's cell is empty", ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
+    - {fips: "100", through_month: 5, place_key: "not keyed (CDC's own place code 100, not a FIPS code)", period_grain: flu_season, value_status: published, ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
+    - {fips: "06", through_month: 5, place_key: US-06, period_grain: flu_season, value_status: published, ci_lower: null, ci_upper: null, ci_mark: null, snapshot_id: s1}
+    - {fips: "06", through_month: 4, place_key: US-06, period_grain: flu_season, value_status: published, ci_lower: 24.0, ci_upper: 32.0, ci_mark: "‡", snapshot_id: s1}

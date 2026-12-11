@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from mcp import types
 from mcp.server.mcpserver import MCPServer
+from pydantic import Field
 
-from health_data_registry import __version__, analysis, helpers, publication, tools
+from health_data_registry import __version__, analysis, format_choice, helpers, publication, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import lake_root
@@ -38,15 +39,18 @@ Intent → tool. Each tool's own description carries its arguments and caveats.
 locations=[...], year_start=..., year_end=..., source_id=...)
   how common per 100,000 here: get_rate(condition=..., year=..., locations=[...])
   higher here than there, or now than then: compare_rates(condition=..., location=..., year=..., \
-other_location=... | other_year=...)
+other_location=... | other_year=... | group_by=..., group=..., other_group=...; week=... for a weekly series)
   is it rising, annual percent change: get_trend(condition=..., location=..., year_start=..., year_end=...)
   does age explain a difference: age_adjust(condition=..., location=..., year=...)
   is this week unusual: check_signal(condition=..., location=..., year=..., week=...)
   observed rows keyed to GBD names, with the GBD connector call to run next: get_aligned_with_gbd(condition=..., \
 locations=[...])
-  where a number came from (URL, retrieved_at, sha256, version, citation): get_provenance(source_id)
+  where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
   published papers and abstracts: find_prior_work(condition=...)
+  which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
+contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
+value, never infer it from their description
   last resort, only when no tool above fits: query_sql(sql=<one read-only SELECT>)
 
 ━━━ WORDS THAT CHANGE THE NUMBER ━━━
@@ -57,8 +61,13 @@ totals together.
   rates, percents and estimates are never added up, across places or years.
   a county or city: pass it as a location; the place resolver matches it to the source's own place labels, and a \
 source that stops at the state declines with nearest_served (for example "Travis County, Texas" → Texas).
-  a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector; this server \
-names the GBD cause in outside_registry only.
+  a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
+in outside_registry or suggested_gbd_call; name only a GBD cause a response names, never one of your own.
+  a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
+or did_you_mean listing each matching condition with its source; ask which one is meant, then ask for it by \
+that name. Rows of a chosen series are never hidden.
+  a subgroup ("in women", "aged 65 and older"): pass sex or age_group to get_series; the publisher's own \
+subgroup rows come back where it publishes them.
 
 ━━━ WHEN A TOOL DECLINES ━━━
   Follow its next_step. did_you_mean lists close spellings of what was asked: check one means what was meant \
@@ -66,10 +75,35 @@ before using it. nearest_served is the closest thing served here, not the same t
 is the publisher's own page; filter_matched_nothing lists the values that do exist.
 
 The user is a doctor: plain words, one step at a time. Never ask for or accept patient information.
-Every number comes from a tool response, with its source and caveats. If no tool returned a number, there is no \
-number.
+Every number comes from a tool response, with its caveats. Do no arithmetic of your own: never add rows, round \
+or widen a range, work out a bound, a lag, a fraction or a share, or give a code or number from memory. A total, \
+change, ratio or difference is given only when a tool returned it; when the doctor asks for one, call the tool \
+that works it out (get_rate, compare_rates, get_trend and the others) and give it as worked out here. Name the \
+source of every number in plain words, the publisher and the data set, as its "Name the source in your answer \
+as:" line gives it. Give the citation (the "Citation, give only when asked" line: a finished APA 7 citation with \
+publisher, data set, URL and retrieved date) only when the doctor asks where the data came from or how to cite it. \
+The "Provenance for <source_id>: (audit record, never quote it in a reply)" line and every audit_ column (raw \
+file sha256, snapshot id, contract version, build id) are the registry's record: never put one in a reply, even \
+when asked; say the exact data version is kept in the registry's provenance log. Where a source gives no \
+interval, say so with the reason the tool gives. Show a published figure with its caveat; never set it aside for \
+another figure, and never call one figure the right or safer one.
 """
 
+
+def _rubric_enum(name: str) -> dict[str, Any] | None:
+    """The rubric's accepted values for one input, for the tool's schema; None when the rubric can't be read.
+
+    Never fatal: a broken rubric must not stop the server or the other tools. The schema then has no list of
+    values, choose_output_format refuses in plain words (format_choice.RubricError), and `validate` fails.
+    """
+    try:
+        return {"enum": list(format_choice.load_rubric().inputs[name])}
+    except format_choice.RubricError:
+        return None
+
+
+Contribution = Annotated[str, Field(json_schema_extra=_rubric_enum("contribution"))]
+DataMaturity = Annotated[str, Field(json_schema_extra=_rubric_enum("data_maturity"))]
 
 PAGE_ARGS = "page: 1-based page of a long answer; pin: copy it from the previous page's Next line."
 
@@ -107,7 +141,9 @@ def build_server(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
         """What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched,
-        its licence and whether its contract has been reviewed. geography_level: nation, state, county, country."""
+        its licence and whether its contract has been reviewed. geography_level: nation, state, county, country,
+        surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
+        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(
@@ -126,7 +162,9 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line
-        reason. Filters: id_area (infectious_disease), geography level, years."""
+        reason. Filters: id_area (infectious_disease, denominator for population, or covariate for place measures
+        such as social vulnerability, read beside an infectious-disease rate for the same places), geography
+        level, years."""
         return safe(
             "search_datasets",
             lambda: tools.search_datasets(
@@ -157,6 +195,7 @@ def build_server(
         year_end: int | None = None,
         measure: str | None = None,
         sex: str | None = None,
+        age_group: str | None = None,
         source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
@@ -164,7 +203,8 @@ def build_server(
     ) -> Out:
         """Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio",
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
-        measure: cases, deaths, rate, percent. Counts are added up; rates are shown as published, never added.
+        measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's
+        own subgroup rows where it publishes them. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
         reason for an empty value."""
@@ -172,7 +212,7 @@ def build_server(
             "get_series",
             lambda: tools.get_series(
                 reg, eng, condition=condition, locations=locations or [], year_start=year_start, year_end=year_end,
-                measure=measure, sex=sex, source_id=source_id, page=page, pin=pin, fmt=fmt,
+                measure=measure, sex=sex, age_group=age_group, source_id=source_id, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip
@@ -203,13 +243,19 @@ def build_server(
         condition: str,
         year: int,
         locations: list[str] | None = None,
+        year_end: int | None = None,
+        source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """How common is it here? Crude rate per 100,000 (cases / Census population) with an exact Poisson 95%
-        interval, computed here and never age-standardised. Suppressed counts stay empty, never zero; the source's
-        own unreliable-rate rule is applied when its contract records one."""
+        """How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an
+        exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own
+        rate, percent or estimate, that figure as published, with its own interval where it has one. Suppressed
+        counts stay empty, never zero; the source's own unreliable-rate rule is applied when its contract records
+        one; the measure column says whether a row counts cases or deaths. year_end: the last year, one row per
+        year from year. source_id: limit the answer to one source (from search_datasets) when several report the
+        condition."""
         return safe(
             "get_rate",
             lambda: analysis.get_rate(
@@ -218,6 +264,8 @@ def build_server(
                 condition=condition,
                 locations=locations or [],
                 year=year,
+                year_end=year_end,
+                source_id=source_id,
                 page=page,
                 pin=pin,
                 fmt=fmt,
@@ -232,17 +280,29 @@ def build_server(
         year: int,
         other_location: str | None = None,
         other_year: int | None = None,
+        source_id: str | None = None,
+        week: int | None = None,
+        group_by: str | None = None,
+        group: str | None = None,
+        other_group: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Is it higher here than there, or now than then? Rate ratio and rate difference with 95% intervals,
-        between two places in one year (other_location) or one place in two years (other_year)."""
+        """Is it higher here than there, now than then, or in one group than another? Rate ratio and rate
+        difference with 95% intervals, between two places in one year (other_location), one place in two years
+        (other_year) or two groups (group_by), from case counts or from the publisher's own rates, percents and
+        estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
+        week to compare (default: the latest week both sides have). Two groups of a published rate: group_by (a
+        dimension describe_dataset lists, e.g. sex), group and other_group.
+
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "compare_rates",
             lambda: analysis.compare_rates(
                 reg, eng, condition=condition, location=location, year=year, other_location=other_location,
-                other_year=other_year, page=page, pin=pin, fmt=fmt,
+                other_year=other_year, source_id=source_id, week=week, group_by=group_by, group=group,
+                other_group=other_group, page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip
@@ -255,19 +315,29 @@ def build_server(
         year_end: int | None = None,
         include_provisional: bool = False,
         fit_on: Literal["rates", "counts"] = "rates",
+        source_id: str | None = None,
+        weeks: int | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Is it rising? Annual percent change with a 95% interval from a Poisson regression on year. Split where
-        the case definition changed; provisional years are left out unless include_provisional is true; needs at
-        least 3 usable years. fit_on "rates" (default) needs Census population for every year and refuses
-        otherwise; "counts" is a trend in case counts that ignores population change."""
+        """Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson
+        regression on year for case counts, or a least-squares line through a publisher's own weekly or yearly
+        rates and estimates (percent change) and percents (percentage-point change), the method named in the
+        answer. For counts: split where the case definition changed; a year still in progress is never fitted (its
+        count so far is its own row); needs at least 3 usable years; fit_on "rates" (default) needs Census
+        population for every year and refuses otherwise, "counts" is a trend in the counts that ignores population
+        change. weeks: for a weekly series, how many of the latest weeks to fit (default 8). include_provisional:
+        for counts, kept for older calls (it adds nothing); for a publisher's own figures, true also fits a period
+        still in progress.
+
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "get_trend",
             lambda: analysis.get_trend(
                 reg, eng, condition=condition, location=location, year_start=year_start, year_end=year_end,
-                include_provisional=include_provisional, fit_on=fit_on, page=page, pin=pin, fmt=fmt,
+                include_provisional=include_provisional, fit_on=fit_on, source_id=source_id, weeks=weeks, page=page,
+                pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip
@@ -277,17 +347,29 @@ def build_server(
         condition: str,
         location: str,
         year: int,
+        source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
         """Does age explain the difference? Rate directly standardised to the 2000 US standard population, with
-        the gamma (Fay-Feuer) interval NCHS uses. Runs only when case counts and populations exist for the same
-        age groups; never comparable with GBD's age-standardised rates."""
+        the gamma (Fay-Feuer) interval NCHS uses, when case counts and populations exist for the same age groups.
+        Where the publisher publishes its own age-adjusted rate, that figure beside its crude one, each named for
+        what it is. Never comparable with GBD's age-standardised rates.
+
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "age_adjust",
             lambda: analysis.age_adjust(
-                reg, eng, condition=condition, location=location, year=year, page=page, pin=pin, fmt=fmt
+                reg,
+                eng,
+                condition=condition,
+                location=location,
+                year=year,
+                source_id=source_id,
+                page=page,
+                pin=pin,
+                fmt=fmt,
             ),
             fmt,
         )
@@ -298,12 +380,18 @@ def build_server(
         location: str,
         year: int,
         week: int,
+        source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Is this week unusual? The last 4 weeks' cases against the same, preceding and following 4 weeks of the
-        past 5 years, in the style of CDC's historical limits for notifiable diseases. A flag is not an outbreak."""
+        """Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or
+        percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the
+        data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable
+        diseases. A signal is not an outbreak. A week with no number (the publisher's flag says why) is never
+        counted as zero, so it refuses any window that includes one, which is common for rare conditions.
+
+        source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "check_signal",
             lambda: analysis.check_signal(
@@ -313,6 +401,7 @@ def build_server(
                 location=location,
                 year=year,
                 week=week,
+                source_id=source_id,
                 page=page,
                 pin=pin,
                 fmt=fmt,
@@ -384,6 +473,41 @@ def build_server(
             lambda: publication.get_publication_outlook(
                 conference=conference, design=design, data_sources=data_sources, condition=condition,
                 geography=geography, fmt=fmt,
+            ),
+            fmt,
+        )  # fmt: skip
+
+    @mcp.tool(annotations=READ_ONLY)
+    def choose_output_format(
+        contribution: Contribution,
+        data_maturity: DataMaturity,
+        worked_examples: int,
+        needs_methods_section: bool,
+        weeks_to_deadline: int | None = None,
+        conference: str | None = None,
+        priorities: list[Annotated[str, Field(json_schema_extra={"enum": list(format_choice.PRIORITIES)})]]
+        | None = None,
+        fmt: Fmt = "csv",
+    ) -> Out:
+        """Which output fits this project now: conference abstract or poster, research letter or brief report,
+        full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's
+        review, and every answer says so.)
+
+        Answers with the format, the probability that each ranks first
+        under the stated priorities, how settled that is, whether to act or discuss it with a mentor, what would
+        change it, and every criterion's level with its source. A decision under stated priorities, never a
+        prediction of publication and never a ranking of ideas or people. Ask the clinician for each answer:
+        contribution (empirical, methods_standard, argument, case); data_maturity (idea, preliminary_counts,
+        frozen_dataset, adjudicated); worked_examples (how many shown in full); needs_methods_section (true or
+        false); conference (optional, e.g. IDWeek); weeks_to_deadline (weeks before that conference's deadline;
+        ignored without a conference); priorities (from speed, citable_record, reach, effort, most important
+        first; reach is accepted but can't be scored yet)."""
+        return safe(
+            "choose_output_format",
+            lambda: format_choice.choose_output_format(
+                contribution=contribution, data_maturity=data_maturity, worked_examples=worked_examples,
+                needs_methods_section=needs_methods_section, weeks_to_deadline=weeks_to_deadline,
+                conference=conference, priorities=priorities, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip

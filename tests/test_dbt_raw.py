@@ -116,6 +116,9 @@ def test_plugin_hands_dbt_the_latest_load_and_warns_when_there_is_none(
 ) -> None:
     lake, (_, new) = _lake(tmp_path)
     plugin = Plugin(name="hdr_raw", plugin_config={"lake": str(lake)})
+    assert (
+        "WARNING: no build pin (HDR_BUILD_PIN)" in capsys.readouterr().err
+    )  # an unpinned run can't be released
     config = SourceConfig(
         name="raw",
         identifier="toy_cases",
