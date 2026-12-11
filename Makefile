@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -30,6 +30,9 @@ typecheck: ## Type check with mypy (strict, settings in pyproject.toml)
 
 test: ## Offline tests with coverage, one worker per core (pytest-xdist; fails under COV_FLOOR, default 85%)
 	$(UV) run pytest -m "not network" -n auto --dist worksteal --cov --cov-report=term-missing --cov-fail-under=$(COV_FLOOR)
+
+cov-floor: ## Print the coverage floor (COV_FLOOR), which CI result applies to the combined test shards
+	@echo $(COV_FLOOR)
 
 test-network: ## Tests that hit live publishers (network marker)
 	$(UV) run pytest -m network
