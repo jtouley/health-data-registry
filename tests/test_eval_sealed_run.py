@@ -177,7 +177,7 @@ def test_decrypt_writes_nothing_when_the_hash_differs(tmp_path: Path, fake_age: 
 
 
 @pytest.mark.parametrize(
-    ("key", "message"), [("", "EVAL_TEST_KEY is empty"), ("AGE-SECRET-KEY-1WRONG", "could not decrypt")]
+    ("key", "message"), [("", "identity is empty"), ("AGE-SECRET-KEY-1WRONG", "could not decrypt")]
 )
 def test_decrypt_refuses_a_missing_or_wrong_key(
     tmp_path: Path, fake_age: Path, key: str, message: str
@@ -480,3 +480,74 @@ def test_round_trip_with_a_throwaway_key_prints_aggregates_only(
     )
     assert "could not decrypt" in capsys.readouterr().out
     assert not (tmp_path / "x").exists()
+
+
+# ------------------------------------------------------------------------------------------ the key and the defaults
+
+KEYGEN_FILE = f"# created: 2026-12-01T10:00:00Z\n# public key: age1synthetic\n{FAKE_KEY}\n"
+
+
+@pytest.mark.parametrize(
+    "secret", [FAKE_KEY, f"  {FAKE_KEY}\n", KEYGEN_FILE, KEYGEN_FILE.replace("\n", "\r\n")]
+)
+def test_identity_line_takes_the_one_key_line(secret: str) -> None:
+    assert sealed_run.identity_line(secret) == FAKE_KEY
+
+
+@pytest.mark.parametrize(
+    ("secret", "message"),
+    [
+        ("", "is empty"),
+        ("# only a comment\n", "is empty"),
+        (f"{FAKE_KEY}\n{FAKE_KEY}", "2 key lines and 0 other lines"),
+        (f"{FAKE_KEY}\nsomething else", "1 key lines and 1 other lines"),
+        ("age1notanidentity", "0 key lines and 1 other lines"),
+        # Split on "\n" only, as the workflows' bash checks do: a CR-only file is one comment line.
+        (f"# created: x\r{FAKE_KEY}\r", "is empty"),
+        # ASCII whitespace only is stripped, as bash's [[:space:]] is: a no-break space is other text.
+        (f"\u00a0{FAKE_KEY}", "0 key lines and 1 other lines"),
+    ],
+)
+def test_identity_line_refuses_anything_else_without_quoting_it(secret: str, message: str) -> None:
+    with pytest.raises(SealedRunError, match=message) as exc:
+        sealed_run.identity_line(secret)
+    assert "SYNTHETIC" not in str(exc.value) and "something" not in str(exc.value)
+
+
+def test_the_decrypt_command_hands_age_only_the_key_line_of_a_keygen_file(
+    tmp_path: Path, fake_age: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cipher = tmp_path / "test.age"
+    cipher.write_bytes(labels_bytes())
+    out = tmp_path / "test.jsonl"
+    monkeypatch.setenv("EVAL_TEST_KEY", KEYGEN_FILE)
+    digest = hashlib.sha256(labels_bytes()).hexdigest()
+    argv = ["decrypt", "--ciphertext", str(cipher), "--out", str(out), "--expect-sha", digest]
+    assert sealed_run.main([*argv, "--age", str(fake_age)]) == 0  # fake_age refuses anything but the key line
+    assert out.read_bytes() == labels_bytes()
+    monkeypatch.setenv("EVAL_TEST_KEY", f"{FAKE_KEY}\n{FAKE_KEY}\n")
+    out.unlink()
+    assert sealed_run.main([*argv, "--age", str(fake_age)]) == 1
+    assert "2 key lines" in capsys.readouterr().out and not out.exists()
+
+
+def test_decrypt_itself_hands_age_the_identity_as_given(tmp_path: Path) -> None:
+    """golive_run unseal passes the maintainer's identity file, which may hold several identities: age gets it all."""
+    seen = tmp_path / "stdin"
+    age = tmp_path / "record-age"
+    age.write_text(
+        f"#!{sys.executable}\nimport sys\nopen({str(seen)!r}, 'w').write(sys.stdin.read())\n"
+        "sys.stdout.buffer.write(open(sys.argv[4], 'rb').read())\n"
+    )
+    age.chmod(0o755)
+    cipher = tmp_path / "test.age"
+    cipher.write_bytes(labels_bytes())
+    identities = f"{KEYGEN_FILE}AGE-PLUGIN-YUBIKEY-1SYNTHETIC\n"
+    decrypt(
+        cipher,
+        tmp_path / "test.jsonl",
+        identities,
+        expect_sha=hashlib.sha256(labels_bytes()).hexdigest(),
+        age=str(age),
+    )
+    assert seen.read_text() == identities.strip() + "\n"
