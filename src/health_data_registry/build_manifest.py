@@ -154,6 +154,23 @@ def control_plane_files(root: Path) -> dict[str, Any]:
 # The licence a synthetic fixture load's manifest names (tests/fixtures/transform). A live-only source's load is
 # pinned only when it is one: its publisher's data is never stored (ADR 0009), so any other load of it is refused.
 SYNTHETIC_LICENCE = "synthetic"
+SYNTHETIC_HOST = "example.invalid"  # RFC 2606: a host no publisher can have
+
+
+def is_synthetic_fixture(m: Any) -> bool:
+    """A load that every fixture marker names synthetic: licence, contract and semantic versions, and every source
+    URL on the reserved example.invalid host. Any one of these alone is a claim a real load's manifest could make
+    (its licence id is free text in the catalog); a real fetch can't reach example.invalid."""
+    from urllib.parse import urlsplit
+
+    urls = list(m.source_urls or [])
+    return (
+        m.licence == SYNTHETIC_LICENCE
+        and m.contract_version == SYNTHETIC_LICENCE
+        and m.semantic_version == SYNTHETIC_LICENCE
+        and bool(urls)
+        and all(urlsplit(u).hostname == SYNTHETIC_HOST for u in urls)
+    )
 
 
 def resolve_inputs(registry: Any, lake: Path, *, live_only_fixtures: bool = False) -> dict[str, Any]:
@@ -179,7 +196,7 @@ def resolve_inputs(registry: Any, lake: Path, *, live_only_fixtures: bool = Fals
             out[ds.id] = {"snapshot_id": None, "raw_sha256": [], "partial": False, "records": None}
             continue
         m = found[1]
-        if ds.id in live_ids and m.licence != SYNTHETIC_LICENCE:
+        if ds.id in live_ids and not is_synthetic_fixture(m):
             raise BuildManifestError(
                 f"{ds.id} is read live and never stored (ADR 0009), but the lake holds a load of it "
                 f"({m.snapshot_id}) that is not a synthetic fixture; delete that load, and pin only CI's fixture "

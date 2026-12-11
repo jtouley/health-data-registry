@@ -246,7 +246,7 @@ def stage(
     """Build the typed table `table` from `source` (a relation of text fields) and check it against the contract.
 
     `query`, when given, is the whole SELECT that builds the table instead of the contract's typed projection over
-    `source`: the live read passes the generated dbt staging model's SQL (live_models.py), which is that same
+    `source`: the live read (live.py) passes the generated dbt staging model's SQL from live_models.yml, which is that same
     projection with each row's provenance beside it. Every check below runs on its result all the same.
 
     `present` is every field name seen in the load's records, when the caller knows them: a declared field that

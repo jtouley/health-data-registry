@@ -515,3 +515,23 @@ def test_a_live_only_load_that_is_not_synthetic_is_refused(tmp_path: Path) -> No
     with pytest.raises(bm.BuildManifestError, match="never stored"):
         bm.resolve_inputs(reg, lake, live_only_fixtures=True)
     assert "who_gho_hiv_incidence" not in bm.resolve_inputs(reg, lake)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("licence", "WHO-dataset-terms"),
+        ("contract_version", "1.0.0"),
+        ("semantic_version", "1.0.0"),
+        ("source_urls", ["https://ghoapi.azureedge.net/api/MDG_0000000020"]),
+        ("source_urls", ["https://example.invalid/a", "https://ghoapi.azureedge.net/api/x"]),
+        ("source_urls", []),
+    ],
+)
+def test_one_synthetic_marker_alone_is_not_a_synthetic_fixture(field: str, value: Any) -> None:
+    """A licence id of 'synthetic' is free text a real load's manifest could carry, so every marker must agree."""
+    found = latest_snapshot(FIXTURE_LAKE, "who_gho_hiv_incidence")
+    assert found is not None
+    m = found[1]
+    assert isinstance(m, Manifest) and bm.is_synthetic_fixture(m)
+    assert not bm.is_synthetic_fixture(replace(m, **{field: value}))

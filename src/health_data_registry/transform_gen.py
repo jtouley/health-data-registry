@@ -139,8 +139,14 @@ def is_live_only(ds: Dataset) -> bool:
 
 
 def live_model_names(registry: Registry) -> set[str]:
-    """The dbt models that are disabled on the lake: every live-only source's staging, intermediate and mart."""
-    return {path.stem for ds in live_only(registry) for path, _m in live_model_files(registry, ds)}
+    """The dbt models that are disabled on the lake: every live-only source's staging, intermediate and mart, and
+    its period models (int_<id>_by_<period>), which read its intermediate."""
+    return {
+        path.stem
+        for ds in live_only(registry)
+        for path in [*(p for p, _m in live_model_files(registry, ds)), *period_models(ds)]
+        if path.suffix == ".sql"
+    }
 
 
 def source_fields(contract: Contract) -> list[str]:
@@ -358,11 +364,16 @@ def staging_sql(ds: Dataset) -> str:
         if is_live_only(ds)
         else "-- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.\n"
     )
+    kept = (
+        "-- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.\n"
+        if primary_key(ds.contract)
+        else "-- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.\n"
+    )
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         f"{reads}"
         f"{reshape}"
-        "-- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.\n"
+        f"{kept}"
         f"{_live_config(ds)}"
         f"select\n  {typed_select(ds.contract)},\n  {provenance}\n"
         f"from {sql}\n"
@@ -1491,12 +1502,14 @@ def period_models(ds: Dataset) -> dict[Path, str]:
         name = f"int_{ds.id}_by_{spec[0]}"
         cols, sql = _period_columns(ds, spec)
         semantic = f"semantic/{ds.id}.yaml"
-        out[INTERMEDIATE_DIR / f"{name}.sql"] = (
+        text = (
             f"-- {HEADER.format(src=f'{ds.entry.contract} and {semantic}')}\n"
             f"-- One row per group and {spec[0]}: the running total {spec[2]} read at its last {spec[1]} with a "
             "number, beside the whole table's\n-- reach in the period; nothing is added up across groups or "
             f"{spec[1]}s.\n" + sql
         )
+        # A live-only source's period model reads its disabled int_<id>, so it is off on the lake too.
+        out[INTERMEDIATE_DIR / f"{name}.sql"] = _with_live_config(text) if is_live_only(ds) else text
         keys = [c[0] for c in cols if c[0].endswith("_key")] + [spec[0]]
         grain = ds.semantic.dimension(spec[0]).grain if ds.semantic else None
         tested: dict[str, tuple[str, list[Any], bool, str]] = {
@@ -1521,7 +1534,11 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             "name": name,
             "description": f"One row per group and {spec[0]} of int_{ds.id}: the running total {spec[2]} read "
             f"once per {spec[0]} (see the generated SQL's header), with whether the {spec[0]} is complete.",
-            "config": {"materialized": "view", "contract": {"enforced": True}, "tags": ["intermediate"]},
+            "config": {
+                "materialized": "view",
+                "contract": {"enforced": True},
+                "tags": _tags(ds, "intermediate"),
+            },
             "meta": {"contract": ds.entry.contract, "semantic_model": semantic, "primary_key": keys},
             "columns": [
                 {"name": n, "data_type": t, "description": d}
@@ -1571,6 +1588,11 @@ def live_mart(registry: Registry, ds: Dataset) -> tuple[Path, Contract]:
         raise ValueError(
             f"{ds.id} is read live, so exactly one mart model contract declares it as its source "
             f"(contracts/models/, customProperties source); found {len(found)}"
+        )
+    if found[0][1].id != f"fct_{ds.id}":
+        # live.models_for refuses compiled models whose mart is not fct_<id>, so a stale file can't pass for this.
+        raise ValueError(
+            f"{ds.id} is read live, so its mart model contract's id is fct_{ds.id}, not {found[0][1].id}"
         )
     return found[0]
 

@@ -297,6 +297,75 @@ def test_a_refused_live_read_leaves_nothing_behind(reg: Registry, dataset_id: st
         load_live(con, ds, records)
 
 
+def test_a_row_duckdb_cannot_bind_leaves_no_raw_table(reg: Registry) -> None:
+    """The insert runs inside the try whose finally drops the raw table, so a failed insert leaves none of the
+    publisher's rows in the shared in-memory connection."""
+    ds = reg.get(LIVE[0])
+    records = _records(ds.id)
+    con = duckdb.connect(":memory:")
+    field = next(iter(records[0]))
+    with pytest.raises(duckdb.Error):
+        load_live(con, ds, [*records, {**records[0], field: object()}], provenance=("live-x", "a" * 64))
+    assert _relations(con) == set()
+
+
+def test_compiled_models_must_end_in_the_sources_own_mart(
+    reg: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry import live
+
+    ds = reg.get(LIVE[0])
+    doc = json.loads(json.dumps(compiled_models_file()))
+    doc["datasets"][ds.id]["models"][2]["name"] = "fct_something_else"
+    monkeypatch.setattr(live, "compiled_models_file", lambda: doc)
+    with pytest.raises(LiveModelsUnavailable, match="not staging, intermediate and mart in order"):
+        models_for(ds)
+
+
+def test_compiled_models_reading_another_raw_table_are_refused(
+    reg: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """raw_relation is checked against the code's constant, never used as a format string from the data file."""
+    from health_data_registry import live
+
+    assert live.LIVE_RAW == tg.LIVE_RAW
+    ds = reg.get(LIVE[0])
+    doc = {**compiled_models_file(), "raw_relation": "{id.__class__}"}
+    monkeypatch.setattr(live, "compiled_models_file", lambda: doc)
+    with pytest.raises(LiveModelsUnavailable, match="another raw table"):
+        load_live(duckdb.connect(":memory:"), ds, _records(ds.id), provenance=("live-x", "a" * 64))
+
+
+def test_no_model_on_the_lake_reads_a_live_only_model(reg: Registry) -> None:
+    """With the var off (a refresh's build), every model that refs a live-only source's model is off too: a model
+    left on would fail to compile on the lake, or hold every release. This is the lake configuration, which
+    make transform (var on) never exercises."""
+    files = tg.generate(reg)
+    hand_written = {
+        p.relative_to(REPO): p.read_text(encoding="utf-8")
+        for p in (REPO / "transform" / "models").rglob("*.sql")
+    }
+    live_refs = [f"ref('{layer}_{ds.id}')" for ds in tg.live_only(reg) for layer in ("stg", "int")]
+    for path, text in {**hand_written, **files}.items():
+        if path.suffix == ".sql" and any(r in text for r in live_refs):
+            assert tg.LIVE_CONFIG in text, f"{path} reads a live-only model but is on on the lake"
+    assert tg.live_model_names(reg) >= {
+        f"{p}_{ds.id}" for ds in tg.live_only(reg) for p in ("stg", "int", "fct")
+    }
+
+
+def test_a_live_only_source_cannot_declare_dbt_models(reg: Registry) -> None:
+    """A live-only source is read only through its models, so 'pending' or 'exempt' would leave it unreadable."""
+    from pydantic import ValidationError
+
+    from health_data_registry.registry import CatalogEntry
+
+    entry = reg.get(LIVE[0]).entry.model_dump(mode="json", exclude_none=True)
+    entry["dbt_models"] = {"status": "exempt", "reason": "never"}
+    with pytest.raises(ValidationError, match="can't declare dbt_models exempt"):
+        CatalogEntry.model_validate(entry)
+
+
 def test_models_compiled_for_another_contract_version_are_refused(reg: Registry) -> None:
     ds = reg.get(LIVE[0])
     older = replace(ds, contract=replace(ds.contract, version=ds.contract.version + "-older"))

@@ -18,9 +18,9 @@ select
   "comments" as "comments",
   "date" as "date",
   "is_total_row" as "is_total_row",
-  case when "numeric_value" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "numeric_value_status",
-  case when "low" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "low_status",
-  case when "high" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "high_status",
+  case when "numeric_value" is not null then 'published' when nullif(trim(cast("value_text" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published as a number: the publisher''s text for this row reads ''' || "value_text" || '''' end as "numeric_value_status",
+  case when "low" is not null then 'published' when nullif(trim(cast("value_text" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published as a number: the publisher''s text for this row reads ''' || "value_text" || '''' end as "low_status",
+  case when "high" is not null then 'published' when nullif(trim(cast("value_text" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published as a number: the publisher''s text for this row reads ''' || "value_text" || '''' end as "high_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_who_gho_hiv_incidence') }}

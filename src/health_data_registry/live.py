@@ -124,6 +124,9 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
 
 
 LIVE_MODELS = "live_models.yml"
+LIVE_RAW = (
+    "_live_raw_{id}"  # the raw table the compiled models read (transform_gen.LIVE_RAW; a test checks both)
+)
 
 
 class LiveModelsUnavailable(ValueError):
@@ -161,7 +164,15 @@ def models_for(ds: Dataset) -> list[dict[str, str]]:
             f"{ds.id} {why}, so it can't be read live until its models are regenerated (make contracts)"
         )
     models = [dict(m) for m in found["models"]]
-    if len(models) != 3 or [m["name"] for m in models[:2]] != [f"stg_{ds.id}", f"int_{ds.id}"]:
+    # The mart is the model contract whose source is this dataset (transform_gen.live_mart): fct_<id> in marts/.
+    names = [(m.get("name"), m.get("dbt_model")) for m in models]
+    stg, inter = f"stg_{ds.id}", f"int_{ds.id}"
+    mart = f"fct_{ds.id}"
+    if len(models) != 3 or names != [
+        (stg, f"transform/models/staging/{stg}.sql"),
+        (inter, f"transform/models/intermediate/{inter}.sql"),
+        (mart, f"transform/models/marts/{mart}.sql"),
+    ]:
         raise LiveModelsUnavailable(
             f"{ds.id}: its compiled models are not staging, intermediate and mart in order"
         )
@@ -201,8 +212,9 @@ def load_live(
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
     raw = f"_live_raw_{ds.id}"
     con.execute("SET max_temp_directory_size = '0B'")  # never spill WHO-derived rows to disk
-    _raw_table(con, raw, fields, [[r.get(f) for f in fields] for r in records])
+    _raw_table(con, raw, fields)
     try:
+        _insert(con, raw, fields, [[r.get(f) for f in fields] for r in records])
         present = {k for r in records for k in r} or None
         return stage_checked(
             con, ds.contract, _q(raw), table=ds.id, temp=True, present=present, entry=ds.entry
@@ -211,10 +223,15 @@ def load_live(
         con.execute(f"DROP TABLE IF EXISTS {_q(raw)}")
 
 
-def _raw_table(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str], rows: list[list[Any]]) -> None:
-    """A temporary in-memory table named `raw` of text columns, holding `rows` as bound values."""
+def _raw_table(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str]) -> None:
+    """An empty temporary in-memory table named `raw` of text columns. The caller fills it (_insert) inside the
+    `try` whose `finally` drops it, so a row DuckDB can't bind leaves none of the publisher's rows behind."""
+    con.execute(f"CREATE TEMP TABLE {_q(raw)} ({', '.join(_q(f) + ' VARCHAR' for f in columns)})")
+
+
+def _insert(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str], rows: list[list[Any]]) -> None:
+    """`rows` into the raw table, as bound values."""
     q = _q
-    con.execute(f"CREATE TEMP TABLE {q(raw)} ({', '.join(q(f) + ' VARCHAR' for f in columns)})")
     if rows:
         marks = ", ".join("?" for _ in columns)
         con.executemany(
@@ -237,15 +254,25 @@ def run_models(
 ) -> Staged:
     """Run a live-only source's compiled models over the records, in memory: raw, then staging (with the lake's
     staging checks), then intermediate (where the contract's quality rules run, as dbt runs them), then the mart,
-    kept as the table named after the dataset. Every other relation is dropped, and a refusal leaves nothing."""
+    kept as the table named after the dataset. Every other relation is dropped, and a refusal leaves nothing.
+
+    The mart's own dbt tests (rows against intermediate, accepted statuses, not-null columns) don't run here: only
+    the fixture build (make transform) runs them, and the compiled-SQL check ties this SQL to that build's. They
+    hold by construction while each mart is a projection of its intermediate."""
     stg, inter, mart = models_for(ds)
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
-    name = str(compiled_models_file()["raw_relation"]).format(id=ds.id)
+    if compiled_models_file().get("raw_relation") != LIVE_RAW:
+        raise LiveModelsUnavailable(
+            f"{ds.id}: its compiled models read another raw table than {LIVE_RAW}, so it can't be read live until "
+            "they are regenerated (make contracts)"
+        )
+    name = LIVE_RAW.format(id=ds.id)  # this constant, never a format string from the data file
     raw = _q(name)
     con.execute("SET max_temp_directory_size = '0B'")  # never spill rows from a restricted source to disk
     columns = [*fields, *compiled_models_file()["provenance_columns"]]
-    _raw_table(con, name, columns, [[*(r.get(f) for f in fields), *provenance] for r in records])
+    _raw_table(con, name, columns)
     try:
+        _insert(con, name, columns, [[*(r.get(f) for f in fields), *provenance] for r in records])
         present = {k for r in records for k in r} or None
         report = stage_entry(
             con, ds.entry, ds.contract, raw, table=stg["name"], temp=True, present=present, query=stg["sql"]

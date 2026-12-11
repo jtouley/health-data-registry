@@ -325,7 +325,7 @@ def read_build(
     generated = str(meta.get("generated_at") or "")
     raw_args = results.get("args")
     args: Mapping[str, Any] = raw_args if isinstance(raw_args, Mapping) else {}
-    input_problems = list(problems)
+    input_problems = list(problems) + _live_only_problems(nodes)
     if inputs is not None:
         build_id = build_id_of(inputs)
         input_problems += _run_problems(meta, args, inputs)
@@ -394,7 +394,19 @@ def _run_problems(meta: Mapping[str, Any], args: Mapping[str, Any], pinned: Mapp
     if cli_vars not in (None, {}, "", "{}"):
         out.append(
             "the run was given dbt vars on its command line, which the build manifest does not pin; set them in "
-            "transform/dbt_project.yml"
+            f"transform/dbt_project.yml (never {LIVE_VAR}: a lake build leaves the live-only sources' models off)"
+        )
+    pinned_vars = pinned.get("vars")
+    if isinstance(pinned_vars, Mapping) and pinned_vars.get(LIVE_VAR) not in (
+        None,
+        False,
+        "false",
+        "False",
+        0,
+    ):
+        out.append(
+            f"the build pins the dbt var {LIVE_VAR} on, which builds the models of sources whose terms forbid "
+            "storing them (ADR 0009); remove it from transform/dbt_project.yml"
         )
     if args.get("which") != "build":
         out.append(f"the run was `dbt {args.get('which') or '(unknown)'}`, not `dbt build`")
@@ -406,6 +418,30 @@ def _run_problems(meta: Mapping[str, Any], args: Mapping[str, Any], pinned: Mapp
             + "), so it did not build and test every pinned row"
         )
     return out
+
+
+# The tag and dbt var transform_gen gives a live-only source's models (its LIVE_TAG and LIVE_VAR), kept here so the
+# gate judges a run without importing the generator; a test checks the two agree.
+LIVE_TAG = "live_only"
+LIVE_VAR = "live_only_models"
+
+
+def _live_only_problems(nodes: Mapping[str, Any]) -> list[str]:
+    """A lake build never has a live-only source's models (ADR 0009: their publisher's data is never stored), so a
+    run whose manifest declares any, whatever turned them on, is held."""
+    found = sorted(
+        str(node.get("name") or uid)
+        for uid, node in nodes.items()
+        if isinstance(node, Mapping)
+        and LIVE_TAG in [*(node.get("tags") or []), *((node.get("config") or {}).get("tags") or [])]
+    )
+    if not found:
+        return []
+    shown = ", ".join(found[:5]) + (", ..." if len(found) > 5 else "")
+    return [
+        f"the run declares {len(found)} model(s) or test(s) of sources read live and never stored ({shown}), "
+        "which a lake build never has (ADR 0009)"
+    ]
 
 
 def _check_expected(
