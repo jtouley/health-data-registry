@@ -167,11 +167,11 @@ def test_mmwr_calendar_model_follows_cdc_rule(year: int, start: date, weeks: int
 
 
 def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
-    rows = _mmwr(2015, 2030)
+    rows = _mmwr(1997, 2030)
     assert all(b[2] == a[3] + timedelta(days=1) for a, b in zip(rows, rows[1:], strict=False))
-    assert {r[0] for r in rows} == set(range(2015, 2031))
+    assert {r[0] for r in rows} == set(range(1997, 2031))
     project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text())
-    assert (project["vars"]["mmwr_first_year"], project["vars"]["mmwr_last_year"]) == (2015, 2030)
+    assert (project["vars"]["mmwr_first_year"], project["vars"]["mmwr_last_year"]) == (1997, 2030)
     doc = yaml.safe_load((MODELS / "reference" / "mmwr_calendar.yml").read_text())
     (m,) = doc["models"]
     assert m["meta"]["contract"] == "contracts/models/mmwr_calendar.odcs.yaml"
