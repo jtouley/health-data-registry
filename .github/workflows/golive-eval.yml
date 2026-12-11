@@ -132,7 +132,7 @@ jobs:
           [ "$policies" = "branch:main" ] || { echo "::error::The eval environment's deployment branches are not main alone. $owner_step"; exit 1; }
 
   run:
-    name: Run ${{ matrix.dataset }}
+    name: Run one dataset
     needs: [plan, check-env]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
