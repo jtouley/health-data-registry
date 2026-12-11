@@ -30,6 +30,8 @@ from pydantic import (
     model_validator,
 )
 
+from health_data_registry.fetch import MAX_POST_BODY
+
 # The closed set of adapter types (ADR 0016: a new type is a new ADR). adapters.TYPES registers one behaviour for
 # each, and a test checks that the two agree.
 TypeName = Literal["socrata", "odata", "https_csv", "https_file", "html_table", "pdf_table", "tableau", "doi"]
@@ -178,6 +180,159 @@ def _member_path(v: str) -> str:
     return v
 
 
+# ------------------------------------------------------------------------------------ declared POST requests
+# ADR 0021: a publisher read endpoint that serves its data only to a POST is declared here, as data. The ceilings
+# are bounds of this schema (ADR 0021 section 2): they limit what a catalog entry may ask the core to send, and
+# raising one is a change to that record, not a config change.
+
+MAX_BODY_BYTES: Final = (
+    MAX_POST_BODY  # each serialised body: the fetcher's own ceiling, one constant for both
+)
+MAX_BODY_DEPTH: Final = 8  # nesting of objects and lists in a JSON body
+MAX_TEXT: Final = 512  # any one key or text value
+MAX_PARAM_VALUES: Final = 64  # values one parameter fills its list with
+MAX_PARAM_VALUE: Final = 100_000
+MAX_PARAMS: Final = 4
+MAX_ELEMENT_KEYS: Final = 8
+MAX_BODIES: Final = 8  # requests one source sends to its api_url: the only request count
+CONTENT_TYPES: Final[dict[str, str]] = {
+    "json": "application/json; charset=utf-8",
+    "form": "application/x-www-form-urlencoded",
+}
+ElementKind = Literal["number", "text"]
+
+
+class BodyParam(Strict):
+    """A declared parameter: fills the list at one top-level key of every body with one element per integer from
+    ``first`` to ``last``, each shaped by ``each``, as whole JSON values (never text inside a string)."""
+
+    at: str = Field(pattern=r"^/[^/~]{1,64}$")  # a JSON pointer of one step: a top-level key
+    first: int = Field(ge=0, le=MAX_PARAM_VALUE)
+    last: int = Field(ge=0, le=MAX_PARAM_VALUE)
+    each: ElementKind | dict[str, ElementKind]
+
+    @field_validator("each")
+    @classmethod
+    def _element(cls, v: ElementKind | dict[str, ElementKind]) -> ElementKind | dict[str, ElementKind]:
+        if isinstance(v, dict):
+            if not 0 < len(v) <= MAX_ELEMENT_KEYS:
+                raise ValueError(f"an element shape has 1 to {MAX_ELEMENT_KEYS} keys")
+            # Its keys are body keys like any other: text of bounded length, never a credential's name.
+            _checked_value(dict.fromkeys(v, 0), 1, "a parameter's element shape")
+        return v
+
+    @model_validator(mode="after")
+    def _bounded(self) -> BodyParam:
+        if self.last < self.first:
+            raise ValueError(f"a parameter range ends ({self.last}) before it starts ({self.first})")
+        if self.last - self.first + 1 > MAX_PARAM_VALUES:
+            raise ValueError(f"a parameter range may hold at most {MAX_PARAM_VALUES} values")
+        return self
+
+    @property
+    def key(self) -> str:
+        return self.at[1:]
+
+    def elements(self) -> list[Any]:
+        def one(kind: ElementKind, n: int) -> int | str:
+            return n if kind == "number" else str(n)
+
+        each = self.each
+        if isinstance(each, dict):
+            return [{k: one(kind, n) for k, kind in each.items()} for n in range(self.first, self.last + 1)]
+        return [one(each, n) for n in range(self.first, self.last + 1)]
+
+
+def _checked_value(value: Any, depth: int, where: str) -> None:
+    """A declared body value: JSON with whole numbers, bounded depth and text, and no credential-named key."""
+    from health_data_registry.access import _secret
+
+    if depth > MAX_BODY_DEPTH:
+        raise ValueError(f"{where}: the body nests deeper than {MAX_BODY_DEPTH} levels")
+    if value is None or isinstance(value, bool | int):
+        return
+    if isinstance(value, float):
+        raise ValueError(f"{where}: a body holds whole numbers only, not {value!r}")
+    if isinstance(value, str):
+        if len(value) > MAX_TEXT:
+            raise ValueError(f"{where}: a text value may be at most {MAX_TEXT} characters")
+        return
+    if isinstance(value, list):
+        for i, v in enumerate(value):
+            _checked_value(v, depth + 1, f"{where}[{i}]")
+        return
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if not isinstance(k, str) or not k or len(k) > MAX_TEXT:
+                raise ValueError(f"{where}: {k!r} is not a body key (text of 1 to {MAX_TEXT} characters)")
+            if _secret(k):
+                raise ValueError(f"{where}: {k!r} is a credential's name; a declared request carries none")
+            _checked_value(v, depth + 1, f"{where}.{k}")
+        return
+    raise ValueError(f"{where}: {type(value).__name__} is not a JSON value")
+
+
+class PostRequest(Strict):
+    """A declared POST to the source's own ``api_url`` (ADR 0021): fixed bodies, expanded when the catalog loads.
+
+    Nothing here comes from a question, a tool argument, the environment, the clock or a response: the bodies are
+    data in the catalog, and a parameter fills a declared empty list with whole JSON values. The core sends every
+    body; an adapter never holds or chooses one. No header, URL or method other than POST can be declared.
+    """
+
+    method: Literal["POST"]
+    encoding: Literal["json", "form"]
+    bodies: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_BODIES)
+    params: list[BodyParam] = Field(default_factory=list, max_length=MAX_PARAMS)
+
+    @model_validator(mode="after")
+    def _payloads_checked(self) -> PostRequest:
+        keys = [p.key for p in self.params]
+        if len(set(keys)) != len(keys):
+            raise ValueError("each parameter fills a different key")
+        self.payloads()  # every body expands, serialises and fits, or the catalog entry is refused
+        return self
+
+    @functools.cached_property
+    def _serialised(self) -> tuple[bytes, ...]:
+        import json
+        from urllib.parse import urlencode
+
+        out: list[bytes] = []
+        for i, body in enumerate(self.bodies):
+            where = f"request body {i + 1}"
+            if not body:
+                raise ValueError(f"{where} is empty (a POST with no body is a GET the endpoint should allow)")
+            _checked_value(body, 1, where)
+            filled = dict(body)
+            for p in self.params:
+                if filled.get(p.key) != []:
+                    raise ValueError(f"{where}: a parameter fills {p.at}, which the body must declare as []")
+                filled[p.key] = p.elements()
+            if self.encoding == "form":
+                if not all(isinstance(v, str) for v in filled.values()):
+                    raise ValueError(f"{where}: a form body maps text to text only")
+                data = urlencode(sorted(filled.items())).encode("ascii")
+            else:
+                data = json.dumps(filled, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()
+            if len(data) > MAX_BODY_BYTES:
+                raise ValueError(
+                    f"{where} is {len(data):,} bytes; the most a body may be is {MAX_BODY_BYTES:,}"
+                )
+            out.append(data)
+        if len(set(out)) != len(out):
+            raise ValueError("two request bodies are the same; declare each once")
+        return tuple(out)
+
+    def payloads(self) -> tuple[bytes, ...]:
+        """The exact bytes of each body, in declared order: what is sent and what provenance hashes."""
+        return self._serialised
+
+    @property
+    def content_type(self) -> str:
+        return CONTENT_TYPES[self.encoding]
+
+
 class HttpsFileConfig(Strict):
     """One file over HTTPS: csv or xlsx, alone or as one named member of a zip archive.
 
@@ -198,6 +353,17 @@ class HttpsFileConfig(Strict):
     max_ratio: int = cap(100, ceiling=1_000)
     max_members: int = cap(1_000, ceiling=10_000)
     max_rows: int = cap(1_000_000, ceiling=5_000_000)
+    # A declared POST (ADR 0021), for a publisher whose download answers only a POST; absent: a GET, as before.
+    request: PostRequest | None = None
+
+    @model_serializer(mode="wrap")
+    def _request_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Absent, ``request`` isn't written out, so every GET source's method digest (and snapshot id) stays as it
+        # was (ADR 0021 section 4).
+        data: dict[str, Any] = handler(self)
+        if self.request is None:
+            data.pop("request", None)
+        return data
 
     @field_validator("zip_member")
     @classmethod
@@ -215,6 +381,11 @@ class HttpsFileConfig(Strict):
 
     @model_validator(mode="after")
     def _format_fields(self) -> HttpsFileConfig:
+        if self.expected_sha256 is not None and self.request is not None and len(self.request.bodies) > 1:
+            # One pinned sha256 can match only one answer: each declared body gets its own file.
+            raise ValueError(
+                "expected_sha256 pins one file, so it can't be used with a request that declares more than one body"
+            )
         if (self.format == "xlsx") != (self.sheet is not None):
             raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":
@@ -375,19 +546,56 @@ GENERIC_HEADER_WORDS: Final[tuple[str, ...]] = ("Total", "Totals", "Average", "G
 
 
 class PdfTableSpec(Strict):
-    """Where a PDF table's label columns are and what marks a suppressed cell (reviewed facts, hard rule 1)."""
+    """Where a PDF table's label columns are and what marks a suppressed cell (reviewed facts, hard rule 1).
 
-    group_header: str = "Group"
+    ``cells`` says how the table's cells are found. ``geometry`` (the default): from where the words sit and the
+    horizontal borders under each row, for Word exports with a merged group column (pdf_tables.parse_tables).
+    ``ruled``: every cell is a drawn box, as in CDC's NNDSS annual tables, so the grid itself gives the cells
+    (pdf_tables.parse_ruled); a header or label wrapped over several lines in its box is one cell, its lines
+    joined with a space, and a header of several levels gives each column its stacked cells joined with
+    ``header_separator``. A ruled table may have no group column (``group_header: null``); its rows are then
+    grouped, for reconciliation only, by ``section_rows``: a row whose label matches heads the rows under it,
+    up to the next such row (a region and its states)."""
+
+    cells: Literal["geometry", "ruled"] = "geometry"
+    group_header: str | None = "Group"
     label_header: str = "Disease"
     suppression_marks: list[str] = Field(default_factory=lambda: ["*"])
     trailing_total: str | None = None  # a grand-total row below the table, by its label
     allow_blank: bool = False
     header_words: list[str] = Field(default_factory=lambda: list(GENERIC_HEADER_WORDS))
+    # ruled only: label pattern (fullmatch) of a row heading the rows under it
+    section_rows: str | None = None
+    # ruled only: a header of several levels (a condition over its subtypes) is each column's stacked cells joined
+    # with this; unset, such a header is refused
+    header_separator: str | None = Field(default=None, min_length=1, max_length=10)
 
-    @field_validator("trailing_total")
+    @field_validator("trailing_total", "section_rows")
     @classmethod
     def _total(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)
+
+    @field_validator("header_separator")
+    @classmethod
+    def _separator(cls, v: str | None) -> str | None:
+        # joined headers become condition labels and keys downstream: printable characters only, no line break
+        if v is not None and not v.isprintable():
+            raise ValueError("header_separator must be printable characters on one line")
+        return v
+
+    @model_validator(mode="after")
+    def _cells(self) -> PdfTableSpec:
+        if self.cells == "geometry" and (
+            self.group_header is None or self.section_rows is not None or self.header_separator is not None
+        ):
+            raise ValueError(
+                "a table read by geometry has a group column (group_header), and no section_rows or "
+                "header_separator; "
+                "a table without one is read with cells: ruled"
+            )
+        if self.cells == "ruled" and self.trailing_total is not None:
+            raise ValueError("a ruled table's total rows are inside its grid; trailing_total is for geometry")
+        return self
 
 
 class PdfLive(Strict):
@@ -446,10 +654,19 @@ LONG_FIELDS: Final[tuple[str, str]] = ("column_header", "cell_text")
 
 
 class PdfTableConfig(Strict):
-    """Text PDFs linked from an index page (``api_url``), tables rebuilt from word positions and borders."""
+    """Text PDFs linked from an index page (``api_url``), or each from its own declared item page, tables rebuilt
+    from word positions and borders, or from their drawn cell grid.
 
-    index_link_pattern: str  # fullmatch on the normalised path of each link on the index page
+    ``item_pages``: the documents' landing pages, declared in the catalog (a reviewed list), for a publisher
+    whose own listings don't list the whole series. Each is fetched (kept for provenance, with no records) and
+    must link exactly one document matching ``index_link_pattern``, inside the source's scope; the index page is
+    then not read. A live read takes the item pages in their declared order, and the contract drift check reads
+    the first, so they are declared newest first (``live.order_by: year_in_filename`` reads report file names,
+    which an item page's report needn't have, and is refused with them)."""
+
+    index_link_pattern: str  # fullmatch on the normalised path of each link on the index page or an item page
     max_documents: int = cap(40, ceiling=200)  # more matching links than this: the page changed; refuse
+    item_pages: list[str] = Field(default_factory=list)
     table: PdfTableSpec = Field(default_factory=PdfTableSpec)
     # wide: one record per table row, keyed by each printed column header. long: one record per printed cell
     # (group, label, column_header, cell_text), for tables whose headers change from document to document.
@@ -463,6 +680,44 @@ class PdfTableConfig(Strict):
     @classmethod
     def _pattern(cls, v: str) -> str:
         return safe_pattern(v)
+
+    @field_validator("item_pages")
+    @classmethod
+    def _items(cls, v: list[str]) -> list[str]:
+        for url in v:
+            if not url.lower().startswith("https://"):
+                raise ValueError(f"item page {url!r} must be an https URL")
+        if len(set(v)) != len(v):
+            raise ValueError("an item page is declared twice")
+        return v
+
+    @model_validator(mode="after")
+    def _item_count(self) -> PdfTableConfig:
+        if len(self.item_pages) > self.max_documents:
+            raise ValueError(
+                f"{len(self.item_pages)} item pages, more than max_documents ({self.max_documents})"
+            )
+        if self.item_pages and self.live.order_by != "listed":
+            raise ValueError(
+                "item pages are read in their declared order; live.order_by must be 'listed' with them"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _sections(self) -> PdfTableConfig:
+        t = self.table
+        if (
+            t.cells == "ruled"
+            and t.group_header is None
+            and t.section_rows is None
+            and self.reconcile is not None
+            and self.reconcile.total_rows is not None
+        ):
+            raise ValueError(
+                "a ruled table with no group column checks its subtotals only within sections; with "
+                "reconcile.total_rows, declare the rows heading them in table.section_rows"
+            )
+        return self
 
     @model_validator(mode="after")
     def _long_fields(self) -> PdfTableConfig:
