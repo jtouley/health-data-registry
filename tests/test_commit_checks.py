@@ -289,3 +289,103 @@ def test_generated_refuses_untracked_files_its_checks_would_read(
     # an untracked file only a check that does not run would read is no reason to refuse
     monkeypatch.setattr(cc, "untracked", lambda: ["transform/models/marts/new.sql"])
     assert cc.main(["generated", "README.md"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("status", "runs"),
+    [
+        ("A\tsrc/health_data_registry/new.py\n", True),
+        ("D\tsrc/health_data_registry/old.py\n", True),
+        ("A\tscripts/new_tool.py\n", True),
+        ("A\teval/new.py\n", True),
+        ("M\tscripts/mutate_changed.py\n", True),
+        ("M\tsrc/health_data_registry/tools.py\n", False),  # an edit keeps the module count
+        ("A\ttests/test_new.py\n", False),
+        ("A\tsrc/health_data_registry/data.yaml\n", False),
+        ("A\tdocs/x.md\nM\tREADME.md\n", False),
+        ("", False),
+    ],
+)
+def test_mutation_shards_runs_only_when_the_module_count_or_the_splitter_changes(
+    cc: ModuleType, monkeypatch: pytest.MonkeyPatch, status: str, runs: bool
+) -> None:
+    asked: list[list[str]] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> Any:
+        asked.append(cmd)
+        return SimpleNamespace(returncode=0, stdout=status, stderr="")
+
+    monkeypatch.setattr(cc.subprocess, "run", run)
+    loaded: list[bool] = []
+    fake = SimpleNamespace(
+        all_modules=lambda: ["m"], list_shards=lambda mods: mods, headroom_failure=lambda s: None
+    )
+    monkeypatch.setattr(cc, "load_mutate_changed", lambda: loaded.append(True) or fake)
+    assert cc.main(["mutation-shards"]) == 0
+    assert loaded == ([True] if runs else [])
+    # Renames count as a delete and an add, and deleted files are seen: pre-commit's file list leaves them out.
+    assert asked == [["git", "diff", "--cached", "--name-status", "--no-renames"]]
+
+
+def _tightened(cc: ModuleType, monkeypatch: pytest.MonkeyPatch, **values: int) -> None:
+    """A staged new module, and the real mutate_changed with `values` set on it."""
+    monkeypatch.setattr(cc, "shard_inputs_changed", lambda: ["src/health_data_registry/new.py"])
+    monkeypatch.delitem(sys.modules, "mutate_changed", raising=False)
+    real = cc.load_mutate_changed()
+    monkeypatch.delitem(sys.modules, "mutate_changed", raising=False)
+    for k, v in values.items():
+        setattr(real, k, v)
+    monkeypatch.setattr(cc, "load_mutate_changed", lambda: real)
+
+
+def test_mutation_shards_asks_mutate_changed_s_own_headroom_check(
+    cc: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tightened(cc, monkeypatch, SHARD_HEADROOM=0)
+    assert cc.main(["mutation-shards"]) == 0
+    _tightened(cc, monkeypatch, SHARD_HEADROOM=255)
+    assert cc.main(["mutation-shards"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("mutation shards: --list --all gives") and "raise SHARD_TARGET" in err
+
+
+def test_mutation_shards_reports_a_split_past_the_matrix_limit(
+    cc: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tightened(cc, monkeypatch, MAX_SHARDS=1)
+    assert cc.main(["mutation-shards"]) == 1
+    assert "more than one CI matrix runs (1); raise SHARD_TARGET" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("rc", "branch", "ci", "code"),
+    [
+        (0, "main\n", False, 1),
+        (0, "claude/x\n", False, 0),
+        (0, "mainline\n", False, 0),
+        (1, "", False, 0),  # a detached HEAD: nothing is committed onto a branch
+        (0, "main\n", True, 0),  # CI runs every hook on a checkout of main and commits nothing
+    ],
+)
+def test_not_on_main_refuses_a_commit_on_main_only(
+    cc: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    rc: int,
+    branch: str,
+    ci: bool,
+    code: int,
+) -> None:
+    asked: list[list[str]] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> Any:
+        asked.append(cmd)
+        return SimpleNamespace(returncode=rc, stdout=branch, stderr="")
+
+    monkeypatch.setattr(cc.subprocess, "run", run)
+    if ci:
+        for name, value in (("GITHUB_ACTIONS", "true"), ("GITHUB_RUN_ID", "1"), ("GITHUB_WORKFLOW", "CI")):
+            monkeypatch.setenv(name, value)
+    assert cc.main(["not-on-main"]) == code
+    assert asked == ([] if ci else [["git", "symbolic-ref", "--quiet", "--short", "HEAD"]])
+    assert ("every change lands through a pull request" in capsys.readouterr().err) is bool(code)

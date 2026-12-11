@@ -166,18 +166,21 @@ job that takes seconds has a local twin at commit, and `tests/test_ci_hooks.py` 
 neither a hook nor a stated reason it has none. Each commit
 hook runs at commit only and writes nothing. Most run only when the files they read are staged; `ci-budgets` and
 `contract-versions` run on every commit, because CI judges the whole branch, and return at once when the branch
-changes nothing they read.
+changes nothing they read. `not-on-main` and `mutation-shards` also run on every commit and read git themselves.
 
 At commit (`.pre-commit-config.yaml`):
 
 | Hook | Runs when these change | CI step it mirrors |
 |---|---|---|
-| whitespace, end of file, YAML, TOML, merge markers, large files, private keys, data files | any file | Hooks |
+| whitespace, end of file, LF line endings (`mixed-line-ending --fix=lf`), YAML, TOML, JSON, merge markers, large files, private keys, data files, case conflicts, broken symlinks, shebangs and the executable bit | any file | Hooks |
+| `not-on-main` (`commit_checks.py not-on-main`) | every commit; refuses one on `main`, stands aside in GitHub Actions (CI runs every hook on a checkout of main and commits nothing, so pre-commit-hooks' `no-commit-to-branch` would fail there) | none: every change lands through a pull request |
 | `ruff-check`, `ruff-format`, `mypy` | Python | Hooks |
 | `actionlint`, `shellcheck-present` | `.github/workflows/` | Hooks |
 | `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
 | `ci-budgets` (`scripts/ci_budget.py ratchet`) | every commit; checks only when the branch changes `ci/budgets.yml` or `scripts/ci_budget.py` | Budgets only tighten |
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
+| `mutation-shards` (`commit_checks.py mutation-shards`: `mutate_changed.headroom_failure` on `--list --all`, about a second) | every commit; checks only when the staged change adds or deletes a Python file under `src/`, `scripts/` or `eval/`, or changes `scripts/mutate_changed.py` | Tests: `test_list_all_prints_every_module_as_json` (the shard headroom) |
+| `model-completeness` (`pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, `registry.py`, `transform_gen.py` | Tests: every catalogued source has staging, intermediate and a keyed mart |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Generated files are current (`make contracts`, `make docs`); validate has no CI step of its own (the tests reach it) |
 
 `contract-versions` and `ci-budgets` compare with the merge base of `origin/main` as last fetched; they never fetch,
@@ -186,7 +189,7 @@ so `git fetch origin main` when main has moved. When `generated-current` fails, 
 of its checks reads: stage it if the commit needs it, or move it aside. Its three checks each load the whole registry, so they run at once: a commit
 that touches Python source waits for the slowest (about 3 seconds), not the sum.
 
-In CI only (too slow for a commit): the tests, the dbt build on the fixtures (`make transform`) and the Projects
+In CI only (too slow for a commit): the rest of the tests, the dbt build on the fixtures (`make transform`) and the Projects
 kit (`make kit`). Mutation tests block no commit or merge: they run nightly only
 ([Nightly mutation tests](#nightly-mutation-tests)).
 

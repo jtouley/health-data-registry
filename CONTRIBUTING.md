@@ -34,14 +34,16 @@ publishers and are left out of `make test`; run them with `make test-network`.
 
 The hooks block what CI's Checks job would fail on, each only when what it reads changes:
 
-- **At commit:** whitespace, YAML and TOML checks, merge markers, large files, private keys and data files; ruff
-  and mypy; actionlint with shellcheck on workflows; `uv.lock` in step with `pyproject.toml`; CI budgets only
-  tighten; every changed contract carries its version bump and owner decision (`make contract-versions`); the files
-  `make contracts` and `make docs` generate are current (run the target and stage what it wrote, and leave no
-  untracked file where they read); and
-  `health-data-registry validate`.
-- **In CI only:** the tests, the dbt build on the fixtures and the Projects kit. There is no push hook. Mutation
-  tests block no commit or merge; they run nightly.
+- **At commit:** whitespace, LF line endings, YAML, TOML and JSON checks, merge markers, large files, private keys,
+  data files, file names that differ only in case, broken symlinks, and shebangs that match the executable bit; no
+  commit on main; ruff and mypy; actionlint with shellcheck on workflows; `uv.lock` in step with `pyproject.toml`;
+  CI budgets only tighten; every changed contract carries its version bump and owner decision
+  (`make contract-versions`); the files `make contracts` and `make docs` generate are current (run the target and
+  stage what it wrote, and leave no untracked file where they read); `health-data-registry validate`; every
+  catalogued source has its dbt models (`tests/test_model_completeness.py`); and, when a commit adds or deletes a
+  module, the mutation shards still fit CI's matrix.
+- **In CI only:** the rest of the tests, the dbt build on the fixtures and the Projects kit. There is no push hook.
+  Mutation tests block no commit or merge; they run nightly.
 
 [The PR gate](docs/dev/README.md#what-blocks-at-commit-and-what-in-ci) lists each hook, what triggers it and what
 stays CI-only.

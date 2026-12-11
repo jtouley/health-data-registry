@@ -3,6 +3,8 @@
   python scripts/commit_checks.py contract-versions    # CI's "Contract versions bumped" step, at commit
   python scripts/commit_checks.py ci-budgets           # CI's "Budgets only tighten" step, at commit
   python scripts/commit_checks.py generated FILE...    # CI's "Generated files are current" step, and validate
+  python scripts/commit_checks.py mutation-shards      # the shard headroom test in tests/test_mutate_changed.py
+  python scripts/commit_checks.py not-on-main          # every change lands through a pull request
 
 contract-versions and ci-budgets run on every commit, because the CI steps they mirror judge the whole branch
 against its merge base: a commit of unrelated files after a lone ci/budgets.yml change, or after a decision export,
@@ -25,17 +27,26 @@ slowest. They read the working tree, and pre-commit leaves untracked files in it
 any untracked file sits where a check it runs reads. validate runs against an empty lake, so a snapshot in your
 own lake can neither fail nor pass a commit; `uv run health-data-registry validate` still checks your lake's
 snapshots. None of them writes a file.
+
+mutation-shards runs on every commit and returns at once unless the staged change adds or deletes a Python file
+under src/, scripts/ or eval/, or changes scripts/mutate_changed.py. Then it asks scripts/mutate_changed.py's own
+headroom_failure, as tests/test_mutate_changed.py does, whether `--list --all` still leaves SHARD_HEADROOM shards
+under the matrix limit: a pull request that adds modules otherwise fails that test in CI, half an hour in. It reads
+the working tree, as the test does (about a second). Deleted files are why it is not given the staged files:
+pre-commit leaves them out of the list.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "origin/main"
@@ -45,6 +56,10 @@ BRANCH_PATHS: dict[str, re.Pattern[str]] = {
     "contract versions": re.compile(r"^(contracts/|catalog/|control_plane/)"),
     "CI budgets": re.compile(r"^(ci/budgets\.yml|scripts/ci_budget\.py)$"),
 }
+# mutation-shards: a module added to or deleted from a mutated package (or a script, which may join
+# mutate_changed.MUTATED_SCRIPTS) changes how many shards `--list --all` gives; so does a change to the splitter.
+SHARD_INPUTS = re.compile(r"^(src|scripts|eval)/.*\.py$")
+MUTATE_CHANGED = "scripts/mutate_changed.py"
 # Each check `generated` can run: the files whose change can make it fail, and its arguments to Python.
 GENERATED: dict[str, tuple[re.Pattern[str], list[str]]] = {
     "make contracts would change nothing": (
@@ -209,13 +224,80 @@ def generated(files: list[str]) -> int:
     return 1 if failed else 0
 
 
+def shard_inputs_changed() -> list[str]:
+    """The staged changes that can change how many mutation shards `--list --all` gives (SHARD_INPUTS)."""
+    status = _git_lines("diff", "--cached", "--name-status", "--no-renames")
+    out = []
+    for line in status:
+        kind, _, path = line.partition("\t")
+        if (kind in ("A", "D") and SHARD_INPUTS.search(path)) or path == MUTATE_CHANGED:
+            out.append(path)
+    return out
+
+
+def load_mutate_changed() -> ModuleType:
+    """scripts/mutate_changed.py as a module (registered first: its dataclasses look themselves up there)."""
+    spec = importlib.util.spec_from_file_location("mutate_changed", ROOT / MUTATE_CHANGED)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {MUTATE_CHANGED}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["mutate_changed"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def mutation_shards() -> int:
+    """CI's "--list --all stays SHARD_HEADROOM under MAX_SHARDS" (tests/test_mutate_changed.py), at commit, when
+    the staged change adds or deletes a module or changes the splitter; otherwise it returns at once."""
+    if not shard_inputs_changed():
+        return 0
+    mc = load_mutate_changed()
+    try:
+        failure = mc.headroom_failure(mc.list_shards(mc.all_modules()))
+    except ValueError as e:  # more shards than one matrix runs, or a strange module name
+        failure = str(e)
+    if failure:
+        print(f"mutation shards: {failure}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def not_on_main() -> int:
+    """Refuse a commit on main: every change lands through a pull request (CLAUDE.md). pre-commit-hooks'
+    no-commit-to-branch would do the same, but it also fails CI's `pre-commit run --all-files`, which checks a
+    checkout of main (a push to main, the nightly run) and commits nothing; so in GitHub Actions this stands aside."""
+    if in_github_actions():
+        return 0
+    proc = subprocess.run(
+        ["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode == 0 and proc.stdout.strip() == "main":
+        print(
+            "This commit is on main, and every change lands through a pull request. Move the work to a branch"
+            " (git switch -c <topic>) and commit there.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0  # another branch, or a detached HEAD
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
-    ap.add_argument("check", choices=["ci-budgets", "contract-versions", "generated"])
+    ap.add_argument(
+        "check", choices=["ci-budgets", "contract-versions", "generated", "mutation-shards", "not-on-main"]
+    )
     ap.add_argument("files", nargs="*", help="with generated: the files being committed")
     a = ap.parse_args(argv)
     if a.check == "generated":
         return generated(a.files)
+    if a.check == "mutation-shards":
+        return mutation_shards()
+    if a.check == "not-on-main":
+        return not_on_main()
     return contract_versions() if a.check == "contract-versions" else ci_budgets()
 
 
