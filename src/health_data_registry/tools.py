@@ -1823,9 +1823,14 @@ def suggest_datasets(
         elif not named and not cov.nationwide:
             unknown.append(f"covers {cov.place_words} only; say which place you mean")
         missing = sorted(lvl for lvl in levels if lvl not in e.geography)
-        if missing:
+        if missing and len(missing) == len(levels):
             why_not.append(
                 f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
+            )
+        elif missing:  # it reports at a level the question names ("Detroit"), not at another ("Wayne County")
+            unknown.append(
+                f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}, so it may "
+                "answer for some of the places asked and not others"
             )
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")

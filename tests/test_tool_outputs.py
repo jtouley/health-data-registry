@@ -193,7 +193,7 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
     )
     assert out == {
         "columns": ["source_id", "can_answer", "why", "what_it_supports", *tools.PROVENANCE_COLUMNS],
-        "rows": [["toy_cases", "no", "goes down to nation, state only, not county; covers 2022-2024 only",
+        "rows": [["toy_cases", "no", "covers 2022-2024 only",
                   "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)",
                   "CDC, Toy notifiable condition cases by state and year",
                   "https://data.cdc.gov/d/toy0-toy0", "not fetched yet",
