@@ -694,6 +694,18 @@ def compare_rates(
         got, said = _compare_one(run, engine, ds, s, a_side, b_side, week, metric, crude)
         rows += got
         notes += said
+        if got and year != year_b:
+            between = [
+                y
+                for y, _ in case_definition_years(ds, s.condition)
+                if min(year, year_b) < y <= max(year, year_b)
+            ]
+            if between:
+                notes.insert(
+                    0,
+                    f"'{s.label}' ({ds.id}): the case definition changed in {', '.join(map(str, between))}, between "
+                    "the two years compared: part of any difference may be the definition, not the disease.",
+                )
         adj = s.publisher_age_adjusted
         if adj is not None and dim is not None and adj.by in (None, dim.name):
             # The publisher's age-adjusted figure for the same two groups, beside the crude comparison.
@@ -767,58 +779,38 @@ def get_trend(
             continue
         u = unit(ds, s)
         log_scale = scale_kind(ds, s) != "percent"
-        left: list[str] = []
+        changes = case_definition_years(ds, s.condition)
+        split_at: set[int] = set()
+        crossed: set[int] = set()
         for place in dict.fromkeys(p.place for p in pts):
-            mine = [p for p in pts if p.place == place]
-            weekly = all(p.when.weekly for p in mine)
+            every = [p for p in pts if p.place == place]
+            weekly = all(p.when.weekly for p in every)
             weekly_any = weekly_any or weekly
-            if weekly:
-                mine = mine[-span:]
-            use: list[Point] = []
-            for p in mine:
-                if p.value is None:
-                    left.append(f"{p.when.label}: {_no_value(p, ds)}")
-                elif (why := incomplete_period(p.status)) and not include_provisional:
-                    left.append(
-                        f"{p.when.label}: {why} (value {p.value:g}; include_provisional=true adds it)"
-                    )
-                elif log_scale and p.value <= 0:
-                    left.append(f"{p.when.label}: {p.value:g}, which has no logarithm")
-                elif not weekly and p.when.year is None:
-                    left.append(
-                        f"{p.when.label}: this period's date can't be read, so it is left out of the fit; "
-                        "get_series shows it as published"
-                    )
-                else:
-                    use.append(p)
-            first = use[0].when.day if use and weekly else None
-            times = [
-                ((p.when.day - first).days / 7.0) if first and p.when.day else float(p.when.year or 0.0)
-                for p in use
+            mine_all = every[-span:] if weekly else every
+            parts = _definition_parts(mine_all, changes, weekly=weekly)
+            # A week by its MMWR year; a year (or a span's middle) as _definition_parts reads it.
+            years = [
+                y for p in mine_all if (y := p.when.calendar_year if weekly else p.when.year) is not None
             ]
-            per = "week" if weekly else "year"
-            what = (
-                f"percent change per {per} in the figure (log-linear least squares)"
-                if log_scale
-                else f"change per {per} in {u} (linear least squares; a percent is a share, not a count)"
+            inside = {y for y, _ in changes if years and min(years) < y <= max(years)}
+            if len(parts) > 1:
+                split_at |= inside
+            else:
+                crossed |= inside
+            for mine in parts:
+                # Each fitted part lists only its own points left out, never another part's or place's.
+                rows.append(_published_trend_row(ds, s, place, mine, weekly, include_provisional, []))
+        if split_at:
+            notes.append(
+                f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(split_at)))}; the trend is "
+                "split there and the parts are never joined."
             )
-            row: list[Any] = [place, s.label, f"{mine[0].when.label} to {mine[-1].when.label}" if mine else "",
-                              len(use), None, None, None, what, use[0].value if use else None,
-                              use[-1].value if use else None, u, "; ".join(left), ds.id]  # fmt: skip
-            with_ci = bool(use) and all(p.lower is not None and p.upper is not None for p in use)
-            if with_ci:
-                row[7] += "; weighted by each figure's published 95% interval"
-            try:
-                fit = stats.least_squares_trend(
-                    times,
-                    [float(p.value or 0) for p in use],
-                    log_scale=log_scale,
-                    intervals=[(float(p.lower or 0), float(p.upper or 0)) for p in use] if with_ci else None,
-                )
-                row[4:7] = [_sig(fit.change), _sig(fit.lower), _sig(fit.upper)]
-            except stats.StatsError as e:
-                row[7] = f"not fitted: {e}"
-            rows.append(row)
+        if crossed - split_at:
+            notes.append(
+                f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(crossed - split_at)))}, "
+                "within these weeks; this weekly trend is one fit across the change, so part of it may be the "
+                "definition, not the disease."
+            )
         notes.append(
             f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({u}): {_what(ds, s)}. "
             + (
@@ -864,6 +856,89 @@ def get_trend(
         [*notes, *prior, *run.notes, *_source_notes(engine, run.used)],
         "computed here: a least-squares trend through the publisher's own figures (method in the notes)",
     )
+
+
+def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
+    """The contract's dated case-definition changes for a condition (analysis.case_definition_years; imported
+    here when called, since analysis imports this module)."""
+    from health_data_registry.analysis import case_definition_years as years
+
+    return years(ds, condition)
+
+
+def _definition_parts(
+    points: Sequence[Point], changes: Sequence[tuple[int, str]], *, weekly: bool
+) -> list[list[Point]]:
+    """A yearly series split where the contract's caseDefinitions say the case definition changed, so no line is
+    fitted across a change (analysis._segments for counts); a weekly series (``weekly``, the caller's own test, so a
+    fit and its split never disagree), or one with no recorded change, whole. A point whose year can't be read stays
+    in the first part, where it is listed as left out."""
+    if not changes or weekly:
+        return [list(points)]
+    starts = [y for y, _ in changes]
+    parts: dict[int | None, list[Point]] = {}
+    for p in points:
+        y = p.when.year
+        eff = None if y is None else max((st for st in starts if st <= y), default=None)
+        parts.setdefault(eff, []).append(p)
+    return [parts[k] for k in sorted(parts, key=lambda k: -1 if k is None else k)]
+
+
+def _published_trend_row(
+    ds: Dataset,
+    s: Series,
+    place: str,
+    mine: Sequence[Point],
+    weekly: bool,
+    include_provisional: bool,
+    left: list[str],
+) -> list[Any]:
+    """One fitted row: the least-squares trend through one place's published figures (one definition's years);
+    ``left`` collects the points of this row left out of the fit."""
+    u = unit(ds, s)
+    log_scale = scale_kind(ds, s) != "percent"
+    use: list[Point] = []
+    for p in mine:
+        if p.value is None:
+            left.append(f"{p.when.label}: {_no_value(p, ds)}")
+        elif (why := incomplete_period(p.status)) and not include_provisional:
+            left.append(f"{p.when.label}: {why} (value {p.value:g}; include_provisional=true adds it)")
+        elif log_scale and p.value <= 0:
+            left.append(f"{p.when.label}: {p.value:g}, which has no logarithm")
+        elif not weekly and p.when.year is None:
+            left.append(
+                f"{p.when.label}: this period's date can't be read, so it is left out of the fit; "
+                "get_series shows it as published"
+            )
+        else:
+            use.append(p)
+    first = use[0].when.day if use and weekly else None
+    times = [
+        ((p.when.day - first).days / 7.0) if first and p.when.day else float(p.when.year or 0.0) for p in use
+    ]
+    per = "week" if weekly else "year"
+    what = (
+        f"percent change per {per} in the figure (log-linear least squares)"
+        if log_scale
+        else f"change per {per} in {u} (linear least squares; a percent is a share, not a count)"
+    )
+    row: list[Any] = [place, s.label, f"{mine[0].when.label} to {mine[-1].when.label}" if mine else "",
+                      len(use), None, None, None, what, use[0].value if use else None,
+                      use[-1].value if use else None, u, "; ".join(left), ds.id]  # fmt: skip
+    with_ci = bool(use) and all(p.lower is not None and p.upper is not None for p in use)
+    if with_ci:
+        row[7] += "; weighted by each figure's published 95% interval"
+    try:
+        fit = stats.least_squares_trend(
+            times,
+            [float(p.value or 0) for p in use],
+            log_scale=log_scale,
+            intervals=[(float(p.lower or 0), float(p.upper or 0)) for p in use] if with_ci else None,
+        )
+        row[4:7] = [_sig(fit.change), _sig(fit.lower), _sig(fit.upper)]
+    except stats.StatsError as e:
+        row[7] = f"not fitted: {e}"
+    return row
 
 
 # ---------------------------------------------------------------------------------- age_adjust

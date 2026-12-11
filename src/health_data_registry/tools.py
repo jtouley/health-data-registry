@@ -20,6 +20,7 @@ from typing import Any, Literal, NamedTuple
 import duckdb
 
 from health_data_registry import coverage, geo
+from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
@@ -229,8 +230,8 @@ def plain(e: Exception) -> str:
     if isinstance(e, UnknownDataset):
         # Only the registry's own message is echoed; any other KeyError would leak an internal name.
         return f"{e}. Use search_datasets to see what is available."
-    if isinstance(e, QueryRefused | DeadlineExceeded):
-        return str(e)
+    if isinstance(e, QueryRefused | DeadlineExceeded | LiveReadTooLarge | PageScopeRefused):
+        return str(e)  # each written in plain words with its own next step
     return (
         "The data for this question couldn't be read, so no numbers are shown. Try again; if it keeps "
         "happening, run the Something's wrong helper and mention this question."
