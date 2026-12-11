@@ -26,10 +26,8 @@ from dataclasses import dataclass
 from importlib import resources
 from typing import Any
 
-import yaml
-
 from health_data_registry import geo
-from health_data_registry.registry import Dataset
+from health_data_registry.registry import Dataset, load_yaml
 
 VOCABULARY_FILE = "routing_vocabulary.yaml"
 
@@ -111,7 +109,7 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
 def vocabulary() -> Vocabulary:
     """The routing vocabulary this package ships (routing_vocabulary.yaml), loaded and checked once."""
     text = resources.files("health_data_registry").joinpath(VOCABULARY_FILE).read_text("utf-8")
-    return parse_vocabulary(yaml.safe_load(text))
+    return parse_vocabulary(load_yaml(text))
 
 
 def phrase_pattern(phrases: Iterable[str]) -> re.Pattern[str]:

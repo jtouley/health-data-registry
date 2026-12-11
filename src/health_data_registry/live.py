@@ -28,9 +28,8 @@ from importlib import resources
 from typing import Any, Final
 
 import duckdb
-import yaml
 
-from health_data_registry.registry import Dataset
+from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
 from health_data_registry.store import Manifest, RawFetch
 
@@ -138,7 +137,7 @@ def compiled_models_file() -> dict[str, Any]:
     """live_models.yml, read once per process: the raw relation's name and provenance columns, and every live-only
     source's compiled staging, intermediate and mart."""
     text = resources.files("health_data_registry").joinpath(LIVE_MODELS).read_text(encoding="utf-8")
-    return dict(yaml.safe_load(text) or {})
+    return dict(load_yaml(text) or {})
 
 
 def compiled_models() -> dict[str, Any]:
