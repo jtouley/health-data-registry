@@ -115,6 +115,13 @@ outputPorts:
     contractId: cdc_foodnet_annual
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_haicviz_candidemia
+    description: HAICViz - Candidemia (candidemia incidence, deaths, Candida species and antifungal resistance, Emerging Infections Program).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_haicviz_candidemia
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
