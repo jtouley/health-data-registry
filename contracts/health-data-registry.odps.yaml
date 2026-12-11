@@ -1,6 +1,7 @@
-# ODPS data product: the open health data hub on Hugging Face, and the output ports it serves. Each port is one
-# catalogued source; its contract is the ODCS file in this folder whose id is the port's contractId. Follows the
-# Bitol ODPS v1.1.0.
+# ODPS data product: the open health data hub on Hugging Face, and the output ports it serves. A source port is one
+# catalogued source; its contract is the ODCS file in this folder whose id is the port's contractId. A data
+# product's port (one naming its dataProduct, below) is a dbt view; its contract is the model contract in
+# contracts/models/ whose id is the port's contractId. Follows the Bitol ODPS v1.1.0.
 # tests/test_publish.py checks every port against the catalog and contracts, so the two never drift apart.
 apiVersion: v1.1.0
 kind: DataProduct
@@ -378,7 +379,26 @@ outputPorts:
     contractId: cdc_beam_report
     customProperties:
       - {property: hosted, value: true}
+  # Data products' ports (ADR 0020, proposed in PR #397): each a curated dbt view over the facts, with its own model contract in
+  # contracts/models/. No tool reads them yet and the hub publishes none, so none is hosted.
+  - name: respnet_hospitalization_rates
+    description: Respiratory viruses, first port. RESP-NET's laboratory-confirmed COVID-19, influenza and RSV hospitalization rates per 100,000 catchment population, by site, season and MMWR week, age, race and ethnicity and sex, with the rate type (observed, age-adjusted or estimated) on every row.
+    type: tables
+    version: 0.1.0
+    contractId: respnet_hospitalization_rates
+    customProperties:
+      - {property: dataProduct, value: respiratory_viruses}
+      - {property: hosted, value: false}
 customProperties:
+  - property: dataProducts
+    description: >-
+      The topic products the facts are curated into, each answering one physician question across its sources. A
+      product's ports keep every measure separate and labelled by source, unit and method: nothing is summed across
+      sources or measures, and no source is ranked above another (ADR 0004, ADR 0018).
+    value:
+      - id: respiratory_viruses
+        name: Respiratory viruses
+        question: How busy are COVID-19, flu and RSV, nationally and in Detroit?
   - property: hub
     value: One Hugging Face dataset; each source in its own folder (<source>/data/<source>.parquet) with its card.
   - property: releases

@@ -1,0 +1,55 @@
+# Hand-written dbt unit tests of respnet_hospitalization_rates, the first output port of the respiratory viruses data
+# product (contracts/models/respnet_hospitalization_rates.odcs.yaml). The port keeps exactly the fact's rate rows: the
+# clinical-outcome percents stay in fct_cdc_respnet. Nothing is summed: a site's rate and its all-sites rate stay two
+# rows, and an unpublished rate stays empty with its status. Each network is named as a virus, an unknown network is
+# shown as published, and a weekly row gets its MMWR year and week whichever way the date is written, while a season
+# row keeps empty calendar columns.
+version: 2
+unit_tests:
+- name: respnet_hospitalization_rates_keeps_only_rate_rows_and_adds_the_mmwr_week
+  model: respnet_hospitalization_rates
+  given:
+  - input: ref('fct_cdc_respnet')
+    format: sql
+    rows: |
+      select 'FluSurv-NET' as "network", '2025-26' as "season", 'Week Ending Date' as "period_kind", '2026-01-03' as "period", 'week' as "period_grain", 'Michigan' as "site", 'MICHIGAN' as "place_key", 'a site' as "partial_place_note", false as "is_total_row", 'Overall' as "age_group", 'All' as "race_ethnicity", 'All' as "sex", 'Weekly Rate' as "measure", 'Rate per 100,000' as "unit", 'Observed' as "rate_type", 3.2::double as "estimate", 'published' as "value_status", 's1' as "snapshot_id", 'h1' as "raw_sha256"
+      union all
+      select 'FluSurv-NET', '2025-26', 'Week Ending Date', '2026-01-03T00:00:00.000', 'week', 'Overall', 'OVERALL', 'a site', true, 'Overall', 'All', 'All', 'Weekly Rate', 'Rate per 100,000', 'Observed', 4.1, 'published', 's1', 'h1'
+      union all
+      select 'COVID-NET', '2025-26', 'Season', '2025-26', 'season', 'COVID-NET', 'COVID-NET', 'a site', true, 'Overall', 'All', 'All', 'Cumulative Rate', 'Rate per 100,000', 'Estimated', null, 'not published: the publisher''s cell is empty', 's2', 'h2 h3'
+      union all
+      select 'RSV-NET', '2025-26', 'Season', '2025-26', 'season', 'Michigan', 'MICHIGAN', 'a site', false, 'All', 'All', 'Female', 'In-Hospital Death', 'Percent', null, 0.0, 'published', 's2', 'h2 h3'
+      union all
+      select 'Toy-NET', '2025-26', 'Week Ending Date', '2026-01-03', 'week', 'Michigan', 'MICHIGAN', 'a site', false, 'Overall', 'All', 'All', 'Weekly Rate', 'Rate per 100,000', 'Age-Adjusted', 1.0, 'published', 's1', 'h1'
+  - input: ref('mmwr_calendar')
+    format: sql
+    rows: |
+      select 2025::bigint as "mmwr_year", 53::bigint as "mmwr_week", date '2025-12-28' as "week_start", date '2026-01-03' as "week_end"
+      union all
+      select 2026::bigint, 1::bigint, date '2026-01-04', date '2026-01-10'
+  expect:
+    rows:
+    - {source_id: cdc_respnet, condition: Influenza, network: FluSurv-NET, period: '2026-01-03', mmwr_year: 2025, mmwr_week: 53, week_start: '2025-12-28', week_end: '2026-01-03', site: Michigan, is_total_row: false, measure: Weekly Rate, rate_type: Observed, rate: 3.2, value_status: published, snapshot_id: s1}
+    - {source_id: cdc_respnet, condition: Influenza, network: FluSurv-NET, period: '2026-01-03T00:00:00.000', mmwr_year: 2025, mmwr_week: 53, week_start: '2025-12-28', week_end: '2026-01-03', site: Overall, is_total_row: true, measure: Weekly Rate, rate_type: Observed, rate: 4.1, value_status: published, snapshot_id: s1}
+    - {source_id: cdc_respnet, condition: COVID-19, network: COVID-NET, period: '2025-26', mmwr_year: null, mmwr_week: null, week_start: null, week_end: null, site: COVID-NET, is_total_row: true, measure: Cumulative Rate, rate_type: Estimated, rate: null, value_status: 'not published: the publisher''s cell is empty', snapshot_id: s2}
+    - {source_id: cdc_respnet, condition: as published (see network), network: Toy-NET, period: '2026-01-03', mmwr_year: 2025, mmwr_week: 53, week_start: '2025-12-28', week_end: '2026-01-03', site: Michigan, is_total_row: false, measure: Weekly Rate, rate_type: Age-Adjusted, rate: 1.0, value_status: published, snapshot_id: s1}
+- name: respnet_hospitalization_rates_names_each_network_as_its_virus
+  model: respnet_hospitalization_rates
+  given:
+  - input: ref('fct_cdc_respnet')
+    format: sql
+    rows: |
+      select 'COVID-NET' as "network", '2025-26' as "season", 'Season' as "period_kind", '2025-26' as "period", 'season' as "period_grain", 'Overall' as "site", 'OVERALL' as "place_key", 'a site' as "partial_place_note", true as "is_total_row", 'Overall' as "age_group", 'All' as "race_ethnicity", 'All' as "sex", 'Cumulative Rate' as "measure", 'Rate per 100,000' as "unit", 'Observed' as "rate_type", 10.0::double as "estimate", 'published' as "value_status", 's1' as "snapshot_id", 'h1' as "raw_sha256"
+      union all
+      select ' RSV-NET ', '2025-26', 'Season', '2025-26', 'season', 'Overall', 'OVERALL', 'a site', true, 'Overall', 'All', 'All', 'Cumulative Rate', 'Rate per 100,000', 'Observed', 2.0, 'published', 's1', 'h1'
+      union all
+      select 'Combined', '2025-26', 'Season', '2025-26', 'season', 'Overall', 'OVERALL', 'a site', true, 'Overall', 'All', 'All', 'Cumulative Rate', 'Rate per 100,000', 'Observed', 15.0, 'published', 's1', 'h1'
+  - input: ref('mmwr_calendar')
+    format: sql
+    rows: |
+      select 2026::bigint as "mmwr_year", 1::bigint as "mmwr_week", date '2026-01-04' as "week_start", date '2026-01-10' as "week_end"
+  expect:
+    rows:
+    - {network: COVID-NET, condition: COVID-19, rate: 10.0}
+    - {network: ' RSV-NET ', condition: RSV, rate: 2.0}
+    - {network: Combined, condition: 'COVID-19, influenza and RSV together', rate: 15.0}
