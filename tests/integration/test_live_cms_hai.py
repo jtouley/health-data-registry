@@ -39,8 +39,8 @@ def _getter(host: str) -> Callable[[str], RawFetch]:
 def _read(ds: str) -> tuple[list[str], Rows]:
     entry = load_registry().get(ds).entry
     got = list(pages(entry, _getter(entry.source.host)))
-    assert len(got) == 2 and got[0].records == [], "the metadata page, then the file"
-    data = got[1]
+    assert len(got) == 2 and got[1].records == [], "the file, then the metadata page that named it"
+    data = got[0]
     assert data.provenance["resolved_from"] == entry.source.api_url
     assert data.fetch.url.endswith("/" + entry.source.extensions[0].args["file_name"])
     rows = [dict(r) for r in data.records]
