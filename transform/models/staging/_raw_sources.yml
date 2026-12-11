@@ -3545,6 +3545,91 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nndss_annual_tables
+    description: 'Raw records of NNDSS Annual Tables of Infectious Disease Data (Table 2, finalized) as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nndss_annual_tables.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Reporting Area
+      - cell_text
+      - column_header
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - failed_checks
+      - printed_table
+      - table_year
+    columns:
+    - name: Reporting Area
+      data_type: varchar
+      description: 'Publisher field Reporting Area, as text; read into reporting_area (Reporting area as printed:
+        a state, New York City, the District of Columbia, a territory, a census region, U.S. Residents, excluding
+        U.S. Territories, U.S. Territories, Non-U.S. Residents, or Total. A case is assigned to the jurisdiction
+        that reported it when the patient''s country of usual residence is the United States, a US territory, unknown
+        or not reported; otherwise to Non-U.S. Residents (footnote *). CDC prints a zero-width space inside ''Non-U.S.
+        Residents'' (after the hyphen); it is kept as printed.)'
+    - name: cell_text
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the cell''s text exactly as printed.; read into cases (Annual
+        reported cases of the condition in the area, as printed, its digit grouping removed (''1,234'' is 1234).
+        Empty where CDC printed a legend code instead (cases_flag); an empty count is never a zero.); cases_flag
+        (CDC''s legend code in place of the count, as printed: ''—'' no reported cases (the reporting jurisdiction
+        did not submit any cases to CDC), N not reportable (by law, statute or regulation in the jurisdiction),
+        U unavailable. Empty beside a printed count. Kept as printed, never turned into a number.)'
+    - name: column_header
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the printed header of the column this cell sits in.; read
+        into condition (The notifiable condition as printed in the column header, its lines joined with a space
+        and footnote marks (†, ‡, §, ¶ and others) kept. Some headers name a case status ('', Confirmed'', '', Probable'')
+        or a total ('', Total''); each is its own series. The footnotes say, for example, that Salmonella Paratyphi
+        infection was reported as paratyphoid fever in 2018. Case definitions: https://ndc.services.cdc.gov/ (note
+        2).)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the PDF was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the PDF''s bytes as CDC Stacks sent them
+        (hard rule 8).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The PDF the cell was read from, on CDC Stacks.)'
+    - name: failed_checks
+      data_type: varchar
+      description: 'Added by the adapter: each check of the table against its own printed totals that this row (or,
+        in the long layout, this cell) failed, as a JSON array of plain sentences; [] when it failed none or none
+        applied. No value is changed by a check.; read into failed_checks (The reader''s checks of the printed table
+        against its own printed totals (a region or U.S. Territories row against the rows under it), as a JSON array
+        of sentences; ''[]'' when the cell passed or could not be checked (a code among the rows summed). Metadata
+        only: no value is ever changed by a check.)'
+    - name: printed_table
+      data_type: varchar
+      description: Publisher field printed_table, as text; read into printed_table (Which Table 2 document the cell
+        was printed in, as its title names it ('Table 2p'). Each document holds a few conditions; together, 2a to
+        2u hold every condition of 2023.)
+    - name: table_year
+      data_type: varchar
+      description: Publisher field table_year, as text; read into table_year (The year the table counts, as printed
+        at the end of its title ('..., 2023'). Source datasets for the 2023 tables were officially closed on November
+        7, 2024 (note 1).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nndss_weekly
     description: 'Raw records of NNDSS Weekly Data as the adapter hands them on, every value as text: the publisher''s
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
