@@ -16,7 +16,13 @@ from typing import Any, Literal
 from health_data_registry import geo, published, stats
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import (
+    PART_YEAR,
+    PERIOD_END_UNSTATED,
+    RUNNING_TOTAL_SO_FAR,
+    Engine,
+    QueryRefused,
+)
 from health_data_registry.registry import BREAKDOWN_AGE_GROUP, Dataset, Registry, Series
 from health_data_registry.tools import (
     Fmt,
@@ -353,8 +359,14 @@ def _provisional(status: str) -> bool:
 
 
 def _in_progress(status: str) -> bool:
-    """A running total for a period that hasn't ended: the total so far, not the period's count."""
-    return status.lower().startswith("provisional: running total so far")
+    """A figure for a period that hasn't ended: a running total so far, or a year whose figure stops before its
+    last day (or whose last day is not stated), never the whole period's count."""
+    return status.lower().startswith((RUNNING_TOTAL_SO_FAR, PART_YEAR, PERIOD_END_UNSTATED))
+
+
+def _part_year(status: str) -> bool:
+    """A year whose figure covers only part of it (a contract's periodThrough), or may."""
+    return status.lower().startswith((PART_YEAR, PERIOD_END_UNSTATED))
 
 
 def _own_count(datasets: Sequence[Dataset]) -> str:
@@ -674,6 +686,11 @@ def _rate_rows(
                 flags.append(f"source flag: {o.flag}")
             if _provisional(o.status):
                 flags.append("provisional: may change")
+            if est is not None and _part_year(o.status):
+                flags.append(
+                    "this rate sets the deaths or cases counted so far against the whole year's population, so it "
+                    "is not comparable with a whole year's rate"
+                )
             rows.append(
                 RateRow(
                     o.place,
@@ -936,6 +953,12 @@ def _compare_rates_counts(
             out_notes[0:0] = _open_definition_notes(a.case_ds, sorted({a.year, b.year}))
     if any(_provisional(x.status) for pair in pairs for x in pair):
         out_notes.append("At least one count is provisional and may change.")
+    out_notes += [
+        f"{place} {yr} covers only part of the year ({status}): its rate, and the ratio and difference beside "
+        "it, set a part year's count against a whole year's population."
+        for place, yr, status in dict.fromkeys((x.place, x.year, x.status) for pair in pairs for x in pair)
+        if _part_year(status)
+    ]
     return _computed(
         cols,
         table,
