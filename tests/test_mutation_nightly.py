@@ -1,4 +1,4 @@
-"""scripts/mutation_nightly.py: the nightly run's base, its survivor issues, and the release gate."""
+"""scripts/mutation_nightly.py: the nightly run's base, its survivor issues, and its gate check (which blocks nothing)."""
 
 from __future__ import annotations
 
@@ -303,17 +303,51 @@ def test_the_gate_fails_closed_on_any_error(mn: ModuleType, capsys: pytest.Captu
 
 
 @reads_workflows
-def test_every_release_path_waits_for_the_gate() -> None:
+def test_no_release_path_waits_for_mutation_tests() -> None:
+    # Mutation tests block nothing (hard rule 13, the maintainer's decisions of 2 Dec 2026): the hub publish, the
+    # v-tag release and the Space deploy never wait for a mutation run.
     wf = ROOT / ".github" / "workflows"
     for name, job in [("release.yml", "build"), ("deploy-space.yml", "deploy"), ("refresh.yml", "publish")]:
+        text = (wf / name).read_text(encoding="utf-8")
+        jobs = yaml.safe_load(text)["jobs"]
+        assert job in jobs, name
+        assert "mutation_nightly.py" not in text, name
+        for job_id, body in jobs.items():
+            needs = body.get("needs", [])
+            needs = [needs] if isinstance(needs, str) else needs
+            assert not any("mutation" in n for n in needs), (name, job_id)
+            assert "mutation" not in job_id, (name, job_id)
+    # Without the mutation gate, each path still publishes nothing until its commit is checked to be on main and
+    # green in CI, by the one shared workflow, so the three can't disagree on what "passed CI" means.
+    for name, job, tag in [
+        ("release.yml", "build", True),
+        ("deploy-space.yml", "deploy", True),
+        ("refresh.yml", "publish", False),
+    ]:
         jobs = yaml.safe_load((wf / name).read_text(encoding="utf-8"))["jobs"]
         needs = jobs[job]["needs"]
-        assert "mutation-gate" in ([needs] if isinstance(needs, str) else needs), name
-        gate = jobs["mutation-gate"]
-        assert gate["permissions"] == {"contents": "read", "actions": "read", "issues": "read"}, name
-        run = gate["steps"][-1]["run"]
-        assert run == 'python3 scripts/mutation_nightly.py gate --repo "${REPO}" --sha "${SHA}"', name
-        assert gate["steps"][-1]["env"]["SHA"] == "${{ github.sha }}", name
+        assert "verify" in ([needs] if isinstance(needs, str) else needs), name
+        verify = jobs["verify"]
+        assert verify["uses"] == "./.github/workflows/verify-main-ci.yml", name
+        assert verify["with"]["tag"] is tag, name
+        assert verify["permissions"] == {"actions": "read", "contents": "read"}, name
+        if tag:
+            assert verify["if"] == "github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')", name
+        else:
+            assert "github.ref == 'refs/heads/main'" in verify["if"], name
+    refresh = yaml.safe_load((wf / "refresh.yml").read_text(encoding="utf-8"))["jobs"]
+    assert "verify" in refresh["report-failure"]["needs"]  # a refused commit opens the failure issue
+    shared = yaml.safe_load((wf / "verify-main-ci.yml").read_text(encoding="utf-8"))
+    assert shared["permissions"] == {"contents": "read"}
+    (check,) = shared["jobs"].values()
+    assert check["permissions"] == {"actions": "read", "contents": "read"}
+    run = check["steps"][-1]["run"]
+    assert 'compare/main...$GITHUB_SHA" --jq .status' in run
+    assert "identical|behind) ;;" in run and "*) echo" in run and "exit 1 ;;" in run
+    assert "actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" in run
+    assert '[ "${passed:-0}" -lt 1 ]' in run
+    assert "^v[0-9]+\\.[0-9]+\\.[0-9]+$" in run
+    assert "${{" not in run  # inputs reach the shell only through env
 
 
 @reads_workflows
