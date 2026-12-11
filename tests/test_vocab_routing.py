@@ -163,7 +163,9 @@ def test_every_real_catalogued_label_compiles_with_its_aggregation_rule() -> Non
                 cm = compile_metric(ds, s.metric, filters=filters, group_by=group)
                 kind = ds.semantic.measure(metric.measure).kind
                 if metric.aggregation == "cumulative_latest":
-                    assert "Weekly counts are never added up" in cm.method
+                    # A running count says weekly counts are never added up; a cumulative rate, weekly rates.
+                    words = "Weekly rates" if kind == "running_rate" else "Weekly counts"
+                    assert f"{words} are never added up" in cm.method and "sum(" not in cm.sql
                 elif kind in ("rate", "percent", "estimate"):
                     assert "not summed" in cm.method and "sum(" not in cm.sql
                 checked += 1

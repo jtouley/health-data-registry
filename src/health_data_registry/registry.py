@@ -20,7 +20,9 @@ from typing import Any, Literal, get_args
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
+from health_data_registry import golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
+from health_data_registry.golive import NOT_ASSESSED, GoLive
 from health_data_registry.source_config import (
     BLOCK_REQUIRED,
     CONFIG_MODELS,
@@ -579,6 +581,27 @@ class ApaCitation(_Strict):
     url: str | None = None
 
 
+class DbtModels(_Strict):
+    """Why a catalogued source has no staging, intermediate or mart model yet, or never will (docs/dev/README.md,
+    Adding a dataset). Every source has all three unless its catalog entry declares this, with its reason;
+    tests/test_model_completeness.py reads it. "pending": the models are on their way, in the issue or pull
+    request tracked_in names; "exempt": a maintainer's decision that the source never gets them."""
+
+    status: Literal["pending", "exempt"]
+    reason: str
+    tracked_in: str | None = None
+
+    @model_validator(mode="after")
+    def _explained(self) -> DbtModels:
+        if not self.reason.strip():
+            raise ValueError("dbt_models.reason says why the source has no dbt models")
+        if self.status == "pending" and not re.fullmatch(r"#\d+", self.tracked_in or ""):
+            raise ValueError(
+                "a pending dbt_models entry names its issue or pull request in tracked_in ('#123')"
+            )
+        return self
+
+
 # Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
 # `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
 Hosting = Literal["public", "private"]
@@ -617,6 +640,8 @@ class CatalogEntry(_Strict):
     # per question (live.py); true, they are kept only in the source's own private store (private.py), never in
     # the public lake or a release. Needs `hosting: private` and a licence that forbids redistribution.
     private_store: bool = False
+    # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
+    dbt_models: DbtModels | None = None
 
     @property
     def tier(self) -> Tier:
@@ -701,6 +726,13 @@ class Column:
     # what it means (code, meaning), e.g. a control-plane export's decision kinds. Not for publisher data, whose
     # codes come from its codebook (flagCodes). dbt checks the values against it (accepted_values).
     code_list: tuple[tuple[str, str], ...] = ()
+    # The property's enum: every value the contract says this column takes, as published (e.g. Detroit's two
+    # legend labels). Place matching uses it to skip a source that can't hold the place asked, without reading it.
+    enum: tuple[str, ...] = ()
+    # customProperties.measureMeaning on a measure column: (what the figure is, what it is not), in plain words
+    # from the publisher's own definition. get_series shows both with every answer that reads the column, so a
+    # figure named like a disease (a wastewater level, a vaccination coverage) never reads as its cases.
+    meaning: tuple[str, str] | None = None
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -846,6 +878,10 @@ class Contract:
     table_shape: str
     open_questions: tuple[str, ...]
     raw: Mapping[str, Any] = field(repr=False, compare=False)
+    # (top-level customProperty, question) for each open question that says which declaration it leaves
+    # unconfirmed, e.g. ("caseDefinitions", "which CSTE definition applies each year ..."): an answer that reads
+    # across that declaration quotes it, rather than assuming the declaration is complete.
+    open_questions_about: tuple[tuple[str, str], ...] = ()
     # The rule, if any, by which the publisher suppresses or marks unreliable values (from its own codebook).
     unreliable: UnreliableSpec = field(default_factory=lambda: UnreliableSpec("none", "Not stated."))
     # What a place means here (e.g. "patient residence"); "unresolved: ..." blocks GBD comparisons by place.
@@ -901,6 +937,20 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     if not isinstance(value, Mapping) or not all(str(v or "").strip() for v in value.values()):
         raise RegistryError(f"{where} must map each label or code to a non-empty text")
     return tuple((str(k), str(v)) for k, v in value.items())
+
+
+def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
+    """customProperties.measureMeaning: {is, isNot}, both plain words, on a measure column only."""
+    if value is None:
+        return None
+    if role != "measure":
+        raise RegistryError(f"{where}: measureMeaning belongs on a measure column")
+    if not isinstance(value, Mapping) or set(value) != {"is", "isNot"}:
+        raise RegistryError(f"{where}: measureMeaning holds exactly 'is' and 'isNot'")
+    is_, is_not = (str(value[k] or "").strip() for k in ("is", "isNot"))
+    if not is_ or not is_not:
+        raise RegistryError(f"{where}: measureMeaning's 'is' and 'isNot' each need plain words")
+    return is_, is_not
 
 
 def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
@@ -991,6 +1041,12 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: noCasesCode must be one of this flag column's flagCodes, quoted from the "
                 "publisher's codebook"
             )
+        enum = p.get("enum") or []
+        if not isinstance(enum, list) or not all(
+            (isinstance(v, Mapping) and isinstance(v.get("value"), str | int)) or isinstance(v, str | int)
+            for v in enum
+        ):
+            raise RegistryError(f"{expected_id}.{name}: enum is a list of values, each {{value: ...}}")
         cols.append(
             Column(
                 name=name,
@@ -1012,6 +1068,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 may_be_empty=may_be_empty,
                 thousands_separator=sep,
                 inline_codes=inline,
+                enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
+                meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
             )
         )
     if not cols:
@@ -1030,7 +1088,8 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         columns=tuple(cols),
         total_rows=None if total_s.lower() == "none" else total_s,
         table_shape=str(obj_custom.get("tableShape", "")),
-        open_questions=tuple(str(q) for q in oq),
+        open_questions=tuple(q for q, _ in _open_questions(oq, expected_id)),
+        open_questions_about=tuple((a, q) for q, a in _open_questions(oq, expected_id) if a),
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
         geography_basis=_text(top_custom.get("geographyBasis")),
@@ -1044,6 +1103,36 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
             frozenset(c.name for c in cols if c.required),
         ),
     )
+
+
+# The top-level customProperties an open question may be marked as about: the ones an answer reads and quotes the
+# question beside (analysis.py, caseDefinitions). A name outside this list, such as a typo, would quietly quote
+# nothing, so it fails to load instead.
+OPEN_QUESTION_ABOUT = frozenset({"caseDefinitions"})
+
+
+def _open_questions(items: Any, where: str) -> list[tuple[str, str]]:
+    """(question, about) for each openQuestions item: a plain string, or {question, about} where `about` names the
+    top-level customProperty the question leaves unconfirmed (the declaration an answer must not take as whole),
+    one of OPEN_QUESTION_ABOUT."""
+    if not isinstance(items, list):
+        raise RegistryError(f"{where}: openQuestions is a list")
+    out: list[tuple[str, str]] = []
+    for q in items:
+        if isinstance(q, Mapping):
+            if set(q) != {"question", "about"} or not all(isinstance(q[k], str) and q[k].strip() for k in q):
+                raise RegistryError(
+                    f"{where}: an openQuestions item is a string, or {{question, about}} with both as text"
+                )
+            if q["about"] not in OPEN_QUESTION_ABOUT:
+                raise RegistryError(
+                    f"{where}: an openQuestions item's about is one of {', '.join(sorted(OPEN_QUESTION_ABOUT))}, "
+                    f"not {q['about']!r}"
+                )
+            out.append((q["question"], q["about"]))
+        else:
+            out.append((str(q), ""))
+    return out
 
 
 def _quality(doc: Mapping[str, Any], where: str) -> tuple[Any, ...]:
@@ -1072,9 +1161,20 @@ def _text(value: Any) -> str | None:
 
 # count: a frequency count, added up. running_count: a running total (year to date), added across places only at
 # a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
+# running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
+# cumulative_latest metric reads it at the period's last week, as it reads a running_count.
 MeasureKind = Literal[
-    "count", "running_count", "maximum", "rate", "estimate", "lower_bound", "upper_bound", "percent"
+    "count",
+    "running_count",
+    "maximum",
+    "rate",
+    "running_rate",
+    "estimate",
+    "lower_bound",
+    "upper_bound",
+    "percent",
 ]
+RUNNING_KINDS = frozenset({"running_count", "running_rate"})
 COUNT_KINDS = frozenset({"count", "running_count", "maximum"})
 
 
@@ -1090,15 +1190,42 @@ class Dimension(_Strict):
     non_additive: bool | None = None
     # Why the values can't be added, in plain clinical words: refusals and describe_dataset show it to clinicians.
     non_additive_reason: str | None = None
+    # Count measures (kind count) that may still be added across this non_additive dimension, because each value of
+    # it holds its own, separate events: a week's deaths are deaths in that week only, so weeks add up even though
+    # a percent for one week never adds to the next. A structural fact of the publisher's table, declared here and
+    # read by query_sql only; every other measure, and every other dimension, is still never added across.
+    additive_measures: list[str] = Field(default_factory=list)
+    # For a time dimension: what one value is, so an analysis reads the period as declared, never guessed from the
+    # value: week (a week's date, its MMWR week by CDC's rule), year, season or school_year (a span of two years,
+    # e.g. 2023-24), survey_cycle (a survey period, e.g. 2015-2016). The marts carry the same declaration.
+    grain: Literal["week", "year", "season", "school_year", "survey_cycle"] | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:
+        if self.grain is not None and self.type != "time":
+            raise ValueError(f"dimension {self.name}: grain only goes on a time dimension")
         if self.non_additive and not (self.non_additive_reason or "").strip():
             raise ValueError(
                 f"dimension {self.name}: non_additive: true needs a non_additive_reason saying why"
             )
         if self.non_additive_reason is not None and not self.non_additive:
             raise ValueError(f"dimension {self.name}: non_additive_reason only goes with non_additive: true")
+        if self.additive_measures and not self.non_additive:
+            raise ValueError(f"dimension {self.name}: additive_measures only goes with non_additive: true")
+        return self
+
+
+class Suppression(_Strict):
+    """The range a publisher suppresses a count in, [low, high] from its codebook, and the column flagging it."""
+
+    low: int
+    high: int
+    flag: str
+
+    @model_validator(mode="after")
+    def _a_range(self) -> Suppression:
+        if not 0 < self.low <= self.high:
+            raise ValueError("suppressed: low and high are whole numbers from 1 up, low no more than high")
         return self
 
 
@@ -1108,6 +1235,22 @@ class Measure(_Strict):
     kind: MeasureKind
     unit: str = ""
     description: str = ""
+    # How the measure may be added up, in plain words, when the kind's default wording would mislead (a count of
+    # one year's cases that is never a total over years unless asked). describe_dataset shows it in place of the
+    # default.
+    added_up: str | None = None
+    # A count the publisher leaves empty when it falls in a range its codebook gives, on rows it marks in a flag
+    # column (NCHS: death counts from 1 to 9, the suppressed note). query_sql then sums the column as a lower
+    # bound, with the flagged rows it left out counted beside it (sql_guard.SumRules.lower_bound), instead of
+    # refusing the sum; an empty value without the flag still stops it. validate checks the range against the
+    # contract's unreliableRule and the flag against its columns.
+    suppressed: Suppression | None = None
+
+    @model_validator(mode="after")
+    def _suppressed_on_a_count(self) -> Measure:
+        if self.suppressed is not None and self.kind != "count":
+            raise ValueError(f"measure {self.name}: suppressed goes only on a count measure")
+        return self
 
 
 class Uncertainty(_Strict):
@@ -1117,8 +1260,9 @@ class Uncertainty(_Strict):
 
 # Measure kinds a publisher may give an uncertainty range for: a metric reading one names its bound measures, or
 # says `uncertainty: none` with a reason, so a published range is never dropped silently (hard rule 2). Rates are
-# included: age-adjusted and estimated rates often come with an interval.
-UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate"})
+# included: age-adjusted and estimated rates often come with an interval, and so are running rates (a season's
+# cumulative rate).
+UNCERTAIN_KINDS = frozenset({"estimate", "percent", "rate", "running_rate"})
 
 
 class Restatement(_Strict):
@@ -1171,6 +1315,16 @@ SeriesMeasure = Literal["cases", "deaths", "rate", "percent", "estimate", "popul
 SERIES_MEASURES: tuple[str, ...] = get_args(SeriesMeasure)
 
 
+class PublisherAgeAdjusted(_Strict):
+    """Where the publisher's own age-adjusted figure for a series is: a metric of the same measure, read with the
+    series' filters. `by`: a dimension the publisher splits only its adjusted figure by (for example race and
+    ethnicity, when it adjusts each group's rate to compare groups); the series' filter on it is dropped and every
+    value of it comes back on its own row, beside the series' own figure for that value."""
+
+    metric: str
+    by: str | None = None
+
+
 class Series(_Strict):
     """How a clinical question ("legionellosis cases in Michigan by year") maps onto one metric.
 
@@ -1199,6 +1353,12 @@ class Series(_Strict):
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
     asked_with: list[str] = Field(default_factory=list)
+    # The publisher's own age-adjusted figure for this series, where it publishes one (age_adjust shows it beside
+    # the series' crude figure, each named for what it is).
+    publisher_age_adjusted: PublisherAgeAdjusted | None = None
+    # The metric that reads this series' figure for each published group (age, sex, onset), where the series'
+    # own metric reads only the total: compare_rates(group_by=...) compares two groups with it.
+    group_metric: str | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -1246,6 +1406,8 @@ class GenericSeries(_Strict):
     # {label} vaccination coverage", so a vaccine named like a disease ("Hepatitis B") never reads as the disease.
     # None: the publisher's label as it is. The condition stays the publisher's label either way.
     label_template: str | None = None
+    publisher_age_adjusted: PublisherAgeAdjusted | None = None  # as on Series
+    group_metric: str | None = None  # as on Series
 
     @field_validator("asked_with")
     @classmethod
@@ -1346,10 +1508,19 @@ class SemanticModel(_Strict):
                     f"metric {metric.name}: single_value_of names unknown dimension {unknown[0]}"
                 )
             if metric.aggregation == "cumulative_latest":
-                if m.kind != "running_count":
-                    raise ValueError(f"metric {metric.name}: cumulative_latest needs a running_count measure")
+                if m.kind not in RUNNING_KINDS:
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest needs a running_count or running_rate measure"
+                    )
                 if metric.order_by is None or metric.order_by not in {d.name for d in self.dimensions}:
                     raise ValueError(f"metric {metric.name}: cumulative_latest needs order_by, a dimension")
+                if isinstance(metric.uncertainty, Uncertainty):
+                    # query._compile_cumulative reads only the running value at its last week, so bounds would be
+                    # dropped without a word (hard rule 2): refused until that path carries them.
+                    raise ValueError(
+                        f"metric {metric.name}: cumulative_latest can't carry uncertainty bounds yet; say "
+                        "uncertainty: none with an uncertainty_reason"
+                    )
                 if metric.restated_by:
                     r = measures.get(metric.restated_by.measure)
                     if r is None:
@@ -1373,6 +1544,14 @@ class SemanticModel(_Strict):
                 b.applies_to(g.bind("(any catalogued condition)", None)) for g in self.generic_series
             ):
                 raise ValueError(f"breakdown by {b.by} applies to no series, so it could never be asked for")
+        kinds = {m.name: m.kind for m in self.measures}
+        for dim in self.dimensions:
+            for name in dim.additive_measures:
+                if kinds.get(name) != "count":
+                    raise ValueError(
+                        f"dimension {dim.name}: additive_measures names {name}, which is not a count measure; only "
+                        "counts of separate events add up, never a running total, rate, percent or estimate"
+                    )
         # A running total kept within each period (cumulative_latest's order_by) makes that dimension one whose
         # per-period counts never add up to the period (late reports reach only the running total): the model
         # declares it non_additive, and every such metric names the same one (query.within_period reads it).
@@ -1385,6 +1564,11 @@ class SemanticModel(_Strict):
                 f"({', '.join(sorted(within))}); order them all by one"
             )
         for w in within:
+            if dims[w].additive_measures:
+                raise ValueError(
+                    f"dimension {w}: a cumulative_latest metric keeps a running total along it, so late reports "
+                    "reach only the running total and no count adds up across it; it can't list additive_measures"
+                )
             if not dims[w].non_additive:
                 raise ValueError(
                     f"dimension {w}: a cumulative_latest metric keeps a running total along it, so counts never "
@@ -1441,6 +1625,23 @@ class SemanticModel(_Strict):
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a {kind}")
             if ser.measure in ("rate", "percent", "estimate") and kind in COUNT_KINDS:
                 raise ValueError(f"series {ser.condition} says {ser.measure} but its metric reads a count")
+            if ser.group_metric is not None and (
+                ser.group_metric not in metrics or metrics[ser.group_metric].measure != met.measure
+            ):
+                raise ValueError(
+                    f"series {ser.condition}: group_metric {ser.group_metric} is not a metric of the same measure"
+                )
+            if (adj := ser.publisher_age_adjusted) is not None:
+                other = metrics.get(adj.metric)
+                if other is None or other.measure != met.measure:
+                    raise ValueError(
+                        f"series {ser.condition}: publisher_age_adjusted names {adj.metric}, which is not a metric "
+                        f"of the same measure as {ser.metric}"
+                    )
+                if adj.by is not None and adj.by not in dims:
+                    raise ValueError(
+                        f"series {ser.condition}: publisher_age_adjusted.by names unknown dimension {adj.by}"
+                    )
         for group in (self.dimensions, self.measures, self.metrics):
             names = [g.name for g in group]
             if len(set(names)) != len(names):
@@ -1540,6 +1741,9 @@ class Dataset:
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
     compatible_from: frozenset[tuple[str, str]] = frozenset()
+    # Whether it passed the go-live gate for this contract text, and what it lacks (golive.py, hard rule 17): the
+    # review and the runs every reader can check. Not assessed (never live) until load_registry sets it.
+    golive: GoLive = NOT_ASSESSED
 
     @property
     def id(self) -> str:
@@ -1562,6 +1766,12 @@ class Dataset:
             spelling_key(a.label) for a in self.entry.conditions.aliases if spelling_key(a.alias) == key
         }
         return [x for x in labels if spelling_key(x) in targets]
+
+    def meaning(self, s: Series | GenericSeries) -> tuple[str, str] | None:
+        """What the figure a series reads is, and what it is not, from its measure column's measureMeaning in the
+        contract; None when the contract declares none."""
+        column = self.semantic.measure(self.semantic.metric(s.metric).measure).column
+        return self.contract.column(column).meaning if column in self.contract.column_names else None
 
     def not_a_human_case_count(self, label: str) -> str | None:
         """Why this label's counts are not cases in people (so no rate per 100,000 people), or None."""
@@ -1612,6 +1822,8 @@ class Registry:
     # or a catalog review no decision records. The server still loads (every answer carries a caveat);
     # `validate` and the CI check fail on any of these.
     decision_problems: tuple[str, ...] = ()
+    # Why the go-live config or run export couldn't be used (golive.py): nothing is live then; `validate` fails.
+    golive_problems: tuple[str, ...] = ()
 
     @property
     def words(self) -> QuestionWords:
@@ -1650,7 +1862,7 @@ class QuestionWords(_Strict):
     question_words: list[str] = Field(default_factory=list)
     geography_words: dict[str, list[str]] = Field(default_factory=dict)
     subgroup_value_noise: dict[str, list[str]] = Field(default_factory=dict)
-    gbd_measures: dict[str, str] = Field(default_factory=dict)
+    gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
@@ -1662,9 +1874,11 @@ class QuestionWords(_Strict):
             raise ValueError(
                 f"_question_words.yaml: {unknown[0]} is not a series measure the models can declare"
             )
-        unknown = [m for m in self.gbd_measures if m not in SERIES_MEASURES]
+        unknown = [m for m in self.gbd_measure_for_series_measure if m not in SERIES_MEASURES]
         if unknown:
-            raise ValueError(f"_question_words.yaml: gbd_measures names {unknown[0]}, not a series measure")
+            raise ValueError(
+                f"_question_words.yaml: gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
         kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
         if kinds:
             raise ValueError(
@@ -1810,6 +2024,27 @@ def check_predicate(sql: str, columns: frozenset[str], *, where: str) -> None:
                 raise RegistryError(f"{where}: predicate function {name!r} is not allowed")
 
 
+def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
+    """A measure's suppressed range is the contract's own rule, so the two can't drift: the contract declares
+    unreliableRule publisher_suppressed, the range ends just below its threshold, and the flag is a contract
+    column."""
+    sup = m.suppressed
+    if sup is None:
+        return
+    rule = contract.unreliable
+    if rule.kind != "publisher_suppressed" or rule.threshold is None or sup.high != rule.threshold - 1:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} declares suppressed {sup.low} to {sup.high}, but the contract's "
+            f"unreliableRule is {rule.kind}"
+            + (f" with threshold {rule.threshold:g}" if rule.threshold is not None else "")
+            + "; the range must end just below a publisher_suppressed threshold"
+        )
+    if sup.flag not in contract.column_names:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names suppressed flag {sup.flag}, not a contract column"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -1838,6 +2073,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
+        _check_suppressed(entry.id, contract, m)
     loc = entry.gbd.location_column
     if loc is not None and loc not in cols:
         raise RegistryError(f"{entry.id}: gbd.location_column {loc} is not a contract column")
@@ -1870,6 +2106,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             )
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
     _check_load_metadata(entry, contract)
+    _check_covariate(entry, semantic)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
@@ -1894,6 +2131,30 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 )
 
 
+# The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
+COVARIATE = "covariate"
+
+
+def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:
+    """A covariate (ADR 0019) is set beside an infectious-disease answer, never answers on its own: no research
+    area but covariate, no conditions, no GBD cause and no series, so get_series, get_rate and the other analysis
+    tools never read it, and its population column is never a denominator."""
+    if COVARIATE not in entry.research_areas:
+        return
+    why = (
+        "a covariate is read beside an infectious-disease answer, never as a topic of its own (hard rule 11, "
+        "ADR 0019)"
+    )
+    if entry.research_areas != [COVARIATE] or entry.id_areas:
+        raise RegistryError(
+            f"{entry.id}: a covariate's only research area is covariate, with no id_areas: {why}"
+        )
+    if entry.conditions.labels or entry.gbd.causes:
+        raise RegistryError(f"{entry.id}: a covariate lists no conditions and no GBD causes: {why}")
+    if semantic.series or semantic.generic_series:
+        raise RegistryError(f"{entry.id}: a covariate's semantic model has no series: {why}")
+
+
 def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
     """A flag reading its number's own publisher field declares inlineCodes, and only such a flag does."""
     by_name = {c.name: c for c in cols}
@@ -1916,8 +2177,9 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles) needs a contract column reading each, typed; and a staging step that adds to the grain
-    (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
+    the source reconciles; an html table's ``row_field`` when the catalog names one) needs a contract column
+    reading each, typed; and a staging step that adds to the grain (wide_to_long's ``key_field``, never the
+    row_field's name) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
     from health_data_registry.adapters.extensions import resolved
@@ -1929,6 +2191,9 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     added = list(t.adds_fields) if t is not None else []
     if getattr(entry.source.config(), "reconcile", None) is not None:
         added.append("failed_checks")
+    row_field = getattr(entry.source.config(), "row_field", None)
+    if row_field is not None:
+        added.append(str(row_field))
     missing = [f for f in added if f not in by_field]
     if missing:
         raise RegistryError(
@@ -1945,6 +2210,11 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     for ext, args in resolved(entry.source.extensions, "staging"):
         reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
         step = ext.run(args, "raw", reads)
+        if row_field is not None and str(row_field).casefold() in {f.casefold() for f in step.key_fields}:
+            raise RegistryError(
+                f"{entry.id}: the html table's row_field {row_field} is also the field staging extension {ext.name} "
+                "makes; give the row_field another name"
+            )
         for f in step.key_fields:
             if not any(c.name in keyed for c in by_field.get(f, [])):
                 raise RegistryError(
@@ -1964,15 +2234,23 @@ def load_registry(root: Path | None = None) -> Registry:
         datasets[ds.id] = ds
     _check_hosts_agree(datasets.values())
     log, problems = _owner_decisions(root)
-    decided = {k: _decided(ds, log, damaged=bool(problems)) for k, ds in datasets.items()}
+    state = golive.load_state(root)
+    ready = {k: golive.assess(ds, state) for k, ds in datasets.items()}
+    decided = {
+        k: _decided(ds, log, damaged=bool(problems), passed=_eval_reviewed(ready[k]))
+        for k, ds in datasets.items()
+    }
     problems += [why for _, why in decided.values() if why]
     for why in problems:
         logger.warning("owner decisions: %s", why)
+    for why in state.problems:
+        logger.warning("go-live gate: %s", why)
     return Registry(
         root=root,
-        datasets={k: ds for k, (ds, _) in decided.items()},
+        datasets={k: _passed(ds, ready[k]) for k, (ds, _) in decided.items()},
         decisions=log,
         decision_problems=tuple(problems),
+        golive_problems=state.problems,
     )
 
 
@@ -2002,11 +2280,20 @@ def _owner_decisions(root: Path) -> tuple[DecisionLog, list[str]]:
     return log, []
 
 
-def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, str | None]:
+def _eval_reviewed(ready: GoLive) -> bool:
+    """The contract's exact text passed the go-live runs, which are its review (hard rule 3 as of 2 Dec 2026)."""
+    return ready.ready and bool(ready.passing_sets)
+
+
+def _decided(
+    ds: Dataset, log: DecisionLog, *, damaged: bool, passed: bool = False
+) -> tuple[Dataset, str | None]:
     """The dataset with what the maintainer decided: its review state for this exact contract text (hard rule 3)
     and the earlier texts its readers may read; and, when the catalog claims a review no decision records, why.
     That dataset is then shown as a draft with a caveat, never refused, so one entry can't stop the server."""
-    state = log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
+    state = (
+        "reviewed" if passed else log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
+    )
     caveats = list(ds.entry.caveats)
     problem = None
     if damaged:
@@ -2032,6 +2319,12 @@ def _decided(ds: Dataset, log: DecisionLog, *, damaged: bool) -> tuple[Dataset, 
         ),
         problem,
     )
+
+
+def _passed(ds: Dataset, ready: GoLive) -> Dataset:
+    """The dataset with its go-live readiness (its review state was already set by _decided: a contract whose exact
+    text passed the go-live runs is reviewed; otherwise a maintainer's recorded review, if any; else a draft)."""
+    return replace(ds, golive=ready)
 
 
 def _check_hosts_agree(datasets: Iterable[Dataset]) -> None:

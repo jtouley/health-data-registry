@@ -2,11 +2,12 @@ dataset: cdc_heptracker
 # 0.1.0: first draft. Every figure is read from its one published cell, with CDC's code beside it where no number was
 # published; nothing is ever added. Each condition has its own named series for cases or deaths, nationwide and by
 # state, so a case count and a death count are never shown under one name.
-# 0.2.0: the nationwide figures by sex and by age group (CDC's Sex and AgeGroups groupings), read through their own
+# 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
+# 0.3.0: the nationwide figures by sex and by age group (CDC's Sex and AgeGroups groupings), read through their own
 # metrics, so get_series answers a question about women or an age group from CDC's own subgroup rows.
-version: 0.2.0
+version: 0.3.0
 dimensions:
-  - {name: year, column: year, type: time, non_additive: false, description: "Year."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Year."}
   - name: condition
     column: condition
     type: categorical
@@ -96,19 +97,21 @@ metrics:
     # Structural: the contract has no interval column.
     uncertainty_reason: "CDC's HepTracker table gives no confidence interval for these rates."
   # One published subgroup's nationwide figure (grouping Sex or AgeGroups, its value in stratum), for the
-  # breakdowns below; each row read from its one published cell, never added.
+  # breakdowns below; each row read from its one published cell, never added. Each metric keeps to those two
+  # groupings by itself, so read on its own it never mixes in Area, SexAgeGroups, RaceEth or risk-exposure rows;
+  # the breakdown pins one of the two.
   - name: group_case_count
     description: "Cases of one condition reported to NNDSS nationwide in one published subgroup (a sex or an age group), with CDC's code where no count was published; never added."
     measure: hep_count
     aggregation: none
     exclude_total_rows: true
-    filters: ["case_or_death = 'Case'"]
+    filters: ["case_or_death = 'Case'", "grouping IN ('Sex', 'AgeGroups')"]
   - name: group_case_rate
     description: "Reported cases of one condition per 100,000 nationwide in one published subgroup, with CDC's code where no rate was published; never added."
     measure: hep_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["case_or_death = 'Case'"]
+    filters: ["case_or_death = 'Case'", "grouping IN ('Sex', 'AgeGroups')"]
     uncertainty: none
     # Structural: the contract has no interval column.
     uncertainty_reason: "CDC's HepTracker table gives no confidence interval for these rates."
@@ -117,13 +120,13 @@ metrics:
     measure: hep_count
     aggregation: none
     exclude_total_rows: true
-    filters: ["case_or_death = 'Death'"]
+    filters: ["case_or_death = 'Death'", "grouping IN ('Sex', 'AgeGroups')"]
   - name: group_death_rate
     description: "Deaths from one viral hepatitis condition per 100,000 nationwide in one published subgroup, with CDC's code where no rate was published; never added."
     measure: hep_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["case_or_death = 'Death'"]
+    filters: ["case_or_death = 'Death'", "grouping IN ('Sex', 'AgeGroups')"]
     uncertainty: none
     # Structural: the contract has no interval column.
     uncertainty_reason: "CDC's HepTracker table gives no confidence interval for these rates."

@@ -4,7 +4,7 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.1.0
+version: 0.2.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
@@ -19,7 +19,9 @@ measures:
 # is handed to the IHME GBD connector with the connector's own measure name (get_cause_burden's `measure`), and no
 # source here is offered as a fit for it (hard rule 7: this server never fetches GBD and gives no verdict).
 modelled_measures:
-  - {measure: dalys, words: [daly, dalys, "disability adjusted life years", "disability adjusted life year", burden]}
+  # "burden" alone is not here: clinicians often say it for case counts ("syphilis burden in Michigan").
+  - {measure: dalys, words: [daly, dalys, "disability adjusted life years", "disability adjusted life year",
+                             "burden of disease"]}
   - {measure: ylls, words: [yll, ylls, "years of life lost", "life years lost"]}
   - {measure: ylds, words: [yld, ylds, "years lived with disability"]}
 
@@ -58,14 +60,14 @@ geography_words:
 subgroup_value_noise:
   age_group: [yr, yrs, year, years, age, ages, aged]
 
-# The IHME GBD connector measure that matches each series measure the models declare (the measure argument of
-# get_multi_location_trend and get_cause_burden): get_aligned_with_gbd suggests the GBD call for what was observed.
-gbd_measures:
+# The IHME GBD connector measure that matches a series measure on its own (the measure argument of
+# get_multi_location_trend, get_cause_burden and get_etiology): get_aligned_with_gbd suggests the GBD call in it. Only
+# measures that mean one GBD measure whatever the source are listed: a count of cases is incidence and a count of
+# deaths is deaths. A rate or a percent depends on the source (a death rate, test positivity, a share of isolates
+# resistant), so it is never mapped here (hard rule 1); such rows carry their GBD cause but no suggested call.
+gbd_measure_for_series_measure:
   cases: incidence
-  rate: incidence
   deaths: deaths
-  percent: prevalence
-  estimate: incidence
 
 # Words that ask for figures by a subgroup kind (semantic models' `breakdowns`): suggest_datasets says a source that
 # declares no such breakdown can't answer by that subgroup.

@@ -1202,3 +1202,33 @@ def test_year_followed_by_reports_is_a_year_not_a_count() -> None:
     # Assert
     assert got == ()
     assert as_count == ("2023",)
+
+
+DATED = "location,season,week_ending,label,cases\nToyland,2025-26,2026-11-21T00:00:00.000,Toy fever,45\n"
+
+
+@pytest.mark.parametrize(
+    ("answer", "unmatched"),
+    [
+        ("In the week ending November 21, 2026, Toyland had 45 cases.", ()),
+        ("Week ending Nov 21, 2026: 45 cases.", ()),
+        ("Week ending 21 Nov 2026: 45 cases (2025\u201326 season).", ()),
+        ("Week ending Nov 28, 2026: 45 cases.", ("Nov 28, 2026",)),  # no tool result holds that date
+    ],
+)
+def test_fabrication_reads_written_dates_and_seasons_as_time(answer: str, unmatched: tuple[str, ...]) -> None:
+    # Act
+    got = check_fabrication(answer, [ToolCall("get_series", {})], [DATED])
+    # Assert
+    assert got.unmatched == unmatched
+
+
+def test_fabrication_still_flags_a_self_computed_bound() -> None:
+    # Arrange: the tool gives an estimate and its margin; the reply subtracts them itself.
+    response = "location,year,label,estimate,margin\nToyland,2024,Toy fever,45.1,15.5\n"
+    # Act
+    got = check_fabrication(
+        "Toy fever: 45.1 \u00b1 15.5, so at least 29.6.", [ToolCall("get_series", {})], [response]
+    )
+    # Assert
+    assert got.unmatched == ("29.6",) and got.fabricated

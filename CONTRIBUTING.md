@@ -53,31 +53,32 @@ what stays CI-only.
   ([`mutation.yml`](.github/workflows/mutation.yml)). Survivors open an issue named after your pull request
   (label `mutation-survivors`); kill each with a test, or explain in the issue why it is equivalent, then close
   it. A release waits while one is open.
-- CI is green before the pull request: merge `origin/main`, run the fast checks (the hooks from `make hooks` run
-  ruff, mypy and the changed modules' tests; until [#336](https://github.com/jtouley/health-data-registry/pull/336)
-  lands, also run `make docs`, `make contracts` and `make contract-versions` and check nothing changed), then the
-  commit goes green on `pre-pr/<branch>`, where the full CI run happens once, and only that commit goes to the PR
-  branch ([the pre-PR gate](docs/dev/README.md#the-pre-pr-gate)). `make precheck` is optional: the full CI run
-  locally.
+- CI is green before the pull request: merge `origin/main`, commit through the hooks, push to `pre-pr/<branch>`,
+  and only the commit that went green there goes to the PR branch
+  ([the pre-PR gate](docs/dev/README.md#the-pre-pr-gate)). Pre-pr CI fails on generated files or contract versions
+  out of date, so running `make docs`, `make contracts` or `make contract-versions` first only saves a red run.
+  `make precheck` is optional: the full CI run locally.
 - **New features and bug fixes add tests.** A bug fix includes a test that fails without it.
 - No data is committed. Snapshots live in the Hugging Face dataset, and only for sources whose terms allow it
   (see [licenses/README.md](licenses/README.md)). Small hand-written fixtures in `tests/` are the exception.
 - No patient data, anywhere: not in issues, tests, fixtures or examples.
-- The pull request template is filled in, including which skills were used and what each changed.
+- The pull request template is filled in.
 
 ## Review
 
 Every change, including the maintainer's, lands through a pull request; nothing is pushed straight to main. Each pull
 request gets one review round, then one round of fixes, and then it is merged. Each review comes from a fresh agent
-and is posted on the pull request in full, by that agent, unedited. A round is at most three reviews: a code review
-always, one area review chosen by the paths your change touches (security-sensitive code first, then data, then CI
-and merge gating, then docs), and a second area review only when the change spans two of those areas
-([CLAUDE.md](CLAUDE.md#how-changes-land), item 2). A change in none of those areas gets the code review only. For
-data changes, the evaluation's sealed question sets (`make eval` checks them) are the functional review. The fix round is one more fresh agent, started
-with `/fix-round <PR number>`, and it addresses every posted finding.
-Anything the fix round doesn't cover becomes a follow-up issue or a later pull request, which goes through the same
-cycle. There is no second review round, so expect a short, predictable path to merge rather than repeated
-back-and-forth. Every pull request is squash-merged into `main`, and its branch is deleted afterwards.
+that has seen only the pull request, so it reads the change without the author's reasoning, and that agent posts
+it on the pull request in full, unedited. A round is up to three reviews: a code review always, one area review
+chosen by the paths your change touches (security-sensitive code first, then data, then CI and merge gating, then
+docs), and a second area review only when the change spans two of those areas
+([CLAUDE.md](CLAUDE.md#review-round)). A change in none of those areas gets the code review only. For data changes,
+the evaluation's sealed question sets (`make eval` checks them) are the functional review. Then you, the builder,
+run the one fix round ([the fix-round skill](.claude/skills/fix-round/SKILL.md)): answer every posted finding by
+fixing it, filing it as a follow-up or saying why it is not a defect. Anything posted after the fix round starts
+becomes a follow-up issue or a later pull request, which goes through the same cycle. There is no second review
+round, so expect a short, predictable path to merge rather than repeated back-and-forth. Every pull request is
+squash-merged into `main`, and its branch is deleted afterwards.
 
 ## Adding a dataset
 

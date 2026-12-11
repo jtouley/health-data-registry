@@ -8,6 +8,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- `query_sql` counts rows in more ways and adds up the counts a source says add up, and nothing else (sql_guard
+  stays one read-only SELECT with allowlisted functions). A sum whose every row gives only 0 or 1, such as
+  `SUM(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END)` or `SUM((x)::INT)`, counts rows like `COUNT(*)`, so it may
+  group by a flag, group, level or place; any other sum is held to every rule, and every column it reads, tested or
+  not, stops it on an empty value. A count a semantic model marks additive across a dimension (`additive_measures`:
+  NCHS's weekly deaths and deaths from all causes across weeks, with the cause and group pinned) may be summed
+  across it, and describe_dataset lists it; a percent, a sum of ratios, and a sum across causes or groups are still
+  refused. A count with a declared suppression (`suppressed: {low, high, flag}`: NCHS's 1 to 9, flagged in
+  `suppressed`, checked against the contract's unreliableRule) is summed as a lower bound when the sum is a whole
+  output column that nothing else in the query reads, with the flagged rows it left out counted beside it
+  (`deaths_suppressed_rows`) and the range in the method; an empty value without the flag, and any other sum of
+  it, still stops on an empty value. An output name written without AS that is a date word (`COUNT(*) weeks`) is
+  refused with the fix (`COUNT(*) AS weeks`); the query is never rewritten. NCHS semantic model 0.3.0.
 - `query_sql` refuses queries that could build values too large to answer safely (#74): `lpad`/`rpad` lengths
   over 1,000, `string_agg`/`list`/`array_agg` and the other ways to gather a whole column into one value
   (`ARRAY(SELECT ...)`, `max`/`min`/`arg_max`/`arg_min` with a count), `levenshtein`, recursive `WITH`,
@@ -30,6 +43,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
+  routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
+  change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
+  Claude API key, and stores no baseline. DEV is the GraphRAG lab's 60 questions (`eval/dev/routing_dev.jsonl`),
+  now public; a held-out set, sealed with age like TEST, is registered in `eval/routing.py` once written.
 - Every hub release carries `build.json`, the build manifest of the transform build behind it: the snapshot ids
   and raw file hashes it read, the contract and semantic model versions and hashes, the code commit, the dbt and
   DuckDB versions, the dbt settings, and the quality checks it passed. The same inputs always give the same file,
@@ -37,6 +55,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
+  branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
+  fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main
+  and the merge being made (HEAD and every MERGE_HEAD, so an octopus merge too), and the contract-versions hook also
+  looks for decided contract texts in the history being merged in (`contract_check --also-history`). A
+  `git merge --squash` leaves no MERGE_HEAD and is still judged against the old fork point: merge main with
+  `git merge`.
 - `query_sql` refuses a bare name that is the name of a function that reads files, settings or the catalogue
   (`read_csv`, `glob`, `getenv`, `query`, `unnest`, any `duckdb_*` or `pragma_*`, and the other names on a reviewed,
   fixed list) when the query uses it as a column alias, table alias, window or WITH name, and says to choose another
@@ -101,22 +126,32 @@ All notable changes to this project are documented here. The format follows
   - A question for DALYs, YLLs, YLDs, a ranking of causes or deaths gets the IHME GBD connector call as its first
     next step (`outside_registry`), then one line on what this registry holds for the condition. Where a catalog
     entry records that GBD has no cause (`gbd.no_cause`: Lyme disease, vaccination coverage, NCHS percent of
-    deaths), the answer says so and makes up no call. `get_aligned_with_gbd` returns the observed rows even when
-    no GBD cause is mapped, says why, and carries the publisher's lower and upper bounds.
+    deaths), the answer says so and makes up no call; such a note counts only when every source reporting the
+    condition records one and no crosswalk maps it, so COVID-19 deaths keep their GBD call. `get_aligned_with_gbd`
+    returns the observed rows even when no GBD cause is mapped, says why, and carries the publisher's lower and
+    upper bounds. Its suggested call names a GBD measure only where the series measure means one whatever the
+    source (cases: incidence, deaths: deaths); a rate or percent row names its GBD cause and says the matching
+    measure isn't declared. A pathogen hand-off keeps the measure asked (DALYs) and names no empty place list, and
+    a GBD cause named outright ("lower respiratory infections") gets the cause's own call. "Burden" alone is not a
+    DALY word ("burden of disease" is).
   - "Vaccination coverage" and "died" now reach the coverage and NCHS deaths sources (a series' asked-for words
     and their synonyms in `semantic/_question_words.yaml` count, with no other word needed). A deaths question
     marks a source that reports the condition but no deaths as "no" ("holds percent figures, not deaths"). A
     city a source can't be said to report names the nearest place it does (its state).
   - `get_series` takes `sex` and `age_group` and reads the publisher's own subgroup rows where a semantic model
     declares them (`breakdowns`: HepTracker, NHANES, RESP-NET, NCHS deaths). The fixed "no source splits this by
-    sex" refusal is gone.
+    sex" refusal is gone. An age band's open end is kept when matching ("18+" never matches "<18 yr"), and
+    `sex="both"` or `"all"` asks for no subgroup.
   - A plain disease question ("hepatitis B") no longer gets kindergarten vaccination coverage; coverage answers a
     question that asks about vaccination or coverage, and is labelled "Kindergarten Hepatitis B vaccination
     coverage". A nationwide series no longer says "nothing is shown for Michigan" under Michigan rows, and a
     source with no series that reports the condition is named. A broad term naming different conditions
-    ("hepatitis") is asked back; subtypes of one condition ("Q fever, Acute") are all shown, each labelled.
+    ("hepatitis") returns every condition's rows, each labelled, with a note naming the conditions and how to ask
+    for one (hard rule 2); subtypes of one condition ("Q fever, Acute") are all shown, each labelled, and one
+    disease spelled differently by two sources ("Hepatitis A", "Hepatitis, A, acute") is one condition.
   - Declines carry `refused:` and `next_step:` lines and named fields in CSV too. A decline for one source
-    (`source_id`) names the other sources that report the condition (`served_elsewhere`). When every source that
+    (`source_id`) names the other sources that report the condition (`served_elsewhere`); an analysis tool's
+    decline keeps to the source asked for. When every source that
     reports a condition fails, the answer is a decline with each source's reason. "Did you mean: MMR" after MMR is
     gone: a label served as another kind of figure says so. `list_caveats` lists only the asked source's caveats
     (the geography notes moved to the catalog entries they concern). Licences show in plain words.
@@ -125,6 +160,17 @@ All notable changes to this project are documented here. The format follows
     instructions and each answer's presentation rules now forbid arithmetic of the model's own (adding rows,
     rounding ranges, bounds, lags, fractions, recalled codes): a total or difference comes from a tool, which
     works it out when asked. Hashes, snapshot ids and versions stay in the tool results, never in a reply.
+- The analysis tools work on the figures a publisher computes itself, not only on case counts
+  ([#404](https://github.com/jtouley/health-data-registry/pull/404)). `check_signal` applies CDC's
+  historical limits to the 4-week mean of a weekly rate or percent (RESP-NET, NREVSS, NSSP, NCHS), by MMWR week.
+  `get_trend` fits a least-squares line: through the logarithm of a rate or estimate (percent change, as SEER*Stat
+  does) or through a percent (percentage points, Joinpoint's linear model), weighted by the published intervals
+  where they exist, over the latest weeks of a weekly series (`weeks`, default 8). `compare_rates` gives the ratio
+  and difference of two published figures, with Altman and Bland's interval from the published intervals where
+  both have one, at the same MMWR week for a weekly series (`week`). `get_rate` returns the published rate rows.
+  `age_adjust` returns the publisher's own age-adjusted rate beside its crude one where the semantic model declares
+  it (`publisher_age_adjusted`; RESP-NET, semantic model 0.3.0). Each method is chosen from the declared measure,
+  unit and interval, and named in the answer; nothing is branched per source.
 - NNDSS caveat on case status (#174, item 1): it said case status isn't published, but 28 of CDC's own
   condition names carry it (14 end in Confirmed, 11 in Probable, and 3 in Total beside their Confirmed and
   Probable series), and 2 more end in Total without one (Q fever, a total of its Acute and Chronic subtypes, and
@@ -184,6 +230,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Nightly mutation tests split `registry.py` into shards of about 90 estimated mutants instead of 50. On main,
+  `--list --all` lists 215 shards instead of 227. The reason is the coverage model (#290): merged with main it
+  lists 241 shards at 50, past the 240 the headroom check allows, and 223 at 90. Every mutant still runs; only
+  the shards are fewer, and each takes about 5 to 9 minutes plus setup.
 - CI time is a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026).
   The "CI budget" step of "CI result" is gone, so no job or step of a CI run measures time. The nightly
   `.github/workflows/ci-time.yml` (`scripts/ci_time.py`) judges main's newest green CI run against the 20 before
@@ -212,6 +262,33 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_nwss_wval`, CDC's weekly wastewater viral activity level
+  (WVAL) for SARS-CoV-2, influenza A and RSV at each NWSS sampling site, with CDC's category and per-virus
+  cut-offs (data.cdc.gov atcp-73re), on the existing Socrata adapter, with a fact model `fct_cdc_nwss_wval`. Read
+  by sampling site and only for questions about wastewater; no state or national figure is made from the sites.
+- New source, draft (contract not yet reviewed): `cdc_svi_county`, the CDC/ATSDR Social Vulnerability Index 2022
+  for every US county, the first covariate under the widened hard rule 11 (ADR 0019). Read from svi.cdc.gov as
+  config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never
+  answers a question on its own and its ACS population is never a denominator. `suggest_datasets` offers it only
+  beside an infectious-disease source that fits and reports by county, or as unknown beside one whose fit is
+  unknown; `search_datasets` and `describe_dataset` say it is read beside an infectious-disease rate for the same
+  places; and the registry refuses a covariate with a series, conditions or a disease area. Ranks are read as
+  published, -999 becomes no value, and the `dim_cdc_svi_county` mart keys them by county FIPS with the edition
+  and ranking scope on every row; a load from any file but the SVI 2022 U.S. county file fails its contract.
+- New source, draft (contract not yet reviewed): `cdc_abcs_pneumococcal`, CDC's Active Bacterial Core surveillance figures
+  for invasive Streptococcus pneumoniae disease since 1997 (case and death rates, vaccine serotype-group rates,
+  counts, syndromes and antibiotic resistance; data.cdc.gov en3s-hzsr), on the existing Socrata adapter. Every
+  figure is for the ABCs surveillance areas, never called a national or state figure, and nothing is added. It has no
+  GBD cause yet: `get_aligned_with_gbd` says so rather than labelling every figure as lower respiratory infection.
+- Source `cdc_beam_report`: CDC's BEAM Dashboard report data (data.cdc.gov jbhn-e8xn), monthly Salmonella, STEC,
+  Campylobacter, Shigella and Vibrio isolates by state, source type (human, food, animal, environment), isolation
+  site and serotype or species, with outbreak-associated isolates, new multistate outbreaks and isolates analysed
+  by NARMS. Config on the existing `socrata` adapter, with a draft contract, semantic model, generated staging and
+  intermediate, and a fact (`fct_cdc_beam_report`) generated from its model contract. Isolates from people are
+  added only within one pathogen; food, animal and environment isolates are never added to them. The column CDC
+  labels as a percent of isolates with clinically important antimicrobial resistance is kept as published and
+  never read as a percent (its values look like counts: an open question for CDC). The few rows coded 'US' carry
+  a note that they are not a national total.
 - `choose_output_format` (CLI `choose-output-format`) and the "Which format should I aim for?" helper: for one
   project, which output fits now (conference abstract or poster, research letter or brief report, full original
   manuscript, or viewpoint or perspective), from structured answers only. It gives each format's probability of
@@ -241,6 +318,21 @@ All notable changes to this project are documented here. The format follows
   needs a version bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for
   metadata; minor or major for rules, terms or schema); every new owner decision is reclassified from git
   history; the export and the class config each change only in a pull request of their own.
+- New source, draft (contract not yet reviewed): `cdc_tb_reporting_areas`, CDC's verified cases of tuberculosis
+  disease and incidence rates per 100,000 for the United States and each reporting area in 2023 and 2024, from
+  the data table of Reported Tuberculosis in the United States, 2024 (www.cdc.gov), read by the `html_table`
+  adapter and pivoted to one row per year in staging. The United States row (the 50 states and DC) is marked as a
+  total and never added to the states; New York State is shown without New York City; CDC's blank spacer rows are
+  kept, with no place, and say what they are; a load whose United States row no longer reads 'United States1'
+  fails its checks, and a year whose areas don't add up to it is flagged. It is CDC's national count of reported cases, shown beside WHO's modelled estimate
+  (`who_gho_tb_incidence`), never in its place. Its mart `fct_cdc_tb_reporting_areas` is generated from its model
+  contract.
+- `html_table` tables can number their rows (`row_field`), kept as declared metadata, so rows the publisher
+  printed alike stay apart; a name the adapter itself adds, a column of the same name in any case, or a staging
+  step's own field is refused. A place label that a contract maps to the same name with only a footnote marker
+  after it (`renamedLabels`, such as CDC's 'United States1') now matches that place in `get_series`; a rename to
+  any other name never makes a label a whole place. `check-contracts` checks the
+  columns a staging pivot reads, not the ones it makes.
 - New source, draft (contract not yet reviewed): `cdc_nssp_ed_trajectories`, CDC's weekly percent of emergency department
   visits for COVID-19, influenza and RSV with CDC's trend and activity level (NSSP, data.cdc.gov rdmq-nq56), on
   the existing Socrata adapter. State and national answers read CDC's own state and United States rows; county rows
@@ -275,6 +367,46 @@ All notable changes to this project are documented here. The format follows
 - Marts `fct_cdc_nssp_lab_positivity` and `fct_nchs_resp_deaths_pct`, one fact per source with every
   row kept, the publisher's own notes as published, and a `value_status` that says why a value is empty
   ("suppressed" only where a count is empty too; else "not published").
+- Marts `fct_cdc_nndss_weekly`, `fct_cdc_nndss_annual`, `fct_cdc_nrevss_positivity`, `fct_cdc_respnet` and
+  `fct_cdc_nssp_ed_trajectories`, generated from their model contracts (0.1.0, draft): every row kept, total rows
+  marked, each flag with its meaning, each week on the MMWR calendar. NNDSS's year is read once, in dbt
+  (`int_cdc_nndss_weekly_by_mmwr_year`, generated from the semantic model's running-total metric): the
+  year-to-date at the last week with a number, with CDC's flag from that same week, whether the whole table has
+  reached the year's last week (`year_complete`, `value_kind`), and next year's restated count beside it, never in
+  its place, with its own flag, not-reported mark and last week. A restatement read at an earlier week than the
+  year's own tables reach is "partial", a 52-week year after a 53-week one included; one whose label next year's
+  tables don't have, as written, is "no_matching_row", apart from "not_published". Two published spellings of one
+  area in one week are counted (`rows_per_week`) and read in one fixed order, and a data test warns; the period
+  model's kinds are tested against the values it writes. CDC's '-' reads "not reported", never a zero, from the
+  contract's `noCasesCode` (`<flag>_not_reported`, only on a column that declares one, and never beside a
+  published number). NNDSS semantic model 0.3.1: its year and week declare their grains.
+- RESP-NET semantic model 0.3.0: series for the cumulative (observed and age-adjusted) rates and the four
+  clinical-outcome percents; age groups overlap and are never added; the all-ages label of clinical rows is
+  Overall for FluSurv-NET and All for COVID-NET and RSV-NET.
+- The hand-written marts of COVID-19 and RSV adult vaccination coverage, the three Lyme disease county tables,
+  NHANES infectious disease prevalence, NCHS respiratory deaths, NSSP laboratory positivity and HepTracker are now
+  generated from their model contracts (0.2.0) and keyed to the conformed place, condition and time dimensions,
+  with the same rows and values as before. Two status labels changed: the coverage label names CDC's suppression
+  flag exactly as sent (no longer trimmed), and the Lyme state and county markers ('Suppressed', 'Unknown') are
+  read with edge spaces trimmed, while a postal code or FIPS code must match exactly as sent. The coverage facts
+  now carry the vaccine; NHANES carries the nation's place key, and NCHS reads it from its jurisdiction column, so a
+  row for any other jurisdiction says it is not keyed; HepTracker says which place each row covers and what kind
+  (`place_level`: the nation for CDC's Total row, a state or DC, an HHS region such as 'HHS Region 5', or not
+  stated for the other groupings); each Lyme fact names its one condition and keys a five-digit county FIPS code
+  as `place_key` (US-<FIPS>), saying 'not keyed' on every other row. Their catalog entries no longer declare
+  pending dbt models. Status columns can test two things on one row (`all`) and a code's shape (`matches`, exact
+  and untrimmed); a concat may read a column an `all` or `matches` branch has shown is filled.
+- Marts generated from their model contracts (`make contracts`): `fct_cdc_haicviz_cdi`, `fct_cdc_nhsn_ar_hai`,
+  `fct_cdc_schoolvaxview_kindergarten` and the Census population dimension `dim_census_county_pop`. Each keeps
+  every row of its intermediate model, renames or derives each column as its contract declares, and declares how
+  it will key to the conformed place, condition and time dimensions (`conformedDimensions`, ADR 0020); coverage
+  and grain are columns on every row. Their grains are candidate keys, watched by warning-level tests, until a
+  maintainer confirms them. A Census row of a summary level outside the file layout gets no FIPS code and no place
+  key, so it never joins as a county or a state. NHSN's `value_status` shows CDC's suppression flag first and no
+  longer says "no count" where CDC published one. `suggest_datasets` names pooled surveillance sites in plain
+  words. A test checks that every catalogued source has staging, intermediate and a keyed mart, or a reasoned
+  `dbt_models` declaration in its catalog entry. C. difficile (CDI) gets its breakdown series (onset, sex, age,
+  race), CDC's own names for it, and a coverage of the pooled EIP sites, never the United States figure.
 - New source, draft (contract not yet reviewed): `cdc_nssp_lab_positivity`, CDC's weekly NSSP commercial
   laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV by state (data.cdc.gov
   jqxy-cyu2), on the existing Socrata adapter. Read as published and never added; a count or percent CDC

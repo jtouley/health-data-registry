@@ -1,0 +1,20 @@
+# Hand-written dbt unit test of the fact fct_cdc_nrevss_positivity (contracts/models/fct_cdc_nrevss_positivity.odcs.yaml):
+# every row is kept, a published 0 stays a real 0, and an empty percent stays empty and says so.
+version: 2
+unit_tests:
+- name: fct_cdc_nrevss_positivity_keeps_every_row_and_says_whether_a_percent_was_published
+  model: fct_cdc_nrevss_positivity
+  given:
+  - input: ref('int_cdc_nrevss_positivity')
+    rows:
+    - {week_end: 2024-01-06, pathogen: COVID-19, percent_test_positivity: 1.5, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {week_end: 2024-01-13, pathogen: Influenza, percent_test_positivity: null, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {week_end: 2024-01-13, pathogen: RSV, percent_test_positivity: 0.0, is_total_row: false, _snapshot_id: s2, _raw_sha256: h2 h3}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2024, mmwr_week: 1, week_start: '2023-12-31', week_end: '2024-01-06'}
+  expect:
+    rows:
+    - {week_end: 2024-01-06, pathogen: COVID-19, percent_positive: 1.5, value_status: published, snapshot_id: s1, raw_sha256: h1, mmwr_week: 1, period_grain: week}
+    - {week_end: 2024-01-13, pathogen: Influenza, percent_positive: null, value_status: 'not published: the publisher''s cell is empty', snapshot_id: s1, raw_sha256: h1, mmwr_week: null, period_grain: week}
+    - {week_end: 2024-01-13, pathogen: RSV, percent_positive: 0.0, value_status: published, snapshot_id: s2, raw_sha256: h2 h3, mmwr_week: null, period_grain: week}

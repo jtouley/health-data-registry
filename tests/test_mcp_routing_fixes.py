@@ -111,17 +111,25 @@ def _suggest(reg: Registry, question: str, eng: Engine | None = None) -> dict[st
 # ------------------------------------------------------------------------------ hepvax F4: coverage beside disease
 
 
-def test_a_plain_hepatitis_b_question_asks_which_and_never_offers_coverage_as_the_disease(
+def test_a_plain_hepatitis_b_question_shows_each_condition_and_never_offers_coverage_as_the_disease(
     reg: Registry, eng: Engine
 ) -> None:
+    # Hard rule 2: a term naming two conditions returns the rows of both, each labelled, never a question alone.
     out = tools.get_series(
-        reg, eng, condition="hepatitis B", locations=["Kentucky"], year_start=2022, year_end=2023, fmt="json"
+        reg, eng, condition="hepatitis B", locations=["Kentucky"], year_start=2022, year_end=2023
     )
-    assert isinstance(out, dict) and out["refused"] == "ambiguous_condition"
-    assert {"Acute Hepatitis B", "Chronic Hepatitis B"} <= set(out["did_you_mean"])
-    assert VAX not in str(out["available"])
+    rows, notes = _table(out)
+    assert {r["source_id"] for r in rows} == {HEP}
+    assert ("Acute hepatitis B cases reported to CDC (NNDSS), by state", "80", "") in {
+        (r["condition"], r["value"], r["flag"]) for r in rows
+    }
+    assert ("Chronic hepatitis B cases reported to CDC (NNDSS), by state", "", "N") in {
+        (r["condition"], r["value"], r["flag"]) for r in rows
+    }
+    named = next(n for n in notes if "different conditions here" in n)
+    assert "Acute Hepatitis B" in named and "Chronic Hepatitis B" in named and VAX not in named
     # The coverage series is named, with the question that gets it, and never offered as the disease.
-    assert any("Kindergarten Hepatitis B vaccination coverage" in x for x in out["nearest_served"])
+    assert any("Kindergarten Hepatitis B vaccination coverage" in n for n in notes)
 
 
 def test_acute_hepatitis_b_gets_the_disease_rows_only(reg: Registry, eng: Engine) -> None:
@@ -139,10 +147,21 @@ def test_acute_hepatitis_b_gets_the_disease_rows_only(reg: Registry, eng: Engine
 
 
 @pytest.mark.parametrize("term", ["hepatitis", "Hepatitis"])
-def test_a_broad_term_is_asked_back_before_any_number(reg: Registry, eng: Engine, term: str) -> None:
-    out = tools.get_series(reg, eng, condition=term, locations=["Ohio"], fmt="json")
-    assert isinstance(out, dict) and out["refused"] == "ambiguous_condition"
-    assert len(out["did_you_mean"]) > 2 and "rows" not in out
+def test_a_broad_term_names_each_condition_beside_its_rows(reg: Registry, eng: Engine, term: str) -> None:
+    out = tools.get_series(reg, eng, condition=term, year_start=2022, year_end=2022)
+    rows, notes = _table(out)
+    labels = {r["condition"] for r in rows}
+    assert "Acute hepatitis B cases reported to CDC (NNDSS), by state" in labels
+    assert "Acute hepatitis C cases reported to CDC (NNDSS), nationwide" in labels
+    assert any("different conditions here" in n and "ask again with its name" in n for n in notes)
+
+
+def test_one_disease_from_a_source_with_a_crosswalk_and_one_without_is_one_condition(reg: Registry) -> None:
+    # HepTracker's "Hepatitis A" has a GBD crosswalk and NNDSS's "Hepatitis A, acute" may not: still one condition.
+    matches = tools.series_for(reg, "hepatitis A")
+    assert len({ds.id for ds, _ in matches}) > 1
+    assert len(set(tools.condition_groups(matches))) == 1
+    assert tools._conditions_named("hepatitis A", matches) == []
 
 
 def test_hepatitis_b_vaccination_coverage_is_labelled_as_coverage(reg: Registry, eng: Engine) -> None:
@@ -219,8 +238,9 @@ def test_age_adjust_names_the_age_groups_the_publisher_gives(reg: Registry, eng:
     out = analysis.age_adjust(
         reg, eng, condition="Acute Hepatitis C", location="West Virginia", year=2022, fmt="json"
     )
-    assert isinstance(out, dict) and out["refused"] == "no_age_groups"
-    assert any(HEP in x and "age_group" in x for x in out["nearest_served"])
+    # The publisher's own rates answer (#404), and the age groups it publishes are still named beside them.
+    assert isinstance(out, dict)
+    assert any("by age group" in n and HEP in n and "age_group" in n for n in out["notes"])
 
 
 # ------------------------------------------------------------------------------ GBD hand-off (hepvax F6, F11; DEV)
@@ -448,3 +468,103 @@ def test_an_answer_names_the_source_and_keeps_the_audit_record_apart(reg: Regist
     assert "sha256" not in cite[0] and "snapshot" not in cite[0] and "https://" in cite[0]
     assert "sha256" in audit[0] and "snapshot" in audit[0]
     assert "https://" not in name[0]
+
+
+# ------------------------------------------------------------------------------ fix round of #424
+
+
+@pytest.mark.parametrize(
+    ("asked", "matches", "never"),
+    [
+        ("18+", ["18+ yr", "≥18 years", "18 and over"], ["<18 yr", "18-49 yr"]),
+        ("under 18", ["<18 yr"], ["18+ yr"]),
+        ("65 and older", ["65+ yr", "≥65 years"], ["<65 yr", "50-64 yr"]),
+        ("20-29", ["20-29", "20-29 years"], ["20+ yr"]),
+    ],
+)
+def test_an_age_bands_open_end_is_kept_when_matching(
+    reg: Registry, asked: str, matches: list[str], never: list[str]
+) -> None:
+    keys = tools._subgroup_keys(reg, "age_group", asked)
+    assert all(tools._value_key(reg, "age_group", v) in keys for v in matches)
+    assert not any(tools._value_key(reg, "age_group", v) in keys for v in never)
+
+
+@pytest.mark.parametrize("both", ["both", "Both sexes", "all"])
+def test_sex_both_asks_for_no_subgroup(reg: Registry, eng: Engine, both: str) -> None:
+    plain, _ = _table(tools.get_series(reg, eng, condition="Acute Hepatitis C"))
+    rows, _ = _table(tools.get_series(reg, eng, condition="Acute Hepatitis C", sex=both))
+    assert rows == plain and rows
+
+
+@pytest.mark.parametrize("question", ["burden of syphilis in Michigan", "syphilis burden in Michigan 2023"])
+def test_burden_alone_is_not_a_daly_question(reg: Registry, question: str) -> None:
+    assert tools.read_question(reg, question).modelled is None
+
+
+def test_burden_of_disease_still_asks_for_dalys(reg: Registry) -> None:
+    assert tools.read_question(reg, "burden of disease from syphilis in Michigan").modelled == "dalys"
+
+
+def test_only_measures_that_mean_one_gbd_measure_are_mapped(reg: Registry) -> None:
+    # A rate or a percent can be a death rate, test positivity or a share of isolates: never mapped (hard rule 1).
+    assert reg.words.gbd_measure_for_series_measure == {"cases": "incidence", "deaths": "deaths"}
+
+
+@pytest.mark.parametrize("condition", ["COVID-19", "hepatitis B"])
+def test_a_measure_note_never_says_gbd_has_no_cause_for_the_condition(reg: Registry, condition: str) -> None:
+    assert tools.no_gbd_cause(reg, condition) == []
+    out = tools.suggest_datasets(reg, f"how many people died of {condition} in Michigan", fmt="json")
+    assert isinstance(out, dict)
+    assert not any("GBD has no cause for this condition" in n for n in out["notes"])
+    assert not any(c.startswith("No IHME GBD call") for c in out["outside_registry"])
+
+
+def test_lyme_has_no_gbd_cause_and_no_call_is_made_up(reg: Registry, eng: Engine) -> None:
+    assert tools.no_gbd_cause(reg, "Lyme disease")
+    out = tools.get_aligned_with_gbd(reg, eng, condition="Lyme disease", locations=["Michigan"], fmt="json")
+    assert isinstance(out, dict) and "suggested_gbd_call" not in out
+    assert any("no Lyme disease cause" in n for n in out["notes"])
+
+
+def test_a_pathogen_hand_off_keeps_the_measure_and_names_no_empty_places(reg: Registry) -> None:
+    calls = tools.gbd_burden_calls(reg, "rsv", [], None, "dalys")
+    assert calls and all("measure='dalys'" in c and "locations=[]" not in c for c in calls)
+    assert all(c.startswith("get_etiology(") for c in calls)
+
+
+def test_a_cause_named_gets_the_cause_level_call(reg: Registry) -> None:
+    calls = tools._gbd_causes_named(reg, "lower respiratory infections")
+    assert len(calls) == 1 and "get_cause_burden(cause_name='Lower respiratory infections'" in calls[0]
+    assert "get_etiology" not in calls[0]
+
+
+def test_who_hiv_answers_name_the_licence_in_plain_words(reg: Registry) -> None:
+    licence = reg.get("who_gho_hiv_incidence").entry.licence
+    assert licence.plain_name == "WHO's Terms and Conditions for datasets"
+
+
+def test_an_analysis_decline_keeps_to_the_source_asked_for(reg: Registry, eng: Engine) -> None:
+    out = analysis.get_rate(
+        reg, eng, condition="legionellosis", year=2023, source_id="cdc_nrevss_positivity", fmt="json"
+    )
+    assert isinstance(out, dict) and out["refused"] == "unknown_condition"
+    # The source asked for is the one said not to report it; the source that does is named as elsewhere, and a
+    # count series is never called "not counts".
+    assert out["message"].startswith("cdc_nrevss_positivity doesn't report 'legionellosis'")
+    assert "cases figures" not in out["message"]
+    assert out["served_elsewhere"] == ["Legionellosis (cdc_nndss_weekly)"]
+
+
+def test_the_close_column_hint_names_only_the_querys_tables() -> None:
+    from health_data_registry.sql_guard import SqlRefused, guard_sql
+
+    tables = {"a": frozenset({"year", "value"}), "b": frozenset({"mmwr_year"})}
+    with pytest.raises(SqlRefused) as e:
+        guard_sql("SELECT mmwr_yr FROM a", allowed_tables=tables)
+    assert "mmwr_year" not in str(e.value)
+
+
+def test_a_plain_varicella_question_gets_the_disease_not_kindergarten_coverage(reg: Registry) -> None:
+    assert {ds.id for ds, _ in tools.series_for(reg, "varicella")} == {"cdc_nndss_weekly"}
+    assert {ds.id for ds, _ in tools.series_for(reg, "varicella vaccination coverage")} == {VAX}

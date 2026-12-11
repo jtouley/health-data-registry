@@ -16,6 +16,7 @@ licence:
   # licence. Use, copy and distribute for public health purposes; no commercial promotion; only minimal
   # style changes without WHO's written authorization; WHO may end the licence. Never mirrored here.
   id: WHO-dataset-terms
+  name: "WHO's Terms and Conditions for datasets"
   redistribution: false
   terms_url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
 citation: "World Health Organization. Global Health Observatory: New HIV infections (per 1000 uninfected population), indicator SDGHIV. https://ghoapi.azureedge.net/api/SDGHIV (accessed <retrieved_at>)."
@@ -51,3 +52,9 @@ conditions:
 contract: contracts/who_gho_hiv_incidence.odcs.yaml
 semantic_model: semantic/who_gho_hiv_incidence.yaml
 status: draft
+# Every source gets staging, intermediate and mart models (docs/dev/README.md, Adding a dataset); a live-only
+# source's run in memory on each live read (the maintainer's decision of 2 Dec 2026).
+dbt_models:
+  status: pending
+  tracked_in: "#283"
+  reason: "Live only (licence redistribution: false), so nothing is stored; its in-memory dbt models for live reads are being built by the live-models lane, pull request not yet open."

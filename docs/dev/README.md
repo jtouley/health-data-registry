@@ -17,7 +17,7 @@ make check              # what CI runs
 make hooks              # once: uv run pre-commit install (pre-commit and pre-push hooks)
 ```
 
-Every commit, by people, agents and the lead, goes through these hooks; `--no-verify` is never used. Unfinished
+Every commit, by people and agents, goes through these hooks; `--no-verify` is never used. Unfinished
 work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP branch until it passes the hooks.
 
 ## Commands
@@ -125,13 +125,13 @@ pre-pr CI runs, and on a 4-core machine it is slow (the maintainer's decision, 2
    the branch merged with current main (`refs/pull/<n>/merge`), while a pre-pr run tests the branch tip alone, so
    the two agree only when the branch already contains main. If main moves after a green pre-pr run, merge it
    again and repeat the steps below.
-1. **The fast checks.** The hooks (`make hooks`, once per checkout) run ruff and mypy at commit, and ruff, mypy
-   and the tests of the changed modules at a push to `pre-pr/**`. The hooks don't yet check generated files or
-   contract versions ([#336](https://github.com/jtouley/health-data-registry/pull/336) adds them at commit), so
-   before each pre-pr push also run `make docs` and `make contracts` (then `git status` must show nothing changed)
-   and `make contract-versions`. Together they take a few minutes. A merge commit runs no pre-commit hooks, so
-   after merging main run these by hand too. Mutation tests are not in them, as they are not in CI: they run
-   nightly ([CI](#ci)); `make mutate` runs them locally.
+1. **The fast checks.** The hooks (`make hooks`, once per checkout) run the fast steps of CI's Checks job at
+   commit, generated files and contract versions included, and ruff, mypy and the tests of the changed modules at
+   a push to `pre-pr/**` ([below](#what-blocks-at-commit-and-what-at-push)). dbt (`make transform`) and the Projects
+   kit (`make kit`) are not in the hooks: they run on pre-pr CI. Pre-pr CI runs everything again and fails on
+   drift, so running `make docs`, `make contracts` and `make contract-versions` by hand only saves a red pre-pr
+   run. That helps most after merging main: a merge commit runs no pre-commit hooks. Mutation tests are not in the
+   fast checks, as they are not in CI: they run nightly ([CI](#ci)); `make mutate` runs them locally.
 
    **`make precheck`** is optional: the full CI run locally, stopping at the first failure:
    the contract-version check, all pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests
@@ -146,16 +146,17 @@ pre-pr CI runs, and on a 4-core machine it is slow (the maintainer's decision, 2
    `codeload.github.com`; where a session's network blocks either, the step stops there until the packages are
    installed.
 2. **Push to `pre-pr/<branch>`** (`git push origin HEAD:pre-pr/<branch>`). CI and CodeQL run on every push to
-   `pre-pr/**`, against `origin/main`, with only what the change can affect while main has a merge queue (see
-   [CI](#ci) below). This is where the full CI run happens, once. A newer push to the same pre-pr branch cancels the
-   older run and its queued jobs. CodeQL runs here, and again on the PR.
+   `pre-pr/**`, against `origin/main`. While main has no merge queue (`scripts/merge_queue.py` answers on every
+   run), this run is everything; with a queue it is only what the change can affect (see [CI](#ci) below). A
+   newer push to the same pre-pr branch cancels the older run and its queued jobs. CodeQL runs here, and again on the PR.
 3. **When every check is green**, open the PR from that exact commit, or fast-forward the PR branch to it
    (`git push origin <green sha>:<pr-branch>`).
 
-**The PR reuses the whole pre-pr verdict when it tests the same tree.** On a `pull_request` event into `main`, the
-changes job runs main's copy of `scripts/verdict_reuse.py`, while main has a merge queue, which asks the Actions
-API, with the run's own read-only `GITHUB_TOKEN` (`actions: read` only here and on "CI result", which reads this
-run's job times), for a CI run that:
+**While main has no merge queue, a PR's CI runs everything again.** What follows applies only while it has one:
+**the PR then reuses the whole pre-pr verdict when it tests the same tree.** On a `pull_request` event into
+`main`, the changes job runs main's copy of `scripts/verdict_reuse.py`, which asks the Actions API, with the
+run's own read-only `GITHUB_TOKEN` (`actions: read` only here and on "CI result", which reads this run's job
+times), for a CI run that:
 
 - was triggered by a `push` to a `pre-pr/**` branch of this repository (not a fork), from `.github/workflows/ci.yml`;
 - is for exactly the PR's head SHA, taken from the event payload (`github.event.pull_request.head.sha`);
@@ -385,8 +386,8 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   the module: by import, directly or through other modules, scripts/ and tools/ included, or by loading a file by
   path. Either way a test left out can only lower the score, never count a mutant as killed. Shards are named
   `<module>#<k>of<n>@<split>`: the changed functions, split by function, and a big function by the last digit of
-  its mutant numbers, to about 3 minutes of mutants each (`SHARD_TARGET`, smaller for `registry.py`; a shard's job
-  limit is 60 minutes). The split comes from the module's source and the changed functions alone, read with the
+  its mutant numbers, to about 5 minutes of mutants each at the slowest ordinary rate (`SHARD_TARGET`, smaller
+  for `registry.py`; a shard's job limit is 60 minutes). The split comes from the module's source and the changed functions alone, read with the
   same Python 3.12 in `--list` and in every shard; `<split>` is a hash of it, and a shard refuses an id whose
   hash differs from its own split, so an edit made after `--list` fails the shard instead of running the wrong
   mutants. Each shard also checks that every mutant of its module falls in exactly one shard. While a shard runs, `pyproject.toml`
@@ -462,6 +463,16 @@ in sql_guard.py and in registry.py, an allowlist constant in sql_guard.py, a new
 select, whether the nightly mutation run would mutate it, and a time budget. `tests/test_ci_probes.py` checks every
 selection offline; `python scripts/ci_probe.py apply NAME` makes one in a checkout, for a live timing run on a
 pre-pr branch.
+
+**Routing check.** `.github/workflows/routing.yml` is a separate workflow, not part of "CI result" and not
+required. It runs on a pull request into main when `scripts/ci_impact.py` says the change can affect routing
+(its `routing` output: a module the two tools run, the check itself, or catalog/, semantic/, contracts/,
+control_plane/), and by hand from main. It ranks each question's expected datasets with `search_datasets` and
+`suggest_datasets` on main and on the change, and fails if any question ranks lower. It needs no Claude API key
+and no lake. The DEV set's per-question rows go to the job summary; the sealed set's job, in the `routing`
+environment, reports counts only. It runs on `pull_request_target`, so the pull request's code runs only in
+containers without network or secrets; the workflow's header and
+[eval/README.md](../../eval/README.md#the-routing-check) explain why.
 
 **Switching the required checks, and back.** The maintainer changes the `main` ruleset in the same sitting as the
 merge that brings in "CI result":
@@ -574,6 +585,34 @@ make check-contracts
 uv run health-data-registry refresh <id> --max-rows 500
 make check
 ```
+
+The same pull request ships the source's dbt models on every layer (the maintainer's decision of 2 Dec 2026),
+live-only sources included, whose models run in memory on each live read:
+
+- staging and intermediate: `stg_<id>` and `int_<id>`, generated by `make contracts`;
+- a mart that reads `int_<id>`: a fact (`fct_<id>`), or a dimension (`dim_<id>`) for a denominator or covariate
+  that other models join to, such as `dim_census_county_pop`. Write its model contract in `contracts/models/`
+  (starting at 0.1.0) with `{property: source, value: <id>}`, and `make contracts` generates its SQL and tests:
+  each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
+  (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals` or `below`, and whose
+  values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
+  entry as `{catalog: conditions.labels}`). A `concat` reads only columns the source contract declares required,
+  since one empty part would empty the whole value. Nothing about a source is written in code. The mart carries
+  each flag with its meaning, the published interval bounds, the coverage note and the period grain as columns,
+  and declares `conformedDimensions`: for each of place, condition and time, the column that will key it to the
+  conformed dimension (place and condition with `keyedBy`: `key`, `name` or `label`, place optionally with the
+  `level` column; time with its `grain`; condition on the catalog's condition column, time on the semantic model's
+  time dimension), or `{none: <reason>}`. Until the conformed dimensions exist this is a checked declaration, not
+  a tested join. A grain the source contract doesn't declare as a key is a `candidateKey` (a warning-level test),
+  never a `primaryKey`, until a maintainer confirms it. Add dbt unit tests for each derivation and synthetic rows
+  in `tests/fixtures/transform/`. It keeps every row with its flag and what it means, marks total rows and never
+  sums them, and keeps published uncertainty ranges
+  ([ADR 0018](../adr/0018-show-everything-qualify-dont-decide.md)).
+
+`tests/test_model_completeness.py` fails when a catalogued dataset lacks any of the three, or its mart isn't keyed. The only exception is
+declared in the source's own catalog entry, with its reason: `dbt_models: {status: pending, tracked_in: "#123",
+reason: ...}` while the models are on their way (the test fails once they exist, so the entry is removed), or
+`status: exempt` for a maintainer's decision that the source never gets them.
 
 Add `tests/integration/test_live_<id>.py` for the live check. Hand-written dbt unit tests for a new source go in
 their own files under `transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`,
