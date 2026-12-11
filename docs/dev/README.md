@@ -163,31 +163,37 @@ the next one.
 
 The maintainer's decision of 2 Dec 2026: "Pre-commit should block the other failures." Every check in CI's Checks
 job that takes seconds has a local twin at commit, and `tests/test_ci_hooks.py` fails when a Checks step has
-neither a hook nor a stated reason it has none. Each commit
-hook runs at commit only and writes nothing. Most run only when the files they read are staged; `ci-budgets` and
-`contract-versions` run on every commit, because CI judges the whole branch, and return at once when the branch
-changes nothing they read.
+neither a hook nor a stated reason it has none. Each commit hook runs at commit only. Three fix files in place
+instead of only checking them: trailing whitespace, end of file and line endings (`--fix=lf`). When one of them
+fails, it has already fixed the file: stage the change and commit again. Most hooks run only when the files they
+read are staged; `ci-budgets` and `contract-versions` run on every commit, because CI judges the whole branch, and
+return at once when the branch changes nothing they read. `not-on-main` and `mutation-shards` also run on every
+commit and read git themselves.
 
 At commit (`.pre-commit-config.yaml`):
 
 | Hook | Runs when these change | CI step it mirrors |
 |---|---|---|
-| whitespace, end of file, YAML, TOML, merge markers, large files, private keys, data files | any file | Hooks |
+| whitespace, end of file, LF line endings (`mixed-line-ending --fix=lf`), YAML, TOML, JSON, merge markers, large files, private keys, data files, case conflicts, broken symlinks, shebangs and the executable bit | any file | Hooks |
+| `not-on-main` (`commit_checks.py not-on-main`) | every commit; refuses one on `main`, stands aside in GitHub Actions (CI runs every hook on a checkout of main and commits nothing, so pre-commit-hooks' `no-commit-to-branch` would fail there) | none: every change lands through a pull request |
 | `ruff-check`, `ruff-format`, `mypy` | Python | Hooks |
 | `actionlint`, `shellcheck-present` | `.github/workflows/` | Hooks |
 | `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
 | `ci-budgets` (`scripts/ci_budget.py ratchet`) | every commit; checks only when the branch changes `ci/budgets.yml` or `scripts/ci_budget.py` | Budgets only tighten |
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
+| `mutation-shards` (`commit_checks.py mutation-shards`: `mutate_changed.headroom_failure` on `--list --all`, about a second) | every commit; checks only when the staged change adds, deletes or edits a Python file under `src/`, `scripts/` or `eval/` (an edit can add functions, and so a shard) | Tests: `test_list_all_prints_every_module_as_json` (the shard headroom) |
+| `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Generated files are current (`make contracts`, `make docs`); validate has no CI step of its own (the tests reach it) |
 
 `contract-versions` and `ci-budgets` compare with the merge base of `origin/main` as last fetched; they never fetch,
 so `git fetch origin main` when main has moved. When `generated-current` fails, run `make contracts` or
 `make docs` and stage what it wrote. It reads the working tree, so it refuses while an untracked file sits where one
-of its checks reads: stage it if the commit needs it, or move it aside. Its three checks each load the whole registry, so they run at once: a commit
-that touches Python source waits for the slowest (about 3 seconds), not the sum.
+of its checks reads: stage it if the commit needs it, or move it aside; `mutation-shards` and `model-completeness`
+refuse the same way. Its three checks each load the whole registry, so they run at once: a commit that touches
+Python source waits for the slowest (about 3 seconds), not the sum.
 
-In CI only (too slow for a commit): the tests, the dbt build on the fixtures (`make transform`) and the Projects
-kit (`make kit`). Mutation tests block no commit or merge: they run nightly only
+In CI only (too slow for a commit): the rest of the tests, the dbt build on the fixtures (`make transform`) and the
+Projects kit (`make kit`). Mutation tests block no commit or merge: they run nightly only
 ([Nightly mutation tests](#nightly-mutation-tests)).
 
 Not checked by the hooks: CodeQL and the Python 3.13 leg of the tests (CI only), the test suite with its coverage
@@ -378,18 +384,36 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
 - **Checks**: budgets only tighten, contract versions bumped (`make contract-versions`), generated files current (`make docs`, `make contracts`), then in parallel every
   pre-commit hook (ruff, mypy, actionlint and the rest), the Claude Projects kit, and `dbt build` on the fixtures
   when dbt inputs or the Python dbt imports changed.
-- **Tests**: `pytest -n auto` (one worker per core). A README-only change runs no test; a change to a module runs
-  every test file that imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path
-  the map does not know runs everything.
+- **Tests**: `pytest -n auto` (one worker per core), in 2 shards per Python on runners of their own
+  (`tests/sharding.py`: `--shard K/N` runs every Nth collected test, starting at the Kth, so the shards of one
+  Python run each test once). A README-only change runs no test; a change to a module runs every test file that
+  imports it, however indirectly; a change to CI config, `scripts/`, the lockfile or any path the map does not know
+  runs everything. A full run collects coverage in each shard. The shard count is `TEST_SHARDS` at the top of
+  `ci.yml`, and the matrix must list the same shards (the Tests job fails otherwise). A shard whose share is empty
+  passes; a 3.13 shard on a narrowed run tests nothing and says so in a notice. To run one shard locally:
+  `uv run pytest -m "not network" -n auto --shard 1/2`.
 - **CI result**, the one required CI check: it passes only when every job the changes job selected passed and
-  every other job was skipped. A cancelled run fails it. Time never decides it: no job or step of a CI run
+  every other job was skipped. A cancelled run fails it. On a full run it then combines the test shards' coverage
+  and checks the floor (`COV_FLOOR` in the Makefile, `make -s cov-floor`) on the whole suite, on each Python the
+  run tested, with `coverage` at `uv.lock`'s version and no project install. Time never decides it: no job or step of a CI run
   measures time.
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
-actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
+actors. A merge that bypasses it is tested by the next full run on main, too late to block it: its own run, or a
+later commit's run when merges pile up (below).
 
-**Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 3.
+**Runs on main don't pile up.** A push to main never cancels a running CI or CodeQL run, but it replaces one still
+waiting to start: each run checks main's whole tree, so the newest covers the commits it replaced. A replaced
+commit has no CI run of its own: it shows a cancelled run with no jobs, which is a replaced run, not a failure.
+The release, the Space deploy and the hub refresh go ahead only when a push run of CI passed on their exact commit
+(`verify-main-ci.yml`), so tag only a commit whose push run on main passed. If the commit you meant to tag, or the
+one a refresh started on, was replaced, use a later main commit whose run passed; don't re-run the replaced run,
+since a re-run joins main's group and can replace main's newest pending run. A later push to main never replaces a merge-queue, nightly
+or manual run.
+The routing check keeps one run per push to main, because it compares each push's tip with the tip before it.
+
+**Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 5.
 These catch a hung job; they are not time targets, and time never decides a CI run (#345). The 45 minutes are three
 times the slowest full Tests run seen when Tests were still cancelled at 15 minutes (#489).
 

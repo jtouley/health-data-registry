@@ -4,7 +4,9 @@ Layout under the lake root, partitioned by source and run date. The root is $HDR
 path, else a fixed per-user data folder (default_lake): never the folder the tool happens to be started in, so a
 lake/ planted in a folder a clinician opens is never read (issue #74).
 
-    raw/<sha256>                         every byte fetched from a publisher, never rewritten (ADR 0005)
+    raw/<sha256>                         every byte fetched from a publisher, never rewritten (ADR 0005), and
+                                         re-hashed whenever it is reused: one whose bytes no longer match its
+                                         name is refused (RawObjectCorrupt), never trusted for its name
     datasets/<id>/run_date=<YYYY-MM-DD>/<snapshot_id>/
         data.parquet                     the normalised table, for publishing
         data.duckdb                      the same table, attached read-only by the server
@@ -78,6 +80,11 @@ class RawFetch:
     # Where the bytes were actually captured when that differs from ``url`` (a dashboard's data request); kept in
     # the fetch log beside the source URL, never cited.
     capture_url: str | None = None
+    # A declared POST (ADR 0021): the method and the sha256 of the exact body sent, beside the URL (hard rule 8).
+    # A GET leaves both at their defaults, and nothing about it is recorded differently.
+    method: str = "GET"
+    request_sha256: str | None = None
+    request_index: int | None = None  # which declared body (0-based, in declared order)
 
 
 @dataclass(frozen=True)
@@ -126,7 +133,13 @@ class Manifest:
 
     @staticmethod
     def read(path: Path) -> Manifest:
-        return Manifest(**json.loads(path.read_text(encoding="utf-8")))
+        """Raises ValueError (never TypeError) when manifest.json is not a manifest, so every caller that holds on
+        an unreadable snapshot holds on a damaged one too."""
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            return Manifest(**doc)
+        except TypeError as e:  # a JSON list, or a missing or unknown key
+            raise ValueError(f"{path} is not a snapshot manifest") from e
 
 
 def run_date_of(snapshot_id: str) -> str:
@@ -169,6 +182,9 @@ class FetchLog:
         error: str | None = None,
         note: str | None = None,
         capture_url: str | None = None,
+        method: str = "GET",
+        request_sha256: str | None = None,
+        request_index: int | None = None,
     ) -> dict[str, Any]:
         """Append one attempt. ``note`` records an access-policy decision on it (e.g. a robots.txt override)."""
         row = {
@@ -182,6 +198,12 @@ class FetchLog:
             "error": None if ok else (error or "the fetch failed for an unknown reason"),
             **({"note": note} if note else {}),
             **({"capture_url": capture_url} if capture_url else {}),
+            # A POST names its method and body (ADR 0021); a GET's row is unchanged.
+            **(
+                {"method": method, "request_index": request_index, "request_sha256": request_sha256}
+                if method != "GET"
+                else {}
+            ),
         }
         target = self.path(when)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -246,19 +268,103 @@ def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+_EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
+_SHA256_NAME = re.compile(r"[0-9a-f]{64}")
+
+
+class RawObjectCorrupt(ValueError):
+    """A stored raw object no longer hashes to its name (or is gone), so the sha256 it would carry is false."""
+
+
+def raw_problem(lake: Path, sha256: str) -> str | None:
+    """Why the stored raw object `raw/<sha256>` can't be trusted, in plain words; None when its bytes hash to its
+    name. Re-hashes the stored file every time: a name is never taken on trust (issue #269). A name that is not a
+    sha256 is reported as such and never used as a path."""
+    if not _SHA256_NAME.fullmatch(sha256):
+        return (
+            f"the snapshot cites {sha256[:80]!r} as a raw file, which is not a sha256, so its manifest.json is "
+            "damaged. Refresh the source again to rebuild the snapshot"
+        )
+    path = lake / "raw" / sha256
+    if path.is_symlink():
+        return (
+            f"the raw file raw/{sha256} is a link to another file, not the stored bytes, and a link is never trusted "
+            "for its name. Replace it with the file itself from the private raw archive"
+        )
+    if not path.is_file():
+        return (
+            f"the raw file raw/{sha256} is missing from the lake at {lake}, so the sha256 its snapshot cites "
+            "can't be checked. Restore it from the private raw archive, or refresh the source again"
+        )
+    try:
+        got = sha256_file(path)
+    except OSError as e:
+        return (
+            f"the raw file raw/{sha256} can't be read ({e.strerror or 'a read error'}). Check the lake's file "
+            "permissions, or restore it from the private raw archive"
+        )
+    if got != sha256:
+        return (
+            f"the raw file raw/{sha256} no longer holds the bytes it is named for (they hash to {got[:12]}...), so "
+            "it may have been edited or cut short. Restore it from the private raw archive, or delete it and "
+            "refresh the source again"
+        )
+    return None
+
+
+def raw_problems(lake: Path, sha256s: Sequence[str]) -> list[str]:
+    """Every raw object of `sha256s` that does not hash to its name, each in plain words (raw_problem)."""
+    return [why for sha in dict.fromkeys(sha256s) if (why := raw_problem(lake, sha))]
+
+
+def verify_raw(lake: Path, sha256s: Sequence[str]) -> None:
+    """Refuse, with RawObjectCorrupt, when any raw object named in `sha256s` does not hash to its name."""
+    problems = raw_problems(lake, sha256s)
+    if problems:
+        raise RawObjectCorrupt("; ".join(problems))
+
+
 def write_raw(lake: Path, fetches: Sequence[RawFetch]) -> None:
+    """Keep each fetch's bytes at raw/<sha256>. An object already stored is re-hashed whenever it is reused (a
+    refresh that streamed the page earlier hands over empty content), and one whose bytes no longer match its name
+    is refused with RawObjectCorrupt: it is never trusted for its name alone."""
     raw = lake / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     for f in fetches:
+        if not _SHA256_NAME.fullmatch(f.sha256):  # checked before it becomes a path, even with empty content
+            raise ValueError(f"the fetch of {f.url} carries {f.sha256[:80]!r}, which is not a sha256")
         target = raw / f.sha256
-        if target.exists() and not f.content:
-            continue  # already stored when the page arrived (refresh streams pages to disk)
-        if hashlib.sha256(f.content).hexdigest() != f.sha256:
+        if f.content and hashlib.sha256(f.content).hexdigest() != f.sha256:
             raise ValueError(f"sha256 mismatch for {f.url}")
-        if not target.exists():
-            tmp = target.with_suffix(".tmp")
+        if target.exists() or target.is_symlink():
+            verify_raw(lake, [f.sha256])  # reused (or streamed earlier): the stored bytes must still match
+            continue
+        if not f.content and f.sha256 != _EMPTY_SHA256:
+            verify_raw(lake, [f.sha256])  # streamed earlier, but gone since: refused in plain words
+        tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+        try:
             tmp.write_bytes(f.content)
-            tmp.replace(target)
+            os.replace(tmp, target)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def request_provenance(fetches: Sequence[RawFetch]) -> list[dict[str, str | int | None]]:
+    """For a source read with a declared POST (ADR 0021): each fetch's URL, method, body index, body sha256 and
+    response sha256, in the order of the manifest's source_urls, since the URL alone no longer says what was asked. Empty
+    for a GET source, so its manifest is as it was."""
+    if all(f.method == "GET" for f in fetches):
+        return []
+    return [
+        {
+            "url": f.url,
+            "method": f.method,
+            "request_index": f.request_index,
+            "request_sha256": f.request_sha256,
+            "sha256": f.sha256,
+        }
+        for f in fetches
+    ]
 
 
 def build_snapshot(
@@ -286,7 +392,14 @@ def build_snapshot(
         raise ValueError("a snapshot needs at least one fetch")
     write_raw(lake, fetches)
     retrieved = max(f.retrieved_at for f in fetches).astimezone(UTC)
-    method = {"type": ds.entry.source.kind, "digest": method_digest(ds.entry), **(provenance or {})}
+    method: dict[str, Any] = {
+        "type": ds.entry.source.kind,
+        "digest": method_digest(ds.entry),
+        **(provenance or {}),
+    }
+    requests = request_provenance(fetches)
+    if requests:
+        method["requests"] = requests
     inputs = (
         "".join(f.sha256 for f in fetches)
         + f"|{ds.contract.version}|{ds.semantic.version}|{partial}|{method['digest']}"
@@ -384,6 +497,13 @@ def load_metadata(
                 "capture_url": f.capture_url,
                 "retrieved_at": f.retrieved_at.astimezone(UTC).isoformat(),
                 "sha256": f.sha256,
+                # A declared POST (ADR 0021): which request these records answer, beside them in the raw layer. A
+                # GET's entry is as it was.
+                **(
+                    {"method": f.method, "request_index": f.request_index, "request_sha256": f.request_sha256}
+                    if f.method != "GET"
+                    else {}
+                ),
             }
             for f in fetches
         ],
