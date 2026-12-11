@@ -1,0 +1,38 @@
+# Hand-written dbt unit tests for the STI data product's views (contracts/products/sti.odps.yaml).
+# 1. sti_nndss_weekly keeps exactly the rows of fct_cdc_nndss_weekly whose condition is one of its six declared NNDSS
+#    labels, compared exactly as CDC wrote them: another condition, a label in other letter case and a label with
+#    a trailing space are not kept. Each kept row passes through unchanged: a count CDC flagged '-' stays empty
+#    with its flag and status, never a zero; a total row stays marked as one; the snapshot stays on the row. Every
+#    row names its source.
+# 2. sti_us_annual keeps every row of fct_cdc_sti_annual, its provisional mark included, and names its source.
+version: 2
+unit_tests:
+- name: sti_nndss_weekly_keeps_only_the_declared_sti_labels_exactly_and_changes_nothing
+  model: sti_nndss_weekly
+  given:
+  - input: ref('fct_cdc_nndss_weekly')
+    rows:
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: Gonorrhea, is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 41, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: "Syphilis, Congenital", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
+    - {reporting_area: US RESIDENTS, place_key: US RESIDENTS, condition: Gonorrhea, is_total_row: true, mmwr_year: 2025, mmwr_week: 1, week_cases: 1900, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, condition: Legionellosis, is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 7, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: "Syphilis, primary and secondary", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 9, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: "Mpox ", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 2, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, place_key: OHIO, condition: Chancroid, is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 0, week_cases_flag: null, week_cases_status: published, snapshot_id: s2}
+  expect:
+    rows:
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: Gonorrhea, is_total_row: false, week_cases: 41, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Syphilis, Congenital", is_total_row: false, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: Gonorrhea, is_total_row: true, week_cases: 1900, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: Chancroid, is_total_row: false, week_cases: 0, week_cases_flag: null, week_cases_status: published, snapshot_id: s2}
+- name: sti_us_annual_keeps_every_row_and_its_provisional_mark
+  model: sti_us_annual
+  given:
+  - input: ref('fct_cdc_sti_annual')
+    rows:
+    - {sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, cases: 1000, is_total_row: false, snapshot_id: s1}
+    - {sti: Total syphilis, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, cases: 200, is_total_row: false, snapshot_id: s1}
+  expect:
+    rows:
+    - {source_id: cdc_sti_annual, sti: Chlamydia, year: "2023", year_status: as published, cases: 1000, snapshot_id: s1}
+    - {source_id: cdc_sti_annual, sti: Total syphilis, year: "2024*", year_status: "provisional as of August 14, 2025", cases: 200, snapshot_id: s1}
