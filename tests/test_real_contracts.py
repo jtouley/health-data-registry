@@ -274,3 +274,7 @@ def test_cauris_2022_restatement_is_qualified_beside_the_figures(real: tuple[Reg
     assert "isn't confirmed" in caveat and "changed for 2023" not in caveat and "Don't read" not in caveat
     out = tools.get_series(reg, eng, condition="Legionellosis", locations=["Michigan"], fmt="json")
     assert isinstance(out, dict) and any(caveat in n for n in out["notes"])
+    from health_data_registry import analysis
+
+    for text in [caveat, *analysis._restatement_notes(["year_end_ytd", "subsequent_year_restatement"])]:
+        assert "likely late reports" not in text and "takes in reports that arrived later" not in text
