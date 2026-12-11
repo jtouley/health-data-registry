@@ -62,3 +62,15 @@ unit_tests:
     - {year: 2009, method_note: "before CDC's 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
     - {year: 2010, method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
     - {year: 2024, method_note: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution", place: ABCs surveillance areas, place_level: pooled surveillance sites, period_grain: year, interval_note: CDC gives no confidence interval for this figure}
+- name: fct_cdc_abcs_haemophilus_influenzae_says_when_a_percent_is_published_from_0_to_1
+  description: "A row CDC labels Percent carries the note that it is published from 0 to 1, shown as sent and never rescaled; every other row's unit is as CDC labels it (#692)."
+  model: fct_cdc_abcs_haemophilus_influenzae
+  given:
+  - input: ref('int_cdc_abcs_haemophilus_influenzae')
+    rows:
+    - {year: 2024, topic: "Case rates", viewby: "Overall", units: "Per 100,000 population", value: 2.4}
+    - {year: 2024, topic: "Syndromes", viewby: "ALL", viewby2: "Bacteremic pneumonia", units: "Percent", value: 0.3}
+  expect:
+    rows:
+    - {year: 2024, topic: "Case rates", unit_note: "as CDC labels it"}
+    - {year: 2024, topic: "Syndromes", unit_note: "labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means 25% is not yet confirmed"}

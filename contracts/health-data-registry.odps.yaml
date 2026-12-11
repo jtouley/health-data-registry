@@ -110,9 +110,9 @@ inputPorts:
         description: MDHHS public dashboards.
 outputPorts:
   - name: cdc_abcs_pneumococcal
-    description: ABCs invasive Streptococcus pneumoniae disease in the ABCs surveillance areas, 1997 onward (rates, counts, serotypes, syndromes, resistance).
+    description: ABCs invasive Streptococcus pneumoniae disease, 1997 onward (rates in the ABCs surveillance areas, rounded case and death numbers, serotypes, syndromes, resistance).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_abcs_pneumococcal
     customProperties:
       - {property: hosted, value: true}
@@ -380,6 +380,13 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: ahead_ehe_indicators
+    customProperties:
+      - {property: hosted, value: false}
+  - name: ahead_ehe_jurisdictions
+    description: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
+    type: tables
+    version: 0.1.0
+    contractId: ahead_ehe_jurisdictions
     customProperties:
       - {property: hosted, value: false}
   - name: who_gho_hiv_incidence
