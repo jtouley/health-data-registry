@@ -321,7 +321,7 @@ def test_dbt_reads_only_the_pinned_load_and_refuses_changed_bytes(
     newer = _snapshot(reg, lake, tmp_path, days=1).snapshot_id  # LATEST moves after the pin
     copies = tmp_path / "copies"
     copies.mkdir()
-    sql, warning = dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs, copies=copies)
+    sql, warning = dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs, copies=copies, live_only=False)
     import duckdb
 
     records = lake / f"raw_records/toy_cases/{sid}.ndjson"
@@ -335,17 +335,17 @@ def test_dbt_reads_only_the_pinned_load_and_refuses_changed_bytes(
     rows = duckdb.connect().execute(sql).fetchall()
     assert warning is None and {r[-2] for r in rows} == {sid} != {newer} and len(rows) == len(RECORDS)
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="no longer holds the bytes the build pinned"):
-        dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs, copies=copies)
+        dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs, copies=copies, live_only=False)
     assert not copy.exists()  # a refused copy is not left behind
     records.write_text(original)
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="not in the build's pin"):
-        dbt_raw.pinned_sql(lake, "other", FIELDS, inputs, copies=copies)
+        dbt_raw.pinned_sql(lake, "other", FIELDS, inputs, copies=copies, live_only=False)
     empty = {"toy_cases": {**inputs["toy_cases"], "records": None}}
-    sql, warning = dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, empty, copies=copies)
+    sql, warning = dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, empty, copies=copies, live_only=False)
     assert sql == dbt_raw.empty_sql(FIELDS) and warning and "has no full load kept for dbt" in warning
     records.unlink()
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="is missing or no longer holds"):
-        dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs, copies=copies)
+        dbt_raw.pinned_sql(lake, "toy_cases", FIELDS, inputs, copies=copies, live_only=False)
 
 
 def test_the_plugin_runs_only_with_the_pins_build_id(
@@ -515,6 +515,69 @@ def test_a_live_only_load_that_is_not_synthetic_is_refused(tmp_path: Path) -> No
     with pytest.raises(bm.BuildManifestError, match="never stored"):
         bm.resolve_inputs(reg, lake, live_only_fixtures=True)
     assert "who_gho_hiv_incidence" not in bm.resolve_inputs(reg, lake)
+
+
+def _live_only_lake(tmp_path: Path) -> tuple[Path, str, list[str]]:
+    """A lake holding CI's synthetic fixture load of one live-only source; its id and its raw fields."""
+    import shutil
+
+    from health_data_registry.live import compiled_models
+
+    ds_id = "who_gho_hiv_incidence"
+    lake = tmp_path / "lake"
+    for part in ("datasets", "raw_records"):
+        shutil.copytree(FIXTURE_LAKE / part / ds_id, lake / part / ds_id)
+    return lake, ds_id, list(compiled_models()[ds_id]["raw_fields"])
+
+
+def _make_real(lake: Path, ds_id: str) -> Path:
+    """Rewrite the load's manifest as a real WHO read's would read (its licence), so it is no longer synthetic."""
+    path = next((lake / "datasets" / ds_id).glob("run_date=*/*/manifest.json"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["licence"] = "WHO-dataset-terms"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return path
+
+
+def test_dbt_reads_a_live_only_source_only_from_a_synthetic_fixture_without_a_pin(tmp_path: Path) -> None:
+    """The plugin checks the load it reads, not only `pin-build`: a quick unpinned run over a lake that holds a
+    real load of a restricted source fails rather than reading it (ADR 0009, hard rule 10)."""
+    import duckdb
+    from dbt.adapters.duckdb.utils import SourceConfig
+
+    lake, ds_id, fields = _live_only_lake(tmp_path)
+    sql, warning = dbt_raw.load_sql(lake, ds_id, fields, live_only=True)
+    assert warning is None and duckdb.connect().execute(sql).fetchall()  # the synthetic fixture is read
+    _make_real(lake, ds_id)
+    with pytest.raises(dbt_raw.LiveOnlyLoadRefused, match="not a synthetic fixture"):
+        dbt_raw.load_sql(lake, ds_id, fields, live_only=True)
+    plugin = dbt_raw.Plugin(name="hdr_raw", plugin_config={"lake": str(lake)})
+    plugin.configure_connection(duckdb.connect())
+    meta: dict[str, Any] = {"source_fields": fields, "live_only": True}
+    config = SourceConfig(name="raw", identifier=ds_id, schema="raw", database=None, meta=meta, tags=[])
+    with pytest.raises(dbt_raw.LiveOnlyLoadRefused, match="not a synthetic fixture"):
+        plugin.load(config)  # the plugin reads meta.live_only from the generated raw source
+    # A stored source's load is not held to the fixture markers.
+    assert dbt_raw.load_sql(lake, ds_id, fields, live_only=False)[1] is None
+
+
+def test_dbt_refuses_a_pinned_live_only_load_that_is_no_longer_synthetic(tmp_path: Path) -> None:
+    """The pin was checked when it was made; the read checks the load again, so a manifest changed (or lost)
+    between `pin-build` and dbt still stops the build."""
+    import duckdb
+
+    lake, ds_id, fields = _live_only_lake(tmp_path)
+    inputs = bm.resolve_inputs(load_registry(), lake, live_only_fixtures=True)
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    sql, warning = dbt_raw.pinned_sql(lake, ds_id, fields, inputs, copies=copies, live_only=True)
+    assert warning is None and duckdb.connect().execute(sql).fetchall()
+    path = _make_real(lake, ds_id)
+    with pytest.raises(dbt_raw.LiveOnlyLoadRefused, match="not a synthetic fixture"):
+        dbt_raw.pinned_sql(lake, ds_id, fields, inputs, copies=copies, live_only=True)
+    path.unlink()
+    with pytest.raises(dbt_raw.LiveOnlyLoadRefused, match="can't be read"):
+        dbt_raw.pinned_sql(lake, ds_id, fields, inputs, copies=copies, live_only=True)
 
 
 @pytest.mark.parametrize(

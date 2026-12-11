@@ -65,6 +65,55 @@ datasets:
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
         from "int_detroit_dhd_covid_archive_daily"
+      checks:
+      - id: fct_detroit_dhd_covid_archive_daily_rows_match_int_detroit_dhd_covid_archive_daily
+        severity: error
+        test: rows_match
+        compare: int_detroit_dhd_covid_archive_daily
+      - id: fct_detroit_dhd_covid_archive_daily_view_not_null
+        severity: error
+        test: not_null
+        column: view
+      - id: fct_detroit_dhd_covid_archive_daily_worksheet_not_null
+        severity: error
+        test: not_null
+        column: worksheet
+      - id: fct_detroit_dhd_covid_archive_daily_disease_date_not_null
+        severity: error
+        test: not_null
+        column: disease_date
+      - id: fct_detroit_dhd_covid_archive_daily_case_status_filled
+        severity: warn
+        test: not_all_empty
+        column: case_status
+      - id: fct_detroit_dhd_covid_archive_daily_cases_filled
+        severity: warn
+        test: not_all_empty
+        column: cases
+      - id: fct_detroit_dhd_covid_archive_daily_cases_flag_filled
+        severity: warn
+        test: not_all_empty
+        column: cases_flag
+      - id: fct_detroit_dhd_covid_archive_daily_is_total_row_not_null
+        severity: error
+        test: not_null
+        column: is_total_row
+      - id: fct_detroit_dhd_covid_archive_daily_cases_flag_meaning_filled
+        severity: warn
+        test: not_all_empty
+        column: cases_flag_meaning
+      - id: fct_detroit_dhd_covid_archive_daily_cases_status_not_null
+        severity: error
+        test: not_null
+        column: cases_status
+      - id: fct_detroit_dhd_covid_archive_daily_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_detroit_dhd_covid_archive_daily_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
     contract_version: 0.2.0
@@ -130,6 +179,70 @@ datasets:
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
         from "int_detroit_dhd_epi_annual"
+      checks:
+      - id: fct_detroit_dhd_epi_annual_rows_match_int_detroit_dhd_epi_annual
+        severity: error
+        test: rows_match
+        compare: int_detroit_dhd_epi_annual
+      - id: fct_detroit_dhd_epi_annual_view_not_null
+        severity: error
+        test: not_null
+        column: view
+      - id: fct_detroit_dhd_epi_annual_worksheet_not_null
+        severity: error
+        test: not_null
+        column: worksheet
+      - id: fct_detroit_dhd_epi_annual_location_label_not_null
+        severity: error
+        test: not_null
+        column: location_label
+      - id: fct_detroit_dhd_epi_annual_year_not_null
+        severity: error
+        test: not_null
+        column: year
+      - id: fct_detroit_dhd_epi_annual_cases_filled
+        severity: warn
+        test: not_all_empty
+        column: cases
+      - id: fct_detroit_dhd_epi_annual_rate_filled
+        severity: warn
+        test: not_all_empty
+        column: rate
+      - id: fct_detroit_dhd_epi_annual_cases_flag_filled
+        severity: warn
+        test: not_all_empty
+        column: cases_flag
+      - id: fct_detroit_dhd_epi_annual_is_total_row_not_null
+        severity: error
+        test: not_null
+        column: is_total_row
+      - id: fct_detroit_dhd_epi_annual_cases_flag_meaning_filled
+        severity: warn
+        test: not_all_empty
+        column: cases_flag_meaning
+      - id: fct_detroit_dhd_epi_annual_cases_status_not_null
+        severity: error
+        test: not_null
+        column: cases_status
+      - id: fct_detroit_dhd_epi_annual_rate_status_not_null
+        severity: error
+        test: not_null
+        column: rate_status
+      - id: fct_detroit_dhd_epi_annual_rate_status_declared
+        severity: error
+        test: accepted_values
+        column: rate_status
+        values:
+        - published
+        - 'not published: the publisher''s cell is empty'
+      - id: fct_detroit_dhd_epi_annual_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_detroit_dhd_epi_annual_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
   detroit_dhd_resp_ed_weekly:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_version: 0.1.1
@@ -189,6 +302,51 @@ datasets:
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
         from "int_detroit_dhd_resp_ed_weekly"
+      checks:
+      - id: fct_detroit_dhd_resp_ed_weekly_rows_match_int_detroit_dhd_resp_ed_weekly
+        severity: error
+        test: rows_match
+        compare: int_detroit_dhd_resp_ed_weekly
+      - id: fct_detroit_dhd_resp_ed_weekly_view_not_null
+        severity: error
+        test: not_null
+        column: view
+      - id: fct_detroit_dhd_resp_ed_weekly_worksheet_not_null
+        severity: error
+        test: not_null
+        column: worksheet
+      - id: fct_detroit_dhd_resp_ed_weekly_diagnosis_not_null
+        severity: error
+        test: not_null
+        column: diagnosis
+      - id: fct_detroit_dhd_resp_ed_weekly_week_ending_not_null
+        severity: error
+        test: not_null
+        column: week_ending
+      - id: fct_detroit_dhd_resp_ed_weekly_share_of_ed_visits_filled
+        severity: warn
+        test: not_all_empty
+        column: share_of_ed_visits
+      - id: fct_detroit_dhd_resp_ed_weekly_share_flag_filled
+        severity: warn
+        test: not_all_empty
+        column: share_flag
+      - id: fct_detroit_dhd_resp_ed_weekly_is_total_row_not_null
+        severity: error
+        test: not_null
+        column: is_total_row
+      - id: fct_detroit_dhd_resp_ed_weekly_share_of_ed_visits_status_not_null
+        severity: error
+        test: not_null
+        column: share_of_ed_visits_status
+      - id: fct_detroit_dhd_resp_ed_weekly_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_detroit_dhd_resp_ed_weekly_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_version: 0.2.0
@@ -255,6 +413,63 @@ datasets:
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
         from "int_mdhhs_measles_county"
+      checks:
+      - id: fct_mdhhs_measles_county_rows_match_int_mdhhs_measles_county
+        severity: error
+        test: rows_match
+        compare: int_mdhhs_measles_county
+      - id: fct_mdhhs_measles_county_view_not_null
+        severity: error
+        test: not_null
+        column: view
+      - id: fct_mdhhs_measles_county_worksheet_not_null
+        severity: error
+        test: not_null
+        column: worksheet
+      - id: fct_mdhhs_measles_county_county_not_null
+        severity: error
+        test: not_null
+        column: county
+      - id: fct_mdhhs_measles_county_case_indicator_filled
+        severity: warn
+        test: not_all_empty
+        column: case_indicator
+      - id: fct_mdhhs_measles_county_total_cases_filled
+        severity: warn
+        test: not_all_empty
+        column: total_cases
+      - id: fct_mdhhs_measles_county_outbreak_cases_filled
+        severity: warn
+        test: not_all_empty
+        column: outbreak_cases
+      - id: fct_mdhhs_measles_county_total_cases_flag_filled
+        severity: warn
+        test: not_all_empty
+        column: total_cases_flag
+      - id: fct_mdhhs_measles_county_outbreak_cases_flag_filled
+        severity: warn
+        test: not_all_empty
+        column: outbreak_cases_flag
+      - id: fct_mdhhs_measles_county_is_total_row_not_null
+        severity: error
+        test: not_null
+        column: is_total_row
+      - id: fct_mdhhs_measles_county_total_cases_status_not_null
+        severity: error
+        test: not_null
+        column: total_cases_status
+      - id: fct_mdhhs_measles_county_outbreak_cases_status_not_null
+        severity: error
+        test: not_null
+        column: outbreak_cases_status
+      - id: fct_mdhhs_measles_county_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_mdhhs_measles_county_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
   who_gho_hiv_incidence:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
     contract_version: 0.1.0
@@ -340,6 +555,91 @@ datasets:
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
         from "int_who_gho_hiv_incidence"
+      checks:
+      - id: fct_who_gho_hiv_incidence_rows_match_int_who_gho_hiv_incidence
+        severity: error
+        test: rows_match
+        compare: int_who_gho_hiv_incidence
+      - id: fct_who_gho_hiv_incidence_id_not_null
+        severity: error
+        test: not_null
+        column: id
+      - id: fct_who_gho_hiv_incidence_indicator_code_not_null
+        severity: error
+        test: not_null
+        column: indicator_code
+      - id: fct_who_gho_hiv_incidence_spatial_dim_type_not_null
+        severity: error
+        test: not_null
+        column: spatial_dim_type
+      - id: fct_who_gho_hiv_incidence_spatial_dim_not_null
+        severity: error
+        test: not_null
+        column: spatial_dim
+      - id: fct_who_gho_hiv_incidence_parent_location_code_filled
+        severity: warn
+        test: not_all_empty
+        column: parent_location_code
+      - id: fct_who_gho_hiv_incidence_parent_location_filled
+        severity: warn
+        test: not_all_empty
+        column: parent_location
+      - id: fct_who_gho_hiv_incidence_time_dim_not_null
+        severity: error
+        test: not_null
+        column: time_dim
+      - id: fct_who_gho_hiv_incidence_dim1_filled
+        severity: warn
+        test: not_all_empty
+        column: dim1
+      - id: fct_who_gho_hiv_incidence_value_text_filled
+        severity: warn
+        test: not_all_empty
+        column: value_text
+      - id: fct_who_gho_hiv_incidence_numeric_value_filled
+        severity: warn
+        test: not_all_empty
+        column: numeric_value
+      - id: fct_who_gho_hiv_incidence_low_filled
+        severity: warn
+        test: not_all_empty
+        column: low
+      - id: fct_who_gho_hiv_incidence_high_filled
+        severity: warn
+        test: not_all_empty
+        column: high
+      - id: fct_who_gho_hiv_incidence_comments_filled
+        severity: warn
+        test: not_all_empty
+        column: comments
+      - id: fct_who_gho_hiv_incidence_date_filled
+        severity: warn
+        test: not_all_empty
+        column: date
+      - id: fct_who_gho_hiv_incidence_is_total_row_not_null
+        severity: error
+        test: not_null
+        column: is_total_row
+      - id: fct_who_gho_hiv_incidence_numeric_value_status_not_null
+        severity: error
+        test: not_null
+        column: numeric_value_status
+      - id: fct_who_gho_hiv_incidence_low_status_not_null
+        severity: error
+        test: not_null
+        column: low_status
+      - id: fct_who_gho_hiv_incidence_high_status_not_null
+        severity: error
+        test: not_null
+        column: high_status
+      - id: fct_who_gho_hiv_incidence_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_who_gho_hiv_incidence_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
   who_gho_tb_incidence:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
     contract_version: 0.1.1
@@ -422,3 +722,84 @@ datasets:
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
         from "int_who_gho_tb_incidence"
+      checks:
+      - id: fct_who_gho_tb_incidence_rows_match_int_who_gho_tb_incidence
+        severity: error
+        test: rows_match
+        compare: int_who_gho_tb_incidence
+      - id: fct_who_gho_tb_incidence_id_not_null
+        severity: error
+        test: not_null
+        column: id
+      - id: fct_who_gho_tb_incidence_indicator_code_not_null
+        severity: error
+        test: not_null
+        column: indicator_code
+      - id: fct_who_gho_tb_incidence_spatial_dim_type_not_null
+        severity: error
+        test: not_null
+        column: spatial_dim_type
+      - id: fct_who_gho_tb_incidence_spatial_dim_not_null
+        severity: error
+        test: not_null
+        column: spatial_dim
+      - id: fct_who_gho_tb_incidence_parent_location_code_filled
+        severity: warn
+        test: not_all_empty
+        column: parent_location_code
+      - id: fct_who_gho_tb_incidence_parent_location_filled
+        severity: warn
+        test: not_all_empty
+        column: parent_location
+      - id: fct_who_gho_tb_incidence_time_dim_not_null
+        severity: error
+        test: not_null
+        column: time_dim
+      - id: fct_who_gho_tb_incidence_value_text_filled
+        severity: warn
+        test: not_all_empty
+        column: value_text
+      - id: fct_who_gho_tb_incidence_numeric_value_filled
+        severity: warn
+        test: not_all_empty
+        column: numeric_value
+      - id: fct_who_gho_tb_incidence_low_filled
+        severity: warn
+        test: not_all_empty
+        column: low
+      - id: fct_who_gho_tb_incidence_high_filled
+        severity: warn
+        test: not_all_empty
+        column: high
+      - id: fct_who_gho_tb_incidence_comments_filled
+        severity: warn
+        test: not_all_empty
+        column: comments
+      - id: fct_who_gho_tb_incidence_date_filled
+        severity: warn
+        test: not_all_empty
+        column: date
+      - id: fct_who_gho_tb_incidence_is_total_row_not_null
+        severity: error
+        test: not_null
+        column: is_total_row
+      - id: fct_who_gho_tb_incidence_numeric_value_status_not_null
+        severity: error
+        test: not_null
+        column: numeric_value_status
+      - id: fct_who_gho_tb_incidence_low_status_not_null
+        severity: error
+        test: not_null
+        column: low_status
+      - id: fct_who_gho_tb_incidence_high_status_not_null
+        severity: error
+        test: not_null
+        column: high_status
+      - id: fct_who_gho_tb_incidence_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_who_gho_tb_incidence_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256

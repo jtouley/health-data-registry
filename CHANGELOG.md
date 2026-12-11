@@ -225,6 +225,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A live read (WHO GHO and the other sources read per question, in memory) now runs its mart's own dbt tests too,
+  as `make transform` runs them: the row count against intermediate, each status column's declared labels, each
+  not-null column, and the warnings. A failed one is a plain-words caveat beside the answer; one that could not run
+  keeps the source from answering, as a contract rule's does (#474). dbt's raw plugin refuses a live-only source's
+  load that is not a synthetic fixture on the read as well as at `pin-build` (#475).
 - The sources read live and never stored (WHO GHO tuberculosis and HIV, the three Detroit dashboards, the MDHHS
   measles map) now have the same staging, intermediate and mart models as a stored source, run in memory on each
   live read (the maintainer's decision of 2 Dec 2026). Answers come from the mart: every row the publisher sent,

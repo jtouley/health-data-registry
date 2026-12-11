@@ -1614,24 +1614,95 @@ def _with_live_config(sql: str) -> str:
     return "\n".join([*lines[:at], LIVE_CONFIG, *lines[at:]])
 
 
+_ROW_COUNT_TEST = "dbt_expectations.expect_table_row_count_to_equal_other_table"
+_REF = re.compile(r"ref\('([A-Za-z0-9_]+)'\)")
+
+
+def _unliteral(value: str) -> str:
+    """A label written as a SQL literal (accepted_values with quote: false) back as the label."""
+    if len(value) < 2 or value[0] != "'" or value[-1] != "'":
+        raise ValueError(f"an accepted value is not a SQL literal: {value!r}")
+    return value[1:-1].replace("''", "'")
+
+
+def _check(model: str, test: Any, column: str | None) -> dict[str, Any]:
+    """One dbt data test from a generated mart schema as the live read runs it (live.mart_rules)."""
+    if not isinstance(test, dict) or len(test) != 1:
+        raise ValueError(f"{model}: a data test is not one named test: {test!r}")
+    ((kind, spec),) = test.items()
+    spec = dict(spec or {})
+    args = dict(spec.get("arguments") or {})
+    severity = str((spec.get("config") or {}).get("severity") or "error")
+    out: dict[str, Any] = {"id": str(spec.get("name") or ""), "severity": severity}
+    if kind == _ROW_COUNT_TEST and column is None:
+        found = _REF.fullmatch(str(args.get("compare_model") or ""))
+        if found is None:
+            raise ValueError(f"{model}: its row-count test compares with no ref(): {args!r}")
+        out |= {"test": "rows_match", "compare": found.group(1)}
+    elif kind == "accepted_values" and column is not None and args.get("quote") is False:
+        out |= {
+            "test": "accepted_values",
+            "column": column,
+            "values": [_unliteral(str(v)) for v in args["values"]],
+        }
+    elif kind == "not_all_empty" and column is not None:
+        out |= {"test": "not_all_empty", "column": column}
+    elif kind == "one_row_per_key" and column is None:
+        out |= {"test": "one_row_per_key", "columns": [str(c) for c in args.get("columns") or []]}
+    else:
+        # Every test dbt runs on the mart must run on the live read too (hard rule 2: a check that never ran
+        # blocks), so a kind the live read can't run stops `make contracts` rather than going unrun.
+        raise ValueError(f"{model}: the live read can't run its data test {kind!r}; teach live.mart_rules it")
+    if not out["id"] or severity not in ("error", "warn"):
+        raise ValueError(f"{model}: data test {kind!r} needs a name and an error or warn severity")
+    return out
+
+
+def mart_checks(yml: str) -> list[dict[str, Any]]:
+    """Every data test and not-null constraint dbt runs on a generated mart (its schema YAML, as `make contracts`
+    writes it), in the form the live read runs them in memory (live.mart_rules): the row count against
+    intermediate, each declared status's accepted values, each enforced not-null column, and the warnings
+    (not_all_empty, one_row_per_key). Read from the YAML itself, so the two can't list different checks."""
+    (model,) = (yaml.safe_load(yml) or {}).get("models") or [None]
+    if not isinstance(model, dict):
+        raise ValueError("a mart schema must describe exactly one model")
+    name = str(model["name"])
+    out = [_check(name, t, None) for t in model.get("data_tests") or []]
+    for col in model.get("columns") or []:
+        cname = str(col["name"])
+        for c in col.get("constraints") or []:
+            if c.get("type") != "not_null":
+                raise ValueError(f"{name}.{cname}: the live read can't check a {c.get('type')!r} constraint")
+            out.append(
+                {"id": f"{name}_{cname}_not_null", "severity": "error", "test": "not_null", "column": cname}
+            )
+        out.extend(_check(name, t, cname) for t in col.get("data_tests") or [])
+    if not any(c["test"] == "rows_match" for c in out):
+        raise ValueError(f"{name}: a live mart needs its row-count test against intermediate")
+    return out
+
+
 def live_models_file(registry: Registry, files: Mapping[Path, str]) -> str:
     """Every live-only source's models, compiled for the in-memory read: written by `make contracts`, read by
-    live.py. Each names its contract version, so a contract changed without regenerating is refused at read."""
+    live.py. Each names its contract version, so a contract changed without regenerating is refused at read. The
+    mart carries its dbt tests too (mart_checks), which the live read runs on every read."""
     datasets = {}
     for ds in live_only(registry):
+        models: list[dict[str, Any]] = [
+            {
+                "name": path.stem,
+                "dbt_model": path.as_posix(),
+                "materialized": materialized,
+                "sql": live_sql(ds, files[path]),
+            }
+            for path, materialized in live_model_files(registry, ds)
+        ]
+        models[-1]["checks"] = mart_checks(files[Path(models[-1]["dbt_model"]).with_suffix(".yml")])
         datasets[ds.id] = {
             "contract": ds.entry.contract,
             "contract_version": ds.contract.version,
             "raw_fields": raw_fields(ds.entry, source_fields(ds.contract)),
-            "models": [
-                {
-                    "name": path.stem,
-                    "dbt_model": path.as_posix(),
-                    "materialized": materialized,
-                    "sql": live_sql(ds, files[path]),
-                }
-                for path, materialized in live_model_files(registry, ds)
-            ],
+            "models": models,
         }
     body = yaml.dump(
         {"raw_relation": LIVE_RAW, "provenance_columns": list(PROVENANCE), "datasets": datasets},

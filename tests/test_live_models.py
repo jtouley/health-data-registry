@@ -28,6 +28,7 @@ from health_data_registry.dbt_raw import PROVENANCE
 from health_data_registry.live import (
     LiveModelsUnavailable,
     LiveTable,
+    compiled_models,
     compiled_models_file,
     live_provenance,
     load_live,
@@ -376,6 +377,194 @@ def test_models_compiled_for_another_contract_version_are_refused(reg: Registry)
     missing = replace(ds, entry=ds.entry.model_copy(update={"id": ds.id + "_not_compiled"}))
     with pytest.raises(LiveModelsUnavailable, match="has no compiled models"):
         models_for(missing)
+
+
+# ------------------------------------------------------------------------------------------- the mart's own checks
+
+
+def _mart(dataset_id: str) -> dict[str, Any]:
+    return dict(compiled_models()[dataset_id]["models"][2])
+
+
+@pytest.mark.parametrize("dataset_id", LIVE)
+def test_the_live_read_carries_every_test_dbt_runs_on_the_mart(reg: Registry, dataset_id: str) -> None:
+    """The checks the live read runs are read from the mart's generated schema, the one dbt tests, so the two
+    can't list different checks: the row count against intermediate, each enforced not-null column, each
+    declared status's accepted values and the warnings."""
+    path, _contract = tg.live_mart(reg, reg.get(dataset_id))
+    yml = (REPO / "transform" / "models" / tg.model_layer(_contract) / f"{_contract.id}.yml").read_text()
+    checks = tg.mart_checks(yml)
+    assert _mart(dataset_id)["checks"] == checks
+    doc = yaml.safe_load(yml)["models"][0]
+    not_null = [c["name"] for c in doc["columns"] if {"type": "not_null"} in (c.get("constraints") or [])]
+    assert [c["column"] for c in checks if c["test"] == "not_null"] == not_null
+    assert [c["id"] for c in checks if c["test"] == "rows_match"] == [
+        f"{_contract.id}_rows_match_int_{dataset_id}"
+    ]
+
+
+def test_any_live_mart_carries_a_status_check() -> None:
+    """At least one live mart declares a status with fixed labels, so accepted_values is exercised."""
+    assert any(c["test"] == "accepted_values" for ds in LIVE for c in _mart(ds)["checks"])
+
+
+def test_a_mart_test_the_live_read_cannot_run_stops_make_contracts() -> None:
+    """A new kind of mart test is never left unrun on the live read (hard rule 2): the generator refuses it."""
+    yml = yaml.safe_dump(
+        {
+            "models": [
+                {"name": "fct_x", "data_tests": [{"unique_combination": {"name": "fct_x_u"}}], "columns": []}
+            ]
+        }
+    )
+    with pytest.raises(ValueError, match="can't run its data test 'unique_combination'"):
+        tg.mart_checks(yml)
+    no_rows = yaml.safe_dump({"models": [{"name": "fct_x", "columns": [{"name": "a"}]}]})
+    with pytest.raises(ValueError, match="needs its row-count test"):
+        tg.mart_checks(no_rows)
+    unique = yaml.safe_dump(
+        {"models": [{"name": "fct_x", "columns": [{"name": "a", "constraints": [{"type": "unique"}]}]}]}
+    )
+    with pytest.raises(ValueError, match="can't check a 'unique' constraint"):
+        tg.mart_checks(unique)
+
+
+@pytest.mark.parametrize("dataset_id", LIVE)
+def test_every_mart_check_runs_and_passes_on_the_fixture(
+    reg: Registry, tmp_path: Path, dataset_id: str
+) -> None:
+    eng = _engine(reg, tmp_path / "lake", dataset_id, _records(dataset_id))
+    eng.connect()
+    quality = eng.manifests[dataset_id].quality
+    ids = [c["id"] for c in _mart(dataset_id)["checks"]]
+    assert set(ids) <= set(
+        quality["expected_checks"]
+    )  # a missing result would keep the source from answering
+    got = {r["test"]: r for r in quality["results"]}
+    assert all(got[i]["status"] == "pass" for i in ids), [got[i] for i in ids if got[i]["status"] != "pass"]
+    assert not quality["rule_errors"]
+
+
+def _patched(monkeypatch: pytest.MonkeyPatch, dataset_id: str, **mart: Any) -> None:
+    from health_data_registry import live
+
+    doc = json.loads(json.dumps(compiled_models_file()))
+    doc["datasets"][dataset_id]["models"][2].update(mart)
+    monkeypatch.setattr(live, "compiled_models_file", lambda: doc)
+
+
+def test_a_failed_mart_check_is_a_caveat_beside_the_answer(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A mart that drops a row fails its row-count check: the answer is still given, with a plain-words caveat,
+    never refused or silently short (hard rule 2)."""
+    dataset_id = LIVE[0]
+    mart = _mart(dataset_id)
+    _patched(monkeypatch, dataset_id, sql=mart["sql"].rstrip("\n") + "\nlimit 1\n")
+    records = _records(dataset_id)
+    assert len(records) > 1
+    eng = _engine(reg, tmp_path / "lake", dataset_id, records)
+    con = eng.connect()
+    assert con.table(dataset_id).fetchall()  # answered
+    m = eng.manifests[dataset_id]
+    rows = next(r for r in m.quality["results"] if r["test"].endswith(f"_rows_match_int_{dataset_id}"))
+    assert rows["status"] == "fail" and rows["observed"] == len(records) - 1
+    assert any(
+        n.startswith("A data check on this source failed: The answer table does not have one row per row")
+        for n in m.notes
+    )
+
+
+def test_a_status_outside_its_declared_labels_is_a_caveat(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset_id, check = next(
+        (ds, c) for ds in LIVE for c in _mart(ds)["checks"] if c["test"] == "accepted_values"
+    )
+    mart = _mart(dataset_id)
+    col = check["column"]
+    odd = mart["sql"].replace(f' as "{col}",', f' as "{col}_was",\n  \'an undeclared label\' as "{col}",', 1)
+    assert odd != mart["sql"]
+    # The mart now has one more column; the check still finds the declared column by name.
+    _patched(monkeypatch, dataset_id, sql=odd)
+    eng = _engine(reg, tmp_path / "lake", dataset_id, _records(dataset_id))
+    eng.connect()
+    m = eng.manifests[dataset_id]
+    got = next(r for r in m.quality["results"] if r["test"] == check["id"])
+    assert got["status"] == "fail" and got["rows_affected"] == len(_records(dataset_id))
+    assert any(f"value in {col} that the source's contract does not declare" in n for n in m.notes)
+
+
+def test_a_mart_check_that_cannot_run_keeps_the_source_from_answering(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A check that never ran blocks (hard rule 2, #222): the source gives no numbers this time, in plain words."""
+    dataset_id = LIVE[0]
+    checks = [*_mart(dataset_id)["checks"], {"id": "fct_x_gone_not_null", "severity": "error",
+                                              "test": "not_null", "column": "no_such_column"}]  # fmt: skip
+    _patched(monkeypatch, dataset_id, checks=checks)
+    eng = _engine(reg, tmp_path / "lake", dataset_id, _records(dataset_id))
+    con = eng.connect()
+    assert dataset_id not in eng.manifests
+    assert "not all of its data checks could run" in eng._unchecked[dataset_id]
+    assert dataset_id not in _relations(con)
+
+
+@pytest.mark.parametrize(
+    ("check", "match"),
+    [
+        (
+            {"id": "x", "severity": "error", "test": "rows_match", "compare": "some_other_table"},
+            "compares with",
+        ),
+        ({"id": "x", "severity": "error", "test": "unique"}, "can't run its data check 'unique'"),
+        (
+            {"id": "x", "severity": "error", "test": "accepted_values", "column": "a", "values": []},
+            "lists none",
+        ),
+        ({"id": "x", "severity": "warn", "test": "one_row_per_key", "columns": []}, "names no columns"),
+        ({"id": "", "severity": "error", "test": "not_null", "column": "a"}, "needs a name"),
+        ({"id": "x", "severity": "info", "test": "not_null", "column": "a"}, "error or warn severity"),
+    ],
+)
+def test_a_malformed_mart_check_refuses_the_live_read(check: dict[str, Any], match: str) -> None:
+    from health_data_registry.live import mart_rules
+
+    with pytest.raises(LiveModelsUnavailable, match=match):
+        mart_rules({"name": "fct_x", "checks": [check]}, "int_x")
+
+
+def test_one_row_per_key_counts_repeated_keys() -> None:
+    from health_data_registry.live import mart_rules
+    from health_data_registry.quality import run_rules
+
+    con = duckdb.connect(":memory:")
+    con.execute("CREATE TABLE fct_x AS SELECT * FROM (VALUES (1, 'a'), (1, 'a'), (2, NULL)) AS t(k, \"v\")")
+    con.execute("CREATE TABLE int_x AS SELECT 1")
+    checks = [
+        {"id": "key", "severity": "warn", "test": "one_row_per_key", "columns": ["k"]},
+        {"id": "filled", "severity": "warn", "test": "not_all_empty", "column": "v"},
+        {"id": "nn", "severity": "error", "test": "not_null", "column": "v"},
+        {"id": "ok", "severity": "error", "test": "accepted_values", "column": "v", "values": ["a", "it's"]},
+    ]
+    got = {
+        r["test"]: r
+        for r in run_rules(con, "fct_x", mart_rules({"name": "fct_x", "checks": checks}, "int_x")).results
+    }
+    assert (got["key"]["status"], got["key"]["observed"]) == ("warn", 1.0)
+    assert (
+        got["filled"]["status"] == "pass" and got["ok"]["status"] == "pass"
+    )  # a null is not judged, as in dbt
+    assert (got["nn"]["status"], got["nn"]["rows_affected"]) == ("fail", 1)
+
+
+def test_a_compiled_mart_without_its_checks_is_refused(
+    reg: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset_id = LIVE[0]
+    _patched(monkeypatch, dataset_id, checks=[])
+    with pytest.raises(LiveModelsUnavailable, match="carries none of its data checks"):
+        models_for(reg.get(dataset_id))
 
 
 # --------------------------------------------------------------------------------------------- nothing on disk

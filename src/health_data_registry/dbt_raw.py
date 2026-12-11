@@ -25,6 +25,10 @@ Unlike a publisher's raw source (hard rule 15: text as sent, typed in staging), 
 the project's own record, checked field by field in Python before dbt sees it, so it skips staging. Its types are
 the physicalType its ODCS contract (contracts/control_plane/owner_decisions.odcs.yaml) declares for each field.
 
+A live-only source (meta.live_only, read live and never stored: ADR 0009) is read only from a load that is a
+synthetic fixture by every marker (build_manifest.is_synthetic_fixture), with a pin or without one; any other load
+of it fails the build, so the check sits on the read as well as on `pin-build` and the release gate.
+
 When the lake has no load dbt can read, the source is empty and a plain warning says why and what to run, so
 `dbt build` still builds every other model. That happens when the source was never refreshed, when LATEST names a
 partial sample (only full loads are kept for dbt), or when the load predates kept records.
@@ -51,10 +55,11 @@ from health_data_registry.build_manifest import (
     SNAPSHOT_ID,
     BuildManifestError,
     build_id_of,
+    is_synthetic_fixture,
     read_pin,
     records_path,
 )
-from health_data_registry.store import latest_snapshot
+from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
 
 # The provenance columns on every raw and staging row, after the publisher's fields.
 SNAPSHOT_COLUMN = "_snapshot_id"
@@ -76,8 +81,38 @@ def empty_sql(fields: Sequence[str]) -> str:
     return f"SELECT {cols} WHERE false"
 
 
-def load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tuple[str, str | None]:
-    """The SQL that reads the load LATEST names, and a plain warning when there is none to read."""
+class LiveOnlyLoadRefused(RuntimeError):
+    """A live-only source's load in the lake is not a synthetic fixture: dbt never reads a restricted source."""
+
+
+def refuse_unless_synthetic(
+    lake: Path, dataset_id: str, snapshot_id: str, manifest: Manifest | None = None
+) -> None:
+    """Raise LiveOnlyLoadRefused unless the load of a live-only source that dbt is about to read is a synthetic
+    fixture by every marker (build_manifest.is_synthetic_fixture). A live-only source is read live and never
+    stored (ADR 0009, hard rule 10), so a lake holds one only as CI's synthetic fixture; `pin-build` and the
+    release gate refuse any other load, and this refuses it on the read as well, pin or no pin."""
+    if manifest is None:
+        try:
+            manifest = Manifest.read(snapshot_dir(lake, dataset_id, snapshot_id) / "manifest.json")
+        except (OSError, ValueError, TypeError) as e:
+            raise LiveOnlyLoadRefused(
+                f"{dataset_id} is read live and never stored, and the manifest of its load {snapshot_id} can't be "
+                f"read ({e}), so nothing shows it is a synthetic fixture; the build fails without reading it"
+            ) from e
+    if manifest.snapshot_id != snapshot_id or not is_synthetic_fixture(manifest):
+        raise LiveOnlyLoadRefused(
+            f"{dataset_id} is read live and never stored (ADR 0009), but the lake holds a load of it "
+            f"({snapshot_id}) that is not a synthetic fixture, so dbt does not read it and the build fails. Delete "
+            "that load; only CI's fixture lake holds one."
+        )
+
+
+def load_sql(
+    lake: Path, dataset_id: str, fields: Sequence[str], *, live_only: bool
+) -> tuple[str, str | None]:
+    """The SQL that reads the load LATEST names, and a plain warning when there is none to read. A live-only
+    source's load is read only when it is a synthetic fixture (refuse_unless_synthetic)."""
     model = f"stg_{dataset_id}"
     try:
         found = latest_snapshot(lake, dataset_id)
@@ -93,6 +128,8 @@ def load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tuple[str, s
         )
     manifest = found[1]
     sid = manifest.snapshot_id
+    if live_only:
+        refuse_unless_synthetic(lake, dataset_id, sid, manifest)
     if manifest.partial:
         return empty_sql(fields), (
             f"{dataset_id}: LATEST names {sid}, a partial sample, and dbt reads only full loads, so {model} is "
@@ -133,11 +170,18 @@ def copy_hashed(src: Path, dst: Path) -> str:
 
 
 def pinned_sql(
-    lake: Path, dataset_id: str, fields: Sequence[str], inputs: dict[str, Any], *, copies: Path
+    lake: Path,
+    dataset_id: str,
+    fields: Sequence[str],
+    inputs: dict[str, Any],
+    *,
+    copies: Path,
+    live_only: bool,
 ) -> tuple[str, str | None]:
     """The SQL that reads the load the build pin names, from a private copy in `copies` whose sha256 was checked
     as it was written (so nothing can change between the check and dbt's read); a plain warning when the pin names
-    none. Raises PinnedLoadRefused when the source isn't pinned or its file is gone or changed."""
+    none. Raises PinnedLoadRefused when the source isn't pinned or its file is gone or changed, and
+    LiveOnlyLoadRefused when a live-only source's pinned load is not a synthetic fixture."""
     model = f"stg_{dataset_id}"
     entry = inputs.get(dataset_id)
     if not isinstance(entry, dict):
@@ -154,6 +198,8 @@ def pinned_sql(
         )
     if not (isinstance(sid, str) and SNAPSHOT_ID.fullmatch(sid)):
         raise PinnedLoadRefused(f"{dataset_id}: the build's pin names {sid!r}, which is not a snapshot id")
+    if live_only:  # the pin was checked when it was made; this checks the load again as it is read
+        refuse_unless_synthetic(lake, dataset_id, sid)
     rel = records_path(dataset_id, sid)
     copy = copies / f"{dataset_id}.{sid}.ndjson"
     try:
@@ -300,12 +346,20 @@ class Plugin(BasePlugin):
                 control_plane_sql(self.root, source_config.identifier, self.control_plane)
             )
         fields = [str(f) for f in source_config.meta.get("source_fields") or []]
+        # transform_gen marks each live-only source; any value but an absent or false one is held to the fixture
+        # markers, so a mistyped mark fails closed. Both readers take it as a required argument.
+        live_only = bool(source_config.meta.get("live_only"))
         if self.inputs is not None and self.copies is not None:
             sql, warning = pinned_sql(
-                self.lake, source_config.identifier, fields, self.inputs, copies=self.copies
+                self.lake,
+                source_config.identifier,
+                fields,
+                self.inputs,
+                copies=self.copies,
+                live_only=live_only,
             )
         else:
-            sql, warning = load_sql(self.lake, source_config.identifier, fields)
+            sql, warning = load_sql(self.lake, source_config.identifier, fields, live_only=live_only)
         if warning:
             print(f"WARNING: {warning}", file=sys.stderr)
         return self._con.cursor().sql(sql)

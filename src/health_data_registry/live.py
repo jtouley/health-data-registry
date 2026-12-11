@@ -30,6 +30,7 @@ from typing import Any
 import duckdb
 import yaml
 
+from health_data_registry.quality import QualityReport, Rule, run_rules
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
 from health_data_registry.store import Manifest, RawFetch
@@ -145,7 +146,7 @@ def compiled_models() -> dict[str, Any]:
     return dict(compiled_models_file().get("datasets") or {})
 
 
-def models_for(ds: Dataset) -> list[dict[str, str]]:
+def models_for(ds: Dataset) -> list[dict[str, Any]]:
     """The source's compiled models in build order (staging, intermediate, mart), only when they were compiled from
     this contract version and these raw fields; refused in plain words otherwise, so an answer never comes from
     SQL written for another contract."""
@@ -176,7 +177,81 @@ def models_for(ds: Dataset) -> list[dict[str, str]]:
         raise LiveModelsUnavailable(
             f"{ds.id}: its compiled models are not staging, intermediate and mart in order"
         )
+    if not isinstance(models[2].get("checks"), list) or not models[2]["checks"]:
+        raise LiveModelsUnavailable(
+            f"{ds.id}: its compiled mart carries none of its data checks, so it can't be read live until its "
+            "models are regenerated (make contracts)"
+        )
     return models
+
+
+# Each mart test's data-quality dimension (ODCS), as the contract rules name theirs.
+_DIMENSIONS = {
+    "rows_match": "completeness",
+    "not_null": "completeness",
+    "accepted_values": "conformity",
+    "not_all_empty": "completeness",
+    "one_row_per_key": "uniqueness",
+}
+
+
+def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
+    """One of a mart's dbt tests (transform_gen.mart_checks) as a quality rule over the mart table: a count of the
+    rows that break it, which must be 0, as dbt's test passes when it returns no rows. Its id is the dbt test's
+    name, so the record names the same check the fixture build runs."""
+    kind, sev = check.get("test"), check.get("severity")
+    col = _q(str(check.get("column") or ""))
+    count = "SELECT count(*) FROM {object}"  # joined from parts: quoted identifiers and literals only
+    if kind == "rows_match":
+        if check.get("compare") != inter:  # only the source's own intermediate, never a relation from a file
+            raise LiveModelsUnavailable(f"{mart}: its row-count check compares with {check.get('compare')!r}")
+        query = " ".join(("SELECT abs((" + count + ") - (SELECT count(*) FROM", _q(inter) + "))"))
+        what = "The answer table does not have one row per row the publisher sent (after staging)."
+    elif kind == "not_null":
+        query = " ".join((count, "WHERE", col, "IS NULL"))
+        what = f"Some rows have no value in {check['column']}, which every row must have."
+    elif kind == "accepted_values":
+        listed = ", ".join("'" + str(v).replace("'", "''") + "'" for v in check.get("values") or [])
+        if not listed:
+            raise LiveModelsUnavailable(
+                f"{mart}: its accepted-values check on {check.get('column')} lists none"
+            )
+        query = " ".join((count, "WHERE", col, "IS NOT NULL AND", col, "NOT IN (" + listed + ")"))
+        what = f"Some rows have a value in {check['column']} that the source's contract does not declare."
+    elif kind == "not_all_empty":
+        query = " ".join(
+            ("SELECT CASE WHEN count(*) > 0 AND count(" + col + ") = 0 THEN 1 ELSE 0 END", "FROM {object}")
+        )
+        what = f"No row has a value in {check['column']}."
+    elif kind == "one_row_per_key":
+        names = [str(c) for c in check.get("columns") or []]
+        if not names:
+            raise LiveModelsUnavailable(f"{mart}: its one-row-per-key check names no columns")
+        keys = ", ".join(map(_q, names))
+        query = " ".join(
+            ("SELECT count(*) FROM (SELECT", keys, "FROM {object} GROUP BY ALL HAVING count(*) > 1)")
+        )
+        what = f"Some rows repeat a key that should appear once (key: {', '.join(names)})."
+    else:
+        raise LiveModelsUnavailable(f"{mart}: the live read can't run its data check {kind!r}")
+    if not check.get("id") or sev not in ("error", "warn"):
+        raise LiveModelsUnavailable(f"{mart}: a data check needs a name and an error or warn severity")
+    return Rule(
+        id=str(check["id"]),
+        kind="sql",
+        description=what,
+        dimension=_DIMENSIONS[str(kind)],
+        severity=str(sev),
+        comparator="mustBe",
+        bound=0,
+        query=query,
+    )
+
+
+def mart_rules(mart: dict[str, Any], inter: str) -> tuple[Rule, ...]:
+    """Every dbt test of a live mart (its `checks` in live_models.yml) as quality rules, in the order dbt lists
+    them. Built here from a packaged file: identifiers are quoted and values written as literals."""
+    return tuple(_check_rule(str(mart["name"]), inter, dict(c)) for c in mart["checks"])
 
 
 def load_live(
@@ -256,10 +331,13 @@ def run_models(
     staging checks), then intermediate (where the contract's quality rules run, as dbt runs them), then the mart,
     kept as the table named after the dataset. Every other relation is dropped, and a refusal leaves nothing.
 
-    The mart's own dbt tests (rows against intermediate, accepted statuses, not-null columns) don't run here: only
-    the fixture build (make transform) runs them, and the compiled-SQL check ties this SQL to that build's. They
-    hold by construction while each mart is a projection of its intermediate."""
+    The mart's own dbt tests then run on it, as the fixture build (make transform) runs them: its row count
+    against intermediate, each status column's declared values, each not-null column, and its warnings
+    (mart_rules). They join the contract rules' record, so a failure reaches the answer as a plain-words caveat
+    and a check that could not run keeps the source from answering (quality.unchecked_message), as a contract
+    rule's does: they don't rely on the mart staying a projection of intermediate."""
     stg, inter, mart = models_for(ds)
+    checks = mart_rules(mart, inter["name"])
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
     if compiled_models_file().get("raw_relation") != LIVE_RAW:
         raise LiveModelsUnavailable(
@@ -280,6 +358,12 @@ def run_models(
         con.execute(f"CREATE TEMP VIEW {_q(inter['name'])} AS {inter['sql']}")
         quality = check_rules(con, ds.contract, inter["name"])  # on intermediate, as dbt runs them
         con.execute(f"CREATE TEMP TABLE {_q(ds.id)} AS {mart['sql']}")
+        own = run_rules(con, ds.id, checks)  # before intermediate is dropped: the row count compares with it
+        quality = QualityReport(
+            (*quality.results, *own.results),
+            (*quality.rule_errors, *own.rule_errors),
+            (*quality.expected_checks, *own.expected_checks),
+        )
     except Exception:
         con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
         raise
