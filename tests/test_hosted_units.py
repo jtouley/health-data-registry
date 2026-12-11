@@ -10,13 +10,14 @@ import asyncio
 import io
 import json
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import hosted
+from health_data_registry import hosted, sql_guard
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.hosted import (
     BUSY,
@@ -29,14 +30,15 @@ from health_data_registry.hosted import (
     PrivacyFilter,
     RateLimiter,
 )
+from health_data_registry.tools import Fmt
 
 Scope = dict[str, Any]
 
 
 def cfg(tmp_path: Path, **kw: Any) -> HostedConfig:
     base: dict[str, Any] = {"hub_url": "unused", "cache": tmp_path / "cache", "tool_timeout_s": 5.0,
-                            "max_result_chars": 140_000, "rate_per_session": 30, "rate_global": 300,
-                            "metrics_every_s": 3600}  # fmt: skip
+                            "max_result_chars": 140_000, "rate_per_session": 30,
+                            "rate_global": 300}  # fmt: skip
     return HostedConfig(**{**base, **kw})
 
 
@@ -95,7 +97,7 @@ def call(mw: HostedMiddleware, sc: Scope, *bodies: bytes, disconnect: bool = Fal
 
 
 def mw_with(inner: Inner, per_session: float = 30, overall: float = 300) -> tuple[HostedMiddleware, Metrics]:
-    m = Metrics()
+    m = Metrics(frozenset({"get_series", "query_sql"}))
     return HostedMiddleware(inner, RateLimiter(per_session, overall), m, {"get_series", "query_sql"}), m
 
 
@@ -153,13 +155,13 @@ def test_tool_calls_are_rate_limited_with_429_retry_after_and_a_counter() -> Non
     body = json.loads(sent[1]["body"])
     assert body == {"jsonrpc": "2.0", "id": "r-9", "error": {"code": -32000, "message": hosted.rate_limited_message("session", 30.0)}}  # fmt: skip
     assert len(inner.calls) == 2
-    assert dict(metrics.counts) == {("query_sql", "rate_limited", "<1s"): 1}
+    assert dict(metrics.counts) == {("query_sql", "refused:rate_limited", "<1s"): 1}
     other = call(mw, scope(session=issued("xyz")), tool_call("not-a-tool", [1]))  # another conversation runs
     assert other[0]["status"] == 200
     call(mw, scope(session=issued("xyz")), tool_call("not-a-tool", [1]))
     late = call(mw, scope(session=issued("xyz")), tool_call({"x": 1}, {"bad": "id"}))
     assert late[0]["status"] == 429 and json.loads(late[1]["body"])["id"] is None
-    assert metrics.counts[("other", "rate_limited", "<1s")] == 1
+    assert metrics.counts[("other", "refused:rate_limited", "<1s")] == 1
 
 
 def test_the_overall_limit_covers_calls_without_a_session() -> None:
@@ -168,7 +170,7 @@ def test_the_overall_limit_covers_calls_without_a_session() -> None:
     sent = call(mw, scope(), json.dumps({"method": "tools/call", "id": 3, "params": "junk"}).encode())
     assert sent[0]["status"] == 429 and headers_of(sent)[b"retry-after"] == b"60"
     assert "everyone using the hosted server" in json.loads(sent[1]["body"])["error"]["message"]
-    assert dict(metrics.counts) == {("other", "rate_limited", "<1s"): 1}
+    assert dict(metrics.counts) == {("other", "refused:rate_limited", "<1s"): 1}
     # Not a tool call (a list, a bad body, another method): never counted against the limit.
     for body in (b"[1, 2]", b"{not json", json.dumps({"method": "tools/list"}).encode()):
         assert call(mw, scope(), body)[0]["status"] == 200
@@ -294,17 +296,22 @@ def test_configure_logging_routes_everything_through_the_filter() -> None:
     root = logging.getLogger()
     saved = (list(root.handlers), root.level)
     libs = {
-        n: (list(logging.getLogger(n).handlers), logging.getLogger(n).propagate) for n in ("mcp", "uvicorn")
+        n: (list(logging.getLogger(n).handlers), logging.getLogger(n).propagate)
+        for n in ("mcp", "uvicorn", "httpx2", "httpcore2")
     }
     access = logging.getLogger("uvicorn.access").disabled
     try:
         logging.getLogger("mcp").addHandler(logging.NullHandler())
         logging.getLogger("uvicorn").propagate = False
+        logging.getLogger("httpx2").addHandler(logging.NullHandler())  # the client the lock installs
+        logging.getLogger("httpcore2").propagate = False
         buf = io.StringIO()
         handler = hosted.configure_logging(buf)
         assert root.handlers == [handler] and root.level == logging.INFO
         assert any(isinstance(f, PrivacyFilter) for f in handler.filters)
+        assert isinstance(handler.formatter, hosted.HourFormatter)  # every line timed to the hour
         assert logging.getLogger("mcp").handlers == [] and logging.getLogger("uvicorn").propagate is True
+        assert logging.getLogger("httpx2").handlers == [] and logging.getLogger("httpcore2").propagate is True
         assert logging.getLogger("uvicorn.access").disabled is True
         logging.getLogger("mcp").warning("leak %s", "zz-secret")
         logging.getLogger(hosted.METRICS_LOGGER).info("counts %s", "{}")
@@ -327,7 +334,7 @@ def test_configure_logging_routes_everything_through_the_filter() -> None:
 
 
 def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
-    metrics = Metrics()
+    metrics = Metrics(frozenset({"get_series", "get_rate", "get_trend", "x"}))
     guard = CallGuard(cfg(tmp_path), metrics)
     assert guard("get_series", lambda: "a,b\n", "csv") == "a,b\n"
 
@@ -338,7 +345,8 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
     assert isinstance(out, dict) and out.get("refused") == "no_snapshot"
     guard("get_trend", lambda: (_ for _ in ()).throw(DeadlineExceeded()), "csv")
     assert dict(metrics.counts) == {
-        ("get_series", "ok", "<1s"): 1, ("get_rate", "refused", "<1s"): 1, ("get_trend", "timeout", "<1s"): 1,
+        ("get_series", "answered", "<1s"): 1, ("get_rate", "refused:no_snapshot", "<1s"): 1,
+        ("get_trend", "failed:timeout", "<1s"): 1,
     }  # fmt: skip
     small = CallGuard(cfg(tmp_path, max_result_chars=10), metrics)
     assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the cap
@@ -348,7 +356,10 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
         "refused": "too_large",
         "next_step": hosted.tools.next_step_for("too_large"),
     }
-    assert metrics.counts[("x", "too_large", "<1s")] == 1 and metrics.counts[("x", "ok", "<1s")] == 1
+    assert (
+        metrics.counts[("x", "refused:too_large", "<1s")] == 1
+        and metrics.counts[("x", "answered", "<1s")] == 1
+    )
 
 
 def test_guard_waits_its_budget_for_the_engine_then_says_busy(tmp_path: Path) -> None:
@@ -389,22 +400,161 @@ def test_guard_interrupts_the_engine_when_a_body_overruns(
 
 
 def test_metrics_flush_on_schedule_and_only_when_there_is_something(caplog: pytest.LogCaptureFixture) -> None:
-    now = [0.0]
-    m = Metrics(every_s=10, clock=lambda: now[0])
+    now = [7 * 3600 + 1234.5]  # 07:20:34.5 UTC
+    m = Metrics(frozenset({"a", "b"}), clock=lambda: now[0])
+    assert m.next_summary_at() == 8 * 3600  # the next summary is at 08:00, whatever the calls do
+    now[0] = 8 * 3600
+    assert m.next_summary_at() == 9 * 3600  # on the hour: the one after
+    now[0] = 9 * 3600 - 0.0001
+    assert m.next_summary_at() == 10 * 3600  # a moment before the hour: that window joins the next one
+    now[0] = 9 * 3600 - hosted.MIN_WINDOW_S
+    assert m.next_summary_at() == 9 * 3600
     with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
-        m.record("a", "ok", 0)
-        now[0] = 9.99
-        m.record("a", "ok", 0)
-        assert not caplog.records and m.counts[("a", "ok", "<1s")] == 2
-        now[0] = 10.0
-        m.record("b", "ok", 2)
+        m.record("a", "answered", None, 0)
+        m.record("a", "answered", None, 0)
+        m.record("b", "answered", None, 2)
+        assert not caplog.records and m.counts[("a", "answered", "<1s")] == 2  # a call never writes a summary
+        assert (
+            m._summary() == {"a|answered|<1s": 2, "b|answered|1-5s": 1} and m.counts
+        )  # read without clearing
+        m.flush(7 * 3600)
         assert len(caplog.records) == 1 and not m.counts
+        assert caplog.records[0].getMessage().startswith("tool calls in the hour from 1970-01-01T07:00Z: ")
         m.flush()  # nothing new: nothing logged
         assert len(caplog.records) == 1
-        now[0] = 15.0
-        m.record("c", "ok", 0)  # 5 s after the last summary: not due yet
-        assert len(caplog.records) == 1
-    assert json.loads(caplog.records[0].getMessage().split(": ", 1)[1]) == {"a|ok|<1s": 2, "b|ok|1-5s": 1}
+    assert json.loads(caplog.records[0].getMessage().split(": ", 1)[1]) == {
+        "a|answered|<1s": 2,
+        "b|answered|1-5s": 1,
+    }
+
+    wall = [8 * 3600.0]
+
+    class Stop:
+        waits: list[float] = []
+
+        def wait(self, seconds: float) -> bool:
+            Stop.waits.append(seconds)
+            # The monotonic wait ends 50 ms before the wall clock's hour the first time, on time after that.
+            wall[0] += seconds - (0.05 if len(Stop.waits) == 1 else 0)
+            return len(Stop.waits) > 3  # two summaries, then stop
+
+    class Counting(Metrics):
+        hours: list[float | None] = []
+
+        def flush(self, hour: float | None = None) -> None:
+            Counting.hours.append(hour)
+
+    Counting(clock=lambda: wall[0]).run(Stop())  # a stand-in for threading.Event
+    # The early return waits out the last 50 ms instead of writing the 08:00 hour's summary under 08:00.
+    assert Stop.waits == [3600, pytest.approx(0.05), 3600, 3600]
+    assert Counting.hours == [8 * 3600, 9 * 3600]  # each summary names the hour it covers
+
+
+_DECLINE_LITERAL = re.compile(
+    r'refused="([a-z_]+)"|(?:Refused|Error|Exceeded)\(\s*"([a-z_]+)"|^\s+code(?::\s*str)?\s*=\s*"([a-z_]+)"'
+    r'|(?:\(|return )"refused", "([a-z_]+)"|^\s+return "([a-z_]+)", [A-Z_]+\s*(?:#|$)',
+    re.M,
+)
+
+
+def test_every_decline_code_in_the_source_is_a_counter_label() -> None:
+    """A new decline code is added to hosted.TOOL_KINDS with it, or the counters would show it only as "other"."""
+    src = Path(hosted.__file__).parent
+    found = {
+        next(g for g in m.groups() if g)
+        for p in src.rglob("*.py")
+        for m in _DECLINE_LITERAL.finditer(p.read_text(encoding="utf-8"))
+    }
+    # Codes held in tables rather than written at a raise: sql_guard's engine errors.
+    found |= {code for _, code, _ in sql_guard._COULD_NOT_RUN}
+    assert len(found) > 50  # the scan still finds the codes
+    assert {"not_allowed", "engine_failed", "too_slow", "slow_function"} <= found
+    assert found - hosted.REFUSAL_KINDS - hosted.FAILURE_KINDS - hosted.FAULT_CODES.keys() == set()
+    assert hosted.FAILURE_KINDS.isdisjoint(hosted.REFUSAL_KINDS) and hosted.OTHER not in hosted.REFUSAL_KINDS
+    assert (
+        hosted.REFUSAL_KINDS.isdisjoint(hosted.FAULT_CODES)
+        and set(hosted.FAULT_CODES.values()) <= hosted.FAILURE_KINDS
+    )
+
+
+def test_outcome_labels_come_only_from_the_enumerations() -> None:
+    assert hosted.outcome_label("answered", "anything") == "answered"
+    assert hosted.outcome_label("refused", "no_denominator") == "refused:no_denominator"
+    assert hosted.outcome_label("refused", "Michigan") == "refused:other"
+    assert hosted.outcome_label("refused", None) == "refused:other"
+    assert hosted.outcome_label("failed", "timeout") == "failed:timeout"
+    assert hosted.outcome_label("failed", "no_denominator") == "failed:error"
+    assert hosted.outcome_of("a,b\n") == ("answered", None)
+    assert hosted.outcome_of({"refused": "error", "message": "x"}) == ("failed", "error")
+    assert hosted.outcome_of({"refused": "timeout"}) == ("failed", "timeout")
+    assert hosted.outcome_of({"refused": "no_denominator"}) == ("refused", "no_denominator")
+    assert hosted.outcome_of({"refused": ["no_denominator"]}) == ("answered", None)  # not a code: never a label
+    # The engine's own faults are failures, whatever the tool that met them called them.
+    assert hosted.outcome_of({"refused": "too_slow"}) == ("failed", "timeout")
+    assert hosted.outcome_of({"refused": "engine_failed"}) == ("failed", "error")
+    assert hosted.outcome_of({"refused": "slow_function"}) == ("refused", "slow_function")
+    assert hosted.outcome_of({"refused": "not_allowed"}) == ("refused", "not_allowed")
+
+
+@pytest.mark.parametrize("fmt", ["csv", "json"])
+def test_an_exception_escaping_a_tool_counts_by_its_code_never_its_answer(tmp_path: Path, fmt: Fmt) -> None:
+    """An exception with a code that isn't a known decline code (an int, an HTTP status) is a fault."""
+
+    class Status(Exception):
+        code = 404
+
+    class Odd(Exception):
+        code = "ECONNRESET"
+
+    class Declined(Exception):
+        code = "no_denominator"
+
+    class Slow(Exception):
+        code = "too_slow"
+
+    cases = [(Status(), "failed:error"), (Odd(), "failed:error"), (ValueError(), "failed:error"),
+             (Declined(), "refused:no_denominator"), (Slow(), "failed:timeout")]  # fmt: skip
+    for exc, label in cases:
+        metrics = Metrics(frozenset({"q"}))
+
+        def boom(e: Exception = exc) -> str:
+            raise e
+
+        CallGuard(cfg(tmp_path), metrics)("q", boom, fmt)
+        assert metrics._summary() == {f"q|{label}|<1s": 1}, (exc, fmt)
+
+
+def test_a_decline_counts_as_one_only_when_it_is_the_answer(tmp_path: Path) -> None:
+    """declined() tells a decline by identity, never by reading the answer's text."""
+    tools = hosted.tools
+    decline = tools.message("No source covers that.", "csv", refused="place_not_covered")
+    assert tools.declined(decline) == "place_not_covered"
+    assert (
+        tools.declined("No source covers that.\nNext step: x") is None
+    )  # the same words, built elsewhere: an answer
+    assert tools.declined(tools.message("plain note", "csv")) is None
+
+    def inner_decline_then_rows() -> str:
+        tools.message("one source declined", "csv", refused="no_denominator")  # kept as a note by the tool
+        return "location,year,value\nMichigan,2024,3\n"
+
+    metrics = Metrics(frozenset({"get_rate"}))
+    guard = CallGuard(cfg(tmp_path), metrics)
+    guard("get_rate", inner_decline_then_rows, "csv")
+    guard("get_rate", lambda: tools.message("No population.", "csv", refused="no_denominator"), "csv")
+    guard("get_rate", lambda: tools.message("No population.", "json", refused="no_denominator"), "json")
+    guard("get_rate", lambda: (_ for _ in ()).throw(RuntimeError("Michigan 2024")), "csv")
+    assert dict(metrics.counts) == {
+        ("get_rate", "answered", "<1s"): 1, ("get_rate", "refused:no_denominator", "<1s"): 2,
+        ("get_rate", "failed:error", "<1s"): 1,
+    }  # fmt: skip
+
+
+def test_log_lines_are_timed_to_the_hour_in_utc() -> None:
+    rec = logging.LogRecord(hosted.METRICS_LOGGER, logging.INFO, __file__, 1, "tool calls: %s", ("{}",), None)
+    rec.created = 1_800_000_000.123 + 25 * 60 + 7  # 2027-01-15T08:25:07.123Z
+    out = hosted.HourFormatter("%(asctime)s %(levelname)s %(message)s").format(rec)
+    assert out == "2027-01-15T08:00Z INFO tool calls: {}"
 
 
 def test_default_cache_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -433,7 +583,14 @@ def test_build_hosted_reads_only_the_hub_and_never_a_lake(
     eng = state.engine
     assert eng.lake == tmp_path / "a" / "b" / "no-local-lake" and not eng.lake.exists()
     assert eng.hub.url == c.hub_url and eng.cache == c.cache
-    assert state.guard.engine is eng and state.guard.cfg is c and state.metrics._every == 3600
+    assert (
+        eng.require_live is True
+    )  # hard rule 17: the hosted engine serves only what passed the go-live gate
+    assert (
+        state.guard.engine is eng
+        and state.guard.cfg is c
+        and state.metrics.tool_names == frozenset(app.tool_names)
+    )
     assert (state.limiter.per_session, state.limiter.overall) == (30, 300)
     assert isinstance(app, HostedMiddleware) and {"get_series", "query_sql", "list_sources"} <= app.tool_names
     hosted.build_hosted(c, reg)  # an existing cache directory is fine
@@ -537,7 +694,7 @@ def test_a_stuck_worker_poisons_the_engine_until_it_ends(
     refused = guard("q", lambda: ran.append("next") or "next", "json")  # type: ignore[func-returns-value]
     assert refused == {"message": hosted.POISONED, "refused": "busy", "next_step": "Try again in a minute."}
     assert not ran and time.monotonic() - start < 0.1  # refused at once, before any engine work
-    assert ("q", "poisoned", "<1s") in guard.metrics.counts
+    assert ("other", "refused:poisoned", "<1s") in guard.metrics.counts
     release.set()  # the stuck worker finishes, writes, and must not release a lock it no longer holds
     for _ in range(100):
         if not guard.poisoned():

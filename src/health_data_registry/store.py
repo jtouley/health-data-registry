@@ -14,6 +14,8 @@ lake/ planted in a folder a clinician opens is never read (issue #74).
     raw_records/<id>/<snapshot_id>.ndjson
                                          the parsed publisher records (every value as published text) that the
                                          dbt staging models in transform/ read; full loads only, never partial
+    builds/<build_id>/build.json         a transform build's manifest (build_manifest.py), written by the release
+                                         gate when the build passes; builds/LATEST names it until a hold
     fetch_log/source=<id>/run_date=<YYYY-MM-DD>.jsonl
                                          one row per fetch attempt, ok or error: URL, time, status, bytes,
                                          sha256 and the error in plain words
@@ -57,6 +59,8 @@ from health_data_registry.registry import Dataset
 from health_data_registry.staging import Staged, check_snapshot, write_parquet
 
 _SNAPSHOT_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{12}$")
+# Manifest fields the read path fills from a hub release; a snapshot's own manifest.json never carries them.
+READ_PATH_ONLY = frozenset({"build_id", "build_manifest_sha256"})
 APP_NAME = "health-data-registry"
 # The data files of a snapshot whose sha256 the manifest records and every read checks.
 SNAPSHOT_FILES = ("data.duckdb", "data.parquet")
@@ -98,6 +102,9 @@ class Manifest:
     run_date: str | None = None
     release_contract_version: str | None = None
     release_files: dict[str, str] = field(default_factory=dict)  # path in the release -> sha256
+    # The transform build the release carries (build_manifest.py): its id and the sha256 of its build.json.
+    build_id: str | None = None
+    build_manifest_sha256: str | None = None
     notes: list[str] = field(default_factory=list)  # plain-words notes shown with every answer
     quality: dict[str, Any] = field(
         default_factory=dict
@@ -113,6 +120,9 @@ class Manifest:
     # How the records were read (ADR 0003, ADR 0016): the adapter type and the sha256 of its config and extensions
     # (adapters.method_digest), part of the snapshot's identity; and any archive member read, with its own sha256.
     method: dict[str, Any] = field(default_factory=dict)
+    # The sha256 of the contract file the snapshot was built with (registry.Dataset.contract_sha256): the exact
+    # text a maintainer's compatibility decision names. None on snapshots made before it was recorded.
+    contract_sha256: str | None = None
 
     @staticmethod
     def read(path: Path) -> Manifest:
@@ -327,6 +337,7 @@ def build_snapshot(
             dataset=ds.id,
             snapshot_id=snapshot_id,
             contract_version=ds.contract.version,
+            contract_sha256=ds.contract_sha256 or None,
             semantic_version=ds.semantic.version,
             catalog_status=ds.entry.status,
             retrieved_at=retrieved.isoformat(),
@@ -343,7 +354,8 @@ def build_snapshot(
             silver=staged.staging.as_dict(),
             files={name: sha256_file(tmp / name) for name in SNAPSHOT_FILES},
         )
-        (tmp / "manifest.json").write_text(json.dumps(asdict(manifest), indent=2) + "\n", encoding="utf-8")
+        stored = {k: v for k, v in asdict(manifest).items() if k not in READ_PATH_ONLY}
+        (tmp / "manifest.json").write_text(json.dumps(stored, indent=2) + "\n", encoding="utf-8")
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp.replace(out)
     finally:

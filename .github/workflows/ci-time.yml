@@ -1,0 +1,42 @@
+name: CI time
+
+# CI time as a nightly regression run, never a limit that fails a CI run (the maintainer's decision, 2 Dec 2026:
+# "Why run this in CI at all then? Make it a nightly regression run only."). No job of ci.yml measures time.
+# scripts/ci_time.py judges main's newest green CI run against the 20 green runs before it and ci/budgets.yml
+# (profile "full"), writes the table to the step summary, and on a regression opens the one open issue titled
+# "CI time regression" with the label "type: ci", or comments on it. A regression never fails this run; only a
+# real error does (the API unreadable, a bad budgets file), so a broken check is red rather than silent.
+# docs/dev/README.md#ci has the rules.
+on:
+  schedule:
+    - cron: "13 5 * * *" # after ci.yml's nightly full run (04:23 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, never cancelled, so two runs never open two issues.
+concurrency:
+  group: ci-time
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    name: CI time
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The Actions runs API of a public repository needs no actions: read. issues: write to open the issue or
+    # comment on it.
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare main's newest green CI run with its history and budgets
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 scripts/ci_time.py nightly --repo "${REPO}"

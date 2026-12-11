@@ -2,6 +2,8 @@ dataset: cdc_nndss_weekly
 # 0.2.0: weekly counts are added up for one condition label at a time, never across labels.
 # 0.3.0 (issue #173): weekly counts are never added up across weeks (mmwr_week is non-additive), and an empty
 # count flagged '-' is never counted as 0, so a group or year that has one has no total.
+# 0.3.1: mmwr_year and mmwr_week declare their grains (year, week), so the year is read on the MMWR calendar
+# (int_cdc_nndss_weekly_by_mmwr_year). No metric, measure or number changes.
 # 0.4.0 (ADR 0018, issue #226): show everything, qualify, don't decide. A sum across weeks is worked out when
 # asked, with a note citing mmwr_week's non_additive_reason and the year-to-date count at the last week asked for
 # beside it; running totals added across weeks, places or years come with a note. A group with a '-' gives the sum
@@ -14,13 +16,13 @@ version: 0.4.0
 # weekly counts add up to less than its year-to-date count at the last week (annual_cases reads that).
 dimensions:
   - {name: reporting_area, column: states, type: categorical, non_additive: false, description: "State, New York City, territory, census division or US summary area where the cases were reported (by residence)."}
-  - {name: mmwr_year, column: year, type: time, non_additive: false, description: "MMWR (epidemiological) year."}
-  - {name: mmwr_week, column: week, type: time, non_additive: true, non_additive_reason: "late reports reach only the year-to-date count, so a year's weekly counts add up to less than the year's own count", description: "MMWR week within the year (1-52 or 53)."}
+  - {name: mmwr_year, column: year, type: time, grain: year, non_additive: false, description: "MMWR (epidemiological) year."}
+  - {name: mmwr_week, column: week, type: time, grain: week, non_additive: true, non_additive_reason: "late reports reach only the year-to-date count, so a year's weekly counts add up to less than the year's own count", description: "MMWR week within the year (1-52 or 53)."}
   - name: condition
     column: label
     type: categorical
     non_additive: true
-    non_additive_reason: "the labels overlap, as Confirmed + Probable = Total, and some are not cases in people, such as animal rabies"
+    non_additive_reason: "the labels overlap: some conditions are published as Confirmed, Probable and Total series side by side, and some are not cases in people, such as animal rabies"
     description: "Nationally notifiable condition, e.g. Legionellosis or Candida auris, clinical."
 measures:
   - {name: cases_this_week, column: m1, kind: count, unit: "cases", description: "Cases reported in the MMWR week."}

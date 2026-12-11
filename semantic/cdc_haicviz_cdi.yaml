@@ -1,9 +1,17 @@
 dataset: cdc_haicviz_cdi
 # 0.2.0: the total is read from its one published cell (grouping 'All cases'); counts by epi class, sex or age are
 # read one patient group at a time; rates state that CDC gives no interval.
-version: 0.2.0
+# 0.4.0: a series for each published patient group (onset class, sex, age, race), so get_series returns the
+# breakdowns; cdi_cases says how it may be added up;
+# place_coverage says the EIP figure is not a national estimate (question set A, 2 Dec 2026); the rate metrics match
+# topic ignoring case, as the count metrics do (the catalog: topic spelling changes between years). 0.3.0 is taken
+# by the condition-synonyms change.
+# 0.5.0: the time dimension declares its grain (year), so the analysis tools read the period as declared; the
+# all-ages rate series names its by-group metric (group_metric) for comparisons between onset, age, sex and race
+# groups.
+version: 0.5.0
 dimensions:
-  - {name: year, column: yearname, type: time, non_additive: false, description: "Surveillance year."}
+  - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year."}
   - name: topic
     column: topic
     type: categorical
@@ -29,7 +37,7 @@ dimensions:
     non_additive_reason: "the total for all patients sits beside its groups, and CDC doesn't say the groups add up to it"
     description: "The patient group the figure is for: healthcare- or community-associated onset, an age group, a sex, a race, a ribotype, or the total for all patients."
 measures:
-  - {name: cdi_cases, column: value, kind: count, unit: "cases", description: "Number of C. difficile infection cases in EIP catchment areas."}
+  - {name: cdi_cases, column: value, kind: count, unit: "cases", description: "Number of C. difficile infection cases in EIP catchment areas.", added_up: "one year's cases; groups within one view are never added to their total, and years are added only when asked, then said to be a sum of separately published annual counts"}
   - {name: cdi_rate, column: value, kind: rate, unit: "per 100,000 population", description: "C. difficile infection cases per 100,000 catchment population."}
 metrics:
   - name: cdi_cases_total
@@ -58,12 +66,18 @@ metrics:
     aggregation: sum
     exclude_total_rows: true
     filters: ["lower(topic) = 'number of cases'", "viewby = 'Age'", "lower(grouping) = 'all cases'"]
+  - name: cdi_cases_by_race
+    description: "C. difficile infection cases for one race group as CDC publishes it (White or Non-white; no ethnicity field), all epidemiologic classes; one row per group, never added together."
+    measure: cdi_cases
+    aggregation: sum
+    exclude_total_rows: true
+    filters: ["lower(topic) = 'number of cases'", "viewby = 'Race'", "lower(grouping) = 'all cases'"]
   - name: cdi_incidence_rate
     description: "Overall C. difficile infection incidence per 100,000 population in EIP catchment areas, from the published total row."
     measure: cdi_rate
     aggregation: none
     exclude_total_rows: false
-    filters: ["topic = 'Case rates (cases per 100,000)'", "viewby = 'Total'", "series = 'Total'", "lower(grouping) = 'all cases'"]
+    filters: ["lower(topic) = 'case rates (cases per 100,000)'", "viewby = 'Total'", "series = 'Total'", "lower(grouping) = 'all cases'"]
     uncertainty: none
     # Structural: the contract's columns have no interval column.
     uncertainty_reason: "CDC's table gives no confidence interval for these rates."
@@ -72,7 +86,7 @@ metrics:
     measure: cdi_rate
     aggregation: none
     exclude_total_rows: false
-    filters: ["topic = 'Case rates (cases per 100,000)'"]
+    filters: ["lower(topic) = 'case rates (cases per 100,000)'"]
     uncertainty: none
     uncertainty_reason: "CDC's table gives no confidence interval for these rates."
 series:
@@ -80,11 +94,153 @@ series:
     label: "C. difficile infection (EIP sites, all ages)"
     metric: cdi_cases_total
     measure: cases
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
     time_dimension: year
   - condition: "Clostridioides difficile infection"
     label: "C. difficile infection (EIP sites, all ages)"
     metric: cdi_incidence_rate
     measure: rate
-    place_coverage: "the Emerging Infections Program sites combined, not by state"
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+    group_metric: cdi_incidence_rate_by_stratum
+# One series per published patient group, labels exactly as CDC publishes them (checked live 2 Dec 2026).
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, healthcare-associated onset (EIP sites)"
+    metric: cdi_cases_by_epi_class
+    measure: cases
+    filters: {stratum: "Healthcare-associated"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, healthcare-associated onset (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "Healthcare-associated"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, community-associated onset (EIP sites)"
+    metric: cdi_cases_by_epi_class
+    measure: cases
+    filters: {stratum: "Community-associated"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, community-associated onset (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "Community-associated"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, female patients (EIP sites)"
+    metric: cdi_cases_by_sex
+    measure: cases
+    filters: {stratum: "All cases - Female"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, female patients (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "All cases - Female"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, male patients (EIP sites)"
+    metric: cdi_cases_by_sex
+    measure: cases
+    filters: {stratum: "All cases - Male"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, male patients (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "All cases - Male"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, ages 1-17 years (EIP sites)"
+    metric: cdi_cases_by_age
+    measure: cases
+    filters: {stratum: "All cases - 1-17 years"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, ages 1-17 years (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "All cases - 1-17 years"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, ages 18-44 years (EIP sites)"
+    metric: cdi_cases_by_age
+    measure: cases
+    filters: {stratum: "All cases - 18-44 years"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, ages 18-44 years (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "All cases - 18-44 years"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, ages 45-64 years (EIP sites)"
+    metric: cdi_cases_by_age
+    measure: cases
+    filters: {stratum: "All cases - 45-64 years"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, ages 45-64 years (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "All cases - 45-64 years"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, ages 65 years and over (EIP sites)"
+    metric: cdi_cases_by_age
+    measure: cases
+    filters: {stratum: "All cases - 65+ years"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, ages 65 years and over (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "All cases - 65+ years"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, White patients (EIP sites)"
+    metric: cdi_cases_by_race
+    measure: cases
+    filters: {stratum: "All cases - White"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, White patients (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "All cases - White"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, Non-white patients (EIP sites)"
+    metric: cdi_cases_by_race
+    measure: cases
+    filters: {stratum: "All cases - Non-white"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
+    time_dimension: year
+  - condition: "Clostridioides difficile infection"
+    label: "C. difficile infection, Non-white patients (EIP sites)"
+    metric: cdi_incidence_rate_by_stratum
+    measure: rate
+    filters: {stratum: "All cases - Non-white"}
+    place_coverage: "the Emerging Infections Program catchment areas combined: not a national estimate and not by state"
     time_dimension: year

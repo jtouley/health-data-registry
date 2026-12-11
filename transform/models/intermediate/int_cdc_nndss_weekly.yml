@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.1.0
+    contract_version: 0.1.2
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -271,10 +271,12 @@ models:
   - name: label
     data_type: varchar
     description: 'Notifiable condition as named in the NNDSS tables (for example Legionellosis, Candida auris, clinical;
-      Syphilis, Primary and secondary). Case definitions: https://ndc.services.cdc.gov/. Labels whose counts are
-      not new cases of disease: ''Candida auris, screening'' counts people found to carry C. auris on screening
-      swabs (colonisation), not new cases of disease in the population (a rate per 100,000 people from them is labelled
-      ''screening detections, not incidence'').'
+      Syphilis, Primary and secondary). Some labels name a case status ('', Confirmed'', '', Probable'') or a total
+      ('', Total'' or '', total''); each is its own series, and which labels sit beside which is in the table''s
+      idDimensions description and openQuestions. Case definitions: https://ndc.services.cdc.gov/. Labels whose
+      counts are not new cases of disease: ''Candida auris, screening'' counts people found to carry C. auris on
+      screening swabs (colonisation), not new cases of disease in the population (a rate per 100,000 people from
+      them is labelled ''screening detections, not incidence'').'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -487,6 +489,12 @@ models:
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
+  - name: m1_flag_not_reported
+    data_type: boolean
+    description: 'True where the publisher''s m1_flag code is the one the contract declares as not reported (''-'',
+      its noCasesCode): the value has no number and is never a zero.'
+    meta:
+      derived_from_contract: true
   - name: m2_flag_meaning
     data_type: varchar
     description: What the publisher's m2_flag code means, quoted from its codebook (the contract's flagCodes); empty
@@ -499,9 +507,21 @@ models:
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
+  - name: m3_flag_not_reported
+    data_type: boolean
+    description: 'True where the publisher''s m3_flag code is the one the contract declares as not reported (''-'',
+      its noCasesCode): the value has no number and is never a zero.'
+    meta:
+      derived_from_contract: true
   - name: m4_flag_meaning
     data_type: varchar
     description: What the publisher's m4_flag code means, quoted from its codebook (the contract's flagCodes); empty
       when there is no code or the code is not listed.
+    meta:
+      derived_from_contract: true
+  - name: m4_flag_not_reported
+    data_type: boolean
+    description: 'True where the publisher''s m4_flag code is the one the contract declares as not reported (''-'',
+      its noCasesCode): the value has no number and is never a zero.'
     meta:
       derived_from_contract: true

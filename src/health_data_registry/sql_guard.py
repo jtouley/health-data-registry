@@ -36,16 +36,17 @@ are ported. ``polars``/``structlog`` are replaced by plain tuples and stdlib ``l
 
 from __future__ import annotations
 
+import difflib
 import logging
 import re
 import threading
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 
 import duckdb
 import sqlglot
-from sqlglot import exp
+from sqlglot import TokenType, exp
 from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
@@ -83,6 +84,16 @@ class GuardedQuery:
 
 
 @dataclass(frozen=True)
+class Suppressed:
+    """A count the publisher leaves empty when it falls from `low` to `high` (its codebook's words), on rows it
+    marks in the column `flag` (NCHS: 1 to 9, the ``suppressed`` note)."""
+
+    low: int
+    high: int
+    flag: str
+
+
+@dataclass(frozen=True)
 class SumRules:
     """What a sum over one catalogued table may mislead about, from its contract and semantic model. Every sum is
     worked out when asked; where one of these rules applies, the answer says so in plain words, names the rule
@@ -103,6 +114,12 @@ class SumRules:
         (NNDSS: week), because late reports reach only the year-to-date count; `running` are the running totals
         among them, `within_reason` the semantic model's reason and `year_to_date` the running-total column that
         is the figure without that problem.
+    lower_bound: measure columns the publisher leaves empty when the count falls in a range its codebook gives,
+        and marks so in a flag column (column -> Suppressed; NCHS: 1 to 9, flagged in ``suppressed``). A plain
+        ``sum(column)`` that is a whole output column of the outer query, and that nothing else in the query
+        reads, gets the number of flagged rows it left out beside it (``<column>_suppressed_rows``), with a note
+        that the sum is a lower bound and the range; any other sum of such a column gets the lower-bound note and
+        how to ask for that count.
     """
 
     total_rows: str | None = None
@@ -114,6 +131,7 @@ class SumRules:
     within_reason: str = ""
     year_to_date: str | None = None
     empty_meaning: str = ""
+    lower_bound: Mapping[str, Suppressed] = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         """True when the table has any rule a sum must respect."""
@@ -257,6 +275,7 @@ def guard_sql(
     declared_joins: frozenset[frozenset[str]] = frozenset(),
     max_rows: int = 5000,
     non_additive: Mapping[str, frozenset[str]] | None = None,
+    additive: Mapping[str, Mapping[str, frozenset[str]]] | None = None,
     ordered: bool = False,
     sum_rules: Mapping[str, SumRules] | None = None,
 ) -> GuardedQuery:
@@ -270,7 +289,12 @@ def guard_sql(
         max_rows: the most rows the outer query may return; a larger or missing LIMIT becomes this.
         non_additive: catalogued table name -> the columns whose values overlap or count different things
             (the semantic model's non_additive dimensions). A sum over such a table must filter each of them
-            to one value or group by it, the same rule the metric compiler applies.
+            to one value or group by it, the same rule the metric compiler applies. A sum that only counts rows
+            (every column in it is only tested, as in ``sum(CASE WHEN x IS NULL THEN 1 ELSE 0 END)``) adds no
+            value up, so it is not held to this.
+        additive: catalogued table name -> non_additive column -> the count columns that may still be added
+            across it (the semantic model's additive_measures: a week's deaths are that week's only). A sum that
+            adds only those columns may leave that one column unpinned; every other column is still held.
         ordered: give the outer query a total order, so the rows and the rows the LIMIT keeps come in the same
             order on every run (answers cut into pages need that): ``ORDER BY ALL`` when it has no ORDER BY, and
             otherwise every output column after its own keys as tie-breakers.
@@ -292,6 +316,10 @@ def guard_sql(
     loose = {
         name.casefold(): frozenset(c.casefold() for c in cols) for name, cols in (non_additive or {}).items()
     }
+    across = {
+        name.casefold(): {col.casefold(): frozenset(m.casefold() for m in ms) for col, ms in cols.items()}
+        for name, cols in (additive or {}).items()
+    }
 
     rules = {name.casefold(): r for name, r in (sum_rules or {}).items()}
 
@@ -306,7 +334,7 @@ def guard_sql(
         _check_scope_sources(scope, tables, used)
         _check_columns(scope, tables)
         _check_joins(scope, tables, joins)
-        _check_sums(scope, tables, loose)
+        _check_sums(scope, tables, loose, across)
     # Every catalogued table named anywhere, a CTE no scope reads included, is checked as one more scope.
     _check_pairs({t.name.casefold() for t in tree.find_all(exp.Table)} & set(tables), joins)
     for scope in scopes:  # after every check: these rewrite the tree the checks read
@@ -353,6 +381,7 @@ def _parse(sql: str) -> exp.Query:
         raise SqlRefused("empty", "The query is empty.")
     if len(sql) > MAX_SQL_CHARS:
         raise SqlRefused("too_long", f"The query is longer than {MAX_SQL_CHARS:,} characters. Split it up.")
+    _refuse_missing_as(sql)
     _require_single_select(sql)
     try:
         trees = sqlglot.parse(sql, read=_DIALECT)
@@ -367,6 +396,62 @@ def _parse(sql: str) -> exp.Query:
     if sum(1 for _ in tree.walk()) > MAX_AST_NODES:
         raise SqlRefused("too_complex", "The query is too long to check. Split it into smaller questions.")
     return tree
+
+
+# Words DuckDB's parser reads as a date part after a value (as in INTERVAL 2 weeks), so it refuses them as an output
+# name written without AS ("count(*) weeks"); with AS they are ordinary names.
+_DATE_PART_WORDS: Final = frozenset(
+    {
+        "year", "years", "month", "months", "day", "days", "hour", "hours", "minute", "minutes", "second",
+        "seconds", "week", "weeks", "quarter", "quarters", "decade", "decades", "century", "centuries",
+        "millennium", "millennia", "millisecond", "milliseconds", "microsecond", "microseconds",
+    }
+)  # fmt: skip
+_VALUE_END: Final = frozenset(
+    {
+        TokenType.R_PAREN,
+        TokenType.VAR,
+        TokenType.NUMBER,
+        TokenType.STRING,
+        TokenType.IDENTIFIER,
+        TokenType.END,
+    }
+)
+_ALIAS_END: Final = frozenset({TokenType.COMMA, TokenType.FROM})
+
+
+def _refuse_missing_as(sql: str) -> None:
+    """Where DuckDB's parser refuses the query and a date-part word follows a value as if it were an output name
+    ("count(*) weeks,"), refuse in words that say to write AS before it. The query is never rewritten: a word that
+    belonged to an INTERVAL would silently change its unit."""
+    try:
+        duckdb.extract_statements(sql)
+        return
+    except duckdb.Error:
+        pass
+    except (TypeError, ValueError, UnicodeError):
+        return  # text DuckDB can't take at all; _require_single_select gives its answer as before
+    try:
+        tokens = sqlglot.tokenize(sql, read=_DIALECT)
+    except (SqlglotError, ValueError):
+        return
+    for i, tok in enumerate(tokens):
+        if (
+            i >= 1
+            and tok.token_type == TokenType.VAR
+            and tok.text.casefold() in _DATE_PART_WORDS
+            and tokens[i - 1].token_type in _VALUE_END
+            and (i + 1 == len(tokens) or tokens[i + 1].token_type in _ALIAS_END)
+            # Only for the advice's wording: a word just after INTERVAL is its unit, not the name to fix.
+            and not any(t.token_type == TokenType.INTERVAL for t in tokens[max(0, i - 4) : i])
+        ):
+            word = tok.text
+            raise SqlRefused(
+                "parse_error",
+                f"The query is not valid SQL as written: DuckDB reads {word!r} after a value as a unit of time (as "
+                f"in INTERVAL 2 {word}), not as a column name. To name a column {word}, write AS before it, as in "
+                f"COUNT(*) AS {word}.",
+            )
 
 
 def require_single_select(sql: str) -> None:
@@ -410,19 +495,79 @@ _STATEMENT_WORDS = frozenset(
      "update", "delete", "create", "alter"}
 )  # fmt: skip
 
+# Function names never used as a bare alias, window or WITH name (FROM deaths read_csv('x') parses as a table alias
+# named read_csv with a column alias x): refused so the query that runs never even reads like a file read, a table
+# function or a setting. It is a reviewed, fixed list, so a DuckDB upgrade never changes what query_sql accepts on its
+# own. It holds every table function DuckDB 2.0.1 lists (a test fails when an installed DuckDB lists one that is
+# neither here nor reviewed as an ordinary word), the readers of the extensions named below, and scalar functions
+# that read settings, variables or the environment. Readers of other extensions are not listed: such a name still
+# passes as an alias, which reads nothing, and harden() stops extensions from loading at all. Ordinary words that are
+# also table functions (range, repeat, summary, checkpoint), and table macros and pragmas (version, show, histogram),
+# stay usable names. A quoted name ("glob") is an ordinary name: it is regenerated quoted, so it can't read as a call.
+_FUNCTION_NAMES: Final = frozenset(
+    {  # DuckDB 2.0.1 table functions (duckdb_* and pragma_* come under _FUNCTION_PREFIXES)
+     "add_grammar_extension", "arrow_scan", "arrow_scan_dumb", "create_external_resource",
+     "deregister_external_resource", "destroy_external_resource", "disable_logging", "disable_profiling",
+     "enable_logging", "enable_profiling", "force_checkpoint", "generate_series", "glob", "icu_calendar_names",
+     "json_each", "json_execute_serialized_sql", "json_tree", "pandas_scan", "parquet_bloom_probe",
+     "parquet_file_metadata", "parquet_full_metadata", "parquet_kv_metadata", "parquet_metadata",
+     "parquet_page_index", "parquet_scan", "parquet_schema", "pg_timezone_names", "python_arrow_scan",
+     "python_map_function", "query", "query_table", "read_blob", "read_csv", "read_csv_auto", "read_duckdb",
+     "read_json", "read_json_auto", "read_json_objects", "read_json_objects_auto", "read_ndjson", "read_ndjson_auto",
+     "read_ndjson_objects", "read_parquet", "read_single_csv_file", "read_single_json_file",
+     "read_single_parquet_file", "read_text", "register_external_resource", "register_external_resource_type",
+     "remove_grammar_extension", "repeat_row", "seq_scan", "sniff_csv", "test_all_types", "test_vector_types",
+     "truncate_duckdb_logs", "unnest", "which_secret",
+     # readers of the excel, spatial, sqlite, postgres, mysql, delta, iceberg and http extensions
+     "read_xlsx", "st_read", "st_readosm", "st_read_meta", "st_readshp", "sqlite_scan", "sqlite_attach",
+     "sqlite_query", "postgres_scan", "postgres_attach", "postgres_query", "postgres_execute", "mysql_scan",
+     "mysql_attach", "mysql_query", "mysql_execute", "delta_scan", "iceberg_scan", "iceberg_metadata",
+     "iceberg_snapshots", "http_get", "http_post", "http_head",
+     # scalar functions that read settings, variables or the environment, or load code
+     "getenv", "getvariable", "set_variable", "current_setting", "load_extension"}
+)  # fmt: skip
+# Families whose names are never ordinary words: DuckDB's catalogue and settings, pragmas, and ducklake.
+_FUNCTION_PREFIXES: Final = ("duckdb_", "pragma_", "ducklake_")
+_NAME_SHOWN: Final = 40  # a refusal repeats at most this many characters of a name
+
+
+def _looks_like_function(name: str) -> bool:
+    key = name.casefold()
+    return key in _FUNCTION_NAMES or key.startswith(_FUNCTION_PREFIXES)
+
+
+def _is_definition(node: exp.Identifier) -> bool:
+    """The identifier is a name the query gives, not a column reference: a column alias, a table alias (or its column
+    list), a WITH name, or a named window, both where it is defined (WINDOW w AS (...)) and where it is used (OVER w,
+    OVER (w)). An Identifier sits directly under an Alias or a Window only as such a name: the aliased expression and
+    the window's columns are Column nodes."""
+    return isinstance(node.parent, exp.TableAlias | exp.Alias | exp.Window)
+
+
+def _check_name(node: exp.Identifier) -> None:
+    """A bare name may not read like a statement or, where the query gives it as a name, like a function."""
+    if node.args.get("quoted"):
+        return  # a quoted name stays quoted in the SQL that runs
+    name = str(node.name)
+    if name.casefold() in _STATEMENT_WORDS:  # one of a few short words, so the message stays short
+        raise SqlRefused(
+            "forbidden_construct",
+            f"{name} can't be used as a name here: choose another name for the column or table.",
+        )
+    if _is_definition(node) and _looks_like_function(name):
+        shown = name[:_NAME_SHOWN]
+        raise SqlRefused(
+            "forbidden_construct",
+            f"{shown} looks like the name of a function, so it can't name a column, table, window or WITH part: "
+            f'choose another name, or put it in double quotes ("{shown}").',
+        )
+
 
 def _check_nodes(tree: exp.Expr) -> None:
     """Fail closed: every node is known structure or an allowlisted function."""
     for node in tree.walk():
-        if (
-            isinstance(node, exp.Identifier)
-            and not node.args.get("quoted")  # a quoted name stays quoted in the SQL that runs
-            and str(node.name).casefold() in _STATEMENT_WORDS
-        ):
-            raise SqlRefused(
-                "forbidden_construct",
-                f"{node.name} can't be used as a name here: choose another name for the column or table.",
-            )
+        if isinstance(node, exp.Identifier):
+            _check_name(node)
         if isinstance(node, exp.Table) and not isinstance(node.this, exp.Identifier):
             raise SqlRefused(
                 "table_function",
@@ -447,7 +592,7 @@ def _check_nodes(tree: exp.Expr) -> None:
         ):
             raise SqlRefused("too_large", _UNBOUNDED_MESSAGE)
         if isinstance(node, _SLOW_CLASSES):
-            raise SqlRefused("too_slow", _SLOW_MESSAGE)
+            raise SqlRefused("slow_function", _SLOW_MESSAGE)
         if isinstance(node, exp.Anonymous):
             if str(node.name).casefold() in _ANONYMOUS_FUNCTIONS:
                 continue
@@ -715,6 +860,27 @@ def _unqualified_known(scope: Scope, name: str, tables: Mapping[str, frozenset[s
     return False
 
 
+def _columns_in_reach(scope: Scope, tables: Mapping[str, frozenset[str]]) -> frozenset[str]:
+    """The columns of the catalogued tables this query reads, in this scope and the scopes around it, so a hint
+    never points at another table's column."""
+    out: set[str] = set()
+    current: Scope | None = scope
+    while current is not None:
+        for _node, source in current.selected_sources.values():
+            if isinstance(source, exp.Table):
+                out |= tables.get(source.name.casefold(), frozenset())
+        current = current.parent
+    return frozenset(out)
+
+
+def _closest(name: str, known: frozenset[str]) -> str:
+    """The table's own columns closest to a name that isn't one ("mmwr_year" -> "year"), as a hint."""
+    folded = name.casefold()
+    close = difflib.get_close_matches(folded, sorted(known), n=3, cutoff=0.6)
+    close += [c for c in sorted(known) if c not in close and (c in folded or folded in c)][: 3 - len(close)]
+    return f" Columns with a close name: {', '.join(close)}." if close else ""
+
+
 def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
     if isinstance(scope.expression, exp.SetOperation):
         return  # ORDER BY of a set operation names its output columns
@@ -731,16 +897,21 @@ def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
                 )
             if isinstance(column.this, exp.Star) or not isinstance(source, exp.Table):
                 continue
-            if column.name.casefold() not in tables.get(source.name.casefold(), frozenset()):
+            known = tables.get(source.name.casefold(), frozenset())
+            if column.name.casefold() not in known:
                 raise SqlRefused(
-                    "unknown_column", f"The table {source.name} has no column named {column.name}."
+                    "unknown_column",
+                    f"The table {source.name} has no column named {column.name}.{_closest(column.name, known)}",
                 )
             continue
         if isinstance(column.this, exp.Star):
             continue
         if not _unqualified_known(scope, column.name.casefold(), tables):
+            known = _columns_in_reach(scope, tables)
             raise SqlRefused(
-                "unknown_column", f"There is no column named {column.name} in the tables this query reads."
+                "unknown_column",
+                f"There is no column named {column.name} in the tables this query reads."
+                + _closest(column.name, known),
             )
 
 
@@ -870,27 +1041,91 @@ def _grouped_columns(select: exp.Select) -> set[tuple[str, str]]:
     return out
 
 
+def _unparen(node: exp.Expr | None) -> exp.Expr | None:
+    while isinstance(node, exp.Paren):
+        node = node.this
+    return node
+
+
+def _is_mark(node: exp.Expr | None) -> bool:
+    """A row count's per-row result: the literal 0 or 1, NULL, or nothing (a CASE with no ELSE)."""
+    node = _unparen(node)
+    return (
+        node is None
+        or isinstance(node, exp.Null)
+        or (isinstance(node, exp.Literal) and not node.is_string and node.name in ("0", "1"))
+    )
+
+
+def _counts_rows(node: exp.Expr) -> bool:
+    """True when a sum adds no value up but counts rows, like count(*): its argument reads no column, or gives
+    each row only 0 or 1, as in sum(CASE WHEN deaths IS NULL THEN 1 ELSE 0 END), sum(IF(x, 1, 0)) or
+    sum((x)::INT) for a test x. Nothing else counts: a test can pass a value through (a sum of
+    ((deaths // 2^k) % 2 = 1)::INT * 2^k rebuilds deaths), so every other sum is held to every rule."""
+    if not isinstance(node, exp.Sum) and len(node.expressions) != 1:
+        return False
+    arg = _unparen(node.this if isinstance(node, exp.Sum) else node.expressions[0])
+    if arg is None or arg.find(exp.Column) is None:
+        return True
+    if isinstance(arg, exp.Case):
+        return all(_is_mark(i.args.get("true")) for i in arg.args.get("ifs") or []) and _is_mark(
+            arg.args.get("default")
+        )
+    if isinstance(arg, exp.If):
+        return _is_mark(arg.args.get("true")) and _is_mark(arg.args.get("false"))
+    if isinstance(arg, exp.Cast):  # TryCast is a Cast
+        return isinstance(_unparen(arg.this), exp.Predicate | exp.Connector | exp.Not | exp.Boolean)
+    return False
+
+
+def _summed_column(node: exp.Expr) -> exp.Column | None:
+    """The column a sum adds up when its argument is that column alone (sum(deaths), sum((deaths))); None
+    otherwise, a DISTINCT sum included."""
+    arg = node.this if isinstance(node, exp.Sum) else (node.expressions[0] if node.expressions else None)
+    while isinstance(arg, exp.Paren):
+        arg = arg.this
+    return arg if isinstance(arg, exp.Column) else None
+
+
+def _owners(scope: Scope, tables: Mapping[str, frozenset[str]]) -> dict[str, str]:
+    """column -> the one source alias of the SELECT whose catalogued table has it (columns two tables share are
+    left out: an unqualified one belongs to neither for certain)."""
+    seen: dict[str, list[str]] = {}
+    for name, (_n, src) in scope.selected_sources.items():
+        for col in tables.get(src.name.casefold(), frozenset()) if isinstance(src, exp.Table) else ():
+            seen.setdefault(col, []).append(name.casefold())
+    return {col: names[0] for col, names in seen.items() if len(names) == 1}
+
+
 def _check_sums(
-    scope: Scope, tables: Mapping[str, frozenset[str]], loose: Mapping[str, frozenset[str]]
+    scope: Scope,
+    tables: Mapping[str, frozenset[str]],
+    loose: Mapping[str, frozenset[str]],
+    across: Mapping[str, Mapping[str, frozenset[str]]] | None = None,
 ) -> None:
     """A sum never adds across values the semantic model declares non-additive (they overlap or count different
     things).
 
     Every column the semantic model marks non-additive, in each catalogued table the summing SELECT reads, must
     be filtered to one value in WHERE (pinned_columns) or grouped by (GROUP BY, or PARTITION BY for a window
-    sum). A sum over a subquery or CTE built from such a table is refused: its rows can't be traced back here.
+    sum), except a column `across` lets the sum's own count columns add up across (Dimension.additive_measures).
+    A sum that only counts rows adds no value, so it is not held to this. A sum over a subquery or CTE built
+    from such a table is refused: its rows can't be traced back here.
     """
     select = scope.expression
     if not isinstance(select, exp.Select) or not loose:
         return
     sums = [
-        n for n in select.walk() if _is_sum(n) and n.find_ancestor(exp.Select, exp.SetOperation) is select
+        n
+        for n in select.walk()
+        if _is_sum(n) and n.find_ancestor(exp.Select, exp.SetOperation) is select and not _counts_rows(n)
     ]
     if not sums:
         return
     where = select.args.get("where")
     pinned = pinned_columns(where.this if where is not None else None)
     grouped = _grouped_columns(select)
+    owners = _owners(scope, tables)
     for alias, (_node, source) in scope.selected_sources.items():
         if not isinstance(source, exp.Table):
             if any(loose.get(t) for t in _reachable(source, tables)):
@@ -902,6 +1137,7 @@ def _check_sums(
                 )
             continue
         cols = loose.get(source.name.casefold(), frozenset())
+        excused = (across or {}).get(source.name.casefold(), {})
         for n in sums:
             window = n.find_ancestor(exp.Window)
             held = set(grouped)
@@ -911,7 +1147,20 @@ def _check_sums(
                     for p in (_bare(x) for x in window.args.get("partition_by") or [])
                     if isinstance(p, exp.Column)
                 }
-            missing = sorted(c for c in cols if not ({("", c), (alias.casefold(), c)} & (pinned | held)))
+            # Only a plain sum of one of this table's columns, sum(deaths), may add across a column `across`
+            # names: sum(deaths / total_deaths) adds ratios, which never add up.
+            arg = _summed_column(n)
+            plain = (
+                arg.name.casefold()
+                if arg is not None and any(c is arg for c in _sum_columns(n, alias.casefold(), owners))
+                else None
+            )
+            missing = sorted(
+                c
+                for c in cols
+                if not ({("", c), (alias.casefold(), c)} & (pinned | held))
+                and not (plain is not None and plain in excused.get(c, frozenset()))
+            )
             if missing:
                 raise SqlRefused(
                     "non_additive",
@@ -930,17 +1179,6 @@ def _sum_columns(node: exp.Expr, alias: str, owners: Mapping[str, str]) -> list[
         for c in node.find_all(exp.Column)
         if c.table.casefold() == alias or (not c.table and owners.get(c.name.casefold()) == alias)
     ]
-
-
-def _added(column: exp.Column, top: exp.Expr) -> bool:
-    """True when a sum adds the column's value up; False when the column is only tested (IS NULL, a comparison,
-    IN, BETWEEN, LIKE) between it and the sum `top`, as in sum(CASE WHEN m1 IS NULL THEN 1 ELSE 0 END)."""
-    node = column.parent
-    while node is not None and node is not top:
-        if isinstance(node, exp.Predicate):
-            return False
-        node = node.parent
-    return True
 
 
 def _select_item(select: exp.Select, node: exp.Expr) -> tuple[exp.Expr, str] | None:
@@ -1025,12 +1263,12 @@ def _apply_sum_rules(
     pinned = pinned_columns(where.this if where is not None else None)
     grouped = _grouped_columns(select)
     sources = scope.selected_sources
-    seen: dict[str, list[str]] = {}
-    for name, (_n, src) in sources.items():
-        for col in tables.get(src.name.casefold(), frozenset()) if isinstance(src, exp.Table) else ():
-            seen.setdefault(col, []).append(name.casefold())
-    owners = {col: names[0] for col, names in seen.items() if len(names) == 1}
+    owners = _owners(scope, tables)
     notes: list[str] = []
+    # Plain sums of a column with a declared suppressed range, each a whole output column of the outer query:
+    # (sum, column, table, alias, its suppression).
+    bounded: list[tuple[exp.Expr, exp.Column, str, str, Suppressed]] = []
+    outer = select.parent is None
     for alias, (_node, source) in sources.items():
         if not isinstance(source, exp.Table):
             if any(rules.get(t) for t in _reachable(source, tables)):
@@ -1053,6 +1291,7 @@ def _apply_sum_rules(
         summed_measures: set[str] = set()
         replaced: set[str] = set()
         sum_replaced = False
+        unbounded: dict[str, Suppressed] = {}
 
         def own(c: exp.Column, a: str = a) -> bool:
             return c.table.casefold() == a or (not c.table and owners.get(c.name.casefold()) == a)
@@ -1078,7 +1317,10 @@ def _apply_sum_rules(
                 return bool({("", col), (a, col)} & held)
 
             inside = _sum_columns(n, a, owners)
-            added = [c for c in inside if _added(c, n)]
+            # A row count adds no value up. Any other sum adds every column it reads: a test can pass a value
+            # through (_counts_rows), and CASE WHEN m IS NULL THEN 0 ELSE m END turns an empty count into 0
+            # (_replaced says so).
+            added = [] if _counts_rows(n) else inside
             item = _select_item(select, n)
             if rule.within and not is_held(rule.within):
                 weekly = {c.name for c in added if c.name.casefold() in rule.per_week}
@@ -1104,6 +1346,14 @@ def _apply_sum_rules(
                 summed_measures |= {c.name.casefold() for c in measured}
                 replaced |= {c.name for c in measured if _replaced(c, n)}
                 sum_replaced = sum_replaced or _sum_replaced(n, select)
+                for c in measured:
+                    sup = rule.lower_bound.get(c.name.casefold())
+                    if sup is None:
+                        continue
+                    if outer and _summed_column(n) is c and _bounds_alone(select, n, c):
+                        bounded.append((n, c, source.name, alias, sup))
+                    else:
+                        unbounded[c.name] = sup
                 if item is None:
                     empties_unseen |= {c.name for c in measured}
                 else:
@@ -1127,6 +1377,13 @@ def _apply_sum_rules(
             sorted(replaced),
             sum_replaced,
         )
+        for name, sup in sorted(unbounded.items()):
+            notes.append(
+                f"{source.name}.{name} is empty where the publisher suppressed a count from {sup.low} to {sup.high} "
+                f"(its flag in {sup.flag}), so a sum of it leaves those rows out and is a lower bound, not the total. "
+                f"Ask for sum({name}) as an output column of its own, with nothing else in the query reading it, to "
+                "see how many rows were suppressed."
+            )
         filtered = sorted(
             {
                 c.name
@@ -1140,6 +1397,8 @@ def _apply_sum_rules(
                 "that have no number before the sum sees them, so the sum can't show them and its column of values "
                 "with no number is left empty (not 0). Ask without that condition to see how many had no number."
             )
+    # The publisher's suppressed counts each plain lower-bound sum left out, counted beside it.
+    notes += _count_suppressed(select, bounded)
     return notes
 
 
@@ -1230,6 +1489,77 @@ def _sum_notes(
     return notes
 
 
+def _bounds_alone(select: exp.Select, n: exp.Expr, c: exp.Column) -> bool:
+    """True when a plain sum(c) can be answered as a lower bound: it is a whole output column of `select` (alone,
+    under its own FILTER or an alias), its FILTER doesn't read c (which would drop the suppressed rows before the
+    count saw them), and nothing else in the query reads its output (HAVING, QUALIFY, ORDER BY, another output),
+    which would then filter, rank or compute on a lower bound as if it were the total."""
+    if not isinstance(n, exp.Sum) or n.find_ancestor(exp.Window) is not None:
+        return False
+    out: exp.Expr = n
+    parent = n.parent
+    if isinstance(parent, exp.Filter) and parent.this is n:
+        if any(
+            x.name.casefold() == c.name.casefold() for x in parent.args["expression"].find_all(exp.Column)
+        ):
+            return False
+        out = parent
+    if isinstance(out.parent, exp.Alias):
+        out = out.parent
+    if out.parent is not select or out.arg_key != "expressions":
+        return False
+    position = next(i for i, o in enumerate(select.expressions, 1) if o is out)
+    name = out.alias.casefold() if isinstance(out, exp.Alias) else ""
+    for key in ("having", "qualify", "order"):
+        part = select.args.get(key)
+        if part is None:
+            continue
+        if name and any(not x.table and x.name.casefold() == name for x in part.find_all(exp.Column)):
+            return False
+        if key == "order" and any(_literal_int(o.this) == position for o in part.expressions):
+            return False
+    others = (o for o in select.expressions if o is not out)
+    return not (
+        name
+        and any(not x.table and x.name.casefold() == name for o in others for x in o.find_all(exp.Column))
+    )
+
+
+def _count_suppressed(
+    select: exp.Select,
+    bounded: Sequence[tuple[exp.Expr, exp.Column, str, str, Suppressed]],
+) -> list[str]:
+    """Beside each lower-bound sum (_bounds_alone), an output column counting the rows that sum skipped: empty
+    and flagged by the publisher, under the sum's own FILTER; and a note that the sum is a lower bound."""
+    names = {o.alias_or_name.casefold() for o in select.expressions}
+    notes: list[str] = []
+    for n, c, table, alias, sup in bounded:
+        flag = exp.column(sup.flag, table=exp.to_identifier(alias))
+        parts: list[exp.Expr] = [
+            exp.Is(this=c.copy(), expression=exp.Null()),
+            exp.Not(this=exp.Is(this=flag, expression=exp.Null())),
+        ]
+        parent = n.parent
+        if isinstance(parent, exp.Filter) and parent.this is n:
+            parts.append(exp.Paren(this=parent.args["expression"].this.copy()))
+        name = f"{c.name}_suppressed_rows"
+        k = 2
+        while name.casefold() in names:
+            name, k = f"{c.name}_suppressed_rows_{k}", k + 1
+        names.add(name.casefold())
+        count = exp.Filter(this=exp.Count(this=exp.Star()), expression=exp.Where(this=exp.and_(*parts)))
+        select.append("expressions", exp.alias_(count, name, quoted=False))
+        notes.append(
+            f"{table}.{c.name} is empty where the publisher suppressed a count from {sup.low} to {sup.high} (its "
+            f"flag in {sup.flag}), so each sum of it leaves those rows out and is a lower bound, not the total. "
+            f"{name} counts the rows left out: the total is at least the sum plus {sup.low} for each, and at most "
+            f"the sum plus {sup.high} for each. An empty sum means every row it covered had no number. An empty "
+            "value without the flag is not a suppressed count: the sum leaves it out too, and the column of values "
+            "with no number counts it with the rest."
+        )
+    return notes
+
+
 def _literal_int(node: exp.Expr | None) -> int | None:
     if isinstance(node, exp.Literal) and not node.is_string and node.name.isdigit():
         return int(node.name)
@@ -1298,6 +1628,7 @@ def harden(
     con.execute("SET lock_configuration = true")
 
 
+_BINDER_COLUMN = re.compile(r'column "?([A-Za-z_][A-Za-z0-9_]{0,63})"? not found')
 _COULD_NOT_RUN: Final[tuple[tuple[type[duckdb.Error], str, str], ...]] = (
     (
         duckdb.OutOfMemoryException,
@@ -1357,7 +1688,11 @@ def run_guarded(
         logger.info("guarded SQL failed: %s", type(e).__name__)
         for kind, code, message in _COULD_NOT_RUN:
             if isinstance(e, kind):
-                raise SqlRefused(code, message) from e
+                # A column the query itself names is safe to echo (an identifier, never a cell value).
+                named = _BINDER_COLUMN.search(str(e)) if isinstance(e, duckdb.BinderException) else None
+                raise SqlRefused(
+                    code, message + (f" The column at fault: {named[1]}." if named else "")
+                ) from e
         raise SqlRefused("query_failed", "The query could not run on these tables.") from e
     finally:
         with lock:

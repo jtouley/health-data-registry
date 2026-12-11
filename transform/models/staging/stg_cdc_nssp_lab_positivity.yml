@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
     contract_id: cdc_nssp_lab_positivity
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: &id001
     - pathogen
@@ -92,8 +92,9 @@ models:
   - name: test_count
     data_type: bigint
     description: 'Number of NAAT tests for the virus classified as positive or negative that week in the state:
-      the denominator of the percent. Unknown, indeterminate and uninterpretable results are excluded (dataset description).
-      Empty where CDC suppressed it.'
+      the denominator of the percent. CDC''s About page: ''Each row represents the number of laboratory tests performed
+      with results considered either positive or negative'' (read 2026-12-01; see the contract''s evidence). Unknown,
+      indeterminate and uninterpretable results are excluded (dataset description). Empty where CDC suppressed it.'
     meta:
       logical_type: integer
       physical_type: BIGINT

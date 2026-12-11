@@ -115,6 +115,11 @@ def test_list_all_prints_every_module_as_json(mc: ModuleType, capsys: pytest.Cap
     assert modules == sorted(modules)
     assert not [m for m in modules if m.endswith("__init__")]
     assert mc.split_gaps(mods) == []
+    # Headroom under the matrix limit, checked on the same split rather than a second one.
+    assert len(mods) <= mc.MAX_SHARDS - mc.SHARD_HEADROOM, (
+        f"--list --all gives {len(mods)} shards, fewer than {mc.SHARD_HEADROOM} under MAX_SHARDS ({mc.MAX_SHARDS}): "
+        "raise SHARD_TARGET in scripts/mutate_changed.py in a PR of its own (every mutant still runs)"
+    )
 
 
 def test_module_mode_needs_a_report_path(mc: ModuleType) -> None:
