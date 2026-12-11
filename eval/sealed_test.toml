@@ -1,0 +1,7 @@
+# The sealed TEST workflow's defaults (.github/workflows/sealed-test.yml, eval/README.md#running-test-in-ci).
+# A dispatch that leaves `ciphertext` blank fetches this one; a typed value overrides it. It is read from the
+# workflow's own commit on main, so changing it takes a reviewed pull request.
+#
+# ciphertext: the current TEST ciphertext, as a path in the private ops dataset
+# <owner>/health-data-registry-ops-eval or release:<tag>/<asset> (eval/sealed_run.py, parse_source).
+ciphertext = "test/test.jsonl.age.txt"
