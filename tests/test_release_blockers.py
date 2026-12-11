@@ -159,9 +159,9 @@ def test_compare_rates_refuses_a_dash_year(served: tuple[Registry, Engine]) -> N
                                  other_location="Michigan", fmt="json")  # fmt: skip
     # Was a rate ratio of 0 against Michigan. Now no ratio: what each side holds comes back, with the next question.
     got = {r["what"]: r for r in rows(out)}
-    nj = got["rate per 100,000: New Jersey 2024"]
+    nj = got["rate per 100,000: New Jersey 2024 (year_end_ytd)"]
     assert nj["estimate"] is None and nj["cases"] is None and "'-' = no reported cases" in nj["flags"]
-    assert got["rate per 100,000: Michigan 2024"]["estimate"] == 2.1
+    assert got["rate per 100,000: Michigan 2024 (year_end_ytd)"]["estimate"] == 2.1
     assert not any(k.startswith("rate ratio") for k in got)
     assert any(n.startswith("No rate ratio or difference is worked out") for n in out["notes"])
     assert any(n.startswith("Next question:") for n in out["notes"])
@@ -443,8 +443,11 @@ def test_compare_rates_and_get_trend_give_no_screening_rate(served: tuple[Regist
     assert any("(cdc_nndss_weekly contract, notIncidence)" in n for n in out["notes"])
     out = analysis.get_trend(reg, eng, condition=SCREEN, location="Michigan", year_start=2021, year_end=2024,
                              include_provisional=True, fmt="json")  # fmt: skip
-    (trend,) = [r for r in rows(out) if r["condition"] == "C. auris (screening, colonisation)"]
-    assert trend["points_used"] == 4 and trend["fit_on"] == "rates (cases per Census population)"
+    # 2024 is still in progress, so it is never fitted: its count so far is a row of its own.
+    (trend,) = [
+        r for r in rows(out) if r["condition"] == "C. auris (screening, colonisation)" and r["points_used"]
+    ]
+    assert trend["points_used"] == 3 and trend["fit_on"] == "rates (counts per Census population)"
     assert trend["annual_percent_change"] is not None
     assert any("screening detections, not incidence" in n and "notIncidence" in n for n in out["notes"])
     counts = analysis.get_trend(reg, eng, condition=SCREEN, location="Michigan", year_start=2021, year_end=2024,

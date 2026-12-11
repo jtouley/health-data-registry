@@ -178,12 +178,15 @@ def test_check_signal_with_a_whole_history_says_15(served: tuple[Registry, Engin
     (row,) = rows(out)
     # 2019-2023 all have weeks 1-20, so the 15 periods are complete: 15 used and nothing named as missing.
     assert row["periods_used"].startswith("15 historical 4-week totals")
-    assert any("the mean of 15 historical 4-week totals (of the 15 periods" in n for n in out["notes"])
+    assert any(
+        "the mean of 15 historical 4-week totals (the same, preceding and following" in n
+        for n in out["notes"]
+    )
 
 
 def test_check_signal_with_history_missing(tmp_path: Path) -> None:
-    """Two of the five past years have no rows: the limits use the 9 totals there are, the method says 9, and
-    the 6 absent periods are named as not in the baseline (not as totals that add up some weeks)."""
+    """The two earliest of the five past years have no rows: the limits use the 9 totals there are, the method
+    says 9, and the baseline note names the 3 years the data holds (not totals that add up some weeks)."""
     reg = load_registry(ROOT)
     data = [r for y in (2021, 2022, 2023) for r in weeks("OHIO", LEGIO, y, [2] * 20)]
     data += list(weeks("OHIO", LEGIO, 2024, [2] * 20))
@@ -191,9 +194,13 @@ def test_check_signal_with_history_missing(tmp_path: Path) -> None:
     out = analysis.check_signal(reg, eng, condition=LEGIO, location="Ohio", year=2024, week=16, fmt="json")
     (row,) = rows(out)
     assert row["periods_used"] == "9 historical 4-week totals"
-    assert any("the mean of 9 historical 4-week totals (of the 15 periods" in n for n in out["notes"])
-    (absent,) = [n for n in out["notes"] if "not in the baseline" in n]
-    assert absent.startswith("6 of the 15 historical 4-week periods have no week with a number")
+    assert any(
+        "the mean of 9 historical 4-week totals (the same, preceding and following" in n for n in out["notes"]
+    )
+    # The data starts in 2021, so the baseline is the 3 past years it holds, said plainly (not 6 absent periods).
+    (base,) = [n for n in out["notes"] if n.startswith("Baseline:")]
+    assert "3 past years (2021, 2022, 2023)" in base and "9 historical 4-week totals" in base
+    assert not any("not in the baseline" in n for n in out["notes"])
     assert not any(n.startswith("Some 4-week totals add up only") for n in out["notes"])
 
 

@@ -181,6 +181,27 @@ PRE_174_CASE_STATUS_QUESTION = (
 )
 
 
+PRE_226_NOT_INCIDENCE = (
+    "people found to carry C. auris on screening swabs (colonisation), not new cases of disease in the population; "
+    "for C. auris, the clinical cases take a rate"
+)
+
+
+def _as_174(text: str) -> str:
+    """The 0.1.2 contract (#174) rebuilt from the current text: #226's schema properties (notIncidenceLabel,
+    incidenceCounterpart and the notIncidence value) put back, its descriptions kept (metadata only)."""
+    doc = yaml.safe_load(text)
+    doc["version"] = "0.1.2"
+    (label,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "label"]
+    props = label["customProperties"]
+    label["customProperties"] = [
+        p for p in props if p["property"] not in ("notIncidenceLabel", "incidenceCounterpart")
+    ]
+    (ni,) = [p for p in label["customProperties"] if p["property"] == "notIncidence"]
+    ni["value"] = {"Candida auris, screening": PRE_226_NOT_INCIDENCE}
+    return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
+
+
 def _pre_174(text: str) -> str:
     """The 0.1.0 contract rebuilt from the current text: the version and every #174 edit put back, so `decide`
     classifies the real change rather than a version line alone."""
@@ -214,7 +235,9 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
 
     root, _ = _repo(tmp_path, "cdc_nndss_weekly")
     contract = root / "contracts" / "cdc_nndss_weekly.odcs.yaml"
-    text = contract.read_text(encoding="utf-8")
+    # #226 later added schema properties (0.2.0), which no decision can call compatible; the #174 text is the
+    # current one without them.
+    text = _as_174(contract.read_text(encoding="utf-8"))
     assert "\nversion: 0.1.2\n" in text
     # History as the decide command reads it: the text the hub release was built with, then this one.
     old_text = _pre_174(text)

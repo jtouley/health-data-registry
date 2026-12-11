@@ -521,11 +521,11 @@ def test_trend_splits_at_definition_change_and_leaves_out_provisional(env: tuple
 
 def test_trend_never_falls_back_from_rates_to_counts(env: tuple[Registry, Engine]) -> None:
     reg, eng = env
-    refused = analysis.get_trend(reg, eng, condition="legionellosis", location="New York")
-    assert "needs a Census population for every year" in str(refused) and "only part of the place" in str(
-        refused
-    )
-    assert 'fit_on="counts"' in str(refused) and "2015-2023" in str(refused)
+    # New York's counts cover part of the state: the trend in rates is fitted on rates, never on counts in its
+    # place, and says the population overstates the denominator (partialPlaces, ADR 0018).
+    on_rates = analysis.get_trend(reg, eng, condition="legionellosis", location="New York", fmt="json")
+    assert fits(on_rates) and all(r["fit_on"].startswith("rates") for r in fits(on_rates))
+    assert any("catchment area only" in n and "partialPlaces" in n for n in on_rates["notes"])
     out = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2020,
                              include_provisional=True, fit_on="counts", fmt="json")  # fmt: skip
     (row,) = fits(out)
@@ -735,8 +735,10 @@ REFUSALS = [
     (lambda r, e: analysis.get_trend(r, e, condition="mumps", location="Ohio", fmt="json"), "unknown_condition"),
     (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="Michigan", year_start=2022,
                                      fmt="json"), "too_few_points"),
-    (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="New York", fmt="json"),
-     "no_denominator"),
+    # New York's counts cover part of the state: its trend on rates is fitted with a note now (ADR 0018), so this
+    # case asks a comparison with nothing to compare instead.
+    (lambda r, e: analysis.compare_rates(r, e, condition="legionellosis", location="New York", year=2023,
+                                         fmt="json"), "nothing_to_compare"),
     (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="Ohio", fit_on="x",
                                      fmt="json"), "bad_fit_on"),
     (lambda r, e: analysis.age_adjust(r, e, condition="legionellosis", location="Ohio", year=2023, fmt="json"),
@@ -987,7 +989,11 @@ def test_rates_refuse_counts_that_are_not_people(
     _animal(monkeypatch)
     rate = analysis.get_rate(reg, eng, condition="Legionellosis, Total", year=2023, fmt="json")
     cols = rate["columns"]
-    (row,) = [r for r in rate["rows"] if r[cols.index("location")] == "Michigan"]
+    (row,) = [
+        r
+        for r in rate["rows"]
+        if r[cols.index("location")] == "Michigan" and r[cols.index("observation_type")] == "year_end_ytd"
+    ]
     assert row[cols.index("rate_per_100k")] is not None
     flags = row[cols.index("flags")]
     assert flags.startswith(
@@ -1007,7 +1013,11 @@ def test_rates_refuse_counts_that_are_not_people(
         reg, eng, condition="legionellosis", year=2023, locations=["Michigan"], fmt="json"
     )
     cols = mixed["columns"]
-    by = {r[cols.index("condition")]: r for r in mixed["rows"]}
+    by = {
+        r[cols.index("condition")]: r
+        for r in mixed["rows"]
+        if r[cols.index("observation_type")] == "year_end_ytd"
+    }
     animal = by["Legionellosis, Total"]
     assert animal[cols.index("rate_per_100k")] is not None and animal[cols.index("cases")] == annual(
         "MICHIGAN", 2023

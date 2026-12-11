@@ -230,7 +230,7 @@ def test_step8_provenance_names_the_exact_fetch(journey: Journey) -> None:
     (row,) = client.table_rows(out)
     assert row["url"] == NNDSS_URL
     assert row["audit_content_sha256"] == journey.raw[NNDSS].sha256
-    assert row["retrieved_at"].startswith("2026-11-24") and row["audit_contract_version"] == "0.1.2"
+    assert row["retrieved_at"].startswith("2026-11-24") and row["audit_contract_version"] == "0.2.0"
     assert row["audit_snapshot_id"]
 
 

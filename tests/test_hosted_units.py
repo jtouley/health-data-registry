@@ -488,7 +488,10 @@ def test_outcome_labels_come_only_from_the_enumerations() -> None:
     assert hosted.outcome_of({"refused": "error", "message": "x"}) == ("failed", "error")
     assert hosted.outcome_of({"refused": "timeout"}) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "no_denominator"}) == ("refused", "no_denominator")
-    assert hosted.outcome_of({"refused": ["no_denominator"]}) == ("answered", None)  # not a code: never a label
+    assert hosted.outcome_of({"refused": ["no_denominator"]}) == (
+        "answered",
+        None,
+    )  # not a code: never a label
     # The engine's own faults are failures, whatever the tool that met them called them.
     assert hosted.outcome_of({"refused": "too_slow"}) == ("failed", "timeout")
     assert hosted.outcome_of({"refused": "engine_failed"}) == ("failed", "error")

@@ -1269,6 +1269,9 @@ def _apply_sum_rules(
     # (sum, column, table, alias, its suppression).
     bounded: list[tuple[exp.Expr, exp.Column, str, str, Suppressed]] = []
     outer = select.parent is None
+    # The query's own output columns, before the guard adds any beside a sum: a column added here reads the
+    # summed column again, which must not read as the query reading the sum's output.
+    asked = list(select.expressions)
     for alias, (_node, source) in sources.items():
         if not isinstance(source, exp.Table):
             if any(rules.get(t) for t in _reachable(source, tables)):
@@ -1350,7 +1353,12 @@ def _apply_sum_rules(
                     sup = rule.lower_bound.get(c.name.casefold())
                     if sup is None:
                         continue
-                    if outer and _summed_column(n) is c and _bounds_alone(select, n, c):
+                    if (
+                        outer
+                        and _summed_column(n) is c
+                        and _bounds_alone(select, n, c, asked)
+                        and c.name.casefold() not in where_measures
+                    ):
                         bounded.append((n, c, source.name, alias, sup))
                     else:
                         unbounded[c.name] = sup
@@ -1358,7 +1366,13 @@ def _apply_sum_rules(
                     empties_unseen |= {c.name for c in measured}
                 else:
                     empty = exp.or_(*(exp.Is(this=c.copy(), expression=exp.Null()) for c in measured))
-                    hidden = any(c.name.casefold() in where_measures for c in measured)
+                    # A WHERE or the sum's own FILTER that reads the count can drop its empty values first, so a
+                    # count of them would read 0 as fact: it is left empty instead.
+                    own_filter = {
+                        x.name.casefold()
+                        for x in (item[0].args["expression"].find_all(exp.Column) if item[0] is not n else ())
+                    }
+                    hidden = any(c.name.casefold() in where_measures | own_filter for c in measured)
                     counted = (
                         exp.cast(exp.Null(), "BIGINT")
                         if hidden
@@ -1489,7 +1503,7 @@ def _sum_notes(
     return notes
 
 
-def _bounds_alone(select: exp.Select, n: exp.Expr, c: exp.Column) -> bool:
+def _bounds_alone(select: exp.Select, n: exp.Expr, c: exp.Column, asked: Sequence[exp.Expr]) -> bool:
     """True when a plain sum(c) can be answered as a lower bound: it is a whole output column of `select` (alone,
     under its own FILTER or an alias), its FILTER doesn't read c (which would drop the suppressed rows before the
     count saw them), and nothing else in the query reads its output (HAVING, QUALIFY, ORDER BY, another output),
@@ -1518,7 +1532,7 @@ def _bounds_alone(select: exp.Select, n: exp.Expr, c: exp.Column) -> bool:
             return False
         if key == "order" and any(_literal_int(o.this) == position for o in part.expressions):
             return False
-    others = (o for o in select.expressions if o is not out)
+    others = (o for o in asked if o is not out)
     return not (
         name
         and any(not x.table and x.name.casefold() == name for o in others for x in o.find_all(exp.Column))
