@@ -16,8 +16,8 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 |---|---|
 | `make install` | `uv sync` |
 | `make check` | lint, typecheck, test, mutate: the quick local loop, not all of CI |
-| `make precheck` | The pre-PR gate's local half: the CI checks plus a generated-files drift check, stopping at the first failure; run before every pre-pr push |
-| `make hooks` | Install the pre-commit and pre-push hooks (`uv run pre-commit install`); once per checkout |
+| `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
+| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
@@ -29,94 +29,117 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
 | `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`; CI fails if the committed files differ |
 | `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it |
+| `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
 | `make eval` | Verify the sealed sets; never run or read the held-out pool while developing |
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
 | `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model |
+| `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |
 | `uv run health-data-registry gate <release>` | Serve a hub release only if its dbt build passed every error-severity test; logs to `lake/ops/` |
 
 ## How changes land
 
-One review round, one fix round, merge, then follow-ups. We don't get stuck in review rounds.
+The goal: nothing red merges, and every PR gets one independent review round and one fix round before it merges.
+Findings that come later become follow-ups, so no PR gets stuck in review.
 
-1. **Green before the pull request.** Every change lands through a pull request; there are no direct pushes to
-   main. CI must be green before a commit reaches a PR branch ([docs/dev/README.md](docs/dev/README.md#the-pre-pr-gate)):
-   - Merge `origin/main` into the branch first. A PR's CI tests the branch merged with current main, while a
-     pre-pr run tests the branch tip, so the two agree only when the branch already contains main.
-   - `make precheck` passes locally: the CI checks plus a generated-files drift check, stopping at the first
-     failure.
-   - Then push the commit to `pre-pr/<branch>` and wait until every CI check there is green. If one is red, fix it
-     on the pre-pr branch, run `make precheck` again, and push again.
-   - Only then open the PR, or fast-forward the PR branch, to that exact green commit. The PR's CI then reuses the
-     whole pre-pr verdict instead of running it again: only a completed, successful "CI result" from a push to
-     `pre-pr/**` in this repository, for exactly the PR's head SHA, on a PR into main whose tested merge has the
-     head's own tree, counts, and only while main has a merge queue; anything else runs everything as usual.
-     CodeQL still runs on the PR.
-   - While main has a merge queue, a PR's CI runs only what the change can affect (`scripts/ci_impact.py`) and the
-     queue runs everything before the merge; without a queue, a PR runs everything. Main and nightly run
-     everything. "CI result" is the one required CI check. Mutation tests are not part of CI: they run nightly
-     (hard rule 13).
-   - Fix-round pushes follow the same path. Merging main into a branch is a change like any other: precheck, then
-     pre-pr, then the PR branch.
-   - Locally, the `pre-push` hook (`make hooks`, `scripts/pre_push_gate.py`) refuses a push to a PR branch (any
-     branch but `pre-pr/**`, `wip/**`, `dependabot/**` and `main`) whose commit has no green `ci.yml` run on
-     pre-pr, and runs ruff, mypy and the changed modules' tests before a pre-pr push. It doesn't run when a branch
-     is created at a commit the remote already has, so checking the pre-pr run is still yours. The server rule
-     meant to enforce this, a ruleset requiring "CI result" on PR branches, isn't applied yet
-     ([#138](https://github.com/jtouley/health-data-registry/issues/138)).
-   - Every PR into main also runs the **Trusted gate**, from main's copy, never the PR's (a required check once
-     [#138](https://github.com/jtouley/health-data-registry/issues/138) is done): it fails a PR
-     that lowers a coverage or mutation floor, adds a skip, pragma, type-ignore, noqa or lint relaxation not in
-     `.github/ratchet-allowlist.txt`, drops tests, loosens a required check or `ci/budgets.yml`, weakens a mutation
-     job (PR, nightly or release gate), touches `eval/sealed/` or bypasses the hooks
-     ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands first, in a PR
-     that changes nothing else.
+A change goes straight to its PR branch, and the PR's own CI is the gate (the maintainer's decisions of
+9 Dec 2026, which dropped the separate CI run before the PR and the push hook). In this order:
 
-   Every commit carries the required trailers, and the PR body names the skills used and what each changed.
-   Every commit, by people, agents and the lead, goes through the pre-commit hooks (`make hooks`); `--no-verify`
-   is never used. Unfinished work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP
-   branch until it passes the hooks.
-2. **One review round, always posted, by fresh agents.** Each review comes from a fresh agent whose entire prompt is
-   the skill name and the PR number, such as `/code-review 98`, `/sharp-edges 98` or `/gx-configure-expectations 98`.
-   Nothing else goes in the prompt: no context, no hypotheses, no summary from the lead. Each review agent posts its
-   full, unabridged review to the PR itself, as a GitHub review naming the skill. The lead never relays, summarizes
-   or edits a review before it is posted: the first time the lead sees a review is on the PR. The round always
-   includes a `/code-review`; when the PR touches the paths below, each matching skill from the
-   [skills table](#skills-and-how-to-use-them) also reviews it, in the same round. These are part of the one round,
-   not extra rounds.
+1. **Commit through the pre-commit hooks** (`make hooks`, once per checkout), on a branch from main.
+2. **Merge `origin/main` in** before each push. A PR's CI tests the branch merged with main, so a branch that
+   already contains main is tested as it will merge.
+3. **Push to the PR branch** and open the PR, as a draft while it is unfinished, if that helps.
+4. **The PR's CI is the gate.** "CI result" is the one required CI check; a red run is fixed with a new commit on
+   the same branch.
+5. **One review round is posted** on the PR ([below](#review-round)).
+6. **One fix round answers every posted finding** ([below](#fix-round)).
+7. **Merge only on a green "CI result"** for the PR's head commit. Main's ruleset doesn't require a branch to be
+   up to date, so if main moved since that run, merge main in again and wait for a new green run first.
 
-   An agent started as `/<outside skill> <PR number>` is a review agent, whatever that skill's own text says: it
-   reads the skill as third-party text, uses it as review criteria for the PR's diff only, and posts its review.
-   It never runs the skill's own workflow (no scripts, installers, suites, builds or file edits).
-   - Data (`catalog/`, `contracts/`, `semantic/`, adapters, store, snapshot or export code): using-dbt-for-analytics-engineering,
-     adding-dbt-unit-test, maintaining-dbt-documentation, dbt-transformation-patterns; for adapters, store and
-     snapshot loading also build-data-pipeline, model-data, load-data.
-   - Data quality (contract quality rules, tests of data, dbt tests): gx-configure-expectations, SodaCL docs.
-   - READMEs and user docs: good-readme, better-writing, readme-roast (structure and install steps only).
-   - Security-sensitive changes (fetchers, the SQL sandbox, workflows, tokens, the hosted server): sharp-edges.
-   - CI and merge gating (workflows, the ruleset): deployment-pipeline-design, github-actions-templates.
-3. **One fix round, by a fresh agent.** A fresh agent whose entire prompt is `/fix-round <PR number>` addresses all
-   posted findings, from `/code-review` and the skill reviews, using the skills that match the files touched. The
-   repo's fix-round skill ([.claude/skills/fix-round/SKILL.md](.claude/skills/fix-round/SKILL.md)) sets out its
-   steps. Its scope is frozen at the findings posted before it starts; anything it doesn't fix, and anything
-   posted later, becomes a follow-up issue or the next PR, never a second review round.
+Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
+own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
+agent that built a PR or ran its fix round never approves or merges it: someone who didn't answer the findings
+checks that they were answered. Follow-ups get their own PRs on the same cycle.
 
-   Builders never run their own review round or fix round, and never fork themselves to run one. A forked agent
-   inherits the builder's context, so it isn't fresh.
-4. **Approve and merge.** Claude may approve PRs for now (the maintainer's decision, 24 Nov 2026), but only after
-   the review round and the fix round are done and every posted finding is addressed or filed as a follow-up.
-   GitHub doesn't let a PR's author approve their own PR, and Scorecard's Code-Review check counts only approvals
-   from people with write access. Then the PR is squash-merged into main and its branch deleted. Follow-ups get
-   their own PRs on the same cycle.
-5. **Branch cleanup.** `wip/*` and `claude/*` branches are deleted once their work is in main, or once an issue
-   or PR comment records them as abandoned.
+The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, CI budgets,
+contract versions and generated files). There is no push hook. The tests, dbt (`make transform`) and the Projects
+kit (`make kit`) run only in CI, so a clean commit can still go red there. A merge commit runs no commit hooks, so
+after merging main, `make docs`, `make contracts` and `make contract-versions` save a red run. `make precheck`, the
+full CI run locally, is optional and slow on a 4-core machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers
+the rest: CodeQL, the required check, and the narrowed CI runs that apply only while main has a merge queue.
+
+### Review round
+
+A review is worth most as an unanchored read: an agent that hasn't seen the builder's reasoning reads the diff as
+it is, not as it was meant. So each review comes from a fresh agent whose entire prompt is the skill name and the
+PR number (`/code-review 98`, `/sharp-edges 98`), and that agent posts its full review on the PR as a GitHub review
+naming the skill. The builder first sees a review there, unedited. Builders never review their own PR, themselves
+or through a fork, which carries their context.
+
+A round is up to three reviews:
+
+1. `/code-review <PR number>`, always.
+2. One area review, the first that applies to the paths the PR touches:
+   - Security (fetchers, the SQL sandbox, workflows, tokens, the hosted server): sharp-edges.
+   - Data (`catalog/`, `contracts/`, `semantic/`, `transform/`, adapters, store, snapshot and export code,
+     contract quality rules and dbt tests): using-dbt-for-analytics-engineering.
+   - CI and merge gating (workflows, the ruleset): github-actions-templates.
+   - Docs (the README, `docs/`, CONTRIBUTING, tool descriptions and helper text in `helpers.py`): better-writing.
+3. A second area review only when the PR spans two of those areas: the next that applies, in the same order. A
+   workflow is in both Security and CI and merge gating, so a PR that changes one gets sharp-edges and
+   github-actions-templates.
+
+A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. For data PRs, the
+evaluation's sealed question sets (`make eval`) are the functional review. An agent started as
+`/<outside skill> <PR number>` uses that skill as review criteria for the diff only and runs none of its workflow
+(no scripts, installers, suites, builds or file edits).
+
+### Fix round
+
+Once the reviews are posted, the builder answers every finding once (the maintainer's decision, 9 Dec 2026, after
+an audit against Anthropic's agent-harness guidance; reviews stay with fresh agents), with the criteria in
+[the fix-round skill](.claude/skills/fix-round/SKILL.md): fix it, file it as a follow-up issue, or say why it is
+not a defect, and reply on the PR to each. Its scope is the findings posted when it starts; anything posted later
+becomes a follow-up issue or the next PR, never a second review round. It ends when the PR's head has a green
+"CI result".
+
+### Boundaries
+
+These hold for every change:
+
+- **Every change lands through a PR,** the maintainer's included; nothing is pushed straight to main.
+- **Commits go through the hooks; never `--no-verify`.** The hooks are CI's local twin, and skipping them moves a
+  failure onto the PR or main. Unfinished work stays uncommitted or on a `wip/` branch until it passes them.
+  Every commit carries the required trailers.
+- **Never rebase or force-push a PR branch.** Its reviews, replies and CI runs are tied to its commits;
+  rewriting history cuts them loose. Merge main instead.
+- **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
+  checks the PR can edit (a required check once [#138](https://github.com/jtouley/health-data-registry/issues/138)
+  is done). It fails a PR that lowers a coverage or mutation floor, adds a skip, pragma, type-ignore, noqa or lint
+  relaxation not in `.github/ratchet-allowlist.txt`, drops tests, loosens a required check or `ci/budgets.yml`,
+  weakens a mutation job, touches `eval/sealed/` or bypasses the hooks
+  ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)). An allowlist entry lands first, in a PR that
+  changes nothing else.
+- **Owner decisions are the maintainer's alone** (hard rule 3): agents never run `decide`, and a change to
+  `control_plane/owner_decisions/` lands in a PR that changes nothing else.
+- **Sealed sets stay sealed** (hard rule 14): no one reads `eval/sealed/` while developing or reviewing.
+- **Branch cleanup.** `wip/*` and `claude/*` branches are deleted once their work is in main, or once an issue or
+  PR comment records them as abandoned. The daily sweep in `branch-hygiene.yml` also archives (a tag, then a
+  delete) CI probe branches, `pre-pr/*` and `wip/*` branches whose PRs are all closed, and a branch with no push for
+  7 days, but never an open PR's branch or its `pre-pr/` twin, `dependabot/*` or the keep list. The `pre-pr/` rules
+  only clean up the branches left from the pre-PR step the maintainer dropped on 9 Dec 2026, and stay in the sweep
+  until those branches are gone
+  ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md));
+  [#135](https://github.com/jtouley/health-data-registry/issues/135) settles how the two rules fit together.
 
 ## Architecture map
 
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, export-public --to, check-contracts, validate,
-                  eval, gate, publication-outlook, and the analysis tools (get-rate, compare-rates, get-trend,
+                  eval, harvest-doi, sitemaps, pin-build, gate, decide (the maintainer only), context-pack, readiness,
+                  publication-outlook, choose-output-format, and one command per data and analysis tool
+                  (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
                   age-adjust, check-signal)
   server.py       the MCP server (stdio): registers the tools (listed below) and the helper prompts; wraps
                   every failure as a plain-words refusal
@@ -137,21 +160,29 @@ src/health_data_registry/
   fetch.py        HTTPS-only fetcher to catalogued, publicly routable publisher hosts
   store.py        the lake ($HDR_LAKE as a full path, else a per-user data folder): raw/<sha256>,
                   datasets/<id>/run_date=<d>/<snapshot>/ with data.parquet, data.duckdb and manifest.json,
-                  LATEST, fetch_log/, and raw_records/<id>/<snapshot>.ndjson (parsed records that dbt staging
-                  reads)
+                  LATEST, fetch_log/, raw_records/<id>/<snapshot>.ndjson (parsed records that dbt staging
+                  reads), and builds/<build_id>/build.json with builds/LATEST (the build manifests;
+                  build_manifest.py)
   staging.py      the one contract-driven typed projection (names, types, missing codes, required, code
                   lists); the lake, the live read and the generated dbt staging models all use it
   transform_gen.py  `make contracts`: writes transform/'s raw sources, staging and intermediate models,
                   every model schema, the contract rules as dbt tests and the unmapped-labels queue; deletes
                   only its own stale files in staging/ and refuses on anything hand-written there
-  dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load LATEST names, with snapshot id and
-                  raw sha256 on every row; empty, with a warning, when there is none
+  dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load the build's pin names (HDR_BUILD_PIN,
+                  with its build id in DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID; without a pin, the one LATEST names),
+                  read from a private copy hashed as it was made, with snapshot id and raw sha256 on every row;
+                  empty, with a warning, when there is none
+  build_manifest.py ADR 0017's build manifest: `pin-build` pins every input before dbt runs (snapshot ids, raw
+                  and records sha256s, the owner-decision export, contracts, semantic models, transform/ files,
+                  commit, uv.lock, engines, dbt vars); on a pass the gate writes builds/<build_id>/build.json once,
+                  byte-identical on a rebuild, with its verdict; export-public puts it in the release and
+                  provenance names it
   quality.py      runs each contract's ODCS quality rules (with dimension and severity), a has-rows check and
                   fill-rate checks on every snapshot and live read; rule SQL passes sql_guard and runs read-only;
                   data failures become caveats, rule errors stay apart for maintainers
-  release_gate.py the release gate: passes a hub release only after a complete, clean dbt build, and records it
-                  served only after its upload; ops/builds.jsonl, ops/serving_log.jsonl and ops/SERVING, kept in
-                  the private ops dataset health-data-registry-ops-release-gate
+  release_gate.py the release gate: passes a hub release only after a complete, clean dbt build of the pinned
+                  inputs, and records it served only after its upload; ops/builds.jsonl, ops/serving_log.jsonl
+                  and ops/SERVING, kept in the private ops dataset health-data-registry-ops-release-gate
   crawl.py        fetch one source into a lake (refresh, fetch, and run-time fetches); the access policy
                   (crawl.Robots) and the one polite getter every type and runner fetches through
   access.py       the shared fetch rules beside it: a source's own hosts and scope paths, link normalising,
@@ -165,20 +196,38 @@ src/health_data_registry/
   hosted.py       serve --http: stateless Streamable HTTP for the claude.ai connector; hub releases and live only,
                   rate limits per session and overall, result cap, no request content in any log
   deadline.py     one deadline per hosted tool call, capping every fetch, retry and download
-  hub.py          hosted read path: immutable hub release, sha256 and contract checks, bounded cache
+  hub.py          hosted read path: immutable hub release, sha256 and contract checks (an earlier contract
+                  text only by a maintainer's decision), bounded cache
+  decisions.py    owner decisions (the control plane, ADR 0017): an append-only log written only by the
+                  maintainer's `decide`, one read-only file per event, latest per subject wins, each naming exact
+                  contract texts by sha256; its export control_plane/owner_decisions/ (ODCS contract, sha256) is
+                  what the registry, hub, release gate, validate and dbt read, with the same checks. Kinds:
+                  contract compatibility and contract review (hard rule 3)
+  contract_changes.py  classifies a contract change by contracts/_change_classes.yaml (config, not code)
+  contract_check.py  make contract-versions: every contract changed since the merge base is bumped as its
+                  class requires (the stricter of main's and the change's config); new decisions reclassified
+                  from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
   product.py      the ODPS data product (contracts/health-data-registry.odps.yaml)
   geo.py          one place whatever the publisher calls it (name, postal code, FIPS; GBD location name)
   evaluation.py   sealed blind sets: seal check, scorer, release gate
+  golive.py       the go-live gate (hard rule 17): readiness per dataset and exact contract text, from
+                  control_plane/golive.yaml and the append-only run log exported to control_plane/readiness_runs/
+  context_pack.py `context-pack <dataset>`: all a go-live question writer is given (declarations and lake stats)
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
                   metadata), tableau, doi; adapters.pages runs every page through
                   the row guard; extensions/ holds the named, pure extensions a source opts in to by name
-catalog/          one reviewed YAML per dataset (6 sources: 5 infectious-disease, plus Census county population
-                  as the denominator; contracts all draft)
-contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, and models/: one contract per
-                  model computed in dbt (e.g. the MMWR calendar)
+catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators, and
+                  covariates that explain their rates (hard rule 11); contracts all draft
+contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, models/: one contract per
+                  model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
+                  and _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
+                  bump each needs
+control_plane/    the control-plane exports (owner_decisions/: events.ndjson and its manifest), written by the
+                  maintainer's `decide` and committed through a PR that changes nothing else; $HDR_CONTROL_PLANE (an
+                  absolute path) overrides the folder
 semantic/         one dbt-style semantic model per dataset
 transform/        the dbt project on DuckDB (dbt-duckdb): models/staging/ generated from contracts/ (never edit),
                   then intermediate/ (generated: total rows, place keys, renamed labels, partial places, flag
@@ -188,7 +237,7 @@ transform/        the dbt project on DuckDB (dbt-duckdb): models/staging/ genera
                   tests/fixtures/transform/
 eval/sealed/      held-out blind sets, hash-sealed, when present; don't read them while developing
 tests/            synthetic data only; tests/golden holds golden SQL; tests/integration the live `network` checks
-scripts/          mutate_changed.py, write_template.py (make docs, make kit), pre_push_gate.py (the pre-push hook)
+scripts/          mutate_changed.py, write_template.py (make docs, make kit), commit_checks.py (the generated-files hook)
 plugin/, template/, packaging/, npm/
                   generated plugin and template; MCP Registry, mcpb and npm packaging
 docs/             setup.md, helpers.md and tools.md (clinicians), dev/ (developers), architecture.md,
@@ -201,21 +250,22 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country. |
+| `list_sources` | What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched, its licence and whether its contract has been reviewed. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, total rows, caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
-| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. |
+| `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's own subgroup rows where it publishes them. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
-| `get_rate` | How common is it here? Crude rate per 100,000 (cases / Census population) with an exact Poisson 95% interval, computed here and never age-standardised. |
-| `compare_rates` | Is it higher here than there, or now than then? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location) or one place in two years (other_year). |
-| `get_trend` | Is it rising? Annual percent change with a 95% interval from a Poisson regression on year. |
-| `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses. |
-| `check_signal` | Is this week unusual? The last 4 weeks' cases against the same, preceding and following 4 weeks of the past 5 years, in the style of CDC's historical limits for notifiable diseases. |
+| `get_rate` | How common is it here? Crude rate per 100,000 (count of cases or deaths / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
+| `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from case counts or from the publisher's own rates, percents and estimates. |
+| `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for case counts, or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
+| `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when case counts and populations exist for the same age groups. |
+| `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
 | `find_prior_work` | Conference abstracts, case reports and health department reports on a condition, with the datasets each used. (The index is not built yet; the tool says so rather than guessing.) |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
+| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
 
 <!-- tools:end -->
@@ -231,8 +281,10 @@ values on load.
 These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks one is wrong, whatever its evidence.
 
 1. **Facts that change a number** ([ADR 0007](docs/adr/0007-odcs-contracts-and-semantic-models.md), carried over
-   from ADR017). A fact that changes a number comes only from the publisher's own codebook, an exact structural
-   fact, or a maintainer's reviewed declaration. Anything else is an open question in the contract, never a guess.
+   from the rules that ADR 0007 lists as "ADR017"; that label is not
+   [ADR 0017](docs/adr/0017-immutable-raw-reproducible-builds.md)). A fact that changes a number comes
+   only from the publisher's own codebook, an exact structural fact, or a maintainer's reviewed declaration.
+   Anything else is an open question in the contract, never a guess.
 2. **Show everything; qualify, don't decide** ([ADR 0018](docs/adr/0018-show-everything-qualify-dont-decide.md),
    the maintainer's decision of 27 Nov 2026; it replaces the aggregation rule from ADR 0007). The ADR has the
    examples; the clinician's copy is
@@ -253,7 +305,12 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
      failed check moves in [#243](https://github.com/jtouley/health-data-registry/issues/243); a PR is not wrong
      for leaving that code untouched. Comments and tests citing "hard rule 2" for a refusal mean the old rule.
 3. **Review.** Contracts and semantic models may be drafted by inference or a model, but merge only after a
-   maintainer reviews them. Until then `list_caveats` reports the contract as a draft.
+   maintainer reviews them. A review is an owner decision, recorded per contract text with
+   `health-data-registry decide review` (decisions.py); until one is in force `list_caveats` reports the contract
+   as a draft, and a catalog entry that claims a review the decisions don't record is shown as a draft with a
+   caveat and fails `validate` and CI. Decisions are the maintainer's: agents never run `decide`, a change to
+   `control_plane/owner_decisions/` lands in a PR that changes nothing else, and only the maintainer approves it.
+   For going live, hard rule 17's passing runs are the review: `decide review` is available but not required.
 4. **No patient data.** No upload or local-file tool, ever. Tools read only catalogued public sources. Never join
    record-level public-use files to anything that could re-identify a person; keep publishers' suppression flags.
 5. **No data in git.** Snapshots, raw fetches, Parquet and DuckDB files stay out of the repo (`lake/` is ignored).
@@ -261,6 +318,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    are marked `network`.
 6. **Fetches.** Only to catalogued publisher hosts, only over HTTPS. Primary sources only; news and aggregator
    sites are never a source ([ADR 0002](docs/adr/0002-primary-sources-only.md)). No telemetry.
+   - "No telemetry" means nothing is sent off the server. Content-free counters kept on the hosted server are
+     allowed: tool, outcome and latency only (the maintainer's decision of 9 Dec 2026).
 7. **GBD is never fetched or mirrored.** Fellows reach GBD through the IHME connector. This server returns aligned
    observed data and never a "GBD vs local" verdict ([ADR 0004](docs/adr/0004-aligned-data-no-gbd-verdicts.md)).
 8. **Provenance on every result:** source URL, `retrieved_at`, sha256 of the raw bytes, dataset version
@@ -270,8 +329,13 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
 10. **Licences decide what is mirrored.** Public-domain US federal data may be snapshotted and published;
     restricted terms (e.g. WHO, non-commercial) are never published and their terms show with every result
     ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)).
-11. **Infectious disease only** for now. Don't add datasets from other fields until ID passes its evaluation bar.
-    Population denominators (Census) are allowed: they serve only as the denominators of infectious-disease rates.
+11. **Infectious disease, its denominators and its covariates** for now
+    ([ADR 0019](docs/adr/0019-covariates-for-infectious-disease-rates.md)). Don't add datasets from other fields
+    until ID passes its evaluation bar. Population denominators (Census) are allowed: they serve only as the
+    denominators of infectious-disease rates. Covariates that explain infectious-disease rates (e.g. CDC/ATSDR's
+    Social Vulnerability Index) are allowed, with research area `covariate` and no conditions, series or GBD cause.
+    They are served only beside an infectious-disease answer, never as a topic of their own; the rate tools never
+    use them as a denominator; and they are area-level only (rule 4). They open no new fields of medicine.
 12. **Built for clinicians** ([ADR 0012](docs/adr/0012-built-for-clinicians.md)). Tool descriptions, helpers and
     every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
     exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then
@@ -296,23 +360,39 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     - The raw source contract (`transform/models/staging/_raw_sources.yml`, generated from the ODCS contract) is
       loose: every field the publisher sends, kept as sent, as text, with no projection and no casts.
     - Types, casts and key checks happen in staging, using the column types the ODCS contract declares.
+16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
+    `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
+    The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
+17. **The go-live gate** (the maintainer's rule of 2 Dec 2026; `golive.py`, [eval/README.md](eval/README.md)). Every new or changed contract gets 3 newly written question sets: a Sonnet
+    writer (from `context-pack` alone), a Sonnet answerer through the real MCP server, and an Opus judge on the
+    fixed rubric (`eval/rubric.md`), with the score computed by `eval/score.py`, never by the judge. A dataset goes
+    live (a published hub release, served by the hosted server) only when all 3 sets, for its exact contract text,
+    score at least the config's threshold (80%) with every question answered. This replaces human contract review:
+    the eval is the review.
+    - It runs in CI (the `eval` GitHub environment holds the keys): on new or changed contracts, on release PRs and
+      nightly, one matrix job per dataset. Fix items become labelled issues; the readiness export
+      (`control_plane/readiness_runs/`) lands by a bot PR that changes nothing else.
+    - Replies to physicians name the source in plain words; the URL, date and APA 7 citation only when asked; never
+      a hash, snapshot id or contract version (the rubric marks each as a defect).
+    - Mutation tests block nothing here (rule 13 runs them nightly).
 
 ## Skills and how to use them
 
 This repo uses the outside skills that earned their place in the maintainer's ratings
 ([Outside skills we've used](https://claude.ai/code/artifact/bb6ca1eb-0207-44d6-ac03-23141120ea9e)), each for the
 work below. Skills rated 2 or lower there are left out. Two CI skills are on trial and marked Unrated until the
-maintainer rates them; they review CI and merge-gating changes in the meantime.
+maintainer rates them; github-actions-templates is the CI and merge-gating area review, and
+deployment-pipeline-design is a builder criterion.
 
 Rules for every skill:
 
 - Read a skill's files before first use, as third-party code. Use it as review criteria only: never run its
   scripts, installers or agent workflows, and skip any skill that needs an API key or a network install.
-- Builders apply the matching skills while writing, not only at review. Every PR names the skills it used and what
-  each changed.
-- Review is one round, then one fix round, as in [How changes land](#how-changes-land), each by fresh agents. A
-  review agent's entire prompt is the skill name and the PR number (`/code-review <PR number>`,
-  `/sharp-edges <PR number>`); the fix agent's entire prompt is `/fix-round <PR number>`.
+- Builders apply the matching skills while writing, not only at review, because a finding caught while writing
+  costs no review.
+- A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
+  `/<skill> <PR number>`. The builder's [fix round](#fix-round) uses the fix-round skill and any skill that matches
+  the files it touches.
 - Outside skills are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table
   below: their markdown files only, with their `allowed-tools` lines removed. They are never committed;
   `.gitignore` ignores everything under `.claude/skills/` except `fix-round/` as a guard (the `.claude/skills/*`
@@ -328,16 +408,16 @@ Rules for every skill:
 | Contracts and models | adding-dbt-unit-test (dbt Labs) | Unit tests for metric logic: totals never summed, rates never summed, snapshot changes. Rated 4.5 |
 | Contracts and models | maintaining-dbt-documentation (dbt Labs) | Describe every column in clinical words, never restate its name. Rated 2.5; docs only |
 | Contracts and models | dbt-transformation-patterns ([wshobson/agents](https://github.com/wshobson/agents)) | Layering: sources → staging → marts → metrics. Rated 3.5 |
-| Pipeline | build-data-pipeline, model-data, load-data ([motherduckdb/agent-skills](https://github.com/motherduckdb/agent-skills)) | Adapters, snapshot loading into Parquet, DuckDB modelling, constraints. Rated 4 |
+| Pipeline | build-data-pipeline, model-data, load-data ([motherduckdb/agent-skills](https://github.com/motherduckdb/agent-skills)) | Adapters, snapshot loading into Parquet, DuckDB modelling, constraints; never build-data-pipeline's AI-enrichment step (hard rule 9). Rated 4 |
 | Data quality | gx-configure-expectations (Great Expectations, shipped in the package) | Contract quality rules: only assert what the codebook states; an all-null column passes value checks, so add fill-rate checks; keep a metric error apart from a data failure. Rated 4 |
 | Data quality | SodaCL docs (no public skill) | Freshness and reconciliation rules per source. Rated 3 |
 | Security | sharp-edges ([trailofbits/skills](https://github.com/trailofbits/skills)) | Every change to fetchers, the SQL sandbox, workflows, tokens or the hosted server. Rated 4.5 |
 | Hosting | cloud-run-basics, google-cloud-waf-security, cloud-run-alert-configuration ([google/skills](https://github.com/google/skills)) | Only if the server moves to the Cloud Run fallback: pinned image digests, one service account per job, job-failure alerts. Rated 4.5 |
 | Hosting | terraform-skill ([antonbabenko/terraform-skill](https://github.com/antonbabenko/terraform-skill)) | Only if infrastructure moves to Terraform: reviewed plan files, drift, blast radius. Rated 4 |
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
-| CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset. Unrated (on trial) |
-| Review round | code-review (built into Claude Code), and each matching skill above | The one review round only: one fresh agent per skill, whose entire prompt is the skill name and the PR number (`/code-review <PR number>`, `/sharp-edges <PR number>`); each posts its full review to the PR itself |
-| Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only: a fresh agent whose entire prompt is `/fix-round <PR number>` |
+| CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset (github-actions-templates also reviews it; [Review round](#review-round)). Unrated (on trial) |
+| Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, up to three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, data, CI and merge gating, docs), and a second only when the PR spans two areas ([Review round](#review-round)). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
+| Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only, run by the builder once the reviews are posted ([Fix round](#fix-round)) |
 | Fix round | simplify (built into Claude Code) | Optional, inside the one fix round only; never a separate round |
 
 Left out: DuckDB's duckdb-skills (rated 1; DuckDB's own docs are more useful), wshobson data-quality-frameworks
@@ -345,8 +425,8 @@ Left out: DuckDB's duckdb-skills (rated 1; DuckDB's own docs are more useful), w
 
 The transform layer is a real dbt project on DuckDB (`transform/`, owner decision of 25 Nov): raw → staging →
 intermediate → marts. Staging is generated from each ODCS contract (`make contracts`); it only types the load
-the dataset's LATEST pointer names, keeps every row, and fails a test on a repeated key. Business rules live in
-intermediate models, and every contract quality rule becomes a named dbt test. The MCP server stays the read
-layer on top. The dbt skills apply
+the build's pin names (the dataset's LATEST pointer, resolved once by `pin-build` before dbt runs), keeps every
+row, and fails a test on a repeated key. Business rules live in intermediate models, and every contract quality
+rule becomes a named dbt test. The MCP server stays the read layer on top. The dbt skills apply
 to `transform/`, to `semantic/` (dbt-style metric YAML), to `registry.py`, which loads and cross-checks the
 models, and to `query.py`, which compiles their metrics to SQL.

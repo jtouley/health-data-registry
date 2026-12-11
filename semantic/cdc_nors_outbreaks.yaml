@@ -1,0 +1,535 @@
+dataset: cdc_nors_outbreaks
+# 0.1.0: first draft. Each row is one outbreak, so its counts may be added across rows: illnesses, hospitalisations
+# and deaths are summed over the outbreaks a question picks (a pathogen, a state of exposure, a year). A sum with any
+# empty count has no total and says how many rows were empty (an empty count is never read as 0).
+version: 0.1.0
+dimensions:
+  - {name: year, column: year, type: time, non_additive: false, description: "Year of the earliest reported illness onset in the outbreak."}
+  - {name: month, column: month, type: categorical, non_additive: false, description: "Month (1 to 12) of the earliest reported illness onset."}
+  - {name: place, column: state, type: categorical, non_additive: false, description: "State where the exposure occurred, by full name, or 'Multistate' (exposure in more than one state; not a total of states)."}
+  - {name: etiology, column: etiology, type: categorical, non_additive: false, description: "Etiology as CDC writes it (genus and species, a toxin or chemical, or Unknown); several separated by semicolons."}
+  - {name: serotype, column: serotype_or_genotype, type: categorical, non_additive: false, description: "Serotype or genotype of the etiology (Salmonella Enteritidis, STEC O157:H7, norovirus GII.4 Sydney)."}
+  - {name: mode, column: primary_mode, type: categorical, non_additive: false, description: "Primary mode of transmission: Food, Water, Person-to-person, Animal contact, Environmental contamination other than food/water, or Indeterminate/unknown."}
+  - {name: setting, column: setting, type: categorical, non_additive: false, description: "Setting where exposure occurred (for foodborne outbreaks, where the food was prepared)."}
+  - {name: etiology_status, column: etiology_status, type: categorical, non_additive: false, description: "Whether each etiology was laboratory-confirmed or suspected."}
+measures:
+  - {name: illnesses, column: illnesses, kind: count, unit: "illnesses", description: "Estimated primary cases in the outbreak, laboratory-confirmed and probable."}
+  - {name: hospitalizations, column: hospitalizations, kind: count, unit: "people hospitalized", description: "Primary cases hospitalized, among those with hospitalization information."}
+  - {name: deaths, column: deaths, kind: count, unit: "deaths", description: "Primary cases who died, among those with information on survival."}
+metrics:
+  - name: outbreak_illnesses
+    description: "Illnesses in reported outbreaks (estimated primary cases, confirmed and probable), added up over the outbreaks asked for; outbreak illnesses only, not every case of the disease."
+    measure: illnesses
+    aggregation: sum
+    exclude_total_rows: false
+  - name: outbreak_hospitalizations
+    description: "People hospitalized in reported outbreaks, added up over the outbreaks asked for; no total where any outbreak did not report it."
+    measure: hospitalizations
+    aggregation: sum
+    exclude_total_rows: false
+  - name: outbreak_deaths
+    description: "Deaths in reported outbreaks, added up over the outbreaks asked for; no total where any outbreak did not report it."
+    measure: deaths
+    aggregation: sum
+    exclude_total_rows: false
+# One series per pathogen: the outbreaks whose every listed etiology is that pathogen, by CDC's own labels as
+# published on 2026-12-02 (see the contract's open questions). Two rules, one per kind of series name:
+#   - A series named for a genus or virus (Norovirus, Salmonella, Shigella, Campylobacter, Legionella,
+#     Cryptosporidium, Giardia, Listeria, Cyclospora, Sapovirus, Rotavirus) takes every label of that genus or
+#     virus: the bare name, 'unknown', 'other', each species and each genogroup.
+#   - A series named for a species or pathotype (STEC, Hepatitis A, Clostridium perfringens, Staphylococcus aureus,
+#     Bacillus cereus) takes only that species' own label. Its genus holds other organisms (C. botulinum and
+#     C. difficile; other Bacillus and E. coli), so 'Staphylococcus unknown', 'Bacillus' and the like are in no
+#     series.
+# A serotype series takes the outbreaks whose every listed etiology is in its parent's list and whose every listed
+# serotype is that serotype, as CDC writes it (e.g. 'Enteritidis;Enteritidis').
+# These are exact lists: a label CDC first uses in a later load is in no series until it is added here.
+# tests/integration/test_live_cdc_nors_outbreaks.py reads every live label and fails on one that fits a rule but
+# is in no list. Outbreaks naming two or more different pathogens stay in the table and are in no series. Every
+# series answers only a question that asks about outbreaks (asked_with): outbreak illnesses are not all cases of a
+# disease, so a plain disease question ("legionellosis in Ohio") goes to the incidence sources, never here unasked.
+series:
+  - condition: "Norovirus outbreaks"
+    label: "Norovirus outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Norovirus"
+        - "Norovirus Genogroup II"
+        - "Norovirus unknown"
+        - "Norovirus Genogroup I"
+        - "Norovirus Genogroup II;Norovirus Genogroup II"
+        - "Norovirus unknown;Norovirus Genogroup II"
+        - "Norovirus Genogroup I;Norovirus Genogroup I"
+        - "Norovirus Genogroup I;Norovirus Genogroup II"
+        - "Norovirus other"
+        - "Norovirus Genogroup II;Norovirus Genogroup II;Norovirus Genogroup II"
+        - "Norovirus unknown;Norovirus Genogroup I"
+        - "Norovirus unknown;Norovirus unknown"
+        - "Norovirus unknown;Norovirus Genogroup II;Norovirus Genogroup II"
+        - "Norovirus Genogroup II;Norovirus Genogroup I"
+        - "Norovirus;Norovirus Genogroup II"
+        - "Norovirus;Norovirus"
+        - "Norovirus Genogroup IX"
+        - "Norovirus Genogroup II;Norovirus"
+        - "Norovirus Genogroup I;Norovirus Genogroup I;Norovirus Genogroup I"
+        - "Norovirus Genogroup II;Norovirus unknown"
+        - "Norovirus Genogroup II;Norovirus Genogroup II;Norovirus Genogroup II;Norovirus Genogroup II"
+        - "Norovirus;Norovirus Genogroup I"
+        - "Norovirus;Norovirus Genogroup II;Norovirus Genogroup II"
+        - "Norovirus other;Norovirus Genogroup II"
+        - "Norovirus Genogroup IV"
+        - "Norovirus Genogroup I;Norovirus Genogroup I;Norovirus Genogroup II"
+        - "Norovirus unknown;Norovirus Genogroup I;Norovirus Genogroup I"
+        - "Norovirus Genogroup I;Norovirus unknown;Norovirus Genogroup I"
+        - "Norovirus Genogroup II;Norovirus Genogroup I;Norovirus Genogroup II"
+        - "Norovirus Genogroup II;Norovirus unknown;Norovirus Genogroup II"
+        - "Norovirus unknown;Norovirus Genogroup IX"
+        - "Norovirus;Norovirus;Norovirus"
+        - "Norovirus;Norovirus Genogroup I;Norovirus Genogroup II;Norovirus Genogroup II"
+        - "Norovirus unknown;Norovirus Genogroup I;Norovirus Genogroup II"
+        - "Norovirus Genogroup I;Norovirus Genogroup II;Norovirus Genogroup II"
+        - "Norovirus unknown;Norovirus Genogroup II;Norovirus Genogroup II;Norovirus Genogroup II"
+        - "Norovirus unknown;Norovirus Genogroup I;Norovirus Genogroup I;Norovirus Genogroup II;Norovirus Genogroup I;Norovirus Genogroup II"
+        - "Norovirus Genogroup IV;Norovirus Genogroup II"
+        - "Norovirus Genogroup I;Norovirus Genogroup II;Norovirus Genogroup II;Norovirus Genogroup II"
+        - "Norovirus other;Norovirus Genogroup I"
+        - "Norovirus;Norovirus unknown"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Salmonella outbreaks"
+    label: "Salmonella (salmonellosis) outbreaks, every serotype including Typhi (typhoid): illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Salmonella enterica"
+        - "Salmonella unknown"
+        - "Salmonella enterica;Salmonella enterica"
+        - "Salmonella"
+        - "Salmonella other"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella unknown;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella other;Salmonella other"
+        - "Salmonella;Salmonella enterica"
+        - "Salmonella unknown;Salmonella unknown"
+        - "Salmonella bongori"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "STEC outbreaks"
+    label: "STEC (Shiga toxin-producing E. coli) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Escherichia coli, Shiga toxin-producing"
+        - "Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing"
+        - "Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing"
+        - "Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Shigella outbreaks"
+    label: "Shigella (shigellosis) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Shigella sonnei"
+        - "Shigella unknown"
+        - "Shigella flexneri"
+        - "Shigella"
+        - "Shigella boydii"
+        - "Shigella sonnei;Shigella unknown"
+        - "Shigella;Shigella sonnei"
+        - "Shigella sonnei;Shigella sonnei"
+        - "Shigella flexneri;Shigella sonnei"
+        - "Shigella sonnei;Shigella flexneri"
+        - "Shigella flexneri;Shigella sonnei;Shigella unknown"
+        - "Shigella unknown;Shigella unknown"
+        - "Shigella other"
+        - "Shigella dysenteriae"
+        - "Shigella boydii;Shigella sonnei"
+        - "Shigella sonnei;Shigella boydii"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Campylobacter outbreaks"
+    label: "Campylobacter (campylobacteriosis) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Campylobacter jejuni"
+        - "Campylobacter unknown"
+        - "Campylobacter"
+        - "Campylobacter coli"
+        - "Campylobacter other"
+        - "Campylobacter jejuni;Campylobacter coli"
+        - "Campylobacter jejuni;Campylobacter unknown"
+        - "Campylobacter jejuni;Campylobacter coli;Campylobacter unknown"
+        - "Campylobacter;Campylobacter"
+        - "Campylobacter unknown;Campylobacter jejuni"
+        - "Campylobacter fetus"
+        - "Campylobacter jejuni;Campylobacter coli;Campylobacter"
+        - "Campylobacter jejuni;Campylobacter coli;Campylobacter coli"
+        - "Campylobacter;Campylobacter jejuni;Campylobacter jejuni;Campylobacter coli"
+        - "Campylobacter jejuni;Campylobacter jejuni;Campylobacter lari"
+        - "Campylobacter coli;Campylobacter unknown"
+        - "Campylobacter jejuni;Campylobacter jejuni"
+        - "Campylobacter;Campylobacter jejuni"
+        - "Campylobacter coli;Campylobacter other"
+        - "Campylobacter jejuni;Campylobacter lari"
+        - "Campylobacter unknown;Campylobacter unknown"
+        - "Campylobacter jejuni;Campylobacter other"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Legionella outbreaks"
+    label: "Legionella (Legionnaires' disease, Pontiac fever, legionellosis) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Legionella pneumophila"
+        - "Legionella unknown"
+        - "Legionella pneumophila;Legionella pneumophila"
+        - "Legionella unknown;Legionella pneumophila"
+        - "Legionella"
+        - "Legionella pneumophila;Legionella pneumophila;Legionella pneumophila"
+        - "Legionella anisa;Legionella pneumophila"
+        - "Legionella micdadei"
+        - "Legionella anisa"
+        - "Legionella dumoffii;Legionella pneumophila"
+        - "Legionella longbeachae;Legionella pneumophila;Legionella pneumophila;Legionella pneumophila"
+        - "Legionella anisa;Legionella pneumophila;Legionella pneumophila"
+        - "Legionella other;Legionella pneumophila"
+        - "Legionella other;Legionella pneumophila;Legionella pneumophila"
+        - "Legionella unknown;Legionella pneumophila;Legionella pneumophila"
+        - "Legionella pneumophila;Legionella other;Legionella pneumophila"
+        - "Legionella unknown;Legionella unknown;Legionella pneumophila"
+        - "Legionella anisa;Legionella anisa"
+        - "Legionella pneumophila;Legionella bozemanii"
+        - "Legionella pneumophila;Legionella pneumophila;Legionella pneumophila;Legionella longbeachae"
+        - "Legionella pneumophila;Legionella pneumophila;Legionella pneumophila;Legionella pneumophila"
+        - "Legionella micdadei;Legionella pneumophila;Legionella feeleii"
+        - "Legionella micdadei;Legionella dumoffii;Legionella pneumophila"
+        - "Legionella dumoffii"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Cryptosporidium outbreaks"
+    label: "Cryptosporidium (cryptosporidiosis) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Cryptosporidium unknown"
+        - "Cryptosporidium parvum"
+        - "Cryptosporidium hominis"
+        - "Cryptosporidium"
+        - "Cryptosporidium hominis;Cryptosporidium unknown"
+        - "Cryptosporidium hominis;Cryptosporidium hominis"
+        - "Cryptosporidium parvum;Cryptosporidium parvum"
+        - "Cryptosporidium other"
+        - "Cryptosporidium unknown;Cryptosporidium parvum"
+        - "Cryptosporidium unknown;Cryptosporidium unknown"
+        - "Cryptosporidium parvum;Cryptosporidium unknown"
+        - "Cryptosporidium;Cryptosporidium parvum"
+        - "Cryptosporidium;Cryptosporidium"
+        - "Cryptosporidium hominis;Cryptosporidium parvum"
+        - "Cryptosporidium hominis;Cryptosporidium other"
+        - "Cryptosporidium parvum;Cryptosporidium unknown;Cryptosporidium other;Cryptosporidium parvum"
+        - "Cryptosporidium;Cryptosporidium parvum;Cryptosporidium hominis"
+        - "Cryptosporidium parvum;Cryptosporidium unknown;Cryptosporidium unknown"
+        - "Cryptosporidium parvum;Cryptosporidium hominis"
+        - "Cryptosporidium hominis;Cryptosporidium hominis;Cryptosporidium hominis;Cryptosporidium unknown;Cryptosporidium unknown;Cryptosporidium unknown"
+        - "Cryptosporidium hominis;Cryptosporidium hominis;Cryptosporidium parvum"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Giardia outbreaks"
+    label: "Giardia (giardiasis) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Giardia duodenalis"
+        - "Giardia unknown"
+        - "Giardia"
+        - "Giardia duodenalis;Giardia duodenalis;Giardia duodenalis;Giardia duodenalis;Giardia duodenalis"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Hepatitis A outbreaks"
+    label: "Hepatitis A outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Hepatitis A"
+        - "Hepatitis A;Hepatitis A"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Listeria outbreaks"
+    label: "Listeria (listeriosis) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Listeria monocytogenes"
+        - "Listeria"
+        - "Listeria monocytogenes;Listeria monocytogenes"
+        - "Listeria unknown"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Clostridium perfringens outbreaks"
+    label: "Clostridium perfringens outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Clostridium perfringens"
+        - "Clostridium perfringens;Clostridium perfringens"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Cyclospora outbreaks"
+    label: "Cyclospora (cyclosporiasis) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Cyclospora cayetanensis"
+        - "Cyclospora"
+        - "Cyclospora cayetanensis;Cyclospora cayetanensis"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Sapovirus outbreaks"
+    label: "Sapovirus outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Sapovirus"
+        - "Sapovirus unknown"
+        - "Sapovirus Genogroup I"
+        - "Sapovirus Genogroup IV"
+        - "Sapovirus Genogroup II"
+        - "Sapovirus unknown;Sapovirus Genogroup I"
+        - "Sapovirus unknown;Sapovirus"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Rotavirus outbreaks"
+    label: "Rotavirus outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Rotavirus"
+        - "Rotavirus;Rotavirus"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Staphylococcus aureus outbreaks"
+    label: "Staphylococcus aureus (staphylococcal food poisoning) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Staphylococcus aureus"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Bacillus cereus outbreaks"
+    label: "Bacillus cereus outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Bacillus cereus"
+        - "Bacillus cereus;Bacillus cereus"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Salmonella Enteritidis outbreaks"
+    label: "Salmonella Enteritidis (serotype Enteritidis) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Salmonella enterica"
+        - "Salmonella unknown"
+        - "Salmonella enterica;Salmonella enterica"
+        - "Salmonella"
+        - "Salmonella other"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella unknown;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella other;Salmonella other"
+        - "Salmonella;Salmonella enterica"
+        - "Salmonella unknown;Salmonella unknown"
+        - "Salmonella bongori"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+      serotype:
+        - "Enteritidis"
+        - "Enteritidis;Enteritidis"
+        - "Enteritidis;Enteritidis;Enteritidis"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Salmonella Typhimurium outbreaks"
+    label: "Salmonella Typhimurium (serotype Typhimurium) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Salmonella enterica"
+        - "Salmonella unknown"
+        - "Salmonella enterica;Salmonella enterica"
+        - "Salmonella"
+        - "Salmonella other"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella unknown;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella other;Salmonella other"
+        - "Salmonella;Salmonella enterica"
+        - "Salmonella unknown;Salmonella unknown"
+        - "Salmonella bongori"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+      serotype:
+        - "Typhimurium"
+        - "Typhimurium;Typhimurium"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Salmonella Newport outbreaks"
+    label: "Salmonella Newport (serotype Newport) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Salmonella enterica"
+        - "Salmonella unknown"
+        - "Salmonella enterica;Salmonella enterica"
+        - "Salmonella"
+        - "Salmonella other"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella unknown;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella other;Salmonella other"
+        - "Salmonella;Salmonella enterica"
+        - "Salmonella unknown;Salmonella unknown"
+        - "Salmonella bongori"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+      serotype:
+        - "Newport"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "Salmonella Heidelberg outbreaks"
+    label: "Salmonella Heidelberg (serotype Heidelberg) outbreaks: illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Salmonella enterica"
+        - "Salmonella unknown"
+        - "Salmonella enterica;Salmonella enterica"
+        - "Salmonella"
+        - "Salmonella other"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella unknown;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella other;Salmonella other"
+        - "Salmonella;Salmonella enterica"
+        - "Salmonella unknown;Salmonella unknown"
+        - "Salmonella bongori"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+        - "Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica;Salmonella enterica"
+      serotype:
+        - "Heidelberg"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]
+  - condition: "STEC O157:H7 outbreaks"
+    label: "STEC O157:H7 outbreaks, serotype written O157:H7 only (E. coli O157 outbreaks published as O157 or O157:NM are not included): illnesses (NORS, by state of exposure)"
+    metric: outbreak_illnesses
+    measure: cases
+    filters:
+      etiology:
+        - "Escherichia coli, Shiga toxin-producing"
+        - "Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing"
+        - "Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing"
+        - "Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing;Escherichia coli, Shiga toxin-producing"
+      serotype:
+        - "O157:H7"
+        - "O157:H7;O157:H7"
+    location_dimension: place
+    time_dimension: year
+    case_status: "laboratory-confirmed and probable primary cases"
+    case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
+    asked_with: ["outbreak", "outbreaks"]

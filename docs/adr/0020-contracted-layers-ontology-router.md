@@ -1,7 +1,7 @@
 # 0020. Answer with what we hold: contracted layers, one ontology, one quality engine and a router
 
 - **Status:** Proposed
-- **Date:** 2026-11-28
+- **Date:** 2026-11-28; the description of `main` updated 2026-12-11 (the decisions are unchanged)
 - **Spec:** none; the maintainer's decisions of 27 Nov 2026 in issue
   [#283](https://github.com/jtouley/health-data-registry/issues/283) (release blocker), the "United States"
   decision of the same day, and the maintainer's restatement of the core architecture
@@ -17,10 +17,19 @@
   [ADR 0015](0015-elt-raw-data-stored-as-sent.md) (ELT, proposed), [ADR 0016](0016-crawler-factory.md)
   (the factory pattern), [ADR 0017](0017-immutable-raw-reproducible-builds.md) (builds, proposed),
   [ADR 0018](0018-show-everything-qualify-dont-decide.md) (qualify, don't decide)
+- **Tracked in:** the epics [#337](https://github.com/jtouley/health-data-registry/issues/337) (conformed
+  dimensions and one ontology), [#338](https://github.com/jtouley/health-data-registry/issues/338) (one mart per
+  published dataset), [#339](https://github.com/jtouley/health-data-registry/issues/339) (one quality engine),
+  [#340](https://github.com/jtouley/health-data-registry/issues/340) (data products),
+  [#341](https://github.com/jtouley/health-data-registry/issues/341) (one read path and the router) and
+  [#342](https://github.com/jtouley/health-data-registry/issues/342) (the eval gate)
+
+This record is a proposal for the maintainer's review. The maintainer's decisions it builds on (#283, #285) are
+quoted where they are used; the design that serves them is not yet accepted, and nothing here describes how the
+server works today until the pull requests that implement it land.
 
 "Hard rule N" means rule N in [CLAUDE.md, Hard rules](../../CLAUDE.md#hard-rules). "Silver" means the staging
-and intermediate models together. File pointers are to `main` at the time of writing unless a pull request is
-named.
+and intermediate models together. File pointers are to `main` as of 11 Dec 2026 unless a pull request is named.
 
 ## Decision 0. Product principle: answer with what we hold
 
@@ -94,25 +103,50 @@ conformed dimensions, the router, and demand-driven ingestion of sources we don'
 
 ## Context
 
-The maintainer flagged four things that are drifting apart:
+The maintainer flagged four things that are drifting apart. This is where each stands on `main`.
 
-1. **Read path.** `query.Engine.connect` serves each source from a lake snapshot (`data.duckdb`), a hub release
-   Parquet file (`hub.Hub.snapshot`, the snapshot's `data.parquet`) or a live in-memory table
-   (`live.load_live`). None of those is a dbt model. The dbt tests run in `make transform` and in the release
-   gate, but no answer reads what they tested. The first marts (`fct_cdc_haicviz_isa`, `fct_cdc_haicviz_mugsi`)
-   have no reader, and the semantic models name source columns that the marts rename (#236, #265).
-2. **Quality.** Contract rules run through two engines. `quality.run_rules` measures them in Python on every
-   snapshot and live read (`staging.check_snapshot`, `staging.stage_checked`). `transform_gen.quality_tests`
-   turns the same `measure_sql` into `odcs_check` dbt tests. #240 (merged) added dbt-expectations checks from
-   `dq_checks.CHECK_TYPES`, which `quality.run_rules` skips, so live reads never run them.
-3. **Places and coverage.** Place keys live only in `geo.py`, where Puerto Rico is a state. The catalog's
-   `geography` list is kept by hand, and `list_sources`, `search_datasets`, `suggest_datasets` and
-   `analysis.py` read it as coverage. Coverage itself is prose (`geographyBasis`) or, in #185,
-   `conformedDimensions` read untyped from `contract.raw` (#223, #247).
-4. **Routing.** `suggest_datasets` and `get_series` decide fit by string matching: `tools._tokens`, `_STOP`,
-   `STOP_WORDS`, `_GEO_WORDS`, `_haystack` and `catalogued_labels` on main; `coverage.ABBREVIATIONS`,
-   `coverage.GENERIC_WORDS` and the capitalised-word reader `tools._unplaced` in #185; `Series.asked_with`, on
-   main since #244 and in the coverage source PRs (#180, #245, #246). Each new source adds words to these lists.
+1. **Read path.** `query.Engine.connect` serves a stored source from a lake snapshot (`data.duckdb`) or from a hub
+   release Parquet file (`hub.Hub.snapshot`: the snapshot's own table, byte for byte). Neither is a dbt model.
+   - Every catalogued source now has generated staging, intermediate and mart models, or a reasoned declaration in
+     its catalog entry (#338). The marts declare how they key to the conformed dimensions (`conformedDimensions`)
+     and carry a `place_key` in `dim_place`'s grammar. No stored source's answer reads them, and the semantic models
+     still name the snapshot's columns, which the marts rename (#261, #265).
+   - The live-only sources (WHO GHO, the Detroit dashboards, the MDHHS measles map) already answer from their
+     mart. `live.run_models` runs their staging, intermediate and mart SQL in memory on each live read (the
+     maintainer's decision of 2 Dec 2026). That SQL is compiled by `make contracts` into `live_models.yml` and
+     shipped in the package, not taken from a gate-passed build. Private-tier sources are still staged in Python
+     (`staging.stage_checked`).
+   - Builds are pinned and gated. `pin-build` pins every input before dbt runs (`build_manifest.py`, ADR 0017
+     section 2), and `dbt_raw` reads only the loads the pin names (the gate holds a run that read `LATEST` instead). The `gate` command (`release_gate.py`) passes
+     a hub release only after a complete, clean `dbt build` of those inputs and writes `builds/<build_id>/build.json`;
+     `export-public` publishes it with the release, and `get_provenance` names it. So a release says which build
+     passed, but the data files it serves are still the snapshot tables, not that build's models.
+2. **Quality.** Contract rules run through two engines. `quality.run_rules` measures them in Python on every lake
+   snapshot (`staging.check_snapshot`) and on every live and private read (`staging.check_rules`, which a live-only
+   source runs on its intermediate model, as dbt does). `transform_gen.quality_tests` turns the same `measure_sql`
+   into `odcs_check` dbt tests. #240 added dbt-expectations checks from `dq_checks.CHECK_TYPES`, which
+   `quality.run_rules` skips, so live and private reads never run them. The release gate still holds a build on
+   any failed error-severity test; #243 turns that into a qualification (ADR 0018).
+3. **Places and coverage.** Place keys live only in `geo.py`, where Puerto Rico is a state. Every catalog entry
+   keeps its `geography` list by hand, and `list_sources`, `search_datasets`, `suggest_datasets` and
+   `analysis.py` read it as coverage. `coverage.declared_coverage` (#185) reads place coverage from each
+   contract's `conformedDimensions`, untyped, from `contract.raw`; the contracts' `geographyBasis` is still prose.
+   `dim_place`, a typed coverage block and the coverage models are in #290, not yet merged (#223).
+4. **Routing.** `suggest_datasets` and `get_series` decide fit by matching words: `tools._tokens`, `_STOP`,
+   `STOP_WORDS`, `_GEO_WORDS`, `_haystack`, `catalogued_labels`, the capitalised-word reader `tools._unplaced`,
+   and `Series.asked_with` (#244). `coverage.ABBREVIATIONS` and `coverage.GENERIC_WORDS` moved out of code into
+   `routing_vocabulary.yaml` (hard rule 16), but they are still word lists. Each new source adds words to them. A
+   routing check (`eval/routing.py`) fails a pull request that ranks any development question's expected dataset
+   lower, so routing changes are measured, but fit is still decided by words.
+
+Two more things on `main` bear on this record:
+
+- **The go-live gate** (hard rule 17, `golive.py`). The hosted server serves only datasets whose exact contract
+  text passed three newly written question sets with every question answered (`Engine._obtain` refuses the
+  rest). That already makes "answer every question" a release condition per dataset.
+- **Content-free counters** on the hosted server (#486, the maintainer's decision of 9 Dec 2026): tool, outcome
+  (answered, or the refusal kind) and latency, kept in memory and written to the server's own log hourly. No
+  question content is kept or sent anywhere.
 
 ## Decision 1. A layered read path from one gate-passed build
 
@@ -141,11 +175,12 @@ The maintainer flagged four things that are drifting apart:
   bare `<source_id>` resolves to that source's staging model, with a caveat that says so.
 - **Stored sources** come from the build's DuckDB file on a maintainer's lake, or from the hub release, which
   publishes the build's per-model Parquet files instead of the snapshot's `data.parquet` (ADR 0017 section 3).
-- **Live sources** (restricted terms) join the dbt project. Their models are generated and tested on synthetic
-  fixtures in CI, and their raw source is empty in every stored build. At question time the server runs that
-  build's compiled SQL (dbt's `target/compiled`, shipped in the build and the release) over the live records, in
-  memory, for whichever layer the question needs, with the same compiled checks (decision 2). Nothing is written
-  to disk (ADR 0009). Private-tier sources take the same path.
+- **Live sources** (restricted terms) are in the dbt project. Their models are generated and tested on synthetic
+  fixtures in CI, and their raw source is empty in every stored build; `main` already has this for the live-only
+  sources. At question time the server runs the gate-passed build's compiled SQL (dbt's `target/compiled`,
+  shipped in the build and the release, in place of today's `live_models.yml` from the package) over the live
+  records, in memory, for whichever layer the question needs, with the same compiled checks (decision 2).
+  Nothing is written to disk (ADR 0009). Private-tier sources take the same path.
 - **Provenance (hard rule 8) carries through by row.** Every model keeps `_snapshot_id` and `_raw_sha256` on each
   row, under one name across marts (#261). The answer's source block lists, for each snapshot id in the rows
   returned, the source URLs and `retrieved_at` from that snapshot's manifest as `build.json` pins it, plus the
@@ -158,7 +193,9 @@ A question pattern gets its own data product when **either**:
 
 - a consumer needs a stable port for it: a new ODPS output port is proposed; or
 - the pattern recurs: it appears in the evaluation's development set, a helper journey (such as `make smoke`), or
-  two or more clinician issues. There is no telemetry (hard rule 6), so usage is counted only from these.
+  two or more clinician issues. There is no telemetry (hard rule 6). The hosted server's content-free counters
+  (#486) show which tools and refusal kinds recur, but never the question, so a question pattern is counted only
+  from these.
 
 The promotion pull request adds the curated view with its ODCS contract and product tests, repoints the semantic
 series at it with `model:`, adds the ODPS port, and adds a test that the series returns the same rows from the
@@ -170,13 +207,13 @@ changes, the pull request says which and why. A port is never removed without a 
 | File | Change |
 |---|---|
 | `query.py` | `Engine.connect` attaches the build's models instead of snapshots; `compile_metric` reads `series.model`; `envelope` and `_source` carry layer, model, build id and checks; `query_sql` allows model names |
-| `hub.py`, `publish.py` | Releases carry per-model Parquet, the compiled SQL and the build's check record; `Hub.snapshot` becomes a per-model read |
-| `live.py` | `load_live` runs compiled model SQL instead of `staging.stage_checked` |
+| `hub.py`, `publish.py` | Releases already carry `build.json` with the gate's verdict; they add per-model Parquet, the compiled SQL and the build's check record, and `Hub.snapshot` becomes a per-model read |
+| `live.py` | Live-only sources already run compiled model SQL (`run_models`); they take it from the build instead of `live_models.yml`, and private-tier sources move onto it from `staging.stage_checked` |
 | `registry.py` | `Series.model` and `Metric.model`; semantic columns checked against the model's contract |
 | `sql_guard.py` | Allowed tables are models; raw needs naming |
-| `transform_gen.py`, `dbt_raw.py` | Live sources get generated models; `dbt_raw` reads only what `build.json` names (ADR 0017) |
+| `transform_gen.py` | Private-tier sources get generated models, as live-only sources already have. (`dbt_raw` already reads only the loads the build's pin names, ADR 0017) |
 | `store.py`, `staging.py` | `build_snapshot` keeps writing raw and the manifest; its typed `data.duckdb` stops being served (ADR 0017 section 8) |
-| `transform/models/marts/` | One fact per published dataset, every row and attribute, on the conformed dimensions |
+| `transform/models/marts/` | Already one generated fact per published dataset (#338); each keeps every row and attribute and joins the conformed dimensions once they exist (decision 3) |
 | `contracts/health-data-registry.odps.yaml`, `product.py` | Each output port names its curated view and that view's contract version (#76) |
 | `semantic/*.yaml` | Each series names its model; names follow the model's columns |
 
@@ -186,23 +223,26 @@ Each step is one pull request on the usual cycle, and main stays green after eac
 snapshots stay raw inputs that builds read by hash (hard rule 15).
 
 1. Mart conventions (#261): one provenance column naming, generated status columns. No reader changes.
-2. Build directories and the per-model release (ADR 0017 section 3, #206).
+2. The per-model release (ADR 0017 section 3). Build manifests are done (#206): `pin-build`,
+   `builds/<build_id>/build.json`, and the manifest published with each release.
 3. `Series.model` and `Metric.model`, defaulting to the staging model. A golden test (`tests/golden`) shows the
    staging model returns what today's snapshot table returns on the fixtures.
 4. `Engine` reads the build; the envelope names layer, model, build id and checks. `<source_id>` stays an alias.
    Lake pins (`lake_pins`) for older pages keep reading their snapshot until it ages out.
-5. One pull request per source: its fact on the conformed dimensions, every row and attribute, and its series
-   repointed at the fact. HAICViz iSA and MuGSI first, since their facts exist.
+5. One pull request per source: its series repointed at its fact (every source has one, #338), with the
+   contract wording that describes today's read path updated (#525) and the publisher's provisional marks
+   carried into the fact (#534).
 6. Data products: today's one-port-per-source ODPS file becomes curated views, each by the promotion rule.
-7. Live and private sources move onto compiled SQL. `staging.stage_checked` and the Python serving copy are
-   retired once every source is on step 4.
+7. Live-only sources already run compiled SQL (2 Dec 2026); they move onto the build's, and private-tier sources
+   follow. `staging.stage_checked` and the Python serving copy are retired once every source is on step 4.
 8. Drop the `<source_id>` alias.
 
 ### What it closes or supersedes
 
-- Closes #283 when step 7 lands, and #236 and #265 when their series read the facts.
-- Supersedes #131's "raw and staging only as a labelled fallback": every layer is served and qualified. #131's
-  per-layer contracts and "every source has a fact" stand.
+- Closes #283 when step 7 lands, and #265 and #261's read-path part (which absorbed #236) when their series read
+  the facts.
+- Carries out #131's per-layer contracts and "every source has a fact". #131 was closed as superseded by the
+  maintainer's decisions on #283: every layer is served and qualified, not raw and staging only as a fallback.
 - #261 is step 1.
 
 ### Open questions for the maintainer
@@ -298,7 +338,7 @@ snapshots stay raw inputs that builds read by hash (hard rule 15).
   dbt-built ontology. No synonym list lives in routing code.
 - **Coverage is declared in each contract** as a typed `coverage` block (#223): kind, places with `valid_from` and
   `valid_to`, the denominator, and the publisher page that states it. It replaces `geographyBasis` prose and
-  #185's untyped `conformedDimensions`. `registry.py` validates it and fails the load on a bad key. dbt builds it
+  the untyped place keys `coverage.py` reads from `conformedDimensions` today. `registry.py` validates it and fails the load on a bad key. dbt builds it
   into `dim_dataset_coverage` (slowly changing, on the publisher's timeline) and
   `fct_dataset_place_year_coverage`, as #223 designs them.
 - **The catalog's `geography` is derived**, not kept: `list_sources`, `search_datasets` and the catalog card read
@@ -321,16 +361,17 @@ snapshots stay raw inputs that builds read by hash (hard rule 15).
 | `contracts/*.odcs.yaml`, `contracts/models/` | Each source gains `coverage`; each conformed dimension and coverage model gets a contract |
 | `transform/models/marts/` | The six conformed dimensions, `dim_dataset_coverage`, `fct_dataset_place_year_coverage` |
 | `tools.py`, `analysis.py` | Read the coverage fact instead of `e.geography` |
-| `coverage.py` (#185) | Reads the coverage fact through the seam its docstring plans |
+| `coverage.py` | Reads the coverage fact through the seam its docstring plans |
 | `query.py` | `Engine._obtain` takes the requested place keys and applies the coverage gate |
 
 ### Migration order
 
-1. A typed `coverage` block in `registry.py`, optional at first, with key validation (#247).
-2. `dim_place` and its contract, and the test that every `geo` key exists in it. `geo.py` reads it.
+1. A typed `coverage` block in `registry.py`, optional at first, with key validation (#290, open).
+2. `dim_place` and its contract (#290), and the test that every `geo` key exists in it. `geo.py` reads it.
 3. Territories become their own level. This changes what some answers call Puerto Rico, so the pull request
    lists every answer that changes.
-4. Label mappings in the contracts, generated into the intermediate models with their tests; then
+4. Label mappings in the contracts, generated into the intermediate models with their tests (#416 starts with
+   NNDSS); then
    `dim_condition`, `dim_measure`, `dim_population_group` and `dim_source`, with the crosswalk export.
 5. Coverage blocks per source, each citing its publisher page. A place not stated there is `unknown` and an open
    question (hard rule 1).
@@ -339,8 +380,8 @@ snapshots stay raw inputs that builds read by hash (hard rule 15).
 
 ### What it closes or supersedes
 
-- Closes #223, #247 and #248.
-- Supersedes the coverage inference in #185 (`declared_coverage` reading `conformedDimensions` from
+- Closes #223, and meets the acceptance checks of #247 and #248, which were closed into #337 and #341.
+- Supersedes the coverage inference merged in #185 (`declared_coverage` reading `conformedDimensions` from
   `contract.raw`).
 
 ### Open questions for the maintainer
@@ -404,7 +445,8 @@ snapshots stay raw inputs that builds read by hash (hard rule 15).
 - **Annotations are honest.** Tools that can read a live source (WHO GHO) or fetch at question time carry
   `openWorldHint: true`; every tool keeps `readOnlyHint: true`.
 - **The string heuristics go:** `_STOP`, `STOP_WORDS`, `_GEO_WORDS` and `_haystack` in routing, `catalogued_labels`'
-  word matching, `coverage.ABBREVIATIONS`, `coverage.GENERIC_WORDS`, `tools._unplaced` and `Series.asked_with`.
+  word matching, `coverage.ABBREVIATIONS` and `coverage.GENERIC_WORDS` (with the parts of `routing_vocabulary.yaml`
+  that only they read), `tools._unplaced` and `Series.asked_with`.
   `search_datasets` may still rank by words, since it searches rather than decides fit.
 
 ### Evidence: the MCP routing study
@@ -429,18 +471,18 @@ above adopt its top recommendations. What it found:
 
 ### Today's refusals, and who answers instead
 
-Read from `tools.py`, `query.py` and `analysis.py` on main, and from #185's `tools.py` where marked. "Fact" and
-"silver" mean the source's mart fact and its staging or intermediate model.
+Read from `tools.py`, `query.py` and `analysis.py` on main. "Fact" and "silver" mean the source's mart fact and
+its staging or intermediate model.
 
 | Today's refusal (where) | What the router does instead | Layer |
 |---|---|---|
 | `unknown_condition` (`tools.unknown_condition`) | Resolves the words through `dim_condition` aliases and the crosswalk. If a related label is held (today's `nearest_served`), answers with its rows, qualified "not the condition asked; the nearest held". Only if nothing touches it: "no data here", what is held nearby, and the GBD hand-off | Fact, else silver |
 | `no_dataset_matched` (`search_datasets`) | Lists the sources nearest by condition, place or time, each with what it lacks | Ontology and coverage fact |
-| `place_not_covered` (#185) | Answers for the nearest covered place (the containing state, the nation, the catchment), qualified with its coverage status | Fact |
-| Coverage "unknown" fits (#185, `suggest_datasets`) | Answers with the rows held, qualified "coverage not declared; these are the places in the rows" | Fact, else silver |
-| `source_has_no_series` (#185) | Reads the source's rows directly | Silver |
+| `place_not_covered` (`get_series`) | Answers for the nearest covered place (the containing state, the nation, the catchment), qualified with its coverage status | Fact |
+| Coverage "unknown" fits (`suggest_datasets`) | Answers with the rows held, qualified "coverage not declared; these are the places in the rows" | Fact, else silver |
+| `source_has_no_series` (`get_series`) | Reads the source's rows directly | Silver |
 | `filter_matched_nothing` (`tools.matched_nothing`) | Shows the values held for that dimension, and the rows for the nearest ones | Fact, else silver |
-| `no_sex_split`, `no_place_breakdown` | Answers without the split, and names the sources that have it (`dim_population_group`, coverage fact) | Fact |
+| `no_breakdown`, `no_place_breakdown` (`get_series`) | Answers without the split, and names the sources that have it (`dim_population_group`, coverage fact) | Fact |
 | `ambiguous_condition` (`analysis.py`) | Returns the options and a stated default, and asks first where the client supports elicitation; otherwise answers each option side by side, each labelled | Fact or product |
 | `no_denominator`, `no_rate` (`analysis.py`) | Returns the counts, and any rate the publisher gives; says no matching population is held | Fact |
 | `no_trend`, `too_few_points` (`analysis.py`) | Returns the years held as rows, and says how many more a trend needs | Fact |
@@ -465,7 +507,8 @@ ran blocks, ADR 0018), `publisher_unreachable`, `publisher_bad_table`, `no_snaps
 - **Where it is tracked:** the behaviour evaluation (`eval/report.py`) adds it to its per-class and overall
   tables for DEV and, as aggregates only, TEST. The `DECLINE_NEAREST` class already expects the nearest data.
   The sealed numeric set (`evaluation.score`, `make eval`) adds the declined share among answerable questions
-  beside `right_among_answerable`.
+  beside `right_among_answerable`. The go-live gate (hard rule 17) already requires every question in a
+  dataset's three sets to be answered; this measure covers the questions no one dataset owns.
 - **Correctness still gates:** the release bar stays at most 2% wrong among answered and at least 80% right among
   answerable. A fallback answer that presents the nearest data as the data asked for counts as wrong.
   The typed `answered_as` field lets the scorer check that automatically.
@@ -498,12 +541,12 @@ ran blocks, ADR 0018), `publisher_unreachable`, `publisher_bad_table`, `no_snaps
 5. The refusals in the table become fallback answers, one tool per pull request, each showing the DEV share
    before and after.
 6. The word lists and heuristics are deleted, `asked_with` (from #244) among them. Open pull requests that add
-   `asked_with` (#180, #245, #246) declare kinds and `answers` instead.
+   `asked_with` (#180, #246) declare kinds and `answers` instead.
 
 ### What it closes or supersedes
 
-- Supersedes the routing parts of #185 (abbreviations, generic words, `_unplaced`) and `asked_with` in #244 and
-  the coverage source PRs.
+- Supersedes the routing parts merged in #185 (abbreviations, generic words, `_unplaced`) and `asked_with` from
+  #244 and the coverage source pull requests.
 - Closes #247's request to pin semantic-label routing words: routing words are declared, so renaming a label no
   longer changes routing.
 
@@ -543,8 +586,8 @@ router answers from the fallback meanwhile.
   1. **Triage**, before any fetch, against the hard rules: rule 2 (ADR 0018: rows, flags and uncertainty ranges
      can be kept as sent), rule 3 (contracts stay drafts until a maintainer reviews them), rule 4 (no
      record-level data that could re-identify anyone), rule 6 (a primary publisher, ADR 0002, over HTTPS), rule
-     10 (the licence decides mirroring) and rule 11 (infectious disease, a denominator, or a covariate if ADR
-     0019 in #276 is accepted). A rejection is an event with its reason.
+     10 (the licence decides mirroring) and rule 11 (infectious disease, a denominator, or a covariate under
+     ADR 0019). A rejection is an event with its reason.
   2. **Pull in and profile.** It fetches the dataset from the publisher, profiles fields, grain, coverage, codes,
      suppression, flags and row counts, and reads the codebook. Nothing it fetches is committed (hard rule 5).
   3. **Connect.** It opens a source issue or draft pull request that records which conformed dimensions the
@@ -559,8 +602,8 @@ router answers from the fallback meanwhile.
 - **Drafts wait for an active orchestration session.** An agent-drafted pull request stays in draft until an
   active orchestration session, the current one or any later one, reviews it and starts the review round
   (maintainer, 28 Nov 2026). Nothing self-merges.
-- **The pull request lands like any other.** "How changes land" applies: pre-pr green, then one review round and
-  one fix round by fresh agents. The contracts stay drafts until a maintainer reviews them (hard rule 3).
+- **The pull request lands like any other.** "How changes land" in CLAUDE.md applies: the pull request's own CI
+  is the gate, then one review round by fresh agents and one fix round by the builder. The contracts stay drafts until a maintainer reviews them (hard rule 3).
   Merging adds `ingested`, and the router can use the source from the next build.
 - **The router answers from the fallback meanwhile** (decision 0), and says the source has been proposed and is
   being reviewed.
@@ -595,8 +638,8 @@ router answers from the fallback meanwhile.
 
 ### Open questions for the maintainer
 
-1. The server is read-only today. Is an append-only write to the request log, plus the wake event, and nothing
-   else, acceptable for the hosted server?
+1. The server is read-only today (its only state is the in-memory counters, #486). Is an append-only write to the
+   request log, plus the wake event, and nothing else, acceptable for the hosted server?
 2. Which wake path: a `repository_dispatch` (the writer then holds a token scoped to that one event) or a watched
    URL with no repository token?
 

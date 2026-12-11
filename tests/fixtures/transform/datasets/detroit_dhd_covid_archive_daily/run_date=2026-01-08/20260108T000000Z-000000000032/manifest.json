@@ -1,0 +1,18 @@
+{
+  "dataset": "detroit_dhd_covid_archive_daily",
+  "snapshot_id": "20260108T000000Z-000000000032",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/detroit_dhd_covid_archive_daily.json"
+  ],
+  "raw_sha256": [
+    "3232323232323232323232323232323232323232323232323232323232323232"
+  ],
+  "row_count": 6,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}

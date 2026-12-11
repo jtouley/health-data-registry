@@ -163,7 +163,9 @@ def test_every_real_catalogued_label_compiles_with_its_aggregation_rule() -> Non
                 cm = compile_metric(ds, s.metric, filters=filters, group_by=group)
                 kind = ds.semantic.measure(metric.measure).kind
                 if metric.aggregation == "cumulative_latest":
-                    assert "Weekly counts are never added up" in cm.method
+                    # A running count says weekly counts are never added up; a cumulative rate, weekly rates.
+                    words = "Weekly rates" if kind == "running_rate" else "Weekly counts"
+                    assert f"{words} are never added up" in cm.method and "sum(" not in cm.sql
                 elif kind in ("rate", "percent", "estimate"):
                     assert "not summed" in cm.method and "sum(" not in cm.sql
                 checked += 1
@@ -208,11 +210,13 @@ def test_generic_series_keeps_the_rules(vocab: tuple[Registry, Engine]) -> None:
     assert any("Provenance for toy_cases:" in n for n in tul["notes"])
     bru = _json(tools.get_series(reg, eng, condition="Brucellosis", fmt="json"))
     assert bru["rows"][0][2] is None and "suppressed or missing" in bru["rows"][0][6]  # never a zero
-    # A word shared by two labels returns both, labelled, never added.
+    # Subtypes of one condition (the publisher's "Q fever, Acute") are all shown, each labelled, never added
+    # (ADR 0018: show everything, qualify).
     q = _json(tools.get_series(reg, eng, condition="q fever", fmt="json"))
-    assert sorted((r[0], r[2], r[9]) for r in q["rows"]) == [("Ohio", 1, "Q fever, Chronic"),
-                                                             ("Ohio", 2, "Q fever, Acute")]  # fmt: skip
+    assert {r[9] for r in q["rows"]} == {"Q fever, Acute", "Q fever, Chronic"}
     assert q["notes"][0].startswith("Rows cover 2 different condition labels")
+    acute = _json(tools.get_series(reg, eng, condition="Q fever, Acute", fmt="json"))
+    assert [(r[0], r[2], r[9]) for r in acute["rows"]] == [("Ohio", 2, "Q fever, Acute")]
     # A named series still wins over the generic one (it carries its case definition).
     leg = _json(tools.get_series(reg, eng, condition="Legionellosis", measure="cases", fmt="json"))
     assert leg["rows"][0][11] == "CSTE 2005 (09-ID-04)"
@@ -229,7 +233,8 @@ def test_filter_matched_nothing_lists_what_exists(vocab: tuple[Registry, Engine]
         "next_step": "Ask again with one of the values listed as available.",
         "nearest_served": ["Ohio: Toy notifiable condition cases by state and year reports by state, not by "
                            "county or city"],
-        "available": {"toy_cases places": "Michigan, Ohio, United States", "toy_cases years": "2022-2024"},
+        # Only the places this series has rows for (the US RESIDENTS total row is not one of its places).
+        "available": {"toy_cases places": "Michigan, Ohio", "toy_cases years": "2022-2024"},
     }  # fmt: skip
     late = _json(
         tools.get_series(reg, eng, condition="Tularemia", year_start=2030, year_end=2031, fmt="json")
@@ -239,11 +244,11 @@ def test_filter_matched_nothing_lists_what_exists(vocab: tuple[Registry, Engine]
         "only)"
     ]
     text = tools.get_series(reg, eng, condition="Tularemia", year_start=2030)
-    assert isinstance(text, str) and text.splitlines()[1:3] == [
-        "Next step: Ask again with one of the values listed as available.",
-        "Served elsewhere: Centers for Disease Control and Prevention: https://data.cdc.gov/d/toy0-toy0 (this copy "
+    assert isinstance(text, str) and {
+        "next_step: Ask again with one of the values listed as available.",
+        "served_elsewhere: Centers for Disease Control and Prevention: https://data.cdc.gov/d/toy0-toy0 (this copy "
         "covers 2022-2024 only)",
-    ]
+    } <= set(text.splitlines())
     # A served year with no row for this label: still a decline, with no publisher link.
     assert "served_elsewhere" not in _json(tools.get_series(reg, eng, condition="Tularemia", year_start=2024,
                                                             fmt="json"))  # fmt: skip
@@ -291,27 +296,27 @@ def test_unknown_condition_declines_with_suggestions(vocab: tuple[Registry, Engi
     gbd = _json(tools.get_series(reg, eng, condition="Lower respiratory infections", fmt="json"))
     assert gbd["outside_registry"] == [
         "For modelled burden of Lower respiratory infections (GBD cause 'Lower respiratory infections'), ask the "
-        "IHME GBD connector."
+        "IHME GBD connector: get_cause_burden(cause_name='Lower respiratory infections', year=2023, "
+        "measure='incidence', fmt='csv', language='en')"
     ]
     text = tools.get_aligned_with_gbd(reg, eng, condition="brucelosis")
-    assert isinstance(text, str) and text.splitlines()[-1] == (
-        "Did you mean (close spellings of what you asked; check one means what you meant before using it): "
-        "Brucellosis"
-    )
+    # CSV declines carry each part as a `field: values` line, named as in JSON, after a plain-words line.
+    assert isinstance(text, str) and "did_you_mean: Brucellosis" in text.splitlines()
+    assert "Close spellings of what you asked; check one means what you meant before using it." in text
     miss = _json(tools.search_datasets(reg, topic="cancer", fmt="json"))
     assert miss["refused"] == "no_dataset_matched" and "outside_registry" not in miss
 
 
 def test_message_and_refusal_shapes() -> None:
-    assert tools.message("x", "json", refused="no_rows") == {
-        "message": "x", "refused": "no_rows", "next_step": DEFAULT_NEXT_STEP,
+    assert tools.message("x", "json", refused="no_such_code") == {
+        "message": "x", "refused": "no_such_code", "next_step": DEFAULT_NEXT_STEP,
     }  # fmt: skip
     assert tools.message("x", refused="r", next_step="Do y.", did_you_mean=[], available={"a": "1"}) == (
-        "x\nNext step: Do y.\nValues that exist: a: 1"
+        "x\nrefused: r\nnext_step: Do y.\nThe values that exist.\navailable: a: 1"
     )
-    assert tools.message("Do y. now", refused="r", next_step="Do y.") == "Do y. now"  # never said twice
     assert tools.message("x", refused="r", outside_registry=["g"], served_elsewhere=("p",)) == (
-        f"x\nNext step: {DEFAULT_NEXT_STEP}\nServed elsewhere: p\nOutside this registry: g"
+        f"x\nrefused: r\nnext_step: {DEFAULT_NEXT_STEP}\nWhere the publisher serves what this copy doesn't hold."
+        "\nserved_elsewhere: p\nOutside this registry: what to ask another connector.\noutside_registry: g"
     )
     e = QueryRefused("too_many_rows", "Too many.")
     assert e.next_step == "Ask again for fewer places or a shorter span of years."
@@ -369,17 +374,27 @@ def test_describe_returns_dimension_values_rules_and_provenance(vocab: tuple[Reg
     assert d["condition_labels_from"] == "toy codebook (synthetic)"
     assert d["condition_aliases"][0]["alias"] == "rabbit fever"
     assert d["retrieved_at"] == "2026-11-24T12:00:00" and d["contract_status"] == "draft"
-    assert d["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and d["version"].startswith("snapshot ")
-    assert len(d["raw_sha256"]) == 64 and d["citation"].startswith("CDC. Toy table.")
+    assert d["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and d["audit_version"].startswith(
+        "snapshot "
+    )
+    assert len(d["audit_raw_sha256"]) == 64 and d["citation"].startswith(
+        "Centers for Disease Control and Prevention."
+    )
     text = str(tools.describe_dataset(reg, "toy_cases", eng))
     assert "Legionellosis; Syphilis; Tularemia; Q fever, Acute; Q fever, Chronic; Brucellosis" in text
-    assert "- state (the loaded copy of the data): MICHIGAN, OHIO, US RESIDENTS" in text
-    assert "Provenance: source_url https://data.cdc.gov/d/toy0-toy0; retrieved_at 2026-11-24T12:00:00" in text
+    assert (
+        "- state (column reporting_area in query_sql) (the loaded copy of the data): MICHIGAN, OHIO, US RESIDENTS"
+        in text
+    )
+    assert (
+        "Provenance for toy_cases: (audit record, never quote it in a reply) source_url "
+        "https://data.cdc.gov/d/toy0-toy0; retrieved_at 2026-11-24T12:00:00"
+    ) in text
     assert all(f"- {r}" in text for r in tools.PRESENTATION_RULES)
     # With no copy loaded, the values fall back to the contract and say so.
     bare = _json(tools.describe_dataset(reg, "toy_cases", None, fmt="json"))
     assert bare["dimension_values"]["state"]["from"] == tools.NO_VALUES
-    assert bare["retrieved_at"] == "not fetched yet" and bare["raw_sha256"] == "not fetched yet"
+    assert bare["retrieved_at"] == "not fetched yet" and bare["audit_raw_sha256"] == "not fetched yet"
 
 
 def test_dimension_values_from_contract_and_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -428,14 +443,14 @@ def test_discovery_carries_provenance(vocab: tuple[Registry, Engine]) -> None:
     assert row["retrieved_at"] == "2026-11-24T12:00:00" and row["contract_status"] == "draft"
     sug = _json(tools.suggest_datasets(reg, "Q fever in Ohio 2022", engine=eng, fmt="json"))
     srow = dict(zip(sug["columns"], sug["rows"][0], strict=True))
-    assert srow["can_answer"] == "yes" and srow["what_it_supports"].startswith(
+    assert srow["can_answer"] == "unknown" and srow["what_it_supports"].startswith(
         "Q fever, Acute; Q fever, Chronic"
     )
     assert srow["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and sug["presentation_rules"]
     csv = tools.suggest_datasets(reg, "Q fever in Ohio 2022", engine=eng)
     assert isinstance(csv, str) and f"# presentation_rules: {tools.PRESENTATION_RULES[0]}" in csv
     many = tools.provenance_fields(reg.get("toy_cases"), None)
-    assert many["version"] == "contract 0.1.0"
+    assert many["audit_version"] == "contract 0.1.0"
 
 
 def test_provenance_lists_two_hashes_then_says_more(vocab: tuple[Registry, Engine]) -> None:
@@ -446,16 +461,16 @@ def test_provenance_lists_two_hashes_then_says_more(vocab: tuple[Registry, Engin
     m = eng.manifests["toy_cases"]
     eng.manifests["toy_cases"] = replace(m, raw_sha256=["a" * 64, "b" * 64, "c" * 64])
     f = tools.provenance_fields(reg.get("toy_cases"), eng)
-    assert f["raw_sha256"] == f"{'a' * 64} {'b' * 64} (+1 more; get_provenance lists all)"
+    assert f["audit_raw_sha256"] == f"{'a' * 64} {'b' * 64} (+1 more; get_provenance lists all)"
     # A stored copy with no hash is never called a live read (hard rule 8); only a live read has none by design.
     eng.manifests["toy_cases"] = replace(m, raw_sha256=[])
-    assert tools.provenance_fields(reg.get("toy_cases"), eng)["raw_sha256"].startswith(
+    assert tools.provenance_fields(reg.get("toy_cases"), eng)["audit_raw_sha256"].startswith(
         "missing: this stored copy"
     )
     note = tools.provenance_note(reg.get("toy_cases"), eng.manifests["toy_cases"])
     assert "raw file sha256 missing: this stored copy" in note and "read live" not in note
     eng.manifests["toy_cases"] = replace(m, raw_sha256=[], origin="publisher")
-    assert tools.provenance_fields(reg.get("toy_cases"), eng)["raw_sha256"] == "read live, not stored"
+    assert tools.provenance_fields(reg.get("toy_cases"), eng)["audit_raw_sha256"] == "read live, not stored"
     assert "read live, not stored (no stored raw file)" in tools.provenance_note(
         reg.get("toy_cases"), eng.manifests["toy_cases"]
     )
@@ -545,10 +560,16 @@ def test_every_spelling_of_a_label_comes_back_apart(spelled: tuple[Registry, Eng
 def test_a_total_label_is_never_added_to_its_parts(spelled: tuple[Registry, Engine]) -> None:
     reg, eng = spelled
     out = _json(tools.get_series(reg, eng, condition="Q fever", fmt="json"))
-    got = {r[9]: r[2] for r in out["rows"]}
+    # The parts and the total are different labels: each shown as published, labelled, never added (ADR 0018).
+    labels = {r[9] for r in out["rows"]}
+    assert labels == {"Q fever, Acute", "Q fever, Chronic", "Q fever, Total"}
+    assert out["notes"][0].startswith("Rows cover 3 different condition labels")
+    got = {
+        label: _json(tools.get_series(reg, eng, condition=label, fmt="json"))["rows"][0][2]
+        for label in labels
+    }
     assert got == {"Q fever, Acute": 2, "Q fever, Chronic": 1, "Q fever, Total": 3}  # each as published
     assert 6 not in got.values()  # never parts plus total
-    assert out["notes"][0].startswith("Rows cover 3 different condition labels")
 
 
 def test_spelling_notes_only_for_real_variants() -> None:
@@ -674,3 +695,20 @@ def test_real_rates_refuse_animal_counts(tmp_path: Path) -> None:
         "No rate per 100,000 people is given for 'Rabies, Animal': 'Rabies, Animal' counts rabid animals, not people."
     )
     assert rate["next_step"] == next_step_for("not_a_human_count")
+
+
+def test_header_counts_only_the_rows_returned(tmp_path: Path) -> None:
+    """#112 item 1: three Q fever labels match, but only one has a row in 2023, so the header names no mix."""
+    vocab = VOCAB.replace(
+        "labels: [{}]".format(", ".join(f'"{x}"' for x in LABELS)),
+        "labels: [{}]".format(
+            ", ".join(f'"{x}"' for x in ["Legionellosis", "Syphilis", "Tularemia", *SPELLED])
+        ),
+    )
+    later = {"states": "OHIO", "year": "2023", "label": "Q fever, Acute", "m1": "5", "m2": ""}
+    reg, eng = build(tmp_path, [*RECORDS, *SPELLED_ROWS, later], vocab=vocab)
+    out = _json(tools.get_series(reg, eng, condition="Q fever", year_start=2023, fmt="json"))
+    assert [(r[1], r[2], r[9]) for r in out["rows"]] == [(2023, 5, "Q fever, Acute")]
+    assert not any(n.startswith(("Rows cover", "Rows mix")) for n in out["notes"])
+    both = _json(tools.get_series(reg, eng, condition="Q fever", fmt="json"))
+    assert both["notes"][0].startswith("Rows cover 3 different condition labels")  # every label has rows
