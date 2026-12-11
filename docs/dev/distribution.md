@@ -16,7 +16,8 @@ PyPI is the only place the server's code is published. Every other channel is a 
 
 Versions move together: `pyproject.toml`, `npm/package.json`, `packaging/server.json` (top level and each
 package) and `packaging/mcpb/manifest.json`. `npm test` and the `test` job of `npm-publish.yml` fail when they
-drift. Bump all four in the same PR as the CHANGELOG section.
+drift. Bump all four in the same PR as the CHANGELOG section, which `make changelog VERSION=X.Y.Z` writes from the
+fragments in `changelog.d/` (and deletes them); `release.yml` reads that `## [X.Y.Z]` section for the release notes.
 
 ### The launcher (`npm/lib/launcher.js`)
 
