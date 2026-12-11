@@ -115,6 +115,15 @@ def test_age_and_sex_groups_leave_the_total_out(real: tuple[Registry, Engine, Pa
         assert sorted((r[at["stratum"]], r[at[metric]]) for r in out["rows"]) == want, out["rows"]
 
 
+def test_the_group_metric_reads_age_sex_and_race_never_a_site(real: tuple[Registry, Engine, Path]) -> None:
+    """A site (the Area view) is one state's catchment, a different place: compare_rates never sets it beside a
+    demographic group under the pooled sites' place coverage."""
+    _, eng, _ = real
+    out = eng.query_metric(DS, "candidemia_incidence_by_group", filters={"year": 2019}, group_by=["stratum"])
+    at = {c: i for i, c in enumerate(out["columns"])}
+    assert sorted(r[at["stratum"]] for r in out["rows"]) == ["> 65 years", "Female"], out["rows"]
+
+
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
     """Hard rule 15: every row, mortality, species and drug resistance included, is kept exactly as sent."""
     _, _, lake = real

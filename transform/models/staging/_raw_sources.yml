@@ -923,7 +923,9 @@ sources:
       description: 'Publisher field series, as text; read into series (The group the value is for, as CDC labels
         it: ''All cases'', an age group (''< 1 year'', ''1-18 years'', ''19-44 years'', ''45-64 years'', ''> 65
         years''), a sex, a race group (''Black'', ''Non-black''), a site by its state, a Candida species (''C. albicans''
-        ...), or an antifungal (''Echinocandin'', ''Fluconazole'', ''Voriconazole'', ''Multi-drug'').)'
+        ...), or an antifungal (''Echinocandin'', ''Fluconazole'', ''Voriconazole'', ''Multi-drug''). The enum lists
+        every label in the full table on 2026-12-11 (no C. auris among them); a new label is flagged by the staging
+        code-list check and noted on every answer.)'
     - name: topic
       data_type: varchar
       description: 'Publisher field topic, as text; read into topic (What the value measures, as CDC labels it:
@@ -942,7 +944,9 @@ sources:
         ''All cases'', ''Age'', ''Sex'', ''Race'' or ''Area''. Mortality: ''48-hour mortality'' or ''At hospital
         discharge''. Species: ''Area: All'' (all sites) or ''Area: <state>'' (one site). Drug resistance: a species
         (''Candida albicans'' ...) or a site by its state (''Georgia'' ...). A state is that state''s EIP catchment,
-        never the whole state.)'
+        never the whole state. The enum lists every label in the full table on 2026-12-11; a new label (a new site,
+        species or pooled row) is flagged by the staging code-list check and noted on every answer, and the fact''s
+        place_scope calls it not known rather than guessing.)'
     - name: yearname
       data_type: varchar
       description: Publisher field yearname, as text; read into yearname (Surveillance year (2009 to 2019 on 2026-12-11).)

@@ -30,7 +30,7 @@ schema:
     customProperties:
       - property: totalRows
         value: "series = 'All cases'"
-        description: "CDC's all-cases rows: for Incidence the overall row (viewby 'All cases') and the 'All cases' row inside each of the Age, Sex, Race and Area views (the same figure each time, observed 2026-12-11); for Mortality the all-sites row of each view. The groups and sites beside them are never added to them, and CDC does not say they add up."
+        description: "CDC's all-cases rows: for Incidence the overall row (viewby 'All cases') and the 'All cases' row inside each of the Age, Sex, Race and Area views (the same figure each time, observed 2026-12-11); for Mortality the all-sites row of each view. The groups and sites beside them are never added to them, and CDC does not say they add up. Species and Drug resistance have no all-cases row, so no row of theirs is a total: their pooled rows (Species 'Area: All', Drug resistance by species) sit beside the per-site rows and cover the same patients and isolates again, so they are never added to them either."
       - {property: tableShape, value: rate_table}
       - property: idDimensions
         value:
@@ -40,7 +40,7 @@ schema:
           organismResistance: viewby
           period: yearname
           provisionalFlag: null
-        description: "One condition throughout (candidemia), so no condition column. Species and antifungal resistance are in viewby and series for the Species and Drug resistance topics. CDC's case definition is not in the data (openQuestions)."
+        description: "One condition throughout (candidemia), so no condition column. organismResistance names viewby, but the organism and the drug are in two columns: for Drug resistance by species the organism is in viewby and the antifungal in series; for Drug resistance by site viewby is the site and only series (the antifungal) names the resistance; for Species the species is in series. Read viewby and series together. CDC's case definition is not in the data (openQuestions)."
     quality:
       - id: rows_raw_to_staging
         type: custom
@@ -67,7 +67,7 @@ schema:
         dimension: uniqueness
         severity: error
         type: sql
-        description: "One row per year, topic, viewby and series: the table is laid out as one value per cell (an exact structural fact, no repeat in the full table, 2026-12-11)."
+        description: "One row per year, topic, viewby and series: the table is laid out as one value per cell (an exact structural fact, no repeat in the full table, 2026-12-11). The same four columns are the primary key, so dbt's staging model fails on a repeat too; this rule stays because quality.py runs it on every snapshot and live read, where no dbt test runs (as for cdc_haicviz_isa)."
         query: "SELECT COUNT(*) FROM (SELECT yearname, topic, viewby, series FROM {object} GROUP BY yearname, topic, viewby, series HAVING COUNT(*) > 1)"
         mustBe: 0
       - id: topic_is_one_of_four
@@ -79,6 +79,8 @@ schema:
         mustBe: 0
     properties:
       - name: yearname
+        primaryKey: true
+        primaryKeyPosition: 1
         physicalType: BIGINT
         logicalType: integer
         required: true
@@ -87,6 +89,8 @@ schema:
           - {property: role, value: dimension}
           - {property: sourceField, value: yearname}
       - name: topic
+        primaryKey: true
+        primaryKeyPosition: 2
         physicalType: VARCHAR
         logicalType: string
         required: true
@@ -96,18 +100,24 @@ schema:
           - {property: role, value: dimension}
           - {property: sourceField, value: topic}
       - name: viewby
+        primaryKey: true
+        primaryKeyPosition: 3
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The breakdown, as CDC labels it. Incidence: 'All cases', 'Age', 'Sex', 'Race' or 'Area'. Mortality: '48-hour mortality' or 'At hospital discharge'. Species: 'Area: All' (all sites) or 'Area: <state>' (one site). Drug resistance: a species ('Candida albicans' ...) or a site by its state ('Georgia' ...). A state is that state's EIP catchment, never the whole state."
+        description: "The breakdown, as CDC labels it. Incidence: 'All cases', 'Age', 'Sex', 'Race' or 'Area'. Mortality: '48-hour mortality' or 'At hospital discharge'. Species: 'Area: All' (all sites) or 'Area: <state>' (one site). Drug resistance: a species ('Candida albicans' ...) or a site by its state ('Georgia' ...). A state is that state's EIP catchment, never the whole state. The enum lists every label in the full table on 2026-12-11; a new label (a new site, species or pooled row) is flagged by the staging code-list check and noted on every answer, and the fact's place_scope calls it not known rather than guessing."
+        enum: [{value: "All cases"}, {value: "Age"}, {value: "Sex"}, {value: "Race"}, {value: "Area"}, {value: "48-hour mortality"}, {value: "At hospital discharge"}, {value: "Area: All"}, {value: "Area: California"}, {value: "Area: Colorado"}, {value: "Area: Connecticut"}, {value: "Area: Georgia"}, {value: "Area: Maryland"}, {value: "Area: Minnesota"}, {value: "Area: New Mexico"}, {value: "Area: New York"}, {value: "Area: Oregon"}, {value: "Area: Tennessee"}, {value: "Candida albicans"}, {value: "Candida glabrata"}, {value: "Candida krusei"}, {value: "Candida parapsilosis"}, {value: "Candida tropicalis"}, {value: "California"}, {value: "Colorado"}, {value: "Connecticut"}, {value: "Georgia"}, {value: "Maryland"}, {value: "Minnesota"}, {value: "New Mexico"}, {value: "New York"}, {value: "Oregon"}, {value: "Tennessee"}]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: viewby}
       - name: series
+        primaryKey: true
+        primaryKeyPosition: 4
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The group the value is for, as CDC labels it: 'All cases', an age group ('< 1 year', '1-18 years', '19-44 years', '45-64 years', '> 65 years'), a sex, a race group ('Black', 'Non-black'), a site by its state, a Candida species ('C. albicans' ...), or an antifungal ('Echinocandin', 'Fluconazole', 'Voriconazole', 'Multi-drug')."
+        description: "The group the value is for, as CDC labels it: 'All cases', an age group ('< 1 year', '1-18 years', '19-44 years', '45-64 years', '> 65 years'), a sex, a race group ('Black', 'Non-black'), a site by its state, a Candida species ('C. albicans' ...), or an antifungal ('Echinocandin', 'Fluconazole', 'Voriconazole', 'Multi-drug'). The enum lists every label in the full table on 2026-12-11 (no C. auris among them); a new label is flagged by the staging code-list check and noted on every answer."
+        enum: [{value: "All cases"}, {value: "< 1 year"}, {value: "1-18 years"}, {value: "19-44 years"}, {value: "45-64 years"}, {value: "> 65 years"}, {value: "Female"}, {value: "Male"}, {value: "Black"}, {value: "Non-black"}, {value: "California"}, {value: "Colorado"}, {value: "Connecticut"}, {value: "Georgia"}, {value: "Maryland"}, {value: "Minnesota"}, {value: "New Mexico"}, {value: "New York"}, {value: "Oregon"}, {value: "Tennessee"}, {value: "C. albicans"}, {value: "C. glabrata"}, {value: "C. krusei"}, {value: "C. lusitaniae"}, {value: "C. parapsilosis"}, {value: "C. tropicalis"}, {value: "Candida, multiple species"}, {value: "Candida, other species"}, {value: "Echinocandin"}, {value: "Fluconazole"}, {value: "Multi-drug"}, {value: "Voriconazole"}]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: series}
@@ -149,5 +159,6 @@ customProperties:
         about: caseDefinitions
       - "Sites by year: the table shows which sites have rows each year, but not which counties each site covered; CDC's page says 10 EIP sites. Maintainer to read CDC's site history."
       - "Data after 2019: CDC's candidemia page reports incidence to 2021, but this table ends in 2019. Is a newer table published?"
+      - "Age bands: CDC labels the oldest group '> 65 years' beside '45-64 years'. Does it include people aged 65 (65 and older), as the bands' edges suggest? Until CDC's methods say, a question for '65+' or '65 and older' is not matched to it (#678)."
       - "Race: CDC publishes 'Black' and 'Non-black' only, with no ethnicity; how race was assigned is not stated."
 dataset: cdc_haicviz_candidemia

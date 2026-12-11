@@ -40,7 +40,9 @@ models:
           rule: one_row_per_year_topic_view_and_series
           contract: contracts/cdc_haicviz_candidemia.odcs.yaml
           checks: 'One row per year, topic, viewby and series: the table is laid out as one value per cell (an exact
-            structural fact, no repeat in the full table, 2026-12-11).'
+            structural fact, no repeat in the full table, 2026-12-11). The same four columns are the primary key,
+            so dbt''s staging model fails on a repeat too; this rule stays because quality.py runs it on every snapshot
+            and live read, where no dbt test runs (as for cdc_haicviz_isa).'
   - odcs_check:
       name: cdc_haicviz_candidemia_topic_is_one_of_four
       arguments:
@@ -95,7 +97,9 @@ models:
     description: 'The breakdown, as CDC labels it. Incidence: ''All cases'', ''Age'', ''Sex'', ''Race'' or ''Area''.
       Mortality: ''48-hour mortality'' or ''At hospital discharge''. Species: ''Area: All'' (all sites) or ''Area:
       <state>'' (one site). Drug resistance: a species (''Candida albicans'' ...) or a site by its state (''Georgia''
-      ...). A state is that state''s EIP catchment, never the whole state.'
+      ...). A state is that state''s EIP catchment, never the whole state. The enum lists every label in the full
+      table on 2026-12-11; a new label (a new site, species or pooled row) is flagged by the staging code-list check
+      and noted on every answer, and the fact''s place_scope calls it not known rather than guessing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -108,7 +112,8 @@ models:
     description: 'The group the value is for, as CDC labels it: ''All cases'', an age group (''< 1 year'', ''1-18
       years'', ''19-44 years'', ''45-64 years'', ''> 65 years''), a sex, a race group (''Black'', ''Non-black''),
       a site by its state, a Candida species (''C. albicans'' ...), or an antifungal (''Echinocandin'', ''Fluconazole'',
-      ''Voriconazole'', ''Multi-drug'').'
+      ''Voriconazole'', ''Multi-drug''). The enum lists every label in the full table on 2026-12-11 (no C. auris
+      among them); a new label is flagged by the staging code-list check and noted on every answer.'
     meta:
       logical_type: string
       physical_type: VARCHAR

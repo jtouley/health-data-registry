@@ -26,7 +26,7 @@ schema:
           condition: {column: condition, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_haicviz_candidemia}
-      - {property: candidateKey, value: [year, topic, view, stratum], description: "One row per year, topic, view and stratum. The error-level check is upstream: the source contract's rule one_row_per_year_topic_view_and_series fails the build on int_cdc_haicviz_candidemia, and this fact only renames and qualifies those rows."}
+      - {property: candidateKey, value: [year, topic, view, stratum], description: "One row per year, topic, view and stratum. The error-level checks are upstream: the source contract's primary key (yearname, topic, viewby, series) fails staging's one-row-per-key test, and its rule one_row_per_year_topic_view_and_series fails the build on int_cdc_haicviz_candidemia; this fact only renames and qualifies those rows."}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: rate_table}
     properties:
@@ -64,7 +64,7 @@ schema:
         physicalType: BOOLEAN
         logicalType: boolean
         required: true
-        description: "True for CDC's all-cases rows (stratum 'All cases'): the figure the groups and sites beside it are never added to."
+        description: "True for CDC's all-cases rows (stratum 'All cases'): the figure the groups and sites beside it are never added to. Incidence and Mortality have such rows; Species and Drug resistance have none, so this is false on all their rows, and their pooled rows (Species 'Area: All', drug resistance by species, place_scope all sites) sit beside per-site rows that cover the same patients again: never add them either."
         customProperties: [{property: role, value: attribute}]
       - name: condition
         physicalType: VARCHAR
@@ -90,21 +90,22 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the row's figure covers, on every row so no answer leaves it out: all EIP candidemia sites together, or one site's catchment (named by its state in stratum or view), never a whole state or the United States. Read from CDC's own labels."
+        description: "Where the row's figure covers, on every row so no answer leaves it out: all EIP candidemia sites together, or one site's catchment (named by its state in stratum or view), never a whole state or the United States; 'not known' when CDC's labels are new to the contract. Read from CDC's own labels."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "Structural facts of CDC's labels (2026-12-11): 'All cases' and 'Area: All' rows are all sites; a site is named by its state in the Area and mortality views ('Area', '48-hour mortality', 'At hospital discharge' with a state as stratum), in 'Area: <state>' for species, and as the view for drug resistance by site; the Age, Sex and Race views and drug resistance by species are all sites."
+            description: "Structural facts of CDC's labels in the full table (2026-12-11; the source contract's viewby and series enums list them): 'All cases' rows, 'Area: All', the Age, Sex and Race views of Incidence, and drug resistance by species ('Candida ...') are all sites; a site is one of the ten EIP site states, named in stratum for the Area and mortality views, in 'Area: <state>' for species, and as the view for drug resistance by site. Each case names its labels, so no row is placed by elimination and the order of the cases changes nothing; a row whose labels are none of these is called not known, never guessed."
             value:
               cases:
                 - {when: {column: series, equals: "All cases"}, then: "all EIP candidemia sites together: not a state or the United States"}
                 - {when: {column: viewby, equals: "Area: All"}, then: "all EIP candidemia sites together: not a state or the United States"}
-                - {when: {column: viewby, matches: "Area: .+"}, then: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
-                - {when: {column: viewby, equals: Area}, then: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
-                - {when: {column: topic, equals: Mortality}, then: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
+                - {when: {all: [{column: topic, equals: Incidence}, {column: viewby, matches: "(Age|Sex|Race)"}]}, then: "all EIP candidemia sites together: not a state or the United States"}
                 - {when: {all: [{column: topic, equals: "Drug resistance"}, {column: viewby, matches: "Candida .+"}]}, then: "all EIP candidemia sites together: not a state or the United States"}
-                - {when: {column: topic, equals: "Drug resistance"}, then: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
-              otherwise: "all EIP candidemia sites together: not a state or the United States"
+                - {when: {all: [{column: topic, equals: Species}, {column: viewby, matches: "Area: (California|Colorado|Connecticut|Georgia|Maryland|Minnesota|New Mexico|New York|Oregon|Tennessee)"}]}, then: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
+                - {when: {all: [{column: viewby, equals: Area}, {column: series, matches: "(California|Colorado|Connecticut|Georgia|Maryland|Minnesota|New Mexico|New York|Oregon|Tennessee)"}]}, then: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
+                - {when: {all: [{column: topic, equals: Mortality}, {column: series, matches: "(California|Colorado|Connecticut|Georgia|Maryland|Minnesota|New Mexico|New York|Oregon|Tennessee)"}]}, then: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
+                - {when: {all: [{column: topic, equals: "Drug resistance"}, {column: viewby, matches: "(California|Colorado|Connecticut|Georgia|Maryland|Minnesota|New Mexico|New York|Oregon|Tennessee)"}]}, then: "one EIP candidemia site: that state's surveillance catchment, not the whole state"}
+              otherwise: "not known: CDC's labels for this row are not in the contract, so whether it covers all EIP sites or one is not stated (never a whole state or the United States)"
       - name: period_grain
         physicalType: VARCHAR
         logicalType: string

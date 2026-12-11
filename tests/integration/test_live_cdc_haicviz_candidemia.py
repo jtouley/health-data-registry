@@ -50,9 +50,10 @@ def test_one_row_per_cell(live):
 
 
 def test_no_candida_auris_rows(live):
-    """The catalog says CDC covers C. auris separately; if it appears here, the caveat and routing need a look."""
+    """The catalog says CDC covers C. auris separately; if it appears here, the caveat and routing need a look.
+    A species is in series (Species) or in viewby (Drug resistance by species), so both are read."""
     _cat, _con, _sem, rows, _ = live
-    assert not [r for r in rows if "auris" in (r.get("series") or "").lower()]
+    assert not [r for r in rows if "auris" in f"{r.get('series') or ''} {r.get('viewby') or ''}".lower()]
 
 
 def test_latest_overall_incidence_two_ways(live):

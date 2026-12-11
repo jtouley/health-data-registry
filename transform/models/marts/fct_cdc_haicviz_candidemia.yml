@@ -111,7 +111,9 @@ models:
   - name: is_total_row
     data_type: boolean
     description: 'True for CDC''s all-cases rows (stratum ''All cases''): the figure the groups and sites beside
-      it are never added to.'
+      it are never added to. Incidence and Mortality have such rows; Species and Drug resistance have none, so this
+      is false on all their rows, and their pooled rows (Species ''Area: All'', drug resistance by species, place_scope
+      all sites) sit beside per-site rows that cover the same patients again: never add them either.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
@@ -170,7 +172,7 @@ models:
     data_type: varchar
     description: 'Where the row''s figure covers, on every row so no answer leaves it out: all EIP candidemia sites
       together, or one site''s catchment (named by its state in stratum or view), never a whole state or the United
-      States. Read from CDC''s own labels.'
+      States; ''not known'' when CDC''s labels are new to the contract. Read from CDC''s own labels.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -189,17 +191,12 @@ models:
             equals: 'Area: All'
           then: 'all EIP candidemia sites together: not a state or the United States'
         - when:
-            column: viewby
-            matches: 'Area: .+'
-          then: 'one EIP candidemia site: that state''s surveillance catchment, not the whole state'
-        - when:
-            column: viewby
-            equals: Area
-          then: 'one EIP candidemia site: that state''s surveillance catchment, not the whole state'
-        - when:
-            column: topic
-            equals: Mortality
-          then: 'one EIP candidemia site: that state''s surveillance catchment, not the whole state'
+            all:
+            - column: topic
+              equals: Incidence
+            - column: viewby
+              matches: (Age|Sex|Race)
+          then: 'all EIP candidemia sites together: not a state or the United States'
         - when:
             all:
             - column: topic
@@ -208,10 +205,35 @@ models:
               matches: Candida .+
           then: 'all EIP candidemia sites together: not a state or the United States'
         - when:
-            column: topic
-            equals: Drug resistance
+            all:
+            - column: topic
+              equals: Species
+            - column: viewby
+              matches: 'Area: (California|Colorado|Connecticut|Georgia|Maryland|Minnesota|New Mexico|New York|Oregon|Tennessee)'
           then: 'one EIP candidemia site: that state''s surveillance catchment, not the whole state'
-        otherwise: 'all EIP candidemia sites together: not a state or the United States'
+        - when:
+            all:
+            - column: viewby
+              equals: Area
+            - column: series
+              matches: (California|Colorado|Connecticut|Georgia|Maryland|Minnesota|New Mexico|New York|Oregon|Tennessee)
+          then: 'one EIP candidemia site: that state''s surveillance catchment, not the whole state'
+        - when:
+            all:
+            - column: topic
+              equals: Mortality
+            - column: series
+              matches: (California|Colorado|Connecticut|Georgia|Maryland|Minnesota|New Mexico|New York|Oregon|Tennessee)
+          then: 'one EIP candidemia site: that state''s surveillance catchment, not the whole state'
+        - when:
+            all:
+            - column: topic
+              equals: Drug resistance
+            - column: viewby
+              matches: (California|Colorado|Connecticut|Georgia|Maryland|Minnesota|New Mexico|New York|Oregon|Tennessee)
+          then: 'one EIP candidemia site: that state''s surveillance catchment, not the whole state'
+        otherwise: 'not known: CDC''s labels for this row are not in the contract, so whether it covers all EIP
+          sites or one is not stated (never a whole state or the United States)'
     constraints:
     - type: not_null
     data_tests:
@@ -221,6 +243,8 @@ models:
           values:
           - '''all EIP candidemia sites together: not a state or the United States'''
           - '''one EIP candidemia site: that state''''s surveillance catchment, not the whole state'''
+          - '''not known: CDC''''s labels for this row are not in the contract, so whether it covers all EIP sites
+            or one is not stated (never a whole state or the United States)'''
           quote: false
   - name: period_grain
     data_type: varchar

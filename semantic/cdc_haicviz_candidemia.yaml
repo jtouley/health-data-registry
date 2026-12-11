@@ -2,7 +2,8 @@ dataset: cdc_haicviz_candidemia
 # 0.1.0: first draft. Only Incidence is served as a series: it is the one topic whose unit CDC states (cases per
 # 100,000 population, CDC's candidemia data page). Mortality, species and drug-resistance rows are kept and shown as
 # published (query_sql and the mart), with no series until their unit is confirmed (the contract's open question).
-# The all-cases figure is CDC's own row; the age and sex groups are read from CDC's rows through breakdowns.
+# The all-cases figure is CDC's own row; the age and sex groups are read from CDC's rows through breakdowns, and the
+# group metric reads the age, sex and race groups only (a site is a different place, not a group of the pooled sites).
 version: 0.1.0
 dimensions:
   - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year, 2009 to 2019."}
@@ -37,11 +38,11 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's HAICViz table gives no confidence interval for these rates."
   - name: candidemia_incidence_by_group
-    description: "Candidemia incidence per 100,000 for one published group (age, sex, race or site), as published; never added. A site is that state's EIP catchment, never the state."
+    description: "Candidemia incidence per 100,000 for one published age, sex or race group, all EIP sites together, as published; never added. The Area view's sites are left out: a site is one state's EIP catchment, a different place, and the series' place coverage (all sites together) would misname it."
     measure: candidemia_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["topic = 'Incidence'"]
+    filters: ["topic = 'Incidence'", "viewby IN ('Age', 'Sex', 'Race')"]
     uncertainty: none
     uncertainty_reason: "CDC's HAICViz table gives no confidence interval for these rates."
 series:
