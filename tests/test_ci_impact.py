@@ -37,9 +37,14 @@ def test_a_readme_only_change_runs_no_dbt_and_no_pytest(ci: ModuleType) -> None:
     got = run(ci, "README.md")
     assert got["full"] is False and got["dbt"] is False and got["tests"] == "none"
     assert (
-        run(ci, "README.md", "CHANGELOG.md", "docs/setup.md", "docs/adr/0002-primary-sources-only.md")[
-            "tests"
-        ]
+        run(
+            ci,
+            "README.md",
+            "CHANGELOG.md",
+            "changelog.d/some-change.md",
+            "docs/setup.md",
+            "docs/adr/0002-primary-sources-only.md",
+        )["tests"]
         == "none"
     )
 
