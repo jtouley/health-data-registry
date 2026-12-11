@@ -327,3 +327,31 @@ def test_age_adjust_says_no_population_by_age_where_none_is_loaded(
     out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Texas", year=2023, fmt="json")
     assert isinstance(out, dict) and out["refused"] == "no_population_by_age", out
     assert "Texas" in out["message"] and "2020-2025" in out["message"]
+
+
+def test_nchs_deaths_by_age_group_are_age_adjusted_with_this_population(tmp_path: Path) -> None:
+    """The pair this source was built for (#622): NCHS's deaths by the 11 standard age groups (#626), each divided
+    by this source's population of the same group, place and year."""
+    from tests.test_source_nchs_covid_deaths_age_state import DS as NCHS
+    from tests.test_source_nchs_covid_deaths_age_state import RECORDS, STD
+    from tests.test_source_nchs_covid_deaths_age_state import URL as NCHS_URL
+
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    reg = _load(ROOT, lake)
+    f = tmp_path / "nchs.ndjson"
+    write_ndjson(f, RECORDS)
+    build_snapshot(lake, reg.get(NCHS), [raw_fetch(NCHS_URL, RECORDS)], [f])
+    eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    out = analysis.age_adjust(
+        reg, eng, condition="COVID-19 deaths", location="Michigan", year=2022, source_id=NCHS, fmt="json"
+    )
+    assert isinstance(out, dict) and "rows" in out, out
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    pops = [expected("26", 2022, lo, hi) for _, lo, hi in _bands()]
+    deaths = [100] * len(STD)  # the fixture's deaths in each standard group
+    est = stats.direct_standardize(deaths, pops, [w for *_, w in stats.US2000_STD_11])
+    assert rows[0]["population_source"] == DS and rows[0]["case_source"] == NCHS
+    assert rows[0]["age_adjusted_rate_per_100k"] == pytest.approx(est.value, rel=1e-3)
+    assert [r["age_group"] for r in rows[1:]] == STD
+    assert [r["population"] for r in rows[1:]] == pops
