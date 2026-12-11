@@ -123,6 +123,16 @@ def test_a_grand_total_is_a_total_whatever_its_label() -> None:
     assert not is_total(rule, row("", "Total", 1, 1))
 
 
+def test_a_row_is_named_once_only_when_it_heads_its_own_section() -> None:
+    rule = Reconcile.model_validate({"total_rows": "Total|R", "max_failed_rows": 1})
+    # a geometry table's group "Total" over its "Total" row keeps both, as before ruled tables
+    geometry = failed_checks(rule, [row("Total", "a", 1, 1), row("Total", "Total", 5, 1)], H)
+    assert geometry[1][0].startswith("Total Total: 2023 is 5")
+    section = Row("R", "R", {"2023": 5, "2024": 1}, heads_section=True)
+    ruled = failed_checks(rule, [section, row("R", "a", 1, 1)], H)
+    assert ruled[0][0].startswith("R: 2023 is 5")
+
+
 @pytest.mark.parametrize(
     ("rule", "match"),
     [

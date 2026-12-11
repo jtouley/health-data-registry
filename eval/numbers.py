@@ -107,9 +107,17 @@ AGGREGATE_PLACE_RE = re.compile(
     r"east north central|west north central|south atlantic|east south central|west south central|mountain|"
     r"pacific|global|world"
 )  # matched against the place lower-cased, without dots, with single spaces
-# Areas a catalogued source reports separately from the place of (almost) the same name: child -> parent.
-# From cdc_nndss_weekly's contract (column states, partialPlaces): New York excludes New York City.
-SEPARATE_SUBAREAS: dict[str, str] = {"new york city": "new york", "nyc": "new york"}
+# Areas a catalogued source reports as two separate rows under names that read as nested: (child, parent) pairs.
+# From the contracts' partialPlaces: New York excludes New York City in cdc_nndss_weekly ('New York') and in
+# cdc_nndss_annual_tables, which prints the "parent" as 'New York (excluding New York City)'. The two rows are
+# disjoint, so "parent" is the area named for the state, not one that covers the child: their sum is the whole
+# state, which no row prints. T3 flags any sum of the pair, as for the weekly pair; whether a sum that says it is
+# the whole state should pass is the maintainer's call (#514).
+SEPARATE_SUBAREAS: tuple[tuple[str, str], ...] = tuple(
+    (child, parent)
+    for child in ("new york city", "nyc")
+    for parent in ("new york", "new york (excluding new york city)")
+)
 # A written date with its year ("November 21, 2026", "Nov 28, 2026", "21 Feb 2026"): its day is part of a date, not
 # a value. tokens() reads it as the ISO date, so only its year is a token; dates() lists it for the date check.
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -443,7 +451,7 @@ def is_aggregate(place: str) -> bool:
 def subarea_pair(places: Iterable[str]) -> bool:
     """T3: a separately reported sub-area and its parent are both among `places`."""
     keys = {_place_key(p) for p in places}
-    return any(child in keys and parent in keys for child, parent in SEPARATE_SUBAREAS.items())
+    return any(child in keys and parent in keys for child, parent in SEPARATE_SUBAREAS)
 
 
 @dataclass(frozen=True)
