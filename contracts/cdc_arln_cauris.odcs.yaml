@@ -141,7 +141,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: true
-        description: "How many of the tested isolates had a minimum inhibitory concentration above CDC's tentative breakpoint for the drug (for the combined rows: resistant to either echinocandin, or to all three classes)."
+        description: "How many of the tested isolates had a minimum inhibitory concentration at or above CDC's tentative breakpoint for the drug (for the combined rows: resistant to either echinocandin, or to all three classes)."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: number_of_resistant_isolates}
@@ -223,7 +223,7 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load: CDC's profile page says later testing 'may result in changes or corrections to data reported on PSP', so earlier years can change."
-  - {property: geographyBasis, value: "the state of the submitting laboratory's jurisdiction is not stated: whether a row's state is where the patient was, the facility, or the public health lab is an open question"}
+  - {property: geographyBasis, value: "unresolved: the state of the submitting laboratory's jurisdiction is not stated: whether a row's state is where the patient was, the facility, or the public health lab is an open question"}
   - {property: unreliableRule, value: {kind: none, description: "None in this table: CDC's portal leaves out states with fewer than 5 isolates tested from its charts, but this dataset publishes them (Michigan 2021: 2 tested). See openQuestions."}}
   - property: openQuestions
     value:
@@ -232,7 +232,7 @@ customProperties:
       - "Codebook: CDC's profile page links a data dictionary and a technical appendix (PSP-Data-Dictionary - C. auris.docx, ARLN-PSP-Technical_Appendix - C. auris.docx under arpsp.cdc.gov/resources/), both 404 on 2026-12-05. Column meanings here come from the profile page and the data's own structure."
       - "The rows with no state (geographyid 354, 54 rows): isolates not attributed to a state? Not stated. They count in the United States total (checked) and are kept as published."
       - "Small numbers: the portal's charts leave out states with fewer than 5 isolates tested; this table keeps them. Should answers flag a share from fewer than 5 isolates as the portal does? A maintainer's declaration would set unreliableRule."
-      - "Which state a row belongs to: the patient's, the facility's, or the submitting public health laboratory's? Not stated."
+      - "Which state a row belongs to: the patient's, the facility's, or the submitting public health laboratory's? Not stated (geographyBasis is unresolved until then, so rows are not keyed to GBD locations)."
       - "Years: the table has 2016 (30 isolates in the US row), but the portal's page says 2017 to 2024. Is 2016 complete?"
       - "2021 'did not undergo annual data validation with participating labs' (CDC footnote). Should a 2021 answer carry that? Kept as a caveat for now."
       - "Is the latest year final, or can a later load change it? CDC: supplementary testing 'may result in changes or corrections'."

@@ -61,4 +61,4 @@ def test_the_us_row_is_the_states_plus_the_rows_with_no_state(live):
             us[key] = int(r["number_of_isolates"])
         else:
             parts[key] = parts.get(key, 0) + int(r["number_of_isolates"])
-    assert us and us == {k: parts[k] for k in us}
+    assert us and us == {k: parts.get(k, 0) for k in us}

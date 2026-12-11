@@ -83,6 +83,28 @@ def test_a_resistance_question_reads_each_drug_as_its_own_series() -> None:
     assert all(s.measure == "estimate" for _, s in found)  # a proportion, never labelled a percent
 
 
+@pytest.mark.parametrize(
+    "words",
+    ["Candida auris antifungal resistance", "Candidozyma auris resistance", "C. auris resistance",
+     "antifungal resistance in Candida auris"],
+)  # fmt: skip
+def test_the_full_name_and_the_declared_alias_find_the_resistance_series(words: str) -> None:
+    """Unpinned: the organism's full name and its declared alias (Candidozyma auris) find the six series too."""
+    found = [s for ds, s in tools.series_for(load_registry(ROOT), words) if ds.id == DS]
+    assert len(found) == 6, words
+
+
+def test_the_series_carry_the_catalog_condition_so_gbd_alignment_finds_its_key() -> None:
+    """get_aligned_with_gbd matches a series to the catalog's gbd.causes by condition."""
+    ds = load_registry(ROOT).get(DS)
+    gbd = {g.condition for g in ds.entry.gbd.causes}
+    assert ds.semantic.series and all(s.condition in gbd for s in ds.semantic.series)
+
+
+def test_the_place_basis_is_unresolved_so_rows_are_not_keyed_to_gbd_locations() -> None:
+    assert load_registry(ROOT).get(DS).contract.geography_basis_unresolved
+
+
 def test_the_share_is_read_as_published_by_state_and_year(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     out = tools.get_series(reg, eng, condition="C. auris antifungal resistance", locations=["Michigan"],

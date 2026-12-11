@@ -177,8 +177,8 @@ models:
     - type: not_null
   - name: resistant_isolates
     data_type: bigint
-    description: Tested isolates with a minimum inhibitory concentration above CDC's tentative breakpoint for the
-      drug.
+    description: Tested isolates with a minimum inhibitory concentration at or above CDC's tentative breakpoint
+      for the drug.
     meta:
       logical_type: integer
       physical_type: BIGINT

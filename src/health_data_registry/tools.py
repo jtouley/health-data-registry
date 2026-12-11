@@ -430,11 +430,16 @@ def series_for(
 
 def _generic_labels(ds: Dataset, condition: str) -> list[str]:
     """The catalog labels a question names, read through the generic series: as asked, else with the generic
-    series' asked_with words taken out ("hepatitis B vaccination coverage" names the label "Hepatitis B")."""
+    series' asked_with words taken out ("hepatitis B vaccination coverage" names the label "Hepatitis B"). A dataset
+    that is one condition throughout reads its own named series' asked_with words the same way, so "Candidozyma
+    auris resistance" names the label "Candida auris" through its declared alias."""
     labels = catalogued_labels(ds, condition)
     if labels:
         return labels
-    gate = {w for g in ds.semantic.generic_series for x in g.asked_with for w in norm_label(x).split()}
+    words = [x for g in ds.semantic.generic_series for x in g.asked_with]
+    if ds.entry.conditions.dimension is None:
+        words += [x for s in ds.semantic.series for x in s.asked_with]
+    gate = {w for x in words for w in norm_label(x).split()}
     core = " ".join(w for w in norm_label(condition).split() if w not in gate and w not in _CONNECTORS)
     return catalogued_labels(ds, core) if gate and core and core != norm_label(condition) else []
 

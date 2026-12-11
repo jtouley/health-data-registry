@@ -26,7 +26,7 @@ schema:
           condition: {column: condition, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_arln_cauris}
-      - {property: candidateKey, value: [drug, year, geography_id], description: "Unique on 2026-12-05 (CDC's drugid, eventyearid and geographyid), an observation, not a publisher's key (hard rule 1)."}
+      - {property: candidateKey, value: [drug, year, geography_id], description: "Unique on 2026-12-05 (CDC's drugid, eventyearid and geographyid), an observation, not a publisher's key (hard rule 1). The source rule keys on drugid; this key uses the drug's name, which matched drugid one to one on 2026-12-05 (observed, not tested)."}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: rate_table}
     properties:
@@ -92,7 +92,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: true
-        description: "Tested isolates with a minimum inhibitory concentration above CDC's tentative breakpoint for the drug."
+        description: "Tested isolates with a minimum inhibitory concentration at or above CDC's tentative breakpoint for the drug."
         customProperties: [{property: role, value: measure}, {property: sourceField, value: number_of_resistant_isolates}, {property: unit, value: "isolates"}]
       - name: share_resistant
         physicalType: DOUBLE

@@ -151,7 +151,7 @@ models:
               a warning, since CDC states no rule.
   - name: number_of_resistant_isolates
     data_type: bigint
-    description: 'How many of the tested isolates had a minimum inhibitory concentration above CDC''s tentative
+    description: 'How many of the tested isolates had a minimum inhibitory concentration at or above CDC''s tentative
       breakpoint for the drug (for the combined rows: resistant to either echinocandin, or to all three classes).'
     meta:
       logical_type: integer
