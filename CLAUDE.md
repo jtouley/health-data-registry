@@ -225,6 +225,8 @@ contracts/        one ODCS v3.2.0 contract per dataset, the ODPS data product, m
                   model computed in dbt (e.g. the MMWR calendar), control_plane/: one per control-plane export,
                   and _change_classes.yaml: which contract paths are metadata, rules, terms or schema, and the
                   bump each needs
+contracts/products/  one ODPS file per topic data product (e.g. sti.odps.yaml): its output ports are data product
+                  views (transform_gen.VIEW), each generated over one mart from its contract in contracts/models/
 control_plane/    the control-plane exports (owner_decisions/: events.ndjson and its manifest), written by the
                   maintainer's `decide` and committed through a PR that changes nothing else; $HDR_CONTROL_PLANE (an
                   absolute path) overrides the folder

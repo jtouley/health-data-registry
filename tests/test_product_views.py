@@ -1,0 +1,218 @@
+"""Topic data products (contracts/products/) and the data product views they serve (transform_gen.VIEW)."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from health_data_registry import transform_gen as tg
+from health_data_registry.product import Product, TopicPort, load_products, product_problems
+from health_data_registry.registry import Contract, load_registry, parse_contract
+
+REPO = Path(__file__).resolve().parents[1]
+REGISTRY = load_registry(REPO)
+MODELS = {c.id: c for _p, c in tg.model_contracts(REPO)}
+
+
+def _doc(model: str) -> dict[str, Any]:
+    doc: dict[str, Any] = yaml.safe_load(
+        (REPO / tg.MODEL_CONTRACTS / f"{model}.odcs.yaml").read_text(encoding="utf-8")
+    )
+    return doc
+
+
+def _contract(doc: dict[str, Any]) -> Contract:
+    return parse_contract(doc, expected_id=str(doc["id"]))
+
+
+def _custom(doc: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(p for p in doc["schema"][0]["customProperties"] if p["property"] == name)
+
+
+def _prop(doc: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(p for p in doc["schema"][0]["properties"] if p["name"] == name)
+
+
+def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
+    products = load_products(REPO)
+    assert "sti" in products
+    models = {cid: (c.version, (tg.mart_view(c) or {}).get("model")) for cid, c in MODELS.items()}
+    assert product_problems(products, models) == []
+    sti = products["sti"]
+    assert sti.question == "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?"
+    assert [p.contract_id for p in sti.outputs] == ["sti_nndss_weekly", "sti_us_annual"]
+
+
+def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:
+    view = MODELS["sti_nndss_weekly"]
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    assert (mart.id, ds.id) == ("fct_cdc_nndss_weekly", "cdc_nndss_weekly")
+    sql = tg.view_sql(view, "contracts/models/sti_nndss_weekly.odcs.yaml", mart, ds)
+    assert "from {{ ref('fct_cdc_nndss_weekly') }}" in sql
+    assert "'cdc_nndss_weekly' as \"source_id\"" in sql
+    assert "where \"condition\" in ('Chancroid', 'Chlamydia trachomatis infection', 'Gonorrhea'" in sql
+    # Every mart column is selected unchanged: no sum, no case, no cast.
+    assert not any(word in sql.lower() for word in ("sum(", "case ", "cast(", "group by", "coalesce("))
+    for name in ("week_cases_flag_meaning", "week_cases_status", "is_total_row", "snapshot_id", "raw_sha256"):
+        assert f'"{name}" as "{name}"' in sql
+    tests, columns = tg.view_tests(view)
+    args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
+    assert args["compare_model"] == "ref('fct_cdc_nndss_weekly')"
+    assert args["compare_row_condition"].startswith('"condition" in (')
+    assert columns["condition"][0]["accepted_values"]["arguments"]["values"][0] == "'Chancroid'"
+
+
+def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> None:
+    view = MODELS["sti_us_annual"]
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    sql = tg.view_sql(view, "x", mart, ds)
+    assert "where" not in sql.split("from")[-1]
+    tests, columns = tg.view_tests(view)
+    args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
+    assert args == {"compare_model": "ref('fct_cdc_sti_annual')"} and columns == {}
+
+
+def _refused(doc: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        tg.view_mart(_contract(doc), MODELS, REGISTRY)
+
+
+def test_a_label_the_catalog_does_not_list_is_refused() -> None:
+    doc = _doc("sti_nndss_weekly")
+    _custom(doc, "view")["value"]["where"]["in"].append("gonorrhea")
+    _refused(doc, "'gonorrhea' is not a condition label catalog/cdc_nndss_weekly lists")
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda d: _custom(d, "view").update(value={"model": "fct_nope"}), "is not a generated mart"),
+        (lambda d: _custom(d, "view").update(value={"model": "mmwr_calendar"}), "is not a generated mart"),
+        (lambda d: _custom(d, "view").update(value={"model": "sti_us_annual"}), "is not a generated mart"),
+        (lambda d: _custom(d, "view")["value"].update(extra=1), "model and where only"),
+        (lambda d: _custom(d, "view").update(value={"where": {}}), "names the mart it reads"),
+        (lambda d: _custom(d, "view")["value"]["where"].update({"in": []}), "where is"),
+        (
+            lambda d: _custom(d, "view")["value"]["where"].update({"in": ["Gonorrhea", "Gonorrhea"]}),
+            "where is",
+        ),
+        (lambda d: _custom(d, "view")["value"]["where"].update({"in": [1]}), "where is"),
+        (lambda d: _custom(d, "view")["value"]["where"].update(also=1), "where is"),
+        (lambda d: _custom(d, "view")["value"]["where"].update(column="nope"), "where reads nope"),
+        (
+            lambda d: _prop(d, "week_cases").update(physicalType="INTEGER"),
+            "must have fct_cdc_nndss_weekly's week_cases type, BIGINT",
+        ),
+        (
+            lambda d: next(
+                c for c in _prop(d, "week_cases")["customProperties"] if c["property"] == "sourceField"
+            ).update(value="m1"),
+            "reads m1, which fct_cdc_nndss_weekly doesn't have",
+        ),
+        (
+            lambda d: next(
+                c for c in _prop(d, "source_id")["customProperties"] if c["property"] == "derivedBy"
+            ).update(value={"concat": ["condition"]}),
+            "derivedBy gives one value only",
+        ),
+        (
+            lambda d: d["schema"][0]["customProperties"].append(
+                {"property": "source", "value": "cdc_nndss_weekly"}
+            ),
+            "a view or a source, not both",
+        ),
+        (
+            lambda d: d["schema"][0].update(
+                customProperties=[
+                    p for p in d["schema"][0]["customProperties"] if p["property"] != "conformedDimensions"
+                ]
+            ),
+            "declares its conformedDimensions",
+        ),
+    ],
+)
+def test_a_view_that_does_not_match_its_mart_is_refused(change: Any, message: str) -> None:
+    doc = _doc("sti_nndss_weekly")
+    change(doc)
+    _refused(doc, message)
+
+
+def test_a_view_must_select_the_column_its_where_reads() -> None:
+    doc = _doc("sti_nndss_weekly")
+    doc["schema"][0]["properties"] = [p for p in doc["schema"][0]["properties"] if p["name"] != "condition"]
+    _custom(doc, "conformedDimensions")["value"]["condition"] = {"none": "test"}
+    _refused(doc, r"selects the column its where reads \(condition\)")
+
+
+def test_a_view_over_a_live_only_mart_waits_for_the_live_read() -> None:
+    live = next(ds for ds in tg.live_only(REGISTRY))
+    doc = copy.deepcopy(_doc("sti_us_annual"))
+    _custom(doc, "view")["value"] = {"model": f"fct_{live.id}"}
+    _refused(doc, "is read live")
+
+
+def test_generate_writes_each_view_with_its_tag_and_product_tests() -> None:
+    files = tg.generate(REGISTRY)
+    sql = files[tg.MODELS_DIR / "marts" / "sti_nndss_weekly.sql"]
+    yml = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "sti_nndss_weekly.yml"])
+    model = yml["models"][0]
+    assert sql.startswith("-- Generated by `make contracts` from contracts/models/sti_nndss_weekly.odcs.yaml")
+    assert model["config"]["tags"] == ["marts", tg.PRODUCT_TAG]
+    assert model["meta"]["view_of"] == "fct_cdc_nndss_weekly"
+    assert model["meta"]["conformed_dimensions"]["condition"] == {"column": "condition", "keyedBy": "label"}
+    assert any("expect_table_row_count_to_equal_other_table" in str(t) for t in model["data_tests"])
+
+
+def _product(**kw: Any) -> Product:
+    base: dict[str, Any] = {
+        "id": "p",
+        "name": "P",
+        "version": "0.1.0",
+        "question": "Q?",
+        "inputs": (TopicPort("m", "m", "1.0.0"),),
+        "outputs": (TopicPort("v", "v", "0.1.0"),),
+    }
+    return Product(**{**base, **kw})
+
+
+@pytest.mark.parametrize(
+    ("products", "models", "problem"),
+    [
+        ({"p": _product(question="")}, {"m": ("1.0.0", None), "v": ("0.1.0", "m")}, "states the question"),
+        ({"p": _product()}, {"m": ("1.0.0", None)}, "v has no model contract"),
+        ({"p": _product()}, {"m": ("1.0.0", None), "v": ("0.2.0", "m")}, "v is at 0.2.0, not 0.1.0"),
+        ({"p": _product()}, {"m": ("1.1.0", None), "v": ("0.1.0", "m")}, "m is at 1.1.0, not 1.0.0"),
+        ({"p": _product()}, {"m": ("1.0.0", None), "v": ("0.1.0", None)}, "v is not a data product view"),
+        (
+            {"p": _product()},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "n")},
+            "v reads n, which is not an input port",
+        ),
+        (
+            {"p": _product(), "q": _product(id="q")},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "v is an output port of both p and q",
+        ),
+    ],
+)
+def test_product_problems_name_each_mismatch(
+    products: dict[str, Product], models: dict[str, tuple[str, str | None]], problem: str
+) -> None:
+    assert any(problem in p for p in product_problems(products, models)), product_problems(products, models)
+    assert product_problems({"p": _product()}, {"m": ("1.0.0", None), "v": ("0.1.0", "m")}) == []
+
+
+def test_load_products_refuses_a_file_that_is_not_its_own_product(tmp_path: Path) -> None:
+    assert load_products(tmp_path) == {}
+    folder = tmp_path / "contracts" / "products"
+    folder.mkdir(parents=True)
+    (folder / "sti.odps.yaml").write_text("kind: DataProduct\nid: other\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="id is its file name"):
+        load_products(tmp_path)
+    (folder / "sti.odps.yaml").write_text("kind: DataContract\nid: sti\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="id is its file name"):
+        load_products(tmp_path)

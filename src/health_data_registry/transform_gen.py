@@ -21,8 +21,9 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
 transform/models/<layer>/<id>.yml (layer: reference, intermediate or marts), the same enforced dbt contract. A mart
 whose contract names its `source` dataset is generated whole: its SQL (every row of int_<source>, each column
-renamed or derived as its contract declares; see MART_SOURCE) and its tests. Any other model's SQL is hand-written
-beside its schema.
+renamed or derived as its contract declares; see MART_SOURCE) and its tests. A data product view, whose contract
+names the mart it reads as its `view`, is generated whole too: the mart's rows its declared labels keep, every column
+passed through (see VIEW), with its product tests. Any other model's SQL is hand-written beside its schema.
 So every column of every model has its type, description and constraints from an ODCS contract, and dbt has
 no seeds and no data files (owner decision, 25 Nov).
 
@@ -883,6 +884,170 @@ def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list
     return tests, column_tests
 
 
+# A data product's view (ADR 0020, proposed: one curated view per ODPS output port) declares `view` in place of
+# `source`: {model: <a generated mart>, where: {column: <a column of that mart>, in: [<value>, ...]}}, the where
+# optional. Its rows are the mart's rows whose column holds one of the values, compared exactly as stored; none is
+# changed, summed or added, so every flag, its meaning, its status and the row's provenance pass through. Each
+# column is the mart column its sourceField names (or its own name), with the same physical type; derivedBy may
+# give only {value: ...}, one value on every row (such as the source id), because a view curates and never
+# computes. Where the where column is the mart's condition column keyed by label, each value must be one of the
+# condition labels the source's catalog entry lists, so a misspelt label fails here, not as an empty port. A view
+# also declares its own conformedDimensions. Views over live-only marts are refused until the live read runs
+# them (live.py runs only fct_<id>).
+VIEW = "view"
+# The dbt tag on every data product view, so `dbt build -s tag:data_product` builds the ports alone.
+PRODUCT_TAG = "data_product"
+
+
+def mart_view(contract: Contract) -> Mapping[str, Any] | None:
+    """A data product view's declaration (its schema's `view`), or None when the model is not a view."""
+    value = _custom_props((contract.raw.get("schema") or [{}])[0]).get(VIEW)
+    if value is None:
+        return None
+    if not isinstance(value, Mapping) or not str(value.get("model") or "").strip():
+        raise ValueError(f"{contract.id}: a {VIEW} names the mart it reads ({{model: ..., where: ...}})")
+    unknown = sorted(set(value) - {"model", "where"})
+    if mart_source(contract) is not None:
+        raise ValueError(f"{contract.id}: a model declares a {VIEW} or a {MART_SOURCE}, not both")
+    if unknown:
+        raise ValueError(f"{contract.id}: a {VIEW} declares model and where only, not {unknown[0]}")
+    return value
+
+
+def _view_where(contract: Contract, view: Mapping[str, Any]) -> tuple[str, list[str]] | None:
+    where = view.get("where")
+    if where is None:
+        return None
+    values = where.get("in") if isinstance(where, Mapping) else None
+    if (
+        not isinstance(where, Mapping)
+        or set(where) != {"column", "in"}
+        or not isinstance(values, list)
+        or not values
+        or not all(isinstance(v, str) and v for v in values)
+        or len(set(values)) != len(values)
+    ):
+        raise ValueError(f"{contract.id}: a {VIEW} where is {{column: c, in: [<distinct text>, ...]}}")
+    return str(where["column"]), [str(v) for v in values]
+
+
+def _view_where_sql(where: tuple[str, list[str]] | None) -> str:
+    if where is None:
+        return ""
+    column, values = where
+    return f"{_q(column)} in ({', '.join(_lit(v) for v in values)})"
+
+
+def view_mart(
+    contract: Contract, models: Mapping[str, Contract], registry: Registry
+) -> tuple[Contract, Dataset]:
+    """The generated mart a view reads and that mart's source dataset, after checking the view against both."""
+    view = mart_view(contract) or {}
+    mart = models.get(str(view.get("model")))
+    if mart is None or mart_source(mart) is None or mart_view(mart) is not None:
+        raise ValueError(f"{contract.id}: {VIEW} model {view.get('model')} is not a generated mart")
+    ds = registry.get(str(mart_source(mart)))
+    if is_live_only(ds):
+        raise ValueError(
+            f"{contract.id}: {mart.id} is read live, and the live read runs only fct_{ds.id}; a view over it waits "
+            "for the live read to run views"
+        )
+    types = {str(p["name"]): p.get("physicalType") for p in _mart_properties(mart)}
+    for prop in _mart_properties(contract):
+        custom = _custom_props(prop)
+        if DERIVED_BY in custom:
+            if not isinstance(custom[DERIVED_BY], Mapping) or set(custom[DERIVED_BY]) != {"value"}:
+                raise ValueError(f"{contract.id}: a view's derivedBy gives one value only ({prop['name']})")
+            continue
+        field = str(custom.get("sourceField") or prop["name"])
+        if field not in types:
+            raise ValueError(f"{contract.id}: {prop['name']} reads {field}, which {mart.id} doesn't have")
+        if prop.get("physicalType") != types[field]:
+            raise ValueError(
+                f"{contract.id}: {prop['name']} must have {mart.id}'s {field} type, {types[field]}"
+            )
+    where = _view_where(contract, view)
+    if where is not None:
+        column, values = where
+        if column not in types:
+            raise ValueError(f"{contract.id}: {VIEW} where reads {column}, which {mart.id} doesn't have")
+        condition = (conformed_dimensions(mart) or {}).get("condition", {})
+        if condition.get("column") == column and condition.get("keyedBy") == "label":
+            listed = set(ds.entry.conditions.labels)
+            unlisted = [v for v in values if v not in listed]
+            if unlisted:
+                raise ValueError(
+                    f"{contract.id}: {unlisted[0]!r} is not a condition label catalog/{ds.id} lists"
+                )
+        read = {
+            str(_custom_props(p).get("sourceField") or p["name"])
+            for p in _mart_properties(contract)
+            if DERIVED_BY not in _custom_props(p)
+        }
+        if column not in read:
+            raise ValueError(f"{contract.id}: a {VIEW} selects the column its where reads ({column})")
+    if conformed_dimensions(contract) is None:
+        raise ValueError(f"{contract.id}: a {VIEW} declares its conformedDimensions")
+    return mart, ds
+
+
+def view_sql(contract: Contract, contract_path: str, mart: Contract, ds: Dataset) -> str:
+    """A view's SQL: the rows of its mart that its where keeps, each column selected or given its one value."""
+    columns = []
+    for prop in _mart_properties(contract):
+        custom = _custom_props(prop)
+        if DERIVED_BY in custom:
+            expr = _derived_sql(custom[DERIVED_BY], ds)
+        else:
+            expr = _q(str(custom.get("sourceField") or prop["name"]))
+        columns.append(f"  {expr} as {_q(str(prop['name']))}")
+    where = _view_where_sql(_view_where(contract, mart_view(contract) or {}))
+    return (
+        f"-- {HEADER.format(src=contract_path)}\n"
+        f"-- A data product view: the rows of {mart.id} "
+        + ("its where keeps" if where else "all of them")
+        + ", none changed, added or summed; each column is\n"
+        "-- selected from the mart as its contract's sourceField says, or one declared value on every row.\n"
+        "select\n" + ",\n".join(columns) + f"\nfrom {_ref(mart.id)}\n" + (f"where {where}\n" if where else "")
+    )
+
+
+def view_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """A view's product tests: its row count equals the mart's rows that its where keeps, and its where column
+    holds only the declared values."""
+    view = mart_view(contract) or {}
+    where = _view_where(contract, view)
+    arguments: dict[str, Any] = {"compare_model": f"ref('{view['model']}')"}
+    if where is not None:
+        arguments["compare_row_condition"] = _view_where_sql(where)
+    tests: list[dict[str, Any]] = [
+        {
+            "dbt_expectations.expect_table_row_count_to_equal_other_table": {
+                "name": f"{contract.id}_rows_match_{view['model']}",
+                "arguments": arguments,
+            }
+        }
+    ]
+    column_tests: dict[str, list[dict[str, Any]]] = {}
+    if where is not None:
+        column, values = where
+        selected = next(
+            str(p["name"])
+            for p in _mart_properties(contract)
+            if str(_custom_props(p).get("sourceField") or p["name"]) == column
+            and DERIVED_BY not in _custom_props(p)
+        )
+        column_tests[selected] = [
+            {
+                "accepted_values": {
+                    "name": f"{contract.id}_{selected}_declared",
+                    "arguments": {"values": [_lit(v) for v in values], "quote": False},
+                }
+            }
+        ]
+    return tests, column_tests
+
+
 def _ref(model: str) -> str:
     return "{{ ref('" + model + "') }}"
 
@@ -1667,8 +1832,24 @@ def generate(registry: Registry) -> dict[Path, str]:
     if control_plane_contracts(registry.root):
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     live_ids = {ds.id for ds in live_only(registry)}
-    for path, contract in model_contracts(registry.root):
+    models = model_contracts(registry.root)
+    by_id = {c.id: c for _p, c in models}
+    for path, contract in models:
         layer = model_layer(contract)
+        if mart_view(contract) is not None:
+            mart, ds = view_mart(contract, by_id, registry)
+            tests, column_tests = view_tests(contract)
+            out[MODELS_DIR / layer / f"{contract.id}.sql"] = view_sql(contract, str(path), mart, ds)
+            out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+                contract,
+                contract.id,
+                str(path),
+                [layer, PRODUCT_TAG],
+                extra_tests=tests,
+                column_tests=column_tests,
+                meta={"conformed_dimensions": conformed_dimensions(contract), "view_of": mart.id},
+            )
+            continue
         if mart_source(contract) is None:
             out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
                 contract, contract.id, str(path), [layer]
