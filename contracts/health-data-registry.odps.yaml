@@ -346,6 +346,14 @@ outputPorts:
     customProperties:
       - {property: dataProduct, value: respiratory_viruses}
       - {property: hosted, value: false}
+  - name: vpd_nndss_weekly
+    description: Vaccine-preventable diseases, first port. NNDSS weekly provisional cases of Haemophilus influenzae invasive disease, invasive pneumococcal disease, measles, meningococcal disease, mumps, pertussis, polio, rubella, tetanus and varicella, by reporting area and MMWR week, with this week's, the 52-week maximum, year-to-date and prior-year counts, each with CDC's flag and its meaning.
+    type: tables
+    version: 0.1.0
+    contractId: vpd_nndss_weekly
+    customProperties:
+      - {property: dataProduct, value: vaccine_preventable_diseases}
+      - {property: hosted, value: false}
 customProperties:
   - property: dataProducts
     description: >-
@@ -356,6 +364,9 @@ customProperties:
       - id: respiratory_viruses
         name: Respiratory viruses
         question: How busy are COVID-19, flu and RSV, nationally and in Detroit?
+      - id: vaccine_preventable_diseases
+        name: Vaccine-preventable diseases
+        question: Is measles or pertussis rising, and what is coverage?
   - property: hub
     value: One Hugging Face dataset; each source in its own folder (<source>/data/<source>.parquet) with its card.
   - property: releases

@@ -43,6 +43,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The vaccine-preventable diseases product's first port: `vpd_nndss_weekly` ("Is measles or pertussis rising, and
+  what is coverage?"). A dbt view over the NNDSS weekly fact that keeps the labels of Haemophilus influenzae invasive
+  disease, invasive pneumococcal disease, measles, meningococcal disease, mumps, pertussis, polio, rubella and
+  congenital rubella syndrome, tetanus and varicella (25 labels, matched exactly as CDC writes them), and names each
+  label's disease. Every count keeps CDC's flag and its meaning; nothing is summed, and labels under one disease stay
+  separate rows. Coverage is a later port of the same product, never combined with cases. No tool reads it yet.
+
 - The first data product port: `respnet_hospitalization_rates`, the respiratory viruses product's first port ("How
   busy are COVID-19, flu and RSV, nationally and in Detroit?"). A dbt view over the RESP-NET fact that keeps its
   hospitalization-rate rows (rates per 100,000; the clinical-outcome percents stay in the fact), names each network's
