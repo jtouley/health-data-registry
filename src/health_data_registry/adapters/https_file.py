@@ -47,9 +47,9 @@ import io
 import json
 from collections.abc import Iterator
 from typing import Any
-from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from health_data_registry.access import ScopeRefused, normalise, redact_url
+from health_data_registry.access import redact_url
 from health_data_registry.adapters import (
     DOCUMENT_FIELDS,
     Fetcher,
@@ -57,14 +57,14 @@ from health_data_registry.adapters import (
     Page,
     Read,
     Scoped,
+    fetch_resolved,
     with_document,
 )
 from health_data_registry.adapters.archive import Caps, read_member
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.xlsx import merged_in_row, read_sheet
-from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry
-from health_data_registry.source_config import HttpsFileConfig, JsonRecords, match_whole
+from health_data_registry.source_config import HttpsFileConfig, JsonRecords
 from health_data_registry.store import RawFetch
 
 FORMAT_SUFFIX = " (number format)"
@@ -306,59 +306,22 @@ def _json_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
             return
 
 
-MAX_HOPS = (
-    3  # redirects followed for a resolving source's metadata or file, each a request checked on its own
-)
-
-
-def _resolver_scope(entry: CatalogEntry, url: str) -> bool:
-    """Is ``url`` on the entry's own hosts with a path one of its ``scope_paths`` matches whole? Stricter than
-    access.in_scope, which also allows any path under ``api_url`` or ``landing_url``: a link publisher metadata names
-    is held to the declared paths alone."""
-    try:
-        parts = urlsplit(normalise(url))
-    except ScopeRefused:
-        return False
-    path = unquote(parts.path)
-    return parts.hostname in entry.source.hosts and any(
-        match_whole(p, path) for p in entry.source.scope_paths
-    )
-
-
-def _following(entry: CatalogEntry, get: Fetcher, url: str, *, strict: bool) -> RawFetch:
-    """``url`` for a resolving source, whose getter follows no redirect: each hop is checked here before it is
-    asked for, against the whole scope (the metadata) or ``scope_paths`` alone (``strict``, the resolved file)."""
-    for _hop in range(MAX_HOPS + 1):
-        if strict and not _resolver_scope(entry, url):
-            raise ScopeRefused(
-                f"{redact_url(url)} is outside what the catalog entry {entry.id} may read (its own hosts and "
-                "declared paths), so it was not fetched"
-            )
-        try:
-            return get(url)
-        except FetchRefused as e:
-            if e.code != "too_many_redirects" or e.location is None:
-                raise
-            url = e.location
-    raise LayoutError(f"{entry.id}: the publisher redirected more than {MAX_HOPS} times")
-
-
 def _resolved_file(read_entry: CatalogEntry, get: Fetcher) -> tuple[RawFetch, Page] | None:
     """The file a ``resolve`` extension (the catalog allows one) names in the metadata fetched at ``api_url``, and
     that metadata as a page of its own (no records); None when the source names no resolve extension.
 
     ``get`` is the source's scoped getter (adapters.scoped); the resolved link is also held to ``scope_paths`` alone,
-    hop by hop, when it is fetched (``_following``).
+    hop by hop, when it is fetched (adapters.fetch_resolved).
     """
     found = resolved(read_entry.source.extensions, "resolve")
     if not found:
         return None
     ext, args = found[0]
-    index = _following(read_entry, get, read_entry.source.api_url, strict=False)
+    index = fetch_resolved(read_entry, get, read_entry.source.api_url, strict=False)
     link = ext.run(args, index.content, index.url)
     if not isinstance(link, str):
         raise LayoutError(f"{read_entry.id}: extension {ext.name} gave no link to read")
-    return _following(read_entry, get, link, strict=True), Page(fetch=index, records=[])
+    return fetch_resolved(read_entry, get, link, strict=True), Page(fetch=index, records=[])
 
 
 def _downloads(

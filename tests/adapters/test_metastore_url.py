@@ -392,3 +392,44 @@ def test_a_resolver_on_a_json_source_is_refused_at_load() -> None:
             extensions=[{"name": "metastore_url", "hook": "resolve", "args": ARGS}],
             scope_paths=SCOPE,
         )
+
+
+# ------------------------------------------------------------------------------ the shared core (#640)
+
+
+def test_every_type_that_takes_resolve_fetches_through_the_shared_core() -> None:
+    """ADR 0016 section 4: a type that took `resolve` and called its getter directly would be judged by the wider
+    access.in_scope (any path under api_url or landing_url). Each one must fetch through adapters.fetch_resolved."""
+    import importlib
+    import inspect
+
+    from health_data_registry.source_config import TYPE_HOOKS
+
+    takers = sorted(t for t, hooks in TYPE_HOOKS.items() if "resolve" in hooks)
+    assert takers == ["https_file"]  # a new one is added here, after checking it uses the core
+    for t in takers:
+        module = importlib.import_module(f"health_data_registry.adapters.{t}")
+        assert "fetch_resolved(" in inspect.getsource(module), (
+            f"{t} takes resolve but fetches around the core"
+        )
+
+
+def test_declared_only_allows_the_scope_paths_and_nothing_under_the_catalogued_urls() -> None:
+    from health_data_registry.access import in_scope
+
+    src = resolving(landing_url=f"https://{HOST}/").source
+    assert in_scope(src, f"https://{HOST}/anything/else.csv")  # under the landing_url: the wider scope
+    assert not in_scope(src, f"https://{HOST}/anything/else.csv", declared_only=True)
+    assert not in_scope(src, META_URL, declared_only=True)  # the api_url itself isn't a declared path
+    assert in_scope(src, FILE_URL, declared_only=True)
+    assert not in_scope(src, f"https://elsewhere.org{FILE_PATH}", declared_only=True)  # another host
+
+
+def test_the_url_asked_for_is_the_normalised_one_that_was_checked() -> None:
+    """A link the check and a server could read differently (`./`, `%2e`) is asked for in the form that passed."""
+    from health_data_registry.adapters import fetch_resolved
+
+    odd = f"https://{HOST}/files/resources/./abc123_1700000000/Toy-Hospital.csv"
+    site = Site({FILE_URL: CSV})
+    got = fetch_resolved(resolving(), site, odd, strict=True)
+    assert site.calls == [FILE_URL] and got.content == CSV

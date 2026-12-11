@@ -109,9 +109,11 @@ def _under(path: str, base: str) -> bool:
     return path == base or path.startswith(base + "/") or (base == "" and path.startswith("/"))
 
 
-def in_scope(source: Source, url: str, *, own_paths: Iterable[str] = ()) -> bool:
+def in_scope(source: Source, url: str, *, own_paths: Iterable[str] = (), declared_only: bool = False) -> bool:
     """May ``source`` fetch ``url``? Only on its own hosts, and only a catalogued URL, a path under one, a path its
-    type owns (``own_paths``, exact) or a path one of its ``scope_paths`` matches whole."""
+    type owns (``own_paths``, exact) or a path one of its ``scope_paths`` matches whole. ``declared_only`` (a link
+    publisher metadata names, ADR 0016 section 4) allows the ``scope_paths`` alone, never a path under ``api_url``
+    or ``landing_url`` or one the type owns."""
     try:
         norm = urlsplit(normalise(url))
     except ScopeRefused:
@@ -119,6 +121,8 @@ def in_scope(source: Source, url: str, *, own_paths: Iterable[str] = ()) -> bool
     if norm.hostname not in source.hosts:
         return False
     path = unquote(norm.path)
+    if declared_only:
+        return any(match_whole(p, path) for p in source.scope_paths)
     for catalogued in (source.api_url, source.landing_url):
         c = urlsplit(normalise(catalogued))
         if c.hostname == norm.hostname and _under(path, unquote(c.path)):

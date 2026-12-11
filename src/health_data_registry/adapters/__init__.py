@@ -231,6 +231,42 @@ def scoped(entry: CatalogEntry, get: Fetcher) -> Scoped:
     return Scoped(entry=entry, check=checked, inner=inner, declarer=declarer)
 
 
+# Redirects followed for a resolving source's metadata or file, each a request checked on its own (fetch_resolved).
+MAX_RESOLVE_HOPS = 3
+
+
+def fetch_resolved(entry: CatalogEntry, get: Fetcher, url: str, *, strict: bool) -> RawFetch:
+    """``url`` for a source with a ``resolve`` extension, whose getter follows no redirect (crawl): every hop is
+    checked here before it is asked for, and the URL asked for is the normalised one that was checked.
+
+    ``strict`` (the link the metadata names) holds each hop to the entry's own hosts and ``scope_paths`` alone
+    (access.in_scope declared_only); otherwise (the metadata at ``api_url``) to the entry's whole scope. Every type
+    that takes the ``resolve`` hook fetches through here, so the stricter check can't be skipped by a type that calls
+    its getter directly (ADR 0016 section 4; tests/adapters/test_metastore_url.py checks each one does).
+    """
+    from health_data_registry.access import ScopeRefused, in_scope, normalise, redact_url
+    from health_data_registry.fetch import FetchRefused
+
+    own = () if strict else adapter_type(entry).own_paths(entry)
+    for _hop in range(MAX_RESOLVE_HOPS + 1):
+        try:
+            norm = normalise(url)
+        except ScopeRefused:
+            norm = None
+        if norm is None or not in_scope(entry.source, norm, own_paths=own, declared_only=strict):
+            raise ScopeRefused(
+                f"{redact_url(url)} is outside what the catalog entry {entry.id} may read (its own hosts and "
+                "declared paths), so it was not fetched"
+            )
+        try:
+            return get(norm)
+        except FetchRefused as e:
+            if e.code != "too_many_redirects" or e.location is None:
+                raise
+            url = e.location
+    raise LayoutError(f"{entry.id}: the publisher redirected more than {MAX_RESOLVE_HOPS} times")
+
+
 def pages(
     entry: CatalogEntry,
     fetcher: Fetcher,
