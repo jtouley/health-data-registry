@@ -74,7 +74,10 @@ def test_a_state_question_is_told_the_figures_are_for_the_surveillance_areas() -
     row = next(r for r in _rows(out) if r["source_id"] == DS)
     assert row["can_answer"] == "no"
     # The catalog's geography is pooled surveillance sites (CDC's EIP sites for ABCs), in plain words, never its token.
-    assert "goes down to pooled surveillance sites" in row["why"] and "only, not state" in row["why"], row
+    assert (
+        "goes down to pooled surveillance sites (such as CDC's Emerging Infections Program) only, not state"
+        in row["why"]
+    ), row
     assert "surveillance_sites" not in row["why"], row
 
 

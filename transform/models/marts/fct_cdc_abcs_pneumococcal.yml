@@ -20,9 +20,8 @@ models:
     primary_key: []
     conformed_dimensions:
       place:
-        column: place
-        keyedBy: name
-        level: place_level
+        none: The figures cover the ABCs surveillance areas pooled, with no state values (place, place_level, coverage_note);
+          dim_place has no key for the ABCs catchment yet (#223).
       condition:
         column: bacterium
         keyedBy: label
@@ -269,9 +268,9 @@ models:
     - type: not_null
   - name: method_note
     data_type: varchar
-    description: 'How CDC handled cases with missing data in the row''s year: from 2010 by multiple imputation,
-      before 2010 not, so CDC says trends across 2010 should be read with caution. On every row; it qualifies the
-      row and removes nothing.'
+    description: Which side of CDC's 2010 change in how missing data are handled (to multiple imputation) the row's
+      year falls on, and CDC's caution that trends across that change be read with care, on the rows either side
+      of it. On every row; it qualifies the row and removes nothing.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -284,8 +283,10 @@ models:
         - when:
             column: year
             below: 2010
-          then: 'before CDC began imputing missing data in 2010: read trends across 2010 with caution'
-        otherwise: missing data imputed by CDC (multiple imputation, from 2010)
+          then: 'before CDC''s 2010 change in how missing data are handled (to multiple imputation): read trends
+            across 2010 with caution'
+        otherwise: 'missing data handled by multiple imputation (CDC''s method from 2010): read trends across 2010
+          with caution'
     constraints:
     - type: not_null
     data_tests:
@@ -293,8 +294,10 @@ models:
         name: fct_cdc_abcs_pneumococcal_method_note_declared
         arguments:
           values:
-          - '''before CDC began imputing missing data in 2010: read trends across 2010 with caution'''
-          - '''missing data imputed by CDC (multiple imputation, from 2010)'''
+          - '''before CDC''''s 2010 change in how missing data are handled (to multiple imputation): read trends
+            across 2010 with caution'''
+          - '''missing data handled by multiple imputation (CDC''''s method from 2010): read trends across 2010
+            with caution'''
           quote: false
   - name: snapshot_id
     data_type: varchar

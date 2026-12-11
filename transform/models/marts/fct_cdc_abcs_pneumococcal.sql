@@ -16,7 +16,7 @@ select
   'the ABCs surveillance areas (selected counties in some states, pooled): not a national estimate and not by state' as "coverage_note",
   'year' as "period_grain",
   'CDC gives no confidence interval for this figure' as "interval_note",
-  case when "year" < 2010 then 'before CDC began imputing missing data in 2010: read trends across 2010 with caution' else 'missing data imputed by CDC (multiple imputation, from 2010)' end as "method_note",
+  case when "year" < 2010 then 'before CDC''s 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution' else 'missing data handled by multiple imputation (CDC''s method from 2010): read trends across 2010 with caution' end as "method_note",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"
 from {{ ref('int_cdc_abcs_pneumococcal') }}

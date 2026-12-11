@@ -20,9 +20,9 @@ schema:
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
-        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. The place is the ABCs surveillance areas pooled, at the level of pooled surveillance sites (the catalog's geography, surveillance_sites), never a state or the nation; dim_place has no key for the ABCs catchment yet (#223), so the place join waits for one."
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. The place is the ABCs surveillance areas pooled, at the level of pooled surveillance sites (the catalog's geography, surveillance_sites), never a state or the nation; dim_place has no key for the ABCs catchment yet (#223), so place is declared none until one exists: the place, place_level and coverage_note columns qualify every row but join to nothing."
         value:
-          place: {column: place, keyedBy: name, level: place_level}
+          place: {none: "The figures cover the ABCs surveillance areas pooled, with no state values (place, place_level, coverage_note); dim_place has no key for the ABCs catchment yet (#223)."}
           condition: {column: bacterium, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_abcs_pneumococcal}
@@ -150,14 +150,14 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "How CDC handled cases with missing data in the row's year: from 2010 by multiple imputation, before 2010 not, so CDC says trends across 2010 should be read with caution. On every row; it qualifies the row and removes nothing."
+        description: "Which side of CDC's 2010 change in how missing data are handled (to multiple imputation) the row's year falls on, and CDC's caution that trends across that change be read with care, on the rows either side of it. On every row; it qualifies the row and removes nothing."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
             description: "CDC's dataset description on data.cdc.gov (read 2026-11-25; the source contract's limitations and the catalog's second caveat): the handling of missing data changed in 2010, to multiple imputation."
             value:
-              cases: [{when: {column: year, below: 2010}, then: "before CDC began imputing missing data in 2010: read trends across 2010 with caution"}]
-              otherwise: "missing data imputed by CDC (multiple imputation, from 2010)"
+              cases: [{when: {column: year, below: 2010}, then: "before CDC's 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution"}]
+              otherwise: "missing data handled by multiple imputation (CDC's method from 2010): read trends across 2010 with caution"
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string
