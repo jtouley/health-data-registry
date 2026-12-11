@@ -585,6 +585,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: Legend categories
       data_type: varchar
@@ -656,6 +657,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: Legend categories
       data_type: varchar
@@ -726,6 +728,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: Legend categories
       data_type: varchar
@@ -796,6 +799,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: Legend categories
       data_type: varchar
@@ -866,6 +870,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: Legend categories
       data_type: varchar
