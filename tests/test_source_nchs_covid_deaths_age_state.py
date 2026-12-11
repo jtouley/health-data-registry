@@ -7,6 +7,7 @@ note and the way Socrata leaves a suppressed field out of a row are the publishe
 
 from __future__ import annotations
 
+import datetime as dt
 import functools
 from pathlib import Path
 from typing import Any
@@ -120,7 +121,9 @@ def test_the_catalog_quotes_nchs_on_the_end_of_the_table() -> None:
 
 def test_a_discontinued_statement_needs_the_publishers_page() -> None:
     with pytest.raises(ValueError, match="https"):
-        Discontinued(date="2023-09-27", statement="no longer updated", source="http://example.invalid")  # type: ignore[arg-type]
+        Discontinued(
+            date=dt.date(2023, 9, 27), statement="no longer updated", source="http://example.invalid"
+        )
 
 
 def test_every_answer_says_nchs_stopped_the_table(real: tuple[Registry, Engine]) -> None:
