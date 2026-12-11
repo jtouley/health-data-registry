@@ -179,8 +179,10 @@ def test_the_workflow_runs_every_shard_of_every_python_and_checks_their_coverage
     assert "for py in ${pythons}; do" in coverage_step["run"]
     assert '--fail-under="${floor}"' in coverage_step["run"] and "make -s cov-floor" in coverage_step["run"]
     assert "--no-project" in coverage_step["run"] and "--locked" not in coverage_step["run"]
-    assert "--shard=${SHARD}/${SHARDS}" in tests_step["run"]
-    assert "--cov --cov-report=" in tests_step["run"]
+    assert 'opts=("--shard=${SHARD}/${SHARDS}")' in tests_step["run"]
+    assert "opts+=(--cov --cov-report=)" in tests_step["run"]
+    # Never through the environment: a test that runs pytest itself would inherit an option it doesn't know.
+    assert "PYTEST_ADDOPTS=" not in tests_step["run"] and "PYTEST_ADDOPTS" not in str(tests_step.get("env"))
     upload = next(s for s in test["steps"] if "upload-artifact" in str(s.get("uses")))
     assert upload["with"]["overwrite"] is True and upload["with"]["retention-days"] >= 30
     # CI result waits for every shard (a matrix job's result is a failure when any shard failed) and checks the
