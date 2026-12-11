@@ -80,6 +80,44 @@ GEOGRAPHY_RULES: dict[str, tuple[str, ...]] = {
     p.lower().replace(" ", "_").replace("'", ""): (rf"\b{re.escape(p)}\b",) for p in _PLACES
 }
 _CASE_SENSITIVE_PLACES = frozenset({"usa", "uk"})
+# Named data sets a question about prior work can ask for ("abstracts that used GBD data"). Read at search time
+# only (find_prior_work matches them in the title and held text); they are not stored as tags, so a harvest's
+# stored columns don't change.
+NAMED_DATA_RULES: dict[str, tuple[str, ...]] = {
+    "gbd": (r"global burden of disease", r"\bgbd\b", r"\bihme\b", r"institute for health metrics"),
+    "nhsn": (r"\bnhsn\b", r"national healthcare safety network"),
+    "nndss": (r"\bnndss\b", r"notifiable diseases? surveillance system"),
+    "who_gho": (r"global health observatory",),
+    "cdc_wonder": (r"cdc wonder",),
+    "nhanes": (r"\bnhanes\b", r"national health and nutrition examination"),
+    "brfss": (r"\bbrfss\b", r"behavioral risk factor surveillance"),
+    "marketscan": (r"marketscan",),
+}
+# Which stored tag column each rule set fills (None: matched at search time only).
+RULE_SETS: tuple[tuple[str | None, dict[str, tuple[str, ...]]], ...] = (
+    ("condition_tags", CONDITION_RULES),
+    ("design_tags", DESIGN_RULES),
+    ("data_source_tags", DATA_SOURCE_RULES),
+    ("geography_tags", GEOGRAPHY_RULES),
+    (None, NAMED_DATA_RULES),
+)
+
+
+def rules_for(term: str) -> list[tuple[str | None, str, tuple[str, ...], bool]]:
+    """The tags a search term names: those whose word rules match the term itself, or whose name it is.
+
+    Each is (stored tag column or None, tag, patterns, case_sensitive), so a search finds an abstract by its stored
+    tag and by the same fixed rules read over its title and text (ADR 0006: rules, never a model)."""
+    words = term.strip()
+    name = words.lower().replace(" ", "_").replace("-", "_")
+    out = []
+    for column, rules in RULE_SETS:
+        for tag, patterns in rules.items():
+            sensitive = column == "geography_tags" and tag in _CASE_SENSITIVE_PLACES
+            flags = 0 if sensitive else re.I
+            if tag == name or any(re.search(p, words, flags) for p in patterns):
+                out.append((column, tag, patterns, sensitive))
+    return out
 
 
 def tags(

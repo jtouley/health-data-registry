@@ -47,7 +47,7 @@ other_location=... | other_year=... | group_by=..., group=..., other_group=...; 
 locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
-  published papers and abstracts: find_prior_work(condition=...)
+  conference abstracts already presented: find_prior_work(condition=..., dataset=..., years=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
@@ -439,18 +439,27 @@ def build_server(
 
     @mcp.tool(annotations=READ_ONLY)
     def find_prior_work(
-        condition: str,
+        condition: str | None = None,
+        dataset: str | None = None,
         geography: str | None = None,
         years: str | None = None,
-        dataset: str | None = None,
+        conference: str | None = None,
+        count_by: list[str] | None = None,
+        with_text: bool = False,
+        page: int | None = None,
+        pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Conference abstracts, case reports and health department reports on a condition, with the datasets
-        each used. (The index is not built yet; the tool says so rather than guessing.)"""
+        """Conference abstracts already presented (IDWeek, SHEA Spring, APIC, ICID): title, conference, year, DOI
+        link and our word-rule tags, each with where its record came from. condition is a topic or tag (e.g.
+        "C. auris"), dataset a data set used (e.g. "GBD"), geography a place, years e.g. "2023-2025".
+        count_by (conference, year, tag) counts them instead. with_text adds the text of CC BY or CC0 abstracts
+        only. Says which years each conference covers; never a partial list passed off as complete."""
         return safe(
             "find_prior_work",
-            lambda: tools.find_prior_work(reg, condition=condition, geography=geography, years=years,
-                                          dataset=dataset, fmt=fmt),
+            lambda: tools.find_prior_work(reg, eng, condition=condition, dataset=dataset, geography=geography,
+                                          years=years, conference=conference, count_by=count_by,
+                                          with_text=with_text, page=page, pin=pin, fmt=fmt),
             fmt,
         )  # fmt: skip
 

@@ -49,7 +49,7 @@ The same list, as the server itself describes each tool to Claude:
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
-| `find_prior_work` | Conference abstracts, case reports and health department reports on a condition, with the datasets each used. (The index is not built yet; the tool says so rather than guessing.) |
+| `find_prior_work` | Conference abstracts already presented (IDWeek, SHEA Spring, APIC, ICID): title, conference, year, DOI link and our word-rule tags, each with where its record came from. condition is a topic or tag (e.g. "C. auris"), dataset a data set used (e.g. "GBD"), geography a place, years e.g. "2023-2025". count_by (conference, year, tag) counts them instead. with_text adds the text of CC BY or CC0 abstracts only. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
 | `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
@@ -315,16 +315,27 @@ the contract is still a draft, and the place traps that apply everywhere.
 
 ### `find_prior_work`
 
-**Conference abstracts, case reports and health department reports** on a condition, with the datasets each used.
+**Conference abstracts already presented** at IDWeek, the SHEA Spring Conference, the APIC Annual Conference and
+ICID, from their journal supplements: title, conference, year, DOI link and our own tags, one row per abstract, each
+with where its record came from. Ask "IDWeek abstracts from 2023 to 2025 that used GBD data", or "how many each
+year?".
 
 | Parameter | Required | What it does |
 |---|---|---|
-| `condition` | yes | The condition |
-| `geography`, `years`, `dataset` | no | Narrow the search |
+| `condition` | no | A condition, topic or tag, e.g. "C. auris" or "sepsis" |
+| `dataset` | no | A data set the abstract used, e.g. "GBD", "NHSN" or "NHANES" |
+| `geography` | no | A place named in the abstract, e.g. "Michigan" |
+| `years` | no | A year or a span, e.g. "2023-2025" |
+| `conference` | no | IDWeek, SHEA, APIC or ICID |
+| `count_by` | no | Count instead of list: by conference, year or tag (or several) |
+| `with_text` | no | Add each abstract's text, only where its licence (CC BY or CC0) allows; others are read at their link |
 
-Coming: the index isn't built yet. Today the tool says so, returns nothing rather than a partial list, and suggests
-searching PubMed (and OpenEvidence if you use it) and the IDWeek abstracts in the Open Forum Infectious Diseases
-supplements.
+The filters you give are all applied. Each one matches the abstract's own tags, the same word rules read over its
+title and the text we hold, and the words you typed. Tags come from fixed word rules, never a model, so a missing tag
+doesn't mean the topic is absent. If you ask for years the index doesn't hold, the answer says so and never counts
+them as zero. CROI isn't in the index yet. Each conference's abstracts sit in their own private store, because their
+terms don't allow a public copy. When a store can't be reached, the answer names it and gives that conference's
+own page.
 
 ### `get_publication_outlook`
 
@@ -553,7 +564,7 @@ The common ones:
 | "Population counts (Census) aren't loaded yet …" | `get_rate` has no denominator on this setup | Use `get_series`, or a published rate |
 | "… could not be reached to download …" | A restricted source (WHO) is fetched from the publisher, and the publisher's site didn't answer | Try again in a few minutes |
 | "The hub release … has no file …" or "… does not list …" | The hub release the server reads from is incomplete | Try again later, or [open an issue](https://github.com/jtouley/health-data-registry/issues) |
-| "The index … isn't built yet" | `find_prior_work` is coming | Search PubMed |
+| "The abstract index doesn't hold …" | `find_prior_work`: that conference, or those years, aren't indexed; the answer lists what is | Ask for a conference and years listed, or search PubMed |
 | "The open data hub … could not be reached …" | The hub didn't answer just then (a passing outage or no internet) | Check the connection and try again in a few minutes |
 | "The open data hub … has no published release yet" | The hub this setup reads has never published a data release, so retrying won't help | Run the [Something's wrong](helpers.md#somethings-wrong) helper; nothing was guessed |
 | "This setup has reading data turned off for …" | This installation reads neither the hub (`HDR_HUB=off`) nor the publisher live (`HDR_FETCH_AT_RUN_TIME=0`), and has no local copy | Run the [Something's wrong](helpers.md#somethings-wrong) helper; whoever installed it removes whichever of the two settings is there |

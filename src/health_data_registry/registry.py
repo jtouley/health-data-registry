@@ -1347,9 +1347,12 @@ def _text(value: Any) -> str | None:
 # count: a frequency count, added up. running_count: a running total (year to date), added across places only at
 # a single value of the dimensions in the metric's single_value_of. maximum: a published maximum, never added.
 # running_rate: a published rate that runs within a period (a season's cumulative rate to date), never added; a
-# cumulative_latest metric reads it at the period's last week, as it reads a running_count.
+# cumulative_latest metric reads it at the period's last week, as it reads a running_count. record_count: how many
+# records there are, one per distinct value of its column (the record's key, e.g. an abstract's DOI), never a
+# number the publisher sent; summed by counting those values.
 MeasureKind = Literal[
     "count",
+    "record_count",
     "running_count",
     "maximum",
     "rate",
@@ -1680,7 +1683,7 @@ class SemanticModel(_Strict):
                 raise ValueError(f"metric {metric.name} names unknown measure {metric.measure}")
             # The spec's core rule: sum a frequency count, never sum a rate, an estimate or a maximum; a running
             # total only at one value of its order (single_value_of).
-            if metric.aggregation == "sum" and m.kind not in ("count", "running_count"):
+            if metric.aggregation == "sum" and m.kind not in ("count", "running_count", "record_count"):
                 raise ValueError(f"metric {metric.name} would sum a {m.kind}; only counts may be summed")
             if metric.aggregation == "sum" and m.kind == "running_count" and not metric.single_value_of:
                 raise ValueError(
@@ -2279,7 +2282,16 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     for m in semantic.measures:
         if m.column not in cols:
             raise RegistryError(f"{entry.id}: measure {m.name} uses unknown column {m.column}")
-        if contract.column(m.column).role != "measure":
+        if m.kind == "record_count":
+            # A record count counts distinct keys, so its column is the contract's one-column primary key.
+            keys = [str(p.get("name")) for o in contract.raw.get("schema") or [] for p in o.get("properties") or []
+                    if p.get("primaryKey") is True]  # fmt: skip
+            if keys != [m.column]:
+                raise RegistryError(
+                    f"{entry.id}: record_count measure {m.name} must count the contract's one-column primary key, "
+                    f"not {m.column}"
+                )
+        elif contract.column(m.column).role != "measure":
             raise RegistryError(
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )

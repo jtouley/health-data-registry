@@ -1,34 +1,58 @@
 dataset: apic_abstracts
-version: 0.1.0
+version: 0.2.0
 dimensions:
 - name: doi
   column: doi
   type: categorical
   description: The abstract's DOI.
+  non_additive: false
+- name: conference
+  column: conference
+  type: categorical
+  description: The conference the abstract was presented at.
+  non_additive: false
 - name: year
   column: year
   type: time
   description: Conference year.
+  grain: year
+  non_additive: false
 - name: abstract_tier
   column: abstract_tier
   type: categorical
   description: Whether the abstract's text may be public, private or only linked.
+  non_additive: false
 - name: condition
   column: condition_tags
   type: categorical
-  description: Conditions named, by our word rules.
+  description: Conditions named, by our word rules; one value is an abstract's whole set of tags, joined with '; ' (find_prior_work counts by single tag).
+  non_additive: false
 - name: design
   column: design_tags
   type: categorical
-  description: Study designs named, by our word rules.
+  description: Study designs named, by our word rules; one value is an abstract's whole set of tags, joined with '; '.
+  non_additive: false
 - name: data_source
   column: data_source_tags
   type: categorical
-  description: Kinds of data named, by our word rules.
+  description: Kinds of data named, by our word rules; one value is an abstract's whole set of tags, joined with '; '.
+  non_additive: false
 - name: geography
   column: geography_tags
   type: categorical
-  description: Countries and regions named, by our word rules.
-measures: []
-metrics: []
+  description: Countries and regions named, by our word rules; one value is an abstract's whole set of tags, joined with '; '.
+  non_additive: false
+measures:
+- name: abstracts
+  column: doi
+  kind: record_count
+  unit: abstracts
+  description: Abstracts in the index, each DOI counted once.
+  added_up: "how many abstracts, each DOI counted once; a year or conference the index doesn't hold is missing, never 0"
+metrics:
+- name: abstract_count
+  description: How many abstracts the index holds, by conference, year or tag set; each DOI counted once.
+  measure: abstracts
+  aggregation: sum
+  exclude_total_rows: false
 series: []
