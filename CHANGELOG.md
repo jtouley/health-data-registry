@@ -241,6 +241,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The sealed TEST workflow (still started only by hand) fills in any input left blank but `base_commit`: the
+  current ciphertext named in `eval/sealed_test.toml`, the commit the run started on, and a wave named by the date
+  and short sha. A run with nothing filled in still decrypts TEST and is logged as one use of it.
+  `EVAL_TEST_KEY` may hold the whole file `age-keygen` writes as well as its key line, in `sealed-test.yml`,
+  `routing.yml` and `eval.sealed_run decrypt`; only the key line reaches age, and the value is never printed.
+  `golive_run unseal` still hands age the whole identity it is given.
+
 - The sources read live and never stored (WHO GHO tuberculosis and HIV, the three Detroit dashboards, the MDHHS
   measles map) now have the same staging, intermediate and mart models as a stored source, run in memory on each
   live read (the maintainer's decision of 2 Dec 2026). Answers come from the mart: every row the publisher sent,
