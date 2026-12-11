@@ -1,0 +1,146 @@
+# 0.1.0: first draft. MDHHS's printed figures, read as published: cases and MDHHS's own rates, never added across
+# places, sexes or infections. Michigan's rows are MDHHS's statewide figures, never summed from the counties.
+dataset: mdhhs_sti_county
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  non_additive: true
+  non_additive_reason: "Michigan's row is MDHHS's own statewide figure, never the sum of the counties"
+  description: "Michigan, or one of its 83 counties."
+- name: section
+  column: section
+  type: categorical
+  non_additive: true
+  non_additive_reason: "different infections and statistics, and primary and secondary syphilis is part of all syphilis"
+  description: "The infection and statistic block as MDHHS prints it, e.g. 'Number of Chlamydia Cases (Numbers by Age)'."
+- name: statistic
+  column: statistic
+  type: categorical
+  non_additive: true
+  non_additive_reason: cases and rates are different measures
+  description: "N for cases, R for rates per 100,000."
+- name: sex
+  column: sex
+  type: categorical
+  non_additive: true
+  non_additive_reason: "Total includes unknown sex, so it is not Male plus Female"
+  description: "Total, Male, Female or Female/Male Ratio."
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: cases
+  column: value
+  kind: count
+  unit: cases
+  description: "Reported cases among residents, as MDHHS prints them (the case pages)."
+- name: rate
+  column: value
+  kind: rate
+  unit: "per 100,000 population"
+  description: "MDHHS's rate per 100,000 population of the sex in the place (the rate pages)."
+metrics:
+- name: case_counts
+  description: "Reported cases of one infection in one place, sex and year, as MDHHS printed them; never added across places,\
+    \ sexes or infections."
+  measure: cases
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - "statistic = 'N'"
+  - "sex <> 'Female/Male Ratio'"
+  uncertainty: none
+  uncertainty_reason: A count of reported cases; MDHHS prints no interval for it.
+- name: published_rates
+  description: "MDHHS's rate per 100,000 of one infection in one place, sex and year, as printed; never added or averaged."
+  measure: rate
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - "statistic = 'R'"
+  uncertainty: none
+  uncertainty_reason: "MDHHS prints a margin after each rate but doesn't say what it is, so no interval is shown here; the\
+    \ margin is kept exactly as MDHHS printed it."
+series:
+- condition: Chlamydia
+  label: "Chlamydia, reported cases, Michigan residents by county of residence (MDHHS)"
+  metric: case_counts
+  measure: cases
+  filters:
+    section: Number of Chlamydia Cases (Numbers by Age)
+    sex: Total
+  location_dimension: place
+  time_dimension: year
+- condition: Chlamydia
+  label: "Chlamydia, rate per 100,000 (MDHHS's own), Michigan residents by county of residence (MDHHS)"
+  metric: published_rates
+  measure: rate
+  filters:
+    section: Rate of Chlamydia Cases (Rates by Age)
+    sex: Total
+  location_dimension: place
+  time_dimension: year
+- condition: Gonorrhea
+  label: "Gonorrhea, reported cases, Michigan residents by county of residence (MDHHS)"
+  metric: case_counts
+  measure: cases
+  filters:
+    section: Number of Gonorrhea Cases (Numbers by Age)
+    sex: Total
+  location_dimension: place
+  time_dimension: year
+- condition: Gonorrhea
+  label: "Gonorrhea, rate per 100,000 (MDHHS's own), Michigan residents by county of residence (MDHHS)"
+  metric: published_rates
+  measure: rate
+  filters:
+    section: Rate of Gonorrhea Cases (Rates by Age)
+    sex: Total
+  location_dimension: place
+  time_dimension: year
+- condition: Primary and secondary syphilis
+  label: "Primary and secondary syphilis, reported cases, Michigan residents by county of residence (MDHHS)"
+  metric: case_counts
+  measure: cases
+  filters:
+    section: "Number of Primary & Secondary Syphilis Cases (Numbers by Age)"
+    sex: Total
+  location_dimension: place
+  time_dimension: year
+- condition: Primary and secondary syphilis
+  label: "Primary and secondary syphilis, rate per 100,000 (MDHHS's own), Michigan residents by county of residence (MDHHS)"
+  metric: published_rates
+  measure: rate
+  filters:
+    section: "Rate of Primary & Secondary Syphilis Cases (Rates by Age)"
+    sex: Total
+  location_dimension: place
+  time_dimension: year
+- condition: All syphilis
+  label: "All syphilis, reported cases, Michigan residents by county of residence (MDHHS)"
+  metric: case_counts
+  measure: cases
+  filters:
+    section: Number of All Syphilis Cases (Numbers by Age)
+    sex: Total
+  location_dimension: place
+  time_dimension: year
+- condition: All syphilis
+  label: "All syphilis, rate per 100,000 (MDHHS's own), Michigan residents by county of residence (MDHHS)"
+  metric: published_rates
+  measure: rate
+  filters:
+    section: Rate of All Syphilis Cases (Rates by Age)
+    sex: Total
+  location_dimension: place
+  time_dimension: year
+breakdowns:
+- by: sex
+  dimension: sex
+  label: "{label}, {value}"
+  source: "MDHHS's own sex rows on every page (Total, Male, Female)"

@@ -1,0 +1,48 @@
+# Hand-written dbt unit tests of cms_hai_state: the generated staging typing (staging.typed_select), the footnote
+# meaning the intermediate model adds (the contract's flagCodes, quoted from CMS's Footnote Crosswalk) and the fact
+# generated from its model contract (fct_cms_hai_state). One file per source, so new-source pull requests don't edit the
+# same file. Staging: an SIR stays the ratio CMS sent; CMS's MM/DD/YYYY dates read as dates (dateFormat); CMS's 'Not
+# Available' becomes empty, never a zero, and its footnote is kept. Intermediate: footnote 5 reads as CMS's words; no
+# footnote reads empty. Fact: every row kept, the place level is 'state', and each row says which statistic it is (the
+# SIR or its lower or upper limit), read from the whole Measure ID.
+version: 2
+unit_tests:
+- name: stg_cms_hai_state_keeps_the_ratio_and_blanks_not_available
+  model: stg_cms_hai_state
+  given:
+  - input: source('raw', 'cms_hai_state')
+    format: sql
+    rows: |
+      select 'TS' as "State", 'HAI_6_SIR' as "Measure ID", 'Clostridium Difficile (C.Diff)' as "Measure Name", '0.665' as "Score", '' as "Footnote", '01/01/2025' as "Start Date", '12/31/2025' as "End Date", 'https://example.invalid/s.csv' as "document_url", 'h' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'TU', 'HAI_1_SIR', 'Central Line Associated Bloodstream Infection (ICU + select Wards)', 'Not Available', '5', '01/01/2025', '12/31/2025', 'https://example.invalid/s.csv', 'h', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+  expect:
+    rows:
+    - {state: TS, measure_id: HAI_6_SIR, score: 0.665, footnote: "", start_date: 2025-01-01, end_date: 2025-12-31}
+    - {state: TU, measure_id: HAI_1_SIR, score: null, footnote: "5", start_date: 2025-01-01, end_date: 2025-12-31}
+- name: int_cms_hai_state_reads_footnote_5_in_cms_words
+  model: int_cms_hai_state
+  given:
+  - input: ref('stg_cms_hai_state')
+    rows:
+    - {state: TU, measure_id: HAI_1_SIR, score: null, footnote: "5"}
+    - {state: TS, measure_id: HAI_6_SIR, score: 0.665, footnote: ""}
+  expect:
+    rows:
+    - {state: TU, footnote_meaning: "Results are not available for this reporting period. (CMS Footnote Crosswalk, footnote 5)", is_total_row: false}
+    - {state: TS, footnote_meaning: null, is_total_row: false}
+- name: fct_cms_hai_state_keeps_every_row_and_names_each_statistic
+  model: fct_cms_hai_state
+  given:
+  - input: ref('int_cms_hai_state')
+    rows:
+    - {state: TS, measure_id: HAI_6_SIR, measure_name: "Clostridium Difficile (C.Diff)", score: 0.665, footnote: "", start_date: 2025-01-01, end_date: 2025-12-31, is_total_row: false, footnote_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {state: TS, measure_id: HAI_6_CILOWER, measure_name: "Clostridium Difficile (C.Diff): Lower Confidence Limit", score: 0.62, footnote: "", start_date: 2025-01-01, end_date: 2025-12-31, is_total_row: false, footnote_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {state: TS, measure_id: HAI_6_CIUPPER, measure_name: "Clostridium Difficile (C.Diff): Upper Confidence Limit", score: 0.712, footnote: "", start_date: 2025-01-01, end_date: 2025-12-31, is_total_row: false, footnote_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {state: TU, measure_id: HAI_1_SIR, measure_name: "Central Line Associated Bloodstream Infection (ICU + select Wards)", score: null, footnote: "5", start_date: 2025-01-01, end_date: 2025-12-31, is_total_row: false, footnote_meaning: "Results are not available for this reporting period. (CMS Footnote Crosswalk, footnote 5)", _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {place: TS, place_level: state, measure: "Clostridium Difficile (C.Diff)", statistic: standardized infection ratio, value: 0.665, period_end: 2025-12-31}
+    - {place: TS, place_level: state, measure: "Clostridium Difficile (C.Diff): Lower Confidence Limit", statistic: lower confidence limit, value: 0.62, period_end: 2025-12-31}
+    - {place: TS, place_level: state, measure: "Clostridium Difficile (C.Diff): Upper Confidence Limit", statistic: upper confidence limit, value: 0.712, period_end: 2025-12-31}
+    - {place: TU, place_level: state, measure: "Central Line Associated Bloodstream Infection (ICU + select Wards)", statistic: standardized infection ratio, value: null, period_end: 2025-12-31}
