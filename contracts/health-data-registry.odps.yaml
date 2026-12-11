@@ -101,6 +101,13 @@ outputPorts:
     contractId: cdc_arln_cauris
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_covid_variants
+    description: SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_covid_variants
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_fluvaxview_coverage
     description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
     type: tables

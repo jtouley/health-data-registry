@@ -21,6 +21,7 @@ from health_data_registry import deadline
 from health_data_registry.registry import (
     Column,
     Dataset,
+    Dimension,
     Metric,
     Registry,
     Uncertainty,
@@ -377,18 +378,32 @@ def compile_metric(
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
-        sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
+        newest = newest_release_sql(metric, dims, group_by, group_cols, filters or {})
+        if newest:
+            sel.append(f"{_q(dims[str(metric.newest_release)].column)} AS release")
+            out_cols = [*out_cols, "release"]
+        sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}{newest}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " ORDER BY ALL"
         method = (
-            f"{measure.name} as published ({measure.kind}); not summed. A row whose published cell is empty says "
-            "so in not_published (suppressed or not published), never a blank read as a value."
-        ) + (
-            " Lower and upper are the publisher's own uncertainty bounds."
-            if bounds
-            else f" No uncertainty bounds: {metric.uncertainty_reason}"
-            if metric.uncertainty == "none"
-            else ""
+            (
+                f"{measure.name} as published ({measure.kind}); not summed. A row whose published cell is empty says "
+                "so in not_published (suppressed or not published), never a blank read as a value."
+            )
+            + (
+                f" Each figure is read from the publisher's newest release that has it ({metric.newest_release}, "
+                "in the release column); the earlier releases' figures for the same period stay in the table, never "
+                "combined with it."
+                if newest
+                else ""
+            )
+            + (
+                " Lower and upper are the publisher's own uncertainty bounds."
+                if bounds
+                else f" No uncertainty bounds: {metric.uncertainty_reason}"
+                if metric.uncertainty == "none"
+                else ""
+            )
         )
     return CompiledMetric(sql=sql, params=params, columns=out_cols, method=method)
 
@@ -491,6 +506,28 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
 # (published.incomplete_period, analysis._in_progress).
 RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
+
+
+def newest_release_sql(
+    metric: Metric,
+    dims: Mapping[str, Dimension],
+    group_by: Sequence[str],
+    group_cols: Sequence[str],
+    filters: Mapping[str, FilterValue],
+) -> str:
+    """The QUALIFY clause that keeps, in each answer group, only the rows of the newest release that has it.
+
+    Empty when the metric names no release dimension, or the question already holds the release to one value or
+    asks for each release on its own row (then nothing is picked). The newest release is chosen per group, among
+    the rows the question's filters keep, so a period the latest release no longer carries is read from the last
+    release that does.
+    """
+    name = metric.newest_release
+    if name is None or name in group_by or is_single_value(filters.get(name)):
+        return ""
+    rel = _q(dims[name].column)
+    over = f"PARTITION BY {', '.join(_q(c) for c in group_cols)}" if group_cols else ""
+    return f" QUALIFY {rel} = max({rel}) OVER ({over})"
 
 
 def _compile_cumulative(

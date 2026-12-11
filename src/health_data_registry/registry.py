@@ -1333,6 +1333,11 @@ class Metric(_Strict):
     # count different things (Detroit within Michigan; one condition and another): each answer row then holds one
     # value of them, by a filter or by grouping. The compiler refuses the metric otherwise.
     single_value_of: list[str] = Field(default_factory=list)
+    # The dimension naming the publisher's release (CDC's variant table: creation_date), for a table that publishes
+    # every period again in each release, each time as a new estimate. A reading of one period is the figure from
+    # the newest release that has it; the earlier releases' figures stay in the table, never combined with it.
+    # Only for a figure read as published (aggregation none).
+    newest_release: str | None = None
 
 
 def _check_asked_with(words: list[str]) -> list[str]:
@@ -1566,6 +1571,14 @@ class SemanticModel(_Strict):
                 raise ValueError(
                     f"metric {metric.name}: order_by and restated_by only apply to cumulative_latest"
                 )
+            if metric.newest_release is not None:
+                if metric.aggregation != "none":
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release only applies to a figure read as published "
+                        "(aggregation none)"
+                    )
+                if metric.newest_release not in {d.name for d in self.dimensions}:
+                    raise ValueError(f"metric {metric.name}: newest_release names unknown dimension")
             _check_uncertainty(metric, m, measures)
         dims = {d.name: d for d in self.dimensions}
         for b in self.breakdowns:

@@ -2118,6 +2118,12 @@ def series_rows(
             status = "suppressed or not published: the publisher's cell for this row is empty"
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
+        if get(r, "release") is not None:
+            # A table that publishes every period again in each release: say which release this figure is from.
+            status += (
+                f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
+                "earlier releases' figures for it are in the table (query_sql)"
+            )
         rows.append(
             SeriesRow(label, year, r[n_keys], status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
@@ -2591,7 +2597,8 @@ def source_without_series(registry: Registry, source_id: str, fmt: Fmt) -> Out |
             next_step="Use list_sources to see each source's id, then ask again with one of them.",
         )
     ds = registry.get(source_id)
-    if ds.semantic.series:
+    # A generic series reads any catalogued condition label, so a source with only generic series has series too.
+    if ds.semantic.series or (ds.semantic.generic_series and ds.entry.conditions.labels):
         return None
     e = ds.entry
     if e.shape == "registry":
