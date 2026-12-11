@@ -181,8 +181,15 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: cdc_nndss_weekly
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_nndss_annual_tables
+    description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nndss_annual_tables
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nssp_ed_trajectories
@@ -216,15 +223,22 @@ outputPorts:
   - name: cdc_nrevss_positivity
     description: NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_nrevss_positivity
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_schoolvaxview_kindergarten
     description: SchoolVaxView vaccination coverage and exemptions among kindergartners, by state and school year.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_schoolvaxview_kindergarten
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_adult_vax_coverage
+    description: AdultVaxView (BRFSS) pneumococcal, tetanus and zoster vaccination coverage among adults, by place, survey year, age group and race and Hispanic origin.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_adult_vax_coverage
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_covid_adult_coverage
