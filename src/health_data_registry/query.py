@@ -39,6 +39,7 @@ from health_data_registry.sql_guard import (
     run_guarded,
     weekly_sum_message,
 )
+from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
 
 MAX_ROWS = 5000
@@ -57,7 +58,6 @@ NEXT_STEPS: dict[str, str] = {
     "no_snapshot": "Run the Something's wrong helper, which walks you through loading this source again.",
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
-    "no_sex_split": "Ask again without sex.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
@@ -91,14 +91,38 @@ NEXT_STEPS: dict[str, str] = {
     "with refresh, or remove that source's folder from the local lake so the published release is read "
     "instead.",
     "too_much_memory": "Ask again for fewer columns, fewer groups or a shorter span of years.",
+    "contract_mismatch": "Ask suggest_datasets which other sources answer the question, or run the server on your "
+    "own computer, which reads the source from the publisher; the maintainer rebuilds the release.",
+    "no_release": "Run the server on your own computer (see the setup guide), which can load the sources itself.",
+    "hub_unreachable": "Try again in a few minutes; the open data release could not be reached.",
+    "hub_missing_file": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "hub_hash_mismatch": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "hub_bad_manifest": "Run the Something's wrong helper, so the maintainer can rebuild the release.",
+    "no_rows": "Use describe_dataset to see the years, places and conditions the source holds, and ask for one of them.",
+    "unknown_column": "Use describe_dataset to see the source's columns, and ask again with one of them.",
+    "unknown_dimension": "Use describe_dataset to see the values you can filter on, and ask again with one of them.",
+    "unknown_metric": "Use describe_dataset to see the figures the source gives, and ask again with one of them.",
+    "unknown_table": "Use search_datasets to find the source_id, and query that table by its source_id.",
+    "empty_filter": "Ask again with at least one value to filter on, or without that filter.",
+    "publisher_layout_changed": "Read the figures on the publisher's own page for now (get_provenance gives the "
+    "link), and run the Something's wrong helper so the maintainer hears of it.",
+    "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
+    "(see the setup guide), which can load this source.",
+    "modelled_measure": "Run the outside_registry call with the IHME GBD connector. For observed counts here, ask "
+    "get_series for the condition without the modelled measure.",
+    "served_as_other_measure": "Use get_series to read the figures as the publisher gives them.",
+    "no_breakdown": "Ask again without that subgroup, or for one of the groups listed as available.",
+    "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
+    "the published papers.",
+    "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
 
-# query_sql's own refusals (sql_guard.SqlRefused) reuse the codes too_large and too_slow for a different cause than
-# the hosted call limits above, so they have their own next steps.
+# query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
+# the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
 SQL_NEXT_STEPS: dict[str, str] = {
     "too_large": "Ask for fewer values joined together, or split the question into smaller ones that return the "
     "parts as separate rows or columns.",
-    "too_slow": "Compare the values with =, LIKE or ILIKE instead.",
+    "slow_function": "Compare the values with =, LIKE or ILIKE instead.",
 }
 SQL_NEXT_STEP = "Use get_series, get_rate or describe_dataset, which answer most questions without SQL."
 
@@ -286,6 +310,13 @@ def compile_metric(
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
         )
+    # A period the publisher marks (STI Surveillance's '2024*') says what its footnote says the mark means.
+    marked = [
+        (g, ds.contract.column(dims[g].column))
+        for g in group_by
+        if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_marks
+    ]
+    mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
     where = where + period_where
     params = params + period_params
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
@@ -310,6 +341,9 @@ def compile_metric(
             sel.append(
                 f"string_agg(DISTINCT {f_col}, ', ' ORDER BY {f_col}) FILTER (WHERE {is_empty}) AS flag"
             )
+        if mark_sel:
+            sel += mark_sel
+            out_cols = [*out_cols, "period_mark"]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
@@ -340,6 +374,9 @@ def compile_metric(
         # beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
+        if mark_sel:
+            sel += mark_sel
+            out_cols = [*out_cols, "period_mark"]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " ORDER BY ALL"
@@ -428,6 +465,17 @@ def label_key_sql(expr: str, renamed: Sequence[tuple[str, str]] = ()) -> str:
         return key
     whens = " ".join(f"WHEN {_lit(label_key(a))} THEN {_lit(label_key(b))}" for a, b in renamed)
     return f"CASE {key} {whens} ELSE {key} END"
+
+
+def period_mark_sql(column: Column, expr: str) -> str:
+    """SQL for what a marked period's mark means, from the contract's periodMarks: "'*' = <the publisher's
+    footnote>" when the period ends with a declared mark, else NULL. The period itself is never changed."""
+    whens = " ".join(
+        f"WHEN ends_with(CAST({expr} AS VARCHAR), {_lit(m)}) AND CAST({expr} AS VARCHAR) <> {_lit(m)} "
+        f"THEN {_lit(f"'{m}' = {why} (the publisher's footnote)")}"
+        for m, why in column.period_marks
+    )
+    return f"CASE {whens} END" if whens else "NULL"
 
 
 def _flag_text(flag: Column | None, code_sql: str) -> str:
@@ -649,6 +697,7 @@ class Engine:
     _hub_files: dict[str, tuple[Path, Manifest]] = field(default_factory=dict)
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
+    _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
     )  # lake snapshots that failed their checks
@@ -687,7 +736,7 @@ class Engine:
         if self._con is not None:
             return self._con
         from health_data_registry.isolation import Source
-        from health_data_registry.live import load_live
+        from health_data_registry.live import live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         con = duckdb.connect(":memory:")
@@ -725,7 +774,13 @@ class Engine:
                 if table is None:
                     continue  # restricted sources are never read from disk, even a maintainer's lake
                 try:
-                    report = load_live(con, ds, table.records)
+                    report = load_live(con, ds, table.records, provenance=live_provenance(table.manifest))
+                except ContractLayoutRefused:  # the publisher's fields changed: trying again won't help
+                    del self._live[ds.id]
+                    self._live_failed.add(ds.id)
+                    self._live_layout.add(ds.id)
+                    self._unchecked.pop(ds.id, None)
+                    continue
                 except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
                     del self._live[ds.id]
                     self._live_failed.add(ds.id)
@@ -748,7 +803,15 @@ class Engine:
                     silver=report.staging.as_dict(),
                     quality=report.quality.as_dict(),
                 )
-                sources.append(Source("live", ds.id, ds=ds, records=table.records))
+                sources.append(
+                    Source(
+                        "live",
+                        ds.id,
+                        ds=ds,
+                        records=table.records,
+                        provenance=live_provenance(table.manifest),
+                    )
+                )
             elif (found := self._lake_snapshot(ds)) is not None:
                 path, manifest = found
                 if not self._attach_lake(con, ds, path, manifest):
@@ -1000,6 +1063,14 @@ class Engine:
             raise QueryRefused("quality_not_run", why)  # the next question reads the table afresh
         if m is None and dataset_id in self._live_failed:
             self._live_failed.discard(dataset_id)  # the next question reads the publisher afresh
+            if dataset_id in self._live_layout:
+                self._live_layout.discard(dataset_id)
+                raise QueryRefused(
+                    "publisher_layout_changed",
+                    f"{ds.entry.publisher if ds else 'The publisher'} no longer sends every field the contract for "
+                    f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
+                    "again won't help until a maintainer updates the contract; other sources are not affected.",
+                )
             raise QueryRefused(
                 "publisher_bad_table",
                 f"{ds.entry.publisher if ds else 'The publisher'} sent a table for {dataset_id} that could not be "
@@ -1091,6 +1162,39 @@ class Engine:
             self._con = None
         if release_hub and hasattr(self.hub, "release_files"):
             self.hub.release_files()
+
+    def not_served_reason(self, dataset_id: str) -> str | None:
+        """Why this server can't read a source at all, in plain words, or None when it can (or it can't tell
+        without reading the publisher). Never downloads data: at most the hub release's manifest, which a hosted
+        server reads anyway."""
+        ds = self.registry.get(dataset_id)
+        try:
+            self.connect()
+        except (duckdb.Error, OSError, QueryRefused):
+            return None
+        if dataset_id in self.manifests or ds.entry.tier == "private":
+            return None
+        if not ds.entry.licence.redistribution:
+            return (
+                None
+                if self.fetch_at_run_time
+                else "isn't served by this server (reading it live is turned off)"
+            )
+        if self.hub is None:
+            return "isn't served by this server (no local copy and no open data release is set up)"
+        from health_data_registry.hub import HubError
+
+        try:
+            sm = (self.hub.release().get("sources") or {}).get(dataset_id) or {}
+        except (
+            HubError,
+            OSError,
+            ValueError,
+        ):  # an unreadable release is told when a figure is asked, not here
+            return None
+        if not sm.get("hosted"):
+            return "isn't served by this server (it isn't in the open data release this server reads)"
+        return None
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
         """Where a source's numbers come from, without downloading anything: origin, contract, product, release."""
