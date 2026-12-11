@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import zipfile
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -136,14 +137,13 @@ class _Site:
         return self
 
     def declared_for(self, source: Any) -> Any:
-        def send() -> list[RawFetch]:
-            out = []
+        def send(url: str) -> Iterator[RawFetch]:
+            # As crawl.fetcher's: called with the checked api_url, one fetch per body as each answer is read.
             for i, body in enumerate(source.config().request.payloads()):
-                raw = fetch_of(source.api_url, self.answers[i])
-                out.append(RawFetch(url=raw.url, content=raw.content, sha256=raw.sha256,
-                                    retrieved_at=raw.retrieved_at, method="POST", request_index=i,
-                                    request_sha256=hashlib.sha256(body).hexdigest()))  # fmt: skip
-            return out
+                raw = fetch_of(url, self.answers[i])
+                yield RawFetch(url=raw.url, content=raw.content, sha256=raw.sha256,
+                               retrieved_at=raw.retrieved_at, method="POST", request_index=i,
+                               request_sha256=hashlib.sha256(body).hexdigest())  # fmt: skip
 
         return send
 
