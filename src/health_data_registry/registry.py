@@ -768,6 +768,11 @@ class Column:
     # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
     # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
     period_marks: tuple[tuple[str, str], ...] = ()
+    # customProperties.valueBands on a whole-number dimension column: the publisher's or a published standard's named
+    # groups of its values, each label with its lowest and highest value (highest None: and over), e.g. single years
+    # of age grouped into the 2000 US standard population's eleven age groups. A metric grouped or filtered by the
+    # column reads the group's label (query.value_band_sql); the stored values are never changed.
+    value_bands: tuple[tuple[str, int, int | None], ...] = ()
 
     def period_mark(self, value: object) -> tuple[str, str] | None:
         """The declared mark a period value ends with and what it means, or None."""
@@ -999,6 +1004,40 @@ def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
     return is_, is_not
 
 
+def _value_bands(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, int, int | None], ...]:
+    """customProperties.valueBands: [{label, low, high}] on a whole-number dimension column, in order, never
+    overlapping (high omitted only on the last: 'and over'). Refused otherwise, so a group can't count a value twice."""
+    if value is None:
+        return ()
+    if ptype not in ("BIGINT", "INTEGER") or role != "dimension" or not isinstance(value, list) or not value:
+        raise RegistryError(
+            f"{where}: valueBands is a list of {{label, low, high}} groups on a whole-number dimension column"
+        )
+    out: list[tuple[str, int, int | None]] = []
+    for i, band in enumerate(value):
+        if not isinstance(band, Mapping) or set(band) - {"label", "low", "high"}:
+            raise RegistryError(f"{where}: each valueBands entry is {{label, low, high}}")
+        label, low, high = band.get("label"), band.get("low"), band.get("high")
+        last = i == len(value) - 1
+        if (
+            not isinstance(label, str)
+            or not label.strip()
+            or not isinstance(low, int)
+            or isinstance(low, bool)
+            or (high is None and not last)
+            or (high is not None and (not isinstance(high, int) or isinstance(high, bool) or high < low))
+            or (out and (out[-1][2] is None or low <= out[-1][2]))
+        ):
+            raise RegistryError(
+                f"{where}: valueBands groups are labelled, in increasing order and never overlapping; only the "
+                "last may leave out high ('and over')"
+            )
+        out.append((label.strip(), low, high))
+    if len({b[0] for b in out}) != len(out):
+        raise RegistryError(f"{where}: valueBands repeats a label")
+    return tuple(out)
+
+
 def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if doc.get("kind") != "DataContract":
         raise RegistryError(f"{expected_id}: contract kind must be DataContract")
@@ -1087,6 +1126,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
                 "mark the publisher writes after a period to its footnote's words"
             )
+        bands = _value_bands(cp.get("valueBands"), ptype, role, f"{expected_id}.{name}")
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
             raise RegistryError(
@@ -1123,6 +1163,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
+                value_bands=bands,
             )
         )
     if not cols:

@@ -226,12 +226,17 @@ def compile_metric(
             )
         return dims[name].column
 
+    def dim_sql(name: str) -> str:
+        """A dimension as SQL: its column, or the label of the declared group its value falls in (valueBands)."""
+        column = ds.contract.column(dim(name))
+        return value_band_sql(column) if column.value_bands else _q(column.name)
+
     where: list[str] = [f"({f})" for f in metric.filters]
     params: list[Any] = []
     if metric.exclude_total_rows and ds.contract.total_rows:
         where.append(f"NOT coalesce(({ds.contract.total_rows}), false)")
     for name, value in (filters or {}).items():
-        col = _q(dim(name))
+        col = dim_sql(name)
         if isinstance(value, list | tuple):
             if not value:
                 raise QueryRefused("empty_filter", f"filter {name} has no values")
@@ -295,7 +300,7 @@ def compile_metric(
             f"Use describe_dataset on {ds.id} to see the values you can choose, then ask again for {one}, or ask "
             "to see each one on its own row.",
         )
-    select_dims = [f"{_q(c)} AS {_q(g)}" for g, c in zip(group_by, group_cols, strict=True)]
+    select_dims = [f"{dim_sql(g)} AS {_q(g)}" for g in group_by]
     m_col = _q(measure.column)
     bounds: list[tuple[str, str]] = []
     if isinstance(metric.uncertainty, Uncertainty):
@@ -476,6 +481,19 @@ def period_mark_sql(column: Column, expr: str) -> str:
         for m, why in column.period_marks
     )
     return f"CASE {whens} END" if whens else "NULL"
+
+
+def value_band_sql(column: Column) -> str:
+    """SQL for the declared group (valueBands) a whole-number value falls in: its label, or NULL for a value in no
+    group. The stored value is never changed; a metric grouped or filtered by the column reads the label."""
+    col = _q(column.name)
+    whens = " ".join(
+        f"WHEN {col} BETWEEN {low} AND {high} THEN {_lit(label)}"
+        if high is not None
+        else f"WHEN {col} >= {low} THEN {_lit(label)}"
+        for label, low, high in column.value_bands
+    )
+    return f"(CASE {whens} END)"
 
 
 def _flag_text(flag: Column | None, code_sql: str) -> str:

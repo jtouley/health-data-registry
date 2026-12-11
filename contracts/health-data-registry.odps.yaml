@@ -283,6 +283,13 @@ outputPorts:
     contractId: census_county_pop
     customProperties:
       - {property: hosted, value: true}
+  - name: census_state_pop_age
+    description: Census Bureau state resident population estimates by single year of age, sex, race and Hispanic origin, the denominator for age-specific and age-adjusted rates.
+    type: tables
+    version: 0.1.0
+    contractId: census_state_pop_age
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_sti_annual
     description: Reported cases of chlamydia, gonorrhea and total syphilis in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
     type: tables

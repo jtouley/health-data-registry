@@ -91,6 +91,21 @@ def test_counts_that_are_all_empty_do_not_read_as_ones() -> None:
     check_grain("t", ["Age", "Sex", "Count"], rows)
 
 
+def test_a_census_population_by_single_year_of_age_passes() -> None:
+    # SC-EST2025-ALLDATA6 after its pivot: an exact age, sex, race and origin per row, and a population estimate.
+    fields = ["SUMLEV", "STATE", "NAME", "SEX", "ORIGIN", "RACE", "AGE", "YEAR", "POPESTIMATE"]
+    rows = [
+        {"SEX": "0", "ORIGIN": "0", "RACE": "1", "AGE": a, "POPESTIMATE": str(5_000 + a)} for a in range(86)
+    ]
+    check_grain("census", fields, rows)
+
+
+def test_a_population_column_of_ones_is_still_one_row_per_person() -> None:
+    rows = [{"Age": 30 + i, "Sex": "F", "Population": 1} for i in range(3)]
+    with pytest.raises(RowLevelRefused, match="counts 1 on most rows"):
+        check_grain("t", ["Age", "Sex", "Population"], rows)
+
+
 def test_a_text_count_is_not_a_one() -> None:
     check_grain("t", ["Age", "Sex", "Count"], [{"Age": 1, "Sex": "F", "Count": "<6"}])
 
@@ -114,7 +129,8 @@ def test_person_fields(field: str, person: bool) -> None:
 @pytest.mark.parametrize(
     ("field", "measure"),
     [("SUM(Cases)", True), ("CNTD(Id)", True), ("Rate", True), ("Case Count", True), ("Year", False),
-     ("Sex", False), ("Percent of total", True)],
+     ("Sex", False), ("Percent of total", True), ("POPESTIMATE", True), ("Population", True),
+     ("Pop", False)],
 )  # fmt: skip
 def test_measure_fields(field: str, measure: bool) -> None:
     assert is_measure_field(field) is measure

@@ -20,8 +20,8 @@ fields as much as ``Sex`` and ``ZIP``. A table is refused when any of these hold
   row per case again. A count-like name ("Value", "Number", "Total") never silences this; only the values do.
 
 Aggregate tables pass: "Age Group, Sex, Cases" has grouped ages and real counts, and an age bound ("Age <5 years")
-or "All ages" is a group of ages too; "Year, Rate" has no
-person-level field. The check reads field names (and, for the last rule, the count values), and a refusal
+or "All ages" is a group of ages too; "Year, Rate" has no person-level field; and a population estimate ("Age,
+Sex, Race, POPESTIMATE", Census's people per single year of age) is a count, whose values the last rule still reads. The check reads field names (and, for the last rule, the count values), and a refusal
 names fields only, never a value.
 """
 
@@ -95,7 +95,7 @@ _PERSON_KINDS: Final = (
 _MEASURE: Final = re.compile(
     r"(^|_)(count|counts|cases|case_count|deaths|number|num|n|total|totals|sum|cnt|freq|frequency|rate|rates|"
     r"percent|pct|proportion|incidence|prevalence|records|number_of_records|value|visits|admissions|"
-    r"hospitalizations|share|ratio)($|_)"
+    r"hospitalizations|share|ratio|population|popestimate)($|_)"
 )
 # A measure that is a rate or share, not a count of people: its values are never read for "mostly ones".
 _NOT_A_COUNT: Final = re.compile(

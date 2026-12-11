@@ -1,0 +1,43 @@
+# Hand-written dbt unit tests for census_state_pop_age, one file per source like its siblings.
+# 1. The total-row rule (contract totalRows, generated into the intermediate model): a row is a total when its sex
+#    is 0 or its Hispanic origin is 0 (the file layout's Total codes); a row of one sex and one origin is not, and
+#    race has no total code.
+# 2. The dimension (marts): every row is kept with every renamed column; the single year of age stays and the 2000
+#    US standard's age group is written beside it, the edges of each group falling where the source contract's
+#    valueBands put them (0 alone, 1 and 4 together, 84 below 85, 85 and over in the last group); the place key
+#    follows dim_place's grammar (US-<state FIPS>), and a row of a level outside the file layout is not keyed; the
+#    population passes through unchanged.
+version: 2
+unit_tests:
+- name: int_census_state_pop_age_flags_total_codes_of_sex_and_origin
+  model: int_census_state_pop_age
+  given:
+  - input: ref('stg_census_state_pop_age')
+    rows:
+    - {sumlev: "040", state_fips: "26", sex: "0", origin: "1", race: "1", age: 30, year: 2024, population: 100}
+    - {sumlev: "040", state_fips: "26", sex: "1", origin: "0", race: "1", age: 30, year: 2024, population: 60}
+    - {sumlev: "040", state_fips: "26", sex: "1", origin: "2", race: "6", age: 30, year: 2024, population: 7}
+  expect:
+    rows:
+    - {sex: "0", origin: "1", is_total_row: true}
+    - {sex: "1", origin: "0", is_total_row: true}
+    - {sex: "1", origin: "2", is_total_row: false}
+- name: dim_census_state_pop_age_keeps_every_row_and_labels_its_age_group
+  model: dim_census_state_pop_age
+  given:
+  - input: ref('int_census_state_pop_age')
+    rows:
+    - {sumlev: "040", region: "2", division: "3", state_fips: "26", state_name: Michigan, sex: "0", origin: "0", race: "1", age: 0, year: 2021, population: 70000, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {sumlev: "040", region: "2", division: "3", state_fips: "26", state_name: Michigan, sex: "1", origin: "1", race: "2", age: 1, year: 2021, population: 9000, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {sumlev: "040", region: "2", division: "3", state_fips: "26", state_name: Michigan, sex: "2", origin: "2", race: "3", age: 4, year: 2021, population: 300, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {sumlev: "040", region: "3", division: "5", state_fips: "11", state_name: District of Columbia, sex: "0", origin: "0", race: "4", age: 84, year: 2025, population: 500, is_total_row: true, _snapshot_id: s2, _raw_sha256: h2}
+    - {sumlev: "040", region: "3", division: "5", state_fips: "11", state_name: District of Columbia, sex: "0", origin: "0", race: "6", age: 85, year: 2025, population: 0, is_total_row: true, _snapshot_id: s2, _raw_sha256: h2}
+    - {sumlev: "050", region: "2", division: "3", state_fips: "26", state_name: Michigan, sex: "0", origin: "0", race: "5", age: 14, year: 2020, population: 12, is_total_row: true, _snapshot_id: s3, _raw_sha256: h3}
+  expect:
+    rows:
+    - {year: 2021, state_fips: '26', state_name: Michigan, census_region: '2', census_division: '3', sex: '0', hispanic_origin: '0', race: '1', age: 0, age_group: Under 1 year, population: 70000, is_total_row: true, place_key: US-26, period_grain: year, snapshot_id: s1, raw_sha256: h1}
+    - {year: 2021, state_fips: '26', state_name: Michigan, census_region: '2', census_division: '3', sex: '1', hispanic_origin: '1', race: '2', age: 1, age_group: 1-4 years, population: 9000, is_total_row: false, place_key: US-26, period_grain: year, snapshot_id: s1, raw_sha256: h1}
+    - {year: 2021, state_fips: '26', state_name: Michigan, census_region: '2', census_division: '3', sex: '2', hispanic_origin: '2', race: '3', age: 4, age_group: 1-4 years, population: 300, is_total_row: false, place_key: US-26, period_grain: year, snapshot_id: s1, raw_sha256: h1}
+    - {year: 2025, state_fips: '11', state_name: District of Columbia, census_region: '3', census_division: '5', sex: '0', hispanic_origin: '0', race: '4', age: 84, age_group: 75-84 years, population: 500, is_total_row: true, place_key: US-11, period_grain: year, snapshot_id: s2, raw_sha256: h2}
+    - {year: 2025, state_fips: '11', state_name: District of Columbia, census_region: '3', census_division: '5', sex: '0', hispanic_origin: '0', race: '6', age: 85, age_group: 85 years and over, population: 0, is_total_row: true, place_key: US-11, period_grain: year, snapshot_id: s2, raw_sha256: h2}
+    - {year: 2020, state_fips: '26', state_name: Michigan, census_region: '2', census_division: '3', sex: '0', hispanic_origin: '0', race: '5', age: 14, age_group: 5-14 years, population: 12, is_total_row: true, place_key: not keyed (summary level 050), period_grain: year, snapshot_id: s3, raw_sha256: h3}

@@ -1305,10 +1305,15 @@ def _age_adjust_counts(
             ),
             nearest_served=by_age[:8],
         )
-    (cds, cs), (pds, ps) = case_series[0], pop_series[0]
+    (cds, cs) = case_series[0]
     try:
         c_rows, _ = read_series(engine, cds, cs, [location], year, year, [str(cs.age_dimension)])
-        p_rows, _ = read_series(engine, pds, ps, [location], year, year, [str(ps.age_dimension)])
+        # The first population-by-age series that has the place asked (a state series, or the nation's).
+        p_rows: list[Obs] = []
+        for pds, ps in pop_series:
+            p_rows, _ = read_series(engine, pds, ps, [location], year, year, [str(ps.age_dimension)])
+            if p_rows:
+                break
         notes = _source_notes(engine, [cds, pds])
     except QueryRefused as e:
         return refusal(e, fmt)
@@ -1354,14 +1359,22 @@ def _age_adjust_counts(
     n = [float(pops[g] or 0) for g in groups]
     est = stats.direct_standardize(d, n, [weights[g] for g in groups], PER)
     crude = stats.crude_rate(sum(d), sum(n), PER)
-    cols = ["location", "year", "condition", "age_adjusted_rate_per_100k", "lower_95", "upper_95",
-            "crude_rate_per_100k", "cases", "population", "standard", "case_source", "population_source"]  # fmt: skip
+    cols = ["location", "year", "condition", "age_group", "age_adjusted_rate_per_100k", "lower_95", "upper_95",
+            "crude_rate_per_100k", "crude_lower_95", "crude_upper_95", "cases", "population", "standard",
+            "case_source", "population_source"]  # fmt: skip
     place = c_rows[0].place
-    table = [[place, year, cs.label, _sig(est.value), _sig(est.lower), _sig(est.upper), _sig(crude.value), sum(d),
-              sum(n), name, cds.id, pds.id]]  # fmt: skip
+    table = [[place, year, cs.label, "All ages", _sig(est.value), _sig(est.lower), _sig(est.upper),
+              _sig(crude.value), _sig(crude.lower), _sig(crude.upper), sum(d), sum(n), name, cds.id, pds.id]]  # fmt: skip
+    # Each age group's own crude rate (its cases over its population), the figures the adjusted rate weights.
+    labels = {parse_age_group(str(o.extra[0])): str(o.extra[0]) for o in c_rows}
+    for g, cases, pop in zip(groups, d, n, strict=True):
+        band = stats.crude_rate(cases, pop, PER)
+        table.append([place, year, cs.label, labels.get(g, ""), None, None, None, _sig(band.value),
+                      _sig(band.lower), _sig(band.upper), cases, pop, None, cds.id, pds.id])  # fmt: skip
     out_notes = [
         "Method: direct standardisation to the 2000 US standard population, with the gamma (Fay-Feuer) 95% "
-        "interval that NCHS uses.",
+        "interval that NCHS uses. The first row is all ages; each row after it is one age group's crude rate "
+        "(its cases over its population) with an exact Poisson 95% interval.",
         "What this can't say: an age-adjusted rate is a summary for comparing places or years with different age "
         "structures, not the rate anyone actually experienced; it does not adjust for anything but age. "
         + _CANT_SAY_SURVEILLANCE

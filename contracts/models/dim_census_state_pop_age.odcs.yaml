@@ -1,0 +1,159 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_census_state_pop_age
+name: Dimension - Census resident population by state, year, sex, Hispanic origin, race and single year of age
+version: 0.1.0
+status: draft
+domain: denominator
+description:
+  purpose: "The US Census Bureau's estimate of the resident population of each state on July 1 of each year by sex, Hispanic origin, race group and single year of age (census_state_pop_age, Vintage 2025), every row kept, each with the 2000 US standard population's age group it falls in: the denominator of age-specific and age-adjusted infectious-disease rates (hard rule 11). It is a dimension, not a fact: it records no event, describes a population in a year, and other models join to it by place key, year and age group to divide by it."
+  usage: "Read a state's population for one year and age group: keep sex '0' and origin '0' (is_total_row is true on those rows and the rows of their parts are not), then add the 6 race groups and the single years in the age group. Never add a total code's row to the rows of its parts. Never served as a topic of its own. Built by transform/models/marts/dim_census_state_pop_age.sql from int_census_state_pop_age; the source contract (contracts/census_state_pop_age.odcs.yaml) holds every fact about the numbers. The rate tools still read the source's snapshot, not this dimension (issue 131)."
+  limitations: "The same limits as the source contract: point estimates with no published uncertainty, revised in full by each new vintage; resident, not civilian, population; no Puerto Rico or other territories; no all-races row; ages 85 and over are one group."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/census_state_pop_age.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this dimension carries"}
+schema:
+  - name: dim_census_state_pop_age
+    physicalName: dim_census_state_pop_age
+    physicalType: table
+    logicalType: object
+    description: "One row per state, year, sex, Hispanic origin, race group and single year of age: every row of the latest load of census_state_pop_age, none removed, none added. The source contract declares no key, so its candidateKey is watched by a warning-level dbt test until a maintainer confirms it."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: place_key, keyedBy: key}
+          condition: {none: "A population denominator: it has no condition (hard rule 11)."}
+          time: {column: year, grain: year}
+      - {property: source, value: census_state_pop_age}
+      - {property: candidateKey, value: [state_fips, year, sex, hispanic_origin, race, age], description: "One row per state, year, sex, origin, race and single year of age by the publisher's file layout (its sort order), but the source contract declares no key; a warning-level test watches it until a maintainer confirms it."}
+      - {property: totalRows, value: "is_total_row"}
+      - {property: tableShape, value: estimate_table}
+    properties:
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "The reference year: the estimate is of the population on July 1 of this year (2020 to 2025 in Vintage 2025)."
+        customProperties: [{property: role, value: dimension}]
+      - name: state_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Two-digit state FIPS code, as text so the leading zero stays (for example 26 for Michigan)."
+        customProperties: [{property: role, value: dimension}]
+      - name: state_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "State name as the Census Bureau writes it (for example Michigan, District of Columbia)."
+        customProperties: [{property: role, value: attribute}]
+      - name: census_region
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Census region code, as published: 1 Northeast, 2 Midwest, 3 South, 4 West."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: region}]
+      - name: census_division
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Census division code, as published: 1 New England to 9 Pacific."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: division}]
+      - name: sex
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Sex code, as published: 0 both sexes (the total of 1 and 2), 1 male, 2 female."
+        customProperties: [{property: role, value: dimension}]
+      - name: hispanic_origin
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Hispanic origin code, as published: 0 everyone (the total of 1 and 2), 1 not Hispanic, 2 Hispanic. An ethnicity, not a race: Hispanic people may be of any race."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: origin}]
+      - name: race
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Race group code, as published: 1 White alone, 2 Black or African American alone, 3 American Indian or Alaska Native alone, 4 Asian alone, 5 Native Hawaiian and Other Pacific Islander alone, 6 two or more races. No code means all races: the 6 groups add up to it."
+        customProperties: [{property: role, value: dimension}]
+      - name: age
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Age in completed years on July 1, as published: single years 0 to 84, and 85 for 85 years and over."
+        customProperties: [{property: role, value: dimension}]
+      - name: age_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The 2000 US standard population's age group the row's age falls in (Under 1 year, 1-4 years, 5-14 years, then ten-year groups to 75-84 years, and 85 years and over): the groups the source contract declares on age (valueBands) and NCHS uses for age-adjusted death rates. A label beside the single year, which is kept."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            description: "The source contract's valueBands on age, in the same order (a test checks the two agree): each group is every single year below the next group's lowest age."
+            value:
+              cases:
+                - {when: {column: age, below: 1}, then: "Under 1 year"}
+                - {when: {column: age, below: 5}, then: "1-4 years"}
+                - {when: {column: age, below: 15}, then: "5-14 years"}
+                - {when: {column: age, below: 25}, then: "15-24 years"}
+                - {when: {column: age, below: 35}, then: "25-34 years"}
+                - {when: {column: age, below: 45}, then: "35-44 years"}
+                - {when: {column: age, below: 55}, then: "45-54 years"}
+                - {when: {column: age, below: 65}, then: "55-64 years"}
+                - {when: {column: age, below: 75}, then: "65-74 years"}
+                - {when: {column: age, below: 85}, then: "75-84 years"}
+              otherwise: "85 years and over"
+      - name: population
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Estimated resident population on July 1 of the year, in persons, for the row's state, sex, origin, race group and single year of age, as published (POPESTIMATE<year>). A point estimate: the Census Bureau publishes no uncertainty range for it, and each new vintage revises it."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "persons"}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True on a row whose sex is 0 or whose Hispanic origin is 0: a total of other rows by the publisher's file layout, which sits beside them and is never added to them."
+        customProperties: [{property: role, value: attribute}]
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The conformed place key, in dim_place's key grammar (#290, ADR 0020): US-<2-digit state FIPS>. Every row of this file is a state (summary level 040); a row of any other level is not keyed: its key says 'not keyed (summary level ...)', so it never joins as a state."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            description: "Key grammar of dim_place (contracts/models/dim_place.odcs.yaml in #290). State rows are SUMLEV 040 by the publisher's file layout (the source contract's sumlev description), the only level in it."
+            value:
+              cases:
+                - {when: {column: sumlev, equals: "040"}, then: {concat: [{text: US-}, state_fips]}}
+              otherwise: {concat: [{text: "not keyed (summary level "}, sumlev, {text: ")"}]}
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The time grain of the row: 'year', the population on July 1 of that year."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: year}}
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address, retrieval time and vintage that go with every rate built on this row."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact bytes the publisher sent."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the file layout for SC-EST2025-ALLDATA6 gives no suppression or reliability rule; every value is a point estimate (see contracts/census_state_pop_age.odcs.yaml)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/census_state_pop_age.odcs.yaml applies here: this dimension only re-keys and qualifies the published estimates."
+      - "Grain: once a maintainer confirms state x year x sex x origin x race x single year of age as the key, declare it in the source contract and here (primaryKey) in place of candidateKey."
