@@ -43,6 +43,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Source `nchs_covid_deaths_age_state`: NCHS's Provisional COVID-19 Deaths by Sex and Age (data.cdc.gov 9bhg-hcku),
+  which NCHS stopped updating on 27 September 2023. Deaths involving COVID-19, pneumonia and influenza, and deaths
+  from all causes, by state, sex and age group, by month and year from January 2020 to 23 September 2023. Every
+  row is kept, NCHS's wider age groups included, and the fact says what each age group is (all ages, one of the
+  eleven standard groups, or a wider group that overlaps them). The all-ages yearly rows feed get_rate as crude
+  death rates; the age series read the eleven standard groups, so age_adjust standardises to the 2000 US
+  population once a population by age group is loaded (#622; until then it says so). 2023 says it stops at
+  23 September. Counts from 1 to 9 stay empty with NCHS's note, never zero.
+- Catalog entries can declare `discontinued: {date, statement, source}` with the publisher's own words; every
+  answer from such a source then says the publisher stopped updating the table and when.
+- compare_rates by group refuses in plain words, with a next step, when the condition is published only as counts
+  by that group: a group's rate needs its own population, and a group's count is never divided by everyone's.
 - Source `nchs_covid_deaths_week_state`: NCHS's Provisional COVID-19 Death Counts by Week Ending Date and State
   (data.cdc.gov r8kw-7aab, updated weekly). Deaths involving COVID-19, pneumonia and influenza, and deaths from all
   causes, for each state, the District of Columbia, New York City, Puerto Rico and the United States, by week, month,

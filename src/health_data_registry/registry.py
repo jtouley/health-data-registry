@@ -7,6 +7,7 @@ that a metric would sum is a load error, not a warning, so a bad file can't reac
 
 from __future__ import annotations
 
+import datetime as dt
 import functools
 import hashlib
 import logging
@@ -602,6 +603,24 @@ class DbtModels(_Strict):
         return self
 
 
+class Discontinued(_Strict):
+    """A publisher's own statement that it stopped updating a table: the date, its words, and the https page that
+    says so (hard rule 1). Every answer from the source carries it (tools.provenance_notes), so a figure from a
+    table that ended is never read as current."""
+
+    date: dt.date
+    statement: str
+    source: str
+
+    @model_validator(mode="after")
+    def _quoted(self) -> Discontinued:
+        if not self.statement.strip():
+            raise ValueError("discontinued.statement quotes the publisher's own words")
+        if not self.source.startswith("https://"):
+            raise ValueError("discontinued.source is the https page that says the table stopped")
+        return self
+
+
 # Where a source's data files may be published (CatalogEntry.hosting). One named type, so the CLI's
 # `check-contracts --hosting` choices come from it and stay a plain list of values whatever the field becomes.
 Hosting = Literal["public", "private"]
@@ -642,6 +661,8 @@ class CatalogEntry(_Strict):
     private_store: bool = False
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
+    # Set when the publisher has stopped updating the table (Discontinued); every answer then says so.
+    discontinued: Discontinued | None = None
 
     @property
     def tier(self) -> Tier:

@@ -1625,6 +1625,21 @@ def compare_rates(
 ) -> Result | Out:
     if group_by is not None:
         # Two groups of one declared dimension (sex, race and ethnicity, age group): the publisher's own figures.
+        # A condition published only as counts by group has no rate per group here: a group's rate needs that
+        # group's own population, and a group's count is never divided by everyone's (it would understate it).
+        if not published.matches(registry, condition, source_id) and count_series(
+            registry, condition, source_id=source_id
+        ):
+            return message(
+                f"'{condition}' is published as counts of deaths or cases by {group_by}, not as rates. A rate for "
+                f"one {group_by} group needs that group's own population, and no population by {group_by} is "
+                "loaded yet, so no rate per group is worked out: a group's count divided by the whole population "
+                "would understate its rate.",
+                fmt,
+                refused="no_population_by_group",
+                next_step=f"Use get_series with the {group_by} you want to read each group's count as published, "
+                "or get_rate for the crude rate of the whole population.",
+            )
         return published.compare_rates(
             registry, engine, condition=condition, location=location, year=year, other_location=other_location,
             other_year=other_year, week=week, fmt=fmt, group_by=group_by, group=group, other_group=other_group, source_id=source_id,
