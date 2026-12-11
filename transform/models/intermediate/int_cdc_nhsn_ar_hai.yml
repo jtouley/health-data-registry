@@ -65,12 +65,25 @@ models:
           dimension: completeness
           rule: interval_filled_where_percent
           contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
-          checks: 'Fill rate, a warning only. CDC says the 95% bounds are calculated only when percent resistant
-            is (both bound columns'' descriptions) and with a mid-P exact test (methodology PDF, January 2026),
-            but never that every calculated percent has both bounds: on 2026-12-02, 66 rows at 100% resistant had
-            a lower bound and no upper bound, as CDC published them. So a percent without both bounds is counted
-            and said in the answer''s caveats, never a reason to hold back the load; an all-empty bound column still
-            shows here as every row.'
+          checks: 'Some percents resistant come without both 95% confidence bounds, as CDC published them: CDC''s
+            rows at 100% resistant carry a lower bound and no upper bound. For those rows, quote the percent with
+            the bound CDC gives, or check CDC''s page (CDC''s column descriptions give the bounds only with a calculated
+            percent).'
+  - odcs_check:
+      name: cdc_nhsn_ar_hai_interval_column_not_empty_where_percent
+      arguments:
+        measure_sql: SELECT CASE WHEN COUNT(*) > 0 AND (COUNT(lower_confidence_interval) = 0 OR COUNT(upper_confidence_interval)
+          = 0) THEN COUNT(*) ELSE 0 END FROM {object} WHERE percent_resistant IS NOT NULL
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: interval_column_not_empty_where_percent
+          contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
+          checks: Every percent resistant in this copy came without its lower or its upper 95% confidence bound,
+            so the bounds were not read; CDC gives the bounds with each calculated percent (both bound columns'
+            descriptions). Use the publisher's page until the copy is fetched again.
   - odcs_check:
       name: cdc_nhsn_ar_hai_interval_only_with_percent
       arguments:

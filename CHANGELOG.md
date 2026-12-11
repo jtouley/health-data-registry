@@ -55,6 +55,13 @@ All notable changes to this project are documented here. The format follows
   and raw file hashes it read, the contract and semantic model versions and hashes, the code commit, the dbt and
   DuckDB versions, the dbt settings, and the quality checks it passed. The same inputs always give the same file,
   byte for byte. `get_provenance` names the build and the file's fingerprint (ADR 0017).
+- RESP-NET clinical percents far from their other seasons are named: FluSurv-NET's 2025-26 percent admitted to
+  intensive care (72.8, against 13 to 18 in every other season) and on mechanical ventilation (50.2) now carry a
+  warning check, `overall_clinical_percent_far_from_other_seasons`, which compares each figure only with the same
+  network, site and kind of period in other seasons. Answers qualify them and never drop or change them; why is an
+  open question for CDC's notes. The 0.0 clinical percents of the season under way get an open question too: a
+  real zero, too few patients, or not yet reported? Contract 0.2.0, a rules change: hosted RESP-NET answers stop
+  until a rebuilt release passes the release gate and the go-live runs (hard rule 17); no re-pull is needed.
 
 ### Fixed
 
@@ -62,12 +69,11 @@ All notable changes to this project are documented here. The format follows
   resistant (66 of 2,627,313 rows on 2 Dec 2026), and the error-severity rule `interval_filled_where_percent`
   then held back the whole copy, so a fresh lake had no NHSN. CDC's column descriptions and methodology say the
   bounds come only with a calculated percent, never that every calculated percent has both, so the rule is now a
-  warning: the copy is written, and answers carry the count as a caveat (contract 0.2.0, re-pull).
-- RESP-NET clinical percents: FluSurv-NET's 2025-26 percent admitted to intensive care (72.8, against 13 to 18 in
-  every other season) and on mechanical ventilation (50.2) are now named by a warning check,
-  `overall_clinical_percent_far_from_other_seasons`, so answers qualify them and never drop or change them; why
-  is an open question for CDC's notes. The 0.0 clinical percents of the season under way get an open question
-  too: a real zero, too few patients, or not yet reported? (contract 0.2.0, a rules change: re-pull.)
+  warning: the copy is written, and answers carry the count as a caveat. A bound column that comes in empty on
+  every row with a percent still holds back the copy, through a new error rule,
+  `interval_column_not_empty_where_percent`. Contract 0.2.0, a rules change: the raw layer is unchanged, and
+  hosted NHSN answers stop until a release rebuilt under 0.2.0 passes the release gate and the go-live runs (hard
+  rule 17).
 - The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
   branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
   fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main

@@ -228,8 +228,15 @@ schema:
             dimension: completeness
             severity: warn
             type: sql
-            description: "Fill rate, a warning only. CDC says the 95% bounds are calculated only when percent resistant is (both bound columns' descriptions) and with a mid-P exact test (methodology PDF, January 2026), but never that every calculated percent has both bounds: on 2026-12-02, 66 rows at 100% resistant had a lower bound and no upper bound, as CDC published them. So a percent without both bounds is counted and said in the answer's caveats, never a reason to hold back the load; an all-empty bound column still shows here as every row."
+            description: "Some percents resistant come without both 95% confidence bounds, as CDC published them: CDC's rows at 100% resistant carry a lower bound and no upper bound. For those rows, quote the percent with the bound CDC gives, or check CDC's page (CDC's column descriptions give the bounds only with a calculated percent)."
             query: "SELECT COUNT(*) FROM {object} WHERE percent_resistant IS NOT NULL AND (lower_confidence_interval IS NULL OR upper_confidence_interval IS NULL)"
+            mustBe: 0
+          - id: interval_column_not_empty_where_percent
+            dimension: completeness
+            severity: error
+            type: sql
+            description: "Every percent resistant in this copy came without its lower or its upper 95% confidence bound, so the bounds were not read; CDC gives the bounds with each calculated percent (both bound columns' descriptions). Use the publisher's page until the copy is fetched again."
+            query: "SELECT CASE WHEN COUNT(*) > 0 AND (COUNT(lower_confidence_interval) = 0 OR COUNT(upper_confidence_interval) = 0) THEN COUNT(*) ELSE 0 END FROM {object} WHERE percent_resistant IS NOT NULL"
             mustBe: 0
           - id: interval_only_with_percent
             dimension: consistency
@@ -304,7 +311,7 @@ customProperties:
       - "GBD 2023 has no bloodstream or urinary tract infection cause; HAI phenotypes are paired with 'Other infectious diseases' plus the pathogen, which is coarse. Enterococcus and coagulase-negative staphylococci have no GBD 2023 pathogen. Maintainer to confirm the crosswalk."
       - "Case definitions: which NHSN Patient Safety Component manual year (CLABSI, CAUTI, SSI definitions) applies to each data year, and which phenotype definition version? Not in the data; add as caseDefinitions after a maintainer reads the arpsp.cdc.gov PDFs."
       - "Are any years provisional (e.g. the latest year)? No flag is published."
-      - "Upper bound at 100%: on 2026-12-02, all 66 rows with percent resistant 100.0 had a lower bound and no upper bound (rows at 0% carry a lower bound of 0). Neither the column descriptions nor the methodology PDF says why. Is the empty upper bound CDC's convention for 100% (where the exact upper bound is 100), or a gap? Kept empty, as published; the answer says the publisher gives no interval for the row."
+      - "Upper bound at 100%: on 2026-12-02, all 66 rows with percent resistant 100.0 (of 2,627,313) had a lower bound and no upper bound (rows at 0% carry a lower bound of 0). CDC's column descriptions say the bounds come only with a calculated percent, and the methodology PDF (January 2026) says they come from a mid-P exact test; neither says every calculated percent has both, or why the upper bound is empty at 100%. Is it CDC's convention for 100% (where the exact upper bound is 100), or a gap? Kept empty, as published: the row shows the lower bound and no upper bound, and interval_filled_where_percent, a warning, counts such rows in the answer's caveats. An all-empty bound column is held back by interval_column_not_empty_where_percent, an error."
   - property: evidence
     value:
       - retrieved_at: "2026-12-01"

@@ -19,6 +19,7 @@ import yaml
 from pydantic import ValidationError
 
 from health_data_registry import tools
+from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import (
     Engine,
     QueryRefused,
@@ -693,6 +694,9 @@ def test_generic_series_must_pin_every_other_non_additive_dimension(tmp_path: Pa
 # ------------------------------------------------------------------------------------------ NHSN data checks
 
 
+EMPTY_BOUND = "interval_column_not_empty_where_percent"
+
+
 def _nhsn_rules() -> dict[str, str]:
     doc = yaml.safe_load((ROOT / "contracts" / "cdc_nhsn_ar_hai.odcs.yaml").read_text(encoding="utf-8"))
     rules: dict[str, str] = {}
@@ -707,17 +711,22 @@ def _nhsn_rules() -> dict[str, str]:
     ("rows", "failing"),
     [
         ([(12.0, 10.0, 14.0), (None, None, None)], set()),
-        # An all-empty bound column passes every value check; the fill rule catches it.
-        ([(12.0, None, None), (30.0, None, None)], {"interval_filled_where_percent"}),
-        ([(12.0, 10.0, None)], {"interval_filled_where_percent"}),
+        # An all-empty bound column passes every value check: the error rule holds it back, the warning counts it.
+        ([(12.0, None, None), (30.0, None, None)], {"interval_filled_where_percent", EMPTY_BOUND}),
+        ([(12.0, None, 14.0), (30.0, None, 33.0)], {"interval_filled_where_percent", EMPTY_BOUND}),
+        ([(12.0, 10.0, None)], {"interval_filled_where_percent", EMPTY_BOUND}),
+        # One row without an upper bound among filled rows is only counted (the warning).
+        ([(12.0, 10.0, 14.0), (30.0, 28.0, None)], {"interval_filled_where_percent"}),
         # CDC's own pattern (2026-12-02: 66 rows): 100% resistant, a lower bound and no upper bound.
-        ([(100.0, 86.7, None)], {"interval_filled_where_percent"}),
+        ([(50.0, 32.5, 67.5), (100.0, 86.7, None)], {"interval_filled_where_percent"}),
         ([(None, 1.0, 2.0)], {"interval_only_with_percent"}),
+        # No calculated percent at all: nothing for the bound rules to judge.
+        ([(None, None, None)], set()),
     ],
 )
 def test_nhsn_interval_is_filled_wherever_the_percent_is(rows: list[tuple], failing: set[str]) -> None:
     rules = {k: v for k, v in _nhsn_rules().items() if k.startswith("interval_")}
-    assert set(rules) == {"interval_filled_where_percent", "interval_only_with_percent"}
+    assert set(rules) == {"interval_filled_where_percent", EMPTY_BOUND, "interval_only_with_percent"}
     db = duckdb.connect()
     db.execute("CREATE TABLE t (percent_resistant DOUBLE, lower_confidence_interval DOUBLE, "
                "upper_confidence_interval DOUBLE)")  # fmt: skip
@@ -773,3 +782,19 @@ def test_a_100_percent_row_without_an_upper_bound_never_holds_back_the_load(tmp_
     assert (lake / "datasets" / "cdc_nhsn_ar_hai" / "LATEST").exists()
     failed = [r for r in m.quality["results"] if r["test"] == "interval_filled_where_percent"]
     assert [(r["status"], r["rows_affected"]) for r in failed] == [("warn", 1)]
+    (guard,) = [r for r in m.quality["results"] if r["test"] == EMPTY_BOUND]
+    assert guard["status"] == "pass"
+
+
+def test_a_copy_with_no_upper_bound_at_all_is_still_held_back(tmp_path: Path) -> None:
+    """Review of #388: with interval_filled_where_percent only a warning, a bound column that came in empty
+    everywhere (say CDC renamed it) must still hold back the copy, through the error rule beside it."""
+    ds = load_registry(ROOT).get("cdc_nhsn_ar_hai")
+    records = [_nhsn_record("50.0", "32.5", ""), _nhsn_record("40.0", "23.9", "")]
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    with pytest.raises(QualityBlocked, match="interval_column_not_empty_where_percent failed"):
+        build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/7wz3-n6um.json", records)], [f])
+    assert not (lake / "datasets" / "cdc_nhsn_ar_hai" / "LATEST").exists()
