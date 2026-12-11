@@ -11,6 +11,16 @@ listing.py; this module reads one listing page (its item links and its own total
 by selector, or a ``parse`` extension). Every record carries the provenance of the page it was read from
 (``document_url``, ``document_sha256``, ``document_retrieved_at``).
 
+Shape ``table`` over several pages (``pages``): the same table on every page a URL template names, filled from
+declared, bounded parameter sets; each row carries the values of its page's parameters (metadata). A read may be
+scoped to some of the declared values (``Read.scope``: a clinician's places and years, say), never to a value the
+catalog doesn't list. A live read is refused before its first request when it needs more pages than the catalog's
+``live_max_pages`` or the hosted call's deadline allows at the host's pace, so it is never cut short.
+
+Section rows (``section_rows``): a body row whose one non-blank cell spans the rest of the table labels the rows
+under it ("Number of Gonorrhea Cases"); its text, matched whole against the declared pattern, is kept on each of
+them. Any other spanning body cell is still refused.
+
 Every field the page has is handed on, not only the ones the contract reads (hard rule 15: the raw layer keeps what
 the publisher sent; staging reads the contract's fields). Cell text is the text a browser shows: runs of
 whitespace collapse to one space (html.Element.text); nothing else about a value is changed.
@@ -18,10 +28,11 @@ whitespace collapse to one space (html.Element.text); nothing else about a value
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import itertools
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from health_data_registry.access import ScopeRefused, normalise, redact_url
 from health_data_registry.adapters import (
@@ -33,15 +44,18 @@ from health_data_registry.adapters import (
     parse_page,
     with_document,
 )
+from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.html import Element, select
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry
-from health_data_registry.source_config import HtmlTableConfig, ListingConfig, match_whole
+from health_data_registry.source_config import HtmlTableConfig, ListingConfig, PageTemplate, match_whole
 from health_data_registry.store import RawFetch
 
 MAX_SPAN = 100
 MAX_HOPS = 3  # redirects followed for one table page, each a request of its own and each checked for scope
+# What one templated page costs a live read besides the host's pace: the request itself and reading the table.
+LIVE_SECONDS_PER_PAGE = 5.0
 
 
 def get_following(entry: CatalogEntry, get: Fetcher, url: str) -> RawFetch:
@@ -139,15 +153,28 @@ def read_table(
     head = [tr for tr in rows if tr.parent is not None and tr.parent.tag == "thead"] or rows[:1]
     labels = _header(entry, cfg, head)
     # Compared ignoring case: DuckDB reads identifiers so, and 'Table_Row' beside 'table_row' would collide late.
-    if cfg.row_field is not None and cfg.row_field.casefold() in {lbl.casefold() for lbl in labels}:
-        raise LayoutError(
-            f"{entry.id}: the table has a column named {cfg.row_field}, the row_field the catalog names"
-        )
+    folded = {lbl.casefold() for lbl in labels}
+    for name in cfg.added_fields():
+        if name.casefold() in folded:
+            raise LayoutError(
+                f"{entry.id}: the table has a column named {name}, a field the catalog adds to every row "
+                "(its row_field, a page parameter or its section field)"
+            )
+    sections = cfg.section_rows
+    section: str | None = None
     records: list[dict[str, str]] = []
     for tr in rows:
         if tr in head:
             continue
         cells = _cells(tr)
+        if sections is not None and (label := _section_label(cells, len(labels))) is not None:
+            if match_whole(sections.pattern, label) is None:
+                raise LayoutError(
+                    f"{entry.id}: a row of the table labels the rows under it {label!r}, which is not a section "
+                    "the catalog describes"
+                )
+            section = label
+            continue
         if any(_span(c, "colspan") > 1 or _span(c, "rowspan") > 1 for c in cells):
             raise LayoutError(f"{entry.id}: a body row of the table has a cell spanning columns or rows")
         if len(cells) != len(labels):
@@ -155,22 +182,99 @@ def read_table(
         rec = {label: cell.text() for label, cell in zip(labels, cells, strict=True)}
         if cfg.row_field is not None:
             rec[cfg.row_field] = str(len(records) + 1)
+        if sections is not None:
+            if section is None:
+                raise LayoutError(f"{entry.id}: a body row of the table comes before the first section row")
+            rec[sections.field] = section
         records.append(rec)
     return labels, records
+
+
+def _section_label(cells: list[Element], width: int) -> str | None:
+    """The text of a section row (one non-blank cell spanning columns, the row exactly as wide as the table, no
+    cell spanning rows), or None for any other row."""
+    if any(_span(c, "rowspan") > 1 for c in cells) or sum(_span(c, "colspan") for c in cells) != width:
+        return None
+    filled = [c for c in cells if c.text()]
+    if len(filled) != 1 or _span(filled[0], "colspan") < 2:
+        return None
+    return filled[0].text()
+
+
+def template_pages(
+    entry: CatalogEntry, tpl: PageTemplate, scope: Mapping[str, frozenset[str]] | None = None
+) -> list[tuple[str, dict[str, str]]]:
+    """Each page the template names, as (URL, its parameter values), in the catalog's order; with ``scope``, only
+    the pages whose values are all among those asked for. A scope naming a field the template doesn't declare, or a
+    value no set lists, is refused: a read never reaches a page the catalog doesn't name."""
+    sets = [[dict(zip(p.fields, row, strict=True)) for row in p.values] for p in tpl.parameters]
+    if scope is not None:
+        unknown = sorted(set(scope) - set(tpl.fields()))
+        if unknown:
+            raise PageScopeRefused(f"{entry.id}: its pages are not chosen by {', '.join(unknown)}")
+        for name, wanted in scope.items():
+            listed = {v[name] for s in sets for v in s if name in v}
+            missing = sorted(set(wanted) - listed)
+            if missing:
+                raise PageScopeRefused(
+                    f"{entry.id} has no page for {name} {', '.join(repr(m) for m in missing)}; the catalog lists "
+                    "every page it reads"
+                )
+        sets = [[v for v in s if all(v[k] in scope[k] for k in v if k in scope)] for s in sets]
+    out = []
+    for combo in itertools.product(*sets):
+        values = {k: v for part in combo for k, v in part.items()}
+        encoded = {k: quote(v, safe="") for k, v in values.items()}
+        out.append((tpl.url_template.format(host=entry.source.host, **encoded), values))
+    return out
+
+
+def live_budget(read: Read, needed: int) -> int:
+    """How many templated pages a live read may fetch: the catalog's live_max_pages, cut to what the hosted call's
+    deadline leaves time for at the host's pace."""
+    from health_data_registry.access import clamp_live
+    from health_data_registry.crawl import MIN_INTERVAL_S
+
+    cfg: HtmlTableConfig = read.config
+    if cfg.pages is None:  # only called for a templated source
+        raise ValueError(f"{read.entry.id} has no page template")
+    pace = read.pace_for(read.entry.source.host) if read.pace_for is not None else MIN_INTERVAL_S
+    allowed = min(cfg.pages.live_max_pages, needed)
+    return clamp_live(allowed, max(pace, 0.0) + LIVE_SECONDS_PER_PAGE)
 
 
 def pages(read: Read) -> Iterator[Page]:
     cfg: HtmlTableConfig = read.config
     if cfg.shape == "listing":
+        if read.scope is not None:
+            raise PageScopeRefused(f"{read.entry.id}: a listing is read whole")
         from health_data_registry.listing import crawl_pages
 
         yield from crawl_pages(read)
         return
-    raw = get_following(read.entry, read.get, read.entry.source.api_url)
-    _labels, recs = read_table(read.entry, cfg, raw.content)
-    if read.max_rows is not None:
-        recs = recs[: max(0, read.max_rows)]
-    yield Page(fetch=raw, records=with_document(recs, raw))
+    if cfg.pages is None:
+        if read.scope is not None:
+            raise PageScopeRefused(f"{read.entry.id} reads one page, which can't be scoped")
+        raw = get_following(read.entry, read.get, read.entry.source.api_url)
+        _labels, recs = read_table(read.entry, cfg, raw.content)
+        if read.max_rows is not None:
+            recs = recs[: max(0, read.max_rows)]
+        yield Page(fetch=raw, records=with_document(recs, raw))
+        return
+    todo = template_pages(read.entry, cfg.pages, read.scope)
+    if not todo:
+        raise PageScopeRefused(f"{read.entry.id} has no page for every value asked for together")
+    if read.live and len(todo) > (allowed := live_budget(read, len(todo))):
+        raise LiveReadTooLarge(len(todo), allowed)  # before any request: a read is never cut short
+    left = read.max_rows
+    for url, values in todo:
+        raw = get_following(read.entry, read.get, url)
+        _labels, recs = read_table(read.entry, cfg, raw.content)
+        if left is not None:
+            recs, left = recs[: max(0, left)], max(0, left - len(recs))
+        yield Page(fetch=raw, records=with_document([{**r, **values} for r in recs], raw))
+        if left == 0:
+            return
 
 
 def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
@@ -179,8 +283,9 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not html_table")
     if cfg.listing is not None:
         return set(cfg.listing.fields) | set(DOCUMENT_FIELDS)
-    labels, _recs = read_table(entry, cfg, get_following(entry, get, entry.source.api_url).content)
-    return set(labels) | set(DOCUMENT_FIELDS) | ({cfg.row_field} if cfg.row_field is not None else set())
+    url = entry.source.api_url if cfg.pages is None else template_pages(entry, cfg.pages)[0][0]
+    labels, _recs = read_table(entry, cfg, get_following(entry, get, url).content)
+    return set(labels) | set(DOCUMENT_FIELDS) | set(cfg.added_fields())
 
 
 # ------------------------------------------------------------------------------------------------- listing

@@ -337,6 +337,117 @@ ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset(
 )
 
 
+FIELD_NAME: Final = r"^[a-z][a-z0-9_]{1,40}$"  # a metadata field the type adds to every row
+# A page parameter's value: short, and only characters that mean the same in any part of a URL, so a value can't
+# add a path segment, a query parameter or a fragment to the page it names (it is URL-encoded as well).
+PARAMETER_VALUE: Final = r"^[A-Za-z0-9._-]{1,64}$"
+MAX_PARAMETER_VALUES: Final = 1_000  # values of one parameter set
+MAX_TEMPLATE_PAGES: Final = 2_000  # pages one template may name across all its parameter sets
+MAX_LIVE_PAGES: Final = 30  # pages one live read may fetch, whatever the deadline leaves time for
+
+
+class PageParameters(Strict):
+    """One declared set of page parameters: the template fields it fills, and every value tuple allowed.
+
+    Fields that only make sense together (a place's type and its code) are one set, so a page is only ever asked
+    for with a pair the catalog lists; separate sets combine (every value of one with every value of the other).
+    """
+
+    fields: list[str] = Field(min_length=1, max_length=8)
+    values: list[list[str]] = Field(min_length=1, max_length=MAX_PARAMETER_VALUES)
+
+    @field_validator("fields")
+    @classmethod
+    def _fields(cls, v: list[str]) -> list[str]:
+        for name in v:
+            if re.fullmatch(FIELD_NAME, name) is None:
+                raise ValueError(f"page parameter field {name!r} must be lower case letters, digits and _")
+        if len(set(v)) != len(v):
+            raise ValueError("a page parameter set names each field once")
+        return v
+
+    @model_validator(mode="after")
+    def _values(self) -> PageParameters:
+        for row in self.values:
+            if len(row) != len(self.fields):
+                raise ValueError(f"page parameter values {row} don't fill the fields {self.fields}")
+            for value in row:
+                if re.fullmatch(PARAMETER_VALUE, value) is None:
+                    raise ValueError(
+                        f"page parameter value {value!r} must be 1 to 64 letters, digits, '.', '_' or '-'"
+                    )
+        if len({tuple(r) for r in self.values}) != len(self.values):
+            raise ValueError(f"page parameter values for {self.fields} are listed twice")
+        return self
+
+
+class PageTemplate(Strict):
+    """Shape table over several pages: one URL template, filled from declared, bounded parameter sets.
+
+    The pages read are every combination of the sets' values (or the part of it a live read is scoped to), each
+    the same table; every row carries the parameter values of the page it was read from, as metadata under the
+    parameter field names (hard rule 15), and the contract declares a column for each."""
+
+    # https://{host}/...; placeholders {host} and the parameter fields only, each value URL-encoded.
+    url_template: str
+    parameters: list[PageParameters] = Field(min_length=1, max_length=4)
+    max_pages: int = cap(100, ceiling=MAX_TEMPLATE_PAGES)  # more combinations than this: refused at load
+    # The most pages one live read (a clinician's question) may fetch; the hosted call's deadline may allow fewer.
+    live_max_pages: int = cap(6, ceiling=MAX_LIVE_PAGES)
+
+    @field_validator("url_template")
+    @classmethod
+    def _template(cls, v: str) -> str:
+        if not v.startswith("https://{host}/"):
+            raise ValueError(
+                "url_template starts with https://{host}/, so it can only reach the source's own host"
+            )
+        if "#" in v or re.search(r"\{[^{}]*\{|\}[^{}]*\}", v.replace("{host}", "")):
+            raise ValueError("url_template has no fragment and no nested or unbalanced braces")
+        return v
+
+    @model_validator(mode="after")
+    def _placeholders(self) -> PageTemplate:
+        declared = [f for p in self.parameters for f in p.fields]
+        if len(set(declared)) != len(declared):
+            raise ValueError("a page parameter field is declared in two sets")
+        used = set(re.findall(r"\{([^{}]*)\}", self.url_template)) - {"host"}
+        if used != set(declared):
+            raise ValueError(
+                f"url_template uses {sorted(used)}, but the parameter sets declare {sorted(declared)}; each "
+                "declared field is used, and nothing else is"
+            )
+        if "{host}" in self.url_template[len("https://{host}/") :]:
+            raise ValueError("url_template names {host} once, as its host")
+        pages = 1
+        for p in self.parameters:
+            pages *= len(p.values)
+        if pages > self.max_pages:
+            raise ValueError(f"the parameter sets name {pages} pages, more than max_pages ({self.max_pages})")
+        if self.live_max_pages > self.max_pages:
+            raise ValueError("live_max_pages is at most max_pages")
+        return self
+
+    def fields(self) -> list[str]:
+        return [f for p in self.parameters for f in p.fields]
+
+
+class SectionRows(Strict):
+    """Body rows that label the rows under them: a row whose one non-blank cell spans the table's remaining width.
+
+    Its text, as printed, must match ``pattern`` whole (RE2); it is kept on every row below it, up to the next
+    section row, under ``field`` (metadata, hard rule 15), and the section row itself is not a record. A spanning
+    row whose text doesn't match, and a body row before the first section row, are refused as a layout change."""
+
+    field: str = Field(pattern=FIELD_NAME)
+    pattern: str
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v)
+
+
 class HtmlTableConfig(Strict):
     """HTML pages: one ``<table>`` by selector (shape table), or a listing of item pages (shape listing)."""
 
@@ -348,7 +459,11 @@ class HtmlTableConfig(Strict):
     )
     # Shape table: each body row also carries its 1-based position in the table under this field name, as
     # metadata (hard rule 15), so rows the publisher printed alike (blank spacer rows) stay apart. Unset: none.
-    row_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,40}$")
+    row_field: str | None = Field(default=None, pattern=FIELD_NAME)
+    # Shape table: read the table from every page a URL template names, rather than from api_url alone.
+    pages: PageTemplate | None = None
+    # Shape table: body rows that label the rows under them (a spanning cell such as "Number of Gonorrhea Cases").
+    section_rows: SectionRows | None = None
     listing: ListingConfig | None = None
 
     @field_validator("table_selector")
@@ -356,19 +471,45 @@ class HtmlTableConfig(Strict):
     def _selector(cls, v: str | None) -> str | None:
         return None if v is None else check_selector(v)
 
+    @model_serializer(mode="wrap")
+    def _unset_capabilities_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # pages and section_rows aren't written out when unset, so the method digest (and so the snapshot identity)
+        # of every html_table source that doesn't use them stays what it was before they existed.
+        data: dict[str, Any] = handler(self)
+        for name in ("pages", "section_rows"):
+            if data.get(name) is None:
+                data.pop(name, None)
+        return data
+
     @model_validator(mode="after")
     def _shape(self) -> HtmlTableConfig:
         if self.shape == "table" and (self.table_selector is None or self.listing is not None):
             raise ValueError("shape table names a table_selector and no listing")
         if self.shape == "listing" and (self.listing is None or self.table_selector is not None):
             raise ValueError("shape listing gives a listing block and no table_selector")
-        if self.shape == "listing" and self.row_field is not None:
-            raise ValueError("row_field applies to shape table only")
-        if self.row_field is not None and self.row_field in ROW_FIELD_RESERVED:
+        if self.shape == "listing" and (
+            self.row_field is not None or self.pages is not None or self.section_rows is not None
+        ):
+            raise ValueError("row_field, pages and section_rows apply to shape table only")
+        added = self.added_fields()
+        for name in added:
+            if name in ROW_FIELD_RESERVED:
+                raise ValueError(
+                    f"{name} is a field the adapter itself adds to every row; name the field something else"
+                )
+        if len(set(added)) != len(added):
             raise ValueError(
-                f"row_field {self.row_field} is a field the adapter itself adds to every row; name it something else"
+                "row_field, the page parameter fields and the section field each need their own name"
             )
         return self
+
+    def added_fields(self) -> list[str]:
+        """The metadata fields this config adds to every row, beside the page's own labels and the document's."""
+        return [
+            *([self.row_field] if self.row_field is not None else []),
+            *(self.pages.fields() if self.pages is not None else []),
+            *([self.section_rows.field] if self.section_rows is not None else []),
+        ]
 
 
 GENERIC_HEADER_WORDS: Final[tuple[str, ...]] = ("Total", "Totals", "Average", "Group", "YTD")

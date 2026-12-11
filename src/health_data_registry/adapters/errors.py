@@ -18,3 +18,29 @@ class LayoutError(ValueError):
         "The publisher changed how this source is laid out, so it was not read. Use the source's own page for now; "
         "a maintainer reviews the change before it is read again."
     )
+
+
+class LiveReadTooLarge(ValueError):
+    """A live read would need more of the publisher's pages than one answer has time for; nothing was fetched.
+
+    The publisher's pages are read at least ten seconds apart (crawl.Robots), and one answer has a fixed time on the
+    hosted server, so a question about many places or years is refused before the first request, never cut short.
+    """
+
+    code = "too_many_pages"
+    next_step = "Ask about fewer places or fewer years in one question, then ask again for the rest."
+
+    def __init__(self, needed: int, allowed: int) -> None:
+        self.needed, self.allowed = needed, allowed
+        super().__init__(
+            f"This question needs {needed} pages from the publisher, read one at a time at least ten seconds "
+            f"apart, and one answer has time for {allowed}, so nothing was read. Ask about fewer places or fewer "
+            "years in one question, then ask again for the rest."
+        )
+
+
+class PageScopeRefused(ValueError):
+    """A read scoped to page parameters the catalog doesn't declare, or to values it doesn't list."""
+
+    code = "not_declared"
+    next_step = "Ask for a place, condition or year this source lists; describe_dataset shows what it covers."

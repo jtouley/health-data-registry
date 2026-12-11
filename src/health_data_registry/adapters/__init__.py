@@ -65,6 +65,9 @@ class Read:
     pace_for: Callable[[str], float] | None = (
         None  # the access policy's pace for a host, when the getter has one
     )
+    # A read scoped to some of the pages a type declares (html_table's page parameters): field -> values asked for.
+    # None reads every declared page. A type that declares no page parameters refuses any scope.
+    scope: Mapping[str, frozenset[str]] | None = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,8 @@ class AdapterType:
     own_paths: Callable[[CatalogEntry], list[str]] = lambda _entry: []
     # Metadata the type adds to every row it reads (hard rule 15): its contract declares a column reading each.
     adds_fields: tuple[str, ...] = ()
+    # A read can be scoped to some of the pages its config declares (Read.scope); a type without it refuses a scope.
+    scoped_pages: bool = False
 
 
 TYPES: dict[str, AdapterType] = {}
@@ -199,6 +204,7 @@ def pages(
     fields: list[str] | None = None,
     live: bool = False,
     lake: Path | None = None,
+    scope: Mapping[str, frozenset[str]] | None = None,
 ) -> Iterator[Page]:
     """Every page of a source, each checked by the row-level guard before it is handed on (hard rule 4).
 
@@ -210,6 +216,12 @@ def pages(
     t = adapter_type(entry)
     if t.pages is None:
         raise ValueError(f"{entry.id} is not read through a portal adapter; it is built by its own command")
+    if scope is not None and not t.scoped_pages:
+        from health_data_registry.adapters.errors import PageScopeRefused
+
+        raise PageScopeRefused(
+            f"{entry.id} is read whole: its pages can't be chosen by place, condition or year"
+        )
     read = Read(
         entry=entry,
         config=entry.source.config(),
@@ -219,6 +231,7 @@ def pages(
         live=live,
         lake=lake,
         pace_for=getattr(fetcher, "pace_for", None),
+        scope=scope,
     )
     name = f"{entry.id} ({entry.source.host})"
     for page in t.pages(read):

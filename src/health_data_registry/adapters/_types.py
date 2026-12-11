@@ -70,6 +70,7 @@ register(
     AdapterType(
         "html_table", CONFIG_MODELS["html_table"], _lazy("html_table", "pages"), _lazy("html_table", "publisher_fields"),
         accept="text/html, application/xhtml+xml;q=0.9", follows_redirects=False, adds_fields=DOCUMENT_FIELDS,
+        scoped_pages=True,  # a page template's parameters (html_table.pages)
     )
 )  # fmt: skip
 register(
