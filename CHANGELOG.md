@@ -59,9 +59,13 @@ All notable changes to this project are documented here. The format follows
   compare between regions and seasons, and the 2021-22 change to the case definition. CDC gives a week only as its
   MMWR year and week number, so the staging extension `mmwr_week_ending` (#636) adds the Saturday that ends it by CDC's
   MMWR week rule beside the published values; get_series, get_trend and check_signal then read the weekly percent
-  (by state or HHS region the unweighted percent, for the United States CDC's weighted one). The mart
-  `fct_cdc_fluview_ilinet`, generated from its model contract, also carries each week's dates from the MMWR
-  calendar. ILI activity levels and census divisions are not fetched.
+  (by state or HHS region the unweighted percent; asked without a place, CDC's weighted percent for the United States
+  as a whole, which asking for the United States by name doesn't reach yet). The national and HHS region rows are
+  declared total rows, so a sum over the table never counts the same visits twice. Rules hold back a load that lost
+  its state or HHS region rows or its by-place percent, and warn on every answer once the newest week is more than
+  three weeks older than the load (the declared seasons end with 2026-27). The mart `fct_cdc_fluview_ilinet`,
+  generated from its model contract, also carries each week's dates from the MMWR calendar and names the national
+  row the United States beside CDC's X. ILI activity levels and census divisions are not fetched.
 - ADR 0020 (proposed, for the maintainer's review): answer with what we hold, through contracted layers, one
   ontology, one quality engine and a router. The router would fall back layer by layer and reply "no data held"
   only when nothing held can answer the question, and the evaluation would track that share. Every answer would read

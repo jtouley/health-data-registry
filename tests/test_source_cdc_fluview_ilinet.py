@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import adapters, tools
+from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import MAX_BODY_BYTES, HttpsFileConfig
@@ -219,6 +220,14 @@ def test_a_withheld_week_has_no_number_and_keeps_its_x(real: tuple[Registry, Eng
     assert row["value"] is None and row["flag"] == "X"
 
 
+def test_an_hhs_region_is_found_by_cdcs_own_name(real: tuple[Registry, Engine, Path]) -> None:
+    """geo.py doesn't know HHS regions, so a region is matched by the label CDC gives it ('Region 5'), as a
+    territory is ('Virgin Islands'): the region rows the by-place series includes can be asked for."""
+    reg, eng, _ = real
+    (row,) = _series(eng, reg, locations=["Region 5"])
+    assert (row["location"], row["year"], row["value"]) == ("Region 5", date(2026, 11, 21), 4.0)
+
+
 def test_the_national_series_reads_cdcs_weighted_percent_without_a_place(
     real: tuple[Registry, Engine, Path],
 ) -> None:
@@ -261,7 +270,7 @@ def test_check_signal_reads_the_weekly_percent(tmp_path: Path) -> None:
     rows = _weeks(
         "Michigan", 2020, 2026, lambda y, w: 6.0 if y == 2026 and 17 <= w <= 20 else 2.0 + (w % 3) / 10
     )
-    rows.append(RECORDS[0])  # a national row, which every load has
+    rows += RECORDS[:3]  # a national and an HHS region row, which every load has
     lake = tmp_path / "lake"
     lake.mkdir()
     f = tmp_path / "p.ndjson"
@@ -277,6 +286,56 @@ def test_check_signal_reads_the_weekly_percent(tmp_path: Path) -> None:
     (row,) = [r for r in out["rows"] if r[at["location"]] == "Michigan"]
     assert row[at["current_4_week_mean"]] == 6.0
     assert str(row[at["signal"]]).startswith("above historical limits")
+
+
+# ------------------------------------------------------------------------------------------- the contract's rules
+
+
+def _quality(tmp_path: Path, rows: list[dict[str, str]]) -> dict[str, str]:
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, rows)
+    m = build_snapshot(lake, reg.get(DS), [raw_fetch(API, rows)], [f])
+    assert m.quality["rule_errors"] == []
+    return {r["test"]: r["status"] for r in m.quality["results"]}
+
+
+def test_every_contract_rule_passes_on_publisher_shaped_rows(tmp_path: Path) -> None:
+    """Every rule the contract writes passes (the fill-rate checks, on a handful of synthetic rows, are not its)."""
+    status = _quality(tmp_path, RECORDS)
+    assert {t for t, st in status.items() if st != "pass" and not t.startswith("fill_rate_")} == set(), status
+
+
+def _percent_sign(r: dict[str, str]) -> dict[str, str]:
+    if r["REGION TYPE"] == "National":
+        return r
+    return {**r, "%UNWEIGHTED ILI": r["%UNWEIGHTED ILI"] + "%"}
+
+
+@pytest.mark.parametrize(
+    ("rows", "rule"),
+    [
+        # An empty answer to the state or the HHS region body: every other check would pass.
+        ([r for r in RECORDS if r["REGION TYPE"] != "States"], "state_rows_present"),
+        ([r for r in RECORDS if r["REGION TYPE"] != "HHS Regions"], "hhs_region_rows_present"),
+        # A format change in the by-place percent moves every value to its flag.
+        ([_percent_sign(r) for r in RECORDS], "place_percents_present"),
+    ],
+)
+def test_a_lost_place_type_or_place_percent_holds_the_load_back(
+    tmp_path: Path, rows: list[dict[str, str]], rule: str
+) -> None:
+    with pytest.raises(QualityBlocked, match=rule):
+        _quality(tmp_path, rows)
+
+
+def test_a_load_whose_weeks_stopped_warns(tmp_path: Path) -> None:
+    """The declared seasons end with 2026-27: a load fetched long after its newest week still succeeds, and the
+    timeliness rule on the data (not on the load) warns."""
+    rows = [{**r, "document_retrieved_at": "2027-10-30T00:00:00+00:00"} for r in RECORDS]
+    assert _quality(tmp_path, rows)["newest_week_within_three_weeks_of_load"] == "warn"
 
 
 # ------------------------------------------------------------------------------------------- the table

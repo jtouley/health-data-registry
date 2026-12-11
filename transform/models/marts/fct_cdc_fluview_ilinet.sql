@@ -4,6 +4,7 @@
 select
   "region_type" as "place_kind",
   "region" as "place",
+  case when trim(cast("region_type" as varchar)) = 'National' then 'United States' else "region" end as "place_name",
   "is_total_row" as "is_total_row",
   "mmwr_year" as "mmwr_year",
   "mmwr_week" as "mmwr_week",

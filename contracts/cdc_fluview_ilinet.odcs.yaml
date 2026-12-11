@@ -31,8 +31,8 @@ schema:
       - {type: businessDefinition, url: "https://www.cdc.gov/fluview/overview/index.html"}
     customProperties:
       - property: totalRows
-        value: none
-        description: "Nothing in this table is ever added up: every metric reads one published figure (aggregation none), so no row is excluded as a total. The national and HHS region rows sit beside the states; they are not declared totals of the rows here, because the national counts equalled the sum of the HHS region rows in 1,503 of 1,522 weeks and the sum of the published state rows in 477 of 843 (checked 2026-12-11), and the national percent is weighted by state population."
+        value: "region_type IN ('National', 'HHS Regions')"
+        description: "The national row and the HHS region rows are CDC's own figures for a whole area that holds other rows here (the United States holds the regions and states, each region its states), as cdc_nssp_ed_trajectories declares its national and state rows. They are summary rows, not exact sums: the national counts equalled the sum of the HHS region rows in 1,503 of 1,522 weeks and the sum of the published state rows in 477 of 843 (checked 2026-12-11), and the national percent is weighted by state population. Every metric reads one published figure (aggregation none, exclude_total_rows false), so no answer changes; the declaration keeps a sum over the table (query_sql, the mart's is_total_row) from counting the same visits two or three times."
       - {property: tableShape, value: surveillance_series}
       - property: idDimensions
         value:
@@ -78,6 +78,34 @@ schema:
         type: sql
         description: "Presence check for the figure CDC headlines: at least one national row has a weighted percent (every national row did on 2026-12-11). If the column's format changed, every value would move to its flag and only warnings would fire, so this is an error."
         query: "SELECT COUNT(*) FROM {object} WHERE region_type = 'National' AND weighted_ili_percent IS NOT NULL"
+        mustBeGreaterThan: 0
+      - id: newest_week_within_three_weeks_of_load
+        dimension: timeliness
+        severity: warn
+        type: sql
+        description: "The newest week in the load ends no more than 21 days before the load was fetched. The download fetched on 2026-12-11 ended with week 47 of 2026, which ended on 28 November, 13 days before; the catalog refreshes it weekly. The declared request names FluView's seasons up to 2026-27 (open question 'Seasons'): from October 2027, or if CDC stops updating, each refresh still succeeds with no new weeks and load_within_refresh still passes, because it times our load, not the data. This rule times the data, so every answer from the load carries the warning. The 21 days is this contract's declaration, for the maintainer's review."
+        query: "SELECT COUNT(*) FROM (SELECT max(week_end) AS newest_week, max(document_retrieved_at) AS loaded FROM {object}) WHERE newest_week IS NULL OR date_diff('day', newest_week, CAST(loaded AS DATE)) > 21"
+        mustBe: 0
+      - id: hhs_region_rows_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check for one of the three declared requests: the HHS region body (RegionTypeId 1) answers with HHS region rows (15,220 of them on 2026-12-11). If CDC renumbered its region ids or answered that body with an empty file, the load would hold no region rows and nothing else would fail."
+        query: "SELECT COUNT(*) FROM {object} WHERE region_type = 'HHS Regions'"
+        mustBeGreaterThan: 0
+      - id: state_rows_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check for one of the three declared requests: the state body (RegionTypeId 5) answers with state and jurisdiction rows (45,688 of them on 2026-12-11). If CDC renumbered its state ids or answered that body with an empty file, the load would hold no state rows, every question about a state would find no data, and nothing else would fail."
+        query: "SELECT COUNT(*) FROM {object} WHERE region_type = 'States'"
+        mustBeGreaterThan: 0
+      - id: place_percents_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check for the figure the series read by place: at least one HHS region or state row has an unweighted percent (most did on 2026-12-11). If the column's format changed (e.g. '1.2%'), every value would move to its flag and only warnings would fire, so this is an error, as national_percents_present is for the national figure."
+        query: "SELECT COUNT(*) FROM {object} WHERE region_type <> 'National' AND unweighted_ili_percent IS NOT NULL"
         mustBeGreaterThan: 0
       - id: ili_visits_within_all_visits
         dimension: consistency
@@ -152,7 +180,7 @@ schema:
         physicalType: DATE
         logicalType: date
         required: false
-        description: "The Saturday that ends the row's MMWR week, worked out in staging from the published MMWR year and week by CDC's MMWR week rule (every MMWR week runs Sunday to Saturday; week 1 is the week that holds 4 January). Not a value CDC printed: the download gives the week only as YEAR and WEEK, kept as sent beside it. A year or week that doesn't name a real MMWR week leaves it empty; the row is still shown with its published year and week, and the rule week_end_present reports it."
+        description: "The Saturday that ends the row's MMWR week, worked out in staging from the published MMWR year and week by CDC's MMWR week rule (every MMWR week runs Sunday to Saturday; week 1 is the week that holds 4 January). Not a value CDC printed: the download gives the week only as YEAR and WEEK, kept as sent beside it. A whole-number year and week that name no real MMWR week (a week 53 in a 52-week year) leave it empty; the row is still shown with its published year and week, and the rule week_end_present reports it. A year or week that isn't a whole number never gets this far: mmwr_year and mmwr_week are required integers, so staging's typing stops the build on it."
         examples: ["2026-11-21"]
         customProperties:
           - {property: role, value: dimension}
@@ -169,7 +197,7 @@ schema:
             dimension: completeness
             severity: warn
             type: sql
-            description: "Every published YEAR and WEEK names a real MMWR week, so every row has its date. A row whose year or week doesn't (a week 53 in a 52-week year, a non-number) has no date; it is reported for review and still shown, with the year and week as CDC sent them."
+            description: "Every published YEAR and WEEK names a real MMWR week, so every row has its date. A row whose whole-number year and week name no real MMWR week (a week 53 in a 52-week year) has no date; it is reported for review and still shown, with the year and week as CDC sent them. A year or week that isn't a whole number stops the build at typing instead (mmwr_year and mmwr_week are required integers), so it never reaches this rule."
             query: "SELECT COUNT(*) FROM {object} WHERE week_end IS NULL"
             mustBe: 0
       - name: weighted_ili_percent
@@ -698,7 +726,7 @@ customProperties:
       - "Place basis: are visits placed by where the provider is or where the patient lives? Not stated in the methods."
       - "Revisions: how far back CDC revises earlier weeks is not stated ('preliminary and subject to change'); each load is kept so an answer can name the load it came from."
       - "Week dates: the download gives MMWR year and week number only. week_end is worked out in staging by CDC's MMWR week rule (the mmwr_week_ending extension) and matched with FluView's own week table for 2026-27 weeks 40 to 47; a maintainer confirms that YEAR and WEEK are always MMWR year and week in earlier seasons too."
-      - "Seasons: the declared request asks for FluView's season ids 37 (1997-98) to 66 (2026-27). A new season needs a reviewed catalog change (ADR 0021, open question 1)."
-      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence, not the publisher's update."
+      - "Seasons: the declared request asks for FluView's season ids 37 (1997-98) to 66 (2026-27). A new season needs a reviewed catalog change (ADR 0021, open question 1), due before week 40 of 2027; until it lands, the rule newest_week_within_three_weeks_of_load warns on every answer once the weeks stop."
+      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence, not the publisher's update; newest_week_within_three_weeks_of_load times the data instead, against the load's own fetch time."
       - "Licence: no licence is stated on FluView Interactive or in the download; public-domain-us-federal is assumed from its being a CDC work (17 USC 105). Maintainer to confirm before the first public release."
       - "GBD: GBD 2023 has no influenza-like illness cause (the IHME GBD connector's lookup_term, 11 Dec 2026), so no GBD key is proposed."

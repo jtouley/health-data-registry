@@ -107,7 +107,9 @@ def test_ili_visits_are_among_all_visits(answers: Pages) -> None:
 
 def test_every_published_week_gets_its_saturday(answers: Pages) -> None:
     """The staging step that dates each week (mmwr_week_ending, as the catalog configures it) dates every row CDC
-    sends: a YEAR or WEEK it can't read would leave week_end empty and stop the load."""
+    sends. A whole-number YEAR and WEEK that name no real MMWR week would leave week_end empty: the row is kept,
+    undated, and the contract's week_end_present rule warns. A YEAR or WEEK that isn't a whole number would stop the
+    build at staging's typing (mmwr_year and mmwr_week are required integers)."""
     import duckdb
 
     from health_data_registry.adapters.extensions import mmwr_week_ending as mwe

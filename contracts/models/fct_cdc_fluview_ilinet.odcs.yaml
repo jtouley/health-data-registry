@@ -22,7 +22,7 @@ schema:
       - property: conformedDimensions
         description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none. dim_place (#223) and dim_condition join on these columns once they land."
         value:
-          place: {column: place, keyedBy: name, level: place_kind}
+          place: {column: place_name, keyedBy: name, level: place_kind}
           condition: {none: "One syndrome throughout (influenza-like illness): the table has no condition column."}
           time: {column: week_end, grain: week}
       - property: calendar
@@ -50,11 +50,21 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: region}
+      - name: place_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place by name, for joining to the place dimension: United States on national rows (where CDC writes X as the place), else the place as CDC wrote it. place keeps CDC's own value."
+        customProperties:
+          - {property: role, value: dimension}
+          - property: derivedBy
+            description: "The national row is the United States (the source contract's region description and FluView's National region type); every other row keeps CDC's place as written."
+            value: {cases: [{when: {column: region_type, equals: National}, then: United States}], otherwise: {concat: [region]}}
       - name: is_total_row
         physicalType: BOOLEAN
         logicalType: boolean
         required: true
-        description: "False on every row: the source contract declares no total rows (totalRows none), because the national and regional counts are not exact sums of the rows here. Nothing in this fact is added up."
+        description: "True on the national row and the HHS region rows, CDC's own figures for an area that holds other rows here (the source contract's totalRows); false on state rows. They are summary rows, not exact sums of the rows beneath them, and nothing in this fact is added up; a sum over the fact leaves them out so the same visits are not counted two or three times."
         customProperties:
           - {property: role, value: attribute}
       - name: mmwr_year
@@ -644,4 +654,4 @@ customProperties:
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_fluview_ilinet.odcs.yaml applies here, among them what X and an empty cell mean: this fact only renames and qualifies the published rows."
-      - "National rows carry X as their place; dim_place (#223) keys them to the United States by place_kind National, a binding to confirm when it lands."
+      - "National rows carry X as their place, as CDC wrote it; place_name names them United States, and dim_place (#223) joins on place_name, a binding to confirm when it lands."

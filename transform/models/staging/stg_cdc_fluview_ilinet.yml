@@ -122,8 +122,10 @@ models:
     description: 'The Saturday that ends the row''s MMWR week, worked out in staging from the published MMWR year
       and week by CDC''s MMWR week rule (every MMWR week runs Sunday to Saturday; week 1 is the week that holds
       4 January). Not a value CDC printed: the download gives the week only as YEAR and WEEK, kept as sent beside
-      it. A year or week that doesn''t name a real MMWR week leaves it empty; the row is still shown with its published
-      year and week, and the rule week_end_present reports it.'
+      it. A whole-number year and week that name no real MMWR week (a week 53 in a 52-week year) leave it empty;
+      the row is still shown with its published year and week, and the rule week_end_present reports it. A year
+      or week that isn''t a whole number never gets this far: mmwr_year and mmwr_week are required integers, so
+      staging''s typing stops the build on it.'
     meta:
       logical_type: date
       physical_type: DATE

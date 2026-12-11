@@ -3,7 +3,7 @@
 -- Nothing is removed or changed: each rule adds a column beside the published values.
 select
   stg.*,
-  false AS "is_total_row",
+  coalesce((region_type IN ('National', 'HHS Regions')), false) AS "is_total_row",
   CASE trim("weighted_ili_percent_flag") WHEN 'X' THEN 'CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question ''X'')' ELSE NULL END AS "weighted_ili_percent_flag_meaning",
   CASE trim("unweighted_ili_percent_flag") WHEN 'X' THEN 'CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question ''X'')' ELSE NULL END AS "unweighted_ili_percent_flag_meaning",
   CASE trim("ili_visits_age_0_4_flag") WHEN 'X' THEN 'CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question ''X'')' ELSE NULL END AS "ili_visits_age_0_4_flag_meaning",

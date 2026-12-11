@@ -18,7 +18,7 @@ models:
     primary_key: []
     conformed_dimensions:
       place:
-        column: place
+        column: place_name
         keyedBy: name
         level: place_kind
       condition:
@@ -58,10 +58,34 @@ models:
       missing_codes: []
     constraints:
     - type: not_null
+  - name: place_name
+    data_type: varchar
+    description: 'The place by name, for joining to the place dimension: United States on national rows (where CDC
+      writes X as the place), else the place as CDC wrote it. place keeps CDC''s own value.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: region_type
+            equals: National
+          then: United States
+        otherwise:
+          concat:
+          - region
+    constraints:
+    - type: not_null
   - name: is_total_row
     data_type: boolean
-    description: 'False on every row: the source contract declares no total rows (totalRows none), because the national
-      and regional counts are not exact sums of the rows here. Nothing in this fact is added up.'
+    description: True on the national row and the HHS region rows, CDC's own figures for an area that holds other
+      rows here (the source contract's totalRows); false on state rows. They are summary rows, not exact sums of
+      the rows beneath them, and nothing in this fact is added up; a sum over the fact leaves them out so the same
+      visits are not counted two or three times.
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
