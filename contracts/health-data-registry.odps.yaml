@@ -216,7 +216,7 @@ outputPorts:
   - name: cdc_nrevss_positivity
     description: NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_nrevss_positivity
     customProperties:
       - {property: hosted, value: true}
