@@ -5574,6 +5574,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: End Date
       data_type: varchar
@@ -5647,6 +5648,7 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      live_only: false
     columns:
     - name: End Date
       data_type: varchar
