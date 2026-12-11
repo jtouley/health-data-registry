@@ -528,8 +528,9 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
 
 
 # The status of a running figure read at its last week with no sign that its period has ended (no restatement):
-# a running count, or a cumulative rate. Every analysis treats either as a period still in progress
-# (published.incomplete_period, analysis._in_progress, both through PART_PERIODS).
+# a running count, or a cumulative rate. Every analysis treats either as a period still in progress: the count
+# methods (analysis._in_progress) through PART_COUNT_PERIODS, the published figures (published.incomplete_period)
+# through PART_PERIODS, which adds the cumulative rate, a status only a published rate carries.
 RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
 # The status of a year whose figure stops before 31 December (a contract's periodThrough), or whose last day is not
@@ -538,7 +539,8 @@ PART_YEAR = "provisional: covers only through"
 PERIOD_END_UNSTATED = (
     "provisional: the last day this figure covers is not stated, so it may not be the whole year"
 )
-PART_PERIODS = (RUNNING_TOTAL_SO_FAR, RUNNING_RATE_AS_PUBLISHED, PART_YEAR, PERIOD_END_UNSTATED)
+PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, PART_YEAR, PERIOD_END_UNSTATED)
+PART_PERIODS = (*PART_COUNT_PERIODS, RUNNING_RATE_AS_PUBLISHED)
 
 
 def _compile_cumulative(
