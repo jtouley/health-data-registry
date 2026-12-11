@@ -1823,11 +1823,14 @@ def suggest_datasets(
         elif not named and not cov.nationwide:
             unknown.append(f"covers {cov.place_words} only; say which place you mean")
         missing = sorted(lvl for lvl in levels if lvl not in e.geography)
-        if missing and len(missing) == len(levels):
+        # A level word beside a name that can't be looked up ("Wayne County") names a place of its own; beside a
+        # place that can ("Michigan counties") it asks for a breakdown of that place, which a coarser source lacks.
+        partly_placed = bool(unplaced) and bool({_level(k) for _, k in named} & set(e.geography))
+        if missing and not partly_placed:
             why_not.append(
                 f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
             )
-        elif missing:  # it reports at a level the question names ("Detroit"), not at another ("Wayne County")
+        elif missing:  # it reports at a level of one named place ("Detroit"), not of another ("Wayne County")
             unknown.append(
                 f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}, so it may "
                 "answer for some of the places asked and not others"

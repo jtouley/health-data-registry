@@ -72,7 +72,7 @@ PRIVATE_MODE = 0o600
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV_LABELS = ROOT / "eval" / "dev" / "routing_dev.jsonl"
-DEV_SHA256 = "b2a40213047eea95363effd59c166ff0b87cddb8a4b62d77bace8768a30b4d43"
+DEV_SHA256 = "5716dd9ebd1fcf33b7696a68fbe41be80417f013d7c93a3c563cfe465701f4ea"
 
 Split = Literal["dev", "sealed"]
 Verdict = Literal["worse", "same", "better"]

@@ -689,3 +689,10 @@ def test_a_city_source_is_not_ruled_out_by_a_county_named_beside_its_city(reg: R
     assert can == "unknown" and "goes down to city, state only, not county, so it may answer for some" in why
     # A source holding none of the levels asked is still a no.
     assert verdicts(reg, "syphilis in Wayne County")["detroit_dhd_epi_annual"][0] == "no"
+    # Review of #725: a breakdown of a named place ("Michigan counties") still rules out a source without it.
+    got = verdicts(reg, "syphilis in Michigan counties")
+    for source in ("cdc_nndss_weekly", "cdc_nndss_annual_tables", "detroit_dhd_epi_annual"):
+        assert got[source][0] == "no" and "not county" in got[source][1], (source, got[source])
+    assert (
+        "some of the places asked" not in verdicts(reg, "syphilis by state nationally")["cdc_sti_annual"][1]
+    )
