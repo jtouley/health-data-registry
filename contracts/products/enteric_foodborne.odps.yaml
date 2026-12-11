@@ -17,8 +17,9 @@ description:
   usage: Read one port at a time. Within a port, never add labels together (confirmed and probable are separate counts; HUS
     and STEC may count the same patients), never add weekly counts into a year, and never add a total row to the rows it sums.
     Reported cases, outbreaks and laboratory isolates are different counted units, never added, divided or ranked.
-  limitations: 'Reported cases only: NORS outbreaks and BEAM isolates are later ports. No counties or cities, so Detroit is
-    not here. Every contract is a draft until the maintainer reviews it.'
+  limitations: 'Reported cases only: FoodNet surveillance-site incidence, NORS outbreaks and BEAM isolates are later ports.
+    No counties, and no cities other than New York City, so Detroit is not here. Every contract is a draft until the maintainer
+    reviews it.'
 tags:
 - infectious-disease
 - enteric
@@ -46,8 +47,11 @@ customProperties:
 - property: question
   value: Salmonella, STEC, Shigella trends and outbreaks?
 - property: laterSources
-  description: Sources this product will read once each is on main and its view can be built.
+  description: Sources this product will read once each has a view. Each one's mart is on main; its view is a later port.
   value:
+  - source: cdc_foodnet_annual
+    why: laboratory-diagnosed infections and incidence in FoodNet's surveillance sites only, never a state or the United States;
+      a later port; never added to NNDSS reported counts
   - source: cdc_nors_outbreaks
     why: outbreaks, a later port; never added to case counts
   - source: cdc_beam_report

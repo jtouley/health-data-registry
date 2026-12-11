@@ -14,18 +14,21 @@ description:
     is one of 20 NNDSS labels for FoodNet''s pathogens and the other enteric and foodborne conditions NNDSS reports, by reporting
     area and MMWR week, each count with CDC''s flag, its meaning and its status, and the row''s source and snapshot.'
   usage: 'Read one label, area and week, or the latest week of a year for its year-to-date count, and compare it with CDC''s
-    prior-year count for the same week. Never add labels together: confirmed and probable are separate counts, and CDC spells
+    prior-year year-to-date count to the same week (prior_year_ytd_cases), never with one week''s count. Never add labels together: confirmed and probable are separate counts, and CDC spells
     Salmonella Paratyphi infection two ways. Never add weekly counts into a year (use ytd_cases), never add a total row to
     its parts, and never count a flagged count as 0. Reported cases are people; NORS outbreaks and BEAM isolates are other
     counted units and later ports of this product, never added to these counts. Built by transform/models/marts/enteric_nndss_weekly.sql,
     generated from this contract''s view of fct_cdc_nndss_weekly.'
-  limitations: 'The limits of fct_cdc_nndss_weekly and its source contract: provisional reported cases by jurisdiction of
-    residence, revised in later weeks; states, New York City and territories only, no counties or cities; no rates, ages or
-    sexes. Only the labels the catalog lists (no Yersinia label is catalogued). Hepatitis A is foodborne too, but its rows
-    belong to another product and are not in this port. Post-diarrheal hemolytic uremic syndrome mostly follows STEC infection,
-    so the same patient may be counted under both labels: never add the two, or rank them as separate burdens, without saying
-    so; whether CDC counts such a patient under both is not stated. The view keeps CDC''s labels as they are: it does not
-    name the disease each label belongs to (a mapped column waits for the view pattern to allow one).'
+  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised in
+    later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open questions
+    there. So for most of these labels it is not known whether a count holds confirmed cases, probable cases or both: never
+    read them as laboratory-confirmed counts such as FoodNet''s. States, New York City and territories only, no cities other
+    than New York City, so Detroit is not here. Only the labels the catalog lists (no Yersinia label is catalogued). Hepatitis
+    A is foodborne too, but its rows belong to another product and are not in this port. Post-diarrheal hemolytic uremic
+    syndrome mostly follows STEC infection, so the same patient may be counted under both labels: never add the two, or rank
+    them as separate burdens, without saying so; whether CDC counts such a patient under both is not stated. The view keeps
+    CDC''s labels as they are: it does not name the disease each label belongs to (a mapped column waits for the view pattern
+    to allow one).'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
