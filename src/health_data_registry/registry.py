@@ -377,6 +377,12 @@ class Source(_Strict):
         """The hosts this one source is fetched from: its publisher host and, for a doi source, its enrich hosts."""
         return frozenset((self.host, *self.enrich_hosts))
 
+    @property
+    def resolves_link(self) -> bool:
+        """The file's link comes from publisher metadata (a resolve extension), so every hop to it is checked
+        against ``scope_paths`` alone by the type, and the getter follows no redirect for this source itself."""
+        return any(u.hook == "resolve" for u in self.extensions)
+
     @field_validator("enrich_hosts")
     @classmethod
     def _lower_hosts(cls, v: list[str]) -> list[str]:
@@ -457,6 +463,25 @@ class Source(_Strict):
         from health_data_registry.adapters.extensions import check_uses
 
         check_uses(kind, self.extensions)
+        if self.resolves_link and not self.scope_paths:
+            # A resolved link (and every redirect from it) must match one of scope_paths whole; the paths under
+            # api_url and landing_url don't count for it (https_file). Without them every resolved link would be
+            # refused at fetch time, so say so at load instead.
+            raise ValueError(
+                "a source that resolves its file's link (a resolve extension) declares the paths that link may "
+                "take (scope_paths)"
+            )
+        if self.resolves_link and getattr(self.config(), "request", None) is not None:
+            # Two ways of choosing the file: the link a resolve extension reads from metadata, or the answers to a
+            # declared request (ADR 0021). A source takes one.
+            raise ValueError(
+                "a source finds its file one way: a resolve extension or a declared request (request), not both"
+            )
+        if self.resolves_link and getattr(self.config(), "format", None) == "json":
+            # A JSON source reads its own api_url, or one URL per year (query_years); a resolver would be ignored.
+            raise ValueError(
+                "a resolve extension names one csv or xlsx file; a json source reads its own api_url"
+            )
         if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
             raise ValueError(
                 "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"
@@ -768,6 +793,12 @@ class Column:
     # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
     # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
     period_marks: tuple[tuple[str, str], ...] = ()
+    # customProperties.printedUnder on a place column: the publisher prints each row under a heading row of the
+    # same table (NNDSS: each state under its census division, each territory under 'US TERRITORIES'), an exact
+    # structural fact of the table's printed order. (heading column, order column, columns one printed table is
+    # within): the heading a row is printed under is the nearest row at or before it, in that order and within
+    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under.
+    printed_under: tuple[str, str, tuple[str, ...]] | None = None
 
     def period_mark(self, value: object) -> tuple[str, str] | None:
         """The declared mark a period value ends with and what it means, or None."""
@@ -990,6 +1021,42 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(k), str(v)) for k, v in value.items())
 
 
+def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, str, tuple[str, ...]] | None:
+    """customProperties.printedUnder: {heading, orderBy, within}, on a text dimension (a place column)."""
+    if value is None:
+        return None
+    if ptype != "VARCHAR" or role != "dimension":
+        raise RegistryError(f"{where}: printedUnder belongs on a text (VARCHAR) dimension column")
+    if not isinstance(value, Mapping) or set(value) != {"heading", "orderBy", "within"}:
+        raise RegistryError(f"{where}: printedUnder holds exactly heading, orderBy and within")
+    heading, order_by, within = value["heading"], value["orderBy"], value["within"]
+    if (
+        not isinstance(heading, str)
+        or not isinstance(order_by, str)
+        or not isinstance(within, list)
+        or not within
+        or not all(isinstance(w, str) for w in within)
+    ):
+        raise RegistryError(
+            f"{where}: printedUnder names its heading column and order column, and lists the columns one printed "
+            "table is within"
+        )
+    return heading, order_by, tuple(within)
+
+
+def _check_printed_under(contract_id: str, cols: list[Column]) -> None:
+    names = {c.name for c in cols}
+    for c in cols:
+        if c.printed_under is None:
+            continue
+        heading, order_by, within = c.printed_under
+        unknown = [n for n in (heading, order_by, *within) if n not in names]
+        if unknown:
+            raise RegistryError(
+                f"{contract_id}.{c.name}: printedUnder names {unknown[0]}, which is not a column"
+            )
+
+
 def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
     """customProperties.measureMeaning: {is, isNot}, both plain words, on a measure column only."""
     if value is None:
@@ -1092,6 +1159,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
                 "mark the publisher writes after a period to its footnote's words"
             )
+        printed = _printed_under(cp.get("printedUnder"), ptype, role, f"{expected_id}.{name}")
         through = cp.get("periodThrough")
         if through is not None and (not isinstance(through, str) or role != "dimension" or marks):
             raise RegistryError(
@@ -1134,12 +1202,14 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
+                printed_under=printed,
                 period_through=through,
             )
         )
     if not cols:
         raise RegistryError(f"{expected_id}: contract declares no properties")
     _check_inline_codes(expected_id, cols)
+    _check_printed_under(expected_id, cols)
     dates = {c.name for c in cols if c.physical_type == "DATE"}
     for c in cols:
         if c.period_through is not None and c.period_through not in dates:

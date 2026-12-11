@@ -992,12 +992,71 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_haicviz_candidemia
+    description: 'Raw records of HAICViz - Candidemia: Candida bloodstream infections in CDC''s Emerging Infections
+      Program sites, 2009-2019 as the adapter hands them on, every value as text: the publisher''s own fields, or
+      for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
+      dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_haicviz_candidemia.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - series
+      - topic
+      - value
+      - viewby
+      - yearname
+    columns:
+    - name: series
+      data_type: varchar
+      description: 'Publisher field series, as text; read into series (The group the value is for, as CDC labels
+        it: ''All cases'', an age group (''< 1 year'', ''1-18 years'', ''19-44 years'', ''45-64 years'', ''> 65
+        years''), a sex, a race group (''Black'', ''Non-black''), a site by its state, a Candida species (''C. albicans''
+        ...), or an antifungal (''Echinocandin'', ''Fluconazole'', ''Voriconazole'', ''Multi-drug''). The enum lists
+        every label in the full table on 2026-12-11 (no C. auris among them); a new label is flagged by the staging
+        code-list check and noted on every answer.)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the value measures, as CDC labels it:
+        Incidence (cases per 100,000 population, CDC''s candidemia page), Mortality, Species (the species mix) or
+        Drug resistance. The unit of the last three is not stated (openQuestions).)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, as CDC sent it, never
+        rescaled. Incidence: candidemia cases per 100,000 population (CDC''s candidemia data page; 6.78 for all
+        cases in 2019 matches the page''s ''approximately 7 cases per 100,000''). Mortality, Species and Drug resistance:
+        CDC states no unit (openQuestions); the species values for one site and year add to about 1 (0.98 to 1.08
+        on 2026-12-11), an observation, not a stated unit.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The breakdown, as CDC labels it. Incidence:
+        ''All cases'', ''Age'', ''Sex'', ''Race'' or ''Area''. Mortality: ''48-hour mortality'' or ''At hospital
+        discharge''. Species: ''Area: All'' (all sites) or ''Area: <state>'' (one site). Drug resistance: a species
+        (''Candida albicans'' ...) or a site by its state (''Georgia'' ...). A state is that state''s EIP catchment,
+        never the whole state. The enum lists every label in the full table on 2026-12-11; a new label (a new site,
+        species or pooled row) is flagged by the staging code-list check and noted on every answer, and the fact''s
+        place_scope calls it not known rather than guessing.)'
+    - name: yearname
+      data_type: varchar
+      description: Publisher field yearname, as text; read into yearname (Surveillance year (2009 to 2019 on 2026-12-11).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_haicviz_cdi
     description: 'Raw records of HAICViz - CDI as the adapter hands them on, every value as text: the publisher''s
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_haicviz_cdi.odcs.yaml
       load: snapshot
       load_key: []
@@ -1154,7 +1213,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_heptracker.odcs.yaml
       load: snapshot
       load_key: []
@@ -1173,7 +1232,11 @@ sources:
       data_type: varchar
       description: 'Publisher field character, as text; read into grouping (The grouping category (Character): Area
         (nationwide Total or a state), AgeGroups, Sex, SexAgeGroups, RaceEth, HHS region, or a risk exposure such
-        as Injection Drug Use, MSM or Household Contact.)'
+        as Injection Drug Use, MSM or Household Contact. Each grouping is its own breakdown of the same condition,
+        year and case or death (structural, from the table''s key), and each covers the same reported cases again
+        (the dataset description gives them as breakdowns of the same cases and deaths: by state, age group, sex,
+        race and ethnicity, HHS region and risk exposure), so groupings are never added to each other or to the
+        Total row. Whether one grouping''s groups add up to the Total is an open question.)'
     - name: count
       data_type: varchar
       description: Publisher field count, as text; read into reported_count (Number of cases or deaths as CDC published
@@ -1491,7 +1554,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
       load: snapshot
       load_key: []
@@ -3981,7 +4044,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -4272,7 +4335,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
       load: snapshot
       load_key: []
@@ -4306,8 +4369,9 @@ sources:
     - name: buildnumber
       data_type: varchar
       description: Publisher field buildnumber, as text; read into buildnumber (The weekly build of the whole table
-        this row came from, as CDC labels it (BuildNumber; 2026-11-25 on every row on 2026-11-25). Each rebuild
-        can change earlier weeks, so each load keeps it. Kept as text exactly as sent.)
+        this row came from, as CDC labels it (BuildNumber; one date on every row of the load read 2026-11-25, observed
+        and not checked by a rule). Each rebuild can change earlier weeks, so each load keeps it. Kept as text exactly
+        as sent.)
     - name: county
       data_type: varchar
       description: Publisher field county, as text; read into county (The county the row is reported for, by name
@@ -4433,7 +4497,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
       load: snapshot
       load_key: []
