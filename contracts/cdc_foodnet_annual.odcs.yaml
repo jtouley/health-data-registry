@@ -1,0 +1,296 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_foodnet_annual
+name: "FoodNet Fast annual summaries: enteric infections and incidence, FoodNet sites, 1996-2024"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Laboratory-diagnosed infections with Campylobacter, Cryptosporidium (to 2017), Cyclospora, Listeria, Salmonella, Shigella, STEC, Vibrio and Yersinia in CDC's Foodborne Diseases Active Surveillance Network (FoodNet) sites, each year from 1996 to 2024: counts, catchment population and incidence per 100,000 for all sites together, by site and by age group, as CDC published them in FoodNet Fast's annual summaries."
+  usage: "Read one pathogen's published incidence or count for one year, in one table (all sites, one site, or one age group). Never add pathogens, tables, sites or age groups together; the all-sites, all-ages figure is CDC's own total row. Campylobacter from 2024 is not comparable with earlier years (CDC's footnote)."
+  limitations: "FoodNet surveillance sites only (about 15% of the US population), never a state or the nation; the sites grew from 5 in 1996 to 10 from 2004; CDC says the summaries do not account for changes over time in diagnostics and demographics."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary", description: "FoodNet Fast's Annual summaries page: the tables' titles, abbreviations and footnotes quoted here (read 2026-12-11)"}
+    - {type: businessDefinition, url: "https://wwwn.cdc.gov/FoodNetFast/", description: "FoodNet Fast's Pathogen Surveillance page: the Campylobacter 2024 and Cryptosporidium 2018 notes, the test-method definition and the note on what the summary data do not account for (read 2026-12-11)"}
+servers:
+  - id: wwwn_cdc_gov
+    server: wwwn.cdc.gov
+    type: https
+    location: https://wwwn.cdc.gov/FoodNetFast/api/annualsummary/Results
+schema:
+  - name: cdc_foodnet_annual
+    physicalName: cdc_foodnet_annual
+    physicalType: table
+    logicalType: object
+    description: "Three of FoodNet Fast's annual summary tables in one long table, one JSON document per year (1996-2024): every record of PathogenCaseCounts (one per pathogen: all sites together), PathogenBySite (one per pathogen and site) and PathogenByAge (one per pathogen and age group), each with the table it came from (summary_table) and the document's year (Year), both added by the adapter."
+    dataGranularityDescription: "summary table x year x pathogen x site (site table) x age group (age table)"
+    customProperties:
+      - property: totalRows
+        value: "summary_table = 'PathogenCaseCounts'"
+        description: "CDC's case-count table is the all-sites, all-ages figure for each pathogen and year (its title: 'Number of laboratory-diagnosed bacterial and parasitic infections, hospitalizations, deaths, incidence rate, by pathogen — FoodNet'). The site and age rows sit beside it and are never added to it. In the documents read on 2026-12-11 the site rows add up to it exactly and the age rows to it or slightly less (infections with no recorded age): an observation, not a publisher's rule."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: Pathogen
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: Year
+          provisionalFlag: null
+        description: "Condition is the pathogen. FoodNet counts laboratory-diagnosed infections (the tables' titles); the Campylobacter 2024 change is in caseDefinitions. No case status, resistance or provisional mark is published."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not FoodNet Fast's 'Data last updated' date, which is not stored (see openQuestions); a warning, never a hold."
+      - id: one_row_per_table_year_pathogen_site_and_age
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "One row per summary table, year, pathogen, site and age group: each table is laid out as one record per pathogen (and site, or age group) per year (an exact structural fact of the documents, read 2026-12-11)."
+        query: "SELECT COUNT(*) FROM (SELECT summary_table, year, pathogen, site, age_group FROM {object} GROUP BY summary_table, year, pathogen, site, age_group HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: each_table_fills_its_own_fields
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Structural fact of the three tables (read 2026-12-11): a site row names its site and no age group, an age row names its age group and no site, and only a case-count row has hospitalizations, deaths, outbreak- and travel-associated counts. A row breaking this means the layout changed."
+        query: "SELECT COUNT(*) FROM {object} WHERE (summary_table = 'PathogenBySite') <> (site IS NOT NULL) OR (summary_table = 'PathogenByAge') <> (age_group IS NOT NULL) OR (summary_table = 'PathogenCaseCounts') <> (hospitalized IS NOT NULL AND deaths IS NOT NULL AND outbreak_associated IS NOT NULL AND travel_associated IS NOT NULL)"
+        mustBe: 0
+    properties:
+      - name: summary_table
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: which of FoodNet Fast's annual summary tables the row is from. PathogenCaseCounts: all FoodNet sites together, all ages (CDC's total row). PathogenBySite: one FoodNet site. PathogenByAge: one age group, all sites together."
+        enum: [{value: PathogenCaseCounts}, {value: PathogenBySite}, {value: PathogenByAge}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: summary_table}
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "The surveillance year the summary is for (the document's Year, added to each of its rows by the adapter; the adapter refuses a document whose Year is not the year asked for)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Year}
+      - name: pathogen
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The pathogen, as CDC names it. The case-count and site tables write the genus in HTML italics ('<i>Campylobacter</i>'), the age table without ('Campylobacter'); STEC is Shiga toxin-producing Escherichia coli (CDC's abbreviation)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Pathogen}
+      - name: site_fips
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Site rows only: the state FIPS code CDC gives the FoodNet site (6 for the California site). The site is the FoodNet catchment in that state, not the whole state (see site)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: StateFipsCode}
+      - name: site
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Site rows only: the FoodNet site, by CDC's state abbreviation (CA, CO, CT, GA, MD, MN, NM, NY, OR, TN). CDC's footnote: the California site is Alameda, San Francisco and Contra Costa counties; the Colorado site Adams, Arapahoe, Denver, Douglas, Jefferson, Boulder and Broomfield counties; the New York site 30 named counties. Never the state's figure."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: StateName}
+      - name: age_group_id
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Age rows only: CDC's numeric code for the age group (10 under 5 years, 11 5-9, 12 10-19, 13 20-64, 14 65 and older; FoodNet Fast's age filter, read 2026-12-11)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: DemographicId}
+      - name: age_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Age rows only: the age group, as CDC writes it: '<5 years', '5-9 years', '10-19 years', '20-64 years' or '65+ years'. The groups do not overlap; the all-ages figure is the case-count table's row, never their sum."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Demographic}
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Number of laboratory-diagnosed infections with the pathogen in the row's sites, age group and year (CDC's table titles: 'Number ... of laboratory-diagnosed infections')."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: NumberOfCases}
+          - {property: unit, value: "laboratory-diagnosed infections"}
+          - property: measureMeaning
+            value:
+              is: "CDC FoodNet's count of laboratory-diagnosed infections with the pathogen found by active surveillance of clinical laboratories in the FoodNet sites (or one site, or one age group there) in one year, as published."
+              isNot: "Not a count for a whole state or the United States: FoodNet covers its surveillance sites only (about 15% of the US population), and the sites changed over time. Not all illnesses (only those diagnosed by a laboratory), and not outbreak cases only. Campylobacter from 2024 counts culture-diagnosed infections only and is not comparable with earlier years. Never added across pathogens, tables, sites or age groups."
+        quality:
+          - id: cases_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of infections, so never below zero."
+          - id: total_cases_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total of cases, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds tables and pathogens together)."
+      - name: population
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "The population CDC divides by for the row's incidence: the persons living in the row's FoodNet sites (or one site, or one age group there) in the year, as published. The source of CDC's population estimates is not stated in the summaries (openQuestions)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: Population}
+          - {property: unit, value: "persons"}
+        quality:
+          - id: population_positive
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 1}
+            dimension: conformity
+            severity: error
+            description: "Every row's incidence is per 100,000 persons of its population, so the population is at least one person (an exact structural fact of the three tables, read 2026-12-11)."
+      - name: incidence
+        physicalType: DOUBLE
+        logicalType: number
+        required: true
+        description: "Incidence per 100,000 persons, as CDC published it (the tables' footnote: 'Per 100,000 persons'), to two decimals: laboratory-diagnosed infections over the row's population. Crude, not age-adjusted; CDC gives no interval."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Incidence}
+          - {property: unit, value: "per 100,000 persons"}
+          - property: measureMeaning
+            value:
+              is: "CDC FoodNet's incidence of laboratory-diagnosed infections with the pathogen per 100,000 persons living in the FoodNet surveillance sites (or one site, or one age group there) in one year, as published: crude, not age-adjusted."
+              isNot: "Not a state's or the nation's rate: the FoodNet sites are selected states and counties (about 15% of the US population) and they changed over time (5 sites in 1996, 10 from 2004). Not adjusted for changes in diagnostic testing or demographics (CDC says the summary data do not account for them). Campylobacter from 2024 is culture-diagnosed only and not comparable with earlier years. Never added across pathogens, sites or age groups."
+        quality:
+          - id: incidence_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A rate of infections per 100,000 persons, so never below zero."
+      - name: hospitalized
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Case-count rows only: of the infections, the number hospitalized (CDC's table: 'hospitalizations'). Empty on site and age rows, which don't publish it."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: NumberHospitalized}
+          - {property: unit, value: "hospitalized patients"}
+      - name: deaths
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Case-count rows only: of the infections, the number of patients who died (CDC's table: 'deaths'). Empty on site and age rows."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: NumberDeaths}
+          - {property: unit, value: "deaths"}
+          - property: measureMeaning
+            value:
+              is: "CDC FoodNet's count of patients with a laboratory-diagnosed infection with the pathogen in all FoodNet sites together in one year who died, as published."
+              isNot: "Not deaths in a whole state or the United States (FoodNet covers its surveillance sites only), and not deaths CDC attributes to the infection as their cause: the summaries say only that the patients died. Never added across pathogens."
+      - name: outbreak_associated
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Case-count rows only: of the infections, the number associated with an outbreak (FoodNet Fast's label: '# outbreak-associated'). Empty on site and age rows."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: NumberOutbreak}
+          - {property: unit, value: "infections"}
+      - name: travel_associated
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Case-count rows only: of the infections, the number associated with international travel (FoodNet Fast's label: '# international travel-associated'). Empty on site and age rows."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: NumberTravel}
+          - {property: unit, value: "infections"}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the address of the year's document this row was read from."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the sha256 fingerprint of the document's raw bytes, as kept in the lake's raw store."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by CDC: when the document was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. FoodNet Fast: Pathogen Surveillance, annual summaries. Foodborne Diseases Active Surveillance Network (FoodNet). https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores every year's document as a dated, append-only load: CDC re-uploads the summaries each year, so earlier years can change."
+  - {property: geographyBasis, value: "the FoodNet surveillance sites: Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York (CDC's footnote), fewer sites before 2004; never a whole state or the United States"}
+  - {property: rateDenominator, value: "the population of the row's FoodNet sites (or site, or age group there), as CDC publishes it beside each rate; the source of CDC's estimates is not stated (openQuestions)"}
+  - property: caseDefinitions
+    value:
+      - {condition: "Campylobacter (FoodNet)", effectiveYear: 2024, definition: "As of 2024, FoodNet collects data only on Campylobacter infections diagnosed by culture. In previous years, FoodNet collected data on infections diagnosed by culture or CIDTs. Due to this change, the number of Campylobacter infections from 2024 onward are not comparable to previous years. (FoodNet Fast's footnote, read 2026-12-11)"}
+    description: "The one change in what is counted that FoodNet Fast dates itself. get_trend splits a Campylobacter trend at 2024 and never joins the parts."
+  - property: unreliableRule
+    value:
+      kind: none
+      description: "None for these tables. FoodNet Fast's Pathogen Surveillance tool says: 'To protect patient privacy, FoodNet Fast does not display data from searches that result in fewer than 5 cases'; the annual summaries publish counts below 5 (as low as 1 on 2026-12-11), so no cell here is withheld by that rule."
+  - property: openQuestions
+    value:
+      - "Freshness: FoodNet Fast's own 'Data last updated' date (05/01/26 on 2026-12-11) is not stored, so load_within_refresh times our latest load against the annual cadence."
+      - "Licence: neither FoodNet Fast nor the summaries state a licence; public-domain-us-federal assumed from its being a CDC work. CDC asks anyone analysing FoodNet data for presentation or publication to contact FoodNet@cdc.gov for an appropriate dataset; a maintainer confirms that snapshotting and republishing these published summaries is in keeping with it."
+      - question: "Case definitions: what counts as a laboratory-diagnosed infection for each pathogen (culture, CIDT positive, or both) in each year before 2024, and from which year CIDT-only infections were counted, is in FoodNet's surveillance methods (www.cdc.gov/foodnet), not in the summaries. Only the 2024 Campylobacter change is dated in caseDefinitions; maintainer to add the rest."
+        about: caseDefinitions
+      - "Sites by year: the documents show which sites have rows each year (5 in 1996, 10 from 2004), but not which counties each site covered in each year; CDC's county footnote describes the current catchment. Maintainer to read FoodNet's surveillance-area history."
+      - "Missing rows: a pathogen, site or age group with no row in a year's table (for example Listeria in children 5-9 years in 2024). CDC does not say whether that means no infections or a figure not shown; read as no published figure, never zero."
+      - "Population: which population estimates CDC divides by (Census bridged-race or vintage estimates) is not stated in the summaries."
+      - "Salmonella: does it include serotypes Typhi and Paratyphi? The serotype table lists serotypes but the case-count definition is not stated. This decides the proposed GBD key (Non-typhoidal Salmonella)."
+      - "Hospitalizations and deaths: within how many days of specimen collection are they counted? Not stated in the summaries."
+      - "Next year: CDC adds each year in its annual upload; a maintainer raises source.https_file.query_years.last once the Annual summaries page lists it."
+      - "Proposed GBD keys (catalog gbd.causes): Campylobacter, Salmonella (to Non-typhoidal Salmonella), Shigella and Cryptosporidium to Diarrheal diseases with the GBD 2023 pathogen of the same name; maintainer to confirm."
