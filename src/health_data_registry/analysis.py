@@ -1357,6 +1357,23 @@ def _age_adjust_counts(
         return message(
             f"No age-specific counts for '{condition}' in {location} in {year}.", fmt, refused="no_rows"
         )
+    if not p_rows:
+        # The age groups may well match; what's missing is a population by age for this place or year. Name what
+        # each population-by-age source covers, from its catalog entry.
+        covered = "; ".join(
+            dict.fromkeys(
+                f"{d.entry.title}: {', '.join(d.entry.geography)}, {d.entry.years.start}"
+                f"-{d.entry.years.end or 'present'}"
+                for d, _ in pop_series
+            )
+        )
+        return message(
+            f"No population by age group is loaded for {location} in {year}, so an age-adjusted rate can't be "
+            f"computed. The population by age that is loaded covers: {covered}.",
+            fmt,
+            refused="no_population_by_age",
+            next_step="Use get_rate for the crude rate, and say in your write-up that it is not age-adjusted.",
+        )
     std = _standard_for(set(counts))
     if std is None or set(pops) != set(counts):
         return message(

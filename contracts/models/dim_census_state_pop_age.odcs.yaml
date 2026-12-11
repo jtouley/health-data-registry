@@ -92,9 +92,10 @@ schema:
         customProperties:
           - {property: role, value: dimension}
           - property: derivedBy
-            description: "The source contract's valueBands on age, in the same order (a test checks the two agree): each group is every single year below the next group's lowest age."
+            description: "The source contract's valueBands on age, in the same order (a test checks the two agree): each group is every single year below the next group's lowest age, and the last is every filled age from 85 up. An age below the first group, or no age, is 'not in a declared group', the label the server's read path gives it too (query.value_band_sql), so the mart and the answers never group a row differently."
             value:
               cases:
+                - {when: {column: age, below: 0}, then: "not in a declared group"}
                 - {when: {column: age, below: 1}, then: "Under 1 year"}
                 - {when: {column: age, below: 5}, then: "1-4 years"}
                 - {when: {column: age, below: 15}, then: "5-14 years"}
@@ -105,7 +106,8 @@ schema:
                 - {when: {column: age, below: 65}, then: "55-64 years"}
                 - {when: {column: age, below: 75}, then: "65-74 years"}
                 - {when: {column: age, below: 85}, then: "75-84 years"}
-              otherwise: "85 years and over"
+                - {when: {column: age, filled: true}, then: "85 years and over"}
+              otherwise: "not in a declared group"
       - name: population
         physicalType: BIGINT
         logicalType: integer

@@ -11,7 +11,7 @@ select
   "origin" as "hispanic_origin",
   "race" as "race",
   "age" as "age",
-  case when "age" < 1 then 'Under 1 year' when "age" < 5 then '1-4 years' when "age" < 15 then '5-14 years' when "age" < 25 then '15-24 years' when "age" < 35 then '25-34 years' when "age" < 45 then '35-44 years' when "age" < 55 then '45-54 years' when "age" < 65 then '55-64 years' when "age" < 75 then '65-74 years' when "age" < 85 then '75-84 years' else '85 years and over' end as "age_group",
+  case when "age" < 0 then 'not in a declared group' when "age" < 1 then 'Under 1 year' when "age" < 5 then '1-4 years' when "age" < 15 then '5-14 years' when "age" < 25 then '15-24 years' when "age" < 35 then '25-34 years' when "age" < 45 then '35-44 years' when "age" < 55 then '45-54 years' when "age" < 65 then '55-64 years' when "age" < 75 then '65-74 years' when "age" < 85 then '75-84 years' when "age" is not null then '85 years and over' else 'not in a declared group' end as "age_group",
   "population" as "population",
   "is_total_row" as "is_total_row",
   case when trim(cast("sumlev" as varchar)) = '040' then 'US-' || "state_fips" else 'not keyed (summary level ' || "sumlev" || ')' end as "place_key",

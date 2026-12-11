@@ -22,7 +22,7 @@ import yaml
 from health_data_registry import analysis, quality, stats
 from health_data_registry.adapters import https_csv, with_document
 from health_data_registry.adapters.row_guard import check_grain
-from health_data_registry.query import Engine
+from health_data_registry.query import NOT_IN_A_BAND, Engine, QueryRefused
 from health_data_registry.registry import Registry, RegistryError, load_registry, parse_contract
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
@@ -125,10 +125,15 @@ def test_the_marts_age_group_cases_match_the_contracts_value_bands() -> None:
     (prop,) = [p for p in doc["schema"][0]["properties"] if p["name"] == "age_group"]
     (derived,) = [c["value"] for c in prop["customProperties"] if c["property"] == "derivedBy"]
     bands = _bands()
-    cases = [(c["then"], c["when"]["below"]) for c in derived["cases"]]
-    # Each group is every single year below the next group's lowest age; the last is the 'otherwise'.
+    first, *middle, last = derived["cases"]
+    # Below the first group's lowest age is in no group, as the server labels it.
+    assert first == {"when": {"column": "age", "below": bands[0][1]}, "then": NOT_IN_A_BAND}
+    # Each group is every single year below the next group's lowest age.
+    cases = [(c["then"], c["when"]["below"]) for c in middle]
     assert cases == [(label, nxt[1]) for (label, _, _), nxt in zip(bands, bands[1:], strict=False)]
-    assert derived["otherwise"] == bands[-1][0] and bands[-1][2] is None
+    # The open last group is every filled age from its lowest up; no age is in no group, as on the server.
+    assert last == {"when": {"column": "age", "filled": True}, "then": bands[-1][0]} and bands[-1][2] is None
+    assert derived["otherwise"] == NOT_IN_A_BAND
 
 
 def test_the_census_file_is_not_mistaken_for_one_row_per_person() -> None:
@@ -144,6 +149,7 @@ def test_the_census_file_is_not_mistaken_for_one_row_per_person() -> None:
     "bands",
     [
         [{"label": "a", "low": 0, "high": 4}, {"label": "b", "low": 4, "high": 9}],  # overlap
+        [{"label": "a", "low": 0, "high": 4}, {"label": "b", "low": 6, "high": 9}],  # a gap (5 in no group)
         [{"label": "a", "low": 5, "high": 9}, {"label": "b", "low": 0, "high": 4}],  # out of order
         [{"label": "a", "low": 0}, {"label": "b", "low": 5, "high": 9}],  # open group not last
         [{"label": "a", "low": 0, "high": 4}, {"label": "a", "low": 5}],  # repeated label
@@ -246,7 +252,7 @@ def with_cases(tmp_path: Path) -> tuple[Registry, Engine]:
     reg = _load(root, lake)
     cases = [
         {"state": st, "year": 2023, "age_group": g, "cases": c, "population": None}
-        for st in ("Michigan", "United States")
+        for st in ("Michigan", "United States", "Texas")
         for g, c in zip(AGE_LABELS, AGE_CASES, strict=True)
     ]
     f = tmp_path / "toy_age.ndjson"
@@ -292,3 +298,32 @@ def test_age_adjust_for_the_nation_reads_the_national_series(with_cases: tuple[R
     assert isinstance(out, dict), out
     first = dict(zip(out["columns"], out["rows"][0], strict=True))
     assert first["population"] == sum(expected(st, 2023, lo, hi) for st in STATES for _, lo, hi in _bands())
+
+
+@pytest.mark.parametrize("value", [42, "42", ["25-34 years", 40]])
+def test_a_banded_column_is_filtered_by_its_group_labels_only(
+    real: tuple[Registry, Engine], value: object
+) -> None:
+    _, eng = real
+    with pytest.raises(QueryRefused, match="answered in groups") as e:
+        eng.query_metric(DS, "state_population_by_age", filters={"age": value, "state": "Michigan"})
+    assert e.value.code == "unknown_band" and "25-34 years" in str(e.value)
+
+
+def test_a_banded_column_filtered_by_a_label_reads_that_group(real: tuple[Registry, Engine]) -> None:
+    _, eng = real
+    out = eng.query_metric(
+        DS, "state_population_by_age", filters={"age": "25-34 years", "state": "Michigan", "year": 2023}
+    )
+    assert out["rows"], out
+
+
+def test_age_adjust_says_no_population_by_age_where_none_is_loaded(
+    with_cases: tuple[Registry, Engine],
+) -> None:
+    reg, eng = with_cases
+    # Texas has cases in the standard's age groups, but the Census fixture holds no Texas: the groups match, and
+    # what's missing is a population by age, so the refusal says that and names what is loaded.
+    out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Texas", year=2023, fmt="json")
+    assert isinstance(out, dict) and out["refused"] == "no_population_by_age", out
+    assert "Texas" in out["message"] and "2020-2025" in out["message"]

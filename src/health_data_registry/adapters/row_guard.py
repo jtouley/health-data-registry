@@ -21,8 +21,12 @@ fields as much as ``Sex`` and ``ZIP``. A table is refused when any of these hold
 
 Aggregate tables pass: "Age Group, Sex, Cases" has grouped ages and real counts, and an age bound ("Age <5 years")
 or "All ages" is a group of ages too; "Year, Rate" has no person-level field; and a population estimate ("Age,
-Sex, Race, POPESTIMATE", Census's people per single year of age) is a count, whose values the last rule still reads. The check reads field names (and, for the last rule, the count values), and a refusal
-names fields only, never a value.
+Sex, Race, POPESTIMATE", Census's people per single year of age) is a count, whose values the last rule still
+reads. A population counts only when the field's whole name is one ("Population", "POPESTIMATE", "POPESTIMATE2021")
+and it holds numbers on the rows read: "Population Type" or a text "Population" column (Staff, Resident) is a
+category of people, not a count, and a population field with no rows to read never silences the "no count" rule.
+The check reads field names (and, for the last two rules, the values), and a refusal names fields only, never a
+value.
 """
 
 from __future__ import annotations
@@ -95,8 +99,11 @@ _PERSON_KINDS: Final = (
 _MEASURE: Final = re.compile(
     r"(^|_)(count|counts|cases|case_count|deaths|number|num|n|total|totals|sum|cnt|freq|frequency|rate|rates|"
     r"percent|pct|proportion|incidence|prevalence|records|number_of_records|value|visits|admissions|"
-    r"hospitalizations|share|ratio|population|popestimate)($|_)"
+    r"hospitalizations|share|ratio)($|_)"
 )
+# A population estimate, matched on the whole name only: "Population Type", "Special Population" and "Population
+# Group" are categories of people in a line list, never counts.
+_POPULATION: Final = re.compile(r"^(population|pop_?estimate)(_?\d{4})?$")
 # A measure that is a rate or share, not a count of people: its values are never read for "mostly ones".
 _NOT_A_COUNT: Final = re.compile(
     r"(^|_)(rate|rates|percent|pct|proportion|incidence|prevalence|share|ratio|per|avg|average|mean)($|_)"
@@ -132,6 +139,11 @@ def is_measure_field(field: str) -> bool:
     return bool(_AGGREGATED.match(str(field))) or bool(_MEASURE.search(_norm(field)))
 
 
+def is_population_field(field: str) -> bool:
+    """A field whose whole name is a population estimate ("Population", "POPESTIMATE", "POPESTIMATE2021")."""
+    return bool(_POPULATION.match(_norm(field)))
+
+
 def _ones_share(values: Iterable[Any]) -> tuple[int, int]:
     """(how many values read as exactly 1, how many numeric values were read); blanks and text are skipped."""
     ones = seen = 0
@@ -164,7 +176,14 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
     traits = [f for f, k in kinds.items() if k in ("age", "sex")]
     if len(person) < 2:
         return
-    measures = [f for f in fields if is_measure_field(f) and f not in kinds]
+    # A population field is a count only when it holds numbers on the rows read; with no rows (the staged-fields
+    # check), or with text in it, it is a category of people and never silences the "no count" rule.
+    measures = [
+        f
+        for f in fields
+        if f not in kinds
+        and (is_measure_field(f) or (is_population_field(f) and _ones_share(r.get(f) for r in rows)[1] > 0))
+    ]
     if not measures:
         raise RowLevelRefused(
             f"{name} has one row per case ({', '.join(person)} for each row, and no count), so it is not read: "

@@ -173,6 +173,10 @@ models:
         cases:
         - when:
             column: age
+            below: 0
+          then: not in a declared group
+        - when:
+            column: age
             below: 1
           then: Under 1 year
         - when:
@@ -211,7 +215,11 @@ models:
             column: age
             below: 85
           then: 75-84 years
-        otherwise: 85 years and over
+        - when:
+            column: age
+            filled: true
+          then: 85 years and over
+        otherwise: not in a declared group
     constraints:
     - type: not_null
     data_tests:
@@ -219,6 +227,7 @@ models:
         name: dim_census_state_pop_age_age_group_declared
         arguments:
           values:
+          - '''not in a declared group'''
           - '''Under 1 year'''
           - '''1-4 years'''
           - '''5-14 years'''

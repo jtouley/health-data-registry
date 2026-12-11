@@ -1010,8 +1010,9 @@ def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
 
 
 def _value_bands(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, int, int | None], ...]:
-    """customProperties.valueBands: [{label, low, high}] on a whole-number dimension column, in order, never
-    overlapping (high omitted only on the last: 'and over'). Refused otherwise, so a group can't count a value twice."""
+    """customProperties.valueBands: [{label, low, high}] on a whole-number dimension column, in order, contiguous
+    (each low is the last high + 1) and never overlapping (high omitted only on the last: 'and over'). Refused
+    otherwise, so a group can't count a value twice or leave one out between groups."""
     if value is None:
         return ()
     if ptype not in ("BIGINT", "INTEGER") or role != "dimension" or not isinstance(value, list) or not value:
@@ -1031,11 +1032,11 @@ def _value_bands(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[s
             or isinstance(low, bool)
             or (high is None and not last)
             or (high is not None and (not isinstance(high, int) or isinstance(high, bool) or high < low))
-            or (out and (out[-1][2] is None or low <= out[-1][2]))
+            or (out and (out[-1][2] is None or low != out[-1][2] + 1))
         ):
             raise RegistryError(
-                f"{where}: valueBands groups are labelled, in increasing order and never overlapping; only the "
-                "last may leave out high ('and over')"
+                f"{where}: valueBands groups are labelled, in increasing order, each starting one above the last "
+                "group's high (no overlap and no gap); only the last may leave out high ('and over')"
             )
         out.append((label.strip(), low, high))
     if len({b[0] for b in out}) != len(out):

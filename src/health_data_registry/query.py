@@ -237,6 +237,17 @@ def compile_metric(
         where.append(f"NOT coalesce(({ds.contract.total_rows}), false)")
     for name, value in (filters or {}).items():
         col = dim_sql(name)
+        bands = ds.contract.column(dim(name)).value_bands
+        if bands:
+            # A banded column is filtered by its group labels: a single value (42) would compare a label with a
+            # number and match nothing, or fail, so it is refused with the labels to choose from.
+            labels = [b[0] for b in bands]
+            asked = list(value) if isinstance(value, list | tuple) else [value]
+            if any(v not in labels for v in asked):
+                raise QueryRefused(
+                    "unknown_band",
+                    f"{name} is answered in groups, not single values. Ask for one or more of: {', '.join(labels)}.",
+                )
         if isinstance(value, list | tuple):
             if not value:
                 raise QueryRefused("empty_filter", f"filter {name} has no values")
@@ -319,6 +330,14 @@ def compile_metric(
     )
     out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag or note else [])]
     if metric.aggregation == "cumulative_latest":
+        banded = [d for d in [*group_by, *(filters or {})] if ds.contract.column(dim(d)).value_bands]
+        if banded:
+            # The running-total path reads raw columns; grouping a banded one there would answer in single values.
+            raise QueryRefused(
+                "banded_running_total",
+                f"{metric.name} is a running total, which can't be grouped into the declared groups of "
+                f"{', '.join(banded)}. Ask without grouping or filtering by {', '.join(banded)}.",
+            )
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
         )
@@ -507,9 +526,15 @@ def period_mark_sql(column: Column, expr: str) -> str:
     return f"CASE {whens} END" if whens else "NULL"
 
 
+# The label for a value in no declared group (below the first, or empty): shown on its own row, never dropped or
+# put in a neighbouring group. The dbt marts that label the same column use the same words.
+NOT_IN_A_BAND = "not in a declared group"
+
+
 def value_band_sql(column: Column) -> str:
-    """SQL for the declared group (valueBands) a whole-number value falls in: its label, or NULL for a value in no
-    group. The stored value is never changed; a metric grouped or filtered by the column reads the label."""
+    """SQL for the declared group (valueBands) a whole-number value falls in: its label, or NOT_IN_A_BAND for a
+    value in no group. The stored value is never changed; a metric grouped or filtered by the column reads the
+    label."""
     col = _q(column.name)
     whens = " ".join(
         f"WHEN {col} BETWEEN {low} AND {high} THEN {_lit(label)}"
@@ -517,7 +542,7 @@ def value_band_sql(column: Column) -> str:
         else f"WHEN {col} >= {low} THEN {_lit(label)}"
         for label, low, high in column.value_bands
     )
-    return f"(CASE {whens} END)"
+    return f"(CASE {whens} ELSE {_lit(NOT_IN_A_BAND)} END)"
 
 
 def period_through_sql(column: Column, *, aggregated: bool) -> str:

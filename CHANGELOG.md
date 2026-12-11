@@ -56,9 +56,13 @@ All notable changes to this project are documented here. The format follows
   published death rates (59 of 59 cells for January 2021 within rounding on Vintage 2021, against 54 of 59 for the
   civilian population; issue 622). With it come `valueBands`, a contract property that groups a whole-number column
   (single years of age) into named groups without changing a stored value, the mart `dim_census_state_pop_age`, and
-  a row-guard fix: a population estimate column (POPESTIMATE, Population) counts as a count of people.
+  a row-guard fix: a column whose whole name is a population estimate (POPESTIMATE, Population) counts as a count
+  of people only when it holds numbers, so "Population Type" or a text "Population" column in a line list never
+  passes as one. valueBands groups must be contiguous; a value in no group is labelled "not in a declared group",
+  a filter on a banded column takes only its group labels, and a running total refuses a banded column.
 - `age_adjust` also gives each age group's crude rate with an exact Poisson 95% interval, and the crude rate's
-  interval for all ages, beside the age-adjusted rate.
+  interval for all ages, beside the age-adjusted rate. Where no population by age is loaded for the place or year,
+  it says so (`no_population_by_age`) rather than that the age groups don't match.
 
 - Source `nchs_covid_deaths_week_state`: NCHS's Provisional COVID-19 Death Counts by Week Ending Date and State
   (data.cdc.gov r8kw-7aab, updated weekly). Deaths involving COVID-19, pneumonia and influenza, and deaths from all
