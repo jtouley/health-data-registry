@@ -1,15 +1,25 @@
 """A manifest's method (hard rule 8): a page's provenance never replaces the adapter type, digest or request
-provenance (#641). store.build_snapshot and live.fetch_live both build it with store.method_record."""
+provenance (#641). store.build_snapshot and live.fetch_live both build it with store.method_record, and the crawl
+and the live read refuse a clashing page as it arrives."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from health_data_registry.adapters import method_digest
 from health_data_registry.registry import Registry
-from health_data_registry.store import METHOD_KEYS, build_snapshot, method_record, write_ndjson
+from health_data_registry.store import (
+    METHOD_KEYS,
+    ProvenanceClash,
+    build_snapshot,
+    method_record,
+    write_ndjson,
+)
 
 
 def test_page_provenance_sits_beside_the_method_type_and_digest(registry: Registry) -> None:
@@ -38,7 +48,7 @@ def test_a_page_provenance_key_that_would_replace_the_methods_own_is_refused(
     registry: Registry, key: str
 ) -> None:
     ds = next(iter(registry.datasets.values()))
-    with pytest.raises(ValueError, match=f"names {key}, which the manifest's method keeps for its own"):
+    with pytest.raises(ProvenanceClash, match=f"names {key}, which the manifest's method keeps for its own"):
         method_record(ds.entry, {key: "from a page", "resolved_from": "https://example.gov/meta"})
 
 
@@ -56,8 +66,58 @@ def test_a_stored_snapshot_refuses_a_clashing_key_and_writes_nothing(
         build_snapshot(
             lake, registry.get("toy_cases"), [fetch], [f], provenance={"digest": "not the method's"}
         )
-    assert not (lake / "datasets").exists()
+    assert not (lake / "datasets").exists() and not (lake / "raw").exists()  # refused before write_raw
     kept = build_snapshot(lake, registry.get("toy_cases"), [fetch], [f], provenance={"member": "a.csv"})
     assert kept.method["member"] == "a.csv" and kept.method["digest"] == method_digest(
         registry.get("toy_cases").entry
     )
+
+
+def _pages_with(provenances: list[dict[str, str]], taken: list[int]) -> Any:
+    """A stand-in for adapters.pages: one page per provenance, counting how many pages the reader took."""
+    from tests.conftest import RECORDS, raw_fetch
+
+    def pages(*_a: Any, **_k: Any) -> Iterator[SimpleNamespace]:
+        for i, prov in enumerate(provenances):
+            taken.append(i)
+            yield SimpleNamespace(
+                fetch=raw_fetch(f"https://data.cdc.gov/resource/toy0-toy0.json?page={i}", RECORDS),
+                layout={},
+                provenance=prov,
+                records=RECORDS,
+            )
+
+    return pages
+
+
+def test_a_live_read_refuses_a_clashing_page_at_that_page(registry: Registry, monkeypatch: Any) -> None:
+    from health_data_registry.live import fetch_live
+
+    ds = registry.get("toy_cases")
+    taken: list[int] = []
+    monkeypatch.setattr(
+        "health_data_registry.adapters.pages", _pages_with([{"member": "a.csv"}, {"type": "x"}, {}], taken)
+    )
+    with pytest.raises(ProvenanceClash, match="names type"):
+        fetch_live(ds, lambda _u: None)
+    assert taken == [0, 1]  # the third page is never requested
+
+    taken.clear()
+    monkeypatch.setattr("health_data_registry.adapters.pages", _pages_with([{"member": "a.csv"}], taken))
+    assert fetch_live(ds, lambda _u: None).manifest.method == method_record(ds.entry, {"member": "a.csv"})
+
+
+def test_a_refresh_refuses_a_clashing_page_before_its_bytes_land(
+    registry: Registry, tmp_path: Path, monkeypatch: Any
+) -> None:
+    from health_data_registry.crawl import _refresh
+
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    taken: list[int] = []
+    monkeypatch.setattr(
+        "health_data_registry.adapters.pages", _pages_with([{"digest": "x"}, {"member": "a.csv"}], taken)
+    )
+    with pytest.raises(ProvenanceClash, match="names digest"):
+        _refresh(registry.get("toy_cases"), lake, lambda _u: None, max_rows=None)
+    assert taken == [0] and not (lake / "raw").exists() and not (lake / "datasets").exists()

@@ -372,17 +372,30 @@ def request_provenance(fetches: Sequence[RawFetch]) -> list[dict[str, str | int 
 METHOD_KEYS = frozenset({"type", "digest", "requests"})
 
 
+class ProvenanceClash(ValueError):
+    """A page's provenance names one of METHOD_KEYS: a fixed defect in the adapter or its config, so every retry
+    fails the same way. The message is for the maintainer; a live read's refusal says it in clinical words."""
+
+    code = "method_provenance_clash"
+
+
+def refuse_method_keys(entry: CatalogEntry, provenance: Mapping[str, Any] | None) -> None:
+    """Refuse a page's provenance that names one of METHOD_KEYS. The crawl and the live read call it on each page
+    as it arrives, so a clash stops the read at its first page, not after every page has been fetched (#641)."""
+    clash = sorted(METHOD_KEYS & set(provenance or {}))
+    if clash:
+        raise ProvenanceClash(
+            f"{entry.id}: a page's provenance names {', '.join(clash)}, which the manifest's method keeps for its "
+            "own adapter type, digest and request provenance, so it is refused rather than written over them"
+        )
+
+
 def method_record(entry: CatalogEntry, provenance: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """A manifest's method (hard rule 8): the adapter type and method digest, then the page provenance the adapter
     gave. A provenance key that would replace one of METHOD_KEYS is refused, never written over them (#641)."""
     from health_data_registry.adapters import method_digest
 
-    clash = sorted(METHOD_KEYS & set(provenance or {}))
-    if clash:
-        raise ValueError(
-            f"{entry.id}: a page's provenance names {', '.join(clash)}, which the manifest's method keeps for its "
-            "own adapter type, digest and request provenance, so it is refused rather than written over them"
-        )
+    refuse_method_keys(entry, provenance)
     return {"type": entry.source.kind, "digest": method_digest(entry), **(provenance or {})}
 
 
@@ -408,9 +421,9 @@ def build_snapshot(
 
     if not fetches:
         raise ValueError("a snapshot needs at least one fetch")
+    method = method_record(ds.entry, provenance)  # refused before anything is written
     write_raw(lake, fetches)
     retrieved = max(f.retrieved_at for f in fetches).astimezone(UTC)
-    method = method_record(ds.entry, provenance)
     requests = request_provenance(fetches)
     if requests:
         method["requests"] = requests

@@ -40,7 +40,7 @@ from health_data_registry.sql_guard import (
     weekly_sum_message,
 )
 from health_data_registry.staging import ContractLayoutRefused
-from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
+from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
 MAX_ROWS = 5000
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
@@ -104,6 +104,8 @@ NEXT_STEPS: dict[str, str] = {
     "unknown_metric": "Use describe_dataset to see the figures the source gives, and ask again with one of them.",
     "unknown_table": "Use search_datasets to find the source_id, and query that table by its source_id.",
     "empty_filter": "Ask again with at least one value to filter on, or without that filter.",
+    "method_provenance_clash": "Read the figures on the publisher's own page for now (get_provenance gives the "
+    "link), and run the Something's wrong helper so the maintainer hears of it; asking again won't help.",
     "publisher_layout_changed": "Read the figures on the publisher's own page for now (get_provenance gives the "
     "link), and run the Something's wrong helper so the maintainer hears of it.",
     "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
@@ -1034,6 +1036,13 @@ class Engine:
         except (LiveReadTooLarge, PageScopeRefused) as e:
             # Refused before any request, for a reason the question can change: its own words and next step.
             raise QueryRefused(e.code, str(e), e.next_step) from e
+        except ProvenanceClash as e:
+            # A fixed defect in how this source is read, not the publisher being down: a retry fails the same way.
+            raise QueryRefused(
+                e.code,
+                f"{ds.entry.title} from {ds.entry.publisher} could not be read here: how this server reads it needs "
+                "a maintainer's fix, so no numbers are shown.",
+            ) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             raise QueryRefused(
                 "publisher_unreachable",

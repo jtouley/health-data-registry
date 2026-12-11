@@ -31,7 +31,7 @@ import duckdb
 
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
-from health_data_registry.store import Manifest, RawFetch, method_record
+from health_data_registry.store import Manifest, RawFetch, method_record, refuse_method_keys
 
 LIVE_TTL_S = 600.0  # how long parsed publisher records stay in memory; never written to disk
 # How long a browser-read dashboard's records stay in memory (never on disk): its read takes minutes, its data
@@ -95,6 +95,7 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
     layouts: dict[str, str] = {}
     provenance: dict[str, str] = {}
     for page in pages(ds.entry, get, fields=fields, live=True):
+        refuse_method_keys(ds.entry, page.provenance)  # at the first page that clashes, not after the last
         fetches.append(page.fetch)
         layouts.update(page.layout)
         provenance.update(

@@ -26,7 +26,15 @@ if TYPE_CHECKING:
     from health_data_registry.browser_fetch import BrowserResult
     from health_data_registry.fetch import FetchRefused, FetchResult
 
-from health_data_registry.store import FetchLog, Manifest, RawFetch, build_snapshot, write_ndjson, write_raw
+from health_data_registry.store import (
+    FetchLog,
+    Manifest,
+    RawFetch,
+    build_snapshot,
+    refuse_method_keys,
+    write_ndjson,
+    write_raw,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -836,6 +844,9 @@ def _refresh(ds: Dataset, lake: Path, get: Getter, *, max_rows: int | None) -> M
         provenance: dict[str, str] = {}
         fields = sorted({c.source_field for c in ds.contract.columns})
         for i, page in enumerate(pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake)):
+            refuse_method_keys(
+                ds.entry, page.provenance
+            )  # at the first page that clashes, before its bytes land
             write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
             f = page.fetch
             layouts.update(page.layout)
