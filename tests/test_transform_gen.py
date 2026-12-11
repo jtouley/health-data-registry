@@ -1195,6 +1195,12 @@ def test_a_product_port_reads_its_sources_fact_keeps_the_rows_it_declares_and_co
     assert model["config"]["materialized"] == "view"
     fact = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_toy_cases.yml"])["models"][0]
     assert fact["config"]["materialized"] == "table"
+    # A view drops constraints, so each column the fact holds to not_null is a not_null data test on the port.
+    required = [c["name"] for c in fact["columns"] if {"type": "not_null"} in c.get("constraints", [])]
+    assert required
+    assert not [c for c in model["columns"] if "constraints" in c]
+    for column in (c for c in model["columns"] if c["name"] in required):
+        assert {"not_null": {"name": f"fct_toy_{column['name']}_not_null"}} in column["data_tests"]
     assert model["data_tests"][0]["dbt_expectations.expect_table_row_count_to_equal_other_table"] == {
         "name": "fct_toy_rows_match_fct_toy_cases",
         "arguments": {

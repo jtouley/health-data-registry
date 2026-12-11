@@ -63,8 +63,9 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_respnet
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_source_id_not_null
   - name: condition
     data_type: varchar
     description: 'The virus the hospitalizations are for, named from the RESP-NET network: COVID-19 (COVID-NET),
@@ -96,9 +97,9 @@ models:
             equals: Combined
           then: COVID-19, influenza and RSV together
         otherwise: as published (see network)
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_condition_not_null
     - accepted_values:
         name: respnet_hospitalization_rates_condition_declared
         arguments:
@@ -119,8 +120,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_network_not_null
   - name: season
     data_type: varchar
     description: The respiratory season, written like 2025-26.
@@ -131,8 +133,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_season_not_null
   - name: period_kind
     data_type: varchar
     description: Whether the row covers one week or a whole season, as CDC wrote it.
@@ -143,8 +146,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_period_kind_not_null
   - name: period
     data_type: varchar
     description: The week-ending date for weekly rows, or the season for season rows, as CDC wrote it.
@@ -155,8 +159,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_period_not_null
   - name: period_grain
     data_type: varchar
     description: 'What one row''s period is: ''week'', ''season'', or ''as published (see period_kind)'' for a kind
@@ -168,8 +173,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_period_grain_not_null
   - name: mmwr_year
     data_type: bigint
     description: The MMWR (epidemiologic) year of the week the row ends, from the MMWR calendar. Empty on season
@@ -224,8 +230,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_site_not_null
   - name: place_key
     data_type: varchar
     description: 'The site''s name in upper case without dots: the key to match its state. A site is never the whole
@@ -237,8 +244,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_place_key_not_null
   - name: partial_place_note
     data_type: varchar
     description: 'What a site covers: a RESP-NET site''s catchment counties, not necessarily the whole state. On
@@ -250,8 +258,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_partial_place_note_not_null
   - name: is_total_row
     data_type: boolean
     description: True on rows for all sites of a network together (site Overall, COVID-NET, FluSurv-NET or RSV-NET).
@@ -263,8 +272,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_is_total_row_not_null
   - name: age_group
     data_type: varchar
     description: 'The age group of the hospitalized patients, as CDC wrote it (Overall for all ages). The groups
@@ -277,8 +287,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_age_group_not_null
   - name: race_ethnicity
     data_type: varchar
     description: The race and ethnicity group, or All, as CDC wrote it.
@@ -289,8 +300,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_race_ethnicity_not_null
   - name: sex
     data_type: varchar
     description: 'The patients'' sex: Female, Male or All.'
@@ -301,8 +313,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_sex_not_null
   - name: measure
     data_type: varchar
     description: 'Which hospitalization rate: Weekly Rate (admissions in that week) or Cumulative Rate (admissions
@@ -315,8 +328,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_measure_not_null
   - name: unit
     data_type: varchar
     description: 'Rate per 100,000 on every row: hospitalizations per 100,000 people in the site''s catchment population.'
@@ -327,8 +341,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_unit_not_null
   - name: rate_type
     data_type: varchar
     description: 'How CDC made the rate: Observed (crude), Age-Adjusted, or Estimated (adjusted for under-testing).
@@ -373,8 +388,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_value_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,
@@ -386,8 +402,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -399,5 +416,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: respnet_hospitalization_rates_raw_sha256_not_null

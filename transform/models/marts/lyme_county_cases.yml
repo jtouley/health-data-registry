@@ -57,8 +57,9 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_lyme_county
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_source_id_not_null
   - name: case_definition_era
     data_type: varchar
     description: The table CDC published the row in, 2022 onward. Lyme disease data are split into separate tables
@@ -72,8 +73,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_case_definition_era_not_null
   - name: condition
     data_type: varchar
     description: 'The one condition the table counts, as the catalog names it from CDC''s dataset title: Lyme disease.'
@@ -84,8 +86,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_condition_not_null
   - name: year
     data_type: bigint
     description: Reporting year, 2022 onward, as CDC assigns it; every year falls in this table's era (the source
@@ -97,8 +100,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_year_not_null
   - name: state
     data_type: varchar
     description: 'State of residence as published: a two-letter postal abbreviation, ''Suppressed'' when CDC withheld
@@ -110,8 +114,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_state_not_null
   - name: fips
     data_type: varchar
     description: 'County of residence as published: a five-digit FIPS code, two digits for the state and three for
@@ -125,8 +130,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_fips_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key (dim_place''s grammar, ADR 0020): US- and the county''s five-digit FIPS
@@ -140,8 +146,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_place_key_not_null
   - name: case_status
     data_type: varchar
     description: 'Surveillance case classification by local and state public health authorities: Confirmed or Probable,
@@ -153,8 +160,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_case_status_not_null
   - name: sex
     data_type: varchar
     description: 'Patient sex as reported to health authorities: Female, Male, Unknown, or Suppressed when CDC withheld
@@ -166,8 +174,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_sex_not_null
   - name: age_cat_yrs
     data_type: varchar
     description: Patient age group in years, 0-19 or 20+, or Unknown, or Suppressed when CDC withheld it.
@@ -178,8 +187,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_age_cat_yrs_not_null
   - name: frequency
     data_type: bigint
     description: Number of Lyme disease cases in the group, as published; an empty count stays empty, never zero.
@@ -206,8 +216,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_value_status_not_null
   - name: state_status
     data_type: varchar
     description: 'What the state column holds, in words: ''two-letter state postal code''; ''suppressed by CDC (fewer
@@ -221,8 +232,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_state_status_not_null
   - name: county_status
     data_type: varchar
     description: 'What the fips column holds, in words: ''five-digit county FIPS code''; ''suppressed by CDC (fewer
@@ -237,8 +249,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_county_status_not_null
   - name: is_total_row
     data_type: boolean
     description: True for a row the source contract declares a total of other rows. The contract declares none,
@@ -250,8 +263,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from; its manifest gives the source address, retrieval time
@@ -263,8 +277,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -276,5 +291,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: lyme_county_cases_raw_sha256_not_null
