@@ -66,6 +66,14 @@
   Routing comes from each layer's declared question kinds. Sources a session finds that we don't hold are logged,
   and an agent session drafts their pull requests through the factory (#285). Its context section describes
   `main` as of 11 Dec 2026. No code changes (#283).
+- The mart `fct_cdc_abcs_pneumococcal` for CDC's ABCs invasive pneumococcal disease table (#283), generated from
+  its model contract: every published cell (case and death rates by age and race, rates by vaccine serotype group
+  and age, counts, syndromes and antibiotic resistance) with whether it was published, CDC's labelled totals
+  flagged and never added, and on every row the place (the ABCs surveillance areas, pooled surveillance sites,
+  never a state or the nation), the year grain, that CDC gives no interval, and CDC's 2010 change in how missing
+  data are handled (to multiple imputation). The catalog's geography is now `surveillance_sites`, the level
+  `list_sources`' `geography_level` filter takes, so the filter finds it and `suggest_datasets` describes it as
+  pooled surveillance sites, as it does the other Emerging Infections Program source.
 - A routing check (`eval/routing.py`, `.github/workflows/routing.yml`): on a pull request that can change
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
