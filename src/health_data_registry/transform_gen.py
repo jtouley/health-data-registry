@@ -581,10 +581,20 @@ def model_layer(contract: Contract) -> str:
 # Two more schema properties: `sourceModel`, a generated model of the source to read instead of int_<source> (its
 # period model, int_<source>_by_<period>); and `calendar`, {model: <a reference model>, joinOn: {<its column>: <the
 # source model's column>}}, a left join on the reference model's key whose columns a property reads as
-# sourceField `calendar.<column>` (the row-count test still holds every row to one).
+# sourceField `calendar.<column>` (the row-count test still holds every row to one). A joinOn value may be
+# {column: <the source model's column>, readAs: date} for a text column holding dates: it is read with try_cast,
+# so a value that isn't a date (a season, say) matches no calendar row and keeps its row with empty calendar columns.
+#
+# A data product's output port (ADR 0020, proposed: one curated view per ODPS output port) is the same generated
+# model over the source's own fact: `sourceModel: fct_<source>`, plus `rowsWhere`, one condition in the derivedBy
+# grammar that picks the fact rows the port is curated for (a unit or a measure the source's codebook names). Its
+# row-count test holds it to exactly the fact's rows that meet that condition: none dropped, none added, none summed.
+# A port over a live-only source isn't generated yet: the live read runs one mart per source (live_mart).
 MART_SOURCE = "source"
 SOURCE_MODEL = "sourceModel"
 CALENDAR = "calendar"
+ROWS_WHERE = "rowsWhere"
+READ_AS = {"date": "date"}
 DERIVED_BY = "derivedBy"
 CANDIDATE_KEY = "candidateKey"
 CONFORMED = "conformedDimensions"
@@ -794,13 +804,46 @@ def mart_input(contract: Contract) -> str:
     return str(schema.get(SOURCE_MODEL) or f"int_{mart_source(contract)}")
 
 
+def is_product_port(contract: Contract) -> bool:
+    """Whether a generated mart is a data product's output port: a curated view over its source's own fact."""
+    return mart_source(contract) is not None and mart_input(contract) == f"fct_{mart_source(contract)}"
+
+
+def rows_where(contract: Contract) -> Mapping[str, Any] | None:
+    """The condition a product port's rows meet (its schema's rowsWhere), or None for a mart that keeps every row.
+    Refused on a mart that isn't a product port, and on a port that declares none, so no port is the whole fact
+    by accident and no fact quietly drops rows."""
+    cond = _custom_props((contract.raw.get("schema") or [{}])[0]).get(ROWS_WHERE)
+    if cond is not None and not is_product_port(contract):
+        raise ValueError(
+            f"{contract.id}: only a product port (sourceModel fct_<source>) declares {ROWS_WHERE}"
+        )
+    if is_product_port(contract) and not isinstance(cond, Mapping):
+        raise ValueError(
+            f"{contract.id}: a product port declares the rows it is curated for, as {ROWS_WHERE}"
+        )
+    return cond
+
+
+def _join_side(contract: Contract, value: Any) -> str:
+    """The source model's side of a calendar join: a column, or a text column read as the declared type."""
+    if isinstance(value, Mapping):
+        if set(value) != {"column", "readAs"} or value["readAs"] not in READ_AS:
+            raise ValueError(
+                f"{contract.id}: a {CALENDAR} joinOn value is a column, or {{column: ..., readAs: date}}"
+            )
+        return f"try_cast(src.{_q(str(value['column']))} as {READ_AS[str(value['readAs'])]})"
+    return f"src.{_q(str(value))}"
+
+
 def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
     """A generated mart's SQL: every row of its input model, each column renamed or derived as its contract says."""
     source_id = str(mart_source(contract))
     ds = registry.get(source_id)
     model = mart_input(contract)
-    if model != f"int_{source_id}" and model not in period_model_names(ds):
+    if model not in {f"int_{source_id}", f"fct_{source_id}"} and model not in period_model_names(ds):
         raise ValueError(f"{contract.id}: sourceModel {model} is not a generated model of {source_id}")
+    where = rows_where(contract)
     calendar = _custom_props((contract.raw.get("schema") or [{}])[0]).get(CALENDAR)
     columns, used = [], []
     for prop in _mart_properties(contract):
@@ -822,7 +865,7 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
             )
         join_on = calendar.get("joinOn")
         on = " and ".join(
-            f"cal.{_q(str(k))} = src.{_q(str(v))}"
+            f"cal.{_q(str(k))} = {_join_side(contract, v)}"
             for k, v in (dict(join_on) if isinstance(join_on, Mapping) else {}).items()
         )
         if not on:
@@ -836,6 +879,14 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
         frm = "(" + _select("src.*" + picked, joined) + ") as base"
     else:
         frm = _ref(model)
+    if where is not None:
+        return (
+            f"-- {HEADER.format(src=contract_path)}\n"
+            f"-- A data product's output port: every row of {model} that meets the contract's rowsWhere, none\n"
+            "-- added or summed; each column renamed from its contract's sourceField, or written from its derivedBy\n"
+            "-- declaration, which qualifies a row and decides nothing. The fact keeps every other row.\n"
+            "select\n" + ",\n".join(columns) + f"\nfrom {frm}\nwhere {_condition_sql(where, ds)}\n"
+        )
     return (
         f"-- {HEADER.format(src=contract_path)}\n"
         f"-- Every row of {model}, none removed, added or summed: each column is renamed from its contract's\n"
@@ -844,15 +895,24 @@ def mart_sql(contract: Contract, contract_path: str, registry: Registry) -> str:
     )
 
 
-def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
-    """A generated mart's own tests: its row count equals int_<source>'s; each cases column gives only the labels
-    its contract declares; and a declared candidate key (not yet confirmed as the key) holds, as a warning."""
+def mart_tests(
+    contract: Contract, ds: Dataset | None = None
+) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """A generated mart's own tests: its row count equals int_<source>'s (a product port's, the count of its fact's
+    rows that meet its rowsWhere); each cases column gives only the labels its contract declares; and a declared
+    candidate key (not yet confirmed as the key) holds, as a warning."""
     source_model, model = mart_input(contract), contract.id
+    arguments: dict[str, Any] = {"compare_model": f"ref('{source_model}')"}
+    where = rows_where(contract)
+    if where is not None:
+        if ds is None:
+            raise ValueError(f"{model}: a product port's row-count test reads its source's contract")
+        arguments["compare_row_condition"] = _condition_sql(where, ds)
     tests: list[dict[str, Any]] = [
         {
             "dbt_expectations.expect_table_row_count_to_equal_other_table": {
                 "name": f"{model}_rows_match_{source_model}",
-                "arguments": {"compare_model": f"ref('{source_model}')"},
+                "arguments": arguments,
             }
         }
     ]
@@ -1582,7 +1642,7 @@ def live_mart(registry: Registry, ds: Dataset) -> tuple[Path, Contract]:
     found = [
         (path, c)
         for path, c in model_contracts(registry.root)
-        if mart_source(c) == ds.id and model_layer(c) == "marts"
+        if mart_source(c) == ds.id and model_layer(c) == "marts" and not is_product_port(c)
     ]
     if len(found) != 1:
         raise ValueError(
@@ -1674,9 +1734,14 @@ def generate(registry: Registry) -> dict[Path, str]:
                 contract, contract.id, str(path), [layer]
             )
             continue
-        tests, column_tests = mart_tests(contract)
-        conformed = conformed_dimensions(contract)
         live = mart_source(contract) in live_ids  # off on the lake, run in memory on each live read
+        if live and is_product_port(contract):
+            raise ValueError(
+                f"{contract.id}: a product port over a live-only source isn't generated yet (the live read runs "
+                "one mart per source)"
+            )
+        tests, column_tests = mart_tests(contract, registry.get(str(mart_source(contract))))
+        conformed = conformed_dimensions(contract)
         sql = mart_sql(contract, str(path), registry)
         out[MODELS_DIR / layer / f"{contract.id}.sql"] = _with_live_config(sql) if live else sql
         out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(

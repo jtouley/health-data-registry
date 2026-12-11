@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from health_data_registry import cli, publish
-from health_data_registry.product import load_ports
+from health_data_registry.product import load_ports, load_product_ports, load_products
 from health_data_registry.publish import (
     PublishCheckFailed,
     check_release,
@@ -615,6 +615,57 @@ def test_real_product_file_matches_catalog_and_contracts() -> None:
     for ds in reg:
         if ds.entry.licence.redistribution:
             assert (reg.root / "licenses" / f"{ds.entry.licence.id}.md").is_file()
+
+
+def test_real_product_ports_are_model_contracts_of_declared_products() -> None:
+    """Each data product's port (ADR 0020, proposed) is served by a dbt view with its own model contract in the marts
+    layer, at the port's version, naming the same product; and every such model contract has its port."""
+    from health_data_registry import transform_gen as tg
+
+    reg = load_registry()
+    products = load_products(reg.root)
+    ports = load_product_ports(reg.root)
+    assert "respiratory_viruses" in products and ports
+    models = {c.id: c for _p, c in tg.model_contracts(reg.root)}
+    declared = {
+        c.id
+        for c in models.values()
+        if any(p.get("property") == "dataProduct" for p in (c.raw["schema"][0].get("customProperties") or []))
+    }
+    assert set(ports) == declared
+    for contract_id, port in ports.items():
+        contract = models[contract_id]
+        assert port.name == contract_id and port.version == contract.version
+        assert tg.model_layer(contract) == "marts" and tg.is_product_port(contract)
+        props = {p["property"]: p.get("value") for p in contract.raw["schema"][0]["customProperties"]}
+        assert props["dataProduct"] == port.product
+        assert products[port.product].question.endswith("?")
+    # A product port is never mistaken for a source port.
+    assert not set(ports) & set(load_ports(reg.root))
+
+
+def test_product_ports_name_a_declared_product(tmp_path: Path) -> None:
+    (tmp_path / "contracts").mkdir()
+    path = tmp_path / "contracts" / "health-data-registry.odps.yaml"
+    assert load_products(tmp_path) == {} and load_product_ports(tmp_path) == {}
+    product = "      - {id: toy, name: Toy, question: 'Is it busy?'}\n"
+    path.write_text(
+        "kind: DataProduct\noutputPorts:\n"
+        "  - {name: toy_port, version: 0.1.0, contractId: toy_port,"
+        " customProperties: [{property: dataProduct, value: toy}]}\n"
+        "  - {name: src, version: 0.2.0, contractId: src, customProperties: [{property: hosted, value: true}]}\n"
+        "customProperties:\n  - property: dataProducts\n    value:\n" + product
+    )
+    assert list(load_product_ports(tmp_path)) == ["toy_port"]
+    assert load_product_ports(tmp_path)["toy_port"].product == "toy"
+    assert list(load_ports(tmp_path)) == ["src"]
+    assert load_products(tmp_path)["toy"].question == "Is it busy?"
+    path.write_text(path.read_text().replace("value: toy}", "value: other}"))
+    with pytest.raises(ValueError, match="names an undeclared data product other"):
+        load_product_ports(tmp_path)
+    path.write_text(path.read_text() + product)
+    with pytest.raises(ValueError, match="data product toy is declared twice"):
+        load_products(tmp_path)
 
 
 def test_load_ports_rejects_other_kinds(tmp_path: Path) -> None:

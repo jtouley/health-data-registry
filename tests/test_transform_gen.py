@@ -1139,3 +1139,94 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
         ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
     ) in sql
+
+
+def test_a_product_port_reads_its_sources_fact_keeps_the_rows_it_declares_and_counts_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A data product's port (ADR 0020, proposed) is the generated mart over the source's own fact: every fact row
+    that meets its rowsWhere, none added or summed, and its row-count test counts exactly those fact rows."""
+    port = TOY_MART.replace(
+        "      - {property: source, value: toy_cases}\n",
+        "      - {property: source, value: toy_cases}\n"
+        "      - {property: sourceModel, value: fct_toy_cases}\n"
+        "      - {property: rowsWhere, value: {column: condition, equals: X}}\n"
+        "      - {property: calendar, value: {model: mmwr_calendar,"
+        " joinOn: {week_end: {column: reporting_area, readAs: date}, mmwr_year: year}}}\n",
+    ).replace(
+        "customProperties: [{property: role, value: dimension}]}",
+        "customProperties: [{property: role, value: dimension}, {property: sourceField, value: calendar.mmwr_week}]}",
+        1,
+    )
+    reg = load_registry(_toy_mart(tmp_path / "a", port))
+    files = tg.generate(reg)
+    sql = files[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert sql.splitlines()[1].startswith("-- A data product's output port: every row of fct_toy_cases")
+    assert (
+        "from {{ ref('fct_toy_cases') }} as src left join {{ ref('mmwr_calendar') }} as cal on "
+        'cal."week_end" = try_cast(src."reporting_area" as date) and cal."mmwr_year" = src."year") as base'
+    ) in sql
+    assert sql.rstrip().endswith("where trim(cast(\"condition\" as varchar)) = 'X'")
+    model = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_toy.yml"])["models"][0]
+    assert model["data_tests"][0]["dbt_expectations.expect_table_row_count_to_equal_other_table"] == {
+        "name": "fct_toy_rows_match_fct_toy_cases",
+        "arguments": {
+            "compare_model": "ref('fct_toy_cases')",
+            "compare_row_condition": "trim(cast(\"condition\" as varchar)) = 'X'",
+        },
+    }
+    contract = next(c for _p, c in tg.model_contracts(reg.root))
+    assert tg.is_product_port(contract)
+    with pytest.raises(ValueError, match="its source's contract"):
+        tg.mart_tests(contract)
+    # A port over a live-only source isn't generated yet: the live read runs one mart per source.
+    monkeypatch.setattr(tg, "live_only", lambda registry: [registry.get("toy_cases")])
+    with pytest.raises(ValueError, match="product port over a live-only source isn't generated yet"):
+        tg.generate(reg)
+
+
+def test_rows_where_belongs_to_a_product_port_and_every_port_declares_one(tmp_path: Path) -> None:
+    filtered = TOY_MART.replace(
+        "      - {property: source, value: toy_cases}\n",
+        "      - {property: source, value: toy_cases}\n"
+        "      - {property: rowsWhere, value: {column: condition, equals: X}}\n",
+    )
+    with pytest.raises(
+        ValueError, match=r"only a product port \(sourceModel fct_<source>\) declares rowsWhere"
+    ):
+        tg.generate(load_registry(_toy_mart(tmp_path / "a", filtered)))
+    whole = TOY_MART.replace(
+        "      - {property: source, value: toy_cases}\n",
+        "      - {property: source, value: toy_cases}\n      - {property: sourceModel, value: fct_toy_cases}\n",
+    )
+    with pytest.raises(ValueError, match="declares the rows it is curated for, as rowsWhere"):
+        tg.generate(load_registry(_toy_mart(tmp_path / "b", whole)))
+    contract = next(c for _p, c in tg.model_contracts(_toy_mart(tmp_path / "c")))
+    assert not tg.is_product_port(contract) and tg.rows_where(contract) is None
+
+
+@pytest.mark.parametrize(
+    "side", ["{column: reporting_area, readAs: text}", "{column: reporting_area}", "{readAs: date}"]
+)
+def test_a_calendar_join_reads_a_text_column_only_as_a_declared_type(tmp_path: Path, side: str) -> None:
+    joined = TOY_MART.replace(
+        "      - {property: source, value: toy_cases}\n",
+        "      - {property: source, value: toy_cases}\n"
+        f"      - {{property: calendar, value: {{model: mmwr_calendar, joinOn: {{week_end: {side}}}}}}}\n",
+    ).replace(
+        "customProperties: [{property: role, value: dimension}]}",
+        "customProperties: [{property: role, value: dimension}, {property: sourceField, value: calendar.mmwr_week}]}",
+        1,
+    )
+    with pytest.raises(ValueError, match=r"joinOn value is a column, or \{column: \.\.\., readAs: date\}"):
+        tg.generate(load_registry(_toy_mart(tmp_path, joined)))
+
+
+def test_the_respiratory_port_reads_the_respnet_fact_and_is_not_its_live_or_only_mart() -> None:
+    reg = load_registry(REPO)
+    contracts = {c.id: c for _p, c in tg.model_contracts(REPO)}
+    port = contracts["respnet_hospitalization_rates"]
+    assert tg.is_product_port(port) and tg.mart_input(port) == "fct_cdc_respnet"
+    assert not tg.is_product_port(contracts["fct_cdc_respnet"])
+    assert tg.rows_where(port) == {"column": "unit", "equals": "Rate per 100,000"}
+    assert reg.get("cdc_respnet").contract.column("estimate_type").enum == ("Rate per 100,000", "Percent")

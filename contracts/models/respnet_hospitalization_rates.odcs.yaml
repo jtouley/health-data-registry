@@ -1,0 +1,362 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: respnet_hospitalization_rates
+name: Respiratory viruses - RESP-NET hospitalization rates by MMWR week
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'The first output port of the respiratory viruses data product ("How busy are COVID-19, flu and RSV, nationally
+    and in Detroit?"): every hospitalization-rate row of the RESP-NET fact (fct_cdc_respnet), with the virus named, and each
+    weekly row placed on its MMWR year and week so it lines up with the other respiratory measures week by week.'
+  usage: 'Read one virus, site, age group and rate type over the weeks of a season, or compare seasons at the same MMWR week.
+    Read a site''s rate beside the all-sites rate, never added to it; never add rates of different viruses, sites, age groups
+    or rate types. A hospitalization rate stays its own measure: it is never combined with an emergency department share,
+    a test positivity, a wastewater level or a share of deaths, which other ports of this product carry. Built by
+    transform/models/marts/respnet_hospitalization_rates.sql from fct_cdc_respnet and mmwr_calendar.'
+  limitations: 'The same limits as the RESP-NET fact and its source contract: a site is its catchment counties, not a whole
+    state; rates only, no counts; the standard population of the age-adjusted rates is not stated. The clinical-outcome
+    percents of the same table (intensive care, ventilation, in-hospital death, underlying conditions) are not in this port:
+    they stay in fct_cdc_respnet. Season rows have no MMWR week. Only RESP-NET so far: national emergency department,
+    laboratory positivity, wastewater, hospital capacity, death and Detroit measures are later ports of this product.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/models/fct_cdc_respnet.odcs.yaml
+    description: The RESP-NET fact this port reads, whose descriptions and qualifications it carries
+  - type: businessDefinition
+    url: contracts/cdc_respnet.odcs.yaml
+    description: The source dataset's contract
+schema:
+- name: respnet_hospitalization_rates
+  physicalName: respnet_hospitalization_rates
+  physicalType: table
+  logicalType: object
+  description: 'One row per virus network, season, period, site, age group, race and ethnicity group, sex, rate measure and
+    rate type: every row of fct_cdc_respnet whose unit is a rate per 100,000, none added, none summed, each with the MMWR
+    week of its week-ending date. No row key is declared, as in the fact. All-sites rows sit beside the sites and are marked
+    by is_total_row.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: dataProduct
+    value: respiratory_viruses
+    description: 'The data product this view is a port of (contracts/health-data-registry.odps.yaml, outputPorts: the port
+      named respnet_hospitalization_rates).'
+  - property: conformedDimensions
+    description: 'How this port is keyed to the conformed dimensions (ADR 0020): the column holding each. dim_place (#223)
+      and dim_condition join on these columns once they land.'
+    value:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        column: condition
+        keyedBy: name
+      time:
+        column: week_end
+        grain: 'MMWR week on weekly rows; empty on season rows (see period_grain)'
+  - property: source
+    value: cdc_respnet
+  - property: sourceModel
+    value: fct_cdc_respnet
+    description: The RESP-NET fact, which keeps every row of the source; this port reads only its rate rows.
+  - property: rowsWhere
+    value:
+      column: unit
+      equals: Rate per 100,000
+    description: 'The rate rows: the unit CDC''s table gives every hospitalization rate (the source contract''s estimate_type
+      codes are "Rate per 100,000" and "Percent"). The percent rows (clinical outcomes) stay in the fact.'
+  - property: calendar
+    value:
+      model: mmwr_calendar
+      joinOn:
+        week_end:
+          column: period
+          readAs: date
+    description: 'The MMWR calendar gives each weekly row its MMWR year, week and start date, matched on the published
+      week-ending Saturday. A season row''s period (such as 2025-26) is not a date, so it matches no week and keeps empty
+      calendar columns.'
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: rate_table
+  properties:
+  - name: source_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The catalogued source every value in the row comes from: cdc_respnet, CDC''s RESP-NET table. Named on
+      every row so the measures of this product are always read by their source.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        value: cdc_respnet
+  - name: condition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The virus the hospitalizations are for, named from the RESP-NET network: COVID-19 (COVID-NET), influenza
+      (FluSurv-NET) or RSV (RSV-NET); "COVID-19, influenza and RSV together" for the Combined network; any other network
+      name is shown as published. Every hospitalization counted is laboratory-confirmed.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: network
+            equals: COVID-NET
+          then: COVID-19
+        - when:
+            column: network
+            equals: FluSurv-NET
+          then: Influenza
+        - when:
+            column: network
+            equals: RSV-NET
+          then: RSV
+        - when:
+            column: network
+            equals: Combined
+          then: COVID-19, influenza and RSV together
+        otherwise: as published (see network)
+  - name: network
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The RESP-NET surveillance network, as CDC wrote it: COVID-NET, FluSurv-NET, RSV-NET or Combined.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The respiratory season, written like 2025-26.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: period_kind
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Whether the row covers one week or a whole season, as CDC wrote it.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: period
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The week-ending date for weekly rows, or the season for season rows, as CDC wrote it.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: period_grain
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What one row''s period is: ''week'', ''season'', or ''as published (see period_kind)'' for a kind the
+      contract does not describe (the fact''s period_grain).'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'The MMWR (epidemiologic) year of the week the row ends, from the MMWR calendar. Empty on season rows, and
+      on a weekly row whose date is not an MMWR week''s Saturday.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_year
+    - property: mayBeEmpty
+      value: true
+      description: Empty on every season row, so a load of season rows only has none.
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'The MMWR week, 1 to 52 or 53, of the week the row ends, from the MMWR calendar. Empty where mmwr_year is.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_week
+    - property: mayBeEmpty
+      value: true
+      description: Empty on every season row, so a load of season rows only has none.
+  - name: week_start
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Sunday the row's MMWR week starts. Empty where mmwr_year is.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar.week_start
+    - property: mayBeEmpty
+      value: true
+      description: Empty on every season row, so a load of season rows only has none.
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Saturday the row's MMWR week ends, as a date (the published week-ending date). Empty where mmwr_year is.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.week_end
+    - property: mayBeEmpty
+      value: true
+      description: Empty on every season row, so a load of season rows only has none.
+  - name: site
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The RESP-NET site, named by its state, or Overall or a network's name for all sites together. A site is its
+      catchment counties, not necessarily the whole state.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The site''s name in upper case without dots: the key to match its state. A site is never the whole state;
+      read partial_place_note.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: partial_place_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What a site covers: a RESP-NET site''s catchment counties, not necessarily the whole state. On every row, so
+      no rate here is read as a whole state''s.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: True on rows for all sites of a network together (site Overall, COVID-NET, FluSurv-NET or RSV-NET). Never
+      added to the site rows, and the site rows are never added up to make one.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The age group of the hospitalized patients, as CDC wrote it (Overall for all ages). The groups overlap and
+      are never added: CDC publishes wider groups beside the narrower ones inside them, such as 65+ yr beside 65-74 yr and
+      75+ yr.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: race_ethnicity
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The race and ethnicity group, or All, as CDC wrote it.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The patients'' sex: Female, Male or All.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: measure
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Which hospitalization rate: Weekly Rate (admissions in that week) or Cumulative Rate (admissions from the
+      start of the season to that week). The two are different measures and are never added or mixed in one series.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: unit
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Rate per 100,000 on every row: hospitalizations per 100,000 people in the site''s catchment population.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: rate_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'How CDC made the rate: Observed (crude), Age-Adjusted, or Estimated (adjusted for under-testing). Three
+      methods, each its own series; which standard population the age-adjusted rates use is not stated, so never compare
+      them with an age-standardised GBD rate.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: rate
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The rate as published: hospitalizations per 100,000 site catchment population. Empty where CDC published
+      none (some estimated cumulative rates of the current season); an empty rate is never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: estimate
+    - property: unit
+      value: /100000
+  - name: value_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the rate was published: ''published'', or ''not published: the publisher''s cell is empty'' (the
+      fact''s value_status). It qualifies the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address, retrieval
+      time and dataset version (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order: the exact
+      bytes the publisher sent (hard rule 8).'
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated by CDC: no rate is marked unreliable or suppressed. value_status says on each row whether the
+      rate was published.'
+- property: openQuestions
+  value:
+  - 'Every open question of contracts/models/fct_cdc_respnet.odcs.yaml and contracts/cdc_respnet.odcs.yaml applies here: this
+    port only picks the rate rows, names the virus and adds the MMWR week.'
+  - 'Is the Combined network COVID-19, influenza and RSV together, with each patient counted once? The fact describes it
+    that way; CDC''s methods page has not been checked for this port, so a maintainer confirms on review.'
+  - 'Should the tools read this port (ADR 0020, proposed)? Not yet: the read path answers stored sources from lake snapshots
+    and hub releases, and reads no mart.'
