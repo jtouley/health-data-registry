@@ -57,7 +57,7 @@ from health_data_registry.quality import (
     blocked_message,
     expected_ids,
 )
-from health_data_registry.registry import Dataset
+from health_data_registry.registry import CatalogEntry, Dataset
 from health_data_registry.staging import Staged, check_snapshot, write_parquet
 
 _SNAPSHOT_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{12}$")
@@ -367,6 +367,25 @@ def request_provenance(fetches: Sequence[RawFetch]) -> list[dict[str, str | int 
     ]
 
 
+# The keys a manifest's method holds of its own: the adapter type, its method digest (part of the snapshot's identity)
+# and a declared request's provenance. A page's provenance (resolved_from, an archive member) sits beside them.
+METHOD_KEYS = frozenset({"type", "digest", "requests"})
+
+
+def method_record(entry: CatalogEntry, provenance: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """A manifest's method (hard rule 8): the adapter type and method digest, then the page provenance the adapter
+    gave. A provenance key that would replace one of METHOD_KEYS is refused, never written over them (#641)."""
+    from health_data_registry.adapters import method_digest
+
+    clash = sorted(METHOD_KEYS & set(provenance or {}))
+    if clash:
+        raise ValueError(
+            f"{entry.id}: a page's provenance names {', '.join(clash)}, which the manifest's method keeps for its "
+            "own adapter type, digest and request provenance, so it is refused rather than written over them"
+        )
+    return {"type": entry.source.kind, "digest": method_digest(entry), **(provenance or {})}
+
+
 def build_snapshot(
     lake: Path,
     ds: Dataset,
@@ -385,18 +404,13 @@ def build_snapshot(
     (the adapter type, its config and its extensions), so one id always means the same inputs read the same way:
     a config-only change builds a new snapshot instead of returning the old parse.
     """
-    from health_data_registry.adapters import method_digest
     from health_data_registry.staging import raw_fields, stage_entry
 
     if not fetches:
         raise ValueError("a snapshot needs at least one fetch")
     write_raw(lake, fetches)
     retrieved = max(f.retrieved_at for f in fetches).astimezone(UTC)
-    method: dict[str, Any] = {
-        "type": ds.entry.source.kind,
-        "digest": method_digest(ds.entry),
-        **(provenance or {}),
-    }
+    method = method_record(ds.entry, provenance)
     requests = request_provenance(fetches)
     if requests:
         method["requests"] = requests
