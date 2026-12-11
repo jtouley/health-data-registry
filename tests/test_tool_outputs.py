@@ -347,10 +347,10 @@ def test_plain_and_refusal_shapes(registry: Registry, tmp_path: Path) -> None:
     assert tools.refusal(ValueError("x"), "json")["refused"] == "error"  # type: ignore[index]
     assert tools.message("hi", "json", a=1) == {"message": "hi", "a": 1}
     assert tools.message("hi") == "hi"
-    assert tools.find_prior_work(registry, condition="C. auris", geography="Michigan", fmt="json") == {
-        "message": "Prior work isn't searched here yet: the index linking conference abstracts, case reports and "
-        "health department reports to conditions and datasets isn't built, so nothing is listed rather than a "
-        "partial list.",
+    eng = Engine(registry=registry, lake=registry.root / "no-lake", hub=None, fetch_at_run_time=False)
+    assert tools.find_prior_work(registry, eng, condition="C. auris", geography="Michigan", fmt="json") == {
+        "message": "Prior work isn't searched here yet: this registry holds no conference abstract index, so nothing "
+        "is listed rather than a partial list.",
         "refused": "index_not_built",
         "next_step": "Search PubMed for 'C. auris' in Michigan.",
     }

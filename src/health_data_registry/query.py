@@ -60,6 +60,10 @@ NEXT_STEPS: dict[str, str] = {
     "no_place_breakdown": "Ask again without places, or ask which sources report by state.",
     "too_many_rows": "Ask again for fewer places or a shorter span of years.",
     "index_not_built": "Search PubMed for the condition and place in the meantime.",
+    "conference_not_indexed": "Ask again for a conference the abstract index holds, or search PubMed.",
+    "years_not_indexed": "Ask again for years the abstract index holds, or search PubMed.",
+    "bad_years": "Ask again with a year (2024) or a span of years (2023-2025).",
+    "bad_count_by": "Ask again with count_by set to conference, year or tag (or several).",
     "no_denominator": "Use get_series for the counts, or a rate the source publishes (describe_dataset says).",
     "ambiguous_condition": "Ask again with the full label of one series as the condition.",
     "nothing_to_compare": "Ask again with other_location or other_year.",
@@ -361,7 +365,8 @@ def compile_metric(
         zero = flag.no_cases_code if flag else None
         is_empty = f"{m_col} IS NULL"
         empty = f"count(*) FILTER (WHERE {is_empty})"
-        total = f"sum({m_col})"
+        # A record count counts the records (one per distinct key value), never a number the publisher sent.
+        total = f"count(DISTINCT {m_col})" if measure.kind == "record_count" else f"sum({m_col})"
         sel = [
             *select_dims,
             f"CASE WHEN {empty} = 0 THEN {total} END AS {_q(metric.name)}",
@@ -382,7 +387,8 @@ def compile_metric(
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
         method = (
-            f"Sum of {measure.name} ({measure.description or measure.kind})"
+            f"{'Count' if measure.kind == 'record_count' else 'Sum'} of {measure.name} "
+            f"({measure.description or measure.kind})"
             + (f" by {', '.join(group_by)}" if group_by else "")
             + (
                 ", publisher total rows excluded"
@@ -565,8 +571,9 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
 
 
 # The status of a running figure read at its last week with no sign that its period has ended (no restatement):
-# a running count, or a cumulative rate. Every analysis treats either as a period still in progress
-# (published.incomplete_period, analysis._in_progress, both through PART_PERIODS).
+# a running count, or a cumulative rate. Every analysis treats either as a period still in progress: the count
+# methods (analysis._in_progress) through PART_COUNT_PERIODS, the published figures (published.incomplete_period)
+# through PART_PERIODS, which adds the cumulative rate, a status only a published rate carries.
 RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
 # The status of a year whose figure stops before 31 December (a contract's periodThrough), or whose last day is not
@@ -575,7 +582,8 @@ PART_YEAR = "provisional: covers only through"
 PERIOD_END_UNSTATED = (
     "provisional: the last day this figure covers is not stated, so it may not be the whole year"
 )
-PART_PERIODS = (RUNNING_TOTAL_SO_FAR, RUNNING_RATE_AS_PUBLISHED, PART_YEAR, PERIOD_END_UNSTATED)
+PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, PART_YEAR, PERIOD_END_UNSTATED)
+PART_PERIODS = (*PART_COUNT_PERIODS, RUNNING_RATE_AS_PUBLISHED)
 
 
 def picks_newest_release(metric: Metric, group_by: Sequence[str], filters: Mapping[str, FilterValue]) -> bool:
@@ -1397,6 +1405,12 @@ class Engine:
             f"{manifest.notes[0]} {cm.method}" if manifest.origin in ("publisher", "private") else cm.method
         )
         return envelope(ds, manifest, cm.columns, rows, sql=cm.sql, params=cm.params, method=method)
+
+    def select(self, dataset_id: str, sql: str, params: Sequence[Any] = ()) -> tuple[list[str], list[Any]]:
+        """Run trusted SQL a tool built (quoted contract identifiers, bound values) over one source, loading the
+        source first (its hub release, live read or private store) and recording that the call read it."""
+        self.manifest(dataset_id)
+        return self._run(sql, params, tables=(dataset_id,))
 
     def distinct_values(self, dataset_id: str, column: str) -> list[Any]:
         """Every value a dimension column takes in the snapshot (for matching place names).

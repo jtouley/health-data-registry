@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import os
 import re
@@ -264,3 +265,80 @@ def test_the_hook_runs_the_check_on_the_files_it_reads() -> None:
     for path in ("CHANGELOG.md", "changelog.d/x.md", "changelog.d/README.md", "scripts/changelog.py"):
         assert files.search(path), path
     assert not files.search("docs/changelog.md")
+
+
+def test_notes_after_the_first_release_stop_before_the_footer(cl: ModuleType, tmp_path: Path) -> None:
+    """release.yml's notes: the first release is the last section, above only the footer's link definitions."""
+    repo = _repo(tmp_path, {"x.md": "### Fixed\n\n- One,\n  continued.\n"})
+    assert cl.main(["--root", str(repo), "release", "0.1.0", "--date", "2026-12-11"]) == 0
+    assert "[Unreleased]:" in (repo / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert cl.notes(repo, "0.1.0") == "### Fixed\n\n- One,\n  continued.\n"
+
+
+def test_notes_of_an_older_section_stop_at_the_next_heading(cl: ModuleType, tmp_path: Path) -> None:
+    older = "\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- The first release.\n"
+    newer = "\n## [0.2.0] - 2026-12-01\n\n### Fixed\n\n- A fix.\n"
+    repo = _repo(tmp_path, {}, HEAD + newer + older + FOOTER, git=False)
+    assert cl.notes(repo, "0.2.0") == "### Fixed\n\n- A fix.\n"
+    assert cl.notes(repo, "0.1.0") == "### Added\n\n- The first release.\n"
+
+
+def test_a_link_definition_inside_a_section_does_not_cut_its_notes(cl: ModuleType, tmp_path: Path) -> None:
+    """A reference link inside a released section is part of its notes; only the trailing footer is dropped."""
+    section = "\n## [0.2.0] - 2026-12-01\n\n### Security\n\n- See [#12].\n\n[#12]: https://x/12\n\n### Fixed\n\n- A fix.\n"
+    repo = _repo(tmp_path, {}, HEAD + section + FOOTER, git=False)
+    assert (
+        cl.notes(repo, "0.2.0")
+        == "### Security\n\n- See [#12].\n\n[#12]: https://x/12\n\n### Fixed\n\n- A fix.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "body", "says"),
+    [
+        (
+            "0.3.0",
+            "",
+            "no '## [0.3.0]' section. Cut it in the release pull request with make changelog VERSION=0.3.0",
+        ),
+        ("0.2", "", "not a version"),
+        ("0.1.0", "", "has no notes"),
+        ("0.1.0", "\n### Added\n", "has no notes (no '- ' entry). Cut it"),
+    ],
+)
+def test_notes_refuse_a_missing_or_empty_section(
+    cl: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str], version: str, body: str, says: str
+) -> None:
+    repo = _repo(tmp_path, {}, HEAD + "\n## [0.1.0] - 2026-11-01\n" + body + FOOTER, git=False)
+    assert cl.main(["--root", str(repo), "notes", version]) == 1
+    captured = capsys.readouterr()
+    assert says in captured.err and captured.out == ""
+
+
+def test_the_script_imports_only_the_standard_library() -> None:
+    """release.yml runs it with `uv run --no-project`: nothing is installed, so a third-party import breaks a release."""
+    tree = ast.parse((ROOT / "scripts" / "changelog.py").read_text(encoding="utf-8"))
+    names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    names |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+    assert names and names <= set(sys.stdlib_module_names) | {"__future__"}, names - set(
+        sys.stdlib_module_names
+    )
+
+
+def test_the_release_workflow_takes_its_notes_from_the_script_in_the_read_only_job() -> None:
+    """The build job (read-only token, pinned Python) makes the notes and annotates the script's own message; the
+    release job, which holds contents: write, only decodes them and checks out no repository code."""
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
+    build, release = wf["jobs"]["build"], wf["jobs"]["release"]
+    assert "permissions" not in build and wf["permissions"] == {"contents": "read"}
+    [step] = [s for s in build["steps"] if s.get("name") == "Release notes from CHANGELOG.md"]
+    assert (
+        'uv run --no-project python scripts/changelog.py notes "${version}" > notes.md 2> notes.err'
+        in step["run"]
+    )
+    assert "$(tail -n 1 notes.err)" in step["run"]
+    assert build["outputs"]["notes"] == "${{ steps.notes.outputs.notes }}"
+    steps = release["steps"]
+    assert not any("checkout" in s.get("uses", "") or "scripts/" in s.get("run", "") for s in steps)
+    [decode] = [s for s in steps if s.get("name") == "Release notes from the build job"]
+    assert decode["env"]["NOTES"] == "${{ needs.build.outputs.notes }}"

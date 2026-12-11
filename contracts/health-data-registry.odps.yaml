@@ -42,6 +42,17 @@ inputPorts:
       - type: canonicalUrl
         url: https://data.cdc.gov/
         description: CDC open data portal.
+  - name: data-cms-gov
+    tags: [cms, provider-data-catalog, csv]
+    customProperties:
+      - property: description
+        value: CMS's Provider Data Catalog (Care Compare data), read quarterly over HTTPS; each dataset's metadata record names its current CSV.
+      - property: license
+        value: public-domain-us-federal
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://data.cms.gov/provider-data/
+        description: CMS Provider Data Catalog.
   - name: www2-census-gov
     tags: [census, csv]
     customProperties:
@@ -75,13 +86,24 @@ inputPorts:
       - type: canonicalUrl
         url: https://codtableau.detroitmi.gov/t/DHD/
         description: City of Detroit Health Department dashboards.
+  - name: vitalstats-michigan-gov
+    tags: [michigan, html]
+    customProperties:
+      - property: description
+        value: MDHHS interactive STI data tables (server-rendered HTML, one page per place and statistic), read live per request, only the pages a question needs; never mirrored or stored (michigan.gov's terms forbid copying without written permission).
+      - property: license
+        value: michigan-gov-policies
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp
+        description: MDHHS STI trend tables.
   - name: mdhhstableau-public-michigan-gov
     tags: [michigan, tableau]
     customProperties:
       - property: description
         value: Michigan Department of Health and Human Services public Tableau dashboards (guest views, read in a browser), read live per request only; never mirrored or stored.
       - property: license
-        value: no-terms-stated
+        value: michigan-gov-policies
     authoritativeDefinitions:
       - type: canonicalUrl
         url: https://mdhhstableau-public.michigan.gov/
@@ -92,6 +114,34 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_abcs_pneumococcal
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_group_a_strep
+    description: ABCs invasive group A Streptococcus disease, 1997 onward (rates by age, race and sex, syndrome rates, rounded case and death numbers, emm type shares, resistance).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_group_a_strep
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_group_b_strep
+    description: ABCs invasive group B Streptococcus disease, 1997 onward (rates in the ABCs surveillance areas, counts, syndromes, serotypes, ALPH groups, resistance).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_group_b_strep
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_haemophilus_influenzae
+    description: ABCs invasive Haemophilus influenzae disease, 1997 onward (rates by age, race, sex and serotype, counts, syndromes).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_haemophilus_influenzae
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_meningococcal
+    description: ABCs invasive Neisseria meningitidis disease from CDC's ABCs table, 1997 onward (rates by age, race, sex and serogroup, counts, syndromes).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_meningococcal
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_arln_cauris
@@ -116,9 +166,9 @@ outputPorts:
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_foodnet_annual
-    description: Laboratory-diagnosed infections and incidence per 100,000 for nine enteric pathogens in CDC's FoodNet surveillance sites by year, 1996-2024, for all sites, by site and by age group, from FoodNet Fast's annual summaries (sites only, never a state or the nation).
+    description: Laboratory-diagnosed infections and incidence per 100,000 for nine enteric pathogens in CDC's FoodNet surveillance sites by year, 1996-2024, for all sites, by site and by age group, with the patients among them who were hospitalized or died (all sites together), from FoodNet Fast's annual summaries (sites only, never a state or the nation).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdc_foodnet_annual
     customProperties:
       - {property: hosted, value: true}
@@ -297,6 +347,13 @@ outputPorts:
     contractId: nchs_covid_deaths_week_state
     customProperties:
       - {property: hosted, value: true}
+  - name: nchs_covid_deaths_age_state
+    description: NCHS provisional counts of deaths involving COVID-19, pneumonia and influenza by state, sex and age group, January 2020 to September 2023 (NCHS stopped updating the table on 27 September 2023).
+    type: tables
+    version: 0.1.0
+    contractId: nchs_covid_deaths_age_state
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nors_outbreaks
     description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
     type: tables
@@ -370,10 +427,17 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
-  - name: mdhhs_measles_county
-    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (no terms of reuse stated).
+  - name: mdhhs_sti_county
+    description: MDHHS chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024. Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.2.0
+    version: 0.1.0
+    contractId: mdhhs_sti_county
+    customProperties:
+      - {property: hosted, value: false}
+  - name: mdhhs_measles_county
+    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.3.0
     contractId: mdhhs_measles_county
     customProperties:
       - {property: hosted, value: false}
@@ -390,6 +454,20 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_beam_report
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cms_hai_state
+    description: CMS Care Compare healthcare-associated infection results by state (CLABSI, CAUTI, SSI after colon surgery and abdominal hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period, standardized infection ratios with their published confidence limits.
+    type: tables
+    version: 0.1.0
+    contractId: cms_hai_state
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cms_hai_national
+    description: CMS Care Compare national standardized infection ratios for the same six healthcare-associated infection measures and period (no limits published).
+    type: tables
+    version: 0.1.0
+    contractId: cms_hai_national
     customProperties:
       - {property: hosted, value: true}
 customProperties:

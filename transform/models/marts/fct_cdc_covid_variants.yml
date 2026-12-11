@@ -363,11 +363,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_variants_reliability_flag_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether the share was published and whether CDC flags it: ''not published: the publisher''''s

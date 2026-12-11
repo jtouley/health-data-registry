@@ -29,6 +29,7 @@ from health_data_registry.query import (
     SQL_NEXT_STEPS,
     Engine,
     QueryRefused,
+    _q,
     next_step_for,
 )
 from health_data_registry.registry import (
@@ -279,7 +280,8 @@ def _geography_words(levels: list[str]) -> str:
 
 
 def _years(ds: Dataset) -> str:
-    return f"{ds.entry.years.start}-{ds.entry.years.end or 'present'}"
+    y = ds.entry.years
+    return str(y.start) if y.end == y.start else f"{y.start}-{y.end or 'present'}"
 
 
 def _years_overlap(ds: Dataset, start: int | None, end: int | None) -> bool:
@@ -404,22 +406,37 @@ def series_for(
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
         return s_kind == kind and (measure is None or s.measure == measure)
 
-    def named(s: Series) -> bool:
+    def named(ds: Dataset, s: Series) -> bool:
         if _names_match(want, {s.condition, s.label}):
             return True
         # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
         # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
-        # "RSV deaths" never names a combined series whose condition merely holds "RSV".
+        # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
+        # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
+        # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
+        # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
         gate = _gate_words(s)
+        rest = said - gate - _CONNECTORS
+        if not gate or not rest:
+            return False
+        # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
+        # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
         core = set(norm_label(s.condition).split()) - gate - _CONNECTORS
-        return bool(gate) and bool(core) and core == said - gate - _CONNECTORS
+        aliases = [
+            a.alias
+            for a in ds.entry.conditions.aliases
+            if set(norm_label(a.label).split()) - gate - _CONNECTORS == core
+        ]
+        return any(
+            set(norm_label(text).split()) - gate - _CONNECTORS == rest for text in (s.condition, *aliases)
+        )
 
     for ds in registry:
         if source_id and ds.id != source_id:
             continue
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if asked(s) and named(s)]
+        matched = [s for s in ds.semantic.series if asked(s) and named(ds, s)]
         if matched:
             found += [(ds, s) for s in matched if fits(s)]
             continue
@@ -952,6 +969,7 @@ def describe_dataset(
             if m.added_up
             else {
                 "count": " (added up)",
+                "record_count": " (how many records there are, each counted once)",
                 "running_count": " (a running total: added across places only at one week, never across weeks)",
                 "running_rate": " (a rate that runs within each period: read at the period's last week, never added up)",
             }.get(m.kind, " (never added up)")
@@ -1200,12 +1218,6 @@ COVARIATE_ALONE = (
 )
 
 
-def _span(ds: Dataset) -> str:
-    """A source's years in words: "2022" for one year, else as _years gives them ("2018-2022", "2026-present")."""
-    y = ds.entry.years
-    return str(y.start) if y.end == y.start else _years(ds)
-
-
 def _named(ids: Sequence[str], most: int = 3) -> str:
     """Up to `most` source ids, saying how many more were left out."""
     shown = list(ids[:most]) + ([f"{len(ids) - most} more"] if len(ids) > most else [])
@@ -1261,7 +1273,7 @@ def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> Non
         why += [x for x in own if x != first[2]]  # its own unknowns, each said once
         if not timed:
             why.append(
-                f"it covers {_span(cov)} only and {first[0]} covers {_span(registry.get(first[0]))}; which "
+                f"it covers {_years(cov)} only and {first[0]} covers {_years(registry.get(first[0]))}; which "
                 "year's rate an edition sits beside is yours to state (an open question in its contract)"
             )
         r[2] = "; ".join([f"may fit beside {_named([d[0] for d in partners])}", *why, COVARIATE_NOTE])
@@ -1777,6 +1789,7 @@ def suggest_datasets(
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
     rows: list[list[Any]] = []
+    partly_of: dict[str, tuple[str, str]] = {}  # by source id: the asked years it holds, and those it lacks
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -1829,6 +1842,8 @@ def suggest_datasets(
             )
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
+        elif years and (gap := cov.years_outside(y0, y1)):
+            partly_of[e.id] = (cov.held_words, _listed(gap, "or"))
         if asks_deaths and not asks_cases and hits and not gbd_measure and not _holds_deaths(registry, ds):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
         gated = _only_when_asked_with(ds)
@@ -1848,9 +1863,17 @@ def suggest_datasets(
         can = "no" if why_not else "unknown" if unknown else "yes"
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
         context = len(described & cov.label_words)
+        years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
         rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
-                     (len(unknown), -len(hits), -context), *provenance_fields(ds, engine).values()])  # fmt: skip
+                     (len(unknown), -len(hits), -context, -years_held), *provenance_fields(ds, engine).values()])  # fmt: skip
     _covariates_beside_disease(registry, rows)
+    # The asked years a fitting or unknown source lacks, beside its verdict: added after the covariates are judged,
+    # so neither a partner's gap nor "fits" enters a covariate's reason.
+    for r in rows:
+        if r[1] != "no" and r[0] in partly_of:
+            holds, lacking = partly_of[r[0]]
+            lacks = f"holds {holds} only, so nothing for {lacking}"
+            r[2] = f"fits, but {lacks}" if r[2] == "fits" else f"{r[2]}; {lacks}"
     rank = {"yes": 0, "unknown": 1, "no": 2}
     # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
     rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))
@@ -2205,7 +2228,22 @@ def cite_note(ds: Dataset, m: Any) -> str:
 def provenance_notes(ds: Dataset, m: Any) -> list[str]:
     """What every answer carries for each source it read: the plain name an answer uses, the citation (given only
     when the doctor asks where the data came from), and the audit record (never quoted)."""
-    return [f"{NAME_LABEL} {source_name(ds)} ({ds.id})", cite_note(ds, m), provenance_note(ds, m)]
+    notes = [f"{NAME_LABEL} {source_name(ds)} ({ds.id})", cite_note(ds, m), provenance_note(ds, m)]
+    if ds.entry.discontinued:
+        notes.append(discontinued_note(ds))
+    return notes
+
+
+def discontinued_note(ds: Dataset) -> str:
+    """For a table its publisher stopped updating: the date and the publisher's own words, so no figure from it is
+    read as current. Every answer from the source carries it."""
+    d = ds.entry.discontinued
+    if d is None:
+        return ""
+    return (
+        f"{ds.id}: {ds.entry.publisher} stopped updating this table on {d.date:%d %B %Y}. In its words: "
+        f'"{d.statement.strip()}" ({d.source})'
+    )
 
 
 def provenance_note(ds: Dataset, m: Any) -> str:
@@ -2813,13 +2851,19 @@ def get_aligned_with_gbd(
             and geo.place(r.place)
             and not blocked
         }
-        gbd_measure = registry.words.gbd_measure_for_series_measure.get(s.measure)
+        gbd_measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
         call = (
             gbd_call(xw.cause, xw.pathogen, sorted(keyed), year_start, year_end, gbd_measure)
             if keyed and xw is not None and gbd_measure
             else ""
         )
-        if keyed and xw is not None and not gbd_measure:
+        if xw is not None and s.no_gbd_measure and got:
+            # The series says why its measure has no GBD match (a hospitalized-patient count is not incidence).
+            notes.append(
+                f"{ds.id}: '{s.label}': {s.no_gbd_measure} Its rows name the GBD cause ({xw.cause}) but suggest no "
+                "call. Choose the GBD measure that counts what this figure counts before you compare."
+            )
+        elif keyed and xw is not None and not gbd_measure:
             # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
             # positivity, a share of isolates resistant); nothing declares it, so no call is made up (hard rule 1).
             notes.append(
@@ -2877,7 +2921,7 @@ def get_aligned_with_gbd(
         why_none = [] if causes else no_gbd_cause(registry, condition)
         topic = causes or _gbd_cause_names(registry, condition) or ([] if why_none else [condition])
         gbd_measures = sorted(
-            {g for _, s in matches if (g := registry.words.gbd_measure_for_series_measure.get(s.measure))}
+            {g for _, s in matches if (g := s.gbd_measure(registry.words.gbd_measure_for_series_measure))}
         )
         calls = list(
             dict.fromkeys(
@@ -2896,10 +2940,16 @@ def get_aligned_with_gbd(
             # The catalog records that GBD has no cause for this condition: no call is made up.
             notes += why_none
         elif topic:
+            undeclared = sorted({s.measure for _, s in matches if not s.no_gbd_measure})
+            why = (
+                f"the figures here are {_listed(undeclared)} figures, and which GBD measure matches them isn't "
+                "declared"
+                if undeclared
+                else "no GBD measure counts what these figures count (the note above says why)"
+            )
             notes.append(
-                f"No suggested_gbd_call: the figures here are {_listed(sorted({s.measure for _, s in matches}))} figures, "
-                f"and which GBD measure matches them isn't declared. Ask the IHME GBD connector "
-                f"about {_listed(topic)} in the measure that counts what these figures count."
+                f"No suggested_gbd_call: {why}. Ask the IHME GBD connector about {_listed(topic)} in the measure "
+                "that counts what these figures count."
             )
     return Result(columns, rows, notes, extra=extra)
 
@@ -3049,39 +3099,326 @@ def list_caveats(
     return Result(["source_id", "kind", "caveat"], rows).render(fmt)
 
 
+PRIOR_WORK_AREA = "research_landscape"  # the catalog research area of every abstract source in the index
+PRIOR_WORK_COUNT_BY = ("conference", "year", "tag")
+_TAG_KINDS = (
+    ("condition", "condition_tags"),
+    ("design", "design_tags"),
+    ("data_source", "data_source_tags"),
+    ("geography", "geography_tags"),
+)
+NO_TAG = "(none)"  # count_by tag: abstracts with no word-rule tag of that kind
+_YEARS = re.compile(r"^\s*(\d{4})\s*(?:(?:-|–|to|through)\s*(\d{4}))?\s*$")
+
+
+def _norm_words(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", text.casefold())
+
+
+def _prior_years(years: str | None) -> tuple[int, int] | None | str:
+    """(first, last) from '2023', '2023-2025' or '2023 to 2025'; None when not asked; the text back when unread."""
+    if years is None or not str(years).strip():
+        return None
+    found = _YEARS.match(str(years))
+    if not found:
+        return str(years)
+    lo, hi = int(found.group(1)), int(found.group(2) or found.group(1))
+    return (min(lo, hi), max(lo, hi))
+
+
+def _declared_years(ds: Dataset) -> list[int]:
+    """The years the catalog says a source's index covers: its supplements, else its catalog span."""
+    sups = sorted({s.year for s in ds.entry.source.supplements})
+    if sups:
+        return sups
+    end = ds.entry.years.end or ds.entry.years.start
+    return list(range(ds.entry.years.start, end + 1))
+
+
+def _year_runs(years: Sequence[int]) -> str:
+    """Years as runs, e.g. 2014-2019, 2021."""
+    runs: list[list[int]] = []
+    for y in sorted(set(years)):
+        if runs and y == runs[-1][-1] + 1:
+            runs[-1].append(y)
+        else:
+            runs.append([y])
+    return ", ".join(str(r[0]) if len(r) == 1 else f"{r[0]}-{r[-1]}" for r in runs) or "none"
+
+
+def _conference_name(ds: Dataset) -> str:
+    return str(ds.entry.source.conference_name or ds.entry.title)
+
+
+def _conference_names(ds: Dataset) -> set[str]:
+    """Every name a conference is asked by, normalised: its code, its name with and without '(...)' or a trailing
+    '(annual) conference', and its source id. Matched whole, never as part of a word ('ID' is no conference)."""
+    name = _conference_name(ds)
+    bare = re.sub(r"\s*\([^)]*\)", "", name)
+    names = {str(ds.entry.source.conference or ""), name, bare, ds.id, ds.entry.title}
+    names |= {re.sub(r"\s+(annual\s+)?conference$", "", n, flags=re.I) for n in (name, bare)}
+    names |= set(re.findall(r"\(([^)]*)\)", name))
+    return {_norm_words(n) for n in names if _norm_words(n)}
+
+
+def _sql(*parts: str) -> str:
+    """Trusted SQL from parts this module built: quoted contract identifiers and bound values only."""
+    return " ".join(parts)
+
+
+def _term_sql(term: str) -> tuple[str, list[Any], bool]:
+    """One search term as SQL over an abstract table: the tag it names (stored tag, and the same fixed word rule
+    read over the title and the text we hold), or else the words themselves. Returns (predicate, params, whether
+    a word rule named it)."""
+    from health_data_registry.research_tags import rules_for
+
+    words = "coalesce(title, '') || ' ' || coalesce(abstract_text, '')"
+    parts: list[str] = []
+    params: list[Any] = []
+    named = rules_for(term)
+    for column, tag, patterns, sensitive in named:
+        if column is not None:
+            parts.append(f"list_contains(string_split(coalesce({_q(column)}, ''), '; '), ?)")
+            params.append(tag)
+        parts.append(f"regexp_matches({words}, ?)")
+        params.append(("" if sensitive else "(?i)") + "|".join(f"(?:{p})" for p in patterns))
+    text = term.strip()
+    lead = r"\b" if text[:1].isalnum() else ""
+    tail = r"\b" if text[-1:].isalnum() else ""
+    parts.append(f"regexp_matches({words}, ?)")
+    params.append(f"(?i){lead}{re.escape(text)}{tail}")
+    return "(" + " OR ".join(parts) + ")", params, bool(named)
+
+
+@paged("find_prior_work")
 def find_prior_work(
     registry: Registry,
+    engine: Engine,
     *,
-    condition: str,
+    condition: str | None = None,
+    dataset: str | None = None,
     geography: str | None = None,
     years: str | None = None,
-    dataset: str | None = None,
+    conference: str | None = None,
+    count_by: Sequence[str] | None = None,
+    with_text: bool = False,
     fmt: Fmt = "csv",
-) -> Out:
-    """Prior work is not searched here yet. Say so, and name the abstract collections the catalog holds (each in
-    its own private store, terms permitting no public copy), with each one's page, so the answer agrees with
-    describe_dataset and query_sql about where the abstracts are."""
-    where = f" in {geography}" if geography else ""
-    stores = [ds for ds in registry if ds.entry.tier == "private" and (not dataset or ds.id == dataset)]
-    pages = [f"{ds.entry.title}: {ds.entry.source.landing_url} (source_id {ds.id})" for ds in stores]
-    held = (
-        " The registry catalogues these abstract collections, each kept in its own private store because its "
-        "terms don't allow a public copy; query_sql reads one only where the maintainer has connected its store, "
-        "and otherwise says so. Their pages are listed below."
-        if pages
-        else ""
-    )
-    return message(
-        "Prior work isn't searched here yet: the index linking conference abstracts, case reports and health "
-        f"department reports to conditions and datasets isn't built, so nothing is listed rather than a partial "
-        f"list.{held}",
-        fmt,
-        refused="index_not_built",
-        next_step=f"Search PubMed for '{condition}'{where}"
+) -> Result | Out:
+    """Conference abstracts in the research index (every catalog source in the research_landscape area, each read
+    from its own private store), found by condition or topic or tag, the data set used, place, conference and
+    years; or counted by conference, year or tag. Text only for abstracts under CC BY or CC0, and only when asked,
+    always with its authors, journal and licence."""
+    sources = [ds for ds in registry if PRIOR_WORK_AREA in ds.entry.research_areas]
+    asked = [(k, v.strip()) for k, v in (("condition", condition), ("dataset", dataset), ("geography", geography))
+             if v and v.strip()]  # fmt: skip
+    given = dict(asked)
+    pubmed = (
+        "Search PubMed"
+        + (f" for '{given['condition']}'" if "condition" in given else "")
+        + (f" with '{given['dataset']}'" if "dataset" in given else "")
+        + (f" in {given['geography']}" if "geography" in given else "")
         + (f", {years}" if years else "")
-        + (", and browse the abstract pages listed." if pages else "."),
-        served_elsewhere=pages,
+        + "."
     )
+    if not sources:
+        return message(
+            "Prior work isn't searched here yet: this registry holds no conference abstract index, so nothing is "
+            "listed rather than a partial list.",
+            fmt,
+            refused="index_not_built",
+            next_step=pubmed,
+        )
+    by = [str(b).strip().casefold() for b in (count_by or [])]
+    if bad := [b for b in by if b not in PRIOR_WORK_COUNT_BY]:
+        return message(
+            f"Abstracts can be counted by conference, year or tag, not by {', '.join(bad)}.",
+            fmt,
+            refused="bad_count_by",
+            next_step=next_step_for("bad_count_by"),
+            available=list(PRIOR_WORK_COUNT_BY),
+        )
+    if conference and conference.strip():
+        want = _norm_words(conference)
+        catalogued = [
+            f"{_conference_name(ds)}: catalogued for {_year_runs(_declared_years(ds))}" for ds in sources
+        ]
+        sources = [ds for ds in sources if want in _conference_names(ds)]
+        if not sources:
+            return message(
+                f"The abstract index doesn't hold {conference.strip()}'s abstracts, so none are listed. It holds "
+                "the conferences below, with the years the catalog lists for each.",
+                fmt,
+                refused="conference_not_indexed",
+                next_step=f"Ask again with one of the conferences below, or search that conference's own abstract "
+                f"site. {pubmed}",
+                available=catalogued,
+            )
+    span = _prior_years(years)
+    if isinstance(span, str):
+        return message(
+            f"'{span}' isn't a year or a span of years, so no abstracts were searched.",
+            fmt,
+            refused="bad_years",
+            next_step=next_step_for("bad_years"),
+        )
+    rows: list[list[Any]] = []
+    counted: list[tuple[str, int, str, str, str]] = []  # (conference, year, doi, tag kind, tag) for count_by
+    searched: set[tuple[str, int]] = set()  # (conference, year) held and searched: a group with no match is 0
+    notes: list[str] = []
+    unread: list[tuple[Dataset, QueryRefused]] = []
+    held_by: dict[str, list[int]] = {}
+    ruled: dict[str, bool] = {}
+    for ds in sources:
+        name = _conference_name(ds)
+        table = _q(ds.id)
+        try:
+            _, got = engine.select(ds.id, _sql("SELECT DISTINCT conference, year FROM", table))
+        except QueryRefused as err:
+            unread.append((ds, err))
+            continue
+        held = sorted({int(r[1]) for r in got if r[1] is not None})
+        held_by[ds.id] = held
+        lo, hi = span if span is not None else (min(held, default=0), max(held, default=0))
+        missing = [y for y in range(lo, hi + 1) if y not in held] if span is not None else []
+        if missing:
+            notes.append(
+                f"{name}: the index holds no abstracts for {_year_runs(missing)} (it holds {_year_runs(held)}), so "
+                "those years were not searched; that is not the same as no matching abstract."
+            )
+        searched |= {(str(r[0]), int(r[1])) for r in got if r[1] is not None and lo <= int(r[1]) <= hi}
+        if not any(lo <= y <= hi for y in held):
+            continue
+        where = ["year BETWEEN ? AND ?"]
+        params: list[Any] = [lo, hi]
+        for _, term in asked:
+            pred, ps, ruled[term] = _term_sql(term)
+            where.append(pred)
+            params += ps
+        text_cols = (
+            [
+                "CASE WHEN abstract_tier = 'public' THEN abstract_text END",
+                "authors",
+                "journal",
+                "abstract_licence",
+            ]
+            if with_text
+            else ["NULL", "NULL", "NULL", "NULL"]
+        )
+        sql = _sql(
+            "SELECT conference, year, title, doi, doi_url, condition_tags, design_tags, data_source_tags,",
+            "geography_tags, abstract_tier,", ", ".join(text_cols) + ",",
+            "metadata_sources, retrieved_at, source_url, raw_sha256",
+            "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC, doi",
+        )  # fmt: skip
+        _, found = engine.select(ds.id, sql, params)
+        for r in found:
+            (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, tier, text, authors, journal, licence,
+             apis, when, src, sha) = r  # fmt: skip
+            if by:
+                for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
+                    for t in [x for x in str(tags or "").split("; ") if x] or [NO_TAG]:
+                        counted.append((str(conf), int(y), str(doi), kind, t))
+                continue
+            row = [ds.id, conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags,
+                   "yes" if tier == "public" else "no (read it at the link)"]  # fmt: skip
+            if with_text:
+                row += [text, authors, journal, licence]
+            rows.append([*row, apis, when, src, sha])
+    if unread and len(unread) == len(sources):
+        return message(
+            "No conference abstracts could be read for this question: "
+            + " ".join(dict.fromkeys(str(why) for _, why in unread)),
+            fmt,
+            refused=unread[0][1].code,
+            next_step=f"Open the abstracts at the pages listed. {pubmed}",
+            served_elsewhere=[f"{_conference_name(ds)}: {ds.entry.source.landing_url}" for ds, _ in unread],
+        )
+    for ds, why in unread:
+        notes.append(f"{_conference_name(ds)} was not searched: {why}")
+    if not searched:
+        which = f" from {conference.strip()}" if conference and conference.strip() else ""
+        if span is None:
+            return message(
+                f"The abstract index holds no abstracts{which} yet, so none were searched.",
+                fmt,
+                refused="years_not_indexed",
+                next_step=f"Open the conference's abstracts at its own page. {pubmed}",
+                served_elsewhere=[f"{_conference_name(ds)}: {ds.entry.source.landing_url}" for ds in sources],
+            )
+        return message(
+            f"The abstract index holds no abstracts for {years}{which}, so none were searched. The years it holds "
+            "for each conference are below.",
+            fmt,
+            refused="years_not_indexed",
+            next_step=f"Ask again for years the index holds. {pubmed}",
+            available=[
+                f"{_conference_name(ds)}: holds {_year_runs(held_by[ds.id])}"
+                if ds.id in held_by
+                else f"{_conference_name(ds)}: catalogued for {_year_runs(_declared_years(ds))} (its store could "
+                "not be read now)"
+                for ds in sources
+            ],
+        )
+    for term, is_ruled in ruled.items():
+        notes.append(
+            f"'{term}' was matched by our word rule for it, in each abstract's word-rule tags, its title and the "
+            "text we hold, and as the words themselves."
+            if is_ruled
+            else f"'{term}' was matched as words in each abstract's title and the text we hold; no word rule names "
+            "it, so word-rule tags weren't used."
+        )
+    notes.append(
+        "Word-rule tags are our own fixed word rules over the title and, where we hold it, the text (never a model): "
+        "a missing tag doesn't mean the topic is absent, and a tag doesn't mean the study used it. Read the abstract "
+        "before citing it. An abstract is not a peer-reviewed paper."
+    )
+    none_matched = (
+        "No abstract in the index matched in the years searched. Try fewer filters or a broader term, or "
+        + pubmed[0].lower()
+        + pubmed[1:]
+    )
+    if by:
+        keys = [b for b in PRIOR_WORK_COUNT_BY if b in by]
+        plain = [k for k in keys if k != "tag"]
+        groups: dict[tuple[Any, ...], set[str]] = {}
+        if "tag" not in keys:  # a searched group with no match is a 0, never a missing row
+            for conf, y in searched:
+                groups.setdefault(tuple({"conference": conf, "year": y}[k] for k in plain), set())
+        for conf, y, doi, kind, t in counted:
+            key = tuple({"conference": conf, "year": y}[k] for k in plain)
+            if "tag" in keys:
+                key = (*key, kind, t)
+            groups.setdefault(key, set()).add(doi)
+        cols = [*plain, *(["tag_kind", "tag"] if "tag" in keys else []), "abstracts"]
+        out = [[*k, len(v)] for k, v in sorted(groups.items(), key=lambda kv: tuple(str(x) for x in kv[0]))]
+        notes.insert(
+            0,
+            "Counts of abstracts, each DOI counted once, worked out here from the abstracts that matched. A year the "
+            "index holds with no match counts 0; a year it doesn't hold has no row, never 0."
+            + (
+                f" By tag, one abstract counts once under each of its tags, so tag rows are never added up; "
+                f"'{NO_TAG}' counts the abstracts with no tag of that kind."
+                if "tag" in keys
+                else ""
+            ),
+        )
+        if not counted:
+            notes.insert(0, none_matched)
+        return Result(cols, out, notes)
+    cols = ["source_id", "conference", "year", "title", "doi", "link", "condition_tags", "design_tags",
+            "data_source_tags", "geography_tags", "text_may_be_shown",
+            *(["abstract_text", "authors", "journal", "abstract_licence"] if with_text else []),
+            "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
+    if with_text:
+        notes.append(
+            "abstract_text is given only for abstracts under CC BY or CC0, with their authors, journal, licence and "
+            "DOI link, which must go with any quote of it; any other abstract is read at its link. metadata_from "
+            "names the services its record and text came from; metadata_url and metadata_sha256 are the Crossref "
+            "record's."
+        )
+    if not rows:
+        notes.insert(0, none_matched)
+    return Result(cols, rows, notes)
 
 
 def unlisted_condition_labels(registry: Registry, engine: Engine) -> dict[str, list[str] | str | None]:
