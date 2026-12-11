@@ -178,7 +178,7 @@ caveats:
   - "Each rate is printed with a margin after it; MDHHS's notes don't say what it is (a confidence interval's half-width is likely but not stated), so it is kept as printed and not used as an interval."
   - "Wayne County includes the City of Detroit, which has its own health department; MDHHS's county figures are by county of residence."
   - "michigan.gov's terms forbid copying its content without the State's written permission, so these figures are read live from MDHHS for each question, never stored, and the terms are shown with every answer."
-  - "Each answer reads only the pages its places need, at least 10 seconds apart; a question about many counties at once is refused with a next step (ask about fewer places)."
+  - "MDHHS's pages are read at least 10 seconds apart; a question that needs more pages than one answer has time for is refused before any is read, with a next step (ask about fewer places)."
 gbd:
   location_column: place
   causes:
