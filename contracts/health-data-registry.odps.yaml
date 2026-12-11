@@ -167,7 +167,7 @@ outputPorts:
   - name: cdc_nhsn_ar_hai
     description: NHSN antimicrobial resistance in healthcare-associated infections, 2011-2025.
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: cdc_nhsn_ar_hai
     customProperties:
       - {property: hosted, value: true}
@@ -216,7 +216,7 @@ outputPorts:
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: cdc_respnet
     customProperties:
       - {property: hosted, value: true}
