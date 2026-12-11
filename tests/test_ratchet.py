@@ -144,10 +144,31 @@ def test_the_allowlist_message_lists_at_most_five_other_files() -> None:
     assert "f5.txt" not in f.message
 
 
-@pytest.mark.parametrize("other", ["docs/dev/README.md", "CHANGELOG.md", "tests/test_ratchet.py"])
+@pytest.mark.parametrize(
+    "other", ["docs/dev/README.md", "CHANGELOG.md", "tests/test_ratchet.py", "changelog.d/gate-change.md"]
+)
 def test_the_gate_may_change_with_docs_and_its_own_files(other: str) -> None:
     head = {"src/health_data_registry/ratchet.py": "x = 1\n", other: "y\n"}
     assert check({}, head) == []
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "changelog.d/sub/x.md",
+        "changelog.d/x.py",
+        "changelog.d/x.md.sh",
+        "scripts/changelog.py",
+        "xchangelog.d/x.md",
+    ],
+)
+def test_the_gate_with_anything_else_under_or_near_changelog_d_fails(other: str) -> None:
+    """Only a changelog fragment comes with a gate change: one .md file directly in changelog.d/, nothing nested,
+    no other file type, and not the script that assembles them."""
+    f = one(check({}, {"src/health_data_registry/ratchet.py": "x = 1\n", other: "y\n"}))
+    assert f.rule == "gate files"
+    assert f"1 other file: {other}" in f.message
+    assert "changelog fragments (changelog.d/<name>.md)" in f.message
 
 
 def test_the_gate_with_other_code_fails() -> None:
