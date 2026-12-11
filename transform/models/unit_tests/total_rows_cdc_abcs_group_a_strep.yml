@@ -1,0 +1,56 @@
+# Hand-written dbt unit test of the generated int_cdc_abcs_group_a_strep total-row flag (the contract's totalRows,
+# hard rule 2: totals are never added). It pins the labels CDC marks as totals against their neighbours (the Sex view
+# included, and both spellings of survivals), and the NULL path: a row with no viewby2 (Syndromes, the emm types,
+# Other, Antibiotic resistance) must read false, never NULL. Other is a share of typed isolates, not a total. Inputs
+# are SQL so the staging model needn't be built first.
+version: 2
+unit_tests:
+- name: int_cdc_abcs_group_a_strep_flags_only_cdcs_labelled_totals
+  model: int_cdc_abcs_group_a_strep
+  given:
+  - input: ref('stg_cdc_abcs_group_a_strep')
+    format: sql
+    rows: |
+      select cast(2024 as bigint) as "year", 'group A Streptococcus' as "bacteria", 'Case rates' as "topic", 'Overall' as "viewby", cast(null as varchar) as "viewby2", 'Per 100,000 population' as "units", cast(12.2 as double) as "value", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Case rates', 'Age', 'Overall', 'Per 100,000 population', cast(12.2 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Case rates', 'Age', '≥65 years old', 'Per 100,000 population', cast(27.8 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Case rates', 'Sex', 'Overall', 'Per 100,000 population', cast(12.2 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Case rates', 'Sex', 'Female', 'Per 100,000 population', cast(11.0 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Case rates', 'Race', 'Other races', 'Per 100,000 population', cast(9.0 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Number of cases and deaths', 'ALL', 'Total cases', 'Counts', cast(41400 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Number of cases and deaths', 'ALL', 'Number of deaths', 'Counts', cast(3980 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Number of cases and deaths', 'ALL', 'Number of Survivals', 'Counts', cast(37420 as double), 's1', 'h1'
+      union all
+      select cast(2022 as bigint), 'Group A Streptococcus', 'Number of cases and deaths', 'ALL', 'Number of survivals', 'Counts', cast(30000 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Syndromes', 'Cellulitis', cast(null as varchar), 'Per 100,000 population', cast(5.6 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'emm 1', '632', cast(null as varchar), 'Percent', cast(0.1689 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Other', '935', cast(null as varchar), 'Percent', cast(0.2499 as double), 's1', 'h1'
+      union all
+      select cast(2024 as bigint), 'group A Streptococcus', 'Antibiotic resistance', 'Number of isolates', cast(null as varchar), 'Counts', cast(3739 as double), 's1', 'h1'
+  expect:
+    rows:
+    - {topic: Case rates, viewby: Overall, viewby2: null, is_total_row: true}
+    - {topic: Case rates, viewby: Age, viewby2: Overall, is_total_row: true}
+    - {topic: Case rates, viewby: Age, viewby2: ≥65 years old, is_total_row: false}
+    - {topic: Case rates, viewby: Sex, viewby2: Overall, is_total_row: true}
+    - {topic: Case rates, viewby: Sex, viewby2: Female, is_total_row: false}
+    - {topic: Case rates, viewby: Race, viewby2: Other races, is_total_row: false}
+    - {topic: Number of cases and deaths, viewby: ALL, viewby2: Total cases, is_total_row: true}
+    - {topic: Number of cases and deaths, viewby: ALL, viewby2: Number of deaths, is_total_row: false}
+    - {topic: Number of cases and deaths, viewby: ALL, viewby2: Number of Survivals, is_total_row: false}
+    - {topic: Number of cases and deaths, viewby: ALL, viewby2: Number of survivals, is_total_row: false}
+    - {topic: Syndromes, viewby: Cellulitis, viewby2: null, is_total_row: false}
+    - {topic: emm 1, viewby: "632", viewby2: null, is_total_row: false}
+    - {topic: Other, viewby: "935", viewby2: null, is_total_row: false}
+    - {topic: Antibiotic resistance, viewby: Number of isolates, viewby2: null, is_total_row: false}
