@@ -11,6 +11,7 @@ our own.
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI | Space `jtouley/health-data-registry-mcp` |
+| [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
 | [`drift-check.yml`](../../.github/workflows/drift-check.yml) | `check-contracts` against every publisher, opening or updating an issue on failure; re-enables the scheduled workflows | Friday 05:37 | Issues; workflow enabled state |
 | [`branch-hygiene.yml`](../../.github/workflows/branch-hygiene.yml) | Archive-tags, verifies, then deletes inactive and finished branches; archives a closed PR's leftover `pre-pr/` twin from the retired pre-pr step ([branch-hygiene.md](branch-hygiene.md)) | 03:41 daily; when a PR closes | Tags `archive/<branch>/<date>`; branch deletes; the tracking issue |
 | [`cflite_pr.yml`](../../.github/workflows/cflite_pr.yml) | ClusterFuzzLite: builds the Atheris harnesses in `fuzz/` and fuzzes what the change reaches, about 5 minutes per harness | On pull requests that touch `src/`, `fuzz/` or `.clusterfuzzlite/` | Run artifacts only |
@@ -23,15 +24,14 @@ our own.
 | [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) | Labels a new issue `needs-triage` unless it already has a type, an area and a priority label, and applies the `type: ...` and `area: ...` an issue form's dropdowns chose (only the options that form offers, one of each; never `type: security`, a priority or a status from an issue's text). Issues another workflow opens with `GITHUB_TOKEN` never start it | When an issue is opened, except by a workflow | Labels on that issue. A failed run leaves the issue unlabelled and fails visibly (`::error::`); re-run it from the Actions tab |
 
 CI runs only what a change can affect, with one required check, "CI result" ([CI](README.md#ci)). CodeQL, Scorecard
-and npm-publish are described in their own files. Release, the Space deploy and the hub publish each wait for the
-mutation gate (`scripts/mutation_nightly.py gate`).
+and npm-publish are described in their own files. Mutation tests block nothing: release, the Space deploy and the hub
+publish never wait for them (hard rule 13).
 
 Every action is pinned to a full commit SHA. Every workflow's top-level token is `contents: read` or narrower
 (`check-crawl-keys.yml`, `sealed-test.yml`, `branch-hygiene.yml` and `issue-triage.yml` have `permissions: {}`); `issues: write` is granted only to the jobs
 that open, label, update, close or comment on an issue (the routing check's notify job: one comment per failed run on main; the live checks' `report` job) or write the sealed TEST use log, `actions: write` only to the keep-alive job and `actions: read`
-only to the deploy's verify job, the sealed TEST workflow's inputs job and the routing check's plan job (to check the
-`eval` environment allows main only), the two fuzzing jobs (to read earlier runs' corpus artifacts), the nightly mutation run's plan job (its last green run) and the `mutation-gate`
-jobs (with `issues: read`). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
+only to the verify job `verify-main-ci.yml` runs for the release, the Space deploy and the hub publish, the sealed TEST workflow's inputs job and the routing check's plan job (to check the
+`eval` environment allows main only), the two fuzzing jobs (to read earlier runs' corpus artifacts), and the nightly mutation run's plan job (its last green run). The ClusterFuzzLite actions are pinned by SHA too, but they pull OSS-Fuzz's runner images by their
 `v1` tag inside the action, which a workflow can't pin. Every checkout drops its credentials, and no workflow pushes to
 git; only `branch-hygiene.yml` writes refs, through the API (`contents: write` on its sweep and pull-request jobs). Each source has its own concurrency group, and no scheduled workflow's group cancels a running job. The PR
 fuzzing group (`cflite_pr.yml`) is the exception: a newer push to the same PR cancels the
@@ -70,8 +70,12 @@ ends green with a notice and does nothing. Each starts working on its next run a
    `<owner>/health-data-registry-ops-raw-archive` ([naming.md](naming.md)). They never go in the public release.
    Skipped with a notice if the variable or token is missing; fails if the variable names any other dataset
    (the owner must be `HDR_PRIVATE_HF_OWNER`, never the variable's own) or if that dataset is public.
-4. **publish** (main only, full runs only, in the GitHub environment `hub-publish`) runs only when every fetch
-   job passed. It checks that each planned
+4. **verify** (main only, full runs only) checks through the GitHub API, with `verify-main-ci.yml`, that the
+   run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
+   main hasn't finished for that commit yet, it fails, the publish is skipped and the failure issue opens: re-run
+   the failed jobs once CI is green.
+5. **publish** (main only, full runs only, in the GitHub environment `hub-publish`) runs only when every fetch
+   job and **verify** passed. It checks that each planned
    source has a snapshot, merges the per-source lakes, runs `validate` and `check-contracts --hosting public` (publishers still
    serve every contract field, for exactly the sources the plan listed), stages the release locally (all pre-publish checks, including that every
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
@@ -103,7 +107,7 @@ ends green with a notice and does nothing. Each starts working on its next run a
    `<owner>/health-data-registry-ops-release-gate`, checked with `naming assert-private` both times. A failed
    restore fails the job, so an empty state never overwrites the real one. Not an Actions artifact: artifacts
    expire, and a later run can't read an earlier run's artifacts without a broader token.
-5. **report-failure** opens the issue "Weekly refresh failed", or comments on the open one, whenever any job
+6. **report-failure** opens the issue "Weekly refresh failed", or comments on the open one, whenever any job
    fails, so a week with no release always has an issue.
 
 A manual run can name one source (`source` input) to test a fetch; such a run never publishes.
@@ -190,7 +194,7 @@ Until `browser_fetch.py` is on main, the job uses `--fetcher http` with a notice
 
 Deploys only from a release tag (`vX.Y.Z`), never on a push to a branch and never from a pull request. The
 deploy job runs in the GitHub environment `space`, whose deployment rule allows only `v*.*.*` tags. The
-**verify** job checks, through the GitHub API, that the tagged commit is on main and that CI passed on main for
+**verify** job (`verify-main-ci.yml`, shared with the release and the hub publish) checks, through the GitHub API, that the tagged commit is on main and that CI passed on main for
 that commit; only then does the **deploy** job, which alone gets the token, upload `space/` to the Space as one
 commit. To redeploy a tag, run the workflow by hand with "Use workflow from" set to that tag; any other ref is
 refused. Files in the Space that aren't in `space/` are deleted, so `space/README.md` must hold the Space's
@@ -213,6 +217,39 @@ The keep-alive job re-enables each scheduled workflow through the API every week
 only). GitHub disables scheduled workflows in a public repository after 60 days with no repository activity.
 A workflow the maintainer disabled by hand is left alone. If the drift-check workflow itself has been disabled,
 re-enable it once in the Actions tab.
+
+### Go-live eval (`golive-eval.yml`)
+
+Hard rule 17's question-set runs, unattended (eval/README.md, "Go-live runs"). On a push to main that changes a
+catalog entry or contract and nightly at 03:29 UTC, never by hand (the maintainer's decision of 9 Dec 2026), it plans
+the unready `hosting: public` datasets with complete dbt models, then per dataset, in the environment `eval`
+(main only): a fresh lake copy, its context pack, three writer calls, three sealed sets stored encrypted in
+`<owner>/health-data-registry-ops-eval`, the answerer (`eval/drive.py`), the judge, and the readiness records. A
+dataset's job fails when any of its sets failed, after trying them all. A last job runs only when the plan and the
+environment check passed and the run was not cancelled: it appends the runs to the ops log once `validate` passes on
+the export, opens a bot pull request that changes `control_plane/readiness_runs/` and nothing else, writes the job
+summary, and files the fix items as issues. On a `release/*` pull request it only reports the plan.
+
+The writer, answerer and judge models, the caps and the focuses are in `control_plane/golive.yaml` (`ci`), which
+changes only in a pull request of its own; a run counts toward going live only when its models are the ones named
+there. Without a `ci` block the plan fails and nothing runs.
+
+The judge's fix items can quote a sealed question, so their words stay in the private ops dataset
+(`golive/<dataset>/fix_items/<set sha256>.json`). The job summary and the issues carry only where, a repository
+path and a key; issues are de-duplicated by that key against every earlier fix issue, open or closed, and capped at
+`ci.max_issues_per_run` a run.
+
+The bot's pull request turns on auto-merge only while main's ruleset requires "CI result" and "Trusted gate"
+([#138](https://github.com/jtouley/health-data-registry/issues/138)); until then the workflow opens it without
+auto-merge and the maintainer merges it. CODEOWNERS asks for a code-owner review on every path, so for the bot's
+pull request to merge itself the maintainer also has to decide how its review is met; nothing here changes that
+setting. The bot's commit carries no agent trailers and runs no pre-commit hooks: it changes only the export, which
+the pull request's full CI checks.
+
+The environment `eval` needs, besides what the sealed TEST run uses: `EVAL_HF_TOKEN` with write access to the ops
+eval dataset, `EVAL_BOT_TOKEN` (a GitHub App, preferably, limited to pushing `bot/**` branches and opening pull
+requests, so the bot's pull request runs CI; auto-merge must be allowed on the repository), and the variable
+`EVAL_AGE_RECIPIENT` (the maintainer's age public key). Each job fails closed when one it needs is missing.
 
 ### Nightly live checks (`live-checks.yml`)
 

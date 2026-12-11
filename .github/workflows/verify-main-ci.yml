@@ -1,0 +1,61 @@
+# Shared check, called before anything is released, deployed or published: the run's commit is main's head or one
+# of its ancestors, and ci.yml passed on it on a push to main. With `tag: true` the ref must also be a vX.Y.Z tag.
+#
+# Callers (each grants `actions: read` and `contents: read` and nothing more; this workflow holds no secret and
+# checks nothing out):
+#   release.yml       verify, before build (tag: true)
+#   deploy-space.yml  verify, before deploy (tag: true)
+#   refresh.yml       verify, before publish (tag: false; the run is on main)
+# One copy, so the three paths can't disagree on what "passed CI on main" means (tests/test_mutation_nightly.py).
+#
+# A commit whose push run of ci.yml has not finished yet fails here: re-run the failed job once CI is green.
+name: Verify main and CI
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Also require the ref to be a vX.Y.Z tag."
+        required: true
+        type: boolean
+      outcome:
+        description: "What a failure stops, for the error message (e.g. 'Nothing released.')."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Commit on main that passed CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # read CI's runs for this commit
+      contents: read # compare the commit with main
+    steps:
+      - name: Check the tag, main and CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+          REQUIRE_TAG: ${{ inputs.tag }}
+          OUTCOME: ${{ inputs.outcome }}
+        run: |
+          if [ "$REQUIRE_TAG" = "true" ] && ! [[ "$GITHUB_REF_TYPE" = "tag" && "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$REF is not a release tag (vX.Y.Z). $OUTCOME"
+            exit 1
+          fi
+          # "identical" or "behind": the commit is main's head or one of its ancestors.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          case "$status" in
+            identical|behind) ;;
+            *) echo "::error::$REF ($GITHUB_SHA) is not on main (compare: $status). $OUTCOME"; exit 1 ;;
+          esac
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" \
+            --jq .total_count)
+          if [ "${passed:-0}" -lt 1 ]; then
+            echo "::error::CI has not passed on main for $GITHUB_SHA. $OUTCOME Re-run this job once it has. If its CI run was cancelled with no jobs, a newer push to main replaced it (ci.yml's concurrency) and it never will: use a later main commit whose CI run passed, and don't re-run the replaced run, which can replace main's newest pending run."
+            exit 1
+          fi
+          echo "$REF ($GITHUB_SHA) is on main and passed CI."

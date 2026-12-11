@@ -6,9 +6,8 @@ name: Mutation
 # this run, on the commit it mutates. "Mutation result" applies the 70% floor to the total and fails closed: a
 # shard whose baseline failed, that left mutants unchecked or a mutant in no shard, or that left no report fails
 # the run, and a red run never moves the base, so the next run covers its range again. Survivors open or update
-# one issue per originating pull request or commit (label mutation-survivors). A release (v-tag, Space deploy, hub
-# publish) waits until the latest run covering its commit is green and no survivor issue is open
-# (scripts/mutation_nightly.py gate).
+# one issue per originating pull request or commit (label mutation-survivors). Mutation tests block nothing: no
+# release (v-tag, Space deploy, hub publish) waits for a run (hard rule 13; the maintainer's decisions of 2 Dec 2026).
 on:
   schedule:
     - cron: "41 2 * * *"
@@ -47,7 +46,7 @@ jobs:
           fetch-depth: 0
       # The same pinned Python as the shards: the split comes from ast, and each shard refuses a split hash that
       # differs from the one listed here.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
       - name: Base (the last green run's commit)
@@ -82,7 +81,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
       - name: Install dependencies (locked)
@@ -114,7 +113,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
       - name: Install dependencies (locked)
