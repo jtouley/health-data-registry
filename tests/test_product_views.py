@@ -45,6 +45,21 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
     sti = products["sti"]
     assert sti.question == "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?"
     assert [p.contract_id for p in sti.outputs] == ["sti_nndss_weekly", "sti_us_annual"]
+    hai = products["hai_amr"]
+    assert hai.question == "How common are C. diff, resistant organisms and C. auris?"
+    assert hai.outputs[0].contract_id == "nhsn_percent_resistant"
+
+
+def test_the_c_auris_ports_keep_the_four_counts_apart() -> None:
+    # NNDSS clinical and screening cases are two labels in one port, each its own series; AR Lab Network isolates
+    # are another port from another mart. No view sums, so none of the four counts is ever added to another.
+    nndss = tg.mart_view(MODELS["cauris_nndss_weekly"]) or {}
+    assert nndss["where"]["in"] == ["Candida auris, clinical", "Candida auris, screening"]
+    assert (tg.mart_view(MODELS["cauris_arln_resistance"]) or {})["model"] == "fct_cdc_arln_cauris"
+    for view in ("cauris_nndss_weekly", "cauris_arln_resistance"):
+        mart, ds = tg.view_mart(MODELS[view], MODELS, REGISTRY)
+        sql = tg.view_sql(MODELS[view], "x", mart, ds).lower()
+        assert "sum(" not in sql and "group by" not in sql and "union" not in sql
 
 
 def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:

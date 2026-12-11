@@ -1,0 +1,35 @@
+# Hand-written dbt unit tests for the HAI and AMR data product's views (contracts/products/hai_amr.odps.yaml).
+# 1. cauris_nndss_weekly keeps exactly the two NNDSS C. auris labels, compared exactly as CDC wrote them, and keeps
+#    them as two rows, never one summed row: a clinical and a screening count for one area and week both pass
+#    through unchanged. Another condition and a label in other letter case are not kept. A count CDC flagged '-'
+#    stays empty with its status, never a zero.
+# 2. nhsn_percent_resistant keeps every row of its mart, a suppressed percent included (empty, with its status),
+#    and names its source.
+version: 2
+unit_tests:
+- name: cauris_nndss_weekly_keeps_clinical_and_screening_apart_and_changes_nothing
+  model: cauris_nndss_weekly
+  given:
+  - input: ref('fct_cdc_nndss_weekly')
+    rows:
+    - {reporting_area: Michigan, condition: "Candida auris, clinical", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 2, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, condition: "Candida auris, screening", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 5, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, condition: "Candida auris, clinical", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
+    - {reporting_area: Ohio, condition: "Candida auris, Clinical", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 3, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, condition: Legionellosis, is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 4, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+  expect:
+    rows:
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Candida auris, clinical", week_cases: 2, week_cases_status: published}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Candida auris, screening", week_cases: 5, week_cases_status: published}
+    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: "Candida auris, clinical", week_cases: null, week_cases_status: "not reported (the publisher's '-'), never a zero"}
+- name: nhsn_percent_resistant_keeps_every_row_and_a_suppressed_percent_empty
+  model: nhsn_percent_resistant
+  given:
+  - input: ref('fct_cdc_nhsn_ar_hai')
+    rows:
+    - {year: 2023, place: Michigan, phenotype: Methicillin-resistant Staphylococcus aureus, isolates_tested: 400, percent_resistant: 41.5, value_status: published, snapshot_id: s1}
+    - {year: 2023, place: Ohio, phenotype: Methicillin-resistant Staphylococcus aureus, isolates_tested: null, percent_resistant: null, value_status: "not published: suppressed by CDC", snapshot_id: s1}
+  expect:
+    rows:
+    - {source_id: cdc_nhsn_ar_hai, place: Michigan, percent_resistant: 41.5, value_status: published, snapshot_id: s1}
+    - {source_id: cdc_nhsn_ar_hai, place: Ohio, percent_resistant: null, value_status: "not published: suppressed by CDC", snapshot_id: s1}

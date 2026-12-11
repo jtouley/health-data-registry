@@ -43,6 +43,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The HAI and AMR data product: `contracts/products/hai_amr.odps.yaml` answers "How common are C. diff, resistant
+  organisms and C. auris?" with four generated data product views, each over one mart: `nhsn_percent_resistant`
+  (the first port: NHSN percent resistant with CDC's 95% interval), `cdi_eip_annual` (EIP C. difficile cases and
+  rates), `cauris_arln_resistance` (AR Lab Network antifungal testing of C. auris isolates) and
+  `cauris_nndss_weekly` (NNDSS C. auris clinical and screening cases, each its own series). The four C. auris counts
+  are never added; MuGSI and iSA join once their marts are generated.
+
 - The first topic data product, STI (and mpox): `contracts/products/sti.odps.yaml` answers "Syphilis, gonorrhea,
   chlamydia: US, Michigan, Detroit?" with two output ports, each a data product view generated from its ODCS
   contract (`make contracts`) over one mart: `sti_nndss_weekly` (the first port: NNDSS weekly rows for chancroid,

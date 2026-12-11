@@ -1,0 +1,83 @@
+# ODPS data product: healthcare-associated infections and antimicrobial resistance, one of the topic products in
+# the maintainer's source map. Each output port is one data product view (ADR 0020, proposed): a model in
+# transform/models/marts/ generated from the ODCS contract in contracts/models/ whose id is the port's contractId.
+# Each input port is a mart a view reads. Numbers from different sources are separate ports, never added or ranked
+# (hard rule 2, ADR 0004); the four C. auris counts (NNDSS clinical cases, NNDSS screening cases, AR Lab Network
+# isolates tested and resistant isolates) are never added. `health-data-registry validate` and
+# tests/test_product_views.py check every port against the model contracts (product.product_problems). Follows the
+# Bitol ODPS v1.1.0.
+apiVersion: v1.1.0
+kind: DataProduct
+id: hai_amr
+name: Healthcare-associated infections and antimicrobial resistance
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: >-
+    Answers "How common are C. diff, resistant organisms and C. auris?" from the sources already loaded: NHSN's
+    percent resistant among pathogens from healthcare-associated infections, the Emerging Infections Program's C.
+    difficile cases and rates, the AR Lab Network's antifungal testing of C. auris isolates, and NNDSS's weekly C.
+    auris clinical and screening cases, each in its own port with its source, flags and snapshot on every row.
+  usage: >-
+    Read one port at a time and show ports side by side. A percent of isolates, a rate per 100,000 in the EIP
+    catchment, a count of isolates tested and a count of cases are different measures of different things: never
+    added together or ranked. The four C. auris counts are never added: clinical and screening cases are separate
+    series, and isolates tested are not cases or people.
+  limitations: >-
+    No MuGSI (carbapenem-resistant Enterobacterales and Acinetobacter) or invasive Staphylococcus aureus ports yet:
+    their marts are hand-written and not keyed to the conformed dimensions, and a view reads only a generated mart.
+    Every contract is a draft until the maintainer reviews it.
+tags: [infectious-disease, healthcare-associated-infections, antimicrobial-resistance, c-difficile, candida-auris]
+inputPorts:
+  - name: fct_cdc_nhsn_ar_hai
+    version: 0.1.0
+    contractId: fct_cdc_nhsn_ar_hai
+  - name: fct_cdc_haicviz_cdi
+    version: 0.1.0
+    contractId: fct_cdc_haicviz_cdi
+  - name: fct_cdc_arln_cauris
+    version: 0.1.0
+    contractId: fct_cdc_arln_cauris
+  - name: fct_cdc_nndss_weekly
+    version: 0.1.0
+    contractId: fct_cdc_nndss_weekly
+outputPorts:
+  - name: nhsn_percent_resistant
+    description: >-
+      Percent of tested isolates resistant, with CDC's 95% interval, by phenotype, year and place, among pathogens
+      from central line, catheter and surgical site infections reported to NHSN.
+    type: tables
+    version: 0.1.0
+    contractId: nhsn_percent_resistant
+    customProperties:
+      - {property: firstPort, value: true}
+  - name: cdi_eip_annual
+    description: >-
+      Clostridioides difficile infection cases, rates and strain types in CDC's Emerging Infections Program
+      catchment areas, by year.
+    type: tables
+    version: 0.1.0
+    contractId: cdi_eip_annual
+  - name: cauris_arln_resistance
+    description: >-
+      C. auris isolates the AR Lab Network tested against each antifungal, the resistant isolates and the share
+      resistant, by year and place.
+    type: tables
+    version: 0.1.0
+    contractId: cauris_arln_resistance
+  - name: cauris_nndss_weekly
+    description: >-
+      Weekly provisional C. auris clinical cases and screening cases by state, New York City and territory (CDC
+      NNDSS), each its own series, with CDC's flag and what it means.
+    type: tables
+    version: 0.1.0
+    contractId: cauris_nndss_weekly
+customProperties:
+  - property: question
+    value: "How common are C. diff, resistant organisms and C. auris?"
+  - property: laterSources
+    description: Sources this product will read once each has a view.
+    value:
+      - {source: cdc_haicviz_mugsi, why: "its mart is hand-written; a view reads only a generated mart (#283)"}
+      - {source: cdc_haicviz_isa, why: "its mart is hand-written; a view reads only a generated mart (#283)"}
