@@ -40,8 +40,8 @@ The hooks block what CI's Checks job would fail on, each only when what it reads
   CI budgets only tighten; every changed contract carries its version bump and owner decision
   (`make contract-versions`); the files `make contracts` and `make docs` generate are current (run the target and
   stage what it wrote, and leave no untracked file where they read); `health-data-registry validate`; every
-  catalogued source has its dbt models (`tests/test_model_completeness.py`); and, when a commit adds or deletes a
-  module, the mutation shards still fit CI's matrix.
+  catalogued source has its dbt models (`tests/test_model_completeness.py`); and, when a commit adds, deletes or
+  edits a module, the mutation shards still fit CI's matrix.
 - **In CI only:** the rest of the tests, the dbt build on the fixtures and the Projects kit. There is no push hook.
   Mutation tests block no commit or merge; they run nightly.
 

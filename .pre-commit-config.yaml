@@ -103,15 +103,16 @@ repos:
       # hook would fail with nothing being committed, and skipping a hook in CI is a bypass the Trusted gate refuses.
       # This one stands aside in GitHub Actions only.
       - id: not-on-main
-        name: not committing on main (every change lands through a pull request)
+        name: commit is on a branch, not main (every change lands through a pull request)
         entry: uv run --frozen python scripts/commit_checks.py not-on-main
         language: system
         stages: [pre-commit]
         always_run: true
         pass_filenames: false
       # tests/test_mutate_changed.py's shard headroom: `--list --all` must stay SHARD_HEADROOM shards under the
-      # 256-job matrix limit, or CI fails half an hour in. Asked only when the staged change adds or deletes a Python
-      # file under src/, scripts/ or eval/, or changes scripts/mutate_changed.py; otherwise it returns at once.
+      # 256-job matrix limit, or CI fails half an hour in. Asked only when the staged change adds, deletes or edits a
+      # Python file under src/, scripts/ or eval/ (an edit can add functions, and so a shard); otherwise it returns at
+      # once.
       # always_run, because pre-commit leaves deleted files out of the file list; the script reads git itself.
       - id: mutation-shards
         name: mutation shards leave headroom under the matrix limit (mutate_changed --list --all)
@@ -122,14 +123,15 @@ repos:
         pass_filenames: false
       # tests/test_model_completeness.py, in about four seconds: every catalogued source has staging, intermediate
       # and a mart keyed to the conformed dimensions, or a catalog dbt_models entry saying why not, and a pending
-      # entry fails once its models exist. A new source, or models landing for one, failed it in CI three times in
-      # two weeks. Run only when the files it reads are staged.
+      # entry fails once its models exist. A new source, or models landing for one, failed it in CI three times
+      # between 27 Nov and 11 Dec 2026. Run only when the files it reads are staged (the registry loads through the
+      # whole package); it refuses while an untracked file sits where the test reads.
       - id: model-completeness
         name: every catalogued source has its dbt models (tests/test_model_completeness.py)
-        entry: uv run --frozen pytest -q -p no:cacheprovider tests/test_model_completeness.py
+        entry: uv run --frozen python scripts/commit_checks.py model-completeness
         language: system
         stages: [pre-commit]
-        files: ^(catalog/|contracts/|semantic/|control_plane/|transform/models/|src/health_data_registry/(registry|transform_gen)\.py$|tests/test_model_completeness\.py$)
+        files: ^(catalog/|contracts/|semantic/|control_plane/|transform/models/|src/health_data_registry/|tests/test_model_completeness\.py$)
         pass_filenames: false
       # "Generated files are current" (make contracts and make docs would change nothing), and validate (CI
       # reaches it through the tests), side by side in one process tree: each loads the whole registry, so a

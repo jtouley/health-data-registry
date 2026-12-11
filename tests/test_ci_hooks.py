@@ -100,7 +100,7 @@ def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]]) -
         ("model-completeness", "src/health_data_registry/registry.py", True),
         ("model-completeness", "src/health_data_registry/transform_gen.py", True),
         ("model-completeness", "tests/test_model_completeness.py", True),
-        ("model-completeness", "src/health_data_registry/tools.py", False),
+        ("model-completeness", "src/health_data_registry/decisions.py", True),
         ("model-completeness", "transform/dbt_project.yml", False),
         ("model-completeness", "docs/setup.md", False),
     ],
@@ -191,5 +191,6 @@ def test_the_git_reading_hooks_run_on_every_commit(
 
 def test_the_model_completeness_hook_runs_that_test_only(hooks: dict[str, dict[str, Any]]) -> None:
     h = hooks["model-completeness"]
-    assert h["entry"].endswith("pytest -q -p no:cacheprovider tests/test_model_completeness.py")
+    # Through commit_checks.py, which refuses while an untracked file sits where the test reads.
+    assert h["entry"] == "uv run --frozen python scripts/commit_checks.py model-completeness"
     assert h["stages"] == ["pre-commit"] and h["pass_filenames"] is False

@@ -4,6 +4,7 @@
   python scripts/commit_checks.py ci-budgets           # CI's "Budgets only tighten" step, at commit
   python scripts/commit_checks.py generated FILE...    # CI's "Generated files are current" step, and validate
   python scripts/commit_checks.py mutation-shards      # the shard headroom test in tests/test_mutate_changed.py
+  python scripts/commit_checks.py model-completeness   # tests/test_model_completeness.py
   python scripts/commit_checks.py not-on-main          # every change lands through a pull request
 
 contract-versions and ci-budgets run on every commit, because the CI steps they mirror judge the whole branch
@@ -28,12 +29,17 @@ any untracked file sits where a check it runs reads. validate runs against an em
 own lake can neither fail nor pass a commit; `uv run health-data-registry validate` still checks your lake's
 snapshots. None of them writes a file.
 
-mutation-shards runs on every commit and returns at once unless the staged change adds or deletes a Python file
-under src/, scripts/ or eval/, or changes scripts/mutate_changed.py. Then it asks scripts/mutate_changed.py's own
-headroom_failure, as tests/test_mutate_changed.py does, whether `--list --all` still leaves SHARD_HEADROOM shards
-under the matrix limit: a pull request that adds modules otherwise fails that test in CI, half an hour in. It reads
-the working tree, as the test does (about a second). Deleted files are why it is not given the staged files:
-pre-commit leaves them out of the list.
+mutation-shards runs on every commit and returns at once unless the staged change adds, deletes or edits a Python
+file under src/, scripts/ or eval/ (an edit can add functions, and a module is split by its estimated mutants).
+Then it asks scripts/mutate_changed.py's own headroom_failure, as tests/test_mutate_changed.py does, whether
+`--list --all` still leaves SHARD_HEADROOM shards under the matrix limit: a pull request that adds modules or
+functions otherwise fails that test in CI, half an hour in. It reads the working tree, as the test does (about a
+second). Deleted files are why it is not given the staged files: pre-commit leaves them out of the list.
+
+model-completeness runs tests/test_model_completeness.py (about four seconds) when pre-commit sees a staged file it
+reads. Both it and mutation-shards read the working tree; pre-commit stashes unstaged edits before the hooks run,
+but leaves untracked files in place, so each refuses, as generated does, while an untracked file sits where it
+reads.
 """
 
 from __future__ import annotations
@@ -56,10 +62,16 @@ BRANCH_PATHS: dict[str, re.Pattern[str]] = {
     "contract versions": re.compile(r"^(contracts/|catalog/|control_plane/)"),
     "CI budgets": re.compile(r"^(ci/budgets\.yml|scripts/ci_budget\.py)$"),
 }
-# mutation-shards: a module added to or deleted from a mutated package (or a script, which may join
-# mutate_changed.MUTATED_SCRIPTS) changes how many shards `--list --all` gives; so does a change to the splitter.
+# mutation-shards: a module added to, deleted from or edited in a mutated package (or a script, which may join
+# mutate_changed.MUTATED_SCRIPTS) can change how many shards `--list --all` gives: modules are split by their
+# estimated mutants, so new functions can add a shard. scripts/mutate_changed.py, the splitter, is under scripts/.
 SHARD_INPUTS = re.compile(r"^(src|scripts|eval)/.*\.py$")
 MUTATE_CHANGED = "scripts/mutate_changed.py"
+# model-completeness: what tests/test_model_completeness.py reads (the registry loads through the whole package).
+MODEL_INPUTS = re.compile(
+    rf"^(catalog/|contracts/|semantic/|control_plane/|transform/models/|{PACKAGE}|tests/test_model_completeness\.py$)"
+)
+MODEL_COMPLETENESS = ["-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_model_completeness.py"]
 # Each check `generated` can run: the files whose change can make it fail, and its arguments to Python.
 GENERATED: dict[str, tuple[re.Pattern[str], list[str]]] = {
     "make contracts would change nothing": (
@@ -181,18 +193,21 @@ def untracked_inputs(names: list[str], files: list[str]) -> list[str]:
     return [f for f in files if any(GENERATED[name][0].search(f) for name in names)]
 
 
+def refuse_untracked(stray: list[str]) -> int:
+    """Refuse a commit while untracked files sit where a check reads: its result would not be the commit's."""
+    print(
+        "These files are not tracked, but the checks would read them, so the result would not be the"
+        " commit's: " + ", ".join(stray) + ". Stage the ones the commit needs (git add; a file `make docs` or"
+        " `make contracts` wrote belongs in it) and move the rest aside, then commit again.",
+        file=sys.stderr,
+    )
+    return 1
+
+
 def generated(files: list[str]) -> int:
     names = checks_for(files)
     if names and (stray := untracked_inputs(names, untracked())):
-        print(
-            "These files are not tracked, but the checks would read them, so the result would not be the"
-            " commit's: "
-            + ", ".join(stray)
-            + ". Stage the ones the commit needs (git add; a file `make docs` or"
-            " `make contracts` wrote belongs in it) and move the rest aside, then commit again.",
-            file=sys.stderr,
-        )
-        return 1
+        return refuse_untracked(stray)
     with tempfile.TemporaryDirectory(prefix="hdr-empty-lake-") as lake:
         env = {**os.environ, "HDR_LAKE": lake}
         procs = {
@@ -225,14 +240,10 @@ def generated(files: list[str]) -> int:
 
 
 def shard_inputs_changed() -> list[str]:
-    """The staged changes that can change how many mutation shards `--list --all` gives (SHARD_INPUTS)."""
+    """The staged changes that can change how many mutation shards `--list --all` gives (SHARD_INPUTS): adds,
+    deletes and edits alike, since an edit can add functions to a module and so a shard."""
     status = _git_lines("diff", "--cached", "--name-status", "--no-renames")
-    out = []
-    for line in status:
-        kind, _, path = line.partition("\t")
-        if (kind in ("A", "D") and SHARD_INPUTS.search(path)) or path == MUTATE_CHANGED:
-            out.append(path)
-    return out
+    return [path for _, _, path in (line.partition("\t") for line in status) if SHARD_INPUTS.search(path)]
 
 
 def load_mutate_changed() -> ModuleType:
@@ -248,9 +259,11 @@ def load_mutate_changed() -> ModuleType:
 
 def mutation_shards() -> int:
     """CI's "--list --all stays SHARD_HEADROOM under MAX_SHARDS" (tests/test_mutate_changed.py), at commit, when
-    the staged change adds or deletes a module or changes the splitter; otherwise it returns at once."""
+    the staged change adds, deletes or edits a module, or changes the splitter; otherwise it returns at once."""
     if not shard_inputs_changed():
         return 0
+    if stray := [f for f in untracked() if SHARD_INPUTS.search(f)]:
+        return refuse_untracked(stray)
     mc = load_mutate_changed()
     try:
         failure = mc.headroom_failure(mc.list_shards(mc.all_modules()))
@@ -260,6 +273,13 @@ def mutation_shards() -> int:
         print(f"mutation shards: {failure}", file=sys.stderr)
         return 1
     return 0
+
+
+def model_completeness() -> int:
+    """tests/test_model_completeness.py, at commit; pre-commit runs this only when a file it reads is staged."""
+    if stray := [f for f in untracked() if MODEL_INPUTS.search(f)]:
+        return refuse_untracked(stray)
+    return subprocess.run([sys.executable, *MODEL_COMPLETENESS], cwd=ROOT, check=False).returncode
 
 
 def not_on_main() -> int:
@@ -288,7 +308,15 @@ def not_on_main() -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     ap.add_argument(
-        "check", choices=["ci-budgets", "contract-versions", "generated", "mutation-shards", "not-on-main"]
+        "check",
+        choices=[
+            "ci-budgets",
+            "contract-versions",
+            "generated",
+            "model-completeness",
+            "mutation-shards",
+            "not-on-main",
+        ],
     )
     ap.add_argument("files", nargs="*", help="with generated: the files being committed")
     a = ap.parse_args(argv)
@@ -296,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
         return generated(a.files)
     if a.check == "mutation-shards":
         return mutation_shards()
+    if a.check == "model-completeness":
+        return model_completeness()
     if a.check == "not-on-main":
         return not_on_main()
     return contract_versions() if a.check == "contract-versions" else ci_budgets()

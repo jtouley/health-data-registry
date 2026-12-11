@@ -735,8 +735,10 @@ def headroom_failure(shards: list[str]) -> str | None:
     if len(shards) <= MAX_SHARDS - SHARD_HEADROOM:
         return None
     return (
-        f"--list --all gives {len(shards)} shards, fewer than {SHARD_HEADROOM} under MAX_SHARDS ({MAX_SHARDS}): "
-        "raise SHARD_TARGET in scripts/mutate_changed.py in a PR of its own (every mutant still runs)"
+        f"--list --all gives {len(shards)} shards, which leaves {MAX_SHARDS - len(shards)} below CI's limit of"
+        f" {MAX_SHARDS}; at least {SHARD_HEADROOM} must stay free. Raise SHARD_TARGET in scripts/mutate_changed.py"
+        " in a separate PR that changes nothing else (fewer, larger shards; every mutant still runs). Once that PR"
+        " merges, merge main into this branch and commit again."
     )
 
 
