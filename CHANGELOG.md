@@ -58,6 +58,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Abstract questions (#166): the first question in a session no longer takes about a minute: a private or live
+  table now loads into memory in a few statements instead of one per row (a 4,000-row conference year: 10 s to
+  under half a second). Each caveat line is printed once; a private source's caveats were printed twice. In an
+  answer that combines sources, each caveat and licence line now names the source it is about.
 - The commit hooks that judge the whole branch (contract versions, CI budgets) can pass a merge of main into a
   branch again. While a merge is being committed, HEAD is still the branch's old tip, so they compared with the old
   fork point and counted main's own contract changes as the branch's; they now compare with the merge base of main
