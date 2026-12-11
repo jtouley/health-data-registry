@@ -1,0 +1,34 @@
+# Hand-written dbt unit tests of cdc_arln_cauris: the generated staging typing (staging.typed_select) and the fact
+# generated from its model contract (fct_cdc_arln_cauris). One file per source, so new-source pull requests don't
+# edit the same file. Staging: Socrata's number text becomes a whole count and the share stays the proportion CDC
+# sent (0.0 and 1.0 included, never rescaled to a percent); a field Socrata left out (the rows with no state) stays
+# empty. Fact: every row is kept and renamed, the United States row is marked as the total, and each row's place
+# level reads nation, state or 'no state given'.
+version: 2
+unit_tests:
+- name: stg_cdc_arln_cauris_counts_are_whole_and_the_share_stays_a_proportion
+  model: stg_cdc_arln_cauris
+  given:
+  - input: source('raw', 'cdc_arln_cauris')
+    format: sql
+    rows: |
+      select 'Azole' as "antifungal_class", 'Fluconazole' as "drug", '2024' as "year", 'MI' as "state_abbreviation", '160' as "number_of_isolates", '156' as "number_of_resistant_isolates", '0.975' as "percent_resistant", 'Midwest' as "region", '1' as "classid", '3' as "drugid", '309' as "eventyearid", '62' as "geographyid", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Pan R', 'Pan Resistant', '2024', cast(null as varchar), '24', '0', '0.0', cast(null as varchar), '3', '4', '309', '354', 's1', 'h1'
+  expect:
+    rows:
+    - {antifungal_class: Azole, drug: Fluconazole, year: 2024, state_abbreviation: MI, number_of_isolates: 160, number_of_resistant_isolates: 156, percent_resistant: 0.975, region: Midwest, classid: 1, drugid: 3, eventyearid: 309, geographyid: 62, _snapshot_id: s1, _raw_sha256: h1}
+    - {antifungal_class: Pan R, drug: Pan Resistant, year: 2024, state_abbreviation: null, number_of_isolates: 24, number_of_resistant_isolates: 0, percent_resistant: 0.0, region: null, classid: 3, drugid: 4, eventyearid: 309, geographyid: 354, _snapshot_id: s1, _raw_sha256: h1}
+- name: fct_cdc_arln_cauris_keeps_every_row_and_marks_the_us_total
+  model: fct_cdc_arln_cauris
+  given:
+  - input: ref('int_cdc_arln_cauris')
+    rows:
+    - {antifungal_class: Azole, drug: Fluconazole, year: 2024, state_abbreviation: US, number_of_isolates: 7779, number_of_resistant_isolates: 7400, percent_resistant: 0.95, region: National, classid: 1, drugid: 3, eventyearid: 309, geographyid: 69, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {antifungal_class: Azole, drug: Fluconazole, year: 2024, state_abbreviation: MI, number_of_isolates: 160, number_of_resistant_isolates: 156, percent_resistant: 0.975, region: Midwest, classid: 1, drugid: 3, eventyearid: 309, geographyid: 62, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {antifungal_class: Azole, drug: Fluconazole, year: 2024, state_abbreviation: null, number_of_isolates: 24, number_of_resistant_isolates: 20, percent_resistant: 0.8333333, region: null, classid: 1, drugid: 3, eventyearid: 309, geographyid: 354, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {place: US, place_level: nation, condition: Candida auris, isolates_tested: 7779, share_resistant: 0.95, is_total_row: true}
+    - {place: MI, place_level: state, condition: Candida auris, isolates_tested: 160, share_resistant: 0.975, is_total_row: false}
+    - {place: null, place_level: no state given, condition: Candida auris, isolates_tested: 24, share_resistant: 0.8333333, is_total_row: false}

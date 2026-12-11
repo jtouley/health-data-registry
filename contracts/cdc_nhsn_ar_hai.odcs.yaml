@@ -267,7 +267,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Lower bound of the 95% mid-P exact confidence interval around percent resistant; only when percent resistant is calculated (column descriptions for geography and this field)."
+        description: "Lower bound of the 95% mid-P exact confidence interval around percent resistant; only when percent resistant is calculated (column descriptions for geography and this field). Kept as published and never rounded, so some values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing a value on load, and the methodology PDF (January 2026; see the contract's evidence) states no precision for the bounds."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: lower_confidence_interval}
@@ -276,7 +276,7 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Upper bound of the 95% mid-P exact confidence interval around percent resistant."
+        description: "Upper bound of the 95% mid-P exact confidence interval around percent resistant. Kept as published and never rounded, so some values carry float noise (e.g. 2.90000009536743): hard rule 15 forbids changing a value on load, and the methodology PDF (January 2026; see the contract's evidence) states no precision for the bounds."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: upper_confidence_interval}
@@ -301,9 +301,14 @@ customProperties:
       - "Rows with suppressed empty (NULL) have no counts at all. Does NULL mean suppressed for fewer than 20 tested, not reported, or no isolates? The methodology PDF (arpsp.cdc.gov) was not fetched; maintainer to read it and decide missingCodes."
       - "Are geographies assigned by facility location or patient residence? Not stated in the dataset metadata."
       - "For 2021 and 2022 there are extra rows with source = 'state' and geography = 'United States' next to the national rows, with much smaller counts (e.g. CRE 2021: 1053 tested vs 25693 national). What are they? Metric filters pin source = 'national' for the US until answered."
-      - "Some confidence bounds carry float noise (e.g. 2.90000009536743); round to one decimal on ingest?"
-      - "Codebook URL is published as http://; https form assumed to resolve."
       - "GBD 2023 has no bloodstream or urinary tract infection cause; HAI phenotypes are paired with 'Other infectious diseases' plus the pathogen, which is coarse. Enterococcus and coagulase-negative staphylococci have no GBD 2023 pathogen. Maintainer to confirm the crosswalk."
       - "Case definitions: which NHSN Patient Safety Component manual year (CLABSI, CAUTI, SSI definitions) applies to each data year, and which phenotype definition version? Not in the data; add as caseDefinitions after a maintainer reads the arpsp.cdc.gov PDFs."
       - "Are any years provisional (e.g. the latest year)? No flag is published."
       - "Upper bound at 100%: on 2026-12-02, all 66 rows with percent resistant 100.0 had a lower bound and no upper bound (rows at 0% carry a lower bound of 0). Neither the column descriptions nor the methodology PDF says why. Is the empty upper bound CDC's convention for 100% (where the exact upper bound is 100), or a gap? Kept empty, as published; the answer says the publisher gives no interval for the row."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-01"
+        url: https://arpsp.cdc.gov/resources/AR_DataMethodology_2026.pdf
+        document_date: "January 2026 (page footer)"
+        raw_sha256: b42bdad37d4d3420758f6432ef0c933c67aa445aff12b0034b58e40f21295e16
+        settles: "The codebook URL that the Socrata metadata publishes as http:// (Glossary/Methodology) answers over https: a GET of the https form returned the 4-page methodology PDF (an exact structural fact). Removes the open question 'Codebook URL is published as http://'. The PDF states no rounding or precision for the confidence bounds (read 2026-12-01), so the float-noise question ('round to one decimal on ingest?') is answered by hard rule 15: never; the bound descriptions say so."

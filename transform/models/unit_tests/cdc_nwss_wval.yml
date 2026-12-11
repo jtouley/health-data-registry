@@ -1,0 +1,79 @@
+# Hand-written dbt unit tests of cdc_nwss_wval: the generated staging typing (staging.typed_select) and the
+# fact generated from its model contract (fct_cdc_nwss_wval). One file per source, so new-source pull requests don't edit the same file.
+# Inputs are SQL so the raw source needn't be loaded first; the sql format needs every raw column in each select,
+# so when the contract adds a raw field, add it here too. The column types are held by the enforced model contracts;
+# these tests check the values: the week and the inclusion date become DATEs, Socrata's number text becomes a whole
+# population and a WVAL never rescaled, a published 0.0 stays zero, an empty WVAL, county list, population or
+# inclusion date stays empty (a shape not yet seen from CDC, so none of them is required), the
+# category, site identifier, source list and run stamp stay exactly as sent, and the fact renames every column,
+# keeps every row and says whether CDC published a level.
+version: 2
+unit_tests:
+- name: stg_cdc_nwss_wval_types_dates_and_numbers_and_keeps_text_as_sent
+  model: stg_cdc_nwss_wval
+  given:
+  - input: source('raw', 'cdc_nwss_wval')
+    format: sql
+    rows: |
+      select 'Michigan' as "state_territory", 'Calhoun' as "counties_served", 'ID:2377' as "site", '22600' as "population_served", 'State_Territory' as "source", '25.78' as "site_wval", 'Very High' as "site_wval_category", '2024-12-10' as "date_included_in_wval", '2026-11-21' as "week_end", 'SARS-CoV-2' as "pathogen_target", '2026-11-30 11:00' as "date_updated", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Guam', cast(null as varchar), 'ID:98', '5000', 'CDC_Verily, WastewaterSCAN', '0.0', 'Very Low', '2025-01-08', '2026-11-21T00:00:00.000', 'RSV', '2026-11-30 11:00', 's1', 'h1'
+      union all
+      select 'Ohio', 'Franklin', 'ID:114', cast(null as varchar), 'CDC_Biobot', ' ', 'Limited/No Data', cast(null as varchar), '2026-11-21', 'Influenza A virus', '2026-11-30 11:00', 's1', 'h1'
+  expect:
+    rows:
+    - site: 'ID:2377'
+      pathogen_target: SARS-CoV-2
+      week_end: 2026-11-21
+      state_territory: Michigan
+      counties_served: Calhoun
+      population_served: 22600
+      source: State_Territory
+      site_wval: 25.78
+      site_wval_category: Very High
+      date_included_in_wval: 2024-12-10
+      date_updated: '2026-11-30 11:00'
+      _snapshot_id: s1
+      _raw_sha256: h1
+    - site: 'ID:98'
+      pathogen_target: RSV
+      week_end: 2026-11-21
+      state_territory: Guam
+      counties_served: null
+      population_served: 5000
+      source: CDC_Verily, WastewaterSCAN
+      site_wval: 0.0
+      site_wval_category: Very Low
+      date_included_in_wval: 2025-01-08
+      date_updated: '2026-11-30 11:00'
+      _snapshot_id: s1
+      _raw_sha256: h1
+    - site: 'ID:114'
+      pathogen_target: Influenza A virus
+      week_end: 2026-11-21
+      state_territory: Ohio
+      counties_served: Franklin
+      population_served: null
+      source: CDC_Biobot
+      site_wval: null
+      site_wval_category: Limited/No Data
+      date_included_in_wval: null
+      date_updated: '2026-11-30 11:00'
+      _snapshot_id: s1
+      _raw_sha256: h1
+- name: fct_cdc_nwss_wval_renames_keeps_every_row_and_states_each_cell
+  model: fct_cdc_nwss_wval
+  given:
+  - input: ref('int_cdc_nwss_wval')
+    format: sql
+    rows: |
+      select 'ID:2377' as "site", 'SARS-CoV-2' as "pathogen_target", cast('2026-11-21' as date) as "week_end", 'Michigan' as "state_territory", 'Calhoun' as "counties_served", cast(22600 as bigint) as "population_served", 'State_Territory' as "source", cast(25.78 as double) as "site_wval", 'Very High' as "site_wval_category", cast('2024-12-10' as date) as "date_included_in_wval", '2026-11-30 11:00' as "date_updated", 's1' as "_snapshot_id", 'h1' as "_raw_sha256", false as "is_total_row"
+      union all
+      select 'ID:2377', 'RSV', cast('2026-11-21' as date), 'Michigan', 'Calhoun', cast(22600 as bigint), 'State_Territory', cast(0.0 as double), 'Very Low', cast('2025-01-19' as date), '2026-11-30 11:00', 's1', 'h1', false
+      union all
+      select 'ID:2377', 'Influenza A virus', cast('2026-11-21' as date), 'Michigan', 'Calhoun', cast(22600 as bigint), 'State_Territory', cast(null as double), 'Limited/No Data', cast('2026-11-16' as date), '2026-11-30 11:00', 's1', 'h1', false
+  expect:
+    rows:
+    - {site: 'ID:2377', pathogen: SARS-CoV-2, week_end: 2026-11-21, state: Michigan, counties_served: Calhoun, population_served: 22600, data_source: State_Territory, activity_level: 25.78, activity_category: Very High, date_included_in_wval: 2024-12-10, cdc_run_as_of: '2026-11-30 11:00', value_status: published, snapshot_id: s1, raw_sha256: h1}
+    - {site: 'ID:2377', pathogen: RSV, week_end: 2026-11-21, state: Michigan, counties_served: Calhoun, population_served: 22600, data_source: State_Territory, activity_level: 0.0, activity_category: Very Low, date_included_in_wval: 2025-01-19, cdc_run_as_of: '2026-11-30 11:00', value_status: published, snapshot_id: s1, raw_sha256: h1}
+    - {site: 'ID:2377', pathogen: Influenza A virus, week_end: 2026-11-21, state: Michigan, counties_served: Calhoun, population_served: 22600, data_source: State_Territory, activity_level: null, activity_category: Limited/No Data, date_included_in_wval: 2026-11-16, cdc_run_as_of: '2026-11-30 11:00', value_status: "not published: the publisher's cell is empty", snapshot_id: s1, raw_sha256: h1}

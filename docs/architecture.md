@@ -37,18 +37,19 @@ layer because it checks the same catalog and semantic layer the tools use.
 | `registry.py` | Loads and cross-checks `catalog/<id>.yaml`, `contracts/<id>.odcs.yaml` (ODCS v3.2.0) and `semantic/<id>.yaml` |
 | `query.py` | The read path: attaches snapshots read-only, compiles semantic-model metrics to SQL, runs guarded SQL, wraps every answer with its provenance |
 | `sql_guard.py` | Checks `query_sql` statements: one read-only SELECT, allowlisted functions, declared joins only |
-| `store.py` | The lake: raw bytes by sha256, snapshots partitioned by source and run date with manifests, the `LATEST` pointer, the fetch log |
+| `store.py` | The lake: raw bytes by sha256, snapshots partitioned by source and run date with manifests, the `LATEST` pointer, the fetch log; the gate adds `builds/<build_id>/build.json` and `builds/LATEST` |
+| `build_manifest.py` | The build manifest ([ADR 0017](adr/0017-immutable-raw-reproducible-builds.md)): `pin-build` pins every input before dbt runs; on a pass the gate writes `builds/<build_id>/build.json` once, with its verdict; export-public publishes it as the release's `build.json` |
 | `crawl.py` | Fetch one source into a lake: every attempt logged, raw bytes kept, one snapshot |
 | `publish.py` | `export-public`: hub release with cards, licence texts, Parquet and `manifest.json`; listed-not-hosted cards; pre-publish checks; upload and `release-<run date>` tag |
 | `hub.py` | The hosted read path: immutable hub release, sha256 check, fail-closed contract check, bounded cache |
-| `live.py` | Restricted-licence sources (WHO GHO): read live from the publisher per question, in memory only, never written to disk |
+| `live.py` | Restricted-licence sources (WHO GHO): read live from the publisher per question and run through their compiled dbt models (`live_models.yml`), in memory only, never written to disk |
 | `product.py` | Reads the ODPS data product (`contracts/health-data-registry.odps.yaml`) and its output ports |
 | `fetch.py` | HTTPS-only fetches to catalogued, publicly routable publisher hosts |
 | `geo.py` | One place whatever the publisher calls it; GBD location names |
 | `evaluation.py` | Sealed blind sets, the scorer and the release gate |
 | `adapters/socrata.py`, `adapters/who_gho.py` | Per-portal fetch and column metadata |
 | `ratchet.py` | CI only, not used by the server: the Trusted gate's ratchet, which fails a pull request that weakens the checks guarding `main` ([dev docs](dev/README.md#the-trusted-gate)) |
-| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval` |
+| `cli.py` | `serve`, `refresh <dataset>\|--all`, `fetch <source>`, `export-public --to`, `check-contracts`, `validate`, `eval`, `pin-build`, `gate` |
 
 ## Data flow
 
@@ -88,8 +89,21 @@ flowchart LR
    marks `mayBeEmpty` is exempt). A refused load leaves no table behind. A live source refused this way is
    unavailable for the session rather than answered from the rows that passed, which would change totals
    without saying so.
-   The dbt project in `transform/` (dbt-duckdb) reads the full load each dataset's `LATEST` pointer names, from
-   `raw_records/<id>/<snapshot_id>.ndjson` (`dbt_raw.py`, a dbt-duckdb plugin). Every staging row carries its
+   The dbt project in `transform/` (dbt-duckdb) reads, from `raw_records/<id>/<snapshot_id>.ndjson`
+   (`dbt_raw.py`, a dbt-duckdb plugin), the full load the build's pin names: `pin-build` resolves each dataset's
+   `LATEST` pointer once before dbt runs and records the snapshot id and the records file's sha256. The plugin
+   copies each pinned file into a private folder, hashing it as it copies, refuses a copy whose bytes don't
+   match, and has dbt read the copy. dbt runs with the pin's build id in `DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID`,
+   which the plugin checks against the pin and dbt writes into its run record (without a pin, a quick local run
+   reads the load `LATEST` names, and the gate holds such a run). When the build passes, the release gate writes
+   the build manifest, `builds/<build_id>/build.json`: the pinned inputs (snapshot ids, raw and records sha256s,
+   the owner-decision export, contract and semantic versions and hashes, the dbt project's files, the git commit
+   and any uncommitted change, `uv.lock`, Python, dbt and DuckDB versions, dbt vars) and the gate's verdict by
+   check. The build id is the hash of the pinned inputs, so a rebuild of the same inputs writes the same bytes;
+   times, thread count and dbt's run id go to the gate's run log (`ops/builds.jsonl`). The file is written once
+   and never rewritten; a hold writes none and removes `builds/LATEST`. The hub release carries it as
+   `build.json`, `manifest.json` and each source's manifest name its build id and sha256, and `get_provenance`
+   reports them. Every staging row carries its
    snapshot id and raw sha256. A source with no load to read is empty, with a warning, so the rest still
    builds. Staging models are generated from the contracts by `make contracts` and type the load: no row is
    dropped or deduplicated, and a declared key that repeats fails a test. A source may also name staging
@@ -122,8 +136,11 @@ flowchart LR
    the manifest ([ADR 0003](adr/0003-provenance-on-every-result.md)).
 
 Sources whose terms forbid mirroring, such as WHO GHO, are read live from the publisher for each question, held in
-memory for a few minutes (`live.py`) and never written to disk, stored in a lake or published. GBD never enters this flow; it is reached through the IHME
-connector ([ADR 0004](adr/0004-aligned-data-no-gbd-verdicts.md)).
+memory for a few minutes (`live.py`) and never written to disk, stored in a lake or published. Each has the same
+staging, intermediate and mart models as a stored source, generated by `make contracts`; the server runs their SQL,
+compiled once into `live_models.yml`, in an in-memory DuckDB on each read and answers from the mart. On the lake those
+models are switched off; `make transform` builds and tests them on synthetic rows ([ADR 0009's note](adr/0009-licences-decide-mirroring.md#note-2-december-2026-live-only-sources-are-modelled-in-memory)).
+GBD never enters this flow; it is reached through the IHME connector ([ADR 0004](adr/0004-aligned-data-no-gbd-verdicts.md)).
 
 ## What runs where
 

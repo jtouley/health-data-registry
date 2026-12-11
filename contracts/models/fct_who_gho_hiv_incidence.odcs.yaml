@@ -1,0 +1,286 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_who_gho_hiv_incidence
+name: Fact - New HIV infections (per 1000 uninfected population)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of New HIV infections (per 1000 uninfected population) (who_gho_hiv_incidence) as the publisher sent
+    it, each measure with a status saying whether it was published and, where it was not, the publisher's code and what it
+    means.
+  usage: 'The table every answer about who_gho_hiv_incidence reads. The source is read live and never stored (ADR 0009): the
+    server builds this fact in memory on each live read from live_models.yml, and dbt builds it from int_who_gho_hiv_incidence
+    only on CI''s synthetic fixtures. Every source column keeps its name, so the semantic model reads the fact unchanged.'
+  limitations: The same limits as the source contract (contracts/who_gho_hiv_incidence.odcs.yaml), which holds every fact
+    about the numbers.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/who_gho_hiv_incidence.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_who_gho_hiv_incidence
+  physicalName: fct_who_gho_hiv_incidence
+  physicalType: table
+  logicalType: object
+  description: 'One row per row the publisher sent for who_gho_hiv_incidence: every row of int_who_gho_hiv_incidence, none
+    removed, added up or filled, each with its flags, their meanings, a status per measure and its provenance.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is
+      none.'
+    value:
+      place:
+        column: spatial_dim
+        keyedBy: label
+        level: spatial_dim_type
+      condition:
+        column: indicator_code
+        keyedBy: label
+      time:
+        column: time_dim
+        grain: year
+  - property: source
+    value: who_gho_hiv_incidence
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: estimate_table
+  properties:
+  - name: id
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: WHO's row identifier in the GHO database; used only for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: indicator_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: GHO indicator code; always SDGHIV (new HIV infections per 1000 uninfected population).
+    customProperties:
+    - property: role
+      value: dimension
+  - name: spatial_dim_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Kind of place: COUNTRY, REGION (WHO region) or GLOBAL, the only kinds this indicator had on 2026-11-25 and
+      2026-12-04.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: spatial_dim
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Place code: ISO 3166-1 alpha-3 for countries (for example ZAF), WHO region code (for example AFR for the
+      African Region), or GLOBAL.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: parent_location_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region code of the country (for example AFR); empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: parent_location
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region name of the country (for example Africa); empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: time_dim
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Calendar year of the estimate (TimeDimType YEAR; 1990 to 2025 on 2026-11-25).
+    customProperties:
+    - property: role
+      value: dimension
+  - name: dim1
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Sex, as a code of WHO''s SEX dimension: SEX_BTSX both sexes, SEX_FMLE female, SEX_MLE male. Both sexes is
+      its own estimate, not the sum of the other two.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: value_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'WHO''s display string: estimate followed by the bounds in brackets, as in ''0.46 [0.33 - 0.64]''. Kept for
+      display only; numbers come from the numeric columns.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: numeric_value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Estimated new HIV infections per 1000 uninfected people in the year: a modelled estimate (IMRID 4752: most
+      countries rely on modelling such as Spectrum), not a count of diagnoses.'
+    customProperties:
+    - property: role
+      value: measure
+  - name: low
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Lower bound of WHO's uncertainty range for the estimate, per 1000 uninfected people.
+    customProperties:
+    - property: role
+      value: measure
+  - name: high
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Upper bound of WHO's uncertainty range for the estimate, per 1000 uninfected people.
+    customProperties:
+    - property: role
+      value: measure
+  - name: comments
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO's free-text note on the row, when given (none on 2026-11-25).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: date
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Timestamp WHO gives for the row in the GHO database (ISO 8601 with offset), read as the date the value was
+      last loaded.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: True on the publisher's total and summary rows (the contract's totalRows), which are never added to the rows
+      they sum (hard rule 2).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: numeric_value_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published numeric_value in this row as a number: ''published''; ''not published
+      as a number: the publisher''s text for this row reads '' and WHO''s own display text for the row (value_text,
+      e.g. ''No data''), quoted as written and never interpreted; or ''not published: the publisher''s cell is empty'' when
+      that text is empty too. Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: numeric_value
+            filled: true
+          then: published
+        - when:
+            column: value_text
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published as a number: the publisher''s text for this row reads '''
+          - value_text
+          - text: ''''
+  - name: low_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published low in this row as a number: ''published''; ''not published
+      as a number: the publisher''s text for this row reads '' and WHO''s own display text for the row (value_text,
+      e.g. ''No data''), quoted as written and never interpreted; or ''not published: the publisher''s cell is empty'' when
+      that text is empty too. Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: low
+            filled: true
+          then: published
+        - when:
+            column: value_text
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published as a number: the publisher''s text for this row reads '''
+          - value_text
+          - text: ''''
+  - name: high_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the publisher published high in this row as a number: ''published''; ''not published
+      as a number: the publisher''s text for this row reads '' and WHO''s own display text for the row (value_text,
+      e.g. ''No data''), quoted as written and never interpreted; or ''not published: the publisher''s cell is empty'' when
+      that text is empty too. Every row is kept and qualified, never dropped or filled with a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: high
+            filled: true
+          then: published
+        - when:
+            column: value_text
+            blank: true
+          then: 'not published: the publisher''s cell is empty'
+        otherwise:
+          concat:
+          - text: 'not published as a number: the publisher''s text for this row reads '''
+          - value_text
+          - text: ''''
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s provenance
+      gives the publisher''s addresses, the retrieval time and the dataset version for it.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in fetch order:
+      the exact bytes the publisher sent, held in memory only.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: WHO publishes a modelled estimate with low and high bounds for every value; none is marked unreliable.'

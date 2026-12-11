@@ -309,9 +309,18 @@ def env(tmp_path: Path) -> tuple[Registry, Engine]:
     return build(tmp_path)
 
 
+def fits(out: dict[str, Any]) -> list[dict[str, Any]]:
+    """A trend's fitted rows of the year's own figure (year_end_ytd); a year in progress is a row of its own."""
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    return [r for r in rows if r["observation_type"] == "year_end_ytd" and r["points_used"]]
+
+
 def rows_by(out: dict[str, Any], key: str) -> dict[Any, dict[str, Any]]:
+    """Rows by `key`, the year's own figure only: next year's restatement of a running total is a row of its own
+    (observation_type subsequent_year_restatement), tested in test_analysis_sources.py."""
     cols = out["columns"]
-    return {r[cols.index(key)]: dict(zip(cols, r, strict=True)) for r in out["rows"]}
+    rows = [dict(zip(cols, r, strict=True)) for r in out["rows"]]
+    return {r[key]: r for r in rows if r.get("observation_type") != "subsequent_year_restatement"}
 
 
 # ---------------------------------------------------------------------------------- get_rate
@@ -331,7 +340,7 @@ def test_rate_matches_hand_computation_and_garwood(env: tuple[Registry, Engine])
     # The year's own running total at year end: provisional, never swapped for next year's restatement.
     assert mi["period_status"].startswith("provisional: as published at year end")
     assert mi["flags"] == "provisional: may change"
-    assert any("year_end_ytd" in n and "never used as a count" in n for n in out["notes"])
+    assert any("year_end_ytd" in n and "never merged" in n for n in out["notes"])
     # The national rate uses the US RESIDENTS row and the sum of the state populations.
     us = rows["United States"]
     assert us["cases"] == annual("US RESIDENTS", 2023)
@@ -399,7 +408,7 @@ def test_relative_width_rule_and_bad_rule(tmp_path: Path) -> None:
 
 def test_rate_refusals_are_plain(tmp_path: Path, env: tuple[Registry, Engine]) -> None:
     reg, eng = env
-    assert "as case counts" in str(analysis.get_rate(reg, eng, condition="mumps", year=2023))
+    assert "as counts of cases or deaths" in str(analysis.get_rate(reg, eng, condition="mumps", year=2023))
     reg2, eng2 = build(tmp_path / "nopop", with_pop=False, with_age=False)
     assert "aren't loaded yet" in str(analysis.get_rate(reg2, eng2, condition="legionellosis", year=2023))
     # tools.get_rate is the same tool
@@ -455,7 +464,7 @@ def test_compare_refusals(env: tuple[Registry, Engine]) -> None:
         reg, eng, condition="legionellosis", location="Ohio", year=2023, other_year=2024
     )
     assert "Ohio in 2024" in str(later) and "no Census population estimate for 2024" in str(later)
-    assert "as case counts" in str(analysis.compare_rates(reg, eng, condition="mumps", location="Ohio", year=2023,
+    assert "as counts of cases or deaths" in str(analysis.compare_rates(reg, eng, condition="mumps", location="Ohio", year=2023,
                                                           other_year=2022))  # fmt: skip
 
 
@@ -491,11 +500,11 @@ def test_compare_sparse_counts_use_exact_ratio_and_no_difference_interval(
 def test_trend_splits_at_definition_change_and_leaves_out_provisional(env: tuple[Registry, Engine]) -> None:
     reg, eng = env
     out = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", fmt="json")
-    rows = rows_by(out, "case_definition_from")
+    rows = {r["case_definition_from"]: r for r in fits(out)}
     assert set(rows) == {"", 2020}
     before, after = rows[""], rows[2020]
     assert before["years"] == "2015-2019" and before["points_used"] == 5
-    assert after["years"] == "2020-2023" and "2024 provisional" in after["left_out"]
+    assert after["years"] == "2020-2023" and "2024 still in progress" in after["left_out"]
     years = list(range(2020, 2024))
     fit = stats.poisson_trend(
         years,
@@ -510,15 +519,16 @@ def test_trend_splits_at_definition_change_and_leaves_out_provisional(env: tuple
 
 def test_trend_never_falls_back_from_rates_to_counts(env: tuple[Registry, Engine]) -> None:
     reg, eng = env
-    refused = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2020,
-                                 include_provisional=True)  # fmt: skip
-    assert "needs a Census population for every year" in str(refused) and "Michigan in 2024" in str(refused)
-    assert 'fit_on="counts"' in str(refused) and "2020-2023" in str(refused)
+    refused = analysis.get_trend(reg, eng, condition="legionellosis", location="New York")
+    assert "needs a Census population for every year" in str(refused) and "only part of the place" in str(
+        refused
+    )
+    assert 'fit_on="counts"' in str(refused) and "2015-2023" in str(refused)
     out = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2020,
                              include_provisional=True, fit_on="counts", fmt="json")  # fmt: skip
-    row = dict(zip(out["columns"], out["rows"][0], strict=True))
-    assert row["years"] == "2020-2024" and row["fit_on"].startswith("case counts")
-    years = list(range(2020, 2025))
+    (row,) = fits(out)
+    assert row["years"] == "2020-2023" and row["fit_on"].startswith("counts")  # 2024 is still in progress
+    years = list(range(2020, 2024))
     fit = stats.poisson_trend(years, [annual("MICHIGAN", y) for y in years])
     assert row["annual_percent_change"] == pytest.approx(fit.apc, rel=1e-3)
     assert any("population growth or decline is not taken into account" in n for n in out["notes"])
@@ -533,17 +543,20 @@ def test_trend_never_falls_back_from_rates_to_counts(env: tuple[Registry, Engine
 def test_trend_without_definition_changes_says_it_assumes_none(tmp_path: Path) -> None:
     reg, eng = build(tmp_path, rules="customProperties:\n" + NONE_RULE)
     out = analysis.get_trend(reg, eng, condition="legionellosis", location="Ohio", fmt="json")
-    assert len(out["rows"]) == 1 and out["rows"][0][2] == "2015-2023"
+    fitted = fits(out)  # 2024, still in progress, is a row of its own
+    assert len(fitted) == 1 and fitted[0]["years"] == "2015-2023"
     assert any("assumes the definition stayed the same" in n for n in out["notes"])
 
 
 def test_trend_refuses_too_few_points(env: tuple[Registry, Engine]) -> None:
     reg, eng = env
     text = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2022)
-    assert "at least 3 usable years" in str(text) and "include_provisional" in str(text)
+    assert "at least 3 usable years" in str(text) and "A year still in progress is never fitted" in str(text)
     ny = analysis.get_trend(reg, eng, condition="legionellosis", location="New York")
     assert "only part of the place" in str(ny)
-    assert "as case counts" in str(analysis.get_trend(reg, eng, condition="mumps", location="Ohio"))
+    assert "as counts of cases or deaths" in str(
+        analysis.get_trend(reg, eng, condition="mumps", location="Ohio")
+    )
 
 
 # ---------------------------------------------------------------------------------- age_adjust
@@ -622,9 +635,9 @@ def test_signal_refusals(env: tuple[Registry, Engine]) -> None:
     gap = analysis.check_signal(reg, eng, condition="legionellosis", location="Ohio", year=2024, week=30)
     assert "never counted as 0" in str(gap) and "2022 weeks" in str(gap)
     short = analysis.check_signal(
-        reg, eng, condition="legionellosis", location="Michigan", year=2018, week=20
+        reg, eng, condition="legionellosis", location="Michigan", year=2015, week=20
     )
-    assert "are not in the data" in str(short)
+    assert "no year before 2015 is in the data" in str(short)
     assert "turn of the year" in str(analysis.check_signal(reg, eng, condition="legionellosis",
                                                            location="Michigan", year=2024, week=3))  # fmt: skip
     assert "turn of the year" in str(analysis.check_signal(reg, eng, condition="legionellosis",
@@ -720,8 +733,8 @@ REFUSALS = [
     (lambda r, e: analysis.get_trend(r, e, condition="mumps", location="Ohio", fmt="json"), "unknown_condition"),
     (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="Michigan", year_start=2022,
                                      fmt="json"), "too_few_points"),
-    (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="Michigan", year_start=2020,
-                                     include_provisional=True, fmt="json"), "no_denominator"),
+    (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="New York", fmt="json"),
+     "no_denominator"),
     (lambda r, e: analysis.get_trend(r, e, condition="legionellosis", location="Ohio", fit_on="x",
                                      fmt="json"), "bad_fit_on"),
     (lambda r, e: analysis.age_adjust(r, e, condition="legionellosis", location="Ohio", year=2023, fmt="json"),
@@ -799,7 +812,7 @@ def test_a_running_total_that_stops_early_is_never_a_year_count(
     trend = analysis.get_trend(
         reg, eng, condition="legionellosis", location="Michigan", fit_on="counts", fmt="json"
     )
-    after = rows_by(trend, "case_definition_from")[2020]
+    after = {r["case_definition_from"]: r for r in fits(trend)}[2020]
     assert after["years"] == "2020-2023" and after["points_used"] == 3
     assert "2022 not the year's total (incomplete" in after["left_out"]
 
@@ -821,7 +834,7 @@ def test_compare_refuses_a_condition_that_matches_two_series(
     assert "Legionellosis, travel-associated from toy_weekly" in out["message"]
     one = analysis.compare_rates(reg, eng, condition="travel-associated", location="Ohio", year=2023,
                                  other_location="Michigan", fmt="json")  # fmt: skip
-    assert "rows" in one and len(one["rows"]) == 4
+    assert "rows" in one and len(one["rows"]) == 8  # each kind of figure (year end, restatement) on its own
 
 
 def test_a_zero_population_leaves_that_year_out_of_a_rate_trend(
@@ -936,7 +949,8 @@ def test_total_label_never_added_to_its_part_in_rates_or_trends(two_labels: tupl
         reg, eng, condition="legionellosis", year=2023, locations=["Michigan"], fmt="json"
     )
     cols = rate["columns"]
-    got = sorted((r[cols.index("condition")], r[cols.index("cases")]) for r in rate["rows"])
+    year_end = [r for r in rate["rows"] if r[cols.index("observation_type")] == "year_end_ytd"]
+    got = sorted((r[cols.index("condition")], r[cols.index("cases")]) for r in year_end)
     assert got == [
         ("Legionellosis", annual("MICHIGAN", 2023)),
         ("Legionellosis, Total", annual("MICHIGAN", 2023)),
