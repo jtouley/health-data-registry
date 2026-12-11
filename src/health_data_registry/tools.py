@@ -2850,11 +2850,12 @@ def get_aligned_with_gbd(
             if keyed and xw is not None and gbd_measure
             else ""
         )
-        if xw is not None and s.no_gbd_measure and got:
-            # The series says why its measure has no GBD match (a hospitalized-patient count is not incidence).
+        no_gbd = s.why_no_gbd_measure(registry.words.no_gbd_measure_for_series_measure)
+        if xw is not None and no_gbd and got:
+            # The series, or its series measure (a count of hospitalized patients), says why no GBD measure
+            # counts what it counts: the reason is shown whether or not its rows are keyed to a GBD location.
             notes.append(
-                f"{ds.id}: '{s.label}': {s.no_gbd_measure} Its rows name the GBD cause ({xw.cause}) but suggest no "
-                "call. Choose the GBD measure that counts what this figure counts before you compare."
+                f"{ds.id}: '{s.label}' {no_gbd} Its rows name the GBD cause ({xw.cause}) but suggest no call."
             )
         elif keyed and xw is not None and not gbd_measure:
             # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
@@ -2923,27 +2924,40 @@ def get_aligned_with_gbd(
                 for m in gbd_measures
             )
         )
+        declared_none = registry.words.no_gbd_measure_for_series_measure
+        unmatched_measures = sorted({s.measure for _, s in matches if s.why_no_gbd_measure(declared_none)})
+        mapped = sorted(
+            {s.measure for _, s in matches if s.gbd_measure(registry.words.gbd_measure_for_series_measure)}
+        )
         if calls:
             extra["suggested_gbd_call"] = calls
             notes.append(
                 "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you asked: "
                 "run it with the IHME GBD connector, and read it beside these observed rows with the cautions above."
             )
+            if unmatched_measures:
+                notes.append(
+                    f"suggested_gbd_call matches only the rows whose measure is {_listed(mapped, 'or')}; the rows "
+                    f"whose measure is {_listed(unmatched_measures, 'or')} have no GBD counterpart (the note above "
+                    "says why)."
+                )
         elif why_none:
             # The catalog records that GBD has no cause for this condition: no call is made up.
             notes += why_none
         elif topic:
-            undeclared = sorted({s.measure for _, s in matches if not s.no_gbd_measure})
-            why = (
-                f"the figures here are {_listed(undeclared)} figures, and which GBD measure matches them isn't "
-                "declared"
-                if undeclared
-                else "no GBD measure counts what these figures count (the note above says why)"
-            )
-            notes.append(
-                f"No suggested_gbd_call: {why}. Ask the IHME GBD connector about {_listed(topic)} in the measure "
-                "that counts what these figures count."
-            )
+            undeclared = sorted({s.measure for _, s in matches if not s.why_no_gbd_measure(declared_none)})
+            if undeclared:
+                notes.append(
+                    f"No suggested_gbd_call: the figures here are {_listed(undeclared)} figures, and which GBD "
+                    f"measure matches them isn't declared. Ask the IHME GBD connector about {_listed(topic)} in the "
+                    "measure that counts what these figures count."
+                )
+            else:
+                notes.append(
+                    "No suggested_gbd_call: no GBD measure counts what these figures count (the note above says "
+                    f"why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
+                    "measures, to read beside these rows, not against them."
+                )
     return Result(columns, rows, notes, extra=extra)
 
 

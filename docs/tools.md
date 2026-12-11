@@ -43,9 +43,9 @@ The same list, as the server itself describes each tool to Claude:
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the publisher's own subgroup rows where it publishes them. |
 | `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, plus the exact IHME GBD connector call to run next. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
-| `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from case counts or from the publisher's own rates, percents and estimates. |
-| `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for case counts, or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
-| `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when case counts and populations exist for the same age groups. |
+| `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
+| `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
+| `age_adjust` | Does age explain the difference? Rate directly standardised to the 2000 US standard population, with the gamma (Fay-Feuer) interval NCHS uses, when counts (cases, deaths or hospitalized patients) and populations exist for the same age groups. |
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, case definitions and how to cite them. |
 | `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts and facts not yet confirmed with the publisher. |
@@ -239,7 +239,7 @@ suggests."
 
 ### `get_rate`
 
-**A crude rate per 100,000** from counts of cases or deaths and Census population, labelled as computed here and
+**A crude rate per 100,000** from counts of cases, deaths or hospitalized patients and Census population, labelled as computed here and
 never age-standardised. For a source that publishes its own rate, percent or estimate, that figure as published,
 with its own interval where it has one.
 
@@ -251,7 +251,7 @@ with its own interval where it has one.
 | `locations` | no | As for `get_series` |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
-**Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases or deaths), `cases` (the
+**Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases, deaths or hospitalized patients), `cases` (the
 count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, an unreliable-rate flag
 from the source's own rule, or "provisional"), `case_source`, `population_source`, `observation_type` and
 `computed`, and a note that the rate is crude and must not be compared with age-standardised GBD or CDC rates.
@@ -259,7 +259,8 @@ For a source that publishes running totals (NNDSS), each year can have two rows:
 year end (`year_end_ytd`) and the publisher's figure for the same year in next year's table
 (`subsequent_year_restatement`), each with its own rate. They are never merged. Much of the gap between them is
 likely late reports, and it differs by year, so compare years using the same kind of figure. A row that counts
-deaths has a note saying its rate is a crude death rate, not a case rate.
+deaths or hospitalized patients has a note saying what its rate is (a crude death rate, or a crude rate of
+hospitalized patients), not a case rate.
 
 **Returns, for a publisher's own rate, percent or estimate:** `location`, `period` (a week with its MMWR week, a
 year, a season or a survey cycle), `condition`, `value`, `unit`, `lower_95` and `upper_95` (the publisher's own
@@ -422,7 +423,7 @@ given. Where the publisher gives an age-adjusted figure for the groups compared,
 
 ### `get_trend`
 
-**Is it rising?** For case counts, the annual percent change from a log-linear Poisson regression on year, with a
+**Is it rising?** For counts (cases, deaths or hospitalized patients), the annual percent change from a log-linear Poisson regression on year, with a
 95% interval widened for overdispersion. For a publisher's own figures, the percent change per year (per week for a
 weekly series) from a least-squares line through its rates and estimates, or the change in percentage points for
 its percents, weighted by the published intervals where they exist.

@@ -11,9 +11,11 @@ version: 0.3.0
 measures:
   cases: [case, cases, count, counts, incidence, reported, number]
   deaths: [death, deaths, died, die, mortality, fatal, fatalities]
-  # "hospital" alone is not here: it names conditions too (hospital-onset C. difficile).
+  # "hospital" alone is not here: it names conditions too (hospital-onset C. difficile). Nor are "admission",
+  # "admissions" and "admitted": a count of hospital admissions (NHSN's) is not a count of hospitalized patients, and
+  # no source here declares what separates the two for its own figures.
   hospitalized: [hospitalized, hospitalised, hospitalization, hospitalizations, hospitalisation, hospitalisations,
-                 admission, admissions, admitted, inpatient, inpatients]
+                 inpatient, inpatients]
   rate: [rate, rates]
   percent: [percent, percentage, coverage, positivity, proportion, share, seroprevalence, prevalence]
   population: [population, denominator]
@@ -68,11 +70,19 @@ subgroup_value_noise:
 # measures that mean one GBD measure whatever the source are listed: a count of cases is incidence and a count of
 # deaths is deaths. A rate or a percent depends on the source (a death rate, test positivity, a share of isolates
 # resistant), so it is never mapped here (hard rule 1); such rows carry their GBD cause but no suggested call.
-# A count of hospitalized patients is no GBD measure (GBD models incidence, prevalence and deaths, not stays in
-# hospital), so `hospitalized` is never mapped either.
+# A count of hospitalized patients is no GBD measure, so `hospitalized` is never mapped either: it is declared below
+# with the reason instead.
 gbd_measure_for_series_measure:
   cases: incidence
   deaths: deaths
+
+# Series measures that no GBD measure counts, each with the reason in plain words. get_aligned_with_gbd names the GBD
+# cause of such a series but suggests no call, and gives this reason beside its rows, whatever the source.
+no_gbd_measure_for_series_measure:
+  hospitalized: >-
+    counts patients hospitalized, and GBD has no measure for that (it models incidence, prevalence and deaths, not
+    stays in hospital), so no GBD figure counts what these rows count. The IHME GBD connector's incidence or deaths
+    for the same cause show its burden, but neither is a match for these rows.
 
 # Words that ask for figures by a subgroup kind (semantic models' `breakdowns`): suggest_datasets says a source that
 # declares no such breakdown can't answer by that subgroup.

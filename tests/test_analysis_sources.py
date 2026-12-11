@@ -570,7 +570,7 @@ def test_a_hospitalized_series_is_named_as_hospitalized_beside_cases(tmp_path: P
         (r["condition"], r["measure"]) for r in rows
     }
     assert any(
-        n.startswith("'Legionellosis hospitalized patients' counts patients hospitalized, not cases")
+        n.startswith("'Legionellosis hospitalized patients' counts only the patients who were hospitalized")
         and "not a case rate or an admission rate" in n
         for n in out["notes"]
     )

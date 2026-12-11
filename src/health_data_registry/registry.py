@@ -1595,6 +1595,12 @@ class Series(_Strict):
         the series says why none does (no_gbd_measure)."""
         return None if self.no_gbd_measure else declared.get(self.measure)
 
+    def why_no_gbd_measure(self, declared_none: Mapping[str, str]) -> str | None:
+        """Why no GBD measure counts what this series counts, in plain words: the series' own reason
+        (no_gbd_measure), else the one declared for its series measure (_question_words.yaml
+        no_gbd_measure_for_series_measure). None when neither says so."""
+        return self.no_gbd_measure or declared_none.get(self.measure)
+
     def held_dimensions(self) -> list[str]:
         """The dimensions each answer row of this series holds at one value: filtered to one value
         (is_single_value) or grouped by (time, place, week, age). The load-time check uses these, and get_series
@@ -2100,6 +2106,7 @@ class QuestionWords(_Strict):
     geography_words: dict[str, list[str]] = Field(default_factory=dict)
     subgroup_value_noise: dict[str, list[str]] = Field(default_factory=dict)
     gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
+    no_gbd_measure_for_series_measure: dict[str, str] = Field(default_factory=dict)
     subgroup_question_words: dict[str, list[str]] = Field(default_factory=dict)
     cause_ranking_phrases: list[str] = Field(default_factory=list)
     cause_ranking_measure: str = ""
@@ -2115,6 +2122,21 @@ class QuestionWords(_Strict):
         if unknown:
             raise ValueError(
                 f"_question_words.yaml: gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
+        unknown = [m for m in self.no_gbd_measure_for_series_measure if m not in SERIES_MEASURES]
+        if unknown:
+            raise ValueError(
+                f"_question_words.yaml: no_gbd_measure_for_series_measure names {unknown[0]}, not a series measure"
+            )
+        both = [m for m in self.no_gbd_measure_for_series_measure if m in self.gbd_measure_for_series_measure]
+        if both:
+            raise ValueError(
+                f"_question_words.yaml: {both[0]} is both mapped to a GBD measure and declared to have none"
+            )
+        blank = [m for m, why in self.no_gbd_measure_for_series_measure.items() if not why.strip()]
+        if blank:
+            raise ValueError(
+                f"_question_words.yaml: no_gbd_measure_for_series_measure must say why for {blank[0]}"
             )
         kinds = [k for k in [*self.subgroup_words, *self.subgroup_question_words] if k not in BREAKDOWN_KINDS]
         if kinds:

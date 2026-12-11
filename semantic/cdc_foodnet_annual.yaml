@@ -7,11 +7,13 @@ dataset: cdc_foodnet_annual
 # waits on to serve EIP site rows), and a group comparison would show a site under the all-sites place, so site rows
 # stay in the mart (place_scope names each site's catchment, never the state) and query_sql until then.
 # 0.3.0 (#699): those series are measure `hospitalized` (registry.SeriesMeasure), under the pathogen conditions as the
-# deaths are. The measure has no GBD equivalent (_question_words.yaml), so get_aligned_with_gbd names the cause and
-# suggests no call, with no per-series workaround.
+# deaths are. The measure has no GBD equivalent (_question_words.yaml no_gbd_measure_for_series_measure says why), so
+# get_aligned_with_gbd names the cause, suggests no call and gives that reason, with no per-series workaround.
 # Every series is gated (asked_with): FoodNet's sites are not a state or the nation, so a plain pathogen question
 # keeps going to the sources that report by place (NNDSS, BEAM, NORS), and a question about incidence, a rate,
-# FoodNet or active surveillance reaches these series; a hospitalization series also opens on a hospitalization word.
+# FoodNet or active surveillance reaches these series (show everything, hard rule 2); a deaths series also opens on a
+# death word, and a hospitalized series on a hospitalization word from _question_words.yaml's measure words.
+# "hospital" and "admission" are left out of the gates for the reasons given there.
 version: 0.3.0
 dimensions:
   - {name: pathogen, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "different infections; one person can have more than one", description: "The pathogen, as CDC names it (genus in HTML italics in the case-count and site tables)."}
@@ -101,7 +103,7 @@ series:
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance; from 2024 culture-diagnosed only (CDC's footnote: not comparable with earlier years)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "inpatient", "inpatients"]
   - condition: "Cryptosporidium (FoodNet)"
     label: "Cryptosporidium, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -137,7 +139,7 @@ series:
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "inpatient", "inpatients"]
   - condition: "Cyclospora (FoodNet)"
     label: "Cyclospora, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -173,7 +175,7 @@ series:
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "inpatient", "inpatients"]
   - condition: "Listeria (FoodNet)"
     label: "Listeria, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -209,7 +211,7 @@ series:
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "inpatient", "inpatients"]
   - condition: "Salmonella (FoodNet)"
     label: "Salmonella, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -245,7 +247,7 @@ series:
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "inpatient", "inpatients"]
   - condition: "Shigella (FoodNet)"
     label: "Shigella, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -281,7 +283,7 @@ series:
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "inpatient", "inpatients"]
   - condition: "STEC (FoodNet)"
     label: "STEC (Shiga toxin-producing E. coli), laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -317,7 +319,7 @@ series:
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "inpatient", "inpatients"]
   - condition: "Vibrio (FoodNet)"
     label: "Vibrio, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -353,7 +355,7 @@ series:
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "inpatient", "inpatients"]
   - condition: "Yersinia (FoodNet)"
     label: "Yersinia, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
     metric: incidence_all_sites
@@ -389,7 +391,7 @@ series:
     place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
     time_dimension: year
     case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
-    asked_with: ["hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospital", "hospitals", "admission", "admissions", "admitted", "inpatient", "inpatients", "foodnet"]
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "hospitalized", "hospitalised", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "inpatient", "inpatients"]
 breakdowns:
   - by: age_group
     dimension: age_group
