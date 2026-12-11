@@ -76,6 +76,23 @@ def test_page_field_refusals_at_catalog_load(over: dict[str, Any], match: str) -
         entry("html_table", block(**over))
 
 
+@pytest.mark.parametrize(
+    ("pattern", "content"),
+    [
+        # An optional group the page leaves out: the group is None.
+        (".* by Sex(.+)? Residents, \\d{4}-\\d{4}", HEADED.replace(b" Wayne County, Michigan", b"")),
+        # A group that keeps only a space.
+        (".* by Sex(.*)Wayne County, Michigan Residents, \\d{4}-\\d{4}", HEADED),
+    ],
+)
+def test_a_page_field_whose_group_keeps_nothing_is_refused(pattern: str, content: bytes) -> None:
+    # Both patterns pass the catalog's one-group check; a page where the group keeps nothing would put no place on
+    # every row, so the read is refused instead.
+    e = entry("html_table", block(page_fields={"area_name": {"selector": "h2", "pattern": pattern}}))
+    with pytest.raises(LayoutError, match="the part the catalog keeps is empty"):
+        read_table(e, config_of(e, HtmlTableConfig), content)
+
+
 def test_a_table_column_named_like_a_page_field_is_refused() -> None:
     e = entry("html_table", block())
     clash = HEADED.replace(b"<th>2023</th>", b"<th>Area_Name</th>")
@@ -167,6 +184,9 @@ def test_a_source_without_the_options_stages_as_before() -> None:
         ),
         ({**SPLIT, "split": {"value": "cell", "separator": "x", "into": ["Gender", "b"]}}, "their own name"),
         ({**SPLIT, "split": {"value": "cell", "separator": "x", "into": ["a"]}}, "at least 2 items"),
+        # '---' holds '--' once or twice depending on where the count starts: refused at load.
+        ({**SPLIT, "split": {"value": "cell", "separator": "--", "into": ["a", "b"]}}, "overlap itself"),
+        ({**SPLIT, "split": {"value": "cell", "separator": "aba", "into": ["a", "b"]}}, "overlap itself"),
     ],
 )
 def test_option_refusals(args: dict[str, Any], match: str) -> None:

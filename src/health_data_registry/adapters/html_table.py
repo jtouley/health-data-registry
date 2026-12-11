@@ -160,7 +160,7 @@ def read_table(
         if name.casefold() in folded:
             raise LayoutError(
                 f"{entry.id}: the table has a column named {name}, a field the catalog adds to every row "
-                "(its row_field, a page parameter or its section field)"
+                "(its row_field, a page parameter, a page field or its section field)"
             )
     sections = cfg.section_rows
     section: str | None = None
@@ -211,7 +211,13 @@ def _page_values(entry: CatalogEntry, cfg: HtmlTableConfig, doc: Element) -> dic
                 raise LayoutError(
                     f"{entry.id}: the page's {name} reads {text[:200]!r}, not as the catalog describes"
                 )
-            text = m.group(1)
+            kept = m.group(1)
+            if kept is None or not kept.strip():
+                # An optional or empty group would put no value on every row of the page; refuse instead.
+                raise LayoutError(
+                    f"{entry.id}: the page's {name} reads {text[:200]!r}, and the part the catalog keeps is empty"
+                )
+            text = kept
         out[name] = text
     return out
 
@@ -246,6 +252,9 @@ def template_pages(
                 "was read."
             )
         for name, wanted in scope.items():
+            if not isinstance(wanted, set | frozenset):
+                # A str would be read as its characters ('82' as {'8', '2'}) and reach pages no one asked for.
+                raise TypeError(f"the scope for {name} is a set of values, not {type(wanted).__name__}")
             listed = {v[name] for s in sets for v in s if name in v}
             missing = sorted(set(wanted) - listed)
             if missing:

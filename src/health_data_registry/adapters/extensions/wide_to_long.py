@@ -13,9 +13,10 @@ Two optional, structural settings, both off by default so a source that doesn't 
 - ``value_names`` names the column each stub's values land in (default: the stub itself). A table whose year columns
   are the bare year (``2001`` ... ``2024``) has the empty stub ``""``, which needs a name here.
 - ``split`` cuts one stub's text at a declared separator into two columns, both text exactly as published: what is
-  before it, and what is after it (empty when the value has no separator). A rate printed with its margin
+  before it, and what is after it (NULL when the value has no separator). A rate printed with its margin
   (``618.2±10.7``) becomes ``618.2`` and ``10.7``. A value with the separator more than once stops the load rather
-  than guess which part is which. Nothing is trimmed, rounded or computed.
+  than guess which part is which, and a separator that can overlap itself (``--``, where ``---`` could be cut two
+  ways) is refused at load. Nothing is trimmed, rounded or computed.
 """
 
 from __future__ import annotations
@@ -39,6 +40,14 @@ class Split(Strict):
     def _names(self) -> Split:
         if len(set(self.into)) != 2 or any(not n for n in self.into):
             raise ValueError("split makes two columns with their own non-empty names")
+        sep = self.separator
+        if any(sep[:i] == sep[-i:] for i in range(1, len(sep))):
+            # '---' holds '--' once or twice depending on where the count starts, so the separator-twice stop
+            # could not hold.
+            raise ValueError(
+                f"split's separator {sep!r} can overlap itself (it begins the way it ends), so a value could be "
+                "cut in more than one way; choose a separator that can't"
+            )
         return self
 
 
