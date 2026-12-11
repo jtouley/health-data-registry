@@ -11,12 +11,16 @@ open pull request conflicted with main there. GitHub's own merge ignores a `merg
 
 A fragment is changelog.d/<name>.md, <name> lowercase letters, digits and hyphens. It holds one or more sections,
 each a `### <Section>` line (Security, Added, Changed, Deprecated, Removed or Fixed, as in Keep a Changelog) followed
-by its entries: each entry starts with "- " and may continue on lines indented by two or more spaces; blank lines
-are allowed between entries. Nothing else: no other heading, no text outside an entry. changelog.d/README.md
-explains the folder and is not a fragment.
+by its entries: each entry starts with "- " and may continue on lines indented by two or more spaces, also after a
+blank line (a second paragraph); blank lines are allowed between entries. Nothing else: no other heading, no text
+outside an entry. changelog.d/README.md explains the folder and is not a fragment; hidden files (.DS_Store) are
+ignored; a symbolic link is refused.
 
 `release` takes the fragments in file-name order, puts each section's entries together (sections in the order
-above), writes the version's section right below [Unreleased], and deletes the fragments it used. release.yml then
+above), writes the version's section right below [Unreleased] and its link definition below [Unreleased]'s, and
+deletes the fragments it used. It refuses while a fragment is not tracked by git, so an uncommitted draft is never
+released and deleted. release.yml then
+
 reads that "## [X.Y.Z]" section for the GitHub release's notes, as before. `check` runs as a pre-commit hook and so
 in CI's Checks job (pre-commit run --all-files).
 """
@@ -26,6 +30,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,7 +42,10 @@ README = "README.md"
 SECTIONS = ("Security", "Added", "Changed", "Deprecated", "Removed", "Fixed")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*\.md")
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 UNRELEASED = "## [Unreleased]"
+# The footer's link for [Unreleased], whose repository URL the new version's link reuses.
+UNRELEASED_LINK = re.compile(r"^\[Unreleased\]: (https://github\.com/[^/\s]+/[^/\s]+)/\S*$", re.MULTILINE)
 LINK_DEF = re.compile(r"\[[^\]]+\]: \S+")
 # All CHANGELOG.md's [Unreleased] section holds: a pointer to the fragments.
 POINTER = (
@@ -75,12 +83,14 @@ def parse(text: str, where: str) -> Notes:
     section: str | None = None
     entry: list[str] | None = None
     entries: list[str] = []
+    blanks = 0  # blank lines since the open entry's last line: kept only if an indented line continues it
 
     def close_entry() -> None:
-        nonlocal entry
+        nonlocal entry, blanks
         if entry is not None:
             entries.append("\n".join(entry))
             entry = None
+        blanks = 0
 
     def close_section(line_no: int) -> None:
         close_entry()
@@ -100,14 +110,16 @@ def parse(text: str, where: str) -> Notes:
             close_section(n)
             section, entries = m[1], []
         elif not line.strip():
-            close_entry()
+            if entry is not None:
+                blanks += 1
         elif line.startswith("- "):
             if section is None:
                 raise FragmentError(f"{where}:{n}: an entry before any '### <Section>' heading")
             close_entry()
             entry = [line.rstrip()]
         elif line.startswith("  ") and entry is not None:
-            entry.append(line.rstrip())
+            entry.extend([""] * blanks + [line.rstrip()])
+            blanks = 0
         else:
             raise FragmentError(
                 f"{where}:{n}: text outside an entry; start an entry with '- ' and indent its further lines"
@@ -125,14 +137,42 @@ def fragment_paths(root: Path) -> list[Path]:
         return []
     paths = []
     for path in sorted(folder.iterdir()):
-        if path.name == README:
-            continue
+        if path.name == README or path.name.startswith("."):
+            continue  # hidden files are an editor's or Finder's (.DS_Store), never a fragment
+        if path.is_symlink():
+            raise FragmentError(
+                f"{FRAGMENTS}/{path.name}: a symbolic link, not a fragment; write the file itself"
+            )
         if not path.is_file() or not NAME.fullmatch(path.name):
             raise FragmentError(
                 f"{FRAGMENTS}/{path.name}: not a fragment name; use lowercase letters, digits and hyphens, ending .md"
             )
         paths.append(path)
     return paths
+
+
+def git(root: Path, *args: str) -> str:
+    """git with fixed arguments in the checkout at root; its output. CalledProcessError when git fails."""
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=True, text=True).stdout
+
+
+def untracked(root: Path, paths: list[Path]) -> list[str]:
+    """The fragments git does not track (not committed or staged); FragmentError outside a git checkout."""
+    try:
+        out = git(root, "ls-files", "-z", "--", FRAGMENTS)
+    except (OSError, subprocess.CalledProcessError):
+        raise FragmentError(
+            f"{root}: not a git checkout, so the fragments to release cannot be told apart"
+        ) from None
+    tracked = {Path(name).name for name in out.split("\0") if name}
+    return [f"{FRAGMENTS}/{p.name}" for p in paths if p.name not in tracked]
+
+
+def read_changelog(root: Path) -> str:
+    try:
+        return (root / CHANGELOG).read_text(encoding="utf-8")
+    except OSError as e:
+        raise FragmentError(f"{CHANGELOG}: cannot be read ({e.strerror or e})") from None
 
 
 def collect(root: Path) -> Notes:
@@ -173,7 +213,7 @@ def check(root: Path) -> list[str]:
     except FragmentError as e:
         problems.append(str(e))
     try:
-        check_changelog((root / CHANGELOG).read_text(encoding="utf-8"))
+        check_changelog(read_changelog(root))
     except FragmentError as e:
         problems.append(str(e))
     return problems
@@ -183,9 +223,14 @@ def release(root: Path, version: str, date: str) -> list[Path]:
     """Write the version's section from the fragments, below [Unreleased]; return the fragments to delete."""
     if not VERSION.fullmatch(version):
         raise FragmentError(f"'{version}' is not a version X.Y.Z")
-    dt.date.fromisoformat(date)
+    try:
+        if not DATE.fullmatch(date):
+            raise ValueError(date)
+        dt.date.fromisoformat(date)
+    except ValueError:
+        raise FragmentError(f"'{date}' is not a date YYYY-MM-DD") from None
     path = root / CHANGELOG
-    text = path.read_text(encoding="utf-8")
+    text = read_changelog(root)
     if re.search(rf"^## \[{re.escape(version)}\]", text, flags=re.MULTILINE):
         raise FragmentError(f"{CHANGELOG} already has a '## [{version}]' section")
     check_changelog(text)
@@ -193,8 +238,17 @@ def release(root: Path, version: str, date: str) -> list[Path]:
     notes = collect(root)
     if not notes.sections:
         raise FragmentError(f"no fragments in {FRAGMENTS}/, so there is nothing to release")
+    if loose := untracked(root, used):
+        raise FragmentError(
+            "not tracked by git, so not released: " + ", ".join(loose) + "; commit them, or move them out of "
+            f"{FRAGMENTS}/ first"
+        )
     head, body, rest = split_changelog(text)
     section = f"## [{version}] - {date}\n\n{notes.render()}"
+    # Keep a Changelog's footer: the version's link definition, below [Unreleased]'s (newest first).
+    if link := UNRELEASED_LINK.search(rest):
+        at = link.end()
+        rest = rest[:at] + f"\n[{version}]: {link[1]}/releases/tag/v{version}" + rest[at:]
     tail = "\n" + rest.lstrip("\n") if rest.strip() else ""
     path.write_text(head + body.rstrip("\n") + "\n\n" + section + tail, encoding="utf-8")
     return used
@@ -220,8 +274,20 @@ def main(argv: list[str] | None = None) -> int:
         if a.command == "preview":
             print(f"{UNRELEASED}\n\n{collect(root).render()}", end="")
             return 0
+        stuck = []
         for used in release(root, a.version, a.date):
-            used.unlink()
+            try:
+                used.unlink()
+            except OSError:
+                stuck.append(f"{FRAGMENTS}/{used.name}")
+        if stuck:
+            print(
+                f"{CHANGELOG}: wrote '## [{a.version}] - {a.date}', but could not delete "
+                + ", ".join(stuck)
+                + ". Delete them by hand before the next release, or they are released again.",
+                file=sys.stderr,
+            )
+            return 1
         print(
             f"{CHANGELOG}: wrote '## [{a.version}] - {a.date}' and deleted its fragments from {FRAGMENTS}/."
         )

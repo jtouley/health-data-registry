@@ -50,8 +50,8 @@ changelog-preview: ## Print the unreleased changes, assembled from changelog.d/
 	$(UV) run python scripts/changelog.py preview
 
 changelog: ## Cut VERSION's section in CHANGELOG.md from changelog.d/ and delete the fragments (the release PR)
-	@test -n "$(VERSION)" || { echo "Usage: make changelog VERSION=X.Y.Z"; exit 1; }
-	$(UV) run python scripts/changelog.py release $(VERSION)
+	@test "$(origin VERSION)" = "command line" || { echo "Usage: make changelog VERSION=X.Y.Z (on the command line)"; exit 1; }
+	$(UV) run python scripts/changelog.py release "$(VERSION)"
 
 kit: ## Build the Claude Projects kit into KIT_DIR (default dist/projects-kit, not committed)
 	$(UV) run python scripts/write_template.py --kit $(KIT_DIR)

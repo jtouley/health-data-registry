@@ -31,9 +31,9 @@ plus untracked files when run locally):
    fuzz/, assets/, ...): every project module whose source names the changed file, its folder, or the file's name
    is treated as changed (rule 2 then follows its importers). contracts/, control_plane/, semantic/, catalog/ and
    transform/ also run dbt.
-4. Documentation (README and the other root *.md files, docs/, LICENSE, NOTICE, CITATION.cff): only the docs
-   checks, which always run in the Checks job (pre-commit, docs drift from `make docs`, the kit), plus
-   tests/test_workflows.py when docs/helpers.md changes. No dbt, no other test.
+4. Documentation (README and the other root *.md files, docs/, changelog.d/, LICENSE, NOTICE, CITATION.cff):
+   only the docs checks, which always run in the Checks job (pre-commit, docs drift from `make docs`, the kit),
+   plus tests/test_workflows.py when docs/helpers.md changes. No dbt, no other test.
 
 CI narrows a pull request's run with this map only while main has a merge queue (scripts/merge_queue.py), which
 runs the full suite (--full) on the merge before it lands; without a queue a pull request runs --full itself. So a
