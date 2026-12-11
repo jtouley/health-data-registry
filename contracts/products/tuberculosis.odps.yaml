@@ -28,10 +28,10 @@ description:
 tags: [infectious-disease, tuberculosis, surveillance]
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_tb_reporting_areas
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_tb_reporting_areas
 outputPorts:
   - name: tb_nndss_weekly

@@ -23,6 +23,7 @@ models:
       place:
         column: place_key
         keyedBy: key
+        level: place_level
       condition:
         column: condition
         keyedBy: label
@@ -114,6 +115,24 @@ models:
         name: tb_us_reporting_areas_place_key_filled
         config:
           severity: warn
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the row is, from CDC''s own table, so a comparison never mixes kinds: nation
+      (CDC''s United States row, the source contract''s totalRows), state (every other printed area, which the technical
+      notes put in the U.S. total: a state or DC; the source contract''s us_total_reconciles check warns when they
+      stop adding up to it), part of a state (New York State without New York City, footnote 2 and the source contract''s
+      partialPlaces), city (New York City, which footnote 2 says reports on its own), or territory or freely associated
+      state (the eight areas CDC''s footnote 1 names as outside the U.S. total). A blank spacer row keeps its row
+      and says it has no place. Compare places of one level only.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_level
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: place_label
     data_type: varchar
     description: 'The reporting area''s name to show: CDC''s own name without its footnote marker (''United States'',

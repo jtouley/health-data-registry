@@ -10,7 +10,7 @@ before it lands.
 
 This answers whether a queue rule is in effect, not whether every merge goes through it: a ruleset bypass actor can
 still merge from the pull request's page. Keep the ruleset that holds `merge_queue` free of bypass actors
-(docs/dev/README.md#ci). Should a merge skip the queue anyway, main's own full run tests it right after.
+(docs/dev/README.md#ci). Should a merge skip the queue anyway, the next full run on main tests it.
 Standard library only.
 """
 

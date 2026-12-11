@@ -7,6 +7,7 @@ select
   "year" as "year",
   "reporting_area" as "reporting_area",
   "place_key" as "place_key",
+  "place_level" as "place_level",
   "place_label" as "place_label",
   "partial_place_note" as "partial_place_note",
   "row_kind" as "row_kind",

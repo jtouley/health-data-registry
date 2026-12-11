@@ -92,6 +92,17 @@ def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]]) -
         ("generated-current", "tests/test_x.py", False),
         ("uv-lock", "uv.lock", True),
         ("uv-lock", "pyproject.toml", True),
+        ("model-completeness", "catalog/cdc_x.yaml", True),
+        ("model-completeness", "contracts/models/fct_x.odcs.yaml", True),
+        ("model-completeness", "transform/models/marts/fct_x.sql", True),
+        ("model-completeness", "semantic/x.yaml", True),
+        ("model-completeness", "control_plane/owner_decisions/events.ndjson", True),
+        ("model-completeness", "src/health_data_registry/registry.py", True),
+        ("model-completeness", "src/health_data_registry/transform_gen.py", True),
+        ("model-completeness", "tests/test_model_completeness.py", True),
+        ("model-completeness", "src/health_data_registry/decisions.py", True),
+        ("model-completeness", "transform/dbt_project.yml", False),
+        ("model-completeness", "docs/setup.md", False),
     ],
 )
 def test_each_hook_runs_when_its_inputs_change(
@@ -147,3 +158,39 @@ def test_no_push_hook_can_come_back_unnoticed(hooks: dict[str, dict[str, Any]]) 
     assert all("pre-push" not in stages for stages in staged.values()), staged
     makefile = (SOURCE / "Makefile").read_text(encoding="utf-8")
     assert "pre-commit install --hook-type pre-commit\n" in makefile and "pre-push" not in makefile
+
+
+def test_the_file_hygiene_hooks_are_on(hooks: dict[str, dict[str, Any]]) -> None:
+    # pre-commit-hooks checks added on 11 Dec 2026, so CI stops failing on what a commit could catch.
+    for name in (
+        "check-json",
+        "check-case-conflict",
+        "check-symlinks",
+        "check-executables-have-shebangs",
+        "check-shebang-scripts-are-executable",
+    ):
+        assert name in hooks, name
+    assert hooks["mixed-line-ending"]["args"] == ["--fix=lf"]
+    # pre-commit-hooks' no-commit-to-branch would fail CI's own run of every hook on a checkout of main.
+    assert "no-commit-to-branch" not in hooks
+
+
+@pytest.mark.parametrize(
+    ("hook", "check"), [("not-on-main", "not-on-main"), ("mutation-shards", "mutation-shards")]
+)
+def test_the_git_reading_hooks_run_on_every_commit(
+    hooks: dict[str, dict[str, Any]], hook: str, check: str
+) -> None:
+    # They read git themselves (the branch; the staged adds and deletes, which pre-commit's file list leaves out),
+    # so they run on every commit and return at once when there is nothing to judge.
+    h = hooks[hook]
+    assert h["entry"] == f"uv run --frozen python scripts/commit_checks.py {check}"
+    assert h["stages"] == ["pre-commit"] and h["always_run"] is True and h["pass_filenames"] is False
+    assert "files" not in h
+
+
+def test_the_model_completeness_hook_runs_that_test_only(hooks: dict[str, dict[str, Any]]) -> None:
+    h = hooks["model-completeness"]
+    # Through commit_checks.py, which refuses while an untracked file sits where the test reads.
+    assert h["entry"] == "uv run --frozen python scripts/commit_checks.py model-completeness"
+    assert h["stages"] == ["pre-commit"] and h["pass_filenames"] is False

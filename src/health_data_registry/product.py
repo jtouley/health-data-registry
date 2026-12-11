@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+from health_data_registry.registry import load_yaml
+
 PRODUCT_FILE = Path("contracts") / "health-data-registry.odps.yaml"
 
 
@@ -35,7 +37,7 @@ def _read(path: Path) -> dict[str, Any]:
     """An ODPS file as a mapping; a file that isn't YAML or isn't a mapping is a plain ValueError, never a
     traceback (hard rule 12)."""
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        doc = load_yaml(path.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as e:
         raise ValueError(f"{path}: not readable YAML ({e.__class__.__name__}); check its indentation") from e
     if not isinstance(doc, dict):
