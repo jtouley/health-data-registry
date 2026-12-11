@@ -255,3 +255,17 @@ def test_nndss_reads_the_release_built_with_0_1_0_once_the_owner_decides(
     assert _decide(root, monkeypatch, *args, "--by", "maintainer", "--reason", reason) == 0
     _, m = Hub(url=str(released), cache=tmp_path / "c2").snapshot(load_registry(root).get("cdc_nndss_weekly"))
     assert m.release_contract_version == "0.1.0"
+
+
+def test_cauris_2022_restatement_is_qualified_beside_the_figures() -> None:
+    """A physician read the 2023 table's C. auris figure for 2022 (US 1,001) against 2022's own year-end figure (1,319)
+    as an unexplained restatement. The answer must say the case definition changed for 2023 and that CDC doesn't
+    say which one the 2023 table used for 2022 (hard rules 1 and 2), and get_series prints every catalog caveat."""
+    caveats = load_registry(ROOT).get("cdc_nndss_weekly").entry.caveats
+    said = [c for c in caveats if c.startswith("C. auris, clinical:")]
+    assert len(said) == 1
+    assert (
+        "changed for 2023" in said[0]
+        and "doesn't say whether" in said[0]
+        and "same kind of figure" in said[0]
+    )
