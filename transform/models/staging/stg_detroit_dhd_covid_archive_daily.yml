@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
     contract_id: detroit_dhd_covid_archive_daily
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
   columns:
