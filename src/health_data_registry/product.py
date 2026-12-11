@@ -105,14 +105,22 @@ def load_products(root: Path) -> dict[str, Product]:
 def product_problems(products: dict[str, Product], models: dict[str, tuple[str, str | None]]) -> list[str]:
     """What is wrong with the topic products, given each model contract's (version, the mart it views or None).
 
-    Each output port is a view at its contract's version, in one product only; each input port is a model at its
-    contract's version; and every mart a product's views read is one of its input ports."""
+    Each output port is a view at its contract's version, listed once and in one product only; each input port is a
+    model at its contract's version that one of the product's views reads; and every mart a product's views read is
+    one of its input ports."""
     problems: list[str] = []
     owner: dict[str, str] = {}
     for product in products.values():
         if not product.question:
             problems.append(f"{product.id}: states the question it answers (customProperties question)")
         inputs = {p.contract_id for p in product.inputs}
+        read = {models[p.contract_id][1] for p in product.outputs if p.contract_id in models}
+        for port in product.inputs:
+            if port.contract_id in models and port.contract_id not in read:
+                problems.append(f"{product.id}: input port {port.contract_id} is read by none of its views")
+        listed = [p.contract_id for p in product.outputs]
+        for twice in sorted({c for c in listed if listed.count(c) > 1}):
+            problems.append(f"{product.id}: lists output port {twice} more than once")
         for port in product.inputs + product.outputs:
             if port.contract_id not in models:
                 problems.append(f"{product.id}: {port.contract_id} has no model contract")
@@ -128,7 +136,7 @@ def product_problems(products: dict[str, Product], models: dict[str, tuple[str, 
                 problems.append(
                     f"{product.id}: {port.contract_id} reads {viewed}, which is not an input port"
                 )
-            if port.contract_id in owner:
+            if port.contract_id in owner and owner[port.contract_id] != product.id:
                 problems.append(
                     f"{port.contract_id} is an output port of both {owner[port.contract_id]} and {product.id}"
                 )

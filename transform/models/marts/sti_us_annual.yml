@@ -32,6 +32,14 @@ models:
       name: sti_us_annual_rows_match_fct_cdc_sti_annual
       arguments:
         compare_model: ref('fct_cdc_sti_annual')
+  - one_row_per_key:
+      name: sti_us_annual_candidate_key_holds
+      arguments:
+        columns:
+        - sti
+        - year
+      config:
+        severity: warn
   columns:
   - name: source_id
     data_type: varchar

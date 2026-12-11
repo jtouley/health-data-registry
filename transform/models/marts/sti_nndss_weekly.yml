@@ -37,6 +37,14 @@ models:
         compare_model: ref('fct_cdc_nndss_weekly')
         compare_row_condition: '"condition" in (''Chancroid'', ''Chlamydia trachomatis infection'', ''Gonorrhea'',
           ''Mpox'', ''Syphilis, Congenital'', ''Syphilis, Primary and secondary'')'
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: sti_nndss_weekly_no_respelt_condition_left_out
+      arguments:
+        compare_model: ref('fct_cdc_nndss_weekly')
+        compare_row_condition: lower(trim("condition")) in ('chancroid', 'chlamydia trachomatis infection', 'gonorrhea',
+          'mpox', 'syphilis, congenital', 'syphilis, primary and secondary')
+      config:
+        severity: warn
   columns:
   - name: source_id
     data_type: varchar
@@ -251,6 +259,19 @@ models:
           - '''Syphilis, Congenital'''
           - '''Syphilis, Primary and secondary'''
           quote: false
+    - dbt_expectations.expect_column_distinct_values_to_contain_set:
+        name: sti_nndss_weekly_condition_each_declared_present
+        arguments:
+          value_set:
+          - '''Chancroid'''
+          - '''Chlamydia trachomatis infection'''
+          - '''Gonorrhea'''
+          - '''Mpox'''
+          - '''Syphilis, Congenital'''
+          - '''Syphilis, Primary and secondary'''
+          quote_values: false
+        config:
+          severity: warn
   - name: week_cases
     data_type: bigint
     description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published.

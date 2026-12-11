@@ -59,11 +59,24 @@ def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_colu
     assert not any(word in sql.lower() for word in ("sum(", "case ", "cast(", "group by", "coalesce("))
     for name in ("week_cases_flag_meaning", "week_cases_status", "is_total_row", "snapshot_id", "raw_sha256"):
         assert f'"{name}" as "{name}"' in sql
-    tests, columns = tg.view_tests(view)
+    tests, columns = tg.view_tests(view, mart)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args["compare_model"] == "ref('fct_cdc_nndss_weekly')"
     assert args["compare_row_condition"].startswith('"condition" in (')
     assert columns["condition"][0]["accepted_values"]["arguments"]["values"][0] == "'Chancroid'"
+    # Warnings that a label the publisher dropped or respelt has left the port.
+    present = columns["condition"][1]["dbt_expectations.expect_column_distinct_values_to_contain_set"]
+    assert present["arguments"] == {
+        "value_set": [tg._lit(v) for v in _custom(_doc("sti_nndss_weekly"), "view")["value"]["where"]["in"]],
+        "quote_values": False,
+    }
+    assert present["config"] == {"severity": "warn"}
+    respelt = tests[1]["dbt_expectations.expect_table_row_count_to_equal_other_table"]
+    assert respelt["name"] == "sti_nndss_weekly_no_respelt_condition_left_out"
+    assert respelt["arguments"]["compare_row_condition"].startswith(
+        "lower(trim(\"condition\")) in ('chancroid', 'chlamydia trachomatis infection'"
+    )
+    assert respelt["config"] == {"severity": "warn"}
 
 
 def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> None:
@@ -71,9 +84,18 @@ def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> N
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)
     sql = tg.view_sql(view, "x", mart, ds)
     assert "where" not in sql.split("from")[-1]
-    tests, columns = tg.view_tests(view)
+    tests, columns = tg.view_tests(view, mart)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args == {"compare_model": "ref('fct_cdc_sti_annual')"} and columns == {}
+    # The mart's candidate key is carried onto the view, as a warning.
+    assert tests[1] == {
+        "one_row_per_key": {
+            "name": "sti_us_annual_candidate_key_holds",
+            "arguments": {"columns": ["sti", "year"]},
+            "config": {"severity": "warn"},
+        }
+    }
+    assert len(tests) == 2
 
 
 def _refused(doc: dict[str, Any], message: str) -> None:
@@ -117,8 +139,68 @@ def test_a_label_the_catalog_does_not_list_is_refused() -> None:
             lambda d: next(
                 c for c in _prop(d, "source_id")["customProperties"] if c["property"] == "derivedBy"
             ).update(value={"concat": ["condition"]}),
-            "derivedBy gives one value only",
+            "derivedBy gives one literal value only",
         ),
+        (
+            lambda d: next(
+                c for c in _prop(d, "source_id")["customProperties"] if c["property"] == "derivedBy"
+            ).update(value={"value": {"concat": ["states"]}}),
+            "derivedBy gives one literal value only",
+        ),
+        (
+            lambda d: next(
+                c for c in _prop(d, "source_id")["customProperties"] if c["property"] == "derivedBy"
+            ).update(value={"value": True}),
+            "derivedBy gives one literal value only",
+        ),
+        (
+            lambda d: next(
+                c for c in _prop(d, "source_id")["customProperties"] if c["property"] == "derivedBy"
+            ).update(value={"value": "cdc_sti_annual"}),
+            "source_id names 'cdc_sti_annual', but fct_cdc_nndss_weekly reads cdc_nndss_weekly",
+        ),
+        (
+            lambda d: _prop(d, "week_cases").update(
+                customProperties=[
+                    {"property": "role", "value": "measure"},
+                    {"property": "derivedBy", "value": {"value": 0}},
+                ]
+            ),
+            "week_cases is a column of fct_cdc_nndss_weekly, so the view passes it through",
+        ),
+        (
+            lambda d: d["schema"][0].update(
+                properties=[p for p in d["schema"][0]["properties"] if p["name"] != "week_cases_flag_meaning"]
+            ),
+            "it leaves out week_cases_flag_meaning",
+        ),
+        (
+            lambda d: d["schema"][0].update(
+                properties=[
+                    p for p in d["schema"][0]["properties"] if p["name"] not in ("snapshot_id", "raw_sha256")
+                ]
+            ),
+            "it leaves out raw_sha256, snapshot_id",
+        ),
+        (
+            lambda d: _prop(d, "week_cases").update(required=True),
+            "week_cases must carry fct_cdc_nndss_weekly's week_cases required unchanged",
+        ),
+        (
+            lambda d: _prop(d, "week_cases").update(description="Cases."),
+            "week_cases must carry fct_cdc_nndss_weekly's week_cases description unchanged",
+        ),
+        (
+            lambda d: _prop(d, "week_cases")["customProperties"].append(
+                {"property": "unit", "value": "people"}
+            ),
+            "week_cases must carry fct_cdc_nndss_weekly's week_cases unit unchanged",
+        ),
+        (
+            lambda d: _custom(d, "view")["value"]["where"].update(column=["condition"]),
+            "where is",
+        ),
+        (lambda d: _custom(d, "view")["value"]["where"].update(column=" "), "where is"),
         (
             lambda d: d["schema"][0]["customProperties"].append(
                 {"property": "source", "value": "cdc_nndss_weekly"}
@@ -139,6 +221,12 @@ def test_a_view_that_does_not_match_its_mart_is_refused(change: Any, message: st
     doc = _doc("sti_nndss_weekly")
     change(doc)
     _refused(doc, message)
+
+
+def test_only_the_where_column_may_describe_itself() -> None:
+    doc = _doc("sti_nndss_weekly")
+    _prop(doc, "condition")["description"] = "The STI, as CDC labels it."
+    tg.view_mart(_contract(doc), MODELS, REGISTRY)
 
 
 def test_a_view_must_select_the_column_its_where_reads() -> None:
@@ -196,6 +284,16 @@ def _product(**kw: Any) -> Product:
             {"p": _product(), "q": _product(id="q")},
             {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
             "v is an output port of both p and q",
+        ),
+        (
+            {"p": _product(outputs=(TopicPort("v", "v", "0.1.0"), TopicPort("v", "v", "0.1.0")))},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: lists output port v more than once",
+        ),
+        (
+            {"p": _product(inputs=(TopicPort("m", "m", "1.0.0"), TopicPort("n", "n", "1.0.0")))},
+            {"m": ("1.0.0", None), "n": ("1.0.0", None), "v": ("0.1.0", "m")},
+            "p: input port n is read by none of its views",
         ),
     ],
 )

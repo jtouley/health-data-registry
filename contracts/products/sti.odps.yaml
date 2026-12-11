@@ -2,7 +2,8 @@
 # source map. Each output port is one data product view (ADR 0020, proposed): a model in transform/models/marts/
 # generated from the ODCS contract in contracts/models/ whose id is the port's contractId. Each input port is a
 # mart a view reads. Counts from different sources are separate ports, never added or ranked (hard rule 2, ADR
-# 0004). tests/test_product.py checks every port against the model contracts. Follows the Bitol ODPS v1.1.0.
+# 0004). `health-data-registry validate` and tests/test_product_views.py check every port against the model
+# contracts (product.product_problems). Follows the Bitol ODPS v1.1.0.
 apiVersion: v1.1.0
 kind: DataProduct
 id: sti
