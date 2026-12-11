@@ -276,6 +276,13 @@ outputPorts:
     contractId: nchs_resp_deaths_pct
     customProperties:
       - {property: hosted, value: true}
+  - name: nchs_covid_deaths_week_state
+    description: NCHS provisional counts of deaths involving COVID-19, pneumonia and influenza, and deaths from all causes, by state, New York City and the United States, by week, month and year since 2020.
+    type: tables
+    version: 0.1.0
+    contractId: nchs_covid_deaths_week_state
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nors_outbreaks
     description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
     type: tables
