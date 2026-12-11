@@ -36,6 +36,9 @@ source:
   # (www.cdc.gov/std/statistics/2023/data.zip) answers 404 (checked 2026-12-02).
   landing_url: https://stacks.cdc.gov/view/cdc/255132
   api_url: https://stacks.cdc.gov/view/cdc/255132/cdc_255132_DS12.zip
+  # A .gov host under the maintainer's access policy, as cdc_nndss_annual_tables declares it: the access policy is
+  # per host, so every source on stacks.cdc.gov must agree.
+  government_host: true
   https_file:
     format: xlsx
     sheet: Data
