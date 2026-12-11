@@ -397,11 +397,5 @@ def test_hosting_defaults_to_private_and_public_needs_redistribution(tmp_path: P
 
 
 def test_real_catalog_hosts_only_redistributable_sources() -> None:
-    """Hosted means redistributable, always. A redistributable source is hosted too, unless its contract records
-    an open question that keeps hosting private until a maintainer decides (e.g. part of the rows from a third
-    party whose reuse terms aren't confirmed): `hosting` is a separate, reviewed choice (CatalogEntry.hosting)."""
     for ds in load_registry():
-        if ds.entry.hosted:
-            assert ds.entry.licence.redistribution, ds.id
-        elif ds.entry.licence.redistribution:
-            assert any("hosting stays private" in q for q in ds.contract.open_questions), ds.id
+        assert ds.entry.hosted == ds.entry.licence.redistribution, ds.id
