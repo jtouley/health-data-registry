@@ -719,12 +719,17 @@ def no_gbd_cause(registry: Registry, topic: str) -> list[str]:
     """Why GBD has no cause for these words, as the catalog entries of the sources reporting them record it
     (gbd.no_cause); [] when no entry records one. A no_cause often speaks of a source's measure ("vaccination
     coverage is not a GBD measure"), not of the condition, so it counts only when every source reporting the words
-    records one and no catalog crosswalk maps them to a GBD cause: COVID-19 deaths still get their GBD call."""
+    records one and no catalog crosswalk maps them to a GBD cause: COVID-19 deaths still get their GBD call. A
+    source with a crosswalk of its own that maps none of these words (a multi-condition table such as NNDSS's
+    annual Table 2, which crosswalks other conditions) says nothing about them, so it is left out of that count."""
     want = coverage.question_words(topic) - coverage.GENERIC_WORDS - STOP_WORDS
     if not want or _gbd_crosswalk_named(registry, topic) or _gbd_cause_names(registry, topic):
         return []
     reporting = [
-        ds for ds in registry if coverage.condition_hits(want, coverage.declared_coverage(ds).condition_words)
+        ds
+        for ds in registry
+        if coverage.condition_hits(want, coverage.declared_coverage(ds).condition_words)
+        and (ds.entry.gbd.no_cause or not ds.entry.gbd.causes)
     ]
     if not reporting or not all(ds.entry.gbd.no_cause for ds in reporting):
         return []
@@ -2379,6 +2384,17 @@ def condition_groups(matches: Sequence[tuple[Dataset, Series]]) -> list[int]:
         if xw is not None:
             parent[find(k)] = find(("gbd", xw.cause, xw.pathogen or ""))
         keys.append(k)
+    # A header printed under a group header ("Hepatitis, Viral Disease†, Hepatitis A, acute" in NNDSS's annual
+    # Table 2) joins the condition another series names by its own key alone ("Hepatitis A"): the group only
+    # files it, so its trailing parts are the condition's name.
+    own = set(keys)
+    for (_, s), k in zip(matches, keys, strict=True):
+        parts = s.condition.rsplit(",", 1)[0].split(",")
+        for i in range(1, len(parts)):
+            tail = (spelling_key(",".join(parts[i:])),)
+            if tail in own:
+                parent[find(k)] = find(tail)
+                break
     roots = [find(k) for k in keys]
     number = {r: i for i, r in enumerate(dict.fromkeys(roots))}
     return [number[r] for r in roots]
@@ -2900,6 +2916,32 @@ def get_rate(
 # ------------------------------------------------------------------------------------------ provenance
 
 
+# Said when a snapshot's manifest names declared requests that can't be matched to its files (ADR 0021).
+REQUESTS_UNPAIRED = (
+    "The publisher serves this download only to a request with a body (POST), but the request behind each file "
+    "couldn't be matched to it from this snapshot's record, so the rows don't name them. A maintainer can check the "
+    "snapshot's manifest."
+)
+
+
+def with_requests(method: Any, rows: list[list[Any]]) -> tuple[list[list[Any]], bool]:
+    """``rows`` (one per fetch, in the manifest's order, the response sha256 fourth), each with its request's method
+    and body sha256 when the source was read with a declared POST (ADR 0021): the URL alone doesn't say what was
+    asked. Each request is matched to its row by the response sha256 it records, never by position alone. Returns
+    the rows and whether requests were recorded but couldn't be matched (the caller says so); a GET source's rows
+    come back as they are."""
+    requests = method.get("requests") if isinstance(method, dict) else None
+    if not requests:
+        return rows, False
+    if len(requests) != len(rows) or any(
+        not isinstance(r, dict) or r.get("sha256") != row[3] for row, r in zip(rows, requests, strict=False)
+    ):
+        return rows, True
+    return [
+        [*row, r.get("method"), r.get("request_sha256")] for row, r in zip(rows, requests, strict=True)
+    ], False
+
+
 @paged("get_provenance")
 def get_provenance(
     registry: Registry, engine: Engine, *, source_id: str, year: int | None = None, fmt: Fmt = "csv"
@@ -2913,6 +2955,7 @@ def get_provenance(
         [ds.id, url, m.retrieved_at, sha, m.snapshot_id, m.contract_version]
         for url, sha in zip(m.source_urls, m.raw_sha256, strict=True)
     ]
+    rows, unpaired = with_requests(m.method, rows)
     defs = [f"{s.label}: {s.case_definition}" for s in ds.semantic.series if s.case_definition]
     notes = [
         f"Case definitions: {'; '.join(defs)}" if defs else "Case definitions: see describe_dataset.",
@@ -2953,6 +2996,14 @@ def get_provenance(
         "audit_snapshot_id",
         "audit_contract_version",
     ]
+    if rows and len(rows[0]) > len(cols):
+        cols += ["audit_request_method", "audit_request_sha256"]
+        notes.append(
+            "The publisher serves this download only to a request with a body (POST); each row names the method and "
+            "the content hash of the exact body sent, which the catalog entry declares."
+        )
+    if unpaired:
+        notes.append(REQUESTS_UNPAIRED)
     return Result(cols, rows, notes)
 
 
