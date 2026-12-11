@@ -54,8 +54,8 @@ gbd:
   # One place, the United States; no place column to key.
   location_column: null
   causes:
-    - {condition: "Clostridium Difficile (C.Diff)", cause: "Diarrheal diseases", pathogen: "Clostridium difficile"}
-    - {condition: "MRSA Bacteremia", cause: "Other infectious diseases", pathogen: "Staphylococcus aureus"}
+    - {condition: "Clostridium Difficile (C.Diff) SIR", cause: "Diarrheal diseases", pathogen: "Clostridium difficile"}
+    - {condition: "MRSA Bacteremia SIR", cause: "Other infectious diseases", pathogen: "Staphylococcus aureus"}
 conditions:
   dimension: measure
   # Provenance: every distinct value of Measure Name in Healthcare_Associated_Infections-National.csv (October 2026
@@ -110,7 +110,7 @@ conditions:
     - alias: "Methicillin-resistant Staphylococcus aureus bacteremia"
       label: "MRSA Bacteremia"
       source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Methicillin-resistant Staphylococcus aureus (or MRSA) blood laboratory-identified events (bloodstream infections)'; read 2026-12-11)"
-      review: publisher_codebook
+      review: pending_maintainer_review
     - alias: "C. diff"
       label: "Clostridium Difficile (C.Diff)"
       source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections) (alternate Measure ID: HAI_6_SIR)'; read 2026-12-11)"
@@ -118,7 +118,7 @@ conditions:
     - alias: "C. difficile"
       label: "Clostridium Difficile (C.Diff)"
       source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)'; read 2026-12-11)"
-      review: publisher_codebook
+      review: pending_maintainer_review
     - alias: "Clostridium difficile"
       label: "Clostridium Difficile (C.Diff)"
       source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)'; read 2026-12-11)"
@@ -126,9 +126,11 @@ conditions:
     - alias: "Clostridioides difficile infection"
       label: "Clostridium Difficile (C.Diff)"
       source: "https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf (CDC's NHSN SIR guide lists 'Clostridioides difficile infections (CDI)' among the HAI types with an SIR; read 2026-12-11)"
-      review: publisher_codebook
-  # A ratio of observed to predicted infections, not people: no series is read as a case count, so the rate tools
-  # read the SIR as published and never make a rate per 100,000 from it.
+      review: pending_maintainer_review
+  # A ratio of observed to predicted infections, not people. Keyed by CMS's label (each series' condition is that
+  # label with its gate word, ' SIR'; a limit series shares its SIR's condition). What keeps the rate tools from
+  # making a rate per 100,000 today is each series' measure (estimate: read as published); analysis.no_rate_reason
+  # looks this up by the series' long label only, so it doesn't take effect yet (#645).
   not_a_human_case_count:
     "Clostridium Difficile (C.Diff)": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"
     "MRSA Bacteremia": "a standardized infection ratio (observed / predicted infections for the nation as CMS publishes it), not a count of people or cases"

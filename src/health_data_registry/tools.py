@@ -410,12 +410,20 @@ def series_for(
         # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
         # "RSV deaths" never names a combined series whose condition merely holds "RSV". The disease words may be
         # the condition's own label or one of the catalog's declared aliases for it ("C. difficile SIR" for CMS's
-        # "Clostridium Difficile (C.Diff)" SIR series), each reviewed against the publisher's codebook.
+        # "Clostridium Difficile (C.Diff)" SIR series). Like every other alias route, any declared alias counts,
+        # whatever its review status (registry.ConditionAlias: quoted from the codebook, or pending the maintainer).
         gate = _gate_words(s)
         rest = said - gate - _CONNECTORS
         if not gate or not rest:
             return False
-        aliases = [a.alias for a in ds.entry.conditions.aliases if a.label == s.condition]
+        # An alias is declared for the publisher's label; a gated series' condition is that label with a gate word
+        # ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
+        core = set(norm_label(s.condition).split()) - gate - _CONNECTORS
+        aliases = [
+            a.alias
+            for a in ds.entry.conditions.aliases
+            if set(norm_label(a.label).split()) - gate - _CONNECTORS == core
+        ]
         return any(
             set(norm_label(text).split()) - gate - _CONNECTORS == rest for text in (s.condition, *aliases)
         )

@@ -46,11 +46,11 @@ models:
   - odcs_check:
       name: cms_hai_state_limits_bracket_the_sir
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} s JOIN {object} lo ON lo.state = s.state AND lo.end_date = s.end_date
-          AND lo.measure_id = replace(s.measure_id, '_SIR', '_CILOWER') JOIN {object} hi ON hi.state = s.state AND
-          hi.end_date = s.end_date AND hi.measure_id = replace(s.measure_id, '_SIR', '_CIUPPER') WHERE s.measure_id
-          IN ('HAI_1_SIR', 'HAI_2_SIR', 'HAI_3_SIR', 'HAI_4_SIR', 'HAI_5_SIR', 'HAI_6_SIR') AND (lo.score > s.score
-          OR s.score > hi.score)
+        measure_sql: SELECT COUNT(*) FROM {object} s JOIN {object} lo ON lo.state = s.state AND lo.start_date =
+          s.start_date AND lo.end_date = s.end_date AND lo.measure_id = replace(s.measure_id, '_SIR', '_CILOWER')
+          JOIN {object} hi ON hi.state = s.state AND hi.start_date = s.start_date AND hi.end_date = s.end_date AND
+          hi.measure_id = replace(s.measure_id, '_SIR', '_CIUPPER') WHERE regexp_full_match(s.measure_id, 'HAI_[0-9]+_SIR')
+          AND (lo.score > s.score OR s.score > hi.score)
         condition: measured = 0
       config:
         severity: warn
@@ -58,8 +58,9 @@ models:
           dimension: consistency
           rule: limits_bracket_the_sir
           contract: contracts/cms_hai_state.odcs.yaml
-          checks: Where a state's SIR and both its limits are published, the lower limit is at most the SIR and
-            the SIR at most the upper limit. True on every such row on 2026-12-11; CMS states no rule, so a warning.
+          checks: Where a state's SIR and both its limits are published for the same period, the lower limit is
+            at most the SIR and the SIR at most the upper limit, for every HAI_n Measure ID. True on every such
+            row on 2026-12-11; CMS states no rule, so a warning.
   - odcs_check:
       name: cms_hai_state_fill_rate_score
       arguments:
@@ -153,22 +154,23 @@ models:
       - '5'
       missing_codes: []
   - name: start_date
-    data_type: varchar
-    description: First day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY), kept as text.
+    data_type: date
+    description: First day of CMS's 12-month reporting period, read from CMS's MM/DD/YYYY text as a date (the raw
+      layer keeps CMS's text).
     meta:
-      logical_type: string
-      physical_type: VARCHAR
+      logical_type: date
+      physical_type: DATE
       source_field: Start Date
       unit: null
       codes: []
       missing_codes: []
   - name: end_date
-    data_type: varchar
-    description: Last day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY), kept as text. The period
-      is named by it.
+    data_type: date
+    description: Last day of CMS's 12-month reporting period, read from CMS's MM/DD/YYYY text as a date (the raw
+      layer keeps CMS's text). The period is named by it.
     meta:
-      logical_type: string
-      physical_type: VARCHAR
+      logical_type: date
+      physical_type: DATE
       source_field: End Date
       unit: null
       codes: []

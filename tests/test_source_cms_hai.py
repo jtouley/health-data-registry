@@ -120,15 +120,59 @@ def test_not_available_is_empty_never_zero(real: tuple[Registry, Engine]) -> Non
 
 
 def test_no_rate_per_100000_is_built_from_a_ratio(real: tuple[Registry, Engine]) -> None:
-    """get_rate never turns an SIR into a rate: the period is CMS's 12-month window, not a calendar year, so a year
-    question finds no figure, and no Census population is applied to a ratio."""
+    """get_rate never turns an SIR into a rate: the period ending in the year asked gives CMS's SIR as published,
+    and no Census population is applied to a ratio."""
     reg, eng = real
     out = analysis.get_rate(
         reg, eng, condition="C. difficile SIR", year=2025, locations=["Michigan"], source_id=STATE, fmt="json"
     )
-    assert out["rows"] == []
-    assert all(r.get("computed", "").startswith("as published") for r in _table(out))
+    rows = _table(out)
+    sir = [r for r in rows if "standardized infection ratio among" in str(r.get("condition", ""))]
+    assert sir, rows
+    assert all(str(r.get("computed", "")).startswith("as published") for r in rows), rows
+    assert 0.7 in {r.get("rate", r.get("value")) for r in sir}, sir
     assert "is published as an estimate" in " ".join(out["notes"])
+
+
+@pytest.mark.parametrize("ds,words", [(STATE, "C. difficile SIR"), (NATIONAL, "C. difficile SIR")])
+def test_a_year_bound_finds_the_period_ending_in_that_year(
+    real: tuple[Registry, Engine], ds: str, words: str
+) -> None:
+    """The period is a date read from CMS's MM/DD/YYYY text (dateFormat), so a year bound finds the 12-month
+    period that ends in it, and a year before it finds nothing."""
+    reg, eng = real
+    places = ["Michigan"] if ds == STATE else []  # the national file has one row per measure, no place
+    hit = tools.get_series(reg, eng, condition=words, locations=places, source_id=ds, year_start=2025,
+                           year_end=2025, fmt="json")  # fmt: skip
+    assert [r for r in _table(hit) if r["value"] is not None], hit
+    miss = tools.get_series(
+        reg, eng, condition=words, locations=places, source_id=ds, year_end=2024, fmt="json"
+    )
+    assert "rows" not in miss or not [r for r in _table(miss) if r["value"] is not None], miss
+
+
+def test_a_comparison_reads_the_sir_and_never_a_ratio_of_limits(real: tuple[Registry, Engine]) -> None:
+    """compare_rates compares the two published SIRs (period_end grain: the period ending in the year asked) and
+    leaves out the limit series (limit_of), so no 'ratio' of two lower limits is ever shown."""
+    reg, eng = real
+    out = analysis.compare_rates(
+        reg, eng, condition="C. difficile SIR", location="Michigan", year=2025, other_location="Ohio",
+        source_id=STATE, fmt="json",
+    )  # fmt: skip
+    rows = _table(out)
+    assert rows, out
+    assert all("standardized infection ratio among" in r["condition"] for r in rows), rows
+    assert not [r for r in rows if "confidence limit" in r["condition"]]
+
+
+def test_a_trend_reads_the_sir_alone(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = analysis.get_trend(
+        reg, eng, condition="C. difficile SIR", location="Michigan", source_id=STATE, fmt="json"
+    )
+    rows = _table(out)
+    assert len(rows) == 1 and "standardized infection ratio among" in rows[0]["condition"], rows
+    assert "can't be read" not in str(rows[0]["left_out"])  # the period reads as the year it ends in
 
 
 def test_the_national_value_says_what_it_is_not() -> None:
@@ -154,17 +198,22 @@ def test_the_resolver_is_scoped_to_cms_resource_files() -> None:
             assert not any(match_whole(p, bad) for p in src.scope_paths), bad
 
 
-_COLS = {"state": "VARCHAR", "measure_id": "VARCHAR", "score": "DOUBLE", "start_date": "VARCHAR",
-         "end_date": "VARCHAR"}  # fmt: skip
+_COLS = {"state": "VARCHAR", "measure_id": "VARCHAR", "score": "DOUBLE", "start_date": "DATE",
+         "end_date": "DATE"}  # fmt: skip
 
 
-def _status(rows: list[tuple[str, str, float | None]], rule_id: str) -> str:
+def _status(rows: list[tuple[str, str, float | None]], rule_id: str, start: str = "2025-01-01") -> str:
+    """The rule's status on `rows`; rows after the first three start on `start` (a second period ending the same
+    day)."""
     rules = [r for r in quality.rules_for(load_registry(ROOT).get(STATE).contract) if r.id == rule_id]
     assert len(rules) == 1, rule_id
     con = duckdb.connect()
     con.execute(f"CREATE TABLE t ({', '.join(f'{c} {t}' for c, t in _COLS.items())})")
-    for state, mid, score in rows:
-        con.execute("INSERT INTO t VALUES (?, ?, ?, '01/01/2025', '12/31/2025')", [state, mid, score])
+    for i, (state, mid, score) in enumerate(rows):
+        first = "2025-01-01" if i < 3 else start
+        con.execute(
+            "INSERT INTO t VALUES (?, ?, ?, CAST(? AS DATE), DATE '2025-12-31')", [state, mid, score, first]
+        )
     return str(quality.run_rules(con, "t", rules).results[0]["status"])
 
 
@@ -179,3 +228,28 @@ def test_a_limit_outside_its_sir_warns() -> None:
 def test_a_repeated_state_measure_and_period_fails() -> None:
     assert _status(GOOD, "one_row_per_state_measure_and_period") == "pass"
     assert _status([*GOOD, GOOD[0]], "one_row_per_state_measure_and_period") == "fail"
+
+
+def test_the_bracket_check_pairs_limits_within_one_period() -> None:
+    """Two windows ending the same day never pair one window's SIR with the other's limits."""
+    other = [("MI", "HAI_6_SIR", 2.0), ("MI", "HAI_6_CILOWER", 1.8), ("MI", "HAI_6_CIUPPER", 2.2)]
+    assert _status([*GOOD, *other], "limits_bracket_the_sir", start="2024-07-01") == "pass"
+
+
+def test_the_bracket_check_covers_a_new_measure_code() -> None:
+    """A Measure ID CMS adds later (HAI_7) is checked too, as the fact's statistic reads it."""
+    new = [("MI", "HAI_7_SIR", 0.7), ("MI", "HAI_7_CILOWER", 0.8), ("MI", "HAI_7_CIUPPER", 0.9)]
+    assert _status(new, "limits_bracket_the_sir") == "warn"
+
+
+@pytest.mark.parametrize("bad", ["no_such_metric", "sir_confidence_limit"])
+def test_limit_of_names_another_metric(bad: str) -> None:
+    import yaml
+
+    from health_data_registry.registry import SemanticModel
+
+    model = yaml.safe_load((ROOT / "semantic" / f"{STATE}.yaml").read_text())
+    limit = next(s for s in model["series"] if s.get("limit_of"))
+    limit["limit_of"] = bad
+    with pytest.raises(ValueError, match="limit_of"):
+        SemanticModel.model_validate(model)

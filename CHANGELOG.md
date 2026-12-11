@@ -60,6 +60,11 @@ All notable changes to this project are documented here. The format follows
   file is refused by the row guard (it publishes each hospital's address and telephone): issue #556.
 - `get_series` finds a gated series by a declared alias of its condition beside one of its words ("C. difficile
   SIR" for CMS's "Clostridium Difficile (C.Diff)" SIR series), as it already did by the condition's own label.
+- A contract can declare how the publisher writes a date (`customProperties.dateFormat`, a strptime layout such as
+  CMS's `%m/%d/%Y`): staging reads it as a date and the raw layer keeps the text as sent. A semantic time dimension
+  can declare grain `period_end` (a reporting period named by its last day, read as the year it ends in), and a
+  series can declare `limit_of` (a confidence limit the publisher writes as a row of its own): `get_series` and
+  `get_rate` return it beside its figure, while `compare_rates`, `get_trend` and `check_signal` leave it out.
 - The `metastore_url` extension (hook `resolve`, ADR 0016) for `https_file`: for a publisher that serves a dataset
   by a stable id while its file's link changes each release, the catalog's `api_url` is the dataset's metadata
   record, and the file read is the one download link it names for the declared dataset id, media type and file name

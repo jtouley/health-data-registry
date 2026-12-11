@@ -28,9 +28,11 @@ Rows = list[dict[str, Any]]
 
 
 def _getter(host: str) -> Callable[[str], RawFetch]:
+    # As the real polite getter does for a resolving source (crawl.fetcher): no redirect is followed here, so each
+    # hop comes back to https_file, which checks it against the entry's scope_paths before asking for it.
     def get(url: str) -> RawFetch:
-        got = fetch(url, allowed_hosts=frozenset({host}), timeout=_live.TIMEOUT_S)
-        return RawFetch(url=url, content=got.content, sha256=hashlib.sha256(got.content).hexdigest(),
+        got = fetch(url, allowed_hosts=frozenset({host}), timeout=_live.TIMEOUT_S, max_redirects=0)
+        return RawFetch(url=got.url, content=got.content, sha256=hashlib.sha256(got.content).hexdigest(),
                         retrieved_at=datetime.now(UTC))  # fmt: skip
 
     return get

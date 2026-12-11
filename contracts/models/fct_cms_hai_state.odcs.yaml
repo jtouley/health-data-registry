@@ -24,7 +24,7 @@ schema:
         value:
           place: {column: place, keyedBy: name, level: place_level}
           condition: {column: measure, keyedBy: label}
-          time: {column: period_end, grain: "CMS's 12-month reporting period, named by its last day as CMS writes it (MM/DD/YYYY); period_start gives its first day"}
+          time: {column: period_end, grain: "CMS's 12-month reporting period, named by its last day (a date, read from CMS's MM/DD/YYYY text); period_start gives its first day"}
       - {property: source, value: cms_hai_state}
       - {property: totalRows, value: "is_total_row"}
       - {property: tableShape, value: estimate_table}
@@ -91,16 +91,16 @@ schema:
         description: "What CMS's footnote code means, quoted from CMS's Footnote Crosswalk (5: 'Results are not available for this reporting period.'); empty when there is no code or the code isn't listed in the source contract."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: footnote_meaning}]
       - name: period_start
-        physicalType: VARCHAR
-        logicalType: string
+        physicalType: DATE
+        logicalType: date
         required: true
-        description: "First day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY)."
+        description: "First day of CMS's 12-month reporting period, a date read from CMS's MM/DD/YYYY text."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: start_date}]
       - name: period_end
-        physicalType: VARCHAR
-        logicalType: string
+        physicalType: DATE
+        logicalType: date
         required: true
-        description: "Last day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY); the period is named by it."
+        description: "Last day of CMS's 12-month reporting period, a date read from CMS's MM/DD/YYYY text; the period is named by it."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: end_date}]
       - name: is_total_row
         physicalType: BOOLEAN

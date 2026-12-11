@@ -158,11 +158,12 @@ models:
           severity: warn
           where: nullif(trim(footnote), '') is not null
   - name: start_date
-    data_type: varchar
-    description: First day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY), kept as text.
+    data_type: date
+    description: First day of CMS's 12-month reporting period, read from CMS's MM/DD/YYYY text as a date (the raw
+      layer keeps CMS's text).
     meta:
-      logical_type: string
-      physical_type: VARCHAR
+      logical_type: date
+      physical_type: DATE
       source_field: Start Date
       unit: null
       codes: []
@@ -170,12 +171,12 @@ models:
     constraints:
     - type: not_null
   - name: end_date
-    data_type: varchar
-    description: Last day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY), kept as text. The period
-      is named by it.
+    data_type: date
+    description: Last day of CMS's 12-month reporting period, read from CMS's MM/DD/YYYY text as a date (the raw
+      layer keeps CMS's text). The period is named by it.
     meta:
-      logical_type: string
-      physical_type: VARCHAR
+      logical_type: date
+      physical_type: DATE
       source_field: End Date
       unit: null
       codes: []

@@ -26,8 +26,8 @@ models:
         keyedBy: label
       time:
         column: period_end
-        grain: CMS's 12-month reporting period, named by its last day as CMS writes it (MM/DD/YYYY); period_start
-          gives its first day
+        grain: CMS's 12-month reporting period, named by its last day (a date, read from CMS's MM/DD/YYYY text);
+          period_start gives its first day
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: fct_cms_hai_state_rows_match_int_cms_hai_state
@@ -178,11 +178,11 @@ models:
         config:
           severity: warn
   - name: period_start
-    data_type: varchar
-    description: First day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY).
+    data_type: date
+    description: First day of CMS's 12-month reporting period, a date read from CMS's MM/DD/YYYY text.
     meta:
-      logical_type: string
-      physical_type: VARCHAR
+      logical_type: date
+      physical_type: DATE
       source_field: start_date
       unit: null
       codes: []
@@ -190,12 +190,12 @@ models:
     constraints:
     - type: not_null
   - name: period_end
-    data_type: varchar
-    description: Last day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY); the period is named
-      by it.
+    data_type: date
+    description: Last day of CMS's 12-month reporting period, a date read from CMS's MM/DD/YYYY text; the period
+      is named by it.
     meta:
-      logical_type: string
-      physical_type: VARCHAR
+      logical_type: date
+      physical_type: DATE
       source_field: end_date
       unit: null
       codes: []

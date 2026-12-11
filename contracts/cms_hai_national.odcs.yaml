@@ -127,27 +127,29 @@ schema:
               "5": "Results are not available for this reporting period. (CMS Footnote Crosswalk, footnote 5)"
             description: "No row of the national file had a footnote on 2026-12-11; code 5 is listed as the code CMS gives a value it doesn't publish in its state file. Quoted from CMS's Footnote Crosswalk (Provider Data Catalog y9us-9xdf, read 2026-12-11). A new code is kept as published and reported."
       - name: start_date
-        physicalType: VARCHAR
-        logicalType: string
+        physicalType: DATE
+        logicalType: date
         required: true
         primaryKey: true
         primaryKeyPosition: 2
-        description: "First day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY), kept as text."
+        description: "First day of CMS's 12-month reporting period, read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text)."
         examples: ["01/01/2025"]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: Start Date}
+          - {property: dateFormat, value: "%m/%d/%Y"}
       - name: end_date
-        physicalType: VARCHAR
-        logicalType: string
+        physicalType: DATE
+        logicalType: date
         required: true
         primaryKey: true
         primaryKeyPosition: 3
-        description: "Last day of CMS's 12-month reporting period, as CMS writes it (MM/DD/YYYY), kept as text. The period is named by it."
+        description: "Last day of CMS's 12-month reporting period, read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text). The period is named by it."
         examples: ["12/31/2025"]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: End Date}
+          - {property: dateFormat, value: "%m/%d/%Y"}
       - name: document_url
         physicalType: VARCHAR
         logicalType: string
