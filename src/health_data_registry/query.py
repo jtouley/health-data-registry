@@ -382,7 +382,8 @@ def compile_metric(
         if newest:
             sel.append(f"{_q(dims[str(metric.newest_release)].column)} AS release")
             out_cols = [*out_cols, "release"]
-        sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}{newest}"  # noqa: S608 - quoted contract identifiers, bound values
+        where_sql += newest  # a QUALIFY over quoted contract identifiers, after the WHERE (empty when unused)
+        sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " ORDER BY ALL"
         method = (
