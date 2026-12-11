@@ -26,6 +26,7 @@ BUG = "group A Streptococcus"
 BUG_2019 = "Group A Streptococcus"  # CDC's other spelling, on some rows of 2019 to 2022
 RATE, COUNT, PCT = "Per 100,000 population", "Counts", "Percent"
 AREAS = "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+EITHER = "the ABCs surveillance areas or the United States (CDC does not say which)"
 RECORDS = [
     {"year": "2021", "value": "6.5", "units": RATE, "bacteria": BUG_2019, "topic": "Case rates", "viewby": "Overall"},
     {"year": "2022", "value": "7.5", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Overall"},
@@ -119,15 +120,19 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
     assert "rows" not in declined
 
 
-def test_the_rounded_counts_never_claim_the_surveillance_areas(real: tuple[Registry, Engine, Path]) -> None:
-    """Whether the counts of cases are the areas' or an estimate for the nation is not stated, so the series says so
-    in a noun phrase that reads inside a sentence (#704)."""
+@pytest.mark.parametrize("measure", ["cases", "deaths"])
+def test_the_rounded_counts_never_claim_the_surveillance_areas(
+    real: tuple[Registry, Engine, Path], measure: str
+) -> None:
+    """Whether the counts are the areas' or an estimate for the nation is not stated, so each count series names
+    both places in the noun phrase pneumococcal and meningococcal use, which reads inside a sentence (#704). That the
+    counts are rounded stays beside each number, in the row's condition (the series label)."""
     reg, eng, _ = real
-    out = tools.get_series(reg, eng, condition=BUG, measure="cases", source_id=DS, fmt="json")
+    out = tools.get_series(reg, eng, condition=BUG, measure=measure, source_id=DS, fmt="json")
     assert isinstance(out, dict), out
     at = {c: i for i, c in enumerate(out["columns"])}
-    places = {r[at["location"]] for r in out["rows"]}
-    assert places and all("does not say which" in p and p != AREAS for p in places), places
+    assert {r[at["location"]] for r in out["rows"]} == {EITHER}
+    assert all("rounded" in r[at["condition"]] for r in out["rows"]), out["rows"]
 
 
 def test_an_emm_share_is_shown_as_cdc_sent_it_never_rescaled(real: tuple[Registry, Engine, Path]) -> None:

@@ -23,6 +23,7 @@ from tests.conftest import raw_fetch
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_abcs_meningococcal"
 BUG = "Neisseria meningitidis"
+EITHER = "the ABCs surveillance areas or the United States (CDC does not say which)"
 RATE, COUNT, PCT = "Per 100,000 population", "Counts", "Percent"
 RECORDS = [
     {"year": "2018", "value": "0.12", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Overall"},
@@ -123,15 +124,16 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
     assert "rows" not in declined
 
 
-def test_the_case_counts_name_both_places_in_a_noun_phrase(real: tuple[Registry, Engine, Path]) -> None:
+@pytest.mark.parametrize("measure", ["cases", "deaths"])
+def test_the_counts_name_both_places_in_a_noun_phrase(
+    real: tuple[Registry, Engine, Path], measure: str
+) -> None:
     """Whether the counts are the areas' or a US estimate is not stated; the place reads inside a sentence (#704)."""
     reg, eng, _ = real
-    out = tools.get_series(reg, eng, condition=BUG, measure="cases", source_id=DS, fmt="json")
+    out = tools.get_series(reg, eng, condition=BUG, measure=measure, source_id=DS, fmt="json")
     assert isinstance(out, dict), out
     at = {c: i for i, c in enumerate(out["columns"])}
-    assert {r[at["location"]] for r in out["rows"]} == {
-        "the ABCs surveillance areas or the United States (CDC does not say which)"
-    }
+    assert {r[at["location"]] for r in out["rows"]} == {EITHER}
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
