@@ -325,6 +325,19 @@ passing. Ordered by risk, lowest first.
    (spanning headers joined by a declared separator, or refused), every cell as text, footnote markers kept. The
    HTML parser loads nothing over the network.
    Server-rendered HTML only; a page that needs JavaScript sets `browser: true` and goes through the same core.
+   - **Templated pages** (`pages`, added for #549). The same table on every page a URL template names
+     (`https://{host}/...` only), filled from declared parameter sets: each set lists the exact value tuples
+     allowed, values are short and URL-safe, and the number of pages is capped when the catalog loads. Every row
+     carries its page's parameter values as metadata the contract declares. A read may be scoped to some of the
+     listed values (`Read.scope`, the places and years a question asks about) but never to a value the catalog
+     doesn't list, or to part of a set (a place's code without its kind). A live read is refused before its first
+     request when it needs more pages than the catalog's `live_max_pages` or the hosted deadline allows at the
+     host's pace plus the catalog's `live_seconds_per_page` (`LiveReadTooLarge`, in plain words with a next step),
+     and it follows no redirect, so a read is never cut short and the pace is never shortened. Every page must
+     have the first page's columns, or the read is refused as a layout change.
+   - **Section rows** (`section_rows`). A body row whose one non-blank cell spans the rest of the table labels the
+     rows under it; its text must match a declared pattern whole and is kept on each of them as metadata. Any
+     other spanning body cell is still refused.
 
 These come before any migration because new sources should land on them rather than as new modules.
 
