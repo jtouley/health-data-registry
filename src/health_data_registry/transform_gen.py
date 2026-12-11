@@ -51,6 +51,7 @@ from typing import Any
 
 import yaml
 
+from health_data_registry import load_yaml
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
@@ -274,7 +275,7 @@ def control_plane_contracts(root: Path) -> list[tuple[Path, Contract]]:
     """The contracts of the control-plane exports (contracts/control_plane/<id>.odcs.yaml)."""
     out = []
     for path in sorted((root / CONTROL_PLANE_CONTRACTS).glob("*.odcs.yaml")):
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc = load_yaml(path.read_text(encoding="utf-8"))
         out.append(
             (path.relative_to(root), parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml")))
         )
@@ -536,7 +537,7 @@ def model_contracts(root: Path) -> list[tuple[Path, Contract]]:
     computed in dbt doesn't have. Refused here, where the contract is parsed, so `validate` says so plainly."""
     out = []
     for path in sorted((root / MODEL_CONTRACTS).glob("*.odcs.yaml")):
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc = load_yaml(path.read_text(encoding="utf-8"))
         contract = parse_contract(doc, expected_id=path.name.removesuffix(".odcs.yaml"))
         if contract.checks:
             raise RegistryError(
@@ -1694,7 +1695,7 @@ def generate(registry: Registry) -> dict[Path, str]:
 
 
 def _raw_versions(text: str) -> dict[str, tuple[str, list[str]]]:
-    doc = yaml.safe_load(text) or {}
+    doc = load_yaml(text) or {}
     found: dict[str, tuple[str, list[str]]] = {}
     for src in doc.get("sources") or []:
         for t in src.get("tables") or []:

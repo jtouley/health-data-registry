@@ -57,7 +57,7 @@ from typing import Any
 import duckdb
 import yaml
 
-from health_data_registry import golive
+from health_data_registry import golive, load_yaml
 from health_data_registry.build_manifest import (
     MANIFEST_FILE as BUILD_FILE,
 )
@@ -181,7 +181,7 @@ def read_front_matter(card: str) -> dict[str, Any]:
     if not card.startswith("---\n"):
         return {}
     end = card.index("\n---\n", 4)
-    return dict(yaml.safe_load(card[4:end]) or {})
+    return dict(load_yaml(card[4:end]) or {})
 
 
 def data_path(dataset_id: str) -> str:

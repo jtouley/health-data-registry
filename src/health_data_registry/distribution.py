@@ -27,9 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from health_data_registry import helpers
+from health_data_registry import helpers, load_yaml
 
 NAME = "health-data-registry"
 MARKETPLACE_PATH = ".claude-plugin/marketplace.json"
@@ -226,7 +224,7 @@ def knowledge_files(root: Path) -> dict[str, str]:
         "case-study-standard.md": helpers.CASE_STUDY_STANDARD,
     }
     for path in sorted((root / "catalog").glob("*.yaml")):
-        entry = yaml.safe_load(path.read_text(encoding="utf-8"))
+        entry = load_yaml(path.read_text(encoding="utf-8"))
         files[f"dataset-{entry['id']}.md"] = dataset_card(entry)
     return files
 

@@ -23,6 +23,8 @@ from typing import Any
 
 import yaml
 
+from health_data_registry import load_yaml
+
 CONFIG = Path("contracts/_change_classes.yaml")
 CONTRACTS = Path("contracts")
 CONTRACT_GLOB = "*.odcs.yaml"
@@ -135,7 +137,7 @@ def parse_config(doc: Any) -> ChangeConfig:
 def load_config(root: Path) -> ChangeConfig:
     path = root / CONFIG
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc = load_yaml(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as e:
         raise ChangeConfigError(f"{CONFIG} can't be read ({e}); nothing is classified") from e
     return parse_config(doc)

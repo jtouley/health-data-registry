@@ -42,10 +42,10 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-import yaml
 from dbt.adapters.duckdb.plugins import BasePlugin
 from dbt.adapters.duckdb.utils import SourceConfig
 
+from health_data_registry import load_yaml
 from health_data_registry.build_manifest import (
     BUILD_ID_ENV,
     SNAPSHOT_ID,
@@ -178,7 +178,7 @@ def export_types(root: Path) -> dict[str, str]:
     from health_data_registry import decisions
     from health_data_registry.registry import parse_contract
 
-    doc = yaml.safe_load((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8"))
+    doc = load_yaml((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8"))
     contract = parse_contract(doc, expected_id=decisions.EXPORT_ID)
     types = {c.name: c.physical_type for c in contract.columns}
     if list(types) != list(decisions.FIELDS) or not set(types.values()) <= _TYPES:

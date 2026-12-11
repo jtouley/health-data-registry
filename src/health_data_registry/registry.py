@@ -20,7 +20,7 @@ from typing import Any, Literal, get_args
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
-from health_data_registry import golive
+from health_data_registry import golive, load_yaml
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
 from health_data_registry.golive import NOT_ASSESSED, GoLive
 from health_data_registry.source_config import (
@@ -1928,7 +1928,7 @@ QUESTION_WORDS = Path("semantic") / "_question_words.yaml"
 @functools.cache
 def _read_question_words(path: Path) -> QuestionWords:
     try:
-        return QuestionWords.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+        return QuestionWords.model_validate(load_yaml(path.read_text(encoding="utf-8")))
     except (OSError, yaml.YAMLError, ValidationError) as e:
         raise RegistryError(f"{path}: {e}") from e
 
@@ -1956,7 +1956,7 @@ def default_root() -> Path:
 
 def _yaml(path: Path) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return load_yaml(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 

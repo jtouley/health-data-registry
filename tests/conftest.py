@@ -15,6 +15,33 @@ import pytest
 
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
+from tests import sharding
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--shard",
+        default=None,
+        metavar="K/N",
+        help="run every Nth collected test, starting at the Kth (CI's test shards; tests/sharding.py)",
+    )
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """After every other selection (-m, -k), keep only this shard's share of what is left."""
+    spec = config.getoption("--shard")
+    if not spec:
+        return
+    try:
+        shard, of = sharding.parse(spec)
+    except ValueError as e:
+        raise pytest.UsageError(str(e)) from e
+    keep, rest = sharding.split(items, shard, of)
+    if rest:
+        config.hook.pytest_deselected(items=rest)
+    items[:] = keep
+
 
 CATALOG = """\
 id: toy_cases
