@@ -2110,7 +2110,7 @@ def series_rows(
             partial = loc_col.partial_note(raw) if geo.place(label) else None
         year = r[n_keys - 1]
         # Every row says how final it is, so a running total part way through a year never reads as final.
-        status = str(get(r, "period_status") or "") or (
+        status = str(get(r, "period_status") or get(r, "period_mark") or "") or (
             "the publisher marks no provisional or final status for this row"
         )
         if get(r, "suppressed_rows"):

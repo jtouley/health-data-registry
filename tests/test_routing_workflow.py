@@ -5,9 +5,11 @@ sealed set and the key away from a pull request."""
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -212,11 +214,17 @@ def test_the_comparison_reads_each_catalog_from_its_checkout() -> None:
 
 
 def test_the_image_is_the_digest_the_space_pins() -> None:
-    script = SCRIPT.read_text(encoding="utf-8")
-    image = re.search(r'IMAGE="(python:3\.12-slim@sha256:[0-9a-f]{64})"', script)
-    assert image, "routing_container.sh pins the image by digest"
+    # The Space's Dockerfile decides the Python version and digest (Dependabot bumps it); the routing container
+    # follows it, so the routing check runs the interpreter the hosted server runs.
     space = (ROOT / "space" / "Dockerfile").read_text(encoding="utf-8")
-    assert f"FROM {image.group(1)}" in space
+    froms = set(re.findall(r"^FROM (python:(\d+\.\d+)-slim@sha256:[0-9a-f]{64})", space, flags=re.MULTILINE))
+    assert len(froms) == 1, "both stages of space/Dockerfile use one python slim image, pinned by digest"
+    ((space_image, version),) = froms
+    script = SCRIPT.read_text(encoding="utf-8")
+    image = re.search(r'IMAGE="(python:\d+\.\d+-slim@sha256:[0-9a-f]{64})"', script)
+    assert image, "routing_container.sh pins the image by digest"
+    assert image.group(1) == space_image
+    assert f"-e UV_PYTHON=/usr/local/bin/python{version} " in script
 
 
 def test_the_dev_job_fails_first_if_either_secret_is_visible_outside_the_environment() -> None:
@@ -253,3 +261,64 @@ def test_every_main_commit_gets_a_run_of_its_own() -> None:
     # group, so no run on main is cancelled or replaced by the next.
     group = DATA["concurrency"]["group"]
     assert group == "routing-${{ github.event.pull_request.number || github.run_id }}"
+
+
+_KEY = "AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQS0SYNTH"
+_KEYGEN_FILE = f"# created: 2026-12-01T10:00:00Z\n# public key: age1synthetic\n{_KEY}\n"
+
+
+@pytest.mark.parametrize(
+    ("key", "ok"),
+    [
+        (_KEY, True),
+        (_KEYGEN_FILE, True),
+        (_KEYGEN_FILE.replace("\n", "\r\n"), True),
+        ("", False),
+        ("# created: only comments\n", False),
+        (f"{_KEY}\n{_KEY}\n", False),
+        (f"{_KEY}\nnot a key\n", False),
+        (f"  {_KEY}  \n\n", True),
+        ("AGE-SECRET-KEY-1lowercase", False),
+        (f"# created: x\r{_KEY}\r", False),  # a lone CR is not a line break, as in eval.sealed_run
+    ],
+)
+def test_the_sealed_secrets_check_takes_the_same_key_forms_as_sealed_test(
+    tmp_path: Path, key: str, ok: bool
+) -> None:
+    # The routing check and TEST share EVAL_TEST_KEY, and both decrypt through eval.sealed_run, so the early check
+    # here accepts what that decrypt accepts: the key line alone or the file age-keygen writes.
+    run = next(s for s in steps("sealed") if s.get("name") == "Check the eval environment's secrets are set")[
+        "run"
+    ]
+    (tmp_path / "step.sh").write_text(run, encoding="utf-8")
+    proc = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "step.sh"],
+        env={"PATH": "/usr/bin:/bin", "EVAL_TEST_KEY": key, "EVAL_HF_TOKEN": "x"},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (proc.returncode == 0) == ok, proc.stdout
+    assert "AGE-SECRET-KEY-1" + "Q" not in proc.stdout + proc.stderr  # the value is never printed
+
+
+def _key_loop(run: str) -> str:
+    """The lines of a step's script from `keys=0` to the end of its `while` loop: the key-counting rule."""
+    start = run.index("keys=0\n")
+    end = run.index("done < <(printf '%s\\n' \"$EVAL_TEST_KEY\")", start)
+    return run[start:end]
+
+
+def test_every_copy_of_the_key_check_counts_the_same_way() -> None:
+    # Three jobs check EVAL_TEST_KEY before checkout, so each holds its own copy of the loop; they must not drift.
+    # Making it one script is a follow-up (the review of #385).
+    sealed_test = yaml.safe_load((WORKFLOW.parent / "sealed-test.yml").read_text(encoding="utf-8"))["jobs"]
+    name = "Check the eval environment's secrets are set"
+    runs = [next(s for s in steps("sealed") if s.get("name") == name)["run"]]
+    runs += [
+        next(s for s in sealed_test[job]["steps"] if s.get("name") == name)["run"]
+        for job in ("evaluate", "label-check")
+    ]
+    loops = {_key_loop(r) for r in runs}
+    assert len(loops) == 1, loops
