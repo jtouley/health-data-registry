@@ -31,12 +31,12 @@ source:
   api_url: https://data.cdc.gov/resource/ssz5-s49e.json
 codebook_url: https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/invasive-staphylococcus.html
 caveats:
-  - "Population-based surveillance in the Emerging Infections Program sites, not all US states; the figures are pooled across sites and give no state values."
-  - "Whether these figures are for methicillin-resistant S. aureus (MRSA) only, or for all invasive S. aureus, is not stated in the table: CDC's reports before 2016 were MRSA only. Read them as CDC's HAICViz iSA figures until a maintainer confirms which."
-  - "Rates are never added. The age, sex, race and epidemiologic-class groups each cover the same cases again, beside their 'All cases' row."
-  - "The table states no unit; the rates are read as published (per 100,000 population is assumed, not confirmed), and the dialysis rate uses a different, unstated population."
-  - "Syndrome and PFGE strain-type rows are shares of cases with no stated unit; they are kept as published and no tool reads them yet."
-  - "Data cover 2005 to 2021 (checked 2026-11-25); 2021 has no race rows. Later years may not be published here yet."
+  - "Population-based surveillance in the Emerging Infections Program sites, not all US states; the figures are pooled across sites and give no state values (dataset description). CDC's iSA surveillance page (read 2026-11-25) names 7 EIP sites as the program runs now; which sites took part in earlier years is not in the data (an open question in the contract)."
+  - "Whether these figures are for methicillin-resistant S. aureus (MRSA) only, or for all invasive S. aureus, is not stated in the table: CDC's iSA surveillance page (read 2026-11-25) says its reports were MRSA only through 2015 and cover MRSA and MSSA from 2016. Read them as CDC's HAICViz iSA figures until a maintainer confirms which."
+  - "Rates are never added. Age, sex, race and epidemiologic class are separate breakdowns of the same year and topic, each with an 'All cases' row of its own (CDC's labels, checked on the full table on data.cdc.gov 2026-11-25). Whether a breakdown's groups add up to that row is not stated (an open question in the contract)."
+  - "The table states no unit; the rates are read as published (per 100,000 population is assumed, not confirmed), and the population behind the Dialysis row's rate is not stated either (no unit or column description in the Socrata metadata, read 2026-11-25; an open question in the contract)."
+  - "Syndrome and PFGE strain-type rows hold values between 0 and 1 with no stated unit (data.cdc.gov, checked 2026-11-25 and 2026-12-11); whether they are shares of all cases or of typed isolates is an open question in the contract. They are kept as published and no tool reads them yet."
+  - "Data cover 2005 to 2021 (checked on data.cdc.gov 2026-12-04); 2021 has no race rows. Later years may not be published here yet."
   - "Small numbers for some topics or filters may make year-to-year changes difficult to interpret, and HAICViz figures may differ from other HAIC publications (dataset description)."
 gbd:
   # No GBD keys proposed: invasive S. aureus spans several GBD causes (see the contract's open questions).
