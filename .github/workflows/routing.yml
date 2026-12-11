@@ -303,8 +303,25 @@ jobs:
         run: |
           set +x
           bad=0
-          if ! [[ "$EVAL_TEST_KEY" =~ ^AGE-SECRET-KEY-1[0-9A-Z]+$ ]]; then
-            echo "::error::The eval environment has no EVAL_TEST_KEY secret, or it is not one age identity line (AGE-SECRET-KEY-1...). Add it under Settings > Environments > eval."
+          # EVAL_TEST_KEY may be the one AGE-SECRET-KEY-1... line or the whole file age-keygen writes (its "#"
+          # comment lines and that line), as sealed-test.yml and eval.sealed_run accept. Never print the value.
+          keys=0
+          other=0
+          while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%$'\r'}"
+            line="${line#"${line%%[![:space:]]*}"}"
+            line="${line%"${line##*[![:space:]]}"}"
+            if [ -z "$line" ] || [[ "$line" == "#"* ]]; then
+              continue
+            fi
+            if [[ "$line" =~ ^AGE-SECRET-KEY-1[0-9A-Z]+$ ]]; then
+              keys=$((keys + 1))
+            else
+              other=$((other + 1))
+            fi
+          done < <(printf '%s\n' "$EVAL_TEST_KEY")
+          if [ "$keys" -ne 1 ] || [ "$other" -ne 0 ]; then
+            echo "::error::The eval environment has no EVAL_TEST_KEY secret, or it does not hold exactly one age identity line (AGE-SECRET-KEY-1...), alone or in the file age-keygen writes. Add it under Settings > Environments > eval."
             bad=1
           fi
           if [ -z "$EVAL_HF_TOKEN" ]; then
