@@ -89,7 +89,7 @@ def test_each_live_only_source_has_three_layers_off_on_the_lake(reg: Registry, d
     assert f"{{{{ ref('int_{dataset_id}') }}}}" in files[models[-1][0]]
     raw = {t["name"]: t for t in yaml.safe_load(files[tg.SOURCES_FILE])["sources"][0]["tables"]}
     assert raw[dataset_id]["meta"]["live_only"] is True
-    assert all("live_only" not in raw[ds.id]["meta"] for ds in tg.stored(reg))
+    assert all(raw[ds.id]["meta"]["live_only"] is False for ds in tg.stored(reg))  # written on every source
 
 
 def test_stored_models_are_not_tagged_live_only(reg: Registry) -> None:
@@ -429,6 +429,36 @@ def test_a_mart_test_the_live_read_cannot_run_stops_make_contracts() -> None:
         tg.mart_checks(unique)
 
 
+@pytest.mark.parametrize(
+    ("test", "message"),
+    [
+        # A config or argument dbt honours but the live read doesn't apply: the two would check different things.
+        ({"not_all_empty": {"name": "t", "config": {"severity": "warn", "where": "x > 0"}}}, "sets where"),
+        ({"not_all_empty": {"name": "t", "config": {"error_if": ">10"}}}, "sets error_if"),
+        ({"accepted_values": {"name": "t", "arguments": {"values": ["'a'"], "quote": False, "x": 1}}}, "sets x"),
+        ({"not_all_empty": {"name": "t", "meta": {}}}, "sets meta"),
+        # The code-list form (a where config) stops make contracts until the live read runs it as dbt does.
+        ({"accepted_values": {"name": "t", "arguments": {"values": ["a"]}, "config": {"where": "a <> ''"}}}, "sets where"),
+        ({"accepted_values": {"name": "t", "arguments": {"quote": False}}}, "lists no values"),
+        ({"accepted_values": {"name": "t", "arguments": {"values": ["a"]}}}, "in this form"),
+    ],
+)  # fmt: skip
+def test_a_mart_test_the_live_read_would_run_differently_stops_make_contracts(
+    test: Any, message: str
+) -> None:
+    rows = {"dbt_expectations.expect_table_row_count_to_equal_other_table": {
+        "name": "r", "arguments": {"compare_model": "ref('int_x')"}}}  # fmt: skip
+    yml = yaml.safe_dump(
+        {
+            "models": [
+                {"name": "fct_x", "data_tests": [rows], "columns": [{"name": "a", "data_tests": [test]}]}
+            ]
+        }
+    )
+    with pytest.raises(ValueError, match=message):
+        tg.mart_checks(yml)
+
+
 @pytest.mark.parametrize("dataset_id", LIVE)
 def test_every_mart_check_runs_and_passes_on_the_fixture(
     reg: Registry, tmp_path: Path, dataset_id: str
@@ -470,7 +500,10 @@ def test_a_failed_mart_check_is_a_caveat_beside_the_answer(
     rows = next(r for r in m.quality["results"] if r["test"].endswith(f"_rows_match_int_{dataset_id}"))
     assert rows["status"] == "fail" and rows["observed"] == len(records) - 1
     assert any(
-        n.startswith("A data check on this source failed: The answer table does not have one row per row")
+        n.startswith(
+            "A data check on this source failed: Rows the answer table has more or fewer than the publisher sent "
+            f"(after staging) (it should equal 0; this copy measured {len(records) - 1})"
+        )
         for n in m.notes
     )
 
@@ -551,7 +584,8 @@ def test_one_row_per_key_counts_repeated_keys() -> None:
         r["test"]: r
         for r in run_rules(con, "fct_x", mart_rules({"name": "fct_x", "checks": checks}, "int_x")).results
     }
-    assert (got["key"]["status"], got["key"]["observed"]) == ("warn", 1.0)
+    # Rows sharing a key, not keys: two rows repeat k = 1.
+    assert (got["key"]["status"], got["key"]["observed"], got["key"]["rows_affected"]) == ("warn", 2.0, 2)
     assert (
         got["filled"]["status"] == "pass" and got["ok"]["status"] == "pass"
     )  # a null is not judged, as in dbt
@@ -563,8 +597,74 @@ def test_a_compiled_mart_without_its_checks_is_refused(
 ) -> None:
     dataset_id = LIVE[0]
     _patched(monkeypatch, dataset_id, checks=[])
-    with pytest.raises(LiveModelsUnavailable, match="carries none of its data checks"):
+    with pytest.raises(LiveModelsUnavailable, match="doesn't carry its data checks"):
         models_for(reg.get(dataset_id))
+    # A file whose checks lack the row-count one (stale or hand-edited) is refused as strictly as the generator.
+    others = [c for c in _mart(dataset_id)["checks"] if c["test"] != "rows_match"]
+    _patched(monkeypatch, dataset_id, checks=others)
+    with pytest.raises(LiveModelsUnavailable, match="row count against the publisher's rows"):
+        models_for(reg.get(dataset_id))
+
+
+def test_a_mart_check_reads_in_plain_words_and_names_its_column() -> None:
+    """Each caveat's parenthesis agrees with its sentence, and a column check is recorded with its column, as a
+    contract rule is: an all-empty column reads as 'Rows with a value in v (it should be more than 0; this copy
+    measured 0)', with no row count claimed for it."""
+    from health_data_registry.live import mart_rules
+    from health_data_registry.quality import run_rules
+
+    con = duckdb.connect(":memory:")
+    con.execute("CREATE TABLE fct_x AS SELECT * FROM (VALUES (1, NULL), (2, NULL)) AS t(k, v)")
+    con.execute("CREATE TABLE int_x AS SELECT 1")
+    con.execute("CREATE TABLE fct_none AS SELECT * FROM fct_x WHERE false")
+    checks = [{"id": "filled", "severity": "warn", "test": "not_all_empty", "column": "v"}]
+    rules = mart_rules({"name": "fct_x", "checks": checks}, "int_x")
+    report = run_rules(con, "fct_x", rules)
+    (r,) = report.results
+    assert (r["status"], r["column"], r["observed"], r["rows_affected"]) == ("warn", "v", 0.0, None)
+    assert report.caveats() == [
+        "A data check on this source gave a warning: Rows with a value in v (it should be more than 0; this copy "
+        "measured 0). The numbers are shown as the publisher released them; compare with the publisher's page "
+        "before relying on them."
+    ]
+    assert (
+        run_rules(con, "fct_none", rules).results[0]["status"] == "pass"
+    )  # an empty table passes, as in dbt
+
+
+@pytest.mark.parametrize(
+    ("check", "message"),
+    [
+        ({"id": "nn", "severity": "error", "test": "not_null"}, "names no column"),
+        ({"id": "av", "severity": "error", "test": "accepted_values", "values": ["a"]}, "names no column"),
+        ({"id": "ne", "severity": "warn", "test": "not_all_empty", "column": ""}, "names no column"),
+    ],
+)
+def test_a_column_check_with_no_column_is_refused_in_plain_words(check: dict[str, Any], message: str) -> None:
+    """A malformed check refuses the read through this module's own refusal, never a bare KeyError."""
+    from health_data_registry.live import mart_rules
+
+    with pytest.raises(LiveModelsUnavailable, match=message):
+        mart_rules({"name": "fct_x", "checks": [check]}, "int_x")
+
+
+def test_every_mart_check_passes_query_sqls_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mart checks come from a packaged file, not a reviewed contract, so each goes through the guard contract
+    rules pass (allowlisted functions, its own relations only): a template that reached a file or network
+    function would refuse the read, in CI, not only in review."""
+    from health_data_registry import live
+
+    for d in live.compiled_models().values():
+        stg, inter, mart = d["models"]
+        assert live.mart_rules(mart, inter["name"])  # every generated check passes
+    monkeypatch.setattr(
+        live,
+        "_q",
+        lambda name: "read_csv('/etc/passwd')" if name == "v" else '"' + name.replace('"', '""') + '"',
+    )
+    bad = [{"id": "nn", "severity": "error", "test": "not_null", "column": "v"}]
+    with pytest.raises(LiveModelsUnavailable, match="not a query the guard accepts"):
+        live.mart_rules({"name": "fct_x", "checks": bad}, "int_x")
 
 
 # --------------------------------------------------------------------------------------------- nothing on disk
@@ -661,3 +761,33 @@ def test_a_mart_column_a_source_declares_may_be_empty_gets_no_filled_warning(reg
                 assert c.name in inherited
     detroit = reg.get("detroit_dhd_epi_annual")
     assert {"cases_flag", "cases_flag_meaning"} <= tg.mart_may_be_empty(tg.live_mart(reg, detroit)[1], reg)
+
+
+def test_a_derived_or_re_sourced_mart_column_keeps_its_warning_under_a_may_be_empty_name(
+    reg: Registry,
+) -> None:
+    """Only a pass-through under the same name inherits the source's mayBeEmpty: a column the mart derives
+    (derivedBy), or fills from another input column (sourceField), keeps its not-all-empty warning even when it
+    shares a declared flag's name, so an all-empty derivation is still caught."""
+    import copy
+
+    detroit = reg.get("detroit_dhd_epi_annual")
+    _path, contract = tg.live_mart(reg, detroit)
+    assert "cases_flag" in tg.mart_may_be_empty(contract, reg)
+
+    def with_custom(extra: list[dict[str, Any]]) -> frozenset[str]:
+        raw = copy.deepcopy(dict(contract.raw))
+        (prop,) = [p for p in raw["schema"][0]["properties"] if p["name"] == "cases_flag"]
+        prop["customProperties"] = [
+            *[
+                c
+                for c in prop.get("customProperties") or []
+                if c["property"] not in ("sourceField", "derivedBy")
+            ],
+            *extra,
+        ]
+        return tg.mart_may_be_empty(replace(contract, raw=raw), reg)
+
+    assert "cases_flag" not in with_custom([{"property": "derivedBy", "value": {"value": "'x'"}}])
+    assert "cases_flag" not in with_custom([{"property": "sourceField", "value": "deaths_flag"}])
+    assert "cases_flag" in with_custom([{"property": "sourceField", "value": "cases_flag"}])

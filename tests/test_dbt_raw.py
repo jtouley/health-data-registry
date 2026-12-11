@@ -124,7 +124,7 @@ def test_plugin_hands_dbt_the_latest_load_and_warns_when_there_is_none(
         identifier="toy_cases",
         schema="raw",
         database=None,
-        meta={"source_fields": FIELDS},
+        meta={"source_fields": FIELDS, "live_only": False},
         tags=[],
     )
     with pytest.raises(RuntimeError, match="no DuckDB connection yet"):
@@ -141,7 +141,9 @@ def test_plugin_hands_dbt_the_latest_load_and_warns_when_there_is_none(
         new,
     )
     assert capsys.readouterr().err == ""
-    other = SourceConfig(name="raw", identifier="toy_other", schema="raw", database=None, meta={}, tags=[])
+    other = SourceConfig(
+        name="raw", identifier="toy_other", schema="raw", database=None, meta={"live_only": False}, tags=[]
+    )
     assert plugin.load(other).fetchall() == []
     assert capsys.readouterr().err.startswith("WARNING: toy_other has no load in the lake at ")
     assert Plugin(name="x", plugin_config={}).lake == Path("../lake")

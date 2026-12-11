@@ -559,6 +559,12 @@ def test_dbt_reads_a_live_only_source_only_from_a_synthetic_fixture_without_a_pi
         plugin.load(config)  # the plugin reads meta.live_only from the generated raw source
     # A stored source's load is not held to the fixture markers.
     assert dbt_raw.load_sql(lake, ds_id, fields, live_only=False)[1] is None
+    # A raw source whose mark is lost, misspelled or not a boolean fails closed rather than reading as stored.
+    for bad in ({"source_fields": fields}, {"source_fields": fields, "liveonly": True},
+                {"source_fields": fields, "live_only": "false"}, {"source_fields": fields, "live_only": None}):  # fmt: skip
+        config = SourceConfig(name="raw", identifier=ds_id, schema="raw", database=None, meta=bad, tags=[])
+        with pytest.raises(dbt_raw.LiveOnlyLoadRefused, match="read live only"):
+            plugin.load(config)
 
 
 def test_dbt_refuses_a_pinned_live_only_load_that_is_no_longer_synthetic(tmp_path: Path) -> None:

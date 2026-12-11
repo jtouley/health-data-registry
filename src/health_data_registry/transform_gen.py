@@ -225,9 +225,10 @@ def raw_sources(registry: Registry) -> str:
             "updated_field": ds.contract.raw_load.updated_field,
             "plugin": "hdr_raw",
             "source_fields": fields,
+            # On every raw source, true or false: dbt_raw's plugin refuses a source without it, so a mark lost or
+            # misspelled fails closed rather than reading a restricted source's load as a stored one's.
+            "live_only": is_live_only(ds),
         }
-        if is_live_only(ds):
-            meta["live_only"] = True
         tables.append(
             {
                 "name": ds.id,
@@ -809,11 +810,15 @@ def mart_may_be_empty(contract: Contract, registry: Registry) -> frozenset[str]:
     declared = {c.name for c in columns if c.may_be_empty}
     # A flag's meaning (derived_columns: <flag>_meaning) is empty wherever the flag is, so it inherits the flag's.
     declared |= {f"{c.name}_meaning" for c in columns if c.may_be_empty and c.flag_codes}
-    return frozenset(
-        str(p["name"])
-        for p in _mart_properties(contract)
-        if (p.get("sourceField") or p.get("name")) == p.get("name") and p.get("name") in declared
-    )
+    out = set()
+    for p in _mart_properties(contract):
+        custom = _custom_props(p)  # sourceField and derivedBy are custom properties, as mart_sql reads them
+        name = str(p.get("name") or "")
+        # Only a pass-through under the same name: a column the mart derives, or fills from another input
+        # column, keeps its warning even when it shares a declared flag's name.
+        if DERIVED_BY not in custom and str(custom.get("sourceField") or name) == name and name in declared:
+            out.add(name)
+    return frozenset(out)
 
 
 def mart_input(contract: Contract) -> str:
@@ -1653,14 +1658,41 @@ def _unliteral(value: str) -> str:
     return value[1:-1].replace("''", "'")
 
 
+# The keys each data test the live read runs may carry, beside its name. Anything else (a `where`, `error_if`,
+# `warn_if` or `limit` config, a dbt_expectations `group_by` or `row_condition`) would make dbt's check and the
+# live read's differ, so it stops `make contracts` until live.mart_rules runs it the same way.
+_TEST_KEYS = frozenset({"name", "config", "arguments"})
+_CONFIG_KEYS = frozenset({"severity"})
+_ARGUMENT_KEYS = {
+    _ROW_COUNT_TEST: frozenset({"compare_model"}),
+    "accepted_values": frozenset({"values", "quote"}),
+    "not_all_empty": frozenset(),
+    "one_row_per_key": frozenset({"columns"}),
+}
+
+
 def _check(model: str, test: Any, column: str | None) -> dict[str, Any]:
-    """One dbt data test from a generated mart schema as the live read runs it (live.mart_rules)."""
+    """One dbt data test from a generated mart schema as the live read runs it (live.mart_rules). A test kind,
+    config key or argument the live read doesn't run the way dbt does stops `make contracts`."""
     if not isinstance(test, dict) or len(test) != 1:
         raise ValueError(f"{model}: a data test is not one named test: {test!r}")
     ((kind, spec),) = test.items()
     spec = dict(spec or {})
+    config = dict(spec.get("config") or {})
     args = dict(spec.get("arguments") or {})
-    severity = str((spec.get("config") or {}).get("severity") or "error")
+    if kind not in _ARGUMENT_KEYS:
+        # Every test dbt runs on the mart must run on the live read too (hard rule 2: a check that never ran
+        # blocks), so a kind the live read can't run stops `make contracts` rather than going unrun.
+        raise ValueError(f"{model}: the live read can't run its data test {kind!r}; teach live.mart_rules it")
+    extra = sorted(
+        (set(spec) - _TEST_KEYS) | (set(config) - _CONFIG_KEYS) | (set(args) - _ARGUMENT_KEYS[kind])
+    )
+    if extra:
+        raise ValueError(
+            f"{model}: its data test {kind!r} sets {', '.join(map(str, extra))}, which the live read doesn't apply, "
+            "so the two would check different things; teach live.mart_rules it"
+        )
+    severity = str(config.get("severity") or "error")
     out: dict[str, Any] = {"id": str(spec.get("name") or ""), "severity": severity}
     if kind == _ROW_COUNT_TEST and column is None:
         found = _REF.fullmatch(str(args.get("compare_model") or ""))
@@ -1668,19 +1700,16 @@ def _check(model: str, test: Any, column: str | None) -> dict[str, Any]:
             raise ValueError(f"{model}: its row-count test compares with no ref(): {args!r}")
         out |= {"test": "rows_match", "compare": found.group(1)}
     elif kind == "accepted_values" and column is not None and args.get("quote") is False:
-        out |= {
-            "test": "accepted_values",
-            "column": column,
-            "values": [_unliteral(str(v)) for v in args["values"]],
-        }
+        values = args.get("values")
+        if not isinstance(values, list) or not values:
+            raise ValueError(f"{model}.{column}: its accepted-values test lists no values")
+        out |= {"test": "accepted_values", "column": column, "values": [_unliteral(str(v)) for v in values]}
     elif kind == "not_all_empty" and column is not None:
         out |= {"test": "not_all_empty", "column": column}
     elif kind == "one_row_per_key" and column is None:
         out |= {"test": "one_row_per_key", "columns": [str(c) for c in args.get("columns") or []]}
     else:
-        # Every test dbt runs on the mart must run on the live read too (hard rule 2: a check that never ran
-        # blocks), so a kind the live read can't run stops `make contracts` rather than going unrun.
-        raise ValueError(f"{model}: the live read can't run its data test {kind!r}; teach live.mart_rules it")
+        raise ValueError(f"{model}: the live read can't run its data test {kind!r} in this form: {spec!r}")
     if not out["id"] or severity not in ("error", "warn"):
         raise ValueError(f"{model}: data test {kind!r} needs a name and an error or warn severity")
     return out
@@ -1690,7 +1719,11 @@ def mart_checks(yml: str) -> list[dict[str, Any]]:
     """Every data test and not-null constraint dbt runs on a generated mart (its schema YAML, as `make contracts`
     writes it), in the form the live read runs them in memory (live.mart_rules): the row count against
     intermediate, each declared status's accepted values, each enforced not-null column, and the warnings
-    (not_all_empty, one_row_per_key). Read from the YAML itself, so the two can't list different checks."""
+    (not_all_empty, one_row_per_key). Read from the YAML itself, so the two can't list different checks.
+
+    A data test's id is its dbt test name. A not-null column is an enforced contract constraint in dbt, which fails
+    the model's build and reports no test, so its check takes the id <model>_<column>_not_null here; the live read
+    turns that build-time constraint into a check (a caveat when it fails, hard rule 2)."""
     (model,) = (yaml.safe_load(yml) or {}).get("models") or [None]
     if not isinstance(model, dict):
         raise ValueError("a mart schema must describe exactly one model")

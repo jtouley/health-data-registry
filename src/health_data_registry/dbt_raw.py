@@ -346,9 +346,16 @@ class Plugin(BasePlugin):
                 control_plane_sql(self.root, source_config.identifier, self.control_plane)
             )
         fields = [str(f) for f in source_config.meta.get("source_fields") or []]
-        # transform_gen marks each live-only source; any value but an absent or false one is held to the fixture
-        # markers, so a mistyped mark fails closed. Both readers take it as a required argument.
-        live_only = bool(source_config.meta.get("live_only"))
+        # transform_gen writes live_only, true or false, on every raw source. A missing or non-boolean mark (a
+        # misspelled key, a lost line) fails the build rather than reading the load as a stored source's, and both
+        # readers take it as a required argument.
+        live_only = source_config.meta.get("live_only")
+        if not isinstance(live_only, bool):
+            raise LiveOnlyLoadRefused(
+                f"{source_config.identifier}: its raw source doesn't say whether it is read live only "
+                f"(meta.live_only is {live_only!r}, not true or false), so dbt does not read it; regenerate the "
+                "raw sources (make contracts)"
+            )
         if self.inputs is not None and self.copies is not None:
             sql, warning = pinned_sql(
                 self.lake,

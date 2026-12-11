@@ -30,8 +30,9 @@ from typing import Any
 import duckdb
 import yaml
 
-from health_data_registry.quality import QualityReport, Rule, run_rules
+from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, run_rules
 from health_data_registry.registry import Dataset
+from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
 from health_data_registry.store import Manifest, RawFetch
 
@@ -177,10 +178,15 @@ def models_for(ds: Dataset) -> list[dict[str, Any]]:
         raise LiveModelsUnavailable(
             f"{ds.id}: its compiled models are not staging, intermediate and mart in order"
         )
-    if not isinstance(models[2].get("checks"), list) or not models[2]["checks"]:
+    checks = models[2].get("checks")
+    if not isinstance(checks, list) or not any(
+        isinstance(c, dict) and c.get("test") == "rows_match" for c in checks
+    ):
+        # make contracts writes the row-count check on every live mart (transform_gen.mart_checks); a file without
+        # it is stale or edited, and the one check that catches a dropped row would go unrun.
         raise LiveModelsUnavailable(
-            f"{ds.id}: its compiled mart carries none of its data checks, so it can't be read live until its "
-            "models are regenerated (make contracts)"
+            f"{ds.id}: its compiled mart doesn't carry its data checks (its row count against the publisher's rows "
+            "among them), so it can't be read live until its models are regenerated (make contracts)"
         )
     return models
 
@@ -195,55 +201,77 @@ _DIMENSIONS = {
 }
 
 
+_COLUMN_CHECKS = frozenset({"not_null", "accepted_values", "not_all_empty"})
+
+
 def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
-    """One of a mart's dbt tests (transform_gen.mart_checks) as a quality rule over the mart table: a count of the
-    rows that break it, which must be 0, as dbt's test passes when it returns no rows. Its id is the dbt test's
-    name, so the record names the same check the fixture build runs."""
+    """One of a mart's dbt tests (transform_gen.mart_checks) as a quality rule over the mart table, which passes
+    when dbt's test would. A count of the rows that break it, which must be 0, except not_all_empty, which counts
+    the rows with a value and must find one (an empty table passes, as in dbt). Its id is the dbt test's name, or
+    for a not-null column (an enforced constraint in dbt, not a test) <mart>_<column>_not_null. Each query passes
+    query_sql's guard here, before it runs, over the mart's own columns and the source's own intermediate only."""
     kind, sev = check.get("test"), check.get("severity")
-    col = _q(str(check.get("column") or ""))
+    column = check.get("column")
+    if kind in _COLUMN_CHECKS and not (isinstance(column, str) and column):
+        raise LiveModelsUnavailable(f"{mart}: its {kind} check names no column")
+    col = _q(str(column or ""))
     count = "SELECT count(*) FROM {object}"  # joined from parts: quoted identifiers and literals only
+    comparator, bound, names = "mustBe", 0, [str(column)] if column else []
     if kind == "rows_match":
         if check.get("compare") != inter:  # only the source's own intermediate, never a relation from a file
             raise LiveModelsUnavailable(f"{mart}: its row-count check compares with {check.get('compare')!r}")
         query = " ".join(("SELECT abs((" + count + ") - (SELECT count(*) FROM", _q(inter) + "))"))
-        what = "The answer table does not have one row per row the publisher sent (after staging)."
+        what = "Rows the answer table has more or fewer than the publisher sent (after staging)"
     elif kind == "not_null":
         query = " ".join((count, "WHERE", col, "IS NULL"))
-        what = f"Some rows have no value in {check['column']}, which every row must have."
+        what = f"Rows with no value in {column}, which every row must have"
     elif kind == "accepted_values":
         listed = ", ".join("'" + str(v).replace("'", "''") + "'" for v in check.get("values") or [])
         if not listed:
-            raise LiveModelsUnavailable(
-                f"{mart}: its accepted-values check on {check.get('column')} lists none"
-            )
+            raise LiveModelsUnavailable(f"{mart}: its accepted-values check on {column} lists none")
         query = " ".join((count, "WHERE", col, "IS NOT NULL AND", col, "NOT IN (" + listed + ")"))
-        what = f"Some rows have a value in {check['column']} that the source's contract does not declare."
+        what = f"Rows with a value in {column} that the source's contract does not declare"
     elif kind == "not_all_empty":
+        # dbt's not_all_empty fails only a table with rows whose column is all empty: an empty table counts as 1.
         query = " ".join(
-            ("SELECT CASE WHEN count(*) > 0 AND count(" + col + ") = 0 THEN 1 ELSE 0 END", "FROM {object}")
+            ("SELECT CASE WHEN count(*) = 0 THEN 1 ELSE count(" + col + ") END", "FROM {object}")
         )
-        what = f"No row has a value in {check['column']}."
+        comparator, what = "mustBeGreaterThan", f"Rows with a value in {column}"
     elif kind == "one_row_per_key":
         names = [str(c) for c in check.get("columns") or []]
         if not names:
             raise LiveModelsUnavailable(f"{mart}: its one-row-per-key check names no columns")
         keys = ", ".join(map(_q, names))
         query = " ".join(
-            ("SELECT count(*) FROM (SELECT", keys, "FROM {object} GROUP BY ALL HAVING count(*) > 1)")
+            (
+                "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM {object} GROUP BY",
+                keys,
+                "HAVING count(*) > 1)",
+            )
         )
-        what = f"Some rows repeat a key that should appear once (key: {', '.join(names)})."
+        what = f"Rows that share their key with another row (key: {', '.join(names)})"
     else:
         raise LiveModelsUnavailable(f"{mart}: the live read can't run its data check {kind!r}")
     if not check.get("id") or sev not in ("error", "warn"):
         raise LiveModelsUnavailable(f"{mart}: a data check needs a name and an error or warn severity")
+    try:  # the guard contract rules pass when the contract loads: allowlisted functions, these relations only
+        guard_sql(
+            query.replace("{object}", GUARD_TABLE),
+            allowed_tables={GUARD_TABLE: frozenset(names), inter: frozenset()},
+            # rows_match compares two counts, each a scalar subquery: no rows are lined up between them.
+            declared_joins=frozenset({frozenset({GUARD_TABLE, inter})}),
+        )
+    except SqlRefused as e:
+        raise LiveModelsUnavailable(f"{mart}: its {kind} check is not a query the guard accepts ({e})") from e
     return Rule(
         id=str(check["id"]),
         kind="sql",
         description=what,
         dimension=_DIMENSIONS[str(kind)],
         severity=str(sev),
-        comparator="mustBe",
-        bound=0,
+        comparator=comparator,
+        bound=bound,
+        column=column if isinstance(column, str) and column else None,
         query=query,
     )
 
