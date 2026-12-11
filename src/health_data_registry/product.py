@@ -129,6 +129,22 @@ def load_ports(root: Path) -> dict[str, Port]:
     return ports
 
 
+def port_view_columns(model: str, columns: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A product port's dbt columns, for the view it is built as. A view takes no constraints (dbt-duckdb warns and
+    drops them), so each column's not_null constraint, the only one generated, becomes a not_null data test there,
+    an error like the constraint it replaces (#627's review)."""
+    out = []
+    for column in columns:
+        col = {k: v for k, v in column.items() if k != "constraints"}
+        if column.get("constraints"):
+            col["data_tests"] = [
+                {"not_null": {"name": f"{model}_{col['name']}_not_null"}},
+                *col.get("data_tests", []),
+            ]
+        out.append(col)
+    return out
+
+
 def check_port_rows(
     port_id: str,
     cond: Mapping[str, Any],
