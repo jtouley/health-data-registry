@@ -1,0 +1,239 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_arln_cauris
+name: ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Antifungal resistance among Candida auris isolates tested by CDC's Antimicrobial Resistance Laboratory Network, by drug, year and state, as published on CDC's AR & Patient Safety Portal."
+  usage: "Read the isolates tested, the resistant isolates and the share resistant for one drug, year and place. Never add rows across drugs (one isolate is tested against several) and never add the United States row to the states."
+  limitations: "A convenience sample of isolates, not cases or people; resistance by CDC's tentative breakpoints; the data dictionary and technical appendix the portal links to were unavailable (404) on 2026-12-05."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/mdwz-ar4b", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mdwz-ar4b.json", description: "Socrata metadata (no column descriptions, no licence; read 2026-12-05)"}
+    - {type: businessDefinition, url: "https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris", description: "CDC's AR Lab Network C. auris profile: breakpoints, what the network tests, footnotes (read 2026-12-05)"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/mdwz-ar4b.json
+schema:
+  - name: cdc_arln_cauris
+    physicalName: cdc_arln_cauris
+    physicalType: table
+    logicalType: object
+    description: "One row per antifungal drug (or CDC's combined category) x year x place: the United States, a state or DC, or a row with no state (geography 354). 1,250 rows on 2026-12-05, 2016 to 2024."
+    dataGranularityDescription: "drug x year x geography"
+    customProperties:
+      - property: totalRows
+        value: "state_abbreviation = 'US'"
+        description: "The United States row (region 'National', geography 69). For every drug and year its isolates tested equal the sum of the state and DC rows plus the row with no state (geography 354): checked with SoQL on 2026-12-05 (for example Fluconazole 2024: 7,755 + 24 = 7,779), an exact structural fact."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: drug
+          period: year
+          provisionalFlag: null
+        description: "The whole table is one organism, Candida auris; the drug column names the antifungal (or combined category) resistance is read against. No case definition: the rows count isolates tested, not cases. Period is the specimen collection year (CDC's profile page)."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+      - id: one_row_per_drug_year_place
+        dimension: uniqueness
+        severity: warn
+        type: sql
+        description: "One row per drug, year and geography: observed on 2026-12-05 (no repeated drugid, eventyearid and geographyid), not a key the publisher states, so a warning."
+        query: "SELECT COUNT(*) FROM (SELECT drugid, eventyearid, geographyid FROM {object} GROUP BY drugid, eventyearid, geographyid HAVING COUNT(*) > 1)"
+        mustBe: 0
+    properties:
+      - name: antifungal_class
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The antifungal class of the drug, as CDC writes it: Azole, Echinocandin, Polyene, or 'Pan R' for the pan-resistant row (resistant to all three classes)."
+        enum: [{value: Azole}, {value: Echinocandin}, {value: Polyene}, {value: "Pan R"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: antifungal_class}
+      - name: drug
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The antifungal resistance is read against, as CDC writes it: Fluconazole (tentative breakpoint MIC 32 µg/mL or more), Anidulafungin or Micafungin (4 or more), Amphotericin B (2 or more), 'Micafungin Or Anidulafungin' (resistant to either echinocandin) or 'Pan Resistant' (resistant to all three classes). Breakpoints from CDC's C. auris profile page; neither FDA nor CLSI has set breakpoints for C. auris."
+        enum: [{value: Fluconazole}, {value: Anidulafungin}, {value: Micafungin}, {value: "Micafungin Or Anidulafungin"}, {value: "Amphotericin B"}, {value: "Pan Resistant"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: drug}
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Year of specimen collection (CDC: 'Year classification is defined by specimen collection date'). 2016 to 2024 on 2026-12-05; the portal shows 2017 to 2024."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+      - name: state_abbreviation
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Two-letter postal code of the state, DC, or 'US' for the United States row. Empty on the rows with no state (geography 354)."
+        examples: ["MI", "NY", "US"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: state_abbreviation}
+      - name: region
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The AR Lab Network region the state belongs to, as CDC writes it (Central, Mid-Atlantic, Midwest, Mountain, Northeast, Southeast, West), or 'National' on the United States row. These are the network's own regions (map: https://www.cdc.gov/antimicrobial-resistance-laboratory-networks/php/about/domestic.html), not census regions. Empty for DC and the rows with no state."
+        enum: [{value: Central}, {value: Mid-Atlantic}, {value: Midwest}, {value: Mountain}, {value: National}, {value: Northeast}, {value: Southeast}, {value: West}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: region}
+      - name: number_of_isolates
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Number of C. auris isolates the AR Lab Network tested against the drug in the year and place: isolates, not people or cases."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: number_of_isolates}
+          - {property: unit, value: "isolates"}
+        quality:
+          - id: total_isolates_staging_to_intermediate
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: total_matches, model: intermediate, compare: staging}
+            dimension: consistency
+            severity: error
+            description: "The total isolates tested, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds the total rows to their parts)."
+          - id: isolates_positive
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 1}
+            dimension: conformity
+            severity: warn
+            description: "A row reports isolates that were tested, so at least one (observed minimum 1 on 2026-12-05); a warning, since CDC states no rule."
+      - name: number_of_resistant_isolates
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "How many of the tested isolates had a minimum inhibitory concentration at or above CDC's tentative breakpoint for the drug (for the combined rows: resistant to either echinocandin, or to all three classes)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: number_of_resistant_isolates}
+          - {property: unit, value: "isolates"}
+        quality:
+          - id: resistant_not_above_tested
+            dimension: consistency
+            severity: error
+            type: sql
+            description: "Resistant isolates are some of the tested isolates, so never more than them (an exact structural fact of a count of a subset)."
+            query: "SELECT COUNT(*) FROM {object} WHERE number_of_resistant_isolates > number_of_isolates"
+            mustBe: 0
+      - name: percent_resistant
+        physicalType: DOUBLE
+        logicalType: number
+        required: true
+        description: "Share of the tested isolates that were resistant, published as a proportion from 0 to 1 (resistant / tested) despite its name, and read as published, never rescaled."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: percent_resistant}
+          - {property: unit, value: "proportion (0-1)"}
+          - property: measureMeaning
+            value:
+              is: "CDC's share of the C. auris isolates the AR Lab Network tested against one antifungal (or CDC's combined echinocandin or pan-resistant category) in one year and place that were resistant by CDC's tentative breakpoints, as CDC published it: a proportion from 0 to 1 (resistant / tested)."
+              isNot: "Not a count or rate of C. auris cases, infections or colonised people, and not a percent: isolates are a convenience sample of clinical, surveillance and outbreak specimens chosen by each state's priorities. Breakpoints are CDC's tentative ones, not FDA or CLSI breakpoints or clinical trial outcomes. Never added across drugs, places or years."
+        quality:
+          - id: share_matches_counts
+            dimension: accuracy
+            severity: error
+            type: sql
+            description: "The share equals resistant / tested: every row matched within 0.0001 on 2026-12-05 (an exact structural fact of the published values, the column's only definition)."
+            query: "SELECT COUNT(*) FROM {object} WHERE abs(percent_resistant - 1.0 * number_of_resistant_isolates / number_of_isolates) > 0.0001"
+            mustBe: 0
+          - id: share_between_0_and_1
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0, max: 1}
+            dimension: conformity
+            severity: error
+            description: "A share of tested isolates, so from 0 to 1."
+      - name: classid
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "CDC's own numeric identifier for the antifungal class (one per class on 2026-12-05). An identifier, never a number to compute with."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: classid}
+      - name: drugid
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "CDC's own numeric identifier for the drug or combined category (one per drug on 2026-12-05). An identifier, never a number to compute with."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: drugid}
+      - name: eventyearid
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "CDC's own numeric identifier for the year (301 for 2016 to 309 for 2024 on 2026-12-05). An identifier, never a number to compute with."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: eventyearid}
+      - name: geographyid
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "CDC's own numeric identifier for the place: one per state, DC and the United States (69), and 354 for the rows with no state. An identifier, never a number to compute with."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: geographyid}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "CDC. Antimicrobial Resistance & Patient Safety Portal (AR&PSP) AR Lab Network Data: ARPSP C. Auris. Atlanta, Georgia: U.S. Department of Health and Human Services, CDC. https://data.cdc.gov/d/mdwz-ar4b"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load: CDC's profile page says later testing 'may result in changes or corrections to data reported on PSP', so earlier years can change."
+  - {property: geographyBasis, value: "unresolved: the state of the submitting laboratory's jurisdiction is not stated: whether a row's state is where the patient was, the facility, or the public health lab is an open question"}
+  - {property: unreliableRule, value: {kind: none, description: "None in this table: CDC's portal leaves out states with fewer than 5 isolates tested from its charts, but this dataset publishes them (Michigan 2021: 2 tested). See openQuestions."}}
+  - property: openQuestions
+    value:
+      - "Freshness: the publisher's own last-update time (Socrata rowsUpdatedAt) is not stored, so load_within_refresh times our latest load against the annual cadence, not the publisher's update."
+      - "Licence: the Socrata metadata names no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
+      - "Codebook: CDC's profile page links a data dictionary and a technical appendix (PSP-Data-Dictionary - C. auris.docx, ARLN-PSP-Technical_Appendix - C. auris.docx under arpsp.cdc.gov/resources/), both 404 on 2026-12-05. Column meanings here come from the profile page and the data's own structure."
+      - "The rows with no state (geographyid 354, 54 rows): isolates not attributed to a state? Not stated. They count in the United States total (checked) and are kept as published."
+      - "Small numbers: the portal's charts leave out states with fewer than 5 isolates tested; this table keeps them. Should answers flag a share from fewer than 5 isolates as the portal does? A maintainer's declaration would set unreliableRule."
+      - "Which state a row belongs to: the patient's, the facility's, or the submitting public health laboratory's? Not stated (geographyBasis is unresolved until then, so rows are not keyed to GBD locations)."
+      - "Years: the table has 2016 (30 isolates in the US row), but the portal's page says 2017 to 2024. Is 2016 complete?"
+      - "2021 'did not undergo annual data validation with participating labs' (CDC footnote). Should a 2021 answer carry that? Kept as a caveat for now."
+      - "Is the latest year final, or can a later load change it? CDC: supplementary testing 'may result in changes or corrections'."
+      - "Proposed GBD key (catalog gbd.causes): Candida auris to 'Other infectious diseases' with pathogen 'Candida spp.', as cdc_nndss_weekly does. Maintainer to confirm."

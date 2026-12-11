@@ -31,12 +31,12 @@
 # main, so every line of code that runs beside the plaintext was reviewed.
 #
 # Owner steps (docs/dev/automation.md): create the environment `eval` with deployment branches "main" only (the
-# inputs job refuses to run without it), add the maintainer as a required reviewer, and add EVAL_TEST_KEY (the age
-# identity: its AGE-SECRET-KEY-1... line, or the whole file age-keygen writes, whose "#" comment lines are
-# skipped; anything else is refused, and only the key line reaches age), ANTHROPIC_API_KEY and, for a source in
-# the ops dataset, EVAL_HF_TOKEN (read access to <owner>/health-data-registry-ops-eval). Add the environment
-# variable (not a secret) EVAL_MODEL: the id of the model that answers; the driver has no default. Docs:
-# eval/README.md.
+# inputs job refuses to run without it), with no required reviewer (the maintainer's decision of 9 Dec 2026), and
+# add EVAL_TEST_KEY (the age identity: its AGE-SECRET-KEY-1... line, or the whole file age-keygen writes, whose "#"
+# comment lines are skipped; anything else is refused, and only the key line reaches age), ANTHROPIC_API_KEY and,
+# for a source in the ops dataset, EVAL_HF_TOKEN (read access to <owner>/health-data-registry-ops-eval). Add the
+# environment variable (not a secret) EVAL_MODEL: the id of the model that answers; the driver has no default.
+# Docs: eval/README.md.
 name: Sealed TEST eval
 
 on:
