@@ -484,3 +484,27 @@ def test_a_carried_source_keeps_its_earlier_build_as_a_record_only(tmp_path: Pat
     assert (got["release_id"], got["run_date"]) == ("new", RUN) and (
         folder / "README.md"
     ).read_text() == "card"
+
+
+def test_the_hosted_engine_answers_from_a_live_source_beside_one_not_live(tmp_path: Path) -> None:
+    """#713: on the hosted server (require_live) get_rate picked cdc_nndss_annual_tables, which isn't live, and
+    refused, though cdc_nndss_weekly (live) answers. The real registry's served set: a source not live is left out
+    with a note naming it (hard rule 2), and the live one answers."""
+    from health_data_registry import analysis
+    from tests.smoke.fixtures import build_journey
+
+    j = build_journey(tmp_path)
+    reg = j.registry
+    assert reg.get("cdc_nndss_weekly").golive.served_hosted
+    assert not reg.get("cdc_nndss_annual_tables").golive.served_hosted
+    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False, require_live=True)
+    out = analysis.get_rate(
+        reg, eng, condition="Candida auris", year=2024, locations=["Michigan"], fmt="json"
+    )
+    assert isinstance(out, dict) and "refused" not in out, out
+    assert {r[11] for r in out["rows"]} == {"cdc_nndss_weekly"}
+    said = [n for n in out["notes"] if "cdc_nndss_annual_tables" in n]
+    assert said and "isn't live on this server yet" in said[0] and "just now" not in said[0]
+    two = analysis.compare_rates(reg, eng, condition="Candida auris", location="Michigan", year=2024,
+                                 other_year=2023, fmt="json")  # fmt: skip
+    assert isinstance(two, dict) and two.get("refused") != "not_live", two

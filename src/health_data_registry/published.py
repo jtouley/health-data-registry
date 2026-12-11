@@ -31,7 +31,6 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     message,
-    plain,
     provenance_note,
     series_for,
 )
@@ -325,16 +324,14 @@ class _Run:
         self, engine: Engine, ds: Dataset, s: Series, locations: Sequence[str], start: int | None,
         end: int | None, **kw: Any,
     ) -> list[Point]:  # fmt: skip
-        from health_data_registry.analysis import SOURCE_UNAVAILABLE  # analysis imports this module
+        from health_data_registry.analysis import SOURCE_UNAVAILABLE, left_out  # analysis imports this module
 
         try:
             got, missing = read(engine, ds, s, locations, start, end, **kw)
         except QueryRefused as e:  # one source that can't be read just now never ends the others' answers
             if e.code not in SOURCE_UNAVAILABLE:
                 raise
-            self.notes.append(
-                f"'{s.label}' ({ds.id}) was left out of this answer because it couldn't be read just now: {plain(e)}"
-            )
+            self.notes.append(left_out(f"'{s.label}' ({ds.id})", e))
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
         if got:

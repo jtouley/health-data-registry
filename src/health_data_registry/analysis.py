@@ -570,8 +570,19 @@ SOURCE_UNAVAILABLE = frozenset({
     "publisher_unreachable", "publisher_bad_table", "quality_not_run", "no_snapshot", "lake_unverified",
     "private_store_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
-    "not_reproducible",
+    "not_reproducible", "not_live",
 })  # fmt: skip
+
+
+def left_out(title: str, e: QueryRefused) -> str:
+    """Why one source was left out of an answer others give, in plain words. A source that isn't live on this server
+    is named as such (hard rule 2: shown, never hidden), with no "just now": waiting won't change it."""
+    if e.code == "not_live":
+        return (
+            f"{title} also holds this, but isn't live on this server yet, so it was left out of this answer; it "
+            "is listed with list_sources, marked not yet live."
+        )
+    return f"{title} was left out of this answer because it couldn't be read just now: {plain(e)}"
 
 
 class Unread:
@@ -587,10 +598,7 @@ class Unread:
         if e.code not in SOURCE_UNAVAILABLE:
             raise e
         self.first = self.first or e
-        self.why.setdefault(
-            ds.id, f"{ds.entry.title} ({ds.id}) was left out of this answer because it couldn't be read just now: "
-            f"{plain(e)}"
-        )  # fmt: skip
+        self.why.setdefault(ds.id, left_out(f"{ds.entry.title} ({ds.id})", e))
 
     def notes(self) -> list[str]:
         return list(self.why.values())
