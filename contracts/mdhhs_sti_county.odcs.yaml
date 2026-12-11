@@ -1,0 +1,570 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_sti_county
+name: "Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024 (MDHHS)"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Reported cases, and MDHHS's rates per 100,000, of chlamydia, gonorrhea, primary and secondary syphilis and all\
+    \ syphilis among Michigan residents, by sex, for Michigan and each of its 83 counties, each year from 2001 to 2024, as\
+    \ MDHHS prints them in its interactive STI trend tables (Michigan Disease Surveillance System, Bureau of HIV and STI Programs)."
+  usage: "Read one place's figure for one infection, sex and year, or compare a county with Michigan's own row. Never add\
+    \ counties to make Michigan, never add rates, and never add Male and Female to make Total (Total includes unknown sex).\
+    \ Read live from MDHHS for each question, only the pages its places need; never stored."
+  limitations: "Residents' cases by county of residence. Crude rates, not age-adjusted. Rates MDHHS marks '*' are not printed.\
+    \ The margin printed after each rate is not defined in MDHHS's notes. michigan.gov's terms forbid copying, so nothing\
+    \ is kept after the answer."
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=0&AreaType=S&ActiveGender=T&Stat=N"
+    description: "Michigan's case page: the table, its notes and its heading (read 2026-12-11)"
+  - type: businessDefinition
+    url: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=0&AreaType=S&ActiveGender=T&Stat=R"
+    description: "Michigan's rate page, whose notes define the rate's denominator, the asterisk and the dash (read 2026-12-11)"
+  - type: businessDefinition
+    url: "https://www.michigan.gov/HIVSTI"
+    description: "MDHHS Bureau of HIV and STI Programs, which links the tables"
+  - type: termsOfUse
+    url: "https://www.michigan.gov/som/footer/policies"
+    description: "michigan.gov's policies: copying needs the State's prior written permission (read 2026-12-11)"
+servers:
+- id: vitalstats_michigan_gov
+  server: vitalstats.michigan.gov
+  type: https
+  location: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp"
+  description: "Server-rendered HTML, one page per place (Michigan, or one county) and statistic (cases, or rates): 168 pages\
+    \ in all. Each page has one table (id TC) with a year column for each of 2001 to 2024; a spanning row names each infection's\
+    \ block (section_rows), and the page's heading names the place (page_fields). A read fetches only the pages its question's\
+    \ places need, at least 10 s apart, and keeps their bytes in memory only. The html_table adapter reads every cell as printed;\
+    \ staging then pivots each printed row into one row per year (wide_to_long, structural) and cuts each rate cell at the\
+    \ separator MDHHS's server sends (U+FFFD, where the page means '±') into the rate and its margin, both as printed. No\
+    \ value is changed, computed or dropped."
+schema:
+- name: mdhhs_sti_county
+  physicalName: mdhhs_sti_county
+  physicalType: table
+  logicalType: object
+  description: "One row per page, printed table row and year: on each page 4 infections x (Total, Male, Female, and on the\
+    \ case pages Female/Male Ratio) rows plus a blank footer row, each pivoted into 24 years (2001-2024)."
+  dataGranularityDescription: place x statistic x printed row (infection x sex) x year
+  customProperties:
+  - property: totalRows
+    value: "sex = 'Total' OR (area_type = 'S' AND sex IN ('Male', 'Female'))"
+    description: "Two kinds of total, each kept and never added again: a Total row is both sexes including unknown sex (MDHHS's\
+      \ notes: 'Total (Both Sexes) category includes records with unknown sex'), so it is more than Male plus Female when\
+      \ any sex is unknown; Michigan's Total, Male and Female rows (area_type S) are MDHHS's statewide figures, never the\
+      \ sum of the county rows (cases with no known county would be in Michigan's only). Michigan's Female/Male Ratio row\
+      \ is a ratio, not a total, and the blank footer row holds no figure."
+  - property: tableShape
+    value: frequency_table
+  - property: conformedDimensions
+    description: "The place this source covers (coverage.declared_coverage reads it): Michigan (US-26), whose 83 counties\
+      \ lie within it; the mart keys each county by its FIPS code (fct_mdhhs_sti_county.place_key). A question about another\
+      \ state or the whole country is not read from MDHHS."
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Michigan:
+            key: US-26
+            level: state
+  - property: idDimensions
+    value:
+      condition: section
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: year
+      provisionalFlag: null
+    description: "The infection is named by the section row above each block. MDHHS's pages give no case definition or case\
+      \ status (see openQuestions). Period is the calendar year. No year is marked provisional."
+  quality:
+  - id: one_row_per_page_row_and_year
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: "Grain: one row per page (place and statistic), printed row and year (an exact structural fact of the pages\
+      \ and the pivot)."
+    query: "SELECT COUNT(*) FROM (SELECT area_type, area_code, statistic, table_row, year FROM {object} GROUP BY ALL HAVING\
+      \ COUNT(*) > 1)"
+    mustBe: 0
+  - id: area_heading_names_the_listed_place
+    dimension: consistency
+    severity: error
+    type: sql
+    description: "The page's own heading names the place the catalog lists for its code: Michigan for S 0, and the county\
+      \ in MDHHS's alphabetical order for C 1 to 83 (checked on 2026-12-11 for 0, 42 Keweenaw and 82 Wayne). A heading naming\
+      \ another place means the codes moved: every row still carries the place its own page names, and a failed check puts\
+      \ a caveat beside the answer (on a live read a failed rule qualifies the answer; it does not hold it back) so the\
+      \ list is corrected."
+    query: "SELECT COUNT(*) FROM {object} WHERE NOT ends_with(regexp_replace(area_heading, ', \\d{4}-\\d{4}$', ''), CASE WHEN\
+      \ area_type = 'S' AND area_code = '0' THEN ' by Sex Michigan Residents' ELSE ' by Sex ' || CASE area_code WHEN '1' THEN\
+      \ 'Alcona County, Michigan Residents' WHEN '2' THEN 'Alger County, Michigan Residents' WHEN '3' THEN 'Allegan County,\
+      \ Michigan Residents' WHEN '4' THEN 'Alpena County, Michigan Residents' WHEN '5' THEN 'Antrim County, Michigan Residents'\
+      \ WHEN '6' THEN 'Arenac County, Michigan Residents' WHEN '7' THEN 'Baraga County, Michigan Residents' WHEN '8' THEN\
+      \ 'Barry County, Michigan Residents' WHEN '9' THEN 'Bay County, Michigan Residents' WHEN '10' THEN 'Benzie County, Michigan\
+      \ Residents' WHEN '11' THEN 'Berrien County, Michigan Residents' WHEN '12' THEN 'Branch County, Michigan Residents'\
+      \ WHEN '13' THEN 'Calhoun County, Michigan Residents' WHEN '14' THEN 'Cass County, Michigan Residents' WHEN '15' THEN\
+      \ 'Charlevoix County, Michigan Residents' WHEN '16' THEN 'Cheboygan County, Michigan Residents' WHEN '17' THEN 'Chippewa\
+      \ County, Michigan Residents' WHEN '18' THEN 'Clare County, Michigan Residents' WHEN '19' THEN 'Clinton County, Michigan\
+      \ Residents' WHEN '20' THEN 'Crawford County, Michigan Residents' WHEN '21' THEN 'Delta County, Michigan Residents'\
+      \ WHEN '22' THEN 'Dickinson County, Michigan Residents' WHEN '23' THEN 'Eaton County, Michigan Residents' WHEN '24'\
+      \ THEN 'Emmet County, Michigan Residents' WHEN '25' THEN 'Genesee County, Michigan Residents' WHEN '26' THEN 'Gladwin\
+      \ County, Michigan Residents' WHEN '27' THEN 'Gogebic County, Michigan Residents' WHEN '28' THEN 'Grand Traverse County,\
+      \ Michigan Residents' WHEN '29' THEN 'Gratiot County, Michigan Residents' WHEN '30' THEN 'Hillsdale County, Michigan\
+      \ Residents' WHEN '31' THEN 'Houghton County, Michigan Residents' WHEN '32' THEN 'Huron County, Michigan Residents'\
+      \ WHEN '33' THEN 'Ingham County, Michigan Residents' WHEN '34' THEN 'Ionia County, Michigan Residents' WHEN '35' THEN\
+      \ 'Iosco County, Michigan Residents' WHEN '36' THEN 'Iron County, Michigan Residents' WHEN '37' THEN 'Isabella County,\
+      \ Michigan Residents' WHEN '38' THEN 'Jackson County, Michigan Residents' WHEN '39' THEN 'Kalamazoo County, Michigan\
+      \ Residents' WHEN '40' THEN 'Kalkaska County, Michigan Residents' WHEN '41' THEN 'Kent County, Michigan Residents' WHEN\
+      \ '42' THEN 'Keweenaw County, Michigan Residents' WHEN '43' THEN 'Lake County, Michigan Residents' WHEN '44' THEN 'Lapeer\
+      \ County, Michigan Residents' WHEN '45' THEN 'Leelanau County, Michigan Residents' WHEN '46' THEN 'Lenawee County, Michigan\
+      \ Residents' WHEN '47' THEN 'Livingston County, Michigan Residents' WHEN '48' THEN 'Luce County, Michigan Residents'\
+      \ WHEN '49' THEN 'Mackinac County, Michigan Residents' WHEN '50' THEN 'Macomb County, Michigan Residents' WHEN '51'\
+      \ THEN 'Manistee County, Michigan Residents' WHEN '52' THEN 'Marquette County, Michigan Residents' WHEN '53' THEN 'Mason\
+      \ County, Michigan Residents' WHEN '54' THEN 'Mecosta County, Michigan Residents' WHEN '55' THEN 'Menominee County,\
+      \ Michigan Residents' WHEN '56' THEN 'Midland County, Michigan Residents' WHEN '57' THEN 'Missaukee County, Michigan\
+      \ Residents' WHEN '58' THEN 'Monroe County, Michigan Residents' WHEN '59' THEN 'Montcalm County, Michigan Residents'\
+      \ WHEN '60' THEN 'Montmorency County, Michigan Residents' WHEN '61' THEN 'Muskegon County, Michigan Residents' WHEN\
+      \ '62' THEN 'Newaygo County, Michigan Residents' WHEN '63' THEN 'Oakland County, Michigan Residents' WHEN '64' THEN\
+      \ 'Oceana County, Michigan Residents' WHEN '65' THEN 'Ogemaw County, Michigan Residents' WHEN '66' THEN 'Ontonagon County,\
+      \ Michigan Residents' WHEN '67' THEN 'Osceola County, Michigan Residents' WHEN '68' THEN 'Oscoda County, Michigan Residents'\
+      \ WHEN '69' THEN 'Otsego County, Michigan Residents' WHEN '70' THEN 'Ottawa County, Michigan Residents' WHEN '71' THEN\
+      \ 'Presque Isle County, Michigan Residents' WHEN '72' THEN 'Roscommon County, Michigan Residents' WHEN '73' THEN 'Saginaw\
+      \ County, Michigan Residents' WHEN '74' THEN 'St. Clair County, Michigan Residents' WHEN '75' THEN 'St. Joseph County,\
+      \ Michigan Residents' WHEN '76' THEN 'Sanilac County, Michigan Residents' WHEN '77' THEN 'Schoolcraft County, Michigan\
+      \ Residents' WHEN '78' THEN 'Shiawassee County, Michigan Residents' WHEN '79' THEN 'Tuscola County, Michigan Residents'\
+      \ WHEN '80' THEN 'Van Buren County, Michigan Residents' WHEN '81' THEN 'Washtenaw County, Michigan Residents' WHEN '82'\
+      \ THEN 'Wayne County, Michigan Residents' WHEN '83' THEN 'Wexford County, Michigan Residents' END END)"
+    mustBe: 0
+  - id: some_figures_printed
+    dimension: completeness
+    severity: error
+    type: sql
+    description: "Fill rate: an all-empty value column would pass every value check, so a read with any page carries at least\
+      \ one printed figure."
+    query: "SELECT CASE WHEN COUNT(*) = 0 THEN 0 WHEN COUNT(value) = 0 THEN 1 ELSE 0 END FROM {object}"
+    mustBe: 0
+  - id: figure_or_code_on_every_group_row
+    dimension: consistency
+    severity: error
+    type: sql
+    description: "Every row with a sex group carries either a figure or one of MDHHS's two codes: a cell with neither would\
+      \ be a code the contract doesn't describe (the read keeps it in value_flag, so this rule names it)."
+    query: "SELECT COUNT(*) FROM {object} WHERE sex IS NOT NULL AND value IS NULL AND (value_flag IS NULL OR trim(value_flag)\
+      \ NOT IN ('*', '-'))"
+    mustBe: 0
+  - id: counts_are_whole
+    dimension: conformity
+    severity: error
+    type: sql
+    description: On the case pages every printed figure except the Female/Male Ratio row is a whole number of cases.
+    query: "SELECT COUNT(*) FROM {object} WHERE statistic = 'N' AND sex IS DISTINCT FROM 'Female/Male Ratio' AND value IS\
+      \ NOT NULL AND value <> trunc(value)"
+    mustBe: 0
+  - id: margins_only_on_rates
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A margin is printed only after a rate (the rate pages); a margin on a case page means the layout changed.
+    query: "SELECT COUNT(*) FROM {object} WHERE statistic = 'N' AND (value_margin IS NOT NULL OR value_margin_flag IS NOT\
+      \ NULL)"
+    mustBe: 0
+  - id: margins_are_numbers
+    dimension: conformity
+    severity: warn
+    type: sql
+    description: "Every margin MDHHS prints after a rate is a number. Text that isn't one is kept as printed in value_margin_flag\
+      \ (the row and its rate are kept) and named here, since MDHHS's notes describe no code for the margin."
+    query: "SELECT COUNT(*) FROM {object} WHERE value_margin_flag IS NOT NULL"
+    mustBe: 0
+  properties:
+  - name: area_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The kind of place the page is for, as MDHHS's address names it: S for the State of Michigan, C for a county\
+      \ (metadata the html_table adapter adds from the page's address parameters, not a value printed in the table)."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: area_type
+    primaryKey: true
+    primaryKeyPosition: 1
+    enum:
+    - value: "S"
+    - value: "C"
+  - name: area_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "MDHHS's code for the place in the page's address: 0 for Michigan, 1 to 83 for a county in alphabetical order\
+      \ (metadata the adapter adds). The place itself is read from the page's own heading (area_heading), never from this\
+      \ code; the rule area_heading_names_the_listed_place checks the two agree."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: area_code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: statistic
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "Which page the row was read from, as MDHHS's address names it: N for the number of cases, R for the rate\
+      \ per 100,000 (metadata the adapter adds)."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: statistic
+    primaryKey: true
+    primaryKeyPosition: 3
+    enum:
+    - value: "N"
+    - value: "R"
+  - name: table_row
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: "The row's position among the table's body rows on its page, 1 for the first row under the first section\
+      \ (metadata the adapter adds). It keeps apart rows MDHHS printed alike (the blank footer row) and keeps the printed\
+      \ order; compare reads on place, statistic, section, sex and year, never on table_row."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: table_row
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: "The calendar year, 2001 to 2024, as printed in the table's header (MDHHS's pages cover 2001-2024, last updated\
+      \ 01/15/2026). Made by the structural wide-to-long step from the year columns."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: area_heading
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The page's heading as printed, naming the statistic and the place: e.g. 'Number of Chlamydia, Gonorrhea\
+      \ and Syphilis Cases by Sex Wayne County, Michigan Residents, 2001-2024' (metadata the adapter adds from the page's\
+      \ one h2)."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: area_heading
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The place, as the page's heading prints it before ' Residents': 'Michigan', or '<name> County, Michigan'\
+      \ (e.g. 'Wayne County, Michigan'). Metadata the adapter adds: the part of the heading the catalog's pattern keeps, exactly\
+      \ as printed; a heading that doesn't match stops the read."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: area_name
+    enum:
+    - value: Michigan
+    - value: "Alcona County, Michigan"
+    - value: "Alger County, Michigan"
+    - value: "Allegan County, Michigan"
+    - value: "Alpena County, Michigan"
+    - value: "Antrim County, Michigan"
+    - value: "Arenac County, Michigan"
+    - value: "Baraga County, Michigan"
+    - value: "Barry County, Michigan"
+    - value: "Bay County, Michigan"
+    - value: "Benzie County, Michigan"
+    - value: "Berrien County, Michigan"
+    - value: "Branch County, Michigan"
+    - value: "Calhoun County, Michigan"
+    - value: "Cass County, Michigan"
+    - value: "Charlevoix County, Michigan"
+    - value: "Cheboygan County, Michigan"
+    - value: "Chippewa County, Michigan"
+    - value: "Clare County, Michigan"
+    - value: "Clinton County, Michigan"
+    - value: "Crawford County, Michigan"
+    - value: "Delta County, Michigan"
+    - value: "Dickinson County, Michigan"
+    - value: "Eaton County, Michigan"
+    - value: "Emmet County, Michigan"
+    - value: "Genesee County, Michigan"
+    - value: "Gladwin County, Michigan"
+    - value: "Gogebic County, Michigan"
+    - value: "Grand Traverse County, Michigan"
+    - value: "Gratiot County, Michigan"
+    - value: "Hillsdale County, Michigan"
+    - value: "Houghton County, Michigan"
+    - value: "Huron County, Michigan"
+    - value: "Ingham County, Michigan"
+    - value: "Ionia County, Michigan"
+    - value: "Iosco County, Michigan"
+    - value: "Iron County, Michigan"
+    - value: "Isabella County, Michigan"
+    - value: "Jackson County, Michigan"
+    - value: "Kalamazoo County, Michigan"
+    - value: "Kalkaska County, Michigan"
+    - value: "Kent County, Michigan"
+    - value: "Keweenaw County, Michigan"
+    - value: "Lake County, Michigan"
+    - value: "Lapeer County, Michigan"
+    - value: "Leelanau County, Michigan"
+    - value: "Lenawee County, Michigan"
+    - value: "Livingston County, Michigan"
+    - value: "Luce County, Michigan"
+    - value: "Mackinac County, Michigan"
+    - value: "Macomb County, Michigan"
+    - value: "Manistee County, Michigan"
+    - value: "Marquette County, Michigan"
+    - value: "Mason County, Michigan"
+    - value: "Mecosta County, Michigan"
+    - value: "Menominee County, Michigan"
+    - value: "Midland County, Michigan"
+    - value: "Missaukee County, Michigan"
+    - value: "Monroe County, Michigan"
+    - value: "Montcalm County, Michigan"
+    - value: "Montmorency County, Michigan"
+    - value: "Muskegon County, Michigan"
+    - value: "Newaygo County, Michigan"
+    - value: "Oakland County, Michigan"
+    - value: "Oceana County, Michigan"
+    - value: "Ogemaw County, Michigan"
+    - value: "Ontonagon County, Michigan"
+    - value: "Osceola County, Michigan"
+    - value: "Oscoda County, Michigan"
+    - value: "Otsego County, Michigan"
+    - value: "Ottawa County, Michigan"
+    - value: "Presque Isle County, Michigan"
+    - value: "Roscommon County, Michigan"
+    - value: "Saginaw County, Michigan"
+    - value: "St. Clair County, Michigan"
+    - value: "St. Joseph County, Michigan"
+    - value: "Sanilac County, Michigan"
+    - value: "Schoolcraft County, Michigan"
+    - value: "Shiawassee County, Michigan"
+    - value: "Tuscola County, Michigan"
+    - value: "Van Buren County, Michigan"
+    - value: "Washtenaw County, Michigan"
+    - value: "Wayne County, Michigan"
+    - value: "Wexford County, Michigan"
+  - name: section
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The infection and statistic block the row sits under, as printed in the spanning row above it: e.g. 'Number\
+      \ of Chlamydia Cases (Numbers by Age)' or 'Rate of Primary & Secondary Syphilis Cases (Rates by Age)' (metadata the\
+      \ adapter adds; the '(... by Age)' text is the label of a link to MDHHS's age table)."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: section
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The sex group as MDHHS prints it in the row's first cell: Total (both sexes, including unknown sex, per\
+      \ MDHHS's notes), Male, Female, or, on the case pages only, Female/Male Ratio (the number of female cases per male case).\
+      \ Empty only on the table's blank footer row."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Gender
+    - property: missingCodes
+      value:
+      - ""
+      description: "The table's footer row prints an empty first cell (an exact structural fact of the page, read 2026-12-11);\
+        \ it names no group, so staging reads it as no value. The row itself is kept."
+  - name: value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: "The figure as MDHHS prints it, read as a number: on the case pages (statistic N) the number of reported\
+      \ cases of the row's infection among Michigan residents of the place, of the row's sex, in the year; on the rate pages\
+      \ (statistic R) MDHHS's rate per 100,000 population of that sex in the place; on the Female/Male Ratio row, female cases\
+      \ per male case. Empty where MDHHS prints a code instead (value_flag) or nothing (the footer row)."
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: cell
+    - property: thousandsSeparator
+      value: ","
+      description: "Counts are printed with a comma between groups of three digits ('12,631')."
+    - property: measureMeaning
+      value:
+        is: "the cases MDHHS reports for the place, sex and year (the case pages), or MDHHS's own rate per 100,000 people\
+          \ of that sex in the place (the rate pages), as printed"
+        isNot: "a count or rate worked out here, an age-adjusted rate, or a figure for people who live elsewhere; a rate MDHHS\
+          \ marks unreliable is never shown as a number"
+    quality:
+    - id: figures_not_negative
+      type: sql
+      dimension: conformity
+      severity: error
+      description: "Cases, rates and ratios are never negative."
+      query: "SELECT COUNT(*) FROM {object} WHERE value < 0"
+      mustBe: 0
+  - name: value_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The code MDHHS prints in place of the figure, kept as printed: '*' (does not meet MDHHS's standards of reliability\
+      \ or precision) or '-' (a quantity of zero, per MDHHS's notes). Empty where a figure is printed."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cell
+    - property: flagFor
+      value: value
+    - property: inlineCodes
+      value: true
+    - property: flagCodes
+      value:
+        "*": "MDHHS's notes: 'Asterisk (*) indicates that data do not meet standards of reliability or precision'; no figure\
+          \ is printed in its place"
+        "-": "MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not the number 0"
+      description: "Both codes and their meanings are MDHHS's own notes, printed under every table (read 2026-12-11)."
+  - name: value_margin
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: "The margin MDHHS prints after each rate on the rate pages (618.2 then 10.7), as printed; empty on the case\
+      \ pages and where no rate is printed. MDHHS's notes do not say what it is, so it is kept as published and never used\
+      \ as an interval here (see openQuestions)."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cell_margin
+  - name: value_margin_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The text printed after a rate where it isn't a number, kept as printed (value_margin is then empty);\
+      \ empty wherever the margin is a number or none is printed. MDHHS's notes describe no code for the margin, so the\
+      \ rule margins_are_numbers names any such text."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cell_margin
+    - property: flagFor
+      value: value_margin
+    - property: inlineCodes
+      value: true
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The address of the page the row was read from (metadata the adapter adds).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The sha256 fingerprint of the page's bytes as MDHHS sent them, held in memory only (metadata the adapter\
+      \ adds)."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: "When the page was fetched, in UTC (metadata the adapter adds)."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+slaProperties:
+- property: frequency
+  value: 1
+  unit: y
+  driver: analytics
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: "Michigan Department of Health and Human Services. Sexually Transmitted Infection (STI) interactive data tables:\
+    \ chlamydia, gonorrhea and syphilis cases and rates by sex, 2001-2024. Michigan Disease Surveillance System, Bureau of\
+    \ HIV and STI Programs. https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp"
+- property: refresh
+  value: annual
+- property: geographyBasis
+  value: "Michigan residents by county of residence, including residents tested out of state (MDHHS's notes); the State row\
+    \ is MDHHS's statewide figure"
+- property: rateDenominator
+  value: "MDHHS's notes on every table: 'Rates are per 100,000 population for the specified age and sex group in the geographic\
+    \ area.' The population estimates MDHHS divides by are not named on the page (see openQuestions)."
+- property: unreliableRule
+  value:
+    kind: none
+    description: "No threshold is stated: MDHHS's notes say only 'Asterisk (*) indicates that data do not meet standards of\
+      \ reliability or precision', and it prints '*' in place of such a figure. The figure is not printed, so nothing here\
+      \ estimates it; value_flag keeps the mark on every such row."
+- property: evidence
+  value:
+  - retrieved_at: "2026-12-11T04:17:00Z"
+    url: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=82&AreaType=C&ActiveGender=T&Stat=N"
+    user_agent: "health-data-registry (+https://github.com/jtouley/health-data-registry)"
+    robots_txt: "200: disallows /osr/css, /osr/CHI and /osr/jquery only"
+    read: "Wayne County case page: heading 'Number of Chlamydia, Gonorrhea and Syphilis Cases by Sex Wayne County, Michigan\
+      \ Residents, 2001-2024'; one table id TC, header Gender and 2001 to 2024; four sections each with Total, Male, Female\
+      \ and Female/Male Ratio rows; a blank tfoot row. Chlamydia Total 2001 printed '12,631'. Notes: Total includes unknown\
+      \ sex; source Michigan Disease Surveillance System; last updated 01/15/2026."
+  - retrieved_at: "2026-12-11T04:18:00Z"
+    url: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=82&AreaType=C&ActiveGender=T&Stat=R"
+    read: "Wayne County rate page: rows Total, Male, Female; each rate cell '618.2' then a span class ci with the bytes EF\
+      \ BF BD (U+FFFD) and '10.7'. Notes: rates per 100,000 population for the specified age and sex group in the area; asterisk\
+      \ means data do not meet standards of reliability or precision; a dash indicates quantity zero."
+  - retrieved_at: "2026-12-11T04:40:00Z"
+    url: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=42&AreaType=C&ActiveGender=T&Stat=R"
+    read: "Keweenaw County rate page (heading names Keweenaw County, code 42): cells '*' (57) and '-' (213) besides printed\
+      \ rates with margins."
+- property: openQuestions
+  value:
+  - "Storage (for the maintainer): michigan.gov's policies forbid copying 'unless the law otherwise provides or the State\
+    \ gives you prior written permission'. This source ships live-only (private_store unset). A private stored mart would\
+    \ still be a copy, so storing it, even privately, waits for the maintainer to confirm it is acceptable under these terms\
+    \ or to obtain MDHHS's written permission (MDHHS takes data requests through SHOARS)."
+  - "The margin after each rate: MDHHS's notes don't define it (a 95% confidence interval's half-width is likely). Until MDHHS\
+    \ confirms, it is kept as printed and never shown as an interval."
+  - "Denominators: the rate's population estimates (which Census vintage, by sex) are not named on the pages."
+  - "Case definitions and status: the pages give none; whether counts are confirmed only, and which CSTE definitions apply\
+    \ by year, is in MDHHS's surveillance documentation, not read yet."
+  - "Primary and secondary syphilis and all syphilis overlap (P&S is part of all syphilis); never add them. Whether 'All Syphilis'\
+    \ includes congenital syphilis is not stated."
+  - "The asterisk's threshold (the number of cases or the relative standard error below which MDHHS withholds a rate) is not\
+    \ stated."
+  - "Last updated: the pages print 'Last Updated: 01/15/2026', which is not read into the rows; a later update can change\
+    \ earlier years."
+  - "The area codes 1 to 83 are taken as MDHHS's alphabetical county order, checked for 42 (Keweenaw) and 82 (Wayne); the\
+    \ rule area_heading_names_the_listed_place checks every page read against its own heading."

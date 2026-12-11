@@ -144,10 +144,45 @@ def test_the_allowlist_message_lists_at_most_five_other_files() -> None:
     assert "f5.txt" not in f.message
 
 
-@pytest.mark.parametrize("other", ["docs/dev/README.md", "CHANGELOG.md", "tests/test_ratchet.py"])
+@pytest.mark.parametrize(
+    "other", ["docs/dev/README.md", "CHANGELOG.md", "tests/test_ratchet.py", "changelog.d/gate-change.md"]
+)
 def test_the_gate_may_change_with_docs_and_its_own_files(other: str) -> None:
     head = {"src/health_data_registry/ratchet.py": "x = 1\n", other: "y\n"}
     assert check({}, head) == []
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "changelog.d/sub/x.md",
+        "changelog.d/x.py",
+        "changelog.d/x.md.sh",
+        "scripts/changelog.py",
+        "xchangelog.d/x.md",
+        "changelog.d/README.md",
+        "changelog.d/.x.md",
+        "changelog.d/Bad Name.md",
+        "changelog.d/Notes.md",
+        "changelog.d/a.b.md",
+    ],
+)
+def test_the_gate_with_anything_else_under_or_near_changelog_d_fails(other: str) -> None:
+    """Only a changelog fragment comes with a gate change: a .md file directly in changelog.d/ whose name is
+    lowercase letters, digits and hyphens. Nothing nested, no other file type, not the folder's README or a hidden
+    file, and not the script that assembles them."""
+    f = one(check({}, {"src/health_data_registry/ratchet.py": "x = 1\n", other: "y\n"}))
+    assert f.rule == "gate files"
+    assert f"1 other file: {other}" in f.message
+    assert "changelog fragments (changelog.d/<short-name>.md)" in f.message
+
+
+def test_a_changelog_fragment_is_what_the_changelog_script_calls_one() -> None:
+    """The gate allows exactly the fragments scripts/changelog.py releases: the two name patterns are the same."""
+    script = (ROOT / "scripts" / "changelog.py").read_text()
+    name = re.search(r'^NAME = re\.compile\(r"(.+)"\)$', script, re.MULTILINE)
+    assert name, "scripts/changelog.py no longer defines NAME as a single raw-string pattern"
+    assert r.CHANGELOG_FRAGMENT.pattern == r"changelog\.d/" + name.group(1)
 
 
 def test_the_gate_with_other_code_fails() -> None:
