@@ -394,7 +394,18 @@ Mutation tests are in none of these: they run nightly on main ([Nightly mutation
 
 **What a pull request skips, the merge queue runs before the merge**, so main is tested as it will be. This holds
 only while every merge goes through the queue: keep the ruleset that holds the `merge_queue` rule free of bypass
-actors. A merge that bypasses it is tested by main's own full run right after, too late to block it.
+actors. A merge that bypasses it is tested by the next full run on main, too late to block it: its own run, or a
+later commit's run when merges pile up (below).
+
+**Runs on main don't pile up.** A push to main never cancels a running CI or CodeQL run, but it replaces one still
+waiting to start: each run checks main's whole tree, so the newest covers the commits it replaced. A replaced
+commit has no CI run of its own: it shows a cancelled run with no jobs, which is a replaced run, not a failure.
+The release, the Space deploy and the hub refresh go ahead only when a push run of CI passed on their exact commit
+(`verify-main-ci.yml`), so tag only a commit whose push run on main passed. If the commit you meant to tag, or the
+one a refresh started on, was replaced, use a later main commit whose run passed; don't re-run the replaced run,
+since a re-run joins main's group and can replace main's newest pending run. A later push to main never replaces a merge-queue, nightly
+or manual run.
+The routing check keeps one run per push to main, because it compares each push's tip with the tip before it.
 
 **Job limits.** Checks and Tests: 45 minutes, on a narrowed run and a full one. Changes: 5. CI result: 5.
 These catch a hung job; they are not time targets, and time never decides a CI run (#345). The 45 minutes are three
