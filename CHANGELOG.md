@@ -272,6 +272,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_arbonet_wnv`, human West Nile virus disease cases reported to
+  CDC's ArboNET by state of residence and year of illness onset, 1999-2025, for all disease cases and for
+  neuroinvasive disease cases, from the CSV behind the state map of CDC's West Nile virus historic data page, read
+  as config on the `https_file` type. Neuroinvasive disease is its own series, so "how many neuroinvasive West Nile
+  cases did Michigan have each year?" is answered by year; CDC's cumulative 1999-2025 rows are flagged as total
+  rows. Mart `fct_cdc_arbonet_wnv`, generated from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_sti_annual`, reported cases of chlamydia, gonorrhea and
   total syphilis (all stages and congenital) in the United States by year, 2015-2024, from the data files of CDC's
   Sexually Transmitted Infections Surveillance, 2024 (Provisional): one member of CDC's zip, read as config on the
