@@ -29,4 +29,10 @@ def test_the_enteric_port_keeps_each_catalogued_enteric_label_and_names_its_dise
     assert {c["then"] for c in cases} == set(diseases.values())
     assert diseases["SalmonellaParatyphi infection"] == diseases["Salmonella Paratyphi infection"]
     assert not [label for label in kept if re.match(r"(Hepatitis|Legionellosis|Botulism, Infant)", label)]
+    # Each case status is named, so a label CDC adds later (such as a 'Total') stays out until a maintainer adds it.
+    assert not [
+        p
+        for p in ("Listeriosis, Total", "Cronobacter invasive infection, infants, Total")
+        if re.fullmatch(pattern, p)
+    ]
     assert len(kept) == 20  # listeriosis, vibriosis, Cronobacter and Paratyphi two labels each, 12 single

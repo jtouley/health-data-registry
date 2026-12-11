@@ -18,7 +18,9 @@ description:
   limitations: 'The same limits as the NNDSS fact and its source contract: provisional reported cases by jurisdiction of residence,
     revised in later weeks; no rates, ages, sexes or counties; case status and case definitions of most labels are open questions
     there. Only the enteric and foodborne labels the catalog declares (no Yersinia label is catalogued). Hepatitis A is foodborne
-    too, but its rows belong to the viral hepatitis product and are not in this port.'
+    too, but its rows belong to the viral hepatitis product and are not in this port. Post-diarrheal hemolytic uremic syndrome
+    mostly follows STEC infection, so the same patient may be counted under both labels: never add the two, or rank them
+    as separate burdens, without saying so. Whether CDC counts such a patient under both is not stated.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
@@ -67,15 +69,16 @@ schema:
   - property: rowsWhere
     value:
       column: condition
-      matches: (Botulism, Foodborne|Campylobacteriosis|Cholera|Cronobacter invasive infection, infants, .*|Cryptosporidiosis|Cyclosporiasis|Giardiasis|Hemolytic
-        uremic syndrome post-diarrheal|Listeriosis, .*|Salmonella ?Paratyphi infection|Salmonella Typhi infection|Salmonellosis
+      matches: (Botulism, Foodborne|Campylobacteriosis|Cholera|Cronobacter invasive infection, infants, (Confirmed|Probable)|Cryptosporidiosis|Cyclosporiasis|Giardiasis|Hemolytic
+        uremic syndrome post-diarrheal|Listeriosis, (Confirmed|Probable)|Salmonella ?Paratyphi infection|Salmonella Typhi infection|Salmonellosis
         \(excluding Salmonella Typhi infection and Salmonella Paratyphi infection\)|Shiga toxin-producing Escherichia coli
         \(STEC\)|Shigellosis|Trichinellosis|Vibriosis \(any species of the family Vibrionaceae, other than toxigenic Vibrio
         cholerae O1 or O139\), .*)
     description: The NNDSS labels the catalog declares (catalog/cdc_nndss_weekly.yaml) for the pathogens FoodNet tracks (Campylobacter,
       Cyclospora, Listeria, Salmonella, Shigella, STEC and Vibrio, with post-diarrheal hemolytic uremic syndrome) and the
       other enteric and foodborne conditions NNDSS reports (cholera, Cronobacter in infants, cryptosporidiosis, foodborne
-      botulism, giardiasis, typhoid and paratyphoid fever, trichinellosis), matched exactly as CDC wrote them.
+      botulism, giardiasis, typhoid and paratyphoid fever, trichinellosis), matched exactly as CDC wrote them, each case status
+      by name, so a new label CDC adds (such as a 'Total') stays in the fact until a maintainer adds it here.
   - property: candidateKey
     value:
     - reporting_area
@@ -244,7 +247,7 @@ schema:
           then: Cholera
         - when:
             column: condition
-            matches: Cronobacter invasive infection, infants, .*
+            matches: Cronobacter invasive infection, infants, (Confirmed|Probable)
           then: Cronobacter (infants)
         - when:
             column: condition
@@ -264,7 +267,7 @@ schema:
           then: Hemolytic uremic syndrome (post-diarrheal)
         - when:
             column: condition
-            matches: Listeriosis, .*
+            matches: Listeriosis, (Confirmed|Probable)
           then: Listeria
         - when:
             column: condition
@@ -293,7 +296,7 @@ schema:
         - when:
             column: condition
             matches: Vibriosis \(any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139\),
-              .*
+              (Confirmed|Probable)
           then: Vibrio (other than cholera)
         otherwise: as published (see condition)
   - name: condition
@@ -567,5 +570,8 @@ customProperties:
     foodborne conditions NNDSS reports, without hepatitis A (in the viral hepatitis product). Should giardiasis and cryptosporidiosis
     (mostly waterborne), trichinellosis and Cronobacter stay, and should hepatitis A be added beside its own product? A maintainer
     decides.'
+  - 'Does a post-diarrheal hemolytic uremic syndrome case also count under STEC when the infection is confirmed? The NNDSS
+    case definitions are separate, and the tables do not say whether a patient can appear in both; until CDC''s answer is
+    recorded, the two counts may overlap.'
   - 'Should the tools read this port (ADR 0020, proposed in PR #397)? Not yet: the read path answers stored sources from lake
     snapshots and hub releases, and reads no mart (#585).'

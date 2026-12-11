@@ -33,11 +33,11 @@ models:
       arguments:
         compare_model: ref('fct_cdc_nndss_weekly')
         compare_row_condition: regexp_full_match(cast("condition" as varchar), '(Botulism, Foodborne|Campylobacteriosis|Cholera|Cronobacter
-          invasive infection, infants, .*|Cryptosporidiosis|Cyclosporiasis|Giardiasis|Hemolytic uremic syndrome
-          post-diarrheal|Listeriosis, .*|Salmonella ?Paratyphi infection|Salmonella Typhi infection|Salmonellosis
-          \(excluding Salmonella Typhi infection and Salmonella Paratyphi infection\)|Shiga toxin-producing Escherichia
-          coli \(STEC\)|Shigellosis|Trichinellosis|Vibriosis \(any species of the family Vibrionaceae, other than
-          toxigenic Vibrio cholerae O1 or O139\), .*)')
+          invasive infection, infants, (Confirmed|Probable)|Cryptosporidiosis|Cyclosporiasis|Giardiasis|Hemolytic
+          uremic syndrome post-diarrheal|Listeriosis, (Confirmed|Probable)|Salmonella ?Paratyphi infection|Salmonella
+          Typhi infection|Salmonellosis \(excluding Salmonella Typhi infection and Salmonella Paratyphi infection\)|Shiga
+          toxin-producing Escherichia coli \(STEC\)|Shigellosis|Trichinellosis|Vibriosis \(any species of the family
+          Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139\), .*)')
   - one_row_per_key:
       name: enteric_nndss_weekly_candidate_key_holds
       arguments:
@@ -273,7 +273,7 @@ models:
           then: Cholera
         - when:
             column: condition
-            matches: Cronobacter invasive infection, infants, .*
+            matches: Cronobacter invasive infection, infants, (Confirmed|Probable)
           then: Cronobacter (infants)
         - when:
             column: condition
@@ -293,7 +293,7 @@ models:
           then: Hemolytic uremic syndrome (post-diarrheal)
         - when:
             column: condition
-            matches: Listeriosis, .*
+            matches: Listeriosis, (Confirmed|Probable)
           then: Listeria
         - when:
             column: condition
@@ -322,7 +322,7 @@ models:
         - when:
             column: condition
             matches: Vibriosis \(any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1
-              or O139\), .*
+              or O139\), (Confirmed|Probable)
           then: Vibrio (other than cholera)
         otherwise: as published (see condition)
     data_tests:
