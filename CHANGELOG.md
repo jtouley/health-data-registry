@@ -225,6 +225,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The sealed TEST workflow (still started only by hand) fills in any input left blank but `base_commit`: the
+  current ciphertext named in `eval/sealed_test.toml`, the commit the run started on, and a wave named by the date
+  and short sha. A run with nothing filled in still decrypts TEST and is logged as one use of it.
+  `EVAL_TEST_KEY` may hold the whole file `age-keygen` writes as well as its key line, in `sealed-test.yml`,
+  `routing.yml` and `eval.sealed_run decrypt`; only the key line reaches age, and the value is never printed.
+  `golive_run unseal` still hands age the whole identity it is given.
+
 - The sources read live and never stored (WHO GHO tuberculosis and HIV, the three Detroit dashboards, the MDHHS
   measles map) now have the same staging, intermediate and mart models as a stored source, run in memory on each
   live read (the maintainer's decision of 2 Dec 2026). Answers come from the mart: every row the publisher sent,
@@ -272,6 +279,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_arbonet_wnv`, human West Nile virus disease cases reported to
+  CDC's ArboNET by state of residence and year (probably of illness onset), 1999-2025, for all disease cases and for
+  neuroinvasive disease cases, from the CSV behind the state map of CDC's West Nile virus historic data page, read
+  as config on the `https_file` type. Neuroinvasive disease is its own series, so "how many neuroinvasive West Nile
+  cases did Michigan have each year?" is answered by year; CDC's cumulative 1999-2025 rows are flagged as total
+  rows. Mart `fct_cdc_arbonet_wnv`, generated from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_sti_annual`, reported cases of chlamydia, gonorrhea and
   total syphilis (all stages and congenital) in the United States by year, 2015-2024, from the data files of CDC's
   Sexually Transmitted Infections Surveillance, 2024 (Provisional): one member of CDC's zip, read as config on the
