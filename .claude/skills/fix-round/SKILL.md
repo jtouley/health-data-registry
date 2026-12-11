@@ -15,8 +15,7 @@ reviewer posted it, on the PR, and judge it against the code as it is, not as yo
   issue (link it), or not a defect (say why).
 - Each follow-up issue carries a `type: ...`, an `area: ...` and a `priority: ...` label, and a phase label when
   it belongs to the current plan (CONTRIBUTING.md), and links the finding.
-- The PR's head commit went green on `pre-pr/<branch>` before it reached the PR branch (CLAUDE.md, "How changes
-  land").
+- The PR's head commit has a green "CI result" on the PR (CLAUDE.md, "How changes land").
 
 ## Scope
 
@@ -31,7 +30,7 @@ review your own fixes as one.
   scripts. simplify is optional inside this round.
 - Merge the base branch into the PR branch rather than rebasing, and never force-push. Commits go through the
   hooks (never `--no-verify`) and carry the trailers.
-- Push each fix to `pre-pr/<branch>` first, and move the PR branch only to a commit that went green there.
+- Push each fix straight to the PR branch and wait for the PR's CI; a red run is fixed with the next commit.
 
 The round ends at green. Don't approve or merge the PR yourself: whoever ran the fix round never does (CLAUDE.md). If someone asked you for a report, give the PR
 number, the final head SHA, the CI status and the follow-up issue numbers.

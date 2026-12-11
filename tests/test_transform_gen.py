@@ -184,12 +184,14 @@ def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
         ("mmwr_year", "bigint"), ("mmwr_week", "bigint"), ("week_start", "date"), ("week_end", "date")]  # fmt: skip
 
 
-def test_live_only_sources_get_no_dbt_model() -> None:
+def test_live_only_sources_get_models_that_are_off_on_the_lake() -> None:
+    """Live-only sources have models too (tests/test_live_models.py), disabled unless the live_only_models var is
+    on, so the lake's dbt build reads only the stored sources."""
     reg = load_registry(REPO)
-    files = {str(p) for p in tg.generate(reg)}
-    assert "transform/models/staging/stg_who_gho_tb_incidence.sql" not in files
-    assert "who_gho_tb_incidence" not in tg.raw_sources(reg)
+    files = tg.generate(reg)
+    assert tg.LIVE_CONFIG in files[Path("transform/models/staging/stg_who_gho_tb_incidence.sql")]
     assert len(tg.stored(reg)) == sum(1 for ds in reg if ds.entry.licence.redistribution)
+    assert {ds.id for ds in tg.modelled(reg)} == {ds.id for ds in [*tg.stored(reg), *tg.live_only(reg)]}
 
 
 def test_raw_fields_cannot_change_without_a_version_bump(tmp_path: Path) -> None:

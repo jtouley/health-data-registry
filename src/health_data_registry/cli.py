@@ -164,7 +164,10 @@ def pin_build(a: Any) -> int:
     try:
         registry = load_registry()
         pinned = bm.pin(
-            registry, lake_root(), code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA"))
+            registry,
+            lake_root(),
+            code=_code_state(registry, a.commit or os.environ.get("GITHUB_SHA")),
+            live_only_fixtures=a.live_only_fixtures,
         )
         build_id = bm.write_pin(a.out, pinned)
     except (RegistryError, bm.BuildManifestError) as e:
@@ -882,6 +885,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--id-only",
         action="store_true",
         help="print only the build id on standard output (for DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID), the rest on stderr",
+    )
+    pb.add_argument(
+        "--live-only-fixtures",
+        action="store_true",
+        help="CI's synthetic fixture lake only (make transform): also pin the live-only sources' synthetic loads, "
+        "so their models are built and tested; any other load of them is refused",
     )
     dc = sub.add_parser(
         "decide",

@@ -386,7 +386,7 @@ def test_a_child_that_cant_be_reaped_poisons_the_engine_until_it_exits(lake: Pat
 def test_why_a_child_gave_no_reply() -> None:
     import signal
 
-    stopped = ("query_failed", isolation.STOPPED)
+    stopped = ("engine_failed", isolation.STOPPED)
     memory = ("too_much_memory", TOO_MUCH_MEMORY)
     assert Isolation._why(-9, killed=True) == ("too_slow", TOO_SLOW)
     assert Isolation._why(-signal.SIGKILL, killed=False) == memory  # the kernel's out-of-memory kill
@@ -446,7 +446,7 @@ def test_a_child_that_cant_start_closes_its_pipe_and_says_so_plainly(monkeypatch
     iso._ctx = Ctx()
     with pytest.raises(IsolationRefused) as e:
         iso.run(Job((), sql="SELECT 1"))
-    assert (e.value.code, e.value.message) == ("query_failed", isolation.NOT_STARTED)
+    assert (e.value.code, e.value.message) == ("engine_failed", isolation.NOT_STARTED)
     assert all(p.closed for p in pipes) and len(pipes) == 2
 
     class NoPipes(Ctx):
@@ -456,7 +456,7 @@ def test_a_child_that_cant_start_closes_its_pipe_and_says_so_plainly(monkeypatch
     iso._ctx = NoPipes()
     with pytest.raises(IsolationRefused) as e:
         iso.run(Job((), sql="SELECT 1"))
-    assert (e.value.code, e.value.message) == ("query_failed", isolation.NOT_STARTED)
+    assert (e.value.code, e.value.message) == ("engine_failed", isolation.NOT_STARTED)
 
 
 @pytest.mark.parametrize(
@@ -479,7 +479,7 @@ def test_a_reply_that_cant_be_decoded_is_refused_in_plain_words(reply: bytes) ->
 
     with pytest.raises(IsolationRefused) as e:
         Garbled().run(Job((), sql="SELECT 1"))
-    assert (e.value.code, e.value.message) == ("query_failed", isolation.UNREADABLE)
+    assert (e.value.code, e.value.message) == ("engine_failed", isolation.UNREADABLE)
 
 
 def test_the_child_keeps_no_secret_and_writes_nothing_to_a_log_file(

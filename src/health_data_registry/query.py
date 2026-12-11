@@ -118,12 +118,12 @@ NEXT_STEPS: dict[str, str] = {
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
 
-# query_sql's own refusals (sql_guard.SqlRefused) reuse the codes too_large and too_slow for a different cause than
-# the hosted call limits above, so they have their own next steps.
+# query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
+# the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
 SQL_NEXT_STEPS: dict[str, str] = {
     "too_large": "Ask for fewer values joined together, or split the question into smaller ones that return the "
     "parts as separate rows or columns.",
-    "too_slow": "Compare the values with =, LIKE or ILIKE instead.",
+    "slow_function": "Compare the values with =, LIKE or ILIKE instead.",
 }
 SQL_NEXT_STEP = "Use get_series, get_rate or describe_dataset, which answer most questions without SQL."
 
@@ -311,6 +311,13 @@ def compile_metric(
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
         )
+    # A period the publisher marks (STI Surveillance's '2024*') says what its footnote says the mark means.
+    marked = [
+        (g, ds.contract.column(dims[g].column))
+        for g in group_by
+        if g in dims and dims[g].type == "time" and ds.contract.column(dims[g].column).period_marks
+    ]
+    mark_sel = [period_mark_sql(c, _q(c.name)) + " AS period_mark" for _, c in marked[:1]]
     where = where + period_where
     params = params + period_params
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
@@ -335,6 +342,9 @@ def compile_metric(
             sel.append(
                 f"string_agg(DISTINCT {f_col}, ', ' ORDER BY {f_col}) FILTER (WHERE {is_empty}) AS flag"
             )
+        if mark_sel:
+            sel += mark_sel
+            out_cols = [*out_cols, "period_mark"]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " GROUP BY ALL ORDER BY ALL"
@@ -365,6 +375,9 @@ def compile_metric(
         # beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
+        if mark_sel:
+            sel += mark_sel
+            out_cols = [*out_cols, "period_mark"]
         sql = f"SELECT {', '.join(sel)} FROM {table}{where_sql}"  # noqa: S608 - quoted contract identifiers, bound values
         if group_cols:
             sql += " ORDER BY ALL"
@@ -453,6 +466,17 @@ def label_key_sql(expr: str, renamed: Sequence[tuple[str, str]] = ()) -> str:
         return key
     whens = " ".join(f"WHEN {_lit(label_key(a))} THEN {_lit(label_key(b))}" for a, b in renamed)
     return f"CASE {key} {whens} ELSE {key} END"
+
+
+def period_mark_sql(column: Column, expr: str) -> str:
+    """SQL for what a marked period's mark means, from the contract's periodMarks: "'*' = <the publisher's
+    footnote>" when the period ends with a declared mark, else NULL. The period itself is never changed."""
+    whens = " ".join(
+        f"WHEN ends_with(CAST({expr} AS VARCHAR), {_lit(m)}) AND CAST({expr} AS VARCHAR) <> {_lit(m)} "
+        f"THEN {_lit(f"'{m}' = {why} (the publisher's footnote)")}"
+        for m, why in column.period_marks
+    )
+    return f"CASE {whens} END" if whens else "NULL"
 
 
 def _flag_text(flag: Column | None, code_sql: str) -> str:
@@ -713,7 +737,7 @@ class Engine:
         if self._con is not None:
             return self._con
         from health_data_registry.isolation import Source
-        from health_data_registry.live import load_live
+        from health_data_registry.live import live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         con = duckdb.connect(":memory:")
@@ -751,7 +775,7 @@ class Engine:
                 if table is None:
                     continue  # restricted sources are never read from disk, even a maintainer's lake
                 try:
-                    report = load_live(con, ds, table.records)
+                    report = load_live(con, ds, table.records, provenance=live_provenance(table.manifest))
                 except ContractLayoutRefused:  # the publisher's fields changed: trying again won't help
                     del self._live[ds.id]
                     self._live_failed.add(ds.id)
@@ -780,7 +804,15 @@ class Engine:
                     silver=report.staging.as_dict(),
                     quality=report.quality.as_dict(),
                 )
-                sources.append(Source("live", ds.id, ds=ds, records=table.records))
+                sources.append(
+                    Source(
+                        "live",
+                        ds.id,
+                        ds=ds,
+                        records=table.records,
+                        provenance=live_provenance(table.manifest),
+                    )
+                )
             elif (found := self._lake_snapshot(ds)) is not None:
                 path, manifest = found
                 if not self._attach_lake(con, ds, path, manifest):

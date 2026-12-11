@@ -13,6 +13,7 @@ import difflib
 import io
 import re
 from collections.abc import Callable, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Literal, NamedTuple
 
@@ -184,6 +185,11 @@ def _part_text(value: Any) -> str:
     return str(value)
 
 
+# The last decline built in this context, with its code, so the hosted server's counters can tell a decline from an
+# answer without reading either: declined() compares the answer with it by identity, never by its text.
+_LAST_DECLINE: ContextVar[tuple[Out, str] | None] = ContextVar("last_decline", default=None)
+
+
 def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     """A message with no table. A decline (meta `refused`) always carries next_step, plus where they apply
     did_you_mean, nearest_served, served_elsewhere, outside_registry and available; empty parts are left out."""
@@ -191,14 +197,28 @@ def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
         meta["next_step"] = meta.get("next_step") or next_step_for(meta["refused"])
         meta = {k: v for k, v in meta.items() if v not in (None, "", [], {})}
     if fmt == "json":
-        return {"message": text, **meta}
-    if "refused" not in meta:
+        out: Out = {"message": text, **meta}
+    elif "refused" not in meta:
         return text
-    lines = [text, f"refused: {meta['refused']}", f"next_step: {meta['next_step']}"]
-    for k, label in _DECLINE_PARTS.items():
-        if k in meta:
-            lines += [label, f"{k}: {_part_text(meta[k])}"]
-    return "\n".join(lines)
+    else:
+        lines = [text, f"refused: {meta['refused']}", f"next_step: {meta['next_step']}"]
+        for k, label in _DECLINE_PARTS.items():
+            if k in meta:
+                lines += [label, f"{k}: {_part_text(meta[k])}"]
+        out = "\n".join(lines)
+    if "refused" in meta:
+        _LAST_DECLINE.set((out, str(meta["refused"])))
+    return out
+
+
+def declined(out: Out) -> str | None:
+    """The decline code of an answer a tool returned, or None when it answered. Reads no text of the answer: a
+    JSON answer carries its code, and a plain-text decline is the very object the last message() decline built."""
+    if isinstance(out, dict):
+        code = out.get("refused")
+        return code if isinstance(code, str) and code else None
+    last = _LAST_DECLINE.get()
+    return last[1] if last is not None and last[0] is out else None
 
 
 def plain(e: Exception) -> str:
@@ -410,11 +430,16 @@ def series_for(
 
 def _generic_labels(ds: Dataset, condition: str) -> list[str]:
     """The catalog labels a question names, read through the generic series: as asked, else with the generic
-    series' asked_with words taken out ("hepatitis B vaccination coverage" names the label "Hepatitis B")."""
+    series' asked_with words taken out ("hepatitis B vaccination coverage" names the label "Hepatitis B"). A dataset
+    that is one condition throughout reads its own named series' asked_with words the same way, so "Candidozyma
+    auris resistance" names the label "Candida auris" through its declared alias."""
     labels = catalogued_labels(ds, condition)
     if labels:
         return labels
-    gate = {w for g in ds.semantic.generic_series for x in g.asked_with for w in norm_label(x).split()}
+    words = [x for g in ds.semantic.generic_series for x in g.asked_with]
+    if ds.entry.conditions.dimension is None:
+        words += [x for s in ds.semantic.series for x in s.asked_with]
+    gate = {w for x in words for w in norm_label(x).split()}
     core = " ".join(w for w in norm_label(condition).split() if w not in gate and w not in _CONNECTORS)
     return catalogued_labels(ds, core) if gate and core and core != norm_label(condition) else []
 
@@ -620,7 +645,7 @@ def unknown_condition(
     words = {w for w in _specific_words(want) if len(w) >= 4}
     nearest = [v for k, v in sorted(labels.items()) if words & set(k.split()) and v not in did_you_mean][:8]
     who = f"{source_id} doesn't report" if source_id else "No loaded source reports"
-    near = [*gated_hints(registry, condition), *table_only_sources(registry, condition), *nearest]
+    near = [*gated_hints(registry, condition, source_id), *table_only_sources(registry, condition), *nearest]
     # A decline for one source checks the whole catalog first: other sources that report the words are named.
     elsewhere = (
         list(dict.fromkeys(f"{s.label} ({ds.id})" for ds, s in series_for(registry, condition)))[:8]
@@ -1225,7 +1250,8 @@ def _named(ids: Sequence[str], most: int = 3) -> str:
 def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> None:
     """A covariate (hard rule 11, ADR 0019) fits only beside an infectious-disease source that fits too and reports
     at one of its geography levels: on its own it answers nothing, and its row says so (rows are [source_id,
-    can_answer, why, supports, (unknowns, -condition hits), ...], changed in place). Its own verdict, from its
+    can_answer, why, supports, (unknowns, -condition hits, -other question words its labels hold), ...], changed
+    in place; partners are ordered by that tuple too). Its own verdict, from its
     places, levels and years, caps the pairing: its own "no" stays "no" with its own reasons first, and its own
     "unknown" is never promoted to "yes". A disease source of unknown fit is a partner only when it matched the
     asked condition; beside one, or beside a source whose years miss the covariate's, the answer is "unknown"."""
@@ -1666,6 +1692,50 @@ def _holds_deaths(registry: Registry, ds: Dataset) -> bool:
     )
 
 
+def _series_split(registry: Registry, ds: Dataset, kind: str) -> list[str]:
+    """The subgroup values a source publishes as separate named series of one kind (sex, age group), from its
+    semantic model's structure only: series of the same condition and metric that differ in one filter, pinned to
+    two or more values that are not a total (Overall, All), where that filter's name or another filter's value is
+    named with the kind's words (_question_words.yaml subgroup_question_words), such as NCHS's series pinned to
+    group_kind "Age Group" and one age band each. get_series returns each such series as its own, but its sex and
+    age_group arguments read only declared breakdowns. A series pinned to one value is not a split. Free text
+    (descriptions, measureMeaning) is never read: it can say what a figure is not."""
+    kind_words = coverage.phrase_pattern(registry.words.subgroup_question_words.get(kind, []))
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for s in _all_series(ds):
+        for key, value in s.filters.items():
+            others = {k: v for k, v in s.filters.items() if k != key}
+            if isinstance(value, list) or norm_label(str(value)) in NO_SUBGROUP:
+                continue
+            if kind_words.search(key.replace("_", " ")) or any(
+                kind_words.search(str(v)) for v in others.values()
+            ):
+                group = (s.condition, s.metric, key, repr(sorted(others.items())))
+                groups.setdefault(group, []).append(str(value))
+    split = [v for vs in groups.values() if len(set(vs)) > 1 for v in vs]
+    return list(dict.fromkeys(split))
+
+
+def _subgroup_reason(registry: Registry, ds: Dataset, kind: str) -> tuple[str, bool]:
+    """Why a source can or can't answer a question asked by one subgroup kind, as (reason, rules it out); ("",
+    False) when a declared breakdown lets get_series split it. A source that holds the split only as separate
+    series, or only as a dimension no breakdown declares, is never ruled out but never offered as a fit: its
+    reason says what get_series will return."""
+    said = kind.replace("_", " ")
+    if any(b.by == kind for b in ds.semantic.breakdowns):
+        return "", False
+    if values := _series_split(registry, ds, kind):
+        return (
+            f"has a separate series for each {said} ({_listed(values[:6])}), which get_series returns side by "
+            f"side, but its {kind} argument can't pick one yet",
+            False,
+        )
+    kind_words = coverage.phrase_pattern(registry.words.subgroup_question_words.get(kind, []))
+    if any(kind_words.search(d.name.replace("_", " ")) for d in ds.semantic.dimensions):
+        return f"its data holds figures by {said}, but get_series can't split them by {said} yet", False
+    return f"doesn't publish its figures by {said}", True
+
+
 def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
     """The nearest place a source's declared coverage holds for places it can't be said to report (a city's
     state), as a clause: "; the nearest place it reports is Michigan"; empty when there is none."""
@@ -1733,7 +1803,11 @@ def suggest_datasets(
     asks_cases = (
         coverage.phrase_pattern(registry.words.measures.get("cases", ["cases"])).search(low) is not None
     )
-    specific -= {w.lower() for w in death_words} | {w.lower() for w in registry.words.question_words}
+    said = {w.lower() for w in registry.words.question_words}
+    # How, when or where the figure is wanted ("season", "hospitalization"): never a fit on its own, but a source
+    # whose declared labels also hold these words ranks first among sources that fit as well (the sort below).
+    described = {w for w in topic_words if w in said}
+    specific -= {w.lower() for w in death_words} | said
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
@@ -1796,10 +1870,11 @@ def suggest_datasets(
         if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
             # Every series here answers only a question that uses its words, as get_series does (series_for).
             why_not.append(f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}")
-        kinds = {b.by for b in ds.semantic.breakdowns}
         for kind, ws in registry.words.subgroup_question_words.items():
-            if kind not in kinds and coverage.phrase_pattern(ws).search(low):
-                why_not.append(f"doesn't publish its figures by {kind.replace('_', ' ')}")
+            if coverage.phrase_pattern(ws).search(low):
+                split_why, rules_out = _subgroup_reason(registry, ds, kind)
+                if split_why:
+                    (why_not if rules_out else unknown).append(split_why)
         if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
             why_not.append(reason)
         listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
@@ -1807,11 +1882,13 @@ def suggest_datasets(
         supports = "; ".join(dict.fromkeys(labels + listed))
         can = "no" if why_not else "unknown" if unknown else "yes"
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
-        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports, (len(unknown), -len(hits)),
-                     *provenance_fields(ds, engine).values()])  # fmt: skip
+        context = len(described & cov.label_words)
+        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
+                     (len(unknown), -len(hits), -context), *provenance_fields(ds, engine).values()])  # fmt: skip
     _covariates_beside_disease(registry, rows)
     rank = {"yes": 0, "unknown": 1, "no": 2}
-    rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))  # then fewest unknowns, most condition words matched
+    # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
+    rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))
     notes = [
         f"Read as: condition words {_listed(sorted(specific)) or 'none'}, places {_listed(place_names) or 'none'}, "
         f"years {_year_span(years)}.",
@@ -2069,7 +2146,7 @@ def series_rows(
             partial = loc_col.partial_note(raw) if geo.place(label) else None
         year = r[n_keys - 1]
         # Every row says how final it is, so a running total part way through a year never reads as final.
-        status = str(get(r, "period_status") or "") or (
+        status = str(get(r, "period_status") or get(r, "period_mark") or "") or (
             "the publisher marks no provisional or final status for this row"
         )
         if get(r, "suppressed_rows"):
@@ -3049,7 +3126,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
     try:
         out = engine.query_sql(sql)
     except (SqlRefused, QueryRefused) as e:
-        code = getattr(e, "code", "refused")
+        code = e.code
         private = [
             ds
             for ds in engine.registry
@@ -3067,7 +3144,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
                 + _listed([ds.entry.source.landing_url for ds in private], "or")
                 + f". For published papers, {SEARCH_PUBMED}.",
             )
-        # A refusal with a next step of its own (too_large, too_slow, lake_unverified, a sum rule's, ...) keeps
+        # A refusal with a next step of its own (too_large, slow_function, lake_unverified, a sum rule's, ...) keeps
         # it; the others point to the tools that answer most questions without SQL.
         if code in _SUM_RULE_CODES:
             step = next_step_for(code)

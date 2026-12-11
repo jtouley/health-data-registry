@@ -1,0 +1,8 @@
+{"view": "Epi Annual", "worksheet": "Salmonellosis", "Location (alias)": "Detroit", "YEAR(Year)": "2022", "SUM(Cases) (alias)": "12", "SUM(Rate)": "1.9", "SUM(Cases) flag": null}
+{"view": "Epi Annual", "worksheet": "Salmonellosis", "Location (alias)": "Michigan", "YEAR(Year)": "2022", "SUM(Cases) (alias)": "900", "SUM(Rate)": "9.0", "SUM(Cases) flag": null}
+{"view": "Epi Annual", "worksheet": "Salmonellosis", "Location (alias)": "Detroit", "YEAR(Year)": "2023", "SUM(Cases) (alias)": "12", "SUM(Rate)": "1.9", "SUM(Cases) flag": null}
+{"view": "Epi Annual", "worksheet": "Salmonellosis", "Location (alias)": "Michigan", "YEAR(Year)": "2023", "SUM(Cases) (alias)": "900", "SUM(Rate)": "9.0", "SUM(Cases) flag": null}
+{"view": "Epi Annual", "worksheet": "Legionellosis", "Location (alias)": "Detroit", "YEAR(Year)": "2022", "SUM(Cases) (alias)": null, "SUM(Rate)": null, "SUM(Cases) flag": "<6"}
+{"view": "Epi Annual", "worksheet": "Legionellosis", "Location (alias)": "Michigan", "YEAR(Year)": "2022", "SUM(Cases) (alias)": "900", "SUM(Rate)": "9.0", "SUM(Cases) flag": null}
+{"view": "Epi Annual", "worksheet": "Legionellosis", "Location (alias)": "Detroit", "YEAR(Year)": "2023", "SUM(Cases) (alias)": null, "SUM(Rate)": null, "SUM(Cases) flag": "<6"}
+{"view": "Epi Annual", "worksheet": "Legionellosis", "Location (alias)": "Michigan", "YEAR(Year)": "2023", "SUM(Cases) (alias)": "900", "SUM(Rate)": "9.0", "SUM(Cases) flag": null}

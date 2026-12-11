@@ -240,7 +240,7 @@ def read(
                 None if v is None else float(v),
                 None if lo is None else float(lo),
                 None if hi is None else float(hi),
-                str(get(r, "period_status") or ""),
+                str(get(r, "period_status") or get(r, "period_mark") or ""),
                 get(r, "flag"),
                 "" if by is None else str(r[at[by]]),
             )

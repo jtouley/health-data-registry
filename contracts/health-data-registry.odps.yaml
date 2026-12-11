@@ -94,6 +94,20 @@ outputPorts:
     contractId: cdc_abcs_pneumococcal
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_arln_cauris
+    description: AR Lab Network antifungal resistance among Candida auris isolates tested, by drug, year and state (isolates, not cases).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arln_cauris
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_fluvaxview_coverage
+    description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_fluvaxview_coverage
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
@@ -155,6 +169,13 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_nhanes_id_prevalence
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_nhsn_hrd
+    description: NHSN weekly hospital respiratory data by jurisdiction (final release) - new hospital admissions, patients and bed use for COVID-19, influenza and RSV, with the percent of hospitals reporting each figure.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nhsn_hrd
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nndss_weekly
@@ -234,11 +255,25 @@ outputPorts:
     contractId: nchs_resp_deaths_pct
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_nors_outbreaks
+    description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nors_outbreaks
+    customProperties:
+      - {property: hosted, value: true}
   - name: census_county_pop
     description: Census Bureau county and state resident population estimates, the denominator for rates.
     type: tables
     version: 0.1.0
     contractId: census_county_pop
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_sti_annual
+    description: Reported cases of chlamydia, gonorrhea and total syphilis in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_sti_annual
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_svi_county

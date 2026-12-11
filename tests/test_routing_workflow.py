@@ -1,5 +1,6 @@
-""".github/workflows/routing.yml and scripts/routing_container.sh: the routing check runs a pull request's code on
-pull_request_target, so these pin the parts that keep the sealed set and the key away from it."""
+""".github/workflows/routing.yml and scripts/routing_container.sh: a pull request gets the public DEV set only, on
+pull_request, and the sealed set runs only on main's own commits after merge, so these pin the parts that keep the
+sealed set and the key away from a pull request."""
 
 from __future__ import annotations
 
@@ -26,25 +27,31 @@ def step_index(job: str, name_start: str) -> int:
     return next(i for i, s in enumerate(steps(job)) if s.get("name", "").startswith(name_start))
 
 
-def test_triggers_are_main_pull_requests_and_manual_runs_only() -> None:
+def test_triggers_are_pull_requests_pushes_to_main_and_the_nightly_run_only() -> None:
     on = DATA[True]  # YAML reads the key `on` as True
-    assert set(on) == {"pull_request_target", "workflow_dispatch"}
-    assert on["pull_request_target"]["branches"] == ["main"]
+    # Never pull_request_target, and never by hand: a manual run can't be told apart from probing the sealed set.
+    assert set(on) == {"pull_request", "push", "schedule"}
+    assert on["pull_request"]["branches"] == ["main"]
+    assert on["push"] == {"branches": ["main"]}
+    assert len(on["schedule"]) == 1 and on["schedule"][0]["cron"].split()[0] != "0"  # off the hour
 
 
 def test_nothing_is_granted_by_default_and_every_token_is_read_only() -> None:
     assert DATA["permissions"] == {}
+    assert JOBS["notify"]["permissions"] == {"issues": "write"}  # the one write, and nothing else
     for name, job in JOBS.items():
+        if name == "notify":
+            continue
         perms = job["permissions"]
         assert perms["contents"] == "read", name
         assert set(perms) <= {"contents", "actions"} and all(v == "read" for v in perms.values()), name
 
 
-def test_every_checkout_is_mains_own_commit_without_credentials() -> None:
+def test_every_checkout_is_the_runs_own_commit_without_credentials() -> None:
     for name in JOBS:
         for s in steps(name):
             if str(s.get("uses", "")).startswith("actions/checkout@"):
-                assert "ref" not in s["with"], name  # github.sha: main on pull_request_target
+                assert "ref" not in s["with"], name  # github.sha: the test merge commit, or main
                 assert s["with"]["persist-credentials"] is False, name
             if str(s.get("uses", "")).startswith("astral-sh/setup-uv@"):
                 assert s["with"]["enable-cache"] is False, name
@@ -57,12 +64,18 @@ def test_no_expression_is_expanded_inside_a_run_block() -> None:
 
 
 def test_secrets_are_read_only_by_the_sealed_job_and_only_where_needed() -> None:
-    for name in ("plan", "dev"):
-        assert "secrets." not in yaml.safe_dump(JOBS[name])
-    assert JOBS["sealed"]["environment"] == "routing"
+    assert "secrets." not in yaml.safe_dump(JOBS["plan"])
+    # The DEV job names the two secrets only in its canary, which reads whether each is set, never its value.
+    dev = [s for s in steps("dev") if "secrets." in yaml.safe_dump(s)]
+    assert [s["name"] for s in dev] == [
+        "Fail if the sealed set's secrets are visible outside the eval environment"
+    ]
+    assert "environment" not in JOBS["dev"]
+    assert JOBS["sealed"]["environment"] == "eval"  # the environment sealed-test.yml already uses
+    assert "routing" not in yaml.safe_dump({k: j.get("environment") for k, j in JOBS.items()})
     where = {
-        "EVAL_TEST_KEY": {"Check the routing environment's secrets are set", "Decrypt the labels"},
-        "EVAL_HF_TOKEN": {"Check the routing environment's secrets are set", "Fetch the ciphertext"},
+        "EVAL_TEST_KEY": {"Check the eval environment's secrets are set", "Decrypt the labels"},
+        "EVAL_HF_TOKEN": {"Check the eval environment's secrets are set", "Fetch the ciphertext"},
     }
     for secret, allowed in where.items():
         users = {
@@ -72,11 +85,20 @@ def test_secrets_are_read_only_by_the_sealed_job_and_only_where_needed() -> None
         assert len(users) == 2, secret
 
 
-def test_the_sealed_job_skips_forks_and_needs_a_registered_set() -> None:
-    assert "needs.plan.outputs.sealed == 'true'" in JOBS["sealed"]["if"]
-    plan = steps("plan")[step_index("plan", "Is a sealed set registered")]
-    assert "github.event.pull_request.head.repo.full_name == github.repository" in plan["env"]["SAME_REPO"]
-    assert "branch:main" in plan["run"]
+def test_the_sealed_job_runs_after_merge_only_and_needs_a_registered_set() -> None:
+    cond = JOBS["sealed"]["if"]
+    assert "needs.plan.outputs.sealed == 'true'" in cond
+    assert "(github.event_name == 'push' || github.event_name == 'schedule')" in cond
+    assert "github.ref == 'refs/heads/main'" in cond
+    run = steps("plan")[step_index("plan", "Is a sealed set registered")]["run"]
+    # Anything but a push to main or the nightly run is turned away before the sealed set is even looked up.
+    assert run.index('[ "$EVENT" != "push" ] && [ "$EVENT" != "schedule" ]') < run.index(
+        "eval.routing sealed"
+    )
+    assert "environments/eval" in run and "branch:main" in run
+    assert "required_reviewers" not in run  # no human approval: the sealed set reads only reviewed code
+    # An unreadable policy list has its own message, not "allows branches other than main".
+    assert "|| echo unreadable" not in run and "can't read the eval environment's deployment branches" in run
 
 
 def test_the_change_is_installed_before_anything_is_decrypted_and_ranks_quietly() -> None:
@@ -135,22 +157,34 @@ def test_dev_output_is_shown_with_workflow_commands_stopped() -> None:
     assert "/dev/urandom" in rank
 
 
-def test_only_main_may_start_the_check() -> None:
-    first = steps("plan")[0]
-    assert first["name"].startswith("Refuse a run from any branch but main")
-    assert '"$GITHUB_REF" != "refs/heads/main"' in first["run"]
+def test_no_input_reaches_the_run() -> None:
+    assert "inputs." not in TEXT and "workflow_dispatch" not in yaml.safe_dump(DATA[True])
+    s = steps("plan")[step_index("plan", "Pick the two commits")]
+    assert s["env"] == {
+        "EVENT": "${{ github.event_name }}",
+        "BEFORE": "${{ github.event.before }}",
+        "FORCED": "${{ github.event.forced }}",
+    }
 
 
-def test_the_merge_commit_is_the_one_for_the_pushed_head() -> None:
-    s = steps("plan")[step_index("plan", "Fetch the change as data")]
-    assert s["env"]["PR_HEAD"] == "${{ github.event.pull_request.head.sha }}"
-    assert "merge_commit_sha" not in yaml.safe_dump(s)
-    assert "refs/pull/$PR_NUMBER/merge" in s["run"] and '"${merge}^2")" = "$PR_HEAD"' in s["run"]
-
-
-def test_the_sealed_set_needs_a_required_reviewer() -> None:
-    plan = steps("plan")[step_index("plan", "Is a sealed set registered")]
-    assert 'select(.type == "required_reviewers")' in plan["run"]
+def test_a_push_is_compared_whole_and_falls_back_to_the_tip_only_when_before_cant_be_used() -> None:
+    run = steps("plan")[step_index("plan", "Pick the two commits")]["run"]
+    push = run[run.index('if [ "$EVENT" = "push" ]') : run.index('if [ -z "$base" ]')]
+    # `before` is used only when it is a full sha, not a new branch's all-zero sha, the push was not forced, it is
+    # not the tip itself, and it is on the tip's first-parent line (an earlier tip of main, never a branch commit).
+    for guard in (
+        '[[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]',
+        '[ "$BEFORE" != "0000000000000000000000000000000000000000" ]',
+        '[ "$FORCED" != "true" ]',
+        '[ "$BEFORE" != "$head" ]',
+        'git rev-list --first-parent "$head" > "$RUNNER_TEMP/main-line.txt"',
+        'grep -qx "$BEFORE" "$RUNNER_TEMP/main-line.txt"',
+    ):
+        assert guard in push, guard
+    assert 'base="$BEFORE"' in push and "::notice::" in push  # a fallback is said, never silent
+    # Every other case, and a push whose `before` fails a guard, compares the tip with its first parent.
+    assert 'if [ -z "$base" ] && ! base=$(git rev-parse --verify --quiet "${head}^1")' in run
+    assert "head=$(git rev-parse HEAD)" in run
 
 
 def test_every_checkout_of_the_change_has_links_as_files_and_lfs_off() -> None:
@@ -183,3 +217,39 @@ def test_the_image_is_the_digest_the_space_pins() -> None:
     assert image, "routing_container.sh pins the image by digest"
     space = (ROOT / "space" / "Dockerfile").read_text(encoding="utf-8")
     assert f"FROM {image.group(1)}" in space
+
+
+def test_the_dev_job_fails_first_if_either_secret_is_visible_outside_the_environment() -> None:
+    # The DEV job runs on every event, the pull request's included, with no environment, so both secrets must be
+    # empty there. Only whether each is set reaches the step, as "true" or "false", never its value.
+    assert JOBS["dev"]["if"] == "needs.plan.outputs.run == 'true'"
+    for name in ("plan", "dev", "notify"):
+        assert "environment" not in JOBS[name], name
+    canary = steps("dev")[0]
+    assert canary["name"] == "Fail if the sealed set's secrets are visible outside the eval environment"
+    assert canary["env"] == {
+        "KEY_VISIBLE": "${{ secrets.EVAL_TEST_KEY != '' }}",
+        "TOKEN_VISIBLE": "${{ secrets.EVAL_HF_TOKEN != '' }}",
+    }
+    # Anything but "false" fails, so a missing or odd value fails closed.
+    run = canary["run"]
+    assert 'if [ "${pair#*:}" != "false" ]; then' in run and 'exit "$bad"' in run
+    assert '"EVAL_TEST_KEY:$KEY_VISIBLE"' in run and '"EVAL_HF_TOKEN:$TOKEN_VISIBLE"' in run
+
+
+def test_a_failed_run_on_main_is_reported_on_one_issue_with_no_results() -> None:
+    notify = JOBS["notify"]
+    assert notify["needs"] == ["plan", "dev", "sealed"]
+    assert notify["if"].startswith("failure() &&") and "github.ref == 'refs/heads/main'" in notify["if"]
+    assert "pull_request" not in notify["if"]
+    (step,) = notify["steps"]
+    assert "Routing check failures on main" in step["run"] and "secrets." not in yaml.safe_dump(step)
+    # It reports which jobs failed and where, never a count or a question: those stay in the run summary.
+    assert set(step["env"]) == {"GH_TOKEN", "EVENT", "BASE", "HEAD_SHA", "PLAN", "DEV", "SEALED", "RUN_URL"}
+
+
+def test_every_main_commit_gets_a_run_of_its_own() -> None:
+    # A newer push to a pull request cancels its older run; a push to main or the nightly run never shares a
+    # group, so no run on main is cancelled or replaced by the next.
+    group = DATA["concurrency"]["group"]
+    assert group == "routing-${{ github.event.pull_request.number || github.run_id }}"

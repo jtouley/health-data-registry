@@ -12,9 +12,15 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from health_data_registry.adapters import Fetcher, LayoutError, Page
+from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
 
 PAGE_SIZE = 50_000
+
+
+# The widest offset a load's link is measured at before its first page, so the choice to name the contract's columns
+# never depends on how far a load has paged (an offset of 0 is one digit; this is twelve).
+_MAX_OFFSET = 10**12 - 1
 
 
 def page_url(api_url: str, *, limit: int, offset: int, fields: list[str] | None = None) -> str:
@@ -23,12 +29,33 @@ def page_url(api_url: str, *, limit: int, offset: int, fields: list[str] | None 
     if any("`" in f for f in fields or ()):
         # The names are quoted with backticks below, so one inside a name would end the quote (SoQL injection).
         raise ValueError("a Socrata field name can't contain a backtick")
-    if fields:
-        # Only the columns the contract reads: the rest are never used, so they aren't fetched. Each name is quoted
-        # with backticks, so a publisher field named after a SoQL keyword (NHANES's `group`) is read as a field.
-        query.append(("$select", ",".join(f"`{f}`" for f in sorted(fields))))
-    query += [("$order", ":id"), ("$limit", str(limit)), ("$offset", str(offset))]
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+    paging = [("$order", ":id"), ("$limit", str(limit)), ("$offset", str(offset))]
+    # Only the columns the contract reads: the rest are never used, so they aren't fetched. Each name is quoted with
+    # backticks, so a publisher field named after a SoQL keyword (NHANES's `group`) is read as a field.
+    select = [("$select", ",".join(f"`{f}`" for f in sorted(fields)))] if fields else []
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query + select + paging), ""))
+
+
+def selected_fields(
+    entry: CatalogEntry, fields: list[str] | None, *, select: str = "contract", page_size: int = PAGE_SIZE
+) -> list[str] | None:
+    """The columns every page of one load names in ``$select``, decided once, before the first page.
+
+    ``select: all`` (declared in the catalog's ``socrata`` block) sends no ``$select``: every publisher column is
+    fetched, and staging still reads only the contract's. Otherwise the contract's columns are named, and a list
+    too long for one link the fetcher accepts (fetch.MAX_URL_LENGTH) at any offset the load can reach is refused,
+    never widened quietly.
+    """
+    if select == "all":
+        return None
+    if fields and len(page_url(entry.source.api_url, limit=page_size, offset=_MAX_OFFSET, fields=fields)) > (
+        MAX_URL_LENGTH
+    ):
+        raise ValueError(
+            f"{entry.id}: the contract reads {len(fields)} columns, too many to name in one link. To fetch every "
+            "column the publisher serves instead, set `socrata: {select: all}` in its catalog entry."
+        )
+    return fields
 
 
 def pages(
@@ -38,10 +65,12 @@ def pages(
     max_rows: int | None = None,
     fields: list[str] | None = None,
     page_size: int | None = None,
+    select: str = "contract",
 ) -> Iterator[Page]:
+    size = PAGE_SIZE if page_size is None else page_size
+    fields = selected_fields(entry, fields, select=select, page_size=size)
     offset = 0
     while True:
-        size = PAGE_SIZE if page_size is None else page_size
         limit = size if max_rows is None else min(size, max_rows - offset)
         if limit <= 0:
             return

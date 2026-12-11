@@ -24,6 +24,12 @@ LOCAL = ("detroit_dhd_epi_annual", "detroit_dhd_covid_archive_daily", "detroit_d
          "mdhhs_measles_county")  # fmt: skip
 ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
 
+# The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
+TEST_PROVENANCE = (
+    "live-20260101T000000Z-test",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+)
+
 
 @pytest.fixture(scope="module")
 def reg() -> Registry:
@@ -576,7 +582,7 @@ def test_a_detroit_read_with_no_suppressed_count_loads(reg: Registry) -> None:
         for place, cases, rate in (("Detroit Case Rate", "44", "6.8"), ("Michigan Case Rate", "150", "1.5"))
     ]  # fmt: skip
     con = duckdb.connect(":memory:")
-    staged = load_live(con, ds, rows)
+    staged = load_live(con, ds, rows, provenance=TEST_PROVENANCE)
     assert staged.staging.row_count == 2
     _rules_ran_clean(staged, con, ds.id, ["cases_flag"])
 
@@ -650,7 +656,7 @@ def test_an_mdhhs_read_with_no_suppressed_county_loads(reg: Registry) -> None:
         for county, total, outbreak in (("Wayne", "3", "2"), ("Kent", "1", "0"))
     ]  # fmt: skip
     con = duckdb.connect(":memory:")
-    staged = load_live(con, ds, rows)
+    staged = load_live(con, ds, rows, provenance=TEST_PROVENANCE)
     assert staged.staging.row_count == 2
     # Two synthetic counties, not Michigan's 83: every_county_once fails on purpose, and nothing else does.
     _rules_ran_clean(

@@ -47,7 +47,10 @@ All notable changes to this project are documented here. The format follows
   routing, `search_datasets` and `suggest_datasets` rank each question's expected datasets on main and on the
   change, and the check fails if any question ranks lower (recall@5, hit@1 or MRR). It takes seconds, needs no
   Claude API key, and stores no baseline. DEV is the GraphRAG lab's 60 questions (`eval/dev/routing_dev.jsonl`),
-  now public; a held-out set, sealed with age like TEST, is registered in `eval/routing.py` once written.
+  now public; a held-out set, sealed with age like TEST, is registered in `eval/routing.py` once written. A pull
+  request runs DEV only; the sealed set runs only on main, after each merge (the whole push in one comparison)
+  and nightly, in the `eval` environment, never by hand, so no pull request's code sees it before review and no
+  approval is needed. Totals only, for the maintainer; a failed run on main comments on a tracking issue.
 - Every hub release carries `build.json`, the build manifest of the transform build behind it: the snapshot ids
   and raw file hashes it read, the contract and semantic model versions and hashes, the code commit, the dbt and
   DuckDB versions, the dbt settings, and the quality checks it passed. The same inputs always give the same file,
@@ -230,6 +233,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The sources read live and never stored (WHO GHO tuberculosis and HIV, the three Detroit dashboards, the MDHHS
+  measles map) now have the same staging, intermediate and mart models as a stored source, run in memory on each
+  live read (the maintainer's decision of 2 Dec 2026). Answers come from the mart: every row the publisher sent,
+  with whether each measure was published and, where it was not, the publisher's code and what it means, which
+  rows are aggregates (WHO regions and the globe), and the read's snapshot id and the sha256 of each response on
+  every row. Nothing is written to disk. `make transform` builds and tests these models on synthetic rows only.
+- No pre-pr step and no push hook (the maintainer's decisions, 9 Dec 2026): main has no merge queue, so a run on
+  `pre-pr/<branch>` and the PR's run both ran everything, and every change ran the full CI twice. A change now goes
+  straight to its PR branch through the commit hooks, the PR's CI is the gate, and a PR merges only on a green
+  "CI result". `scripts/pre_push_gate.py` and its `pre-push` hook are gone; `make hooks` installs the commit hooks
+  only, and an older checkout removes its push hook with `uv run pre-commit uninstall -t pre-push`. CI, CodeQL and
+  the PR fuzzing no longer run on pushes to `pre-pr/**`, and CI no longer reuses a pre-pr run's verdict
+  (`scripts/verdict_reuse.py` is gone: with nothing pushed there, it had nothing to reuse). CI's Changes job drops
+  `actions: read`. The branch sweep still archives the leftover `pre-pr/*` branches.
+
 - Nightly mutation tests split `registry.py` into shards of about 90 estimated mutants instead of 50. On main,
   `--list --all` lists 215 shards instead of 227. The reason is the coverage model (#290): merged with main it
   lists 241 shards at 50, past the 240 the headroom check allows, and 223 at 90. Every mutant still runs; only
@@ -262,10 +280,26 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_sti_annual`, reported cases of chlamydia, gonorrhea and
+  total syphilis (all stages and congenital) in the United States by year, 2015-2024, from the data files of CDC's
+  Sexually Transmitted Infections Surveillance, 2024 (Provisional): one member of CDC's zip, read as config on the
+  `https_file` type. National only, so get_rate, get_trend and compare_rates answer for the United States with the
+  Census denominator. The year stays as CDC writes it: every answer row for '2024*' quotes CDC's footnote that 2024 is
+  provisional (a new contract property, `periodMarks`), and the analyses read it as 2024. The file's bytes are
+  pinned, and a rule fails any load from another address or changed bytes. Mart `fct_cdc_sti_annual`, generated
+  from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_nwss_wval`, CDC's weekly wastewater viral activity level
   (WVAL) for SARS-CoV-2, influenza A and RSV at each NWSS sampling site, with CDC's category and per-virus
   cut-offs (data.cdc.gov atcp-73re), on the existing Socrata adapter, with a fact model `fct_cdc_nwss_wval`. Read
   by sampling site and only for questions about wastewater; no state or national figure is made from the sites.
+- New source, draft (contract not yet reviewed): `cdc_arln_cauris`, CDC's AR Lab Network testing of Candida auris
+  isolates for antifungal resistance (ARPSP C. Auris, data.cdc.gov mdwz-ar4b), by drug, year and state, on the
+  existing Socrata adapter. Isolates tested are not cases or people, so no rate per 100,000 is built from them; the
+  share resistant is read as CDC publishes it, a proportion from 0 to 1, and its series answer only a question
+  about resistance, antifungals or the AR Lab Network ("Candida auris", "C. auris" and "Candidozyma auris" all
+  name it). Rows are never added across drugs, and the United States row is marked as the total. Whose state a row
+  is stays an open question, so rows are not keyed to GBD locations until the maintainer settles it. Mart
+  `fct_cdc_arln_cauris`, generated from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_svi_county`, the CDC/ATSDR Social Vulnerability Index 2022
   for every US county, the first covariate under the widened hard rule 11 (ADR 0019). Read from svi.cdc.gov as
   config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never
@@ -304,6 +338,18 @@ All notable changes to this project are documented here. The format follows
   indicator SDGHIV), on the existing WHO GHO adapter. Read live per question, never stored or published, with
   WHO's dataset terms on every answer (hard rule 10). Both sexes is WHO's own estimate and is never built by
   adding females and males.
+- New source, draft (contract not yet reviewed): `cdc_nhsn_hrd`, CDC's NHSN Weekly Hospital Respiratory Data by
+  jurisdiction (data.cdc.gov ua7e-t2fy, the release CDC calls final for each week): new hospital admissions with
+  confirmed COVID-19, influenza and RSV, patients in hospital and ICU, bed use, and the percent of hospitals reporting
+  each figure, for the nation, CDC's ten regions, the states, DC and territories. All 322 of CDC's columns are in
+  the contract, described from CDC's own column codebook; the USA and Region rows are marked as CDC's totals and
+  never summed; an empty cell stays empty. Staging, intermediate and a generated mart (`fct_cdc_nhsn_hrd`, with
+  `release_status` on every row), and synthetic fixtures for CI's dbt build.
+- A Socrata source can declare `socrata: {select: all}` in its catalog entry to fetch every column the publisher
+  serves, for a contract whose column list is too long for one link (the fetcher's 4,096-character limit);
+  staging still reads only the contract's columns. Without it, such a contract is refused before the first page,
+  in plain words naming the setting. The choice is made once per load, and declaring it is part of the source's
+  method digest; existing Socrata sources keep theirs.
 - A contract is shown as reviewed only when a maintainer records the review of its exact text with
   `health-data-registry decide review`; every answer and `list_caveats` read that record, not the snapshot. A
   hosted release built with an earlier contract version is read only when a maintainer's compatibility decision
@@ -318,6 +364,30 @@ All notable changes to this project are documented here. The format follows
   needs a version bump whose size matches its change class in `contracts/_change_classes.yaml` (patch for
   metadata; minor or major for rules, terms or schema); every new owner decision is reclassified from git
   history; the export and the class config each change only in a pull request of their own.
+- New source, draft (contract not yet reviewed): `cdc_fluvaxview_coverage`, CDC's FluVaxView influenza vaccination
+  coverage for everyone 6 months and older (data.cdc.gov vh55-3he6), from NIS-Flu (children) and BRFSS (adults),
+  by season since 2009-10, month, place (nation, HHS regions, states, CDC's local areas; counties for adults) and
+  age or race and ethnicity group, on the existing Socrata adapter. The series read each season's estimate through
+  May for everyone 6 months and older, children, adults and adults 65 and older, and answer only a question about
+  vaccination. CDC's code is kept wherever it published no estimate (NR with its footnote mark, NA), never a zero.
+  CDC's 95% interval is kept as the text CDC wrote ('25.0 to 33.4 ‡'); the dbt fact `fct_cdc_fluvaxview_coverage`
+  also carries its two ends as numbers, and get_series will show them once the staging split (#172) lands.
+  CDC publishes the 2023-24 season under other labels for everyone 6 months and older, adults and adults 65 and
+  older, so those series have no 2023-24 row until a maintainer confirms the labels name the same groups (a caveat
+  says so). The fact names its columns as the other facts do (place, place_kind, season, value_status,
+  period_grain) and keys each state and county by its FIPS code (place_key), so two counties of the same name never
+  share a key.
+- New source, draft (contract not yet reviewed): `cdc_nors_outbreaks`, CDC's National Outbreak Reporting System
+  foodborne, waterborne and enteric disease outbreaks, one row per outbreak with its etiology, setting, mode of
+  transmission and illnesses, hospitalisations and deaths, by state of exposure (data.cdc.gov 5xkq-dg7x), on the
+  existing Socrata adapter, with the mart `fct_cdc_nors_outbreaks` generated from its model contract. Pathogen
+  series (norovirus, Salmonella and four of its serotypes, STEC and O157:H7, Shigella, Campylobacter, Legionella and
+  others) add up outbreak illnesses by state and year, and answer only a question about outbreaks ("norovirus
+  outbreaks in Michigan"), so a plain disease question still goes to the incidence sources. An outbreak with two
+  different pathogens is kept but counted under neither. A serotype series reads the same outbreaks as its parent
+  pathogen; the O157:H7 series says that outbreaks published as O157 or O157:NM are not in it. A live check fails
+  on any etiology label CDC adds later that fits a series but isn't listed in it. Its caveats say these are outbreak
+  illnesses only, and that CDC last updated the table in December 2024 (latest year 2023).
 - New source, draft (contract not yet reviewed): `cdc_tb_reporting_areas`, CDC's verified cases of tuberculosis
   disease and incidence rates per 100,000 for the United States and each reporting area in 2023 and 2024, from
   the data table of Reported Tuberculosis in the United States, 2024 (www.cdc.gov), read by the `html_table`

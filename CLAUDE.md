@@ -17,7 +17,7 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 | `make install` | `uv sync` |
 | `make check` | lint, typecheck, test, mutate: the quick local loop, not all of CI |
 | `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
-| `make hooks` | Install the pre-commit and pre-push hooks (`uv run pre-commit install`); once per checkout |
+| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
@@ -39,37 +39,34 @@ Run from the repo root. Python 3.12+, managed with [uv](https://docs.astral.sh/u
 
 ## How changes land
 
-The goal: nothing red reaches a PR branch, and every PR gets one independent review round and one fix round
-before it merges. Findings that come later become follow-ups, so no PR gets stuck in review.
+The goal: nothing red merges, and every PR gets one independent review round and one fix round before it merges.
+Findings that come later become follow-ups, so no PR gets stuck in review.
 
-A PR is done when:
+A change goes straight to its PR branch, and the PR's own CI is the gate (the maintainer's decisions of
+9 Dec 2026, which dropped the separate CI run before the PR and the push hook). In this order:
 
-1. **Its head commit went green on pre-pr first.** Every check on `pre-pr/<branch>` passed for that exact commit
-   before it reached the PR branch. In this order: merge `origin/main` into the branch, commit through the hooks,
-   push to `pre-pr/<branch>`, wait for green, then push that same commit to the PR branch. A PR's CI tests
-   the branch merged with main and a pre-pr run tests the tip, so the two agree only when the branch already
-   contains main. Fix-round commits and merges of main take the same path.
-2. **One review round is posted** on the PR ([below](#review-round)).
-3. **One fix round has answered every posted finding** ([below](#fix-round)).
+1. **Commit through the pre-commit hooks** (`make hooks`, once per checkout), on a branch from main.
+2. **Merge `origin/main` in** before each push. A PR's CI tests the branch merged with main, so a branch that
+   already contains main is tested as it will merge.
+3. **Push to the PR branch** and open the PR, as a draft while it is unfinished, if that helps.
+4. **The PR's CI is the gate.** "CI result" is the one required CI check; a red run is fixed with a new commit on
+   the same branch.
+5. **One review round is posted** on the PR ([below](#review-round)).
+6. **One fix round answers every posted finding** ([below](#fix-round)).
+7. **Merge only on a green "CI result"** for the PR's head commit. Main's ruleset doesn't require a branch to be
+   up to date, so if main moved since that run, merge main in again and wait for a new green run first.
 
 Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
 own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
 agent that built a PR or ran its fix round never approves or merges it: someone who didn't answer the findings
 checks that they were answered. Follow-ups get their own PRs on the same cycle.
 
-Locally, the hooks (`make hooks`, once per checkout) run the fast steps of CI's Checks job at commit (ruff, mypy,
-the lock file, CI budgets, contract versions and generated files) and the changed modules' tests before a pre-pr
-push. dbt (`make transform`) and the Projects kit (`make kit`) run only on pre-pr CI, so a clean commit can still
-go red there. Pre-pr CI also fails on drift, so running `make docs`, `make contracts` or `make contract-versions`
-yourself only saves a red pre-pr run; it helps most after merging main, because a merge commit runs no commit
-hooks. `make precheck`, the full CI run locally, is optional and slow on a 4-core machine.
-
-The pre-push hook refuses to move a PR branch to a commit with no green pre-pr run, but it doesn't run when a branch
-is created at a commit the remote already has, so checking the pre-pr run is still yours.
-
-While main has no merge queue (CI asks `scripts/merge_queue.py` on every run), a PR's CI runs everything again. [The
-pre-PR gate](docs/dev/README.md#the-pre-pr-gate) covers the rest: the pre-push hook's other gaps, CodeQL, and the
-verdict reuse and narrowed CI runs that apply only while main has a merge queue.
+The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, CI budgets,
+contract versions and generated files). There is no push hook. The tests, dbt (`make transform`) and the Projects
+kit (`make kit`) run only in CI, so a clean commit can still go red there. A merge commit runs no commit hooks, so
+after merging main, `make docs`, `make contracts` and `make contract-versions` save a red run. `make precheck`, the
+full CI run locally, is optional and slow on a 4-core machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers
+the rest: CodeQL, the required check, and the narrowed CI runs that apply only while main has a merge queue.
 
 ### Review round
 
@@ -103,8 +100,8 @@ Once the reviews are posted, the builder answers every finding once (the maintai
 an audit against Anthropic's agent-harness guidance; reviews stay with fresh agents), with the criteria in
 [the fix-round skill](.claude/skills/fix-round/SKILL.md): fix it, file it as a follow-up issue, or say why it is
 not a defect, and reply on the PR to each. Its scope is the findings posted when it starts; anything posted later
-becomes a follow-up issue or the next PR, never a second review round. It ends when the PR's head is green by the
-same path as above.
+becomes a follow-up issue or the next PR, never a second review round. It ends when the PR's head has a green
+"CI result".
 
 ### Boundaries
 
@@ -112,9 +109,9 @@ These hold for every change:
 
 - **Every change lands through a PR,** the maintainer's included; nothing is pushed straight to main.
 - **Commits go through the hooks; never `--no-verify`.** The hooks are CI's local twin, and skipping them moves a
-  failure onto pre-pr or main. Unfinished work stays uncommitted or on a `wip/` branch until it passes them.
+  failure onto the PR or main. Unfinished work stays uncommitted or on a `wip/` branch until it passes them.
   Every commit carries the required trailers.
-- **Never rebase or force-push a PR branch.** Its reviews, replies and pre-pr verdicts are tied to its commits;
+- **Never rebase or force-push a PR branch.** Its reviews, replies and CI runs are tied to its commits;
   rewriting history cuts them loose. Merge main instead.
 - **The Trusted gate** runs on every PR into main from main's copy, never the PR's, because a PR's own CI runs
   checks the PR can edit (a required check once [#138](https://github.com/jtouley/health-data-registry/issues/138)
@@ -129,7 +126,9 @@ These hold for every change:
 - **Branch cleanup.** `wip/*` and `claude/*` branches are deleted once their work is in main, or once an issue or
   PR comment records them as abandoned. The daily sweep in `branch-hygiene.yml` also archives (a tag, then a
   delete) CI probe branches, `pre-pr/*` and `wip/*` branches whose PRs are all closed, and a branch with no push for
-  7 days, but never an open PR's branch or its `pre-pr/` twin, `dependabot/*` or the keep list
+  7 days, but never an open PR's branch or its `pre-pr/` twin, `dependabot/*` or the keep list. The `pre-pr/` rules
+  only clean up the branches left from the pre-PR step the maintainer dropped on 9 Dec 2026, and stay in the sweep
+  until those branches are gone
   ([docs/dev/branch-hygiene.md](docs/dev/branch-hygiene.md));
   [#135](https://github.com/jtouley/health-data-registry/issues/135) settles how the two rules fit together.
 
@@ -238,7 +237,7 @@ transform/        the dbt project on DuckDB (dbt-duckdb): models/staging/ genera
                   tests/fixtures/transform/
 eval/sealed/      held-out blind sets, hash-sealed, when present; don't read them while developing
 tests/            synthetic data only; tests/golden holds golden SQL; tests/integration the live `network` checks
-scripts/          mutate_changed.py, write_template.py (make docs, make kit), pre_push_gate.py (the pre-push hook)
+scripts/          mutate_changed.py, write_template.py (make docs, make kit), commit_checks.py (the generated-files hook)
 plugin/, template/, packaging/, npm/
                   generated plugin and template; MCP Registry, mcpb and npm packaging
 docs/             setup.md, helpers.md and tools.md (clinicians), dev/ (developers), architecture.md,
@@ -319,6 +318,8 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    are marked `network`.
 6. **Fetches.** Only to catalogued publisher hosts, only over HTTPS. Primary sources only; news and aggregator
    sites are never a source ([ADR 0002](docs/adr/0002-primary-sources-only.md)). No telemetry.
+   - "No telemetry" means nothing is sent off the server. Content-free counters kept on the hosted server are
+     allowed: tool, outcome and latency only (the maintainer's decision of 9 Dec 2026).
 7. **GBD is never fetched or mirrored.** Fellows reach GBD through the IHME connector. This server returns aligned
    observed data and never a "GBD vs local" verdict ([ADR 0004](docs/adr/0004-aligned-data-no-gbd-verdicts.md)).
 8. **Provenance on every result:** source URL, `retrieved_at`, sha256 of the raw bytes, dataset version
