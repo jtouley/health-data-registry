@@ -2933,6 +2933,32 @@ def get_rate(
 # ------------------------------------------------------------------------------------------ provenance
 
 
+# Said when a snapshot's manifest names declared requests that can't be matched to its files (ADR 0021).
+REQUESTS_UNPAIRED = (
+    "The publisher serves this download only to a request with a body (POST), but the request behind each file "
+    "couldn't be matched to it from this snapshot's record, so the rows don't name them. A maintainer can check the "
+    "snapshot's manifest."
+)
+
+
+def with_requests(method: Any, rows: list[list[Any]]) -> tuple[list[list[Any]], bool]:
+    """``rows`` (one per fetch, in the manifest's order, the response sha256 fourth), each with its request's method
+    and body sha256 when the source was read with a declared POST (ADR 0021): the URL alone doesn't say what was
+    asked. Each request is matched to its row by the response sha256 it records, never by position alone. Returns
+    the rows and whether requests were recorded but couldn't be matched (the caller says so); a GET source's rows
+    come back as they are."""
+    requests = method.get("requests") if isinstance(method, dict) else None
+    if not requests:
+        return rows, False
+    if len(requests) != len(rows) or any(
+        not isinstance(r, dict) or r.get("sha256") != row[3] for row, r in zip(rows, requests, strict=False)
+    ):
+        return rows, True
+    return [
+        [*row, r.get("method"), r.get("request_sha256")] for row, r in zip(rows, requests, strict=True)
+    ], False
+
+
 @paged("get_provenance")
 def get_provenance(
     registry: Registry, engine: Engine, *, source_id: str, year: int | None = None, fmt: Fmt = "csv"
@@ -2946,6 +2972,7 @@ def get_provenance(
         [ds.id, url, m.retrieved_at, sha, m.snapshot_id, m.contract_version]
         for url, sha in zip(m.source_urls, m.raw_sha256, strict=True)
     ]
+    rows, unpaired = with_requests(m.method, rows)
     defs = [f"{s.label}: {s.case_definition}" for s in ds.semantic.series if s.case_definition]
     notes = [
         f"Case definitions: {'; '.join(defs)}" if defs else "Case definitions: see describe_dataset.",
@@ -2986,6 +3013,14 @@ def get_provenance(
         "audit_snapshot_id",
         "audit_contract_version",
     ]
+    if rows and len(rows[0]) > len(cols):
+        cols += ["audit_request_method", "audit_request_sha256"]
+        notes.append(
+            "The publisher serves this download only to a request with a body (POST); each row names the method and "
+            "the content hash of the exact body sent, which the catalog entry declares."
+        )
+    if unpaired:
+        notes.append(REQUESTS_UNPAIRED)
     return Result(cols, rows, notes)
 
 
