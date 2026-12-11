@@ -39,4 +39,4 @@ def test_the_vpd_port_keeps_each_catalogued_vaccine_preventable_label_and_names_
     assert not [label for label in kept if re.match(r"(Hepatitis|Influenza|Novel|Legionellosis)", label)]
     assert (
         len(kept) == 25
-    )  # Hib 5, IPD 4, meningococcal 5, measles, polio, rubella, varicella 2 each, 4 single
+    )  # Hib 5, IPD 4, meningococcal 5, measles, polio, rubella, varicella 2 each, 3 single

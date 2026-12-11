@@ -2,7 +2,8 @@
 # product (contracts/models/vpd_nndss_weekly.odcs.yaml). The port keeps exactly the fact's rows for the diseases its
 # contract lists, matched on CDC's label as written: another condition, a hepatitis label, or a label with an extra
 # space stays only in fct_cdc_nndss_weekly. Each label is named by its disease, the labels under one disease stay
-# separate rows (nothing is summed), and a flagged count stays empty with CDC's flag and its meaning, never a zero.
+# separate rows (nothing is summed), each label pattern (a label with its qualifier after a comma, or a plain
+# label) is exercised in dbt itself, and a flagged count stays empty with CDC's flag and its meaning, never a zero.
 version: 2
 unit_tests:
 - name: vpd_nndss_weekly_keeps_only_vaccine_preventable_labels_and_names_each_disease
@@ -22,6 +23,12 @@ unit_tests:
       ytd_cases: null, snapshot_id: s1, raw_sha256: h1}
     - {reporting_area: TOTAL, place_key: TOTAL, is_total_row: true, mmwr_year: 2025, mmwr_week: 10, condition: Varicella morbidity, week_cases: 200, week_cases_flag: null, week_cases_flag_meaning: null,
       ytd_cases: 2000, snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 10, condition: 'Invasive pneumococcal disease, all ages, Confirmed', week_cases: 3, week_cases_flag: null,
+      week_cases_flag_meaning: null, ytd_cases: 7, snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 10, condition: 'Meningococcal disease, Serogroup B', week_cases: 3, week_cases_flag: null,
+      week_cases_flag_meaning: null, ytd_cases: 7, snapshot_id: s1, raw_sha256: h1}
+    - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 10, condition: 'Varicella disease', week_cases: 3, week_cases_flag: null,
+      week_cases_flag_meaning: null, ytd_cases: 7, snapshot_id: s1, raw_sha256: h1}
     - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 10, condition: Legionellosis, week_cases: 4, week_cases_flag: null, week_cases_flag_meaning: null,
       ytd_cases: 40, snapshot_id: s1, raw_sha256: h1}
     - {reporting_area: Michigan, place_key: MICHIGAN, is_total_row: false, mmwr_year: 2025, mmwr_week: 10, condition: 'Hepatitis B, acute', week_cases: 2, week_cases_flag: null, week_cases_flag_meaning: null,
@@ -39,3 +46,9 @@ unit_tests:
     - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: 'Rubella, congenital syndrome', disease: Congenital rubella syndrome, week_cases: null, week_cases_flag: '-', week_cases_flag_meaning: null,
       ytd_cases: null, is_total_row: false}
     - {source_id: cdc_nndss_weekly, reporting_area: TOTAL, condition: Varicella morbidity, disease: Varicella, week_cases: 200, week_cases_flag: null, week_cases_flag_meaning: null, ytd_cases: 2000, is_total_row: true}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: 'Invasive pneumococcal disease, all ages, Confirmed', disease: Invasive pneumococcal disease, week_cases: 3, week_cases_flag: null, week_cases_flag_meaning: null,
+      ytd_cases: 7, is_total_row: false}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: 'Meningococcal disease, Serogroup B', disease: Meningococcal disease, week_cases: 3, week_cases_flag: null, week_cases_flag_meaning: null,
+      ytd_cases: 7, is_total_row: false}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: 'Varicella disease', disease: Varicella, week_cases: 3, week_cases_flag: null, week_cases_flag_meaning: null,
+      ytd_cases: 7, is_total_row: false}

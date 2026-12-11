@@ -500,6 +500,10 @@ def _model_yml(
         entry["data_tests"] = entry.get("data_tests", []) + extra_tests
     made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
     entry["columns"] = _with_column_tests(_columns(contract, model, made), column_tests or {})
+    if materialized == "view":
+        # A view takes no constraints (dbt-duckdb warns and drops them), so a required column's not-null is a
+        # data test there, an error like the constraint it replaces (#627's review).
+        entry["columns"] = [_not_null_as_test(model, c) for c in entry["columns"]]
     if provenance:
         entry["columns"] += [
             {
@@ -511,6 +515,18 @@ def _model_yml(
             for p in PROVENANCE
         ]
     return _dump(HEADER.format(src=contract_path), {"version": 2, "models": [entry]})
+
+
+def _not_null_as_test(model: str, column: Mapping[str, Any]) -> dict[str, Any]:
+    """A view's column: its not_null constraint, if any, moved to a not_null data test of the same severity."""
+    out = {k: v for k, v in column.items() if k != "constraints"}
+    if {"type": "not_null"} in (column.get("constraints") or []):
+        name = str(column["name"])
+        out["data_tests"] = [
+            {"not_null": {"name": f"{model}_{name}_not_null"}},
+            *column.get("data_tests", []),
+        ]
+    return out
 
 
 def staging_yml(ds: Dataset) -> str:

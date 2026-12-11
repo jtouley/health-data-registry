@@ -60,8 +60,9 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_nndss_weekly
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_source_id_not_null
   - name: reporting_area
     data_type: varchar
     description: 'The reporting area exactly as CDC wrote it: the US total, a census division, a state, New York
@@ -74,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_reporting_area_not_null
   - name: place_key
     data_type: varchar
     description: 'The reporting area in upper case without dots, with the Northern Mariana Islands under one name
@@ -88,8 +90,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_place_key_not_null
   - name: place_label
     data_type: varchar
     description: 'The reporting area under one name across years: CDC''s own name, except that the 2025 title ''Commonwealth
@@ -102,8 +105,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_place_label_not_null
   - name: partial_place_note
     data_type: varchar
     description: 'Where the area covers only part of the place of the same name, what it covers: New York is New
@@ -160,8 +164,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_is_total_row_not_null
   - name: mmwr_year
     data_type: bigint
     description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional;
@@ -173,8 +178,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_mmwr_year_not_null
   - name: mmwr_week
     data_type: bigint
     description: The MMWR week of the weekly table, 1 to 52, or 53 in a 53-week year such as 2025.
@@ -185,8 +191,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_mmwr_week_not_null
   - name: period_grain
     data_type: varchar
     description: 'What one row''s period is: ''week'', the MMWR week, as the semantic model''s time grain declares
@@ -198,8 +205,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_period_grain_not_null
   - name: period_start
     data_type: date
     description: The Sunday that starts the row's MMWR week (the MMWR calendar, reference model mmwr_calendar);
@@ -239,7 +247,9 @@ models:
       and nonparalytic poliovirus infection; Varicella for Varicella disease and Varicella morbidity; and so on.
       The labels under one disease are separate rows: imported and indigenous measles, or each Haemophilus influenzae
       age group and serotype, are never added here, and some overlap (all ages beside under 5 years, all serogroups
-      beside each serogroup). Read condition for the label itself.'
+      beside each serogroup). How Varicella disease and Varicella morbidity relate (one condition renamed, two overlapping
+      counts, or two measures) is not yet known, so they are never read as one count. Read condition for the label
+      itself.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -294,9 +304,9 @@ models:
             matches: Varicella .*
           then: Varicella
         otherwise: as published (see condition)
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_disease_not_null
     - accepted_values:
         name: vpd_nndss_weekly_disease_declared
         arguments:
@@ -335,8 +345,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_condition_not_null
   - name: week_cases
     data_type: bigint
     description: 'Cases of the condition reported in the area in this MMWR week (CDC''s ''Current week''), as published.
@@ -388,8 +399,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_week_cases_not_reported_not_null
   - name: week_cases_status
     data_type: varchar
     description: 'Whether the week''s count was published: ''published''; ''not reported (the publisher''s '' and
@@ -405,8 +417,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_week_cases_status_not_null
   - name: max_week_cases_prior_52_weeks
     data_type: bigint
     description: 'The highest weekly count of the condition in the area over the previous 52 weeks, counting only
@@ -457,8 +470,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_max_week_cases_prior_52_weeks_status_not_null
   - name: ytd_cases
     data_type: bigint
     description: 'Cases of the condition reported in the area so far this MMWR year, up to and including this week,
@@ -510,8 +524,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_ytd_cases_not_reported_not_null
   - name: ytd_cases_status
     data_type: varchar
     description: 'Whether the year-to-date count was published, in the same words as week_cases_status: the source
@@ -523,8 +538,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_ytd_cases_status_not_null
   - name: prior_year_ytd_cases
     data_type: bigint
     description: Cases of the condition in the area in the previous MMWR year up to the same week, as printed in
@@ -576,8 +592,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_prior_year_ytd_cases_not_reported_not_null
   - name: prior_year_ytd_cases_status
     data_type: varchar
     description: 'Whether the previous year''s year-to-date count was published, in the same words as week_cases_status:
@@ -590,8 +607,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_prior_year_ytd_cases_status_not_null
   - name: publisher_row_order
     data_type: varchar
     description: CDC's own row-order key (year, week and the area's place in the printed table), kept only to show
@@ -619,8 +637,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -632,5 +651,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: vpd_nndss_weekly_raw_sha256_not_null
