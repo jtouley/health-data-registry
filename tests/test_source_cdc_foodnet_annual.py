@@ -116,12 +116,24 @@ def test_a_foodnet_question_without_a_hospitalization_word_gets_the_infections_o
 def test_every_pathogen_with_deaths_has_its_hospitalizations_beside_them() -> None:
     ds = load_registry(ROOT).get(DS)
     deaths = {s.condition: s for s in ds.semantic.series if s.metric == "deaths_all_sites"}
-    hosp = {s.condition: s for s in ds.semantic.series if s.metric == "hospitalized_all_sites"}
+    hosp = {
+        s.condition.replace(" hospitalizations (FoodNet)", " (FoodNet)"): s
+        for s in ds.semantic.series
+        if s.metric == "hospitalized_all_sites"
+    }
     assert set(hosp) == set(deaths)
     for cond, s in hosp.items():
         assert s.measure == "cases" and s.filters == deaths[cond].filters, cond
         assert s.place_coverage == deaths[cond].place_coverage and "not a state" in s.place_coverage, cond
         assert "hospitalized patients among laboratory-diagnosed infections" in s.label, s.label
+
+
+def test_a_campylobacter_hospitalization_trend_is_split_at_cdcs_2024_change() -> None:
+    """The 2024 culture-only change counts different patients, so it is dated for the hospitalized series too."""
+    from health_data_registry.analysis import case_definition_years
+
+    ds = load_registry(ROOT).get(DS)
+    assert [y for y, _ in case_definition_years(ds, "Campylobacter hospitalizations (FoodNet)")] == [2024]
 
 
 def test_hospitalizations_are_read_as_published_for_the_sites_only(real: tuple[Registry, Engine]) -> None:
@@ -265,7 +277,7 @@ def test_every_dated_case_definition_is_qualified_in_the_fact() -> None:
     dated = [(c, y) for c in conditions for y, _ in case_definition_years(ds, c)]
     assert dated, "the contract dates at least Campylobacter's 2024 change"
     for condition, year in dated:
-        genus = condition.split(" (")[0]
+        genus = condition.split()[0]  # "Campylobacter (FoodNet)", "Campylobacter hospitalizations (FoodNet)"
         hits = [c for c in cases if genus in str(c["when"]) and str(year) in str(c["when"]) + str(c["then"])]
         assert hits, f"{condition} {year}: the fact's comparability_note has no case for it"
 
@@ -278,4 +290,8 @@ def test_gbd_keys_only_where_gbd_models_the_pathogen() -> None:
         "Salmonella (FoodNet)": "Non-typhoidal Salmonella",
         "Shigella (FoodNet)": "Shigella",
         "Cryptosporidium (FoodNet)": "Cryptosporidium",
+        "Campylobacter hospitalizations (FoodNet)": "Campylobacter",
+        "Salmonella hospitalizations (FoodNet)": "Non-typhoidal Salmonella",
+        "Shigella hospitalizations (FoodNet)": "Shigella",
+        "Cryptosporidium hospitalizations (FoodNet)": "Cryptosporidium",
     }

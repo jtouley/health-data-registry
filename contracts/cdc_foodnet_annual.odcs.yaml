@@ -280,7 +280,8 @@ customProperties:
   - property: caseDefinitions
     value:
       - {condition: "Campylobacter (FoodNet)", effectiveYear: 2024, definition: "As of 2024, FoodNet collects data only on Campylobacter infections diagnosed by culture. In previous years, FoodNet collected data on infections diagnosed by culture or CIDTs. Due to this change, the number of Campylobacter infections from 2024 onward are not comparable to previous years. (FoodNet Fast's footnote, read 2026-12-11)"}
-    description: "The one change in what is counted that FoodNet Fast dates itself. get_trend splits a Campylobacter trend at 2024 and never joins the parts."
+      - {condition: "Campylobacter hospitalizations (FoodNet)", effectiveYear: 2024, definition: "As of 2024, FoodNet collects data only on Campylobacter infections diagnosed by culture. In previous years, FoodNet collected data on infections diagnosed by culture or CIDTs. Due to this change, the number of Campylobacter infections from 2024 onward are not comparable to previous years. (FoodNet Fast's footnote, read 2026-12-11)"}
+    description: "The one change in what is counted that FoodNet Fast dates itself. get_trend splits a Campylobacter trend (infections, incidence, deaths or hospitalizations) at 2024 and never joins the parts."
   - property: unreliableRule
     value:
       kind: none
