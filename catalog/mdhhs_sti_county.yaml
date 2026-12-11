@@ -36,6 +36,8 @@ source:
   # A state government host: the maintainer's government-host access policy applies (10 s between pages). robots.txt
   # (read 2026-12-11) disallows only /osr/css, /osr/CHI and /osr/jquery; these pages are under /osr/std/.
   government_host: true
+  # The pace for every request to MDHHS, the batch fill's included (config; it can only slow the 10 s floor).
+  min_interval_s: 10
   html_table:
     shape: table
     table_selector: "table#TC"
@@ -270,7 +272,7 @@ caveats:
   - "Each rate is printed with a margin after it; MDHHS's notes don't say what it is (a confidence interval's half-width is likely but not stated), so it is kept as printed and not used as an interval."
   - "Wayne County includes the City of Detroit, which has its own health department; MDHHS's county figures are by county of residence."
   - "michigan.gov's terms forbid copying its content without the State's written permission. The maintainer decided on 11 Dec 2026, knowing this, to keep MDHHS's tables in a private copy used only to answer questions here: never published, never in a public release, and the terms are shown with every answer."
-  - "Answers read the private copy, filled from MDHHS's pages at least 10 seconds apart; each answer says when its pages were read, and names any place the copy doesn't hold yet. If the copy can't be reached, the answer says so and points to MDHHS's own tables."
+  - "Answers read the private copy, filled once a month from MDHHS's pages at least 10 seconds apart, at night in US time; each answer says when its pages were read. A place the copy doesn't hold yet, or every place when the copy can't be reached, is read live from MDHHS for that answer only, the answer says so, and nothing is kept; with no live read possible, the answer says so and points to MDHHS's own tables."
 gbd:
   location_column: place
   causes:

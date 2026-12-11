@@ -9,7 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job; when every source passes, publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; optional private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests IDWeek, SHEA, APIC and ICID abstracts by DOI, one job per conference | Wednesday 03:41 | One private dataset per conference |
-| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 04:47 | One private dataset per source |
+| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026) | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the michigan.gov and kentcountymi.gov seed sitemaps, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI | Space `jtouley/health-data-registry-mcp` |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
@@ -172,8 +172,11 @@ least 10 s between pages with the time saved before each request. A run that sto
 places it finished, then fails so the maintainer sees it; the next run reads every place again. The upload step
 accepts only the name `naming.py` gives for that source and sends the partitions and their manifests, never the
 raw pages. The server reads the store (local first, then the private dataset) and runs the source's models over
-it in memory on each question; when it can't reach the store, the answer says so and points to the publisher's
-own tables.
+it in memory on each question, so the fill is the only steady reader of the publisher. A question about a place
+the store doesn't hold yet, or any place when the store can't be reached, is read live for that answer only and
+says so; with no live read possible, the answer says so and points to the publisher's own tables. The fill runs at
+night in US time; the hosted server's rare live reads of the same host (a missing place, or MDHHS's measles
+dashboard) are paced in that server's memory, not by the fill's lock, so the two can overlap.
 
 ### Sitemap snapshots (`sitemaps.yml`)
 

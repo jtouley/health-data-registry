@@ -14,8 +14,10 @@ name: Private-store fill
 
 on:
   schedule:
-    # The 17th of each month, 04:47 UTC: MDHHS updates its tables yearly; off the hour, away from the other crawls.
-    - cron: "47 4 17 * *"
+    # The 17th of each month, 09:13 UTC (04:13 Eastern, 01:13 Pacific): outside the hours clinicians use the hosted
+    # server, so its occasional live reads of MDHHS rarely overlap the fill. MDHHS updates its tables yearly; off
+    # the hour, away from the other crawls. The pace is the catalog's (min_interval_s), never set here.
+    - cron: "13 9 17 * *"
   workflow_dispatch:
 
 permissions:

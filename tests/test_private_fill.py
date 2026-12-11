@@ -190,3 +190,74 @@ def test_a_store_out_of_reach_says_so_and_points_to_mdhhs(
 def test_an_ohio_question_never_reaches_the_store(reg: Registry) -> None:
     why = tools.not_read_live(reg.get(DS), ["Ohio"])
     assert why is not None and "covers Michigan only" in why
+
+
+# ------------------------------------------------------------------------------------------------ live fallback
+
+
+def _hosted_like(reg: Registry, lake: Path, site: Any) -> Engine:
+    """An engine that may read publishers at run time, as the hosted server does."""
+    return Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=True, getter=site)
+
+
+def _series(reg: Registry, eng: Engine, places: list[str]) -> Any:
+    return tools.get_series(
+        reg,
+        eng,
+        condition="Chlamydia",
+        locations=places,
+        year_start=2024,
+        year_end=2024,
+        source_id=DS,
+        fmt="json",
+    )
+
+
+def test_places_the_store_holds_are_answered_without_reading_mdhhs(reg: Registry, tmp_path: Path) -> None:
+    _fill(reg, tmp_path, Site(site_pages()))
+    site = Site(site_pages())
+    out = _series(reg, _hosted_like(reg, tmp_path, site), ["Wayne County, Michigan", "Michigan"])
+    assert isinstance(out, dict) and out.get("rows"), out
+    assert site.calls == []  # the batch fill is the only reader of michigan.gov for these places
+    assert "so this answer read" not in json.dumps(out)
+
+
+def test_a_place_the_store_lacks_is_read_live_and_the_answer_says_so(reg: Registry, tmp_path: Path) -> None:
+    _fill(reg, tmp_path, Site(site_pages()), only=["s-0", "c-42"])  # no Wayne yet
+    site = Site(site_pages())
+    eng = _hosted_like(reg, tmp_path, site)
+    out = _series(reg, eng, ["Wayne County, Michigan", "Michigan"])
+    assert isinstance(out, dict) and out.get("rows"), out
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert {r["location"] for r in rows} == {"Wayne County, Michigan", "Michigan"}
+    assert len(site.calls) == 4  # Wayne's and Michigan's case and rate pages, nothing else
+    text = json.dumps(out)
+    assert "doesn't hold Wayne County, Michigan yet" in text and "kept nothing" in text
+    assert sorted(p.name for p in private.area(tmp_path, DS).glob("*.jsonl")) == ["c-42.jsonl", "s-0.jsonl"]
+    # The next question about places the store holds answers from the store again, reading nothing more.
+    out = _series(reg, eng, ["Keweenaw County, Michigan", "Michigan"])
+    assert isinstance(out, dict) and out.get("rows"), out
+    assert len(site.calls) == 4 and "so this answer read" not in json.dumps(out)
+
+
+def test_a_store_out_of_reach_is_read_live_for_the_places_asked(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(private.HF_TOKEN_ENV, raising=False)
+    site = Site(site_pages())
+    out = _series(reg, _hosted_like(reg, tmp_path, site), ["Wayne County, Michigan"])
+    assert isinstance(out, dict) and out.get("rows"), out
+    assert len(site.calls) == 4
+    assert "couldn't be reached" in json.dumps(out)
+    assert not private.area(tmp_path, DS).exists()  # a live read stores nothing
+
+
+def test_a_store_out_of_reach_and_no_place_named_is_refused_in_plain_words(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(private.HF_TOKEN_ENV, raising=False)
+    site = Site(site_pages())
+    out = tools.get_provenance(reg, _hosted_like(reg, tmp_path, site), source_id=DS, fmt="json")
+    text = json.dumps(out)
+    assert "private store" in text and "https://www.michigan.gov/HIVSTI" in text
+    assert site.calls == []
