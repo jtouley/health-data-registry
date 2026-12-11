@@ -925,6 +925,7 @@ sources:
       - value
       - viewby
       - yearname
+      live_only: false
     columns:
     - name: series
       data_type: varchar

@@ -1734,6 +1734,7 @@ _ARGUMENT_KEYS = {
     "accepted_values": frozenset({"values", "quote"}),
     "not_all_empty": frozenset(),
     "one_row_per_key": frozenset({"columns"}),
+    "one_level_per_place": frozenset({"place", "level"}),
 }
 
 
@@ -1774,6 +1775,13 @@ def _check(model: str, test: Any, column: str | None) -> dict[str, Any]:
         out |= {"test": "not_all_empty", "column": column}
     elif kind == "one_row_per_key" and column is None:
         out |= {"test": "one_row_per_key", "columns": [str(c) for c in args.get("columns") or []]}
+    elif kind == "one_level_per_place" and column is None:
+        place, level = args.get("place"), args.get("level")
+        if not (isinstance(place, str) and place and isinstance(level, str) and level):
+            raise ValueError(
+                f"{model}: its one-level-per-place test names no place or level column: {args!r}"
+            )
+        out |= {"test": "one_level_per_place", "place": place, "level": level}
     else:
         raise ValueError(f"{model}: the live read can't run its data test {kind!r} in this form: {spec!r}")
     if not out["id"] or severity not in ("error", "warn"):
@@ -1785,7 +1793,7 @@ def mart_checks(yml: str) -> list[dict[str, Any]]:
     """Every data test and not-null constraint dbt runs on a generated mart (its schema YAML, as `make contracts`
     writes it), in the form the live read runs them in memory (live.mart_rules): the row count against
     intermediate, each declared status's accepted values, each enforced not-null column, and the warnings
-    (not_all_empty, one_row_per_key). Read from the YAML itself, so the two can't list different checks.
+    (not_all_empty, one_row_per_key, one_level_per_place). Read from the YAML itself, so the two can't list different checks.
 
     A data test's id is its dbt test name. A not-null column is an enforced contract constraint in dbt, which fails
     the model's build and reports no test, so its check takes the id <model>_<column>_not_null here; the live read

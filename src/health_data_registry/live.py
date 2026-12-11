@@ -201,6 +201,7 @@ _DIMENSIONS = {
     "accepted_values": "conformity",
     "not_all_empty": "completeness",
     "one_row_per_key": "uniqueness",
+    "one_level_per_place": "consistency",
 }
 
 
@@ -253,6 +254,27 @@ def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
             )
         )
         what = f"Rows that share their key with another row (key: {', '.join(names)})"
+    elif kind == "one_level_per_place":
+        # dbt's one_level_per_place (transform/macros/generic_tests.sql): each place that is named is read at one
+        # kind of place only, an empty level counting as a kind of its own. Counts the places read at more than one.
+        place, level = check.get("place"), check.get("level")
+        if not (isinstance(place, str) and place and isinstance(level, str) and level):
+            raise LiveModelsUnavailable(
+                f"{mart}: its one-level-per-place check names no place or level column"
+            )
+        names = [place, level]
+        query = " ".join(
+            (
+                "SELECT count(*) FROM (SELECT",
+                _q(place),
+                "FROM {object} WHERE",
+                _q(place),
+                "IS NOT NULL GROUP BY",
+                _q(place),
+                "HAVING count(DISTINCT coalesce(CAST(" + _q(level) + " AS VARCHAR), '<none>')) > 1)",
+            )
+        )
+        what = f"Places read as more than one kind of place ({place}, by {level})"
     else:
         raise LiveModelsUnavailable(f"{mart}: the live read can't run its data check {kind!r}")
     if not check.get("id") or sev not in ("error", "warn"):

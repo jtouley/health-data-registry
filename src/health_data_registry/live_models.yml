@@ -119,6 +119,11 @@ datasets:
         - state
         - year
         - indicator
+      - id: fct_ahead_ehe_indicators_one_level_per_place
+        severity: warn
+        test: one_level_per_place
+        place: state
+        level: place_level
       - id: fct_ahead_ehe_indicators_state_not_null
         severity: error
         test: not_null
@@ -867,6 +872,11 @@ datasets:
         severity: error
         test: rows_match
         compare: int_who_gho_hiv_incidence
+      - id: fct_who_gho_hiv_incidence_one_level_per_place
+        severity: warn
+        test: one_level_per_place
+        place: spatial_dim
+        level: spatial_dim_type
       - id: fct_who_gho_hiv_incidence_id_not_null
         severity: error
         test: not_null
@@ -1030,6 +1040,11 @@ datasets:
         severity: error
         test: rows_match
         compare: int_who_gho_tb_incidence
+      - id: fct_who_gho_tb_incidence_one_level_per_place
+        severity: warn
+        test: one_level_per_place
+        place: spatial_dim
+        level: spatial_dim_type
       - id: fct_who_gho_tb_incidence_id_not_null
         severity: error
         test: not_null

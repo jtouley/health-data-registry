@@ -792,3 +792,43 @@ def test_a_derived_or_re_sourced_mart_column_keeps_its_warning_under_a_may_be_em
     assert "cases_flag" not in with_custom([{"property": "derivedBy", "value": {"value": "'x'"}}])
     assert "cases_flag" not in with_custom([{"property": "sourceField", "value": "deaths_flag"}])
     assert "cases_flag" in with_custom([{"property": "sourceField", "value": "cases_flag"}])
+
+
+def test_one_level_per_place_counts_places_read_at_more_than_one_level() -> None:
+    """As dbt's one_level_per_place (transform/macros/generic_tests.sql): a named place at two levels fails, an empty
+    level is a level of its own, and a row with no place is not judged."""
+    from health_data_registry.live import mart_rules
+    from health_data_registry.quality import run_rules
+
+    con = duckdb.connect(":memory:")
+    con.execute(
+        "CREATE TABLE fct_x AS SELECT * FROM (VALUES ('A', 'state'), ('A', 'state'), ('B', 'state'), ('B', NULL), "
+        "('C', 'city'), ('C', 'state'), (NULL, 'state'), (NULL, 'city')) AS t(place, place_level)"
+    )
+    con.execute("CREATE TABLE int_x AS SELECT 1")
+    check = {
+        "id": "lvl",
+        "severity": "warn",
+        "test": "one_level_per_place",
+        "place": "place",
+        "level": "place_level",
+    }
+    (got,) = run_rules(con, "fct_x", mart_rules({"name": "fct_x", "checks": [check]}, "int_x")).results
+    assert (got["status"], got["observed"]) == ("warn", 2.0)  # B (state and empty) and C (city and state)
+    with pytest.raises(LiveModelsUnavailable, match="names no place or level"):
+        mart_rules({"name": "fct_x", "checks": [{**check, "level": ""}]}, "int_x")
+
+
+def test_a_one_level_per_place_test_without_its_columns_stops_make_contracts() -> None:
+    test = {
+        "one_level_per_place": {
+            "name": "fct_x_lvl",
+            "arguments": {"place": "p"},
+            "config": {"severity": "warn"},
+        }
+    }
+    rows = {"dbt_expectations.expect_table_row_count_to_equal_other_table": {
+        "name": "fct_x_rows", "arguments": {"compare_model": "ref('int_x')"}}}  # fmt: skip
+    yml = yaml.safe_dump({"models": [{"name": "fct_x", "data_tests": [rows, test], "columns": []}]})
+    with pytest.raises(ValueError, match="names no place or level column"):
+        tg.mart_checks(yml)
