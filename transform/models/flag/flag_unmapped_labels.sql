@@ -16,6 +16,11 @@ from {{ ref('int_cdc_covid_adult_coverage') }}
 where "vaccine" is not null and "vaccine" not in ('COVID')
 group by "vaccine"
 union all
+select 'cdc_fluvaxview_coverage' as dataset, "vaccine" as label, count(*) as row_count
+from {{ ref('int_cdc_fluvaxview_coverage') }}
+where "vaccine" is not null and "vaccine" not in ('Seasonal Influenza', 'Influenza A (H1N1) 2009 Monovalent', 'Any Influenza Vaccination, Seasonal or H1N1')
+group by "vaccine"
+union all
 select 'cdc_haicviz_mugsi' as dataset, "organism" as label, count(*) as row_count
 from {{ ref('int_cdc_haicviz_mugsi') }}
 where "organism" is not null and "organism" not in ('CRE', 'CRAB')
@@ -51,6 +56,11 @@ from {{ ref('int_cdc_nssp_lab_positivity') }}
 where "pathogen" is not null and "pathogen" not in ('COVID-19', 'Influenza', 'RSV')
 group by "pathogen"
 union all
+select 'cdc_nwss_wval' as dataset, "pathogen_target" as label, count(*) as row_count
+from {{ ref('int_cdc_nwss_wval') }}
+where "pathogen_target" is not null and "pathogen_target" not in ('SARS-CoV-2', 'Influenza A virus', 'RSV')
+group by "pathogen_target"
+union all
 select 'cdc_respnet' as dataset, "surveillance_network" as label, count(*) as row_count
 from {{ ref('int_cdc_respnet') }}
 where "surveillance_network" is not null and "surveillance_network" not in ('COVID-NET', 'FluSurv-NET', 'RSV-NET', 'Combined')
@@ -65,6 +75,11 @@ select 'cdc_schoolvaxview_kindergarten' as dataset, "vaccine" as label, count(*)
 from {{ ref('int_cdc_schoolvaxview_kindergarten') }}
 where "vaccine" is not null and "vaccine" not in ('DTP, DTaP, or DT', 'Exemption', 'Hepatitis B', 'MMR', 'MMR (PAC)', 'Polio', 'Varicella')
 group by "vaccine"
+union all
+select 'cdc_sti_annual' as dataset, "sti" as label, count(*) as row_count
+from {{ ref('int_cdc_sti_annual') }}
+where "sti" is not null and "sti" not in ('Chlamydia', 'Gonorrhea', 'Total syphilis')
+group by "sti"
 union all
 select 'nchs_resp_deaths_pct' as dataset, "pathogen" as label, count(*) as row_count
 from {{ ref('int_nchs_resp_deaths_pct') }}

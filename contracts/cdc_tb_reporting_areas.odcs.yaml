@@ -1,0 +1,233 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_tb_reporting_areas
+name: "Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas, 2023 and 2024"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Verified cases of tuberculosis (TB) disease counted by CDC's National Tuberculosis Surveillance System, and CDC's incidence rate per 100,000 population, for the United States and each U.S. reporting area in 2023 and 2024, from the data table of Reported Tuberculosis in the United States, 2024 (published 19 December 2025)."
+  usage: "Read one reporting area's cases or rate in one year. The United States row is the total of the 50 states and the District of Columbia (New York as two rows, New York State without New York City, and New York City), so never add it to them; the territories and freely associated states are not in it. Rates are never added."
+  limitations: "Two years only (2023 and 2024), as printed in the 2024 edition; earlier years are in other editions' tables, which this source does not read. Cases by origin of birth are in a separate table. CDC gives no confidence interval and prints rates to one decimal."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html", description: "The publisher's table page: the table, its two footnotes and its notes on denominators (read 2026-12-02)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html", description: "CDC's technical notes for the report: the case definition, how cases are counted and tabulated, what the U.S. total covers, and how rates are calculated (read 2026-12-02)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/index.html", description: "The report's list of data tables"}
+servers:
+  - id: www_cdc_gov
+    server: www.cdc.gov
+    type: https
+    location: https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html
+    description: "One server-rendered HTML page with one table (caption 'CDC describes TB disease and incidence rates by U.S. reporting area in 2023 and 2024.'). The page's bytes are kept unchanged. The html_table adapter reads every cell as the text a browser shows, footnote markers included ('United States1', 'New York State2'). The header has two rows; each spanning header ('Cases', 'Incidence rates', 'Population estimates') is joined to the label below it with nothing between ('Cases2023'). Staging then pivots the table from wide to long (the wide_to_long extension) as a purely structural step: each printed row becomes two rows, one per year (Year = the four digits after 'Cases' or 'Incidence rates'), carrying that year's case count and rate, and the row's reporting area, percentage changes and 2024 population unchanged. No value is changed, computed, rounded or dropped."
+schema:
+  - name: cdc_tb_reporting_areas
+    physicalName: cdc_tb_reporting_areas
+    physicalType: table
+    logicalType: object
+    description: "One row per printed table row and year (after the structural wide-to-long pivot described under servers): 63 printed rows on 2026-12-02 (the United States, 50 states, the District of Columbia, New York City, eight territories and freely associated states, and two blank spacer rows), so 126 rows."
+    dataGranularityDescription: "reporting area x year"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"}
+    customProperties:
+      - property: totalRows
+        value: "reporting_area = 'United States1'"
+        description: "The United States row is a total. CDC's technical notes: 'U.S. totals include data from the 50 U.S. states and DC'; the table's footnote 1: the eight territories and freely associated states 'are not included in the U.S. totals and percentages'; footnote 2: New York State 'Excludes New York City'. Structural fact checked on the page 2026-12-02: the 52 rows of the 50 states (New York as New York State and New York City) and DC add up exactly to the United States row, for cases in 2023 (9,626) and 2024 (10,388) and for the 2024 population (340,110,988). The territory rows are not totals and not part of it."
+      - {property: tableShape, value: estimate_table}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "The whole table is one condition, tuberculosis disease, so there is no condition column. Every case meets the 2009 CSTE TB surveillance case definition (laboratory or clinical criteria, or provider diagnosis where a reporting area verifies on that basis), per the technical notes; no per-row case definition or case status is printed. Period is the year a reporting area verified and counted the case. No provisional flag is printed; the page says data for all years are updated through July 10, 2025."
+      - property: footnoteKey
+        value: "1 American Samoa, Federated States of Micronesia, Guam, Republic of the Marshall Islands, Northern Mariana Islands, Puerto Rico, Republic of Palau, and U.S. Virgin Islands are not included in the U.S. totals and percentages. 2 Excludes New York City."
+        description: "The table's two footnotes, copied verbatim from the page on 2026-12-02. Footnote 1 is marked on the United States row ('United States1') and footnote 2 on New York State ('New York State2'); the markers are kept in reporting_area as published."
+    quality:
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. Staging is not compared row for row with the raw load because the pivot makes two rows of each printed row; the load itself refuses a staged table that is not exactly twice the raw rows (staging.stage_entry)."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+    properties:
+      - name: table_row
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The row's position among the table's printed body rows, 1 for the United States row (metadata the html_table adapter adds, not a publisher value). It keeps apart rows CDC printed alike, the two blank spacer rows, and keeps CDC's printed order. It is a position, not an area's identifier: one row more or fewer on the page renumbers every later row, so a later snapshot's table_row can name a different area. Compare snapshots on reporting_area and year, never on table_row."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: table_row}
+      - name: reporting_area
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The reporting area exactly as CDC printed it, footnote marker included: 'United States1' (the 50 states and DC; footnote 1), a state, 'District of Columbia', 'New York State2' (New York State without New York City; footnote 2), 'New York City', or one of five U.S. territories (American Samoa, Guam, Northern Mariana Islands, Puerto Rico, U.S. Virgin Islands) or three freely associated states (Federated States of Micronesia, Republic of the Marshall Islands, Republic of Palau). Cases are counted by the person's reported residence (technical notes). Empty (no value) on the table's two blank spacer rows, which print an empty cell here."
+        examples: ["United States1", "Michigan", "New York State2", "New York City", "Guam"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Reporting area"}
+          - property: missingCodes
+            value: [""]
+            description: "The two blank spacer rows print an empty cell here (an exact structural fact of the page, checked 2026-12-02): it names no place, so staging reads it as no value. The rows themselves are kept, told apart by table_row."
+          - property: renamedLabels
+            value: {"United States1": "United States", "New York State2": "New York State"}
+            description: "The trailing digit is a footnote marker, not part of the name: the page prints it as a superscript (<sup>1</sup>, <sup>2</sup>) that refers to the table's footnotes 1 and 2 (footnoteKey). The key and label read the place's name without it; reporting_area keeps the marker as published."
+          - property: partialPlaces
+            value: {"New York State2": "New York State without New York City, which reports on its own (CDC's table footnote 2); not the whole state of New York"}
+            description: "The table's footnote 2 on New York State: 'Excludes New York City'. New York City is its own row. Neither row is the whole state; the structural check under totalRows confirms the two rows are disjoint parts of the U.S. total."
+        quality:
+          - id: us_total_label_present
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE reporting_area = 'United States1'"
+            mustBe: 2
+            dimension: completeness
+            severity: error
+            description: "The United States row is still printed exactly as totalRows names it, 'United States1', once per year (it was on 2026-12-02). totalRows, renamedLabels and is_total_row read that exact label with its footnote marker; if CDC renumbers or drops the marker, the total would stop being marked as one and could be added to the areas it totals, with no other error."
+          - id: us_total_reconciles
+            type: sql
+            query: "SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN reporting_area = 'United States1' THEN cases END) AS us, SUM(CASE WHEN reporting_area <> 'United States1' AND reporting_area NOT IN ('American Samoa', 'Federated States of Micronesia', 'Guam', 'Republic of the Marshall Islands', 'Northern Mariana Islands', 'Puerto Rico', 'Republic of Palau', 'U.S. Virgin Islands') THEN cases END) AS parts FROM {object} GROUP BY year) WHERE us IS DISTINCT FROM parts"
+            mustBe: 0
+            dimension: accuracy
+            severity: warn
+            description: "In each year, the United States row's cases equal the sum of every other printed area except the eight that footnote 1 names as outside the U.S. total (the technical notes and footnote 1; it held exactly on 2026-12-02 for 2023 and 2024). A year that does not add up means the table's layout or the total's coverage changed, so is_total_row may no longer describe the row; a warning, because a partial load (--max-rows) can't add up."
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "The year a reporting area verified and counted the cases (technical notes: 'TB cases are tabulated by year in which a reporting area verified a TB case and included it in its official annual TB case count'): 2023 or 2024, the year printed under 'Cases' and 'Incidence rates' in the table's header."
+        examples: [2023, 2024]
+        primaryKey: true
+        primaryKeyPosition: 2
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Year"}
+        quality:
+          - id: year_printed
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 2023, max: 2024}
+            dimension: conformity
+            severity: error
+            description: "The table's header prints case and rate columns for 2023 and 2024 only (read 2026-12-02); the pivot refuses any other year column, so another year here is our error."
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of verified cases of TB disease the reporting area counted that year (column 'Cases' under the year), as printed. Noncountable cases are not included (technical notes). Empty only on the blank spacer rows; the table prints no suppression code."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Cases"}
+          - {property: unit, value: "1"}
+          - {property: thousandsSeparator, value: ",", description: "The table prints counts with a comma between groups of three digits ('9,626', '10,388')."}
+        quality:
+          - id: cases_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A count of cases is never negative."
+      - name: incidence_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's TB incidence rate: cases that year per 100,000 persons (technical notes: 'Rates are expressed as the number of cases reported each calendar year per 100,000 persons'; 'Percentages and rates are calculated using unrounded numbers'), printed to one decimal. Denominators (the table's notes): U.S. Census Bureau July 1 resident population estimates (Vintage 2024) for the states, DC and Puerto Rico; the International Data Base for the other U.S. territories; and the UN World Population Prospects 2024 for the freely associated states. A crude rate, not age-adjusted. Empty only on the blank spacer rows."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Incidence rates"}
+          - {property: unit, value: "/100000/a"}
+        quality:
+          - id: rate_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A rate of cases per 100,000 persons is never negative."
+      - name: cases_percent_change
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's percentage change in the number of cases from 2023 to 2024 (column 'Percentage change' under 'Cases'), as printed to one decimal. It describes the pair of years, so the pivot shows the same value on the 2023 and the 2024 row of the area."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "CasesPercentage change"}
+          - {property: unit, value: "%"}
+      - name: rate_percent_change
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's percentage change in the incidence rate from 2023 to 2024 (column 'Percentage change' under 'Incidence rates'), computed from unrounded rates and reported to one decimal (technical notes). It describes the pair of years, so the pivot shows the same value on the 2023 and the 2024 row of the area."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "Incidence ratesPercentage change"}
+          - {property: unit, value: "%"}
+      - name: population_2024
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "CDC's population estimate for the reporting area on July 1, 2024 (column 'Population estimates', 'July 1, 2024'): the denominator of the 2024 rate. Printed once per area, so the pivot shows it on the 2023 row too, where it is not that year's denominator (the 2023 population is not printed in this table)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "Population estimatesJuly 1, 2024"}
+          - {property: unit, value: "1"}
+          - {property: thousandsSeparator, value: ",", description: "The table prints populations with a comma between groups of three digits ('340,110,988')."}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The address of the page the row was read from (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the page's bytes as CDC sent them (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "When the page was fetched, in UTC (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. Reported Tuberculosis in the United States, 2024: Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas, 2023 and 2024. December 2025. https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load."
+  - {property: geographyBasis, value: "U.S. reporting areas by the person's reported residence: the 50 states, DC (New York as New York State without New York City, and New York City), five U.S. territories and three freely associated states; the United States row is the 50 states and DC only"}
+  - {property: rateDenominator, value: "July 1 population estimates per 100,000: U.S. Census Bureau (Vintage 2024) for the states, DC and Puerto Rico; the International Data Base for the other territories; UN World Population Prospects 2024 for the freely associated states (the table's notes)"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the table and the technical notes give no small-number rule or suppression for these counts and rates."}}
+  - property: openQuestions
+    value:
+      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the annual cadence, not the publisher's update. Store the page's date (19 December 2025 on 2026-12-02) in the snapshot manifest, then check that instead."
+      - "Next edition: the 2025 report will be at a new address (the 2024 one is under /tb-surveillance-report-2024/). Whether its table keeps this layout and caption, and when it is published, is not known; a maintainer updates api_url, caption and expected_keys then, as a contract change."
+      - "Earlier years: each edition prints two years. Whether the 2023 figures here match the 2023 edition's (CDC updates earlier years in each edition) is not checked; the earlier editions' tables are not read."
+      - "Licence: the page states no licence; public-domain-us-federal assumed from its being a CDC work."
+      - "The 2023 rate's denominator is not printed in this table; the technical notes say 2020-2024 populations come from the Census Vintage 2024 estimates for states, DC and Puerto Rico, but the exact 2023 figures CDC used are not shown here."
+      - "Percentage change cells: whether every 'Percentage change' cell is a plain number was not recorded when the page was read (2026-12-02); an area with no cases in 2023 has no defined change, and CDC may print a code there. The cast to a number refuses the whole load on any such text, so the load stops rather than guess; if it does, the printed code is added here as a missing code with CDC's meaning. The live check (tests/integration) now asserts every such cell is a plain number or empty."
+      - "Cases by origin of birth (U.S.-born and non-U.S.-born) by reporting area are in a separate table on its own page (origin-of-birth-reporting-areas.html, 2024 only, counts and percentages, no rates). Reading it needs its own catalog entry and contract."

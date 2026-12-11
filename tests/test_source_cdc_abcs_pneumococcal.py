@@ -101,8 +101,9 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
     declined = tools.get_series(
         reg, eng, condition=BUG, locations=["United States"], source_id=DS, fmt="json"
     )
-    assert isinstance(declined, dict)
-    assert declined["rows"] == []
+    # One figure for the whole catchment is never shown as the nation's: a decline that names it (#424).
+    assert isinstance(declined, dict) and declined["refused"] == "no_place_breakdown"
+    assert "rows" not in declined
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:
@@ -133,8 +134,12 @@ def test_get_aligned_with_gbd_says_no_cause_is_mapped_rather_than_calling_it_lri
     reg, eng, _ = real
     out = tools.get_aligned_with_gbd(reg, eng, condition=BUG, fmt="json")
     assert isinstance(out, dict), out
-    assert out["rows"] == []
-    assert any(f"{DS}:" in n and "no GBD cause mapping" in n for n in out["notes"]), out["notes"]
+    # The observed rows are shown without a GBD location or call (#424), and nothing names LRI as their cause.
+    at = {c: i for i, c in enumerate(out["columns"])}
+    assert out["rows"]
+    assert all(r[at["gbd_cause"]] == "" and r[at["suggested_gbd_call"]] == "" for r in out["rows"])
+    assert any(f"{DS}:" in n and "has no GBD cause here" in n for n in out["notes"]), out["notes"]
+    assert "Lower respiratory infections" not in str(out)
 
 
 def _typed(records: list[dict[str, Any]]) -> duckdb.DuckDBPyConnection:
