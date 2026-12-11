@@ -77,7 +77,9 @@ class Product:
     outputs: tuple[TopicPort, ...]
 
 
-def _topic_ports(items: Any) -> tuple[TopicPort, ...]:
+def _topic_ports(items: Any, where: Path) -> tuple[TopicPort, ...]:
+    if not isinstance(items or [], list) or not all(isinstance(p, dict) for p in items or []):
+        raise ValueError(f"{where}: each port is a mapping with name, version and contractId")
     return tuple(
         TopicPort(str(p.get("name", "")), str(p.get("contractId", "")), str(p.get("version", "")))
         for p in items or []
@@ -89,15 +91,19 @@ def load_products(root: Path) -> dict[str, Product]:
     products: dict[str, Product] = {}
     for path in sorted((root / PRODUCTS_DIR).glob("*.odps.yaml")):
         doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        if doc.get("kind") != "DataProduct" or doc.get("id") != path.name.removesuffix(".odps.yaml"):
+        if (
+            not isinstance(doc, dict)
+            or doc.get("kind") != "DataProduct"
+            or doc.get("id") != path.name.removesuffix(".odps.yaml")
+        ):
             raise ValueError(f"{path}: a DataProduct whose id is its file name")
         products[str(doc["id"])] = Product(
             id=str(doc["id"]),
             name=str(doc.get("name", "")),
             version=str(doc.get("version", "")),
             question=str(_custom(doc.get("customProperties")).get("question") or ""),
-            inputs=_topic_ports(doc.get("inputPorts")),
-            outputs=_topic_ports(doc.get("outputPorts")),
+            inputs=_topic_ports(doc.get("inputPorts"), path),
+            outputs=_topic_ports(doc.get("outputPorts"), path),
         )
     return products
 
@@ -107,7 +113,7 @@ def product_problems(products: dict[str, Product], models: dict[str, tuple[str, 
 
     Each output port is a view at its contract's version, listed once and in one product only; each input port is a
     model at its contract's version that one of the product's views reads; and every mart a product's views read is
-    one of its input ports."""
+    one of its input ports. Every view is an output port of some product."""
     problems: list[str] = []
     owner: dict[str, str] = {}
     for product in products.values():
@@ -141,4 +147,6 @@ def product_problems(products: dict[str, Product], models: dict[str, tuple[str, 
                     f"{port.contract_id} is an output port of both {owner[port.contract_id]} and {product.id}"
                 )
             owner[port.contract_id] = product.id
+    for orphan in sorted(c for c, (_v, viewed) in models.items() if viewed is not None and c not in owner):
+        problems.append(f"{orphan}: a data product view that no product lists as an output port")
     return problems

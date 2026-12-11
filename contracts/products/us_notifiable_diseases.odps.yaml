@@ -15,11 +15,12 @@ description:
     Answers "Cases of a reportable disease this week and year, by state?" from CDC's NNDSS weekly tables: every
     nationally notifiable condition's provisional cases by reporting area and MMWR week, with the year-to-date
     count, each with CDC's flag, its meaning and its status, and the row's source and snapshot; and each label's
-    year read at its last week with a number, labelled year-end or running total, in a port of its own.
+    year read at its last week with a number, labelled year-end, running total, incomplete or not published, in a
+    port of its own.
   usage: >-
-    Read one condition, area and week, or the latest week of a year for its year-to-date count. Never add
-    conditions together, never add weekly counts into a year, never add a total row to its parts, and never count a
-    flagged count as 0.
+    Read one condition, area and week from nndss_weekly_cases. For a year's count, read nndss_annual_cases and its
+    value_kind; never take it from the last week of the weekly port. Never add conditions together, never add weekly
+    counts into a year, never add a total row to its parts, and never count a flagged count as 0.
   limitations: >-
     Provisional weekly counts only: CDC's finalized annual tables (cdc_nndss_annual_tables, #374) join when that
     source merges. Every contract is a draft until the maintainer reviews it.
@@ -35,7 +36,8 @@ outputPorts:
   - name: nndss_weekly_cases
     description: >-
       Weekly provisional cases of every nationally notifiable condition by state, New York City and territory
-      (CDC NNDSS), with the year-to-date count and CDC's flag and what it means.
+      (CDC NNDSS), with the year-to-date count and CDC's flag and what it means. The US and regional total rows are
+      in the port too, marked by is_total_row and never added to their parts.
     type: tables
     version: 0.1.0
     contractId: nndss_weekly_cases
@@ -44,7 +46,9 @@ outputPorts:
   - name: nndss_annual_cases
     description: >-
       Provisional cases of every notifiable condition label per reporting area and MMWR year, read at the label's
-      last week with a number and labelled year-end or running total, with next year's restated figure beside it.
+      last week with a number and labelled year-end, running total, incomplete or not published, with next year's
+      restated figure beside it. The US and regional total rows are in the port too, marked by is_total_row and never
+      added to their parts.
     type: tables
     version: 0.1.0
     contractId: nndss_annual_cases

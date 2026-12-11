@@ -13,8 +13,8 @@ description:
     provisional cases of each nationally notifiable condition by reporting area and MMWR week, with the year-to-date count,
     the 52-week maximum and last year''s year-to-date count, each with CDC''s flag, its meaning and its status, and the row''s
     source and snapshot.'
-  usage: Read one condition, area and week, or the latest week of a year for its year-to-date count. Never add conditions
-    together, never add weekly counts into a year (use ytd_cases), never add a total row to its parts, never count a flagged
+  usage: Read one condition, area and week. For a year's count, read nndss_annual_cases and its value_kind; never take it
+    from the last week here. Never add conditions together, never add weekly counts into a year, never add a total row to its parts, never count a flagged
     count as 0, and never add a label's Total to its Confirmed and Probable labels. Built by transform/models/marts/nndss_weekly_cases.sql,
     generated from this contract's view of fct_cdc_nndss_weekly.
   limitations: 'The limits of fct_cdc_nndss_weekly and its source contract: provisional reported cases by jurisdiction of

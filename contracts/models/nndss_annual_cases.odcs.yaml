@@ -11,7 +11,7 @@ description:
   purpose: 'An output port of the US notifiable diseases data product (contracts/products/us_notifiable_diseases.odps.yaml),
     for the question ''Cases of a reportable disease this week and year, by state?'': every row of fct_cdc_nndss_annual, the
     year-to-date count of each notifiable condition label per reporting area and MMWR year, read at the label''s last week
-    with a number, labelled year-end or running total, with next year''s restated figure beside it, and the row''s source
+    with a number, labelled year-end, running total, incomplete or not published, with next year''s restated figure beside it, and the row''s source
     and snapshot.'
   usage: Read one area, label and year. ytd_cases is the year's provisional total only where value_kind is 'year_end'; restated_cases
     is a separate, unverified observation, never in its place. Never add conditions together, never add a total row to its

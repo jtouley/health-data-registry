@@ -17,7 +17,7 @@ description:
     count as 0. Built by transform/models/marts/sti_nndss_weekly.sql, generated from this contract's view of fct_cdc_nndss_weekly.
   limitations: 'The limits of fct_cdc_nndss_weekly and its source contract: provisional reported cases by jurisdiction of
     residence, revised in later weeks; states, New York City and territories only, no counties or cities, so Detroit is not
-    here; no rates, ages or sexes. CDC''s STI Surveillance national counts (sti_us_annual) are finalised annual counts of
+    here; no rates, ages or sexes. CDC''s STI Surveillance national counts (sti_us_annual) are annual counts (2024 provisional) of
     different case groupings: the two are shown side by side, never added or ranked.'
   authoritativeDefinitions:
   - type: businessDefinition

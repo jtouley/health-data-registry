@@ -1020,8 +1020,20 @@ def view_mart(
             f"{contract.id}: a {VIEW} keeps every column of {mart.id}, its flags, statuses and provenance "
             f"included; it leaves out {', '.join(left_out)}"
         )
-    if conformed_dimensions(contract) is None:
+    declared = conformed_dimensions(contract)
+    if declared is None:
         raise ValueError(f"{contract.id}: a {VIEW} declares its conformedDimensions")
+    # The view's columns are the mart's, so it is keyed to each dimension as the mart is, read through sourceField.
+    field_of = {
+        str(p["name"]): str(_custom_props(p).get("sourceField") or p["name"])
+        for p in _mart_properties(contract)
+    }
+    as_mart = {
+        dim: {**b, "column": field_of.get(str(b["column"]), b["column"])} if "column" in b else b
+        for dim, b in declared.items()
+    }
+    if as_mart != (conformed_dimensions(mart) or {}):
+        raise ValueError(f"{contract.id}: a {VIEW} declares the same conformedDimensions as {mart.id}")
     return mart, ds
 
 
@@ -1063,8 +1075,8 @@ def view_sql(contract: Contract, contract_path: str, mart: Contract, ds: Dataset
     where = _view_where_sql(_view_where(contract, mart_view(contract) or {}))
     return (
         f"-- {HEADER.format(src=contract_path)}\n"
-        f"-- A data product view: the rows of {mart.id} "
-        + ("its where keeps" if where else "all of them")
+        "-- A data product view: "
+        + (f"the rows of {mart.id} its where keeps" if where else f"every row of {mart.id}")
         + ", none changed, added or summed; each column is\n"
         "-- selected from the mart as its contract's sourceField says, or one declared value on every row.\n"
         "select\n" + ",\n".join(columns) + f"\nfrom {_ref(mart.id)}\n" + (f"where {where}\n" if where else "")

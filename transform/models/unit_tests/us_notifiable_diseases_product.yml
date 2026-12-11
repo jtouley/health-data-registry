@@ -1,8 +1,9 @@
 # Hand-written dbt unit tests for the US notifiable diseases data product's views
 # (contracts/products/us_notifiable_diseases.odps.yaml).
 # 1. nndss_weekly_cases keeps every row of its mart, whatever the condition: a flagged '-' count stays empty with its
-#    status, never a zero, and a total row stays marked.
-# 2. nndss_annual_cases keeps a running total labelled as one, beside a year-end total, never in its place.
+#    flag and status, never a zero; a total row stays marked; the snapshot stays on the row.
+# 2. nndss_annual_cases keeps a running total labelled as one, beside a year-end total, never in its place, and keeps
+#    next year's restated figure in its own column beside ytd_cases, never in its place.
 version: 2
 unit_tests:
 - name: nndss_weekly_cases_keeps_every_row_and_changes_nothing
@@ -10,22 +11,22 @@ unit_tests:
   given:
   - input: ref('fct_cdc_nndss_weekly')
     rows:
-    - {reporting_area: Michigan, condition: Legionellosis, is_total_row: false, week_cases: 7, week_cases_status: published}
-    - {reporting_area: US RESIDENTS, condition: Legionellosis, is_total_row: true, week_cases: 300, week_cases_status: published}
-    - {reporting_area: Ohio, condition: Pertussis, is_total_row: false, week_cases: null, week_cases_status: "not reported (the publisher's '-'), never a zero"}
+    - {reporting_area: Michigan, condition: Legionellosis, is_total_row: false, week_cases: 7, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: US RESIDENTS, condition: Legionellosis, is_total_row: true, week_cases: 300, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, condition: Pertussis, is_total_row: false, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s2}
   expect:
     rows:
-    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: Legionellosis, is_total_row: false, week_cases: 7, week_cases_status: published}
-    - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: Legionellosis, is_total_row: true, week_cases: 300, week_cases_status: published}
-    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: Pertussis, is_total_row: false, week_cases: null, week_cases_status: "not reported (the publisher's '-'), never a zero"}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: Legionellosis, is_total_row: false, week_cases: 7, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: Legionellosis, is_total_row: true, week_cases: 300, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: Pertussis, is_total_row: false, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s2}
 - name: nndss_annual_cases_keeps_a_running_total_labelled_as_one
   model: nndss_annual_cases
   given:
   - input: ref('fct_cdc_nndss_annual')
     rows:
-    - {place_key: MICHIGAN, condition: Legionellosis, mmwr_year: 2024, ytd_cases: 300, value_kind: year_end}
-    - {place_key: MICHIGAN, condition: Legionellosis, mmwr_year: 2025, ytd_cases: 120, value_kind: running_total}
+    - {place_key: MICHIGAN, condition: Legionellosis, mmwr_year: 2024, ytd_cases: 300, value_kind: year_end, restated_cases: 340, restated_kind: published, snapshot_id: s1}
+    - {place_key: MICHIGAN, condition: Legionellosis, mmwr_year: 2025, ytd_cases: 120, value_kind: running_total, restated_cases: null, restated_kind: no_next_table, snapshot_id: s1}
   expect:
     rows:
-    - {source_id: cdc_nndss_weekly, mmwr_year: 2024, ytd_cases: 300, value_kind: year_end}
-    - {source_id: cdc_nndss_weekly, mmwr_year: 2025, ytd_cases: 120, value_kind: running_total}
+    - {source_id: cdc_nndss_weekly, mmwr_year: 2024, ytd_cases: 300, value_kind: year_end, restated_cases: 340, restated_kind: published, snapshot_id: s1}
+    - {source_id: cdc_nndss_weekly, mmwr_year: 2025, ytd_cases: 120, value_kind: running_total, restated_cases: null, restated_kind: no_next_table, snapshot_id: s1}
