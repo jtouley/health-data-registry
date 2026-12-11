@@ -15,7 +15,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import IO, Any, Final, Literal, get_args
 
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -436,6 +436,14 @@ class Source(_Strict):
         missing = [name for name in REQUIRED_LEGACY.get(kind, ()) if not getattr(self, name)]
         if missing:
             raise ValueError(f"a {kind} source gives {', '.join(missing)}")
+        # ADR 0021: a declared POST goes to the source's own api_url by the plain fetcher, never the browser.
+        if getattr(self.config(), "request", None) is not None:
+            if self.browser:
+                raise ValueError("a declared request is never sent through the browser; drop browser: true")
+            if not self.api_url:
+                raise ValueError(
+                    "a declared request goes to the source's api_url, which this source doesn't give"
+                )
         if self.government_host and not is_government_host(self.host):
             raise ValueError(
                 f"government_host is accepted only for hosts on the reviewed list of government suffixes and "
@@ -651,6 +659,16 @@ class CatalogEntry(_Strict):
         return "public" if self.licence.redistribution else "live"
 
     @model_validator(mode="after")
+    def _declared_request_is_refreshed(self) -> CatalogEntry:
+        # ADR 0021: a declared POST is sent by a refresh, never on a clinician's question (a live read).
+        if self.tier == "live" and getattr(self.source.config(), "request", None) is not None:
+            raise ValueError(
+                "a declared request is sent only by a refresh; a source read live (its licence forbids "
+                "redistribution) can't declare one"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _live_only_has_its_models(self) -> CatalogEntry:
         # A live-only source is read only through its compiled models (live.models_for), and `make contracts`
         # generates them from its mart model contract, so it can't land without models, pending or exempt.
@@ -761,6 +779,11 @@ class Column:
         text = str(value).strip()
         mark = self.period_mark(text)
         return text[: -len(mark[0])] if mark else text
+
+    # customProperties.periodThrough on a year dimension column: the DATE column holding the last day each row's
+    # figure covers (NCHS's 'Last date of data period'). A year whose figure stops before 31 December (the year in
+    # progress) says so on every answer row (query.period_through_sql); the figure itself is never changed.
+    period_through: str | None = None
 
     def partial_note(self, label: str) -> str | None:
         """The contract's note when this place label covers only part of the place it is named after."""
@@ -1069,6 +1092,12 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: periodMarks belongs on a text (VARCHAR) dimension column and maps each "
                 "mark the publisher writes after a period to its footnote's words"
             )
+        through = cp.get("periodThrough")
+        if through is not None and (not isinstance(through, str) or role != "dimension" or marks):
+            raise RegistryError(
+                f"{expected_id}.{name}: periodThrough belongs on a dimension column without periodMarks and names "
+                "the date column holding the last day each row's figure covers"
+            )
         zero = cp.get("noCasesCode")
         if zero is not None and (cp.get("flagFor") is None or str(zero) not in dict(pairs["flagCodes"])):
             raise RegistryError(
@@ -1105,11 +1134,19 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
+                period_through=through,
             )
         )
     if not cols:
         raise RegistryError(f"{expected_id}: contract declares no properties")
     _check_inline_codes(expected_id, cols)
+    dates = {c.name for c in cols if c.physical_type == "DATE"}
+    for c in cols:
+        if c.period_through is not None and c.period_through not in dates:
+            raise RegistryError(
+                f"{expected_id}.{c.name}: periodThrough names {c.period_through!r}, which is not a DATE column of "
+                "this contract"
+            )
     names = [c.name for c in cols]
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
@@ -1928,7 +1965,7 @@ QUESTION_WORDS = Path("semantic") / "_question_words.yaml"
 @functools.cache
 def _read_question_words(path: Path) -> QuestionWords:
     try:
-        return QuestionWords.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+        return QuestionWords.model_validate(load_yaml(path.read_text(encoding="utf-8")))
     except (OSError, yaml.YAMLError, ValidationError) as e:
         raise RegistryError(f"{path}: {e}") from e
 
@@ -1954,9 +1991,34 @@ def default_root() -> Path:
     return here.parent / "_registry"
 
 
+# Reading YAML: what yaml.safe_load returns, parsed by libyaml's C parser where PyYAML was built with it.
+# SafeLoader and CSafeLoader share the same constructor (SafeConstructor) and resolver; only the parser differs, so
+# they build the same Python objects from the same text and raise yaml.YAMLError on the same bad input (the wording
+# of the message differs). The pure-Python parser was most of the time spent loading the registry and generating
+# transform/, in the server and in the offline tests. PyYAML's wheels ship libyaml; a build without it falls back to
+# the pure-Python parser. Every YAML read in the package goes through load_yaml, except the Trusted gate's
+# (ratchet.py), which changes only in a pull request of its own. Private and Final: nothing may swap in another
+# loader; load_yaml still checks it is one of the two safe ones before it parses.
+_YAML_LOADER: Final[type[yaml.SafeLoader] | type[yaml.CSafeLoader]] = getattr(
+    yaml, "CSafeLoader", yaml.SafeLoader
+)
+_SAFE_LOADERS: Final = (yaml.SafeLoader, getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+
+
+def load_yaml(stream: str | bytes | IO[str] | IO[bytes]) -> Any:
+    """What yaml.safe_load(stream) returns: yaml.load's own body, with the safe loader fixed."""
+    if _YAML_LOADER not in _SAFE_LOADERS:
+        raise TypeError(f"YAML is read only with PyYAML's safe loaders, not {_YAML_LOADER!r}")
+    loader = _YAML_LOADER(stream)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 def _yaml(path: Path) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return load_yaml(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
@@ -2109,6 +2171,13 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
         _check_suppressed(entry.id, contract, m)
+    years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain in (None, "year")}
+    for c in contract.columns:
+        if c.period_through is not None and c.name not in years:
+            raise RegistryError(
+                f"{entry.id}: {c.name} declares periodThrough, which only a yearly time dimension of the semantic "
+                "model reads, and no such dimension uses it"
+            )
     loc = entry.gbd.location_column
     if loc is not None and loc not in cols:
         raise RegistryError(f"{entry.id}: gbd.location_column {loc} is not a contract column")
@@ -2290,6 +2359,7 @@ def load_registry(root: Path | None = None) -> Registry:
 
 
 logger = logging.getLogger(__name__)
+
 
 DECISIONS_UNREADABLE = (
     "The record of maintainer decisions couldn't be read, so this dataset's contract is shown as a draft and only "

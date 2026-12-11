@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
     contract_id: cdc_nhsn_ar_hai
-    contract_version: 0.1.2
+    contract_version: 0.2.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -60,14 +60,30 @@ models:
           IS NULL OR upper_confidence_interval IS NULL)
         condition: measured = 0
       config:
-        severity: error
+        severity: warn
         meta:
           dimension: completeness
           rule: interval_filled_where_percent
           contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
-          checks: 'Fill rate. Publisher: the 95% confidence bounds are given only when percent resistant is calculated
-            (lower_confidence_interval''s description), so a calculated percent has both bounds. An all-empty bound
-            column would pass every value check; this rule catches it.'
+          checks: 'Some percents resistant come without both 95% confidence bounds, as CDC published them: CDC''s
+            rows at 100% resistant carry a lower bound and no upper bound. For those rows, quote the percent with
+            the bound CDC gives, or check CDC''s page (CDC''s column descriptions give the bounds only with a calculated
+            percent).'
+  - odcs_check:
+      name: cdc_nhsn_ar_hai_interval_column_not_empty_where_percent
+      arguments:
+        measure_sql: SELECT CASE WHEN COUNT(*) > 0 AND (COUNT(lower_confidence_interval) = 0 OR COUNT(upper_confidence_interval)
+          = 0) THEN COUNT(*) ELSE 0 END FROM {object} WHERE percent_resistant IS NOT NULL
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: interval_column_not_empty_where_percent
+          contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
+          checks: Every percent resistant in this copy came without its lower or its upper 95% confidence bound,
+            so the bounds were not read; CDC gives the bounds with each calculated percent (both bound columns'
+            descriptions). Use the publisher's page until the copy is fetched again.
   - odcs_check:
       name: cdc_nhsn_ar_hai_interval_only_with_percent
       arguments:
