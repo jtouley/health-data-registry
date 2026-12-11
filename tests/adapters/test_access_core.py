@@ -418,3 +418,35 @@ def test_patterns_match_in_linear_time_on_a_crafted_input() -> None:
     assert match_whole(r"(a+)+$", "a" * 2000 + "!") is None
     assert time.monotonic() - started < 1.0
     assert match_whole(r"/x/(\d+)", "/x/" + "1" * 3000) is None  # past MAX_MATCH_INPUT: never matched
+
+
+@pytest.mark.parametrize(
+    ("pattern", "why"),
+    [
+        ("/.*", "literal first path segment"),
+        (".*", "literal first path segment"),
+        ("/[a-z]+/data\\.csv", "literal first path segment"),
+        ("(/x|/y)/z", "literal first path segment"),
+        ("/view/.*|.*", "matches unrelated paths"),
+        ("/x/.*", "matches unrelated paths"),
+    ],
+)
+def test_a_catch_all_scope_path_is_refused_when_the_catalog_loads(pattern: str, why: str) -> None:
+    """#560: scope_paths are the whole limit on a link publisher metadata names, so a pattern that reaches most of
+    the host is refused, not just one that fails to compile."""
+    with pytest.raises(ValidationError, match=why):
+        entry("socrata", scope_paths=[pattern])
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        r"/provider-data/sites/default/files/resources/[0-9a-f]{32}_[0-9]{10}/Healthcare_Associated_Infections-State\.csv",
+        r"/view/cdc/[0-9]+",
+        r"/search/",
+        r"/a",
+        r"/a\.b/[0-9]+\.pdf",
+    ],
+)
+def test_a_scope_path_naming_the_publishers_own_folder_is_kept(pattern: str) -> None:
+    assert entry("socrata", scope_paths=[pattern]).source.scope_paths == [pattern]

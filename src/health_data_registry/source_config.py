@@ -119,6 +119,31 @@ def safe_pattern(pattern: str, *, groups: int | None = None) -> str:
     return pattern
 
 
+# A scope_paths pattern puts every path it matches whole on the source's own hosts in scope: for a link publisher
+# metadata names (a resolve extension), the patterns are the whole limit. A catch-all ("/.*") would make that limit
+# empty, so a pattern starts with a literal first segment ("/provider-data/", "/view/", or a whole literal path such
+# as "/search") and matches none of a few unrelated paths (#560).
+SCOPE_PROBES: Final[tuple[str, ...]] = ("/", "/admin", "/x/y.csv", "/index.html", "/robots.txt")
+_LITERAL_FIRST_SEGMENT = re.compile(r"/(?:[A-Za-z0-9_~-]|\\\.)+(?:/|$)")
+
+
+def scope_pattern(pattern: str) -> str:
+    """A catalogued scope_paths pattern: RE2 (safe_pattern), a literal first path segment, and no catch-all."""
+    safe_pattern(pattern)
+    if not _LITERAL_FIRST_SEGMENT.match(pattern):
+        raise ValueError(
+            f"scope_paths {pattern!r} must start with a literal first path segment such as '/provider-data/' "
+            "(letters, digits, '_', '-', '~' or an escaped '\\.'), so it can't reach every path on the host"
+        )
+    caught = [p for p in SCOPE_PROBES if match_whole(pattern, p)]
+    if caught:
+        raise ValueError(
+            f"scope_paths {pattern!r} matches unrelated paths ({', '.join(caught)}), so it would put most of the "
+            "host in scope; name the publisher's own folder and file pattern instead"
+        )
+    return pattern
+
+
 def check_selector(selector: str) -> str:
     """A CSS selector the HTML reader supports (adapters.html), checked when the catalog loads."""
     from health_data_registry.adapters.html import SelectorError, parse_selector

@@ -39,7 +39,7 @@ from health_data_registry.source_config import (
     SocrataConfig,
     Strict,
     TypeName,
-    safe_pattern,
+    scope_pattern,
 )
 
 _ID = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
@@ -405,7 +405,7 @@ class Source(_Strict):
     @field_validator("scope_paths")
     @classmethod
     def _scope(cls, v: list[str]) -> list[str]:
-        return [safe_pattern(p) for p in v]
+        return [scope_pattern(p) for p in v]
 
     @field_validator("conference")
     @classmethod
