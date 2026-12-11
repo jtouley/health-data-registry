@@ -69,6 +69,96 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_arln_cauris
+    description: 'Raw records of ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris) as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_arln_cauris.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - antifungal_class
+      - classid
+      - drug
+      - drugid
+      - eventyearid
+      - geographyid
+      - number_of_isolates
+      - number_of_resistant_isolates
+      - percent_resistant
+      - region
+      - state_abbreviation
+      - year
+    columns:
+    - name: antifungal_class
+      data_type: varchar
+      description: 'Publisher field antifungal_class, as text; read into antifungal_class (The antifungal class
+        of the drug, as CDC writes it: Azole, Echinocandin, Polyene, or ''Pan R'' for the pan-resistant row (resistant
+        to all three classes).)'
+    - name: classid
+      data_type: varchar
+      description: Publisher field classid, as text; read into classid (CDC's own numeric identifier for the antifungal
+        class (one per class on 2026-12-05). An identifier, never a number to compute with.)
+    - name: drug
+      data_type: varchar
+      description: 'Publisher field drug, as text; read into drug (The antifungal resistance is read against, as
+        CDC writes it: Fluconazole (tentative breakpoint MIC 32 µg/mL or more), Anidulafungin or Micafungin (4 or
+        more), Amphotericin B (2 or more), ''Micafungin Or Anidulafungin'' (resistant to either echinocandin) or
+        ''Pan Resistant'' (resistant to all three classes). Breakpoints from CDC''s C. auris profile page; neither
+        FDA nor CLSI has set breakpoints for C. auris.)'
+    - name: drugid
+      data_type: varchar
+      description: Publisher field drugid, as text; read into drugid (CDC's own numeric identifier for the drug
+        or combined category (one per drug on 2026-12-05). An identifier, never a number to compute with.)
+    - name: eventyearid
+      data_type: varchar
+      description: Publisher field eventyearid, as text; read into eventyearid (CDC's own numeric identifier for
+        the year (301 for 2016 to 309 for 2024 on 2026-12-05). An identifier, never a number to compute with.)
+    - name: geographyid
+      data_type: varchar
+      description: 'Publisher field geographyid, as text; read into geographyid (CDC''s own numeric identifier for
+        the place: one per state, DC and the United States (69), and 354 for the rows with no state. An identifier,
+        never a number to compute with.)'
+    - name: number_of_isolates
+      data_type: varchar
+      description: 'Publisher field number_of_isolates, as text; read into number_of_isolates (Number of C. auris
+        isolates the AR Lab Network tested against the drug in the year and place: isolates, not people or cases.)'
+    - name: number_of_resistant_isolates
+      data_type: varchar
+      description: 'Publisher field number_of_resistant_isolates, as text; read into number_of_resistant_isolates
+        (How many of the tested isolates had a minimum inhibitory concentration at or above CDC''s tentative breakpoint
+        for the drug (for the combined rows: resistant to either echinocandin, or to all three classes).)'
+    - name: percent_resistant
+      data_type: varchar
+      description: Publisher field percent_resistant, as text; read into percent_resistant (Share of the tested
+        isolates that were resistant, published as a proportion from 0 to 1 (resistant / tested) despite its name,
+        and read as published, never rescaled.)
+    - name: region
+      data_type: varchar
+      description: 'Publisher field region, as text; read into region (The AR Lab Network region the state belongs
+        to, as CDC writes it (Central, Mid-Atlantic, Midwest, Mountain, Northeast, Southeast, West), or ''National''
+        on the United States row. These are the network''s own regions (map: https://www.cdc.gov/antimicrobial-resistance-laboratory-networks/php/about/domestic.html),
+        not census regions. Empty for DC and the rows with no state.)'
+    - name: state_abbreviation
+      data_type: varchar
+      description: Publisher field state_abbreviation, as text; read into state_abbreviation (Two-letter postal
+        code of the state, DC, or 'US' for the United States row. Empty on the rows with no state (geography 354).)
+    - name: year
+      data_type: varchar
+      description: 'Publisher field year, as text; read into year (Year of specimen collection (CDC: ''Year classification
+        is defined by specimen collection date''). 2016 to 2024 on 2026-12-05; the portal shows 2017 to 2024.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_beam_report
     description: 'Raw records of BEAM Dashboard - Report Data as the adapter hands them on, every value as text:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
@@ -4593,6 +4683,251 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: detroit_dhd_covid_archive_daily
+    description: 'Raw records of Daily COVID-19 cases in Detroit by date of illness, March 2020 to May 2026 (Detroit
+      Health Department COVID-19 Archived Dashboard) as the adapter hands them on, every value as text: the publisher''s
+      own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Live-only
+      (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
+      in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(Confirmed & Probable Case Count)
+      - AGG(Confirmed & Probable Case Count) flag
+      - Case Status (alias)
+      - Confirmed & Probably Disease Date
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(Confirmed & Probable Case Count)
+      data_type: varchar
+      description: Publisher field AGG(Confirmed & Probable Case Count), as text; read into cases (COVID-19 cases
+        in Detroit on the day, as the daily bar carries them. Empty where the dashboard shows the day as '<16' (see
+        cases_flag), never the number behind the bar.)
+    - name: AGG(Confirmed & Probable Case Count) flag
+      data_type: varchar
+      description: Publisher field AGG(Confirmed & Probable Case Count) flag, as text; read into cases_flag (The
+        dashboard's suppression marker for the day, exactly as shown ('<16'); empty when the day's count is shown.)
+    - name: Case Status (alias)
+      data_type: varchar
+      description: Publisher field Case Status (alias), as text; read into case_status (The case status label on
+        the daily bars ('Confirmed' on every bar on 2026-11-24); empty on the rows of the 7-day average line.)
+    - name: Confirmed & Probably Disease Date
+      data_type: varchar
+      description: Publisher field Confirmed & Probably Disease Date, as text; read into disease_date (The day the
+        cases are placed on, which the dashboard calls the disease date (2020-03-01 to 2026-05-23 on 2026-11-24).)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from (TimelineCasesDashboard);
+        for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from (Epi
+        Curve Cases by Combined); for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_epi_annual
+    description: 'Raw records of Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and
+      syphilis (Detroit Health Department Epidemiology Dashboard) as the adapter hands them on, every value as text:
+      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
+      model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each question and
+      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
+      set.'
+    meta:
+      raw_contract_version: 0.2.0
+      contract: contracts/detroit_dhd_epi_annual.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Location (alias)
+      - SUM(Cases) (alias)
+      - SUM(Cases) flag
+      - SUM(Rate)
+      - YEAR(Year)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Location (alias)
+      data_type: varchar
+      description: 'Publisher field Location (alias), as text; read into location_label (Which place the figures
+        are for, as the chart''s legend names it: ''Detroit Case Rate'' (the City of Detroit) or ''Michigan Case
+        Rate'' (the whole state, Detroit included).)'
+    - name: SUM(Cases) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Cases) (alias), as text; read into cases (Cases of the condition counted
+        for the place in the year, as the chart's tooltip gives them.)
+    - name: SUM(Cases) flag
+      data_type: varchar
+      description: Publisher field SUM(Cases) flag, as text; read into cases_flag (The dashboard's suppression marker
+        for the year's count, exactly as shown (for example '<6'); empty when the count is shown. No yearly chart
+        showed one on 2026-11-24; it is read so that a count the dashboard starts to suppress comes back empty with
+        its reason, never as a number.)
+    - name: SUM(Rate)
+      data_type: varchar
+      description: Publisher field SUM(Rate), as text; read into rate (The case rate the chart plots for the place
+        and year. The dashboard does not state its denominator in the data (see openQuestions), so it is shown as
+        published, never recomputed.)
+    - name: YEAR(Year)
+      data_type: varchar
+      description: Publisher field YEAR(Year), as text; read into year (Calendar year the cases are counted in.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from (TB, Chlamydia,
+        HepC, Syphilis-C, Syphilis-L, Syphilis-PS); for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: 'Publisher field worksheet, as text; read into worksheet (The yearly chart the row was read from,
+        which names the condition: TByear (tuberculosis), ChlamydiaYear, HepCyear (hepatitis C), SyphilisPSyear
+        (primary and secondary syphilis), SyphilisLyear (late syphilis), SyphilisCyear (congenital syphilis).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_resp_ed_weekly
+    description: 'Raw records of Share of Detroit emergency department visits diagnosed as COVID-19, influenza or
+      RSV, by week (Detroit Health Department Respiratory Virus Dashboard) as the adapter hands them on, every value
+      as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
+      the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher on each
+      question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
+      live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.1
+      contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Diagnosis1
+      - SUM(Percent)
+      - SUM(Percent) flag
+      - WeekEnding Date
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Diagnosis1
+      data_type: varchar
+      description: 'Publisher field Diagnosis1, as text; read into diagnosis (The respiratory illness the emergency
+        department visits were diagnosed with, as the dashboard codes it: COVID (shown as COVID-19), Influenza or
+        RSV.)'
+    - name: SUM(Percent)
+      data_type: varchar
+      description: 'Publisher field SUM(Percent), as text; read into share_of_ed_visits (The share of all emergency
+        department visits in the week that were diagnosed with this illness, exactly as the chart''s data carry
+        it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent of All ED Visits'' (so 0.0042 would
+        show as 0.42%). Never recomputed.)'
+    - name: SUM(Percent) flag
+      data_type: varchar
+      description: Publisher field SUM(Percent) flag, as text; read into share_flag (A suppression marker on the
+        week's share, exactly as the dashboard would show it. The chart showed none on 2026-11-24, so no marker
+        is quoted; this column is read so that a share the dashboard starts to suppress comes back empty with its
+        marker, never as a number.)
+    - name: WeekEnding Date
+      data_type: varchar
+      description: 'Publisher field WeekEnding Date, as text; read into week_ending (The last day of the week the
+        visits are counted in (the dashboard''s weeks end on a Saturday: 2026-10-03 to 2026-11-14 on 2026-11-24).)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from (Illness);
+        for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from (Diagnoses
+        by Week); for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_measles_county
+    description: 'Raw records of Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake. The server
+      reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
+      synthetic fixture lake, with the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.2.0
+      contract: contracts/mdhhs_measles_county.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - County (alias)
+      - SUM(c_Outbreak Cases) (alias)
+      - SUM(c_Outbreak Cases) flag
+      - SUM(c_Total Cases Reported) (alias)
+      - SUM(c_Total Cases Reported) flag
+      - c_Case Indicator (alias)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: County (alias)
+      data_type: varchar
+      description: Publisher field County (alias), as text; read into county (The Michigan county MDHHS assigns
+        the cases to, by its plain name (e.g. Washtenaw, St. Joseph).)
+    - name: SUM(c_Outbreak Cases) (alias)
+      data_type: varchar
+      description: Publisher field SUM(c_Outbreak Cases) (alias), as text; read into outbreak_cases (Of the county's
+        reported measles cases, those MDHHS counts as part of an outbreak; a subset of total_cases.)
+    - name: SUM(c_Outbreak Cases) flag
+      data_type: varchar
+      description: Publisher field SUM(c_Outbreak Cases) flag, as text; read into outbreak_cases_flag (A suppression
+        marker on the county's outbreak-associated cases, exactly as shown; none was shown on 2026-11-24 (see total_cases_flag).)
+    - name: SUM(c_Total Cases Reported) (alias)
+      data_type: varchar
+      description: Publisher field SUM(c_Total Cases Reported) (alias), as text; read into total_cases (Measles
+        cases MDHHS reports in the county, outbreak-associated or not.)
+    - name: SUM(c_Total Cases Reported) flag
+      data_type: varchar
+      description: Publisher field SUM(c_Total Cases Reported) flag, as text; read into total_cases_flag (A suppression
+        marker on the county's reported cases, exactly as the dashboard would show it (such as '<6'). The Case Map
+        showed none on 2026-11-24, so no marker is quoted; this column is read so that a count the dashboard starts
+        to suppress comes back empty with its marker, never as a number.)
+    - name: c_Case Indicator (alias)
+      data_type: varchar
+      description: 'Publisher field c_Case Indicator (alias), as text; read into case_indicator (The map''s colour
+        key for the county: whether it has outbreak-associated cases, other reported cases, or none.)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard view the row was read from (CaseMap);
+        for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The dashboard worksheet the row was
+        read from (Case By Cty Map); for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: nchs_resp_deaths_pct
     description: 'Raw records of Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
       as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
@@ -4691,6 +5026,194 @@ sources:
     - name: year
       data_type: varchar
       description: Publisher field year, as text; read into year (The MMWR year of reporting (column 'Year of reporting').)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_hiv_incidence
+    description: 'Raw records of New HIV infections (per 1000 uninfected population) as the adapter hands them on,
+      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
+      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/who_gho_hiv_incidence.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - Dim1
+      - High
+      - Id
+      - IndicatorCode
+      - Low
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given (none on 2026-11-25).)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset), read as the date the value was last loaded.)
+    - name: Dim1
+      data_type: varchar
+      description: 'Publisher field Dim1, as text; read into dim1 (Sex, as a code of WHO''s SEX dimension: SEX_BTSX
+        both sexes, SEX_FMLE female, SEX_MLE male. Both sexes is its own estimate, not the sum of the other two.)'
+    - name: High
+      data_type: varchar
+      description: Publisher field High, as text; read into high (Upper bound of WHO's uncertainty range for the
+        estimate, per 1000 uninfected people.)
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        SDGHIV (new HIV infections per 1000 uninfected population).)
+    - name: Low
+      data_type: varchar
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's uncertainty range for the estimate,
+        per 1000 uninfected people.)
+    - name: NumericValue
+      data_type: varchar
+      description: 'Publisher field NumericValue, as text; read into numeric_value (Estimated new HIV infections
+        per 1000 uninfected people in the year: a modelled estimate (IMRID 4752: most countries rely on modelling
+        such as Spectrum), not a count of diagnoses.)'
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country
+        (for example Africa); empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country (for example AFR); empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (for example ZAF), WHO region code (for example AFR for the African Region), or GLOBAL.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION (WHO region) or GLOBAL, the only kinds this indicator had on 2026-11-25 and 2026-12-04.)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year of the estimate (TimeDimType
+        YEAR; 1990 to 2025 on 2026-11-25).)
+    - name: Value
+      data_type: varchar
+      description: 'Publisher field Value, as text; read into value_text (WHO''s display string: estimate followed
+        by the bounds in brackets, as in ''0.46 [0.33 - 0.64]''. Kept for display only; numbers come from the numeric
+        columns.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: who_gho_tb_incidence
+    description: 'Raw records of Incidence of tuberculosis (per 100 000 population per year) as the adapter hands
+      them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Live-only (ADR 0009): never in the lake. The server reads it from the publisher
+      on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
+      the var live_only_models set.'
+    meta:
+      raw_contract_version: 0.1.1
+      contract: contracts/who_gho_tb_incidence.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Comments
+      - Date
+      - High
+      - Id
+      - IndicatorCode
+      - Low
+      - NumericValue
+      - ParentLocation
+      - ParentLocationCode
+      - SpatialDim
+      - SpatialDimType
+      - TimeDim
+      - Value
+      live_only: true
+    columns:
+    - name: Comments
+      data_type: varchar
+      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
+        given.)
+    - name: Date
+      data_type: varchar
+      description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
+        (ISO 8601 with offset), read as the date the value was last loaded.)
+    - name: High
+      data_type: varchar
+      description: 'Publisher field High, as text; read into high (Upper bound of WHO''s 95% uncertainty interval
+        for the incidence estimate: the 97.5th percentile of the outcome distribution (Global tuberculosis report
+        2026, technical appendix, section 5).)'
+    - name: Id
+      data_type: varchar
+      description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
+        for provenance.)
+    - name: IndicatorCode
+      data_type: varchar
+      description: Publisher field IndicatorCode, as text; read into indicator_code (GHO indicator code; always
+        MDG_0000000020 (incidence of tuberculosis per 100,000 population per year).)
+    - name: Low
+      data_type: varchar
+      description: 'Publisher field Low, as text; read into low (Lower bound of WHO''s 95% uncertainty interval
+        for the incidence estimate: the 2.5th percentile of the outcome distribution (Global tuberculosis report
+        2026, technical appendix, section 5).)'
+    - name: NumericValue
+      data_type: varchar
+      description: 'Publisher field NumericValue, as text; read into numeric_value (Estimated new and relapse tuberculosis
+        cases (all forms) per 100,000 population in the year: a modelled estimate, not a notified count.)'
+    - name: ParentLocation
+      data_type: varchar
+      description: Publisher field ParentLocation, as text; read into parent_location (WHO region name of the country
+        (e.g. Americas); empty for aggregate rows.)
+    - name: ParentLocationCode
+      data_type: varchar
+      description: Publisher field ParentLocationCode, as text; read into parent_location_code (WHO region code
+        of the country (e.g. AMR); empty for aggregate rows.)
+    - name: SpatialDim
+      data_type: varchar
+      description: 'Publisher field SpatialDim, as text; read into spatial_dim (Place code: ISO 3166-1 alpha-3 for
+        countries (e.g. USA), WHO region code (e.g. AMR for the Americas), income-group code, or GLOBAL.)'
+    - name: SpatialDimType
+      data_type: varchar
+      description: 'Publisher field SpatialDimType, as text; read into spatial_dim_type (Kind of place: COUNTRY,
+        REGION (WHO region), WORLDBANKINCOMEGROUP or GLOBAL.)'
+    - name: TimeDim
+      data_type: varchar
+      description: Publisher field TimeDim, as text; read into time_dim (Calendar year of the estimate (TimeDimType
+        YEAR).)
+    - name: Value
+      data_type: varchar
+      description: 'Publisher field Value, as text; read into value_text (WHO''s display string: estimate followed
+        by the bounds in brackets, e.g. ''2.9 [2.3-3.5]''. Kept for display only; numbers come from the numeric
+        columns.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
