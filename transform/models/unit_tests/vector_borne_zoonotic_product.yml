@@ -1,8 +1,10 @@
 # Hand-written dbt unit tests for the vector-borne and zoonotic data product's views
 # (contracts/products/vector_borne_zoonotic.odps.yaml).
 # lyme_county_cases keeps every row of fct_cdc_lyme_county and changes none: a suppressed or unknown county keeps its
-# row and its status in words, a suppressed state keeps its row, nothing is summed into a state or the nation, and the
-# snapshot and raw sha256 stay on the row under the mart's own names. Every row names its source.
+# row and its status in words, a suppressed state keeps its row, an empty count stays empty (never 0), nothing is
+# summed into a state or the nation, and the snapshot and raw sha256 stay on the row under the mart's own names.
+# Every row names its source. The rows use the mart's own values, and every column is given and expected, so a
+# passthrough that swapped two columns fails.
 version: 2
 unit_tests:
 - name: lyme_county_cases_keeps_every_row_and_its_statuses
@@ -10,11 +12,13 @@ unit_tests:
   given:
   - input: ref('fct_cdc_lyme_county')
     rows:
-    - {condition: Lyme disease, year: 2023, state: Michigan, fips: "26163", case_status: Confirmed, sex: Female, age_cat_yrs: "45-54", frequency: 12, value_status: published, county_status: published, state_status: published, is_total_row: false, _snapshot_id: s1, _raw_sha256: abc}
-    - {condition: Lyme disease, year: 2023, state: Michigan, fips: "Suppressed", case_status: Probable, sex: Male, age_cat_yrs: "5-14", frequency: 3, value_status: published, county_status: "suppressed by CDC", state_status: published, is_total_row: false, _snapshot_id: s1, _raw_sha256: abc}
-    - {condition: Lyme disease, year: 2023, state: "Suppressed", fips: "Unknown", case_status: Confirmed, sex: Unknown, age_cat_yrs: Unknown, frequency: 1, value_status: published, county_status: "unknown county", state_status: "suppressed by CDC", is_total_row: false, _snapshot_id: s2, _raw_sha256: def}
+    - {case_definition_era: 2022 onward, condition: Lyme disease, year: 2023, state: MI, fips: "26163", place_key: US-26163, case_status: Confirmed, sex: Female, age_cat_yrs: "20+", frequency: 12, value_status: published, state_status: two-letter state postal code, county_status: five-digit county FIPS code, is_total_row: false, _snapshot_id: s1, _raw_sha256: abc}
+    - {case_definition_era: 2022 onward, condition: Lyme disease, year: 2023, state: MI, fips: Suppressed, place_key: "not keyed: fips holds no five-digit county FIPS code (county_status says why)", case_status: Probable, sex: Male, age_cat_yrs: "0-19", frequency: 3, value_status: published, state_status: two-letter state postal code, county_status: suppressed by CDC (fewer than 5 records share the group), is_total_row: false, _snapshot_id: s1, _raw_sha256: abc}
+    - {case_definition_era: 2022 onward, condition: Lyme disease, year: 2023, state: Suppressed, fips: Unknown, place_key: "not keyed: fips holds no five-digit county FIPS code (county_status says why)", case_status: Confirmed, sex: Unknown, age_cat_yrs: Unknown, frequency: 1, value_status: published, state_status: suppressed by CDC (fewer than 5 records share the group), county_status: not reported (Unknown), is_total_row: false, _snapshot_id: s2, _raw_sha256: def}
+    - {case_definition_era: 2022 onward, condition: Lyme disease, year: 2022, state: MI, fips: "26163", place_key: US-26163, case_status: Probable, sex: Suppressed, age_cat_yrs: Suppressed, frequency: null, value_status: "not published: the publisher's cell is empty", state_status: two-letter state postal code, county_status: five-digit county FIPS code, is_total_row: false, _snapshot_id: s2, _raw_sha256: def}
   expect:
     rows:
-    - {source_id: cdc_lyme_county, state: Michigan, fips: "26163", county_status: published, state_status: published, frequency: 12, _snapshot_id: s1, _raw_sha256: abc}
-    - {source_id: cdc_lyme_county, state: Michigan, fips: "Suppressed", county_status: "suppressed by CDC", state_status: published, frequency: 3, _snapshot_id: s1, _raw_sha256: abc}
-    - {source_id: cdc_lyme_county, state: "Suppressed", fips: "Unknown", county_status: "unknown county", state_status: "suppressed by CDC", frequency: 1, _snapshot_id: s2, _raw_sha256: def}
+    - {source_id: cdc_lyme_county, case_definition_era: 2022 onward, condition: Lyme disease, year: 2023, state: MI, fips: "26163", place_key: US-26163, case_status: Confirmed, sex: Female, age_cat_yrs: "20+", frequency: 12, value_status: published, state_status: two-letter state postal code, county_status: five-digit county FIPS code, is_total_row: false, _snapshot_id: s1, _raw_sha256: abc}
+    - {source_id: cdc_lyme_county, case_definition_era: 2022 onward, condition: Lyme disease, year: 2023, state: MI, fips: Suppressed, place_key: "not keyed: fips holds no five-digit county FIPS code (county_status says why)", case_status: Probable, sex: Male, age_cat_yrs: "0-19", frequency: 3, value_status: published, state_status: two-letter state postal code, county_status: suppressed by CDC (fewer than 5 records share the group), is_total_row: false, _snapshot_id: s1, _raw_sha256: abc}
+    - {source_id: cdc_lyme_county, case_definition_era: 2022 onward, condition: Lyme disease, year: 2023, state: Suppressed, fips: Unknown, place_key: "not keyed: fips holds no five-digit county FIPS code (county_status says why)", case_status: Confirmed, sex: Unknown, age_cat_yrs: Unknown, frequency: 1, value_status: published, state_status: suppressed by CDC (fewer than 5 records share the group), county_status: not reported (Unknown), is_total_row: false, _snapshot_id: s2, _raw_sha256: def}
+    - {source_id: cdc_lyme_county, case_definition_era: 2022 onward, condition: Lyme disease, year: 2022, state: MI, fips: "26163", place_key: US-26163, case_status: Probable, sex: Suppressed, age_cat_yrs: Suppressed, frequency: null, value_status: "not published: the publisher's cell is empty", state_status: two-letter state postal code, county_status: five-digit county FIPS code, is_total_row: false, _snapshot_id: s2, _raw_sha256: def}

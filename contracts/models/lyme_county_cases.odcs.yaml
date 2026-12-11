@@ -21,8 +21,8 @@ description:
   limitations: 'The limits of fct_cdc_lyme_county and its source contract: cases by county of residence, not where the tick
     bite happened; counts only, no rates; CDC suppresses small groups. Yearly counts only, with no month or week, so the season
     of Lyme disease can''t be read from this port. Every row of the mart is kept, suppressed and unknown counties included,
-    so the suppression stays visible. The earlier eras'' tables and NNDSS arboviral and tickborne rows are later ports of
-    this product.'
+    so the suppression stays visible. CDC''s 1992 to 2007 and 2008 to 2021 Lyme tables, ArboNET West Nile cases and the NNDSS
+    arboviral and tickborne rows are already loaded, each in its own mart, and are later ports of this product.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_lyme_county.odcs.yaml
@@ -59,7 +59,8 @@ schema:
   - property: totalRows
     value: none
     description: The source contract declares no total rows, and is_total_row is carried from the intermediate model so a
-      later declaration shows here; transform/tests checks that no row is one.
+      later declaration shows here; the mart's singular test in transform/tests checks that no row is one, and this view
+      keeps the mart's rows exactly (its row-count test).
   properties:
   - name: source_id
     physicalType: VARCHAR
