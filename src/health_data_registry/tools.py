@@ -20,6 +20,7 @@ from typing import Any, Literal, NamedTuple
 import duckdb
 
 from health_data_registry import coverage, geo
+from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.paging import paged, respond
 from health_data_registry.query import (
@@ -229,8 +230,8 @@ def plain(e: Exception) -> str:
     if isinstance(e, UnknownDataset):
         # Only the registry's own message is echoed; any other KeyError would leak an internal name.
         return f"{e}. Use search_datasets to see what is available."
-    if isinstance(e, QueryRefused | DeadlineExceeded):
-        return str(e)
+    if isinstance(e, QueryRefused | DeadlineExceeded | LiveReadTooLarge | PageScopeRefused):
+        return str(e)  # each written in plain words with its own next step
     return (
         "The data for this question couldn't be read, so no numbers are shown. Try again; if it keeps "
         "happening, run the Something's wrong helper and mention this question."
@@ -2110,17 +2111,19 @@ def series_rows(
             partial = loc_col.partial_note(raw) if geo.place(label) else None
         year = r[n_keys - 1]
         # Every row says how final it is, so a running total part way through a year never reads as final.
-        status = str(get(r, "period_status") or get(r, "period_mark") or "") or (
-            "the publisher marks no provisional or final status for this row"
-        )
+        mark = str(get(r, "period_status") or get(r, "period_mark") or "")
+        status = mark or "the publisher marks no provisional or final status for this row"
+        # An empty value keeps its period's status beside it (a part year stays a part year).
+        also = f"; {mark}" if mark else ""
         if get(r, "suppressed_rows"):
             n_empty = int(get(r, "suppressed_rows"))
             status = (
                 f"no total: {n_empty} value{'s' if n_empty != 1 else ''} suppressed or missing in the source"
+                + also
             )
         elif get(r, "not_published"):
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2).
-            status = "suppressed or not published: the publisher's cell for this row is empty"
+            status = "suppressed or not published: the publisher's cell for this row is empty" + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
             status += "; the publisher gives no uncertainty interval for this row"
         rows.append(
