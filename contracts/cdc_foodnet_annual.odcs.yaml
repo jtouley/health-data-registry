@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_foodnet_annual
 name: "FoodNet Fast annual summaries: enteric infections and incidence, FoodNet sites, 1996-2024"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -207,6 +207,10 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: NumberHospitalized}
           - {property: unit, value: "hospitalized patients"}
+          - property: measureMeaning
+            value:
+              is: "CDC FoodNet's count of patients with a laboratory-diagnosed infection with the pathogen in all FoodNet sites together in one year who were hospitalized, as published (CDC's table: 'hospitalizations')."
+              isNot: "Not hospitalizations in a whole state or the United States (FoodNet covers its surveillance sites only), not a rate or a share of infections, and not admissions CDC attributes to the infection as their cause: the summaries say only that the patients were hospitalized. Never added across pathogens."
       - name: deaths
         physicalType: BIGINT
         logicalType: integer

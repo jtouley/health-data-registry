@@ -92,6 +92,48 @@ def test_incidence_is_read_as_published_for_the_sites_only(real: tuple[Registry,
     assert "what it is not" in notes and "not comparable" in notes
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Campylobacter hospitalizations",
+        "FoodNet Campylobacter hospitalized",
+        "Campylobacter hospitalisations",
+    ],
+)
+def test_a_hospitalization_question_reaches_the_hospitalized_series(question: str) -> None:
+    """#604: patients hospitalized among the infections, CDC's published count, gated by a hospitalization word."""
+    found = {(ds.id, s.metric) for ds, s in tools.series_for(load_registry(ROOT), question, "cases")}
+    assert found == {(DS, "hospitalized_all_sites")}, question
+
+
+def test_a_foodnet_question_without_a_hospitalization_word_gets_the_infections_only() -> None:
+    found = {
+        (ds.id, s.metric) for ds, s in tools.series_for(load_registry(ROOT), "FoodNet Campylobacter", "cases")
+    }
+    assert found == {(DS, "infections_all_sites")}
+
+
+def test_every_pathogen_with_deaths_has_its_hospitalizations_beside_them() -> None:
+    ds = load_registry(ROOT).get(DS)
+    deaths = {s.condition: s for s in ds.semantic.series if s.metric == "deaths_all_sites"}
+    hosp = {s.condition: s for s in ds.semantic.series if s.metric == "hospitalized_all_sites"}
+    assert set(hosp) == set(deaths)
+    for cond, s in hosp.items():
+        assert s.measure == "cases" and s.filters == deaths[cond].filters, cond
+        assert s.place_coverage == deaths[cond].place_coverage and "not a state" in s.place_coverage, cond
+        assert "hospitalized patients among laboratory-diagnosed infections" in s.label, s.label
+
+
+def test_hospitalizations_are_read_as_published_for_the_sites_only(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    out = tools.get_series(reg, eng, condition="Campylobacter hospitalizations", measure="cases", fmt="json")
+    rows = _table(out)
+    # The synthetic total rows publish 1 hospitalized patient each year (2 deaths, never read here).
+    assert {(r["year"], r["value"]) for r in rows} == {(y, 1) for y in range(2019, 2025)}
+    assert all("FoodNet surveillance sites" in r["location"] and "not a state" in r["location"] for r in rows)
+    assert all("hospitalized patients" in r["condition"] for r in rows)
+
+
 def test_age_groups_are_cdcs_own_rows(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     rows = _table(
