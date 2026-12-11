@@ -48,6 +48,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Source `nchs_covid_deaths_week_state`: NCHS's Provisional COVID-19 Death Counts by Week Ending Date and State
+  (data.cdc.gov r8kw-7aab, updated weekly). Deaths involving COVID-19, pneumonia and influenza, and deaths from all
+  causes, for each state, the District of Columbia, New York City, Puerto Rico and the United States, by week, month,
+  year and since 2020, with NCHS's percent of expected deaths as published. The yearly rows feed get_rate,
+  compare_rates and get_trend as crude, all-ages death rates with Census denominators (no age groups, so nothing
+  is age-adjusted). Counts from 1 to 9 are suppressed by NCHS and kept empty with its note, never zero. New York
+  without New York City is never rated against the whole state. Catalog entry, draft ODCS contract (0.1.0),
+  semantic model, ODPS port, generated staging, intermediate and fact (fct_nchs_covid_deaths_week_state, keyed to
+  state FIPS place keys), dbt unit tests, a synthetic fixture, offline tests and a live check.
+- Contracts can declare `periodThrough` on a year column: the date column holding the last day each row's figure
+  covers. A year whose figure stops before 31 December (NCHS's year in progress) then says "provisional: covers only
+  through <date>, not the whole year" on every answer row, get_rate's and a suppressed row's included; the figure is
+  never changed. get_trend leaves that year out of the fit and shows it on its own row, as it does a running total,
+  and get_rate and compare_rates say that its rate sets part of a year's count against a whole year's population.
+  `validate` refuses periodThrough beside periodMarks or on a column that is not a yearly time dimension.
+- A count measure's suppression note (the semantic model's `suppressed.flag`, such as NCHS's row-level footnote) is
+  that measure's flag only where its own cell is empty, so a published count never carries a note about another
+  cell, and every suppressed cause carries it.
 - ADR 0020 (proposed, for the maintainer's review): answer with what we hold, through contracted layers, one
   ontology, one quality engine and a router. The router would fall back layer by layer and reply "no data held"
   only when nothing held can answer the question, and the evaluation would track that share. Every answer would read
