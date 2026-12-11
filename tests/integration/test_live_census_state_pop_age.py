@@ -7,15 +7,12 @@ declared columns and codes, the pivot keeps every value, sex 0 and origin 0 are 
 
 from __future__ import annotations
 
-import os
-import ssl
-import urllib.parse
-import urllib.request
 from collections import Counter
 
 import pytest
 
 from health_data_registry.adapters import https_csv
+from health_data_registry.fetch import fetch
 from health_data_registry.registry import CatalogEntry, load_registry
 from tests.integration import _live
 
@@ -24,14 +21,10 @@ pytestmark = pytest.mark.network
 
 
 def _get(entry: CatalogEntry) -> bytes:
-    url = entry.source.api_url
-    parts = urllib.parse.urlsplit(url)
-    assert parts.scheme == "https" and parts.hostname == entry.source.host
-    ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None)
-    req = urllib.request.Request(url, headers={"User-Agent": "health-data-registry-tests"})  # noqa: S310
-    with urllib.request.urlopen(req, timeout=_live.TIMEOUT_S, context=ctx) as resp:  # noqa: S310
-        body: bytes = resp.read()
-    return body
+    # The server's own fetcher: HTTPS only, to the catalogued host only (hard rule 6).
+    return fetch(
+        entry.source.api_url, allowed_hosts=frozenset({entry.source.host}), timeout=_live.TIMEOUT_S
+    ).content
 
 
 @pytest.fixture(scope="module")
