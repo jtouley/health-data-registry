@@ -25,7 +25,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC
 from importlib import resources
-from typing import Any
+from typing import Any, Final
 
 import duckdb
 import yaml
@@ -332,15 +332,26 @@ def _raw_table(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str]) -> 
     con.execute(f"CREATE TEMP TABLE {_q(raw)} ({', '.join(_q(f) + ' VARCHAR' for f in columns)})")
 
 
+# Rows per INSERT in _insert: few statements for any table, and a bounded extra copy while each one runs.
+LOAD_CHUNK: Final = 10_000
+
+
 def _insert(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str], rows: list[list[Any]]) -> None:
-    """`rows` into the raw table, as bound values."""
-    q = _q
-    if rows:
-        marks = ", ".join("?" for _ in columns)
-        con.executemany(
-            f"INSERT INTO {q(raw)} VALUES ({marks})",  # noqa: S608 - quoted contract identifiers, bound values
-            rows,
-        )
+    """`rows` into the raw table, as bound values: text or NULL only, exactly as the publisher sent them.
+
+    Each column's values go in as one bound list, and the lists are unnested side by side, row i from position i of
+    each: one statement per LOAD_CHUNK rows. An executemany runs one INSERT per row, which made the first question
+    on a full conference year of abstracts take over a minute (#166); the chunk caps the extra copy the lists make,
+    since this connection may not spill to disk."""
+    cols = ", ".join(f"unnest(${i}::VARCHAR[])" for i in range(1, len(columns) + 1))
+    for start in range(0, len(rows), LOAD_CHUNK):
+        chunk = rows[start : start + LOAD_CHUNK]
+        values = [[r[i] for r in chunk] for i in range(len(columns))]
+        # A VARCHAR list would cast any other value on the way in (2 becomes '2.0' beside a 1.5), so the raw
+        # layer takes text or NULL only, exactly as the callers read it (hard rule 15).
+        if any(v is not None and not isinstance(v, str) for vs in values for v in vs):
+            raise ValueError(f"{raw}: load_live takes text or NULL values only, as the publisher sent them")
+        con.execute(f"INSERT INTO {_q(raw)} SELECT {cols}", values)  # quoted identifiers, bound values
 
 
 def live_provenance(manifest: Manifest) -> tuple[str, str]:
