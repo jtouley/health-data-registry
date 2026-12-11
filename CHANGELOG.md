@@ -336,6 +336,14 @@ All notable changes to this project are documented here. The format follows
   provisional (a new contract property, `periodMarks`), and the analyses read it as 2024. The file's bytes are
   pinned, and a rule fails any load from another address or changed bytes. Mart `fct_cdc_sti_annual`, generated
   from its model contract.
+- New source, draft (contract not yet reviewed): `cdc_nndss_annual_tables`, NNDSS's finalized annual Table 2
+  for 2023 (Tables 2a to 2u), reported cases of each notifiable infectious disease by reporting area, read from
+  CDC's PDF documents on CDC Stacks. The `pdf_table` adapter now reads ruled tables with multi-level headers, and
+  a `printed_line` extension parses printed lines. Condition names are CDC's printed headers with their
+  footnote marks; CDC's legend codes are kept beside the count, and '—' reads as not reported, with no number filled in (whether CDC's totals count it as 0 is an open question).
+  C. auris screening counts are returned as published, with no rate per 100,000 (the same CDC case definition as
+  the weekly table). New York State excluding New York City is marked as a partial place. Mart
+  `fct_cdc_nndss_annual_tables`, generated from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_nwss_wval`, CDC's weekly wastewater viral activity level
   (WVAL) for SARS-CoV-2, influenza A and RSV at each NWSS sampling site, with CDC's category and per-virus
   cut-offs (data.cdc.gov atcp-73re), on the existing Socrata adapter, with a fact model `fct_cdc_nwss_wval`. Read

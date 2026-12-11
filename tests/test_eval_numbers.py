@@ -161,6 +161,8 @@ def test_is_aggregate_knows_total_rows(place: str, aggregate: bool) -> None:
         (["NEW YORK", "NEW YORK CITY"], True),
         (["New York", "N.Y.C."], True),
         (["New York"], False),
+        (["New York (excluding New York City)", "New York City"], True),
+        (["New York (excluding New York City)"], False),
         ([], False),
     ],
 )
@@ -197,7 +199,7 @@ def test_separate_subareas_match_the_contracts_partial_places() -> None:
                 parents |= {_place_name(k, renamed) for k in custom.get("partialPlaces") or {} if k != "*"}
     # Act / Assert
     assert parents
-    assert parents <= set(SEPARATE_SUBAREAS.values())
+    assert parents <= {parent for _, parent in SEPARATE_SUBAREAS}
 
 
 # ---------------------------------------------------------------------------------------------------------
