@@ -270,6 +270,14 @@ All notable changes to this project are documented here. The format follows
   (WVAL) for SARS-CoV-2, influenza A and RSV at each NWSS sampling site, with CDC's category and per-virus
   cut-offs (data.cdc.gov atcp-73re), on the existing Socrata adapter, with a fact model `fct_cdc_nwss_wval`. Read
   by sampling site and only for questions about wastewater; no state or national figure is made from the sites.
+- New source, draft (contract not yet reviewed): `cdc_arln_cauris`, CDC's AR Lab Network testing of Candida auris
+  isolates for antifungal resistance (ARPSP C. Auris, data.cdc.gov mdwz-ar4b), by drug, year and state, on the
+  existing Socrata adapter. Isolates tested are not cases or people, so no rate per 100,000 is built from them; the
+  share resistant is read as CDC publishes it, a proportion from 0 to 1, and its series answer only a question
+  about resistance, antifungals or the AR Lab Network ("Candida auris", "C. auris" and "Candidozyma auris" all
+  name it). Rows are never added across drugs, and the United States row is marked as the total. Whose state a row
+  is stays an open question, so rows are not keyed to GBD locations until the maintainer settles it. Mart
+  `fct_cdc_arln_cauris`, generated from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_svi_county`, the CDC/ATSDR Social Vulnerability Index 2022
   for every US county, the first covariate under the widened hard rule 11 (ADR 0019). Read from svi.cdc.gov as
   config on the `https_file` type, with no new adapter code. It has no conditions and no series, so it never

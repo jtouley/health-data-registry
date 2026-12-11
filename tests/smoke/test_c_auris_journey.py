@@ -7,9 +7,10 @@ denominator carried, total rows left out, and provenance on every number (source
 raw bytes, version; hard rule 8). The four DEV trial questions (eval/dev/dev.jsonl, tag source=trial) are then
 scored with eval/scorer.py, the same rules the behaviour eval applies, so the two never drift apart.
 
-Only the NNDSS weekly table is catalogued for C. auris on main. CDC's C. auris tracking page and the AR Lab
-Network are named in the caveats but have no catalog entry, so their steps check that the server says so and
-shows no number for them.
+Only the NNDSS weekly table counts C. auris cases. CDC's C. auris tracking page is named in the caveats but has
+no catalog entry, and the AR Lab Network's isolate table (cdc_arln_cauris) answers only resistance questions and
+isn't in this synthetic lake, so their steps check that the server says so and shows no number for them under an
+invented id.
 
 Behaviour the server doesn't have yet is a strict xfail naming its issue, with raises=AssertionError so only the
 missing behaviour counts as the expected failure. Each turns into a failure when its issue lands, and whoever
@@ -204,16 +205,8 @@ def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
     ("source", "source_id"),
     [
         pytest.param("tracking page", UNCATALOGUED["tracking page"], id="tracking page"),
-        pytest.param(
-            "AR Lab Network",
-            UNCATALOGUED["AR Lab Network"],
-            id="AR Lab Network",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="#48: 'from the AR Lab Network' reads 'Lab' as a place, so NNDSS is marked unknown",
-            ),
-        ),
+        # #48 ('Lab' read as a place) passes since cdc_arln_cauris declared "AR Lab Network" as its own words.
+        pytest.param("AR Lab Network", UNCATALOGUED["AR Lab Network"], id="AR Lab Network"),
     ],
 )
 def test_step7_an_uncatalogued_c_auris_source_shows_no_number(
