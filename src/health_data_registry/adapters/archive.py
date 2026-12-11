@@ -116,8 +116,10 @@ def read_member(content: bytes, member: str, caps: Caps, *, container: bool = Fa
 def read_members(
     content: bytes, members: Sequence[str], caps: Caps, *, container: bool = False
 ) -> list[bytes]:
-    """Several named members of one zip archive, in the order named, read through one ``SafeZip``: the archive's
-    caps count every member read, so naming more members never lets the archive inflate further."""
+    """Several named members of one zip archive, in the order named, read through one ``SafeZip``: this archive's
+    caps count every member read, so naming more members never lets this archive inflate further. A member that is
+    itself a container (an xlsx file) is opened again by its reader, which caps that inflation (https_file shares
+    one budget across them)."""
     zf = SafeZip(content, caps)
     out = []
     for member in members:

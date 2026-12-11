@@ -170,11 +170,9 @@ class HttpsCsvConfig(Strict):
     """https_csv keeps its settings (``encoding``, ``reshape``) on the shared block for one release; no block."""
 
 
-def _member_path(v: str) -> str:
+def _member_path(v: str, field: str) -> str:
     if not v or v.startswith(("/", "\\")) or "\\" in v or any(p in ("", ".", "..") for p in v.split("/")):
-        raise ValueError(
-            f"zip_member {v!r} must be a plain relative path inside the archive (no /, .., or \\)"
-        )
+        raise ValueError(f"{field} {v!r} must be a plain relative path inside the archive (no /, .., or \\)")
     return v
 
 
@@ -206,7 +204,7 @@ class HttpsFileConfig(Strict):
     @field_validator("zip_member")
     @classmethod
     def _member(cls, v: str | None) -> str | None:
-        return None if v is None else _member_path(v)
+        return None if v is None else _member_path(v, "zip_member")
 
     @field_validator("zip_members")
     @classmethod
@@ -215,7 +213,7 @@ class HttpsFileConfig(Strict):
             return None
         if len(set(v)) != len(v):
             raise ValueError("zip_members names a member twice")
-        return [_member_path(m) for m in v]
+        return [_member_path(m, "zip_members") for m in v]
 
     @field_validator("encoding")
     @classmethod
@@ -235,6 +233,15 @@ class HttpsFileConfig(Strict):
         if self.zip_member is not None and self.zip_members is not None:
             raise ValueError("name one zip member (zip_member) or several (zip_members), not both")
         return self
+
+    @model_serializer(mode="wrap")
+    def _unset_zip_members_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Not written out when unset, so the method digest (and so the snapshot identity) of every https_file source
+        # that doesn't use it stays what it was before the setting existed (as SocrataConfig does for select).
+        data: dict[str, Any] = handler(self)
+        if self.zip_members is None:
+            data.pop("zip_members", None)
+        return data
 
 
 class ListingYears(Strict):

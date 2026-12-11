@@ -131,8 +131,9 @@ def _formats(zf: SafeZip) -> list[str]:
 
 def read_sheet(
     content: bytes, sheet: str, caps: Caps, *, max_rows: int
-) -> tuple[list[list[Cell]], list[str]]:
-    """The sheet's rows of cells (stored values with number formats), and its merged ranges ("A1:C1")."""
+) -> tuple[list[list[Cell]], list[str], int]:
+    """The sheet's rows of cells (stored values with number formats), its merged ranges ("A1:C1"), and the bytes
+    inflated from the workbook's container to read them (so a caller reading several workbooks can cap them all)."""
     zf = SafeZip(content, caps, what="the workbook")
     part = _sheet_part(zf, sheet)
     shared = (
@@ -170,7 +171,7 @@ def read_sheet(
         )
     empty = Cell(value=None, number_format="General")
     grid = [[rows.get(r, {}).get(c, empty) for c in range(width)] for r in range(height)]
-    return grid, merged
+    return grid, merged, zf.inflated
 
 
 def _value(c: Any, shared: Sequence[str], sheet: str) -> str | None:

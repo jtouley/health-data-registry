@@ -18,6 +18,7 @@ values, a merged cell in an xlsx header row, more rows than ``max_rows`` (all me
 from __future__ import annotations
 
 import csv
+import dataclasses
 import hashlib
 import io
 import json
@@ -45,7 +46,8 @@ def _file_bytes(
         datas = read_members(content, cfg.zip_members, _caps(cfg), container=cfg.format == "xlsx")
         return list(zip(cfg.zip_members, datas, strict=True)), {
             "zip_members": json.dumps(cfg.zip_members),
-            "member_sha256": json.dumps(
+            # Its own key: member_sha256 is always one 64-hex digest (zip_member), never a JSON map.
+            "member_sha256s": json.dumps(
                 {m: hashlib.sha256(d).hexdigest() for m, d in zip(cfg.zip_members, datas, strict=True)}
             ),
         }
@@ -59,26 +61,32 @@ def _file_bytes(
 
 
 def _grid(
-    entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes
-) -> tuple[list[list[str | None]], list[list[str]], list[str]]:
-    """Cell values, number formats (xlsx; empty for csv) and merged ranges (xlsx)."""
+    where: str, cfg: HttpsFileConfig, data: bytes, caps: Caps
+) -> tuple[list[list[str | None]], list[list[str]], list[str], int]:
+    """Cell values, number formats (xlsx; empty for csv), merged ranges (xlsx) and the bytes inflated from an xlsx
+    file's own container (0 for csv), read within ``caps``."""
     if cfg.format == "csv":
         try:
             text = data.decode(cfg.encoding)
         except UnicodeDecodeError as e:
-            raise LayoutError(f"{entry.id}: the file is not {cfg.encoding} text") from e
+            raise LayoutError(f"{where}: the file is not {cfg.encoding} text") from e
         rows: list[list[str | None]] = []
         for row in csv.reader(io.StringIO(text, newline="")):
             rows.append(list(row))
             if len(rows) > cfg.max_rows + cfg.header_row + cfg.skip_footer_rows:
-                raise LayoutError(f"{entry.id}: the file has more than {cfg.max_rows:,} rows")
-        return rows, [], []
+                raise LayoutError(f"{where}: the file has more than {cfg.max_rows:,} rows")
+        return rows, [], [], 0
     if cfg.sheet is None:  # the config model requires a sheet for xlsx
-        raise ValueError(f"{entry.id}: an xlsx file needs a sheet")
-    cells, merged = read_sheet(
-        data, cfg.sheet, _caps(cfg), max_rows=cfg.max_rows + cfg.header_row + cfg.skip_footer_rows
+        raise ValueError(f"{where}: an xlsx file needs a sheet")
+    cells, merged, inflated = read_sheet(
+        data, cfg.sheet, caps, max_rows=cfg.max_rows + cfg.header_row + cfg.skip_footer_rows
     )
-    return [[c.value for c in r] for r in cells], [[c.number_format for c in r] for r in cells], merged
+    return (
+        [[c.value for c in r] for r in cells],
+        [[c.number_format for c in r] for r in cells],
+        merged,
+        inflated,
+    )
 
 
 def _header_index(entry: CatalogEntry, cfg: HttpsFileConfig, grid: list[list[str | None]]) -> int:
@@ -101,9 +109,13 @@ def read_records(
     header: list[str] = []
     records: list[dict[str, str | None]] = []
     skipped = 0
+    # One inflate budget for every xlsx container read, so naming more members never multiplies the cap.
+    budget = cfg.max_uncompressed_bytes
     for member, data in files:
         where = entry.id if member is None else f"{entry.id} ({member})"
-        got, recs, skip = _table(where, entry, cfg, data)
+        caps = dataclasses.replace(_caps(cfg), max_uncompressed_bytes=budget)
+        got, recs, skip, inflated = _table(where, entry, cfg, data, caps)
+        budget -= inflated
         if header and got != header:
             raise LayoutError(
                 f"{where}: the header row differs from the first member's ({', '.join(header)})"
@@ -112,17 +124,20 @@ def read_records(
         skipped += skip
         records.extend(recs)
         if len(records) > cfg.max_rows:
-            raise LayoutError(f"{entry.id}: the file has more than {cfg.max_rows:,} rows")
+            raise LayoutError(
+                f"{entry.id}: the files named in zip_members have more than {cfg.max_rows:,} rows together"
+            )
     if cfg.skip_footer_rows:
         provenance = {**provenance, "skipped_footer_rows": str(skipped)}
     return header, records, provenance
 
 
 def _table(
-    where: str, entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes
-) -> tuple[list[str], list[dict[str, str | None]], int]:
-    """One file's header labels, records and the number of footer rows left out."""
-    grid, formats, merged = _grid(entry, cfg, data)
+    where: str, entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes, caps: Caps
+) -> tuple[list[str], list[dict[str, str | None]], int, int]:
+    """One file's header labels, records, the number of footer rows left out, and the bytes its xlsx container
+    inflated."""
+    grid, formats, merged, inflated = _grid(where, cfg, data, caps)
     h = _header_index(entry, cfg, grid)
     if h >= len(grid):
         raise LayoutError(f"{where}: the file has no row {h + 1} to read its header from")
@@ -157,7 +172,7 @@ def _table(
                 }
             )
         records.append(rec)
-    return header, records, skipped
+    return header, records, skipped, inflated
 
 
 def _download(read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher) -> tuple[bytes, Page]:

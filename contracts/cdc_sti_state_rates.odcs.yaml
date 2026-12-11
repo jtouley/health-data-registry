@@ -205,7 +205,7 @@ schema:
             severity: warn
             type: sql
             description: "CDC writes NA exactly where the map category reads 'Unavailable' (all 40 such rows on 2026-12-02, and no other). A row where the two disagree is a change to review: the code's meaning above rests on it."
-            query: "SELECT COUNT(*) FROM {object} WHERE (rate_flag = 'NA') <> (rate_category = 'Unavailable')"
+            query: "SELECT COUNT(*) FROM {object} WHERE coalesce(rate_flag = 'NA', false) <> coalesce(rate_category = 'Unavailable', false)"
             mustBe: 0
       - name: rate_category
         physicalType: VARCHAR
@@ -216,6 +216,14 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: Rate Category}
+        quality:
+          - id: zero_matches_no_cases_category
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "CDC publishes a rate of 0 exactly where the map category reads 'No cases reported' (all 131 such rows on 2026-12-11, and no other). A row where the two disagree is a change to review: the category's description rests on it."
+            query: "SELECT COUNT(*) FROM {object} WHERE coalesce(rate = 0, false) <> coalesce(rate_category = 'No cases reported', false)"
+            mustBe: 0
       - name: document_url
         physicalType: VARCHAR
         logicalType: string

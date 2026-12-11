@@ -145,7 +145,8 @@ models:
   - odcs_check:
       name: cdc_sti_state_rates_code_matches_unavailable_category
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE (rate_flag = 'NA') <> (rate_category = 'Unavailable')
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE coalesce(rate_flag = 'NA', false) <> coalesce(rate_category
+          = 'Unavailable', false)
         condition: measured = 0
       config:
         severity: warn
@@ -156,6 +157,21 @@ models:
           checks: 'CDC writes NA exactly where the map category reads ''Unavailable'' (all 40 such rows on 2026-12-02,
             and no other). A row where the two disagree is a change to review: the code''s meaning above rests on
             it.'
+  - odcs_check:
+      name: cdc_sti_state_rates_zero_matches_no_cases_category
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE coalesce(rate = 0, false) <> coalesce(rate_category = 'No
+          cases reported', false)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: zero_matches_no_cases_category
+          contract: contracts/cdc_sti_state_rates.odcs.yaml
+          checks: 'CDC publishes a rate of 0 exactly where the map category reads ''No cases reported'' (all 131
+            such rows on 2026-12-11, and no other). A row where the two disagree is a change to review: the category''s
+            description rests on it.'
   - odcs_check:
       name: cdc_sti_state_rates_fill_rate_rate
       arguments:
