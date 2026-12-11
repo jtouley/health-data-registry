@@ -172,19 +172,16 @@ jobs:
           path: assets/
           merge-multiple: true
 
-      # Human-written notes are required: the job fails if CHANGELOG.md has no section for this version.
+      # Human-written notes are required: the job fails if CHANGELOG.md has no section for this version. The section
+      # ends at the next "## " heading or the footer's link definitions (scripts/changelog.py notes; standard library
+      # only, so no install).
       - name: Release notes from CHANGELOG.md
         env:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          awk -v v="$version" '
-            $0 ~ "^## \\[" v "\\]" { on = 1; next }
-            on && /^## \[/ { exit }
-            on { print }
-          ' CHANGELOG.md > notes.md
-          if ! grep -q '[^[:space:]]' notes.md; then
-            echo "::error::CHANGELOG.md has no '## [$version]' section with notes"
+          if ! python3 scripts/changelog.py notes "${version}" > notes.md || ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no '## [${version}]' section with notes. Cut it in the release pull request with make changelog VERSION=${version} (changelog.d/README.md), and tag the commit that has it."
             exit 1
           fi
 

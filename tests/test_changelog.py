@@ -264,3 +264,40 @@ def test_the_hook_runs_the_check_on_the_files_it_reads() -> None:
     for path in ("CHANGELOG.md", "changelog.d/x.md", "changelog.d/README.md", "scripts/changelog.py"):
         assert files.search(path), path
     assert not files.search("docs/changelog.md")
+
+
+def test_notes_after_the_first_release_stop_before_the_footer(cl: ModuleType, tmp_path: Path) -> None:
+    """release.yml's notes: the first release is the last section, above only the footer's link definitions."""
+    repo = _repo(tmp_path, {"x.md": "### Fixed\n\n- One,\n  continued.\n"})
+    assert cl.main(["--root", str(repo), "release", "0.1.0", "--date", "2026-12-11"]) == 0
+    assert "[Unreleased]:" in (repo / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert cl.notes(repo, "0.1.0") == "### Fixed\n\n- One,\n  continued.\n"
+
+
+def test_notes_of_an_older_section_stop_at_the_next_heading(cl: ModuleType, tmp_path: Path) -> None:
+    older = "\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- The first release.\n"
+    newer = "\n## [0.2.0] - 2026-12-01\n\n### Fixed\n\n- A fix.\n"
+    repo = _repo(tmp_path, {}, HEAD + newer + older + FOOTER, git=False)
+    assert cl.notes(repo, "0.2.0") == "### Fixed\n\n- A fix.\n"
+    assert cl.notes(repo, "0.1.0") == "### Added\n\n- The first release.\n"
+
+
+@pytest.mark.parametrize(
+    ("version", "says"),
+    [("0.3.0", "no '## [0.3.0]' section"), ("0.2", "not a version"), ("0.1.0", "has no notes")],
+)
+def test_notes_refuse_a_missing_or_empty_section(
+    cl: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str], version: str, says: str
+) -> None:
+    repo = _repo(tmp_path, {}, HEAD + "\n## [0.1.0] - 2026-11-01\n" + FOOTER, git=False)
+    assert cl.main(["--root", str(repo), "notes", version]) == 1
+    captured = capsys.readouterr()
+    assert says in captured.err and captured.out == ""
+
+
+def test_the_release_workflow_takes_its_notes_from_the_script() -> None:
+    """release.yml's notes step runs `changelog.py notes`, and its error names the command that cuts a section."""
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
+    [step] = [s for s in wf["jobs"]["release"]["steps"] if s.get("name") == "Release notes from CHANGELOG.md"]
+    assert 'python3 scripts/changelog.py notes "${version}" > notes.md' in step["run"]
+    assert "make changelog VERSION=${version}" in step["run"]
