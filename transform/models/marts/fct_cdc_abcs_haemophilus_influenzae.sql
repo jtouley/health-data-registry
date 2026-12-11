@@ -13,7 +13,7 @@ select
   "is_total_row" as "is_total_row",
   'ABCs surveillance areas' as "place",
   'pooled surveillance sites' as "place_level",
-  case when trim(cast("units" as varchar)) = 'Counts' then 'a count published by CDC from ABCs: possibly CDC''s estimate for the United States rather than cases counted in the surveillance areas (not yet confirmed); not by state' else 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether its rates are crude for the areas or projected is not yet confirmed' end as "coverage_note",
+  case when trim(cast("topic" as varchar)) = 'Number of cases and deaths' then 'a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''s estimate for the United States is not stated; not by state' else 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed' end as "coverage_note",
   'year' as "period_grain",
   'CDC gives no confidence interval for this figure' as "interval_note",
   case when "year" < 2010 then 'before CDC''s 2010 change in how missing data are handled (to multiple imputation): read trends across 2010 with caution' else 'missing data handled by multiple imputation (CDC''s method from 2010): read trends across 2010 with caution' end as "method_note",

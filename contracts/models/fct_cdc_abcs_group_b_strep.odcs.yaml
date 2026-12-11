@@ -138,14 +138,14 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figure comes from, on every row so no answer leaves it out: for a rate, share or isolate count, the ABCs surveillance areas pooled, not a national estimate and not by state; for a count of cases, deaths or survivals, the areas' own count or CDC's estimate for the United States built from them, which one not yet confirmed."
+        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of cases and deaths): whether it is for the surveillance areas or CDC's estimate for the United States is not stated (#683). Every other row: the ABCs surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
             description: "The source contract's geographyBasis and open question on the counts (CDC's description says ABCs reports calculate estimated numbers in the United States; the counts in topic Number of cases and deaths, about 28,000 cases in 2024, are far larger than the areas' rate would give)."
             value:
-              cases: [{when: {column: topic, equals: "Number of cases and deaths"}, then: "the ABCs surveillance areas' own count, or CDC's estimate for the United States built from them: which one is not yet confirmed; not by state"}]
-              otherwise: "the ABCs surveillance areas (selected counties in some states, pooled): not a national estimate and not by state"
+              cases: [{when: {column: topic, equals: "Number of cases and deaths"}, then: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state"}]
+              otherwise: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed"
       - name: period_grain
         physicalType: VARCHAR
         logicalType: string

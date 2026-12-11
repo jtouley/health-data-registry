@@ -16,6 +16,11 @@ from {{ ref('int_cdc_abcs_haemophilus_influenzae') }}
 where "bacteria" is not null and "bacteria" not in ('Haemophilus influenzae')
 group by "bacteria"
 union all
+select 'cdc_abcs_meningococcal' as dataset, "bacteria" as label, count(*) as row_count
+from {{ ref('int_cdc_abcs_meningococcal') }}
+where "bacteria" is not null and "bacteria" not in ('Neisseria meningitidis')
+group by "bacteria"
+union all
 select 'cdc_abcs_pneumococcal' as dataset, "bacteria" as label, count(*) as row_count
 from {{ ref('int_cdc_abcs_pneumococcal') }}
 where "bacteria" is not null and "bacteria" not in ('Streptococcus pneumoniae')

@@ -1,0 +1,32 @@
+# Hand-written dbt unit test of the generated stg_cdc_abcs_meningococcal typing (staging.typed_select): year becomes a
+# whole number, value a number as sent (a rate, a count, or a Syndromes share labelled Percent, never rescaled), an
+# empty value stays empty (whether blank or absent) rather than reading as zero, a published zero stays zero, the All
+# and ALL spellings CDC uses are kept as sent, and the provenance columns pass through (hard rule 8). Inputs are SQL
+# so the raw source needn't be loaded first.
+version: 2
+unit_tests:
+- name: stg_cdc_abcs_meningococcal_types_year_and_value_and_keeps_an_empty_value_empty
+  model: stg_cdc_abcs_meningococcal
+  given:
+  - input: source('raw', 'cdc_abcs_meningococcal')
+    format: sql
+    rows: |
+      select 'Neisseria meningitidis' as "bacteria", 'Case rates' as "topic", 'Per 100,000 population' as "units", '0.26' as "value", 'Age' as "viewby", '>=50 years old' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Neisseria meningitidis' as "bacteria", 'Serogroups' as "topic", 'Per 100,000 population' as "units", ' ' as "value", 'Y' as "viewby", cast(null as varchar) as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Neisseria meningitidis' as "bacteria", 'Serogroups' as "topic", 'Per 100,000 population' as "units", cast(null as varchar) as "value", 'B' as "viewby", cast(null as varchar) as "viewby2", '1998' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Neisseria meningitidis' as "bacteria", 'Case rates' as "topic", 'Per 100,000 population' as "units", '0' as "value", 'Age' as "viewby", '11-17 years old' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Neisseria meningitidis' as "bacteria", 'Number of Cases and Deaths' as "topic", 'Counts' as "units", '590' as "value", 'All' as "viewby", 'Total cases' as "viewby2", '1997' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Neisseria meningitidis' as "bacteria", 'Syndromes' as "topic", 'Percent' as "units", '0.38' as "value", 'ALL' as "viewby", 'Meningitis' as "viewby2", '2024' as "year", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {year: 2024, topic: Case rates, viewby: Age, viewby2: ">=50 years old", value: 0.26, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2024, topic: Serogroups, viewby: Y, viewby2: null, value: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 1998, topic: Serogroups, viewby: B, viewby2: null, value: null, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2024, topic: Case rates, viewby: Age, viewby2: 11-17 years old, value: 0.0, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 1997, topic: Number of Cases and Deaths, viewby: All, viewby2: Total cases, value: 590.0, _snapshot_id: s1, _raw_sha256: h1}
+    - {year: 2024, topic: Syndromes, viewby: ALL, viewby2: Meningitis, value: 0.38, _snapshot_id: s1, _raw_sha256: h1}

@@ -207,6 +207,70 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_abcs_meningococcal
+    description: 'Raw records of Active Bacterial Core surveillance (ABCs) Neisseria meningitidis as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_abcs_meningococcal.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - bacteria
+      - topic
+      - units
+      - value
+      - viewby
+      - viewby2
+      - year
+    columns:
+    - name: bacteria
+      data_type: varchar
+      description: 'Publisher field bacteria, as text; read into bacteria (The bacterium: Neisseria meningitidis
+        (the only value).)'
+    - name: topic
+      data_type: varchar
+      description: 'Publisher field topic, as text; read into topic (What the figure measures: Case rates, Death
+        rates or Serogroups (rates per 100,000), Number of Cases and Deaths (counts), or Syndromes (the share of
+        cases with the syndrome, labelled Percent).)'
+    - name: units
+      data_type: varchar
+      description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
+        100,000 population, Percent, or Counts.)'
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit: a
+        rate per 100,000 population, a count, or a Syndromes share labelled Percent (between 0.05 and 0.58 on 2026-12-11,
+        so whether it is a fraction or a percent is an open question; never rescaled). Every one of the 756 rows
+        had a value on 2026-12-11; an empty one would be kept empty, never read as zero.)'
+    - name: viewby
+      data_type: varchar
+      description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
+        topic: Overall, Age, Race or Sex for case rates; Overall for the death rate; the serogroup (B, C, Y or Other)
+        for Serogroups; All (1997 to 2018) or ALL (2019 on) for counts and syndromes, written both ways by CDC and
+        kept as sent.)'
+    - name: viewby2
+      data_type: varchar
+      description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race
+        group or sex (or Overall) for case rates; Total cases, Number of deaths, Number of survivals or NNDSS Total
+        cases (NNDSS Total cases† before 2019) for counts; or the syndrome (Meningitis, Bacteremia with pneumonia,
+        Bacteremia without focus) for Syndromes. Empty where there is no second breakdown (the overall rate rows
+        and Serogroups).)'
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Surveillance year (1997 to 2024 on 2026-12-11,
+        every topic in every year).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_abcs_pneumococcal
     description: 'Raw records of Active Bacterial Core surveillance (ABCs) Streptococcus pneumoniae as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural

@@ -222,9 +222,10 @@ models:
     - type: not_null
   - name: coverage_note
     data_type: varchar
-    description: Where the figure comes from, on every row so no answer leaves it out. The rate and share rows are
-      for the ABCs surveillance areas pooled, not by state. The count rows say the counts may be CDC's estimates
-      for the United States rather than cases counted in the areas, which is not yet confirmed.
+    description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
+      or survivals (topic Number of cases and deaths): whether it is for the surveillance areas or CDC''s estimate
+      for the United States is not stated (#683). Every other row: the ABCs surveillance areas, selected counties
+      in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -235,12 +236,12 @@ models:
       derived_by:
         cases:
         - when:
-            column: units
-            equals: Counts
-          then: 'a count published by CDC from ABCs: possibly CDC''s estimate for the United States rather than
-            cases counted in the surveillance areas (not yet confirmed); not by state'
+            column: topic
+            equals: Number of cases and deaths
+          then: 'a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''s estimate for
+            the United States is not stated; not by state'
         otherwise: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether
-          its rates are crude for the areas or projected is not yet confirmed'
+          the rates are crude for the areas or projected is not yet confirmed'
     constraints:
     - type: not_null
     data_tests:
@@ -248,9 +249,9 @@ models:
         name: fct_cdc_abcs_haemophilus_influenzae_coverage_note_declared
         arguments:
           values:
-          - '''a count published by CDC from ABCs: possibly CDC''''s estimate for the United States rather than
-            cases counted in the surveillance areas (not yet confirmed); not by state'''
-          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether its
+          - '''a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''''s estimate for
+            the United States is not stated; not by state'''
+          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
             rates are crude for the areas or projected is not yet confirmed'''
           quote: false
   - name: period_grain

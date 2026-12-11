@@ -26,7 +26,7 @@ apa:
   publisher: "U.S. Department of Health and Human Services"
   url: https://data.cdc.gov/d/uxwq-vny5
 source:
-  portal: socrata
+  type: socrata
   host: data.cdc.gov
   dataset: uxwq-vny5
   landing_url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html

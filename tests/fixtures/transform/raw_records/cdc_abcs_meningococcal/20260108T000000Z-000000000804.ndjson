@@ -1,0 +1,9 @@
+{"year": "2020", "value": "0.11", "units": "Per 100,000 population", "bacteria": "Neisseria meningitidis", "topic": "Case rates", "viewby": "Overall"}
+{"year": "2020", "value": "0.11", "units": "Per 100,000 population", "bacteria": "Neisseria meningitidis", "topic": "Case rates", "viewby": "Sex", "viewby2": "Overall"}
+{"year": "2020", "value": "0.12", "units": "Per 100,000 population", "bacteria": "Neisseria meningitidis", "topic": "Case rates", "viewby": "Sex", "viewby2": "Female"}
+{"year": "2020", "value": "0.02", "units": "Per 100,000 population", "bacteria": "Neisseria meningitidis", "topic": "Death rates", "viewby": "Overall"}
+{"year": "2020", "value": "0.04", "units": "Per 100,000 population", "bacteria": "Neisseria meningitidis", "topic": "Serogroups", "viewby": "Y"}
+{"year": "2020", "value": "350", "units": "Counts", "bacteria": "Neisseria meningitidis", "topic": "Number of Cases and Deaths", "viewby": "ALL", "viewby2": "Total cases"}
+{"year": "2020", "value": "40", "units": "Counts", "bacteria": "Neisseria meningitidis", "topic": "Number of Cases and Deaths", "viewby": "All", "viewby2": "Number of deaths"}
+{"year": "2020", "value": "300", "units": "Counts", "bacteria": "Neisseria meningitidis", "topic": "Number of Cases and Deaths", "viewby": "ALL", "viewby2": "NNDSS Total cases"}
+{"year": "2020", "value": "0.4", "units": "Percent", "bacteria": "Neisseria meningitidis", "topic": "Syndromes", "viewby": "ALL", "viewby2": "Meningitis"}

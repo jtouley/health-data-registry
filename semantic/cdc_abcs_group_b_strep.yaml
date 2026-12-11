@@ -8,7 +8,7 @@ dataset: cdc_abcs_group_b_strep
 version: 0.1.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; syndromes start in 1998 and ALPH in 2015, so earlier answers for them are empty)."}
-  - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium, as CDC writes it: group B Streptococcus or Group B Streptococcus (one bacterium, two spellings; never used to filter, so no year is dropped)."}
+  - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium, as CDC writes it: group B Streptococcus or Group B Streptococcus (one bacterium, two spellings; both are the catalog's condition labels, so a question on either finds every year)."}
   - name: topic
     column: topic
     type: categorical
@@ -146,3 +146,8 @@ series:
     place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
     time_dimension: year
     case_definition: "ABCs invasive group B Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
+generic_series:
+  - metric: gbs_case_rate
+    measure: rate
+    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
+    time_dimension: year

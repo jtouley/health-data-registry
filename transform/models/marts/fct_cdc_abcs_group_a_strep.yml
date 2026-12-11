@@ -226,10 +226,10 @@ models:
     - type: not_null
   - name: coverage_note
     data_type: varchar
-    description: 'Where the row''s figure comes from, on every row so no answer leaves it out. On the numbers of
-      cases, deaths and survivals, which are rounded: whether they are for the surveillance areas or CDC''s estimates
-      for the United States is not stated. On every other row: the ABCs surveillance areas, selected counties in
-      some states pooled, not by state.'
+    description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
+      or survivals (topic Number of cases and deaths): whether it is for the surveillance areas or CDC''s estimate
+      for the United States is not stated (#683). Every other row: the ABCs surveillance areas, selected counties
+      in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -242,9 +242,10 @@ models:
         - when:
             column: topic
             equals: Number of cases and deaths
-          then: 'a rounded ABCs count: whether for the ABCs surveillance areas or CDC''s estimate for the United
-            States is not stated'
-        otherwise: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state'
+          then: 'a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''s estimate for
+            the United States is not stated; not by state'
+        otherwise: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether
+          the rates are crude for the areas or projected is not yet confirmed'
     constraints:
     - type: not_null
     data_tests:
@@ -252,9 +253,10 @@ models:
         name: fct_cdc_abcs_group_a_strep_coverage_note_declared
         arguments:
           values:
-          - '''a rounded ABCs count: whether for the ABCs surveillance areas or CDC''''s estimate for the United
-            States is not stated'''
-          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state'''
+          - '''a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''''s estimate for
+            the United States is not stated; not by state'''
+          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
+            rates are crude for the areas or projected is not yet confirmed'''
           quote: false
   - name: period_grain
     data_type: varchar
