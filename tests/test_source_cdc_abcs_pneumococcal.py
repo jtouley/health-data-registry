@@ -73,7 +73,9 @@ def test_a_state_question_is_told_the_figures_are_for_the_surveillance_areas() -
     out = tools.suggest_datasets(reg, "Streptococcus pneumoniae in Colorado")
     row = next(r for r in _rows(out) if r["source_id"] == DS)
     assert row["can_answer"] == "no"
-    assert "goes down to surveillance areas only, not state" in row["why"]
+    # The catalog's geography is pooled surveillance sites (CDC's EIP sites for ABCs), in plain words, never its token.
+    assert "goes down to pooled surveillance sites" in row["why"] and "only, not state" in row["why"], row
+    assert "surveillance_sites" not in row["why"], row
 
 
 def test_rate_and_count_are_each_read_from_one_published_cell(real: tuple[Registry, Engine, Path]) -> None:
