@@ -114,13 +114,17 @@ SEP = "ǁ"
 # `--list --all` came to 240 shards at 280, exactly at the headroom, and #374's head af2f7b8 merged with it to 243,
 # past it; at 320 main is 223 and the branch 226. 320
 # mutants take about 5.9 minutes at the slowest ordinary rate (320 / 54), and crawl.py's slowest shard scales to
-# about 23 minutes, still well inside 60. Every mutant still runs; only the shards are fewer. Add a module here
+# about 23 minutes, still well inside 60. It went from 320 to 360 when census_state_pop_age (#671) met main: on main
+# at e96ed43 `--list --all` came to 240 shards at 320, exactly at the headroom, and #671 merged with it to 242,
+# past it; at 360 main is 220 and the branch 221. 360 mutants take about 6.7 minutes at the slowest ordinary rate
+# (360 / 54), and crawl.py's slowest shard scales to about 26 minutes, still well inside 60. Every mutant still
+# runs; only the shards are fewer. Add a module here
 # when its shards run long against that stop, and raise SHARD_TARGET when `--list --all` nears MAX_SHARDS.
 # SHARD_HEADROOM's check fails 16 shards before the hard limit, in whichever PR first goes past it. That is often a
 # feature PR, and while main has a merge queue it may fail only in the queue's full run, because ci_impact.py
 # selects tests/test_mutate_changed.py only when the change reaches it (#372 is an earlier warning). That PR then
 # waits for a SHARD_TARGET raise in a PR of its own, while every PR stays clear of the hard limit.
-SHARD_TARGET = 320
+SHARD_TARGET = 360
 # registry.py went from 40 to 50 when the coverage-model branch (#290) met main: its parse_contract came to 416
 # estimated mutants, and a function splits into at most ten last-digit parts, so a target under a tenth of the
 # heaviest function (41.6) gives every part its own shard. `--list --all` came to 273 shards at 40 (registry 87),
