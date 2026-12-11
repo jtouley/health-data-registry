@@ -167,11 +167,11 @@ def test_mmwr_calendar_model_follows_cdc_rule(year: int, start: date, weeks: int
 
 
 def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
-    rows = _mmwr(2015, 2030)
+    rows = _mmwr(1997, 2030)
     assert all(b[2] == a[3] + timedelta(days=1) for a, b in zip(rows, rows[1:], strict=False))
-    assert {r[0] for r in rows} == set(range(2015, 2031))
+    assert {r[0] for r in rows} == set(range(1997, 2031))
     project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text())
-    assert (project["vars"]["mmwr_first_year"], project["vars"]["mmwr_last_year"]) == (2015, 2030)
+    assert (project["vars"]["mmwr_first_year"], project["vars"]["mmwr_last_year"]) == (1997, 2030)
     doc = yaml.safe_load((MODELS / "reference" / "mmwr_calendar.yml").read_text())
     (m,) = doc["models"]
     assert m["meta"]["contract"] == "contracts/models/mmwr_calendar.odcs.yaml"
@@ -182,6 +182,26 @@ def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
     assert (REPO / "transform" / "tests" / "mmwr_calendar_weeks_follow_cdc_rule.sql").is_file()
     assert [(c["name"], c["data_type"]) for c in m["columns"]] == [
         ("mmwr_year", "bigint"), ("mmwr_week", "bigint"), ("week_start", "date"), ("week_end", "date")]  # fmt: skip
+
+
+def test_mmwr_calendar_years_cover_every_source_that_joins_it() -> None:
+    """Every model contract that joins the MMWR calendar names a source whose catalogued years fall inside the
+    calendar's dbt vars, so no week of that source gets empty period dates from the left join."""
+    project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text())
+    first, last = project["vars"]["mmwr_first_year"], project["vars"]["mmwr_last_year"]
+    checked = []
+    for path in sorted((REPO / "contracts" / "models").glob("*.odcs.yaml")):
+        (table,) = yaml.safe_load(path.read_text(encoding="utf-8"))["schema"]
+        props = {p["property"]: p["value"] for p in table.get("customProperties", [])}
+        if props.get("calendar", {}).get("model") != "mmwr_calendar":
+            continue
+        catalog = yaml.safe_load((REPO / "catalog" / f"{props['source']}.yaml").read_text(encoding="utf-8"))
+        start, end = catalog["years"]["start"], catalog["years"]["end"]
+        assert first <= start and (end or start) <= last, (
+            f"{path.name}: {props['source']} has years {start}-{end}"
+        )
+        checked.append(path.name)
+    assert checked
 
 
 def test_live_only_sources_get_models_that_are_off_on_the_lake() -> None:
@@ -796,6 +816,12 @@ def test_a_mart_with_a_source_is_generated_whole_from_its_contract(tmp_path: Pat
         "arguments": {"columns": ["place", "year"]},
         "config": {"severity": "warn"},
     }
+    # A mart whose place declares a level warns when one place is read at two levels (#462).
+    assert tests[2]["one_level_per_place"] == {
+        "name": "fct_toy_one_level_per_place",
+        "arguments": {"place": "place", "level": "place"},
+        "config": {"severity": "warn"},
+    }
     status = next(c for c in model["columns"] if c["name"] == "status")
     assert status["data_tests"][-1]["accepted_values"]["arguments"] == {
         "values": ["'the publisher''s figure'", "'no condition'", "'code X'", "'small'", "'other'"],
@@ -865,6 +891,99 @@ def test_all_and_matches_conditions(tmp_path: Path) -> None:
     number = TOY_MART.replace("{column: condition, equals: X}", "{column: condition, matches: 12345}")
     with pytest.raises(ValueError, match="gives its regular expression as text"):
         tg.generate(load_registry(_toy_mart(tmp_path / "number", number)))
+
+
+def test_one_of_matches_a_listed_value_trimmed_and_refuses_anything_but_text(tmp_path: Path) -> None:
+    # A row is one of the values a publisher's footnote lists (TB's footnote 1, #462), compared trimmed like
+    # equals; a oneOf branch shows the column is filled, and an empty or non-text list is refused.
+    text = TOY_MART.replace("{column: condition, equals: X}", '{column: condition, oneOf: [X, "Y\'Z"]}')
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "ok", text)))[
+        tg.MODELS_DIR / "marts" / "fct_toy.sql"
+    ]
+    assert "when trim(cast(\"condition\" as varchar)) in ('X', 'Y''Z') then" in sql
+    for bad in ("[]", "[1, 2]", "X"):
+        broken = TOY_MART.replace("{column: condition, equals: X}", f"{{column: condition, oneOf: {bad}}}")
+        with pytest.raises(ValueError, match="oneOf lists the text values"):
+            tg.generate(load_registry(_toy_mart(tmp_path / f"bad{len(bad)}", broken)))
+
+
+PRINTED_UNDER = "{property: printedUnder, value: {heading: condition, orderBy: year, within: [condition]}}"
+
+
+def test_printed_under_reads_the_nearest_heading_row_before_each_row(tmp_path: Path) -> None:
+    # NNDSS prints each state under its census division and each territory under US TERRITORIES (#462): the
+    # heading a row is under is the nearest row at or before it, in the declared order and within one printed
+    # table, whose heading column is filled, read as a key.
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, " + PRINTED_UNDER + "]",
+    )
+    reg = load_registry(write_registry(tmp_path, contract=contract))
+    col = reg.get("toy_cases").contract.column("reporting_area")
+    assert col.printed_under == ("condition", "year", ("condition",))
+    sql = tg.intermediate_sql(reg.get("toy_cases"))
+    assert ('last_value(nullif(regexp_replace(upper(trim(CAST("condition" AS VARCHAR)') in sql and (
+        'ignore nulls) over (partition by "condition" order by "year" rows between unbounded preceding and '
+        'current row) AS "reporting_area_printed_under"'
+    ) in sql
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("{heading: condition, orderBy: year}", "holds exactly heading, orderBy and within"),
+        ("{heading: condition, orderBy: year, within: []}", "lists the columns one printed table is within"),
+        ("{heading: nowhere, orderBy: year, within: [condition]}", "names nowhere, which is not a column"),
+    ],
+)
+def test_printed_under_is_refused_unless_it_names_columns_of_the_contract(
+    tmp_path: Path, value: str, message: str
+) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: printedUnder, value: " + value + "}]",
+    )
+    with pytest.raises(RegistryError, match=message):
+        load_registry(write_registry(tmp_path, contract=contract))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "{heading: reporting_area, orderBy: year, within: [condition]}",
+        "{heading: year, orderBy: condition, within: [condition]}",
+        "{heading: condition, orderBy: year, within: [condition, year]}",
+    ],
+)
+def test_printed_under_is_refused_when_it_would_read_no_heading(tmp_path: Path, value: str) -> None:
+    # A row as its own heading, a heading that isn't a printed label, or a table split by its own row order (every
+    # row alone, so every heading empty) is refused when the model is generated, never built (#563's review).
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: printedUnder, value: " + value + "}]",
+    )
+    reg = load_registry(write_registry(tmp_path, contract=contract))
+    with pytest.raises(
+        ValueError, match="heading is another text .VARCHAR. column, and its orderBy column isn't in within"
+    ):
+        tg.intermediate_sql(reg.get("toy_cases"))
+
+
+def test_printed_under_belongs_on_a_text_dimension(tmp_path: Path) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: m2}]", "{property: sourceField, value: m2}, " + PRINTED_UNDER + "]"
+    )
+    with pytest.raises(RegistryError, match="printedUnder belongs on a text"):
+        load_registry(write_registry(tmp_path, contract=contract))
+
+
+def test_the_nndss_year_model_carries_the_heading_each_area_is_printed_under() -> None:
+    # The yearly NNDSS fact keys its place level on the heading too, so the period model carries it.
+    files = tg.generate(load_registry(REPO))
+    sql = files[tg.MODELS_DIR / "intermediate" / "int_cdc_nndss_weekly_by_mmwr_year.sql"]
+    # The heading of the last week as printed, empty included (arg_max would skip to an earlier week's heading).
+    assert 'arg_max_null("states_printed_under", _ord) as "reporting_area_printed_under"' in sql
+    assert 'cur."reporting_area_printed_under",' in sql
 
 
 @pytest.mark.parametrize(

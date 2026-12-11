@@ -1,0 +1,15 @@
+{"year": "2020", "value": "8.1", "units": "Per 100,000 population", "bacteria": "Group B Streptococcus", "topic": "Case rates", "viewby": "Overall"}
+{"year": "2020", "value": "8.1", "units": "Per 100,000 population", "bacteria": "Group B Streptococcus", "topic": "Case rates", "viewby": "Age", "viewby2": "Overall"}
+{"year": "2020", "value": "22.0", "units": "Per 100,000 population", "bacteria": "Group B Streptococcus", "topic": "Case rates", "viewby": "Age", "viewby2": "≥65 years old"}
+{"year": "2020", "value": "0.2", "units": "Per 100,000 population", "bacteria": "Group B Streptococcus", "topic": "Case rates", "viewby": "Infants, early and late-onset", "viewby2": "Early-onset"}
+{"year": "2020", "value": "0.5", "units": "Per 100,000 population", "bacteria": "Group B Streptococcus", "topic": "Death rates", "viewby": "Overall"}
+{"year": "2018", "value": "0.6", "units": "Per 100,000 population", "bacteria": "group B Streptococcus", "topic": "Death Rates", "viewby": "Overall"}
+{"year": "2020", "value": "29000", "units": "Counts", "bacteria": "Group B Streptococcus", "topic": "Number of cases and deaths", "viewby": "ALL", "viewby2": "Total cases"}
+{"year": "2020", "value": "2000", "units": "Counts", "bacteria": "Group B Streptococcus", "topic": "Number of cases and deaths", "viewby": "ALL", "viewby2": "Number of deaths"}
+{"year": "2020", "value": "700", "units": "Counts", "bacteria": "Group B Streptococcus", "topic": "Number of cases and deaths", "viewby": "Infants", "viewby2": "Early-onset cases"}
+{"year": "2020", "value": "0.25", "units": "Percent", "bacteria": "Group B Streptococcus", "topic": "Syndromes", "viewby": "Overall", "viewby2": "Bacteremia without focus"}
+{"year": "2020", "value": "0.2", "units": "Percent", "bacteria": "Group B Streptococcus", "topic": "Serotypes", "viewby": "Overall", "viewby2": "Ia"}
+{"year": "2020", "value": "2000", "units": "Counts", "bacteria": "Group B Streptococcus", "topic": "Serotypes", "viewby": "Overall", "viewby2": "Number of isolates"}
+{"year": "2020", "value": "0.3", "units": "Percent", "bacteria": "Group B Streptococcus", "topic": "ALPH", "viewby": "Overall", "viewby2": "RIB"}
+{"year": "2020", "value": "0", "units": "Percent", "bacteria": "Group B Streptococcus", "topic": "Antibiotic resistance", "viewby": "Overall", "viewby2": "Vancomycin"}
+{"year": "2020", "value": "2000", "units": "Counts", "bacteria": "Group B Streptococcus", "topic": "Antibiotic resistance", "viewby": "Number of isolates"}

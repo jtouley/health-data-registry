@@ -93,9 +93,13 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
     records: list[dict[str, Any]] = []
     fetches: list[RawFetch] = []
     layouts: dict[str, str] = {}
+    provenance: dict[str, str] = {}
     for page in pages(ds.entry, get, fields=fields, live=True):
         fetches.append(page.fetch)
         layouts.update(page.layout)
+        provenance.update(
+            page.provenance
+        )  # as crawl._refresh keeps it (e.g. resolved_from, an archive member)
         records += [{k: (None if v is None else str(v)) for k, v in r.items()} for r in page.records]
     if not fetches:
         raise ValueError(f"{ds.id}: the publisher returned nothing")
@@ -117,7 +121,7 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
         origin="publisher",
         notes=[attribution(ds), kept_note(ds, retrieved.isoformat()), *override_notes(get)],
         layouts=layouts,
-        method={"type": ds.entry.source.kind, "digest": method_digest(ds.entry)},
+        method={"type": ds.entry.source.kind, "digest": method_digest(ds.entry), **provenance},
     )
     return LiveTable(records=records, manifest=m, fetched=time.monotonic(), dashboard=ds.entry.source.browser)
 
