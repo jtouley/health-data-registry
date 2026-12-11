@@ -28,8 +28,10 @@ permissions:
 # Pushes to main share one group without cancel-in-progress: a running main run always finishes, and a newer push
 # replaces only a run still waiting to start (GitHub keeps one pending run per group). Each run tests main's whole
 # tree, so the newest covers every commit it replaced. A replaced commit has no CI run of its own, and
-# deploy-space.yml deploys a tag only when CI passed on its exact commit, so tag a commit whose run finished. The
-# maintainer's decision of 11 Dec 2026, after quick merges queued one full run each.
+# deploy-space.yml deploys a tag only when a push run of CI passed on its exact commit, so tag a commit whose push
+# run on main passed (release.yml has no such check yet: tag only such a commit). Don't re-run a replaced run: it
+# joins this group and can replace main's newest pending run. The maintainer's decision of 11 Dec 2026, after
+# quick merges queued one full run each.
 # Every other run (a merge-queue entry, nightly, by hand) gets a group of its own, keyed by commit and event, so it is
 # never cancelled, nor dropped from the queue by a later one.
 concurrency:

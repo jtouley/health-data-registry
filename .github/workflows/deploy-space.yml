@@ -60,7 +60,7 @@ jobs:
           passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" \
             --jq .total_count)
           if [ "${passed:-0}" -lt 1 ]; then
-            echo "::error::CI has not passed on main for $GITHUB_SHA. Nothing deployed."
+            echo "::error::CI has not passed on main for $GITHUB_SHA. Nothing deployed. If its run was cancelled with no jobs, a newer push to main replaced it (ci.yml's concurrency): tag a later main commit whose CI run passed rather than re-running it, which can replace main's newest pending run."
             exit 1
           fi
           echo "$TAG ($GITHUB_SHA) is on main and passed CI."

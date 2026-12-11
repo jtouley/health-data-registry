@@ -1,7 +1,8 @@
 """Concurrency of the CI and CodeQL workflows: a pull request's newer push cancels its older run; pushes to main
 share one group, so a newer push replaces a run still waiting to start but never cancels a running one; merge-queue,
 nightly and manual runs each keep a group of their own. The routing check keeps a run per push to main, since it
-compares each push's tip with the one before it (tests/test_routing_workflow.py)."""
+compares each push's tip with the one before it; tests/test_routing_workflow.py::test_every_main_commit_gets_a_run_of_its_own
+pins that."""
 
 from __future__ import annotations
 
@@ -26,7 +27,8 @@ _TOKEN = re.compile(r"\s*(\|\||&&|==|\(|\)|'[^']*'|github\.\w+)")
 
 def _evaluate(expr: str, ctx: dict[str, str]) -> str:
     """A GitHub expression of the shapes these workflows use (`==`, `&&`, `||`, parentheses, string literals and
-    github.* values), with GitHub's short-circuit values: `a && b || c` is b when a is truthy, else c."""
+    github.* values), with GitHub's short-circuit values: `a && b || c` is b when a is truthy, else c. Like GitHub, `==`
+    ignores case and booleans render as `true`/`false`. Only these shapes: not a full GitHub evaluator."""
     tokens: list[str] = []
     pos, text = 0, expr.strip()
     while pos < len(text):
@@ -51,7 +53,7 @@ def _evaluate(expr: str, ctx: dict[str, str]) -> str:
         left, i = atom(i)
         while tokens[i] == "==":
             right, i = atom(i + 1)
-            left = left == right
+            left = str(left).lower() == str(right).lower()
         return left, i
 
     def both(i: int) -> tuple[Any, int]:
@@ -70,7 +72,7 @@ def _evaluate(expr: str, ctx: dict[str, str]) -> str:
 
     val, i = either(0)
     assert tokens[i] == "", f"trailing tokens in {expr!r}"
-    return str(val)
+    return str(val).lower() if isinstance(val, bool) else str(val)
 
 
 def _resolve(text: str, ctx: dict[str, str]) -> str:
@@ -99,22 +101,14 @@ def test_main_pushes_share_a_group_and_nothing_running_is_cancelled(workflow: st
     conc = _concurrency(workflow)
     group = {k: _resolve(conc["group"], ctx) for k, ctx in EVENTS.items()}
     cancel = {k: _resolve(str(conc["cancel-in-progress"]), ctx) for k, ctx in EVENTS.items()}
-    assert group["pr 1"] == group["pr 1 again"] and cancel["pr 1"] == "True"
+    assert group["pr 1"] == group["pr 1 again"] and cancel["pr 1"] == "true"
     # One group for pushes to main, and no cancel-in-progress: GitHub keeps the running run and one pending run, so
     # a newer push replaces only a run still waiting to start.
-    assert group["main"] == group["main again"] and cancel["main"] == "False"
+    assert group["main"] == group["main again"] and cancel["main"] == "false"
     for other in ("queue", "nightly", "by hand"):
-        assert cancel[other] == "False"
+        assert cancel[other] == "false"
         assert group[other] not in (group["main"], group["pr 1"])
     # Each merge-queue entry and each nightly run is never replaced by a later one.
     assert group["queue"] != group["queue again"]
     assert group["nightly"] != group["nightly again"]
     assert len({group[k] for k in ("pr 1", "main", "queue", "nightly", "by hand")}) == 5
-
-
-def test_the_routing_check_keeps_a_run_per_push_to_main() -> None:
-    """It compares each push's tip with github.event.before, so a replaced run would leave a commit uncompared."""
-    assert (
-        _concurrency("routing.yml")["group"]
-        == "routing-${{ github.event.pull_request.number || github.run_id }}"
-    )
