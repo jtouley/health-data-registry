@@ -26,8 +26,9 @@
 #
 # Triggers: a push to main that changes a catalog entry or contract; nightly, which also picks up datasets whose dbt
 # models were completed or whose config changed since (transform/, semantic/ and the config are left off the push
-# paths on purpose, so a series of model pushes doesn't pay for the same runs again within a day); by hand. Runs on
-# main share one concurrency group so only one writes the ops log at a time; GitHub keeps one pending run per group,
+# paths on purpose, so a series of model pushes doesn't pay for the same runs again within a day). Never by hand:
+# a person and an agent act through the same GitHub account, so a run by hand can't be told apart from probing the
+# sealed sets (the maintainer's decision of 9 Dec 2026). Runs on main share one concurrency group so only one writes the ops log at a time; GitHub keeps one pending run per group,
 # so a queued run can be replaced by a newer one, and each run plans every unready dataset again. Every pull request
 # into main starts this workflow, and every job but plan's release report is skipped on it: no job here may be made a
 # required check, because a skipped job counts as passing.
@@ -48,20 +49,12 @@ on:
   schedule:
     # Nightly at 03:29 UTC, for any dataset still unready; off the hour.
     - cron: "29 3 * * *"
-  workflow_dispatch:
-    inputs:
-      datasets:
-        description: "Comma-separated dataset ids (blank: every unready dataset)"
-        required: false
-        default: ""
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  # main's runs (push, nightly, dispatch on main) share one group; a pull request or a dispatch from another branch,
-  # which only plans, has its own.
+  # main's runs (push, nightly) share one group; a pull request, which only plans, has its own.
   group: golive-eval-${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && 'main' || github.ref }}
   cancel-in-progress: false
 
@@ -90,15 +83,9 @@ jobs:
         run: uv sync --locked --no-dev --group eval
       - name: Plan
         id: plan
-        env:
-          ASKED: ${{ inputs.datasets }}
         run: |
           set -euo pipefail
-          if [ -n "$ASKED" ] && ! [[ "$ASKED" =~ ^[a-z][a-z0-9_]*(,[a-z][a-z0-9_]*)*$ ]]; then
-            echo "::error::datasets must be comma-separated dataset ids"
-            exit 1
-          fi
-          uv run --no-sync python -m eval.golive_ci plan --datasets "$ASKED" > "$RUNNER_TEMP/plan.json"
+          uv run --no-sync python -m eval.golive_ci plan > "$RUNNER_TEMP/plan.json"
           # The config's models are checked as single tokens (golive.Ci), so none can add a line here.
           jq -r '"datasets=\(.datasets | tojson)", "sets=\(.sets | tojson)", "max_parallel=\(.max_parallel)",
                  "answerer_model=\(.answerer_model)", "judge_model=\(.judge_model)"' \

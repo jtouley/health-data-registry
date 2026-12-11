@@ -216,7 +216,7 @@ re-enable it once in the Actions tab.
 ### Go-live eval (`golive-eval.yml`)
 
 Hard rule 17's question-set runs, unattended (eval/README.md, "Go-live runs"). On a push to main that changes a
-catalog entry or contract, nightly at 03:29 UTC, and by hand (`datasets`, blank for every unready dataset), it plans
+catalog entry or contract and nightly at 03:29 UTC, never by hand (the maintainer's decision of 9 Dec 2026), it plans
 the unready `hosting: public` datasets with complete dbt models, then per dataset, in the environment `eval`
 (main only): a fresh lake copy, its context pack, three writer calls, three sealed sets stored encrypted in
 `<owner>/health-data-registry-ops-eval`, the answerer (`eval/drive.py`), the judge, and the readiness records. A

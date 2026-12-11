@@ -376,8 +376,8 @@ release-2026-11-25, until each passes.
 ### In CI
 
 [`.github/workflows/golive-eval.yml`](../.github/workflows/golive-eval.yml) runs the pipeline unattended, in the
-GitHub environment `eval` (main only). It runs on a push to main that changes a catalog entry or contract, nightly,
-and by hand (`datasets`, blank for every unready dataset), and on the release pull request it reports the plan.
+GitHub environment `eval` (main only). It runs on a push to main that changes a catalog entry or contract and
+nightly, never by hand (the maintainer's decision of 9 Dec 2026), and on the release pull request it reports the plan.
 For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
 `ci.max_datasets_per_run`), it builds a fresh lake copy and the context pack, then for each of the config's
 focuses: the writer writes a set whose every query is run read-only on the lake (within the config's row, memory,
