@@ -234,6 +234,13 @@ outputPorts:
     contractId: cdc_schoolvaxview_kindergarten
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_adult_vax_coverage
+    description: AdultVaxView (BRFSS) pneumococcal, tetanus and zoster vaccination coverage among adults, by place, survey year, age group and race and Hispanic origin.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_adult_vax_coverage
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_covid_adult_coverage
     description: NIS-FRVM weekly cumulative COVID-19 vaccination coverage and intent among adults 18 and older, by season, place and demographic group.
     type: tables
