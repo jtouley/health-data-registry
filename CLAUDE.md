@@ -340,9 +340,11 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
     exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then
     `make docs` (a test fails if `docs/helpers.md` drifts). The main path in the README never needs a terminal.
-13. **Mutation tests run nightly on everything changed on main**; survivors are killed with a test or explained in
-    an issue before the next release; floor 70%. (`.github/workflows/mutation.yml`; the maintainer's decision of
-    25 Nov 2026. A release waits for the gate in `scripts/mutation_nightly.py`.)
+13. **Mutation tests run nightly on everything changed on main, and block nothing**; floor 70%. Every survivor is
+    filed as an issue (label `mutation-survivors`): kill it with a test or explain it there. No data refresh, hub
+    publish, tag, release or Space deploy waits for a mutation run (`.github/workflows/mutation.yml`; the
+    maintainer's decisions of 25 Nov 2026 and 2 Dec 2026: "Mutation shouldn't block pulling data", and "If you're
+    going to block on mutation then PRs need to be opened. If not then issues is fine."; issues were chosen).
 14. **Sealed sets stay sealed.** Don't read `eval/sealed/` while developing, and never change prompts, contracts or
     metrics because of a held-out result.
 15. **ELT, not ETL** ([ADR 0015](docs/adr/0015-elt-raw-data-stored-as-sent.md), proposed; audit in
