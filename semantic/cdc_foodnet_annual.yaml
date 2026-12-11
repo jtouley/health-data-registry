@@ -1,0 +1,304 @@
+dataset: cdc_foodnet_annual
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added (rates never; counts only as
+# published). The all-sites, all-ages figure is CDC's case-count row; the age table is read through the age_group
+# breakdown, and the site table through query_sql and the mart (a site is part of a state, never keyed to one); the
+# model declares only the metrics a series or breakdown reads (hospitalizations stay in the mart and query_sql).
+# Every series is gated (asked_with): FoodNet's sites are not a state or the nation, so a plain pathogen question
+# keeps going to the sources that report by place (NNDSS, BEAM, NORS), and a question about incidence, a rate,
+# FoodNet or active surveillance reaches these series.
+version: 0.1.0
+dimensions:
+  - {name: pathogen, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "different infections; one person can have more than one", description: "The pathogen, as CDC names it (genus in HTML italics in the case-count and site tables)."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year, 1996 to 2024."}
+  - {name: summary_table, column: summary_table, type: categorical, non_additive: true, non_additive_reason: "the case-count row is the total of the site and age rows beside it", description: "Which FoodNet Fast table: PathogenCaseCounts (all sites, all ages), PathogenBySite or PathogenByAge."}
+  - {name: site, column: site, type: categorical, non_additive: true, non_additive_reason: "the all-sites row sits beside each site", description: "The FoodNet site by CDC's state abbreviation, site rows only: the site's catchment, never the whole state."}
+  - {name: age_group, column: age_group, type: categorical, non_additive: true, non_additive_reason: "the all-ages figure is the case-count row, not the sum of the age rows (some infections have no recorded age)", description: "CDC's age group ('<5 years', '5-9 years', '10-19 years', '20-64 years', '65+ years'), age rows only."}
+measures:
+  - {name: incidence, column: incidence, kind: rate, unit: "per 100,000 persons", description: "Laboratory-diagnosed infections per 100,000 persons in the FoodNet sites, as CDC published it (crude)."}
+  - {name: infections, column: cases, kind: count, unit: "laboratory-diagnosed infections", description: "Number of laboratory-diagnosed infections, as CDC published it."}
+  - {name: deaths, column: deaths, kind: count, unit: "deaths", description: "Deaths among the infections, case-count rows only."}
+metrics:
+  - name: incidence_all_sites
+    description: "Incidence per 100,000 of one pathogen in one year, all FoodNet sites and ages together: CDC's published case-count row, never added."
+    measure: incidence
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["summary_table = 'PathogenCaseCounts'"]
+    uncertainty: none
+    uncertainty_reason: "FoodNet Fast's annual summaries give no confidence interval for these rates."
+  - name: incidence_by_age
+    description: "Incidence per 100,000 of one pathogen in one age group and year, all FoodNet sites together, as published; age groups are never added."
+    measure: incidence
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["summary_table = 'PathogenByAge'"]
+    uncertainty: none
+    uncertainty_reason: "FoodNet Fast's annual summaries give no confidence interval for these rates."
+  - name: infections_all_sites
+    description: "Laboratory-diagnosed infections with one pathogen in one year, all FoodNet sites and ages together: CDC's published total, never re-added."
+    measure: infections
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["summary_table = 'PathogenCaseCounts'"]
+  - name: infections_by_age
+    description: "Laboratory-diagnosed infections with one pathogen in one age group and year, all FoodNet sites together, as published."
+    measure: infections
+    aggregation: none
+    exclude_total_rows: true
+    filters: ["summary_table = 'PathogenByAge'"]
+  - name: deaths_all_sites
+    description: "Deaths among patients with a laboratory-diagnosed infection with one pathogen in one year, all FoodNet sites together, as published."
+    measure: deaths
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["summary_table = 'PathogenCaseCounts'"]
+series:
+  - condition: "Campylobacter (FoodNet)"
+    label: "Campylobacter, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
+    metric: incidence_all_sites
+    measure: rate
+    filters: {pathogen: ["<i>Campylobacter</i>", "Campylobacter"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance; from 2024 culture-diagnosed only (CDC's footnote: not comparable with earlier years)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Campylobacter (FoodNet)"
+    label: "Campylobacter, laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: infections_all_sites
+    measure: cases
+    filters: {pathogen: ["<i>Campylobacter</i>", "Campylobacter"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance; from 2024 culture-diagnosed only (CDC's footnote: not comparable with earlier years)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Campylobacter (FoodNet)"
+    label: "Campylobacter, deaths among laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: deaths_all_sites
+    measure: deaths
+    filters: {pathogen: ["<i>Campylobacter</i>", "Campylobacter"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance; from 2024 culture-diagnosed only (CDC's footnote: not comparable with earlier years)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
+  - condition: "Cryptosporidium (FoodNet)"
+    label: "Cryptosporidium, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
+    metric: incidence_all_sites
+    measure: rate
+    filters: {pathogen: ["<i>Cryptosporidium</i>", "Cryptosporidium"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Cryptosporidium (FoodNet)"
+    label: "Cryptosporidium, laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: infections_all_sites
+    measure: cases
+    filters: {pathogen: ["<i>Cryptosporidium</i>", "Cryptosporidium"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Cryptosporidium (FoodNet)"
+    label: "Cryptosporidium, deaths among laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: deaths_all_sites
+    measure: deaths
+    filters: {pathogen: ["<i>Cryptosporidium</i>", "Cryptosporidium"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
+  - condition: "Cyclospora (FoodNet)"
+    label: "Cyclospora, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
+    metric: incidence_all_sites
+    measure: rate
+    filters: {pathogen: ["<i>Cyclospora</i>", "Cyclospora"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Cyclospora (FoodNet)"
+    label: "Cyclospora, laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: infections_all_sites
+    measure: cases
+    filters: {pathogen: ["<i>Cyclospora</i>", "Cyclospora"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Cyclospora (FoodNet)"
+    label: "Cyclospora, deaths among laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: deaths_all_sites
+    measure: deaths
+    filters: {pathogen: ["<i>Cyclospora</i>", "Cyclospora"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
+  - condition: "Listeria (FoodNet)"
+    label: "Listeria, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
+    metric: incidence_all_sites
+    measure: rate
+    filters: {pathogen: ["<i>Listeria</i>", "Listeria"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Listeria (FoodNet)"
+    label: "Listeria, laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: infections_all_sites
+    measure: cases
+    filters: {pathogen: ["<i>Listeria</i>", "Listeria"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Listeria (FoodNet)"
+    label: "Listeria, deaths among laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: deaths_all_sites
+    measure: deaths
+    filters: {pathogen: ["<i>Listeria</i>", "Listeria"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
+  - condition: "Salmonella (FoodNet)"
+    label: "Salmonella, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
+    metric: incidence_all_sites
+    measure: rate
+    filters: {pathogen: ["<i>Salmonella</i>", "Salmonella"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Salmonella (FoodNet)"
+    label: "Salmonella, laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: infections_all_sites
+    measure: cases
+    filters: {pathogen: ["<i>Salmonella</i>", "Salmonella"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Salmonella (FoodNet)"
+    label: "Salmonella, deaths among laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: deaths_all_sites
+    measure: deaths
+    filters: {pathogen: ["<i>Salmonella</i>", "Salmonella"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
+  - condition: "Shigella (FoodNet)"
+    label: "Shigella, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
+    metric: incidence_all_sites
+    measure: rate
+    filters: {pathogen: ["<i>Shigella</i>", "Shigella"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Shigella (FoodNet)"
+    label: "Shigella, laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: infections_all_sites
+    measure: cases
+    filters: {pathogen: ["<i>Shigella</i>", "Shigella"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Shigella (FoodNet)"
+    label: "Shigella, deaths among laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: deaths_all_sites
+    measure: deaths
+    filters: {pathogen: ["<i>Shigella</i>", "Shigella"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
+  - condition: "STEC (FoodNet)"
+    label: "STEC (Shiga toxin-producing E. coli), laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
+    metric: incidence_all_sites
+    measure: rate
+    filters: {pathogen: ["STEC"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "STEC (FoodNet)"
+    label: "STEC (Shiga toxin-producing E. coli), laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: infections_all_sites
+    measure: cases
+    filters: {pathogen: ["STEC"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "STEC (FoodNet)"
+    label: "STEC (Shiga toxin-producing E. coli), deaths among laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: deaths_all_sites
+    measure: deaths
+    filters: {pathogen: ["STEC"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
+  - condition: "Vibrio (FoodNet)"
+    label: "Vibrio, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
+    metric: incidence_all_sites
+    measure: rate
+    filters: {pathogen: ["<i>Vibrio</i>", "Vibrio"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Vibrio (FoodNet)"
+    label: "Vibrio, laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: infections_all_sites
+    measure: cases
+    filters: {pathogen: ["<i>Vibrio</i>", "Vibrio"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Vibrio (FoodNet)"
+    label: "Vibrio, deaths among laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: deaths_all_sites
+    measure: deaths
+    filters: {pathogen: ["<i>Vibrio</i>", "Vibrio"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
+  - condition: "Yersinia (FoodNet)"
+    label: "Yersinia, laboratory-diagnosed infections per 100,000 (FoodNet surveillance sites)"
+    metric: incidence_all_sites
+    measure: rate
+    filters: {pathogen: ["<i>Yersinia</i>", "Yersinia"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Yersinia (FoodNet)"
+    label: "Yersinia, laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: infections_all_sites
+    measure: cases
+    filters: {pathogen: ["<i>Yersinia</i>", "Yersinia"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed"]
+  - condition: "Yersinia (FoodNet)"
+    label: "Yersinia, deaths among laboratory-diagnosed infections (FoodNet surveillance sites)"
+    metric: deaths_all_sites
+    measure: deaths
+    filters: {pathogen: ["<i>Yersinia</i>", "Yersinia"]}
+    place_coverage: "FoodNet surveillance sites (Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee and selected counties in California, Colorado and New York; 5 sites in 1996, 10 from 2004): not a state or the United States"
+    time_dimension: year
+    case_definition: "laboratory-diagnosed infection found by FoodNet active surveillance (FoodNet's per-pathogen definitions are an open question in the contract)"
+    asked_with: ["incidence", "rate", "rates", "foodnet", "active surveillance", "laboratory-diagnosed", "deaths", "died"]
+breakdowns:
+  - by: age_group
+    dimension: age_group
+    metrics: {incidence_all_sites: incidence_by_age, infections_all_sites: infections_by_age}
+    label: "{label}, ages {value}"
+    source: "FoodNet Fast's age table (PathogenByAge): CDC's age groups, all sites together"

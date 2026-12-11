@@ -63,6 +63,10 @@ stays CI-only.
   files or contract versions out of date, so after merging main, running `make docs`, `make contracts` or
   `make contract-versions` saves a red run. `make precheck` is optional: the full CI run locally.
 - **New features and bug fixes add tests.** A bug fix includes a test that fails without it.
+- A change users would notice adds a changelog fragment, `changelog.d/<short-name>.md`
+  ([format](changelog.d/README.md)), and leaves `CHANGELOG.md` alone: each pull request then writes its own file,
+  so two pull requests never conflict over the changelog. `CHANGELOG.md` changes only when a version is cut
+  (`make changelog VERSION=X.Y.Z`).
 - No data is committed. Snapshots live in the Hugging Face dataset, and only for sources whose terms allow it
   (see [licenses/README.md](licenses/README.md)). Small hand-written fixtures in `tests/` are the exception.
 - No patient data, anywhere: not in issues, tests, fixtures or examples.
