@@ -203,7 +203,7 @@ def test_a_place_is_declined_because_the_figure_is_national(real: tuple[Registry
         reg, eng, condition="Influenza deaths", locations=["Ohio"], source_id=DS, fmt="json"
     )
     assert isinstance(out, dict)
-    assert out["rows"] == []
+    assert out["refused"] == "no_place_breakdown" and "nothing is shown for Ohio" in out["message"]
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path, Any]) -> None:

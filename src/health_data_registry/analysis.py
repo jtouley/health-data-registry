@@ -16,7 +16,7 @@ from typing import Any, Literal
 from health_data_registry import geo, published, stats
 from health_data_registry.paging import paged
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import Dataset, Registry, Series
+from health_data_registry.registry import BREAKDOWN_AGE_GROUP, Dataset, Registry, Series
 from health_data_registry.tools import (
     Fmt,
     Out,
@@ -24,7 +24,7 @@ from health_data_registry.tools import (
     _match_places,
     message,
     plain,
-    provenance_note,
+    provenance_notes,
     refusal,
     series_for,
     spelling_notes,
@@ -150,9 +150,13 @@ def read_series(
         else None
     )
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
+    # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
+    time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
     rows: list[Obs] = []
     for r in out["rows"]:
         status = str(r[at["period_status"]] or "") if "period_status" in at else ""
+        if not status and "period_mark" in at:
+            status = str(r[at["period_mark"]] or "")
         flag = r[at["flag"]] if "flag" in at else None
         if loc_col is not None:
             raw = str(r[0])
@@ -170,7 +174,7 @@ def read_series(
             Obs(
                 place,
                 raw,
-                int(year),
+                int(time_col.period_value(year)),
                 None if value is None else float(value),
                 status,
                 rest,
@@ -189,7 +193,7 @@ def read_series(
                 Obs(
                     place,
                     raw,
-                    int(year),
+                    int(time_col.period_value(year)),
                     None if restated is None else float(restated),
                     r_status,
                     rest,
@@ -391,7 +395,7 @@ def _source_notes(engine: Engine, datasets: Sequence[Dataset]) -> list[str]:
     notes: list[str] = []
     for ds in _unique(datasets):
         m = engine.manifest(ds.id)
-        notes.append(provenance_note(ds, m))
+        notes += provenance_notes(ds, m)
         if ds.entry.status != "reviewed":
             notes.append(
                 f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet."
@@ -459,16 +463,21 @@ def count_series(
     """The series for a condition that the rate, trend, age and signal methods can work from, chosen by what the
     semantic model declares: the measure its metric reads is a count (cases or deaths, as the series' measure
     says), never a population, rate, percent or estimate. No source or condition is named here."""
-    out = []
-    for ds, s in series_for(registry, condition, None, source_id, kind=kind):
-        measure = ds.semantic.measure(ds.semantic.metric(s.metric).measure)
-        if measure.kind in PEOPLE_COUNT_KINDS and s.measure != "population":
-            out.append((ds, s))
-    return out
+    return [
+        (ds, s) for ds, s in series_for(registry, condition, None, source_id, kind=kind) if _is_count(ds, s)
+    ]
 
 
-def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt) -> Out:
-    return unknown_condition(registry, condition, fmt, what)
+def _is_count(ds: Dataset, s: Series) -> bool:
+    """A series whose metric reads a count of people (cases or deaths), the kind the count tools work from."""
+    measure = ds.semantic.measure(ds.semantic.metric(s.metric).measure)
+    return measure.kind in PEOPLE_COUNT_KINDS and s.measure != "population"
+
+
+def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt, source_id: str | None = None) -> Out:
+    """No count series for the condition (in the source asked for, when one is): what is served under these words
+    as other figures, from that source only, and never a count series said to be "not counts"."""
+    return unknown_condition(registry, condition, fmt, what, source_id, needed=_is_count)
 
 
 def no_rate_reason(ds: Dataset, s: Series) -> tuple[str, str] | None:
@@ -760,7 +769,7 @@ def _get_rate_counts(
         return _no_population(fmt)
     matches = count_series(registry, condition, source_id=source_id)
     if not matches:
-        return _unknown(registry, condition, "counts of cases or deaths", fmt)
+        return _unknown(registry, condition, "counts of cases or deaths", fmt, source_id)
     if _all_without_rate(matches):
         return _no_human_rate(condition, matches, fmt)
     unread = Unread()
@@ -842,7 +851,7 @@ def _compare_rates_counts(
         return _no_population(fmt)
     matches = count_series(registry, condition, source_id=source_id)
     if not matches:
-        return _unknown(registry, condition, "counts of cases or deaths", fmt)
+        return _unknown(registry, condition, "counts of cases or deaths", fmt, source_id)
     if _all_without_rate(matches):
         return _no_human_rate(condition, matches, fmt)
     unread = Unread()
@@ -1015,7 +1024,7 @@ def _get_trend_counts(
         return message('fit_on must be "rates" or "counts".', fmt, refused="bad_fit_on")
     matches = count_series(registry, condition, source_id=source_id)
     if not matches:
-        return _unknown(registry, condition, "counts of cases or deaths", fmt)
+        return _unknown(registry, condition, "counts of cases or deaths", fmt, source_id)
     asked = matches
     if fit_on == "rates" and _not_human(matches):
         if _all_without_rate(matches):
@@ -1273,12 +1282,28 @@ def _age_adjust_counts(
     ]
     if not case_series or not pop_series:
         missing = "case counts by age group" if not case_series else "population by age group"
+        # Age groups a source publishes as its own figures (its declared breakdowns) are named, so the refusal
+        # never says no source has age groups when one does.
+        by_age = list(
+            dict.fromkeys(
+                f"{s.label} ({ds.id}): get_series with {BREAKDOWN_AGE_GROUP}"
+                for ds, s in series_for(registry, condition)
+                if any(b.by == BREAKDOWN_AGE_GROUP and b.applies_to(s) for b in ds.semantic.breakdowns)
+            )
+        )
         return message(
             f"An age-adjusted rate needs case counts and population for the same age groups, and no loaded source "
-            f"has {missing} for '{condition}'. Use get_rate for the crude rate, and say in your write-up that it is "
-            "not age-adjusted.",
+            f"has {missing} for '{condition}' that can be matched to the standard population's age groups."
+            + (" The publisher's own figures by age group are listed below." if by_age else ""),
             fmt,
             refused="no_age_groups",
+            next_step="Use get_rate for the crude rate, and say in your write-up that it is not age-adjusted"
+            + (
+                "; or read the age groups the publisher gives with get_series and age_group."
+                if by_age
+                else "."
+            ),
+            nearest_served=by_age[:8],
         )
     (cds, cs), (pds, ps) = case_series[0], pop_series[0]
     try:

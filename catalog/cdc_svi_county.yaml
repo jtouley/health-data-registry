@@ -22,6 +22,10 @@ licence:
   redistribution: true
   terms_url: https://www.cdc.gov/other/agencymaterials.html
 citation: "Centers for Disease Control and Prevention/Agency for Toxic Substances and Disease Registry/Geospatial Research, Analysis, and Services Program. CDC/ATSDR Social Vulnerability Index 2022 Database U.S. https://www.atsdr.cdc.gov/place-health/php/svi/svi-data-documentation-download.html (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention/Agency for Toxic Substances and Disease Registry/Geospatial Research, Analysis, and Services Program"
+  publisher: "U.S. Department of Health and Human Services"
+  url: https://www.atsdr.cdc.gov/place-health/php/svi/svi-data-documentation-download.html
 source:
   type: https_file
   host: svi.cdc.gov

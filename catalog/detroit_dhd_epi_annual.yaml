@@ -16,9 +16,13 @@ licence:
   # 2026-11-24 on the dashboard and its Notes/Resources tab). With no terms, nothing is mirrored: read live,
   # never stored or published (ADR 0009).
   id: no-terms-stated
+  name: "no reuse terms stated by the publisher, so it is read live and never copied"
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu
 citation: "City of Detroit Health Department. Epidemiology Dashboard. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu (accessed <retrieved_at>)."
+apa:
+  author: "City of Detroit Health Department"
+  publisher: "City of Detroit"
 source:
   portal: tableau
   host: codtableau.detroitmi.gov
@@ -54,9 +58,3 @@ gbd:
 contract: contracts/detroit_dhd_epi_annual.odcs.yaml
 semantic_model: semantic/detroit_dhd_epi_annual.yaml
 status: draft
-# Every source gets staging, intermediate and mart models (docs/dev/README.md, Adding a dataset); a live-only
-# source's run in memory on each live read (the maintainer's decision of 2 Dec 2026).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Live only (licence redistribution: false), so nothing is stored; its in-memory dbt models for live reads are being built by the live-models lane, pull request not yet open."
