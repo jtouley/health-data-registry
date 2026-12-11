@@ -42,6 +42,17 @@ inputPorts:
       - type: canonicalUrl
         url: https://data.cdc.gov/
         description: CDC open data portal.
+  - name: data-cms-gov
+    tags: [cms, provider-data-catalog, csv]
+    customProperties:
+      - property: description
+        value: CMS's Provider Data Catalog (Care Compare data), read quarterly over HTTPS; each dataset's metadata record names its current CSV.
+      - property: license
+        value: public-domain-us-federal
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://data.cms.gov/provider-data/
+        description: CMS Provider Data Catalog.
   - name: www2-census-gov
     tags: [census, csv]
     customProperties:
@@ -75,13 +86,24 @@ inputPorts:
       - type: canonicalUrl
         url: https://codtableau.detroitmi.gov/t/DHD/
         description: City of Detroit Health Department dashboards.
+  - name: vitalstats-michigan-gov
+    tags: [michigan, html]
+    customProperties:
+      - property: description
+        value: MDHHS interactive STI data tables (server-rendered HTML, one page per place and statistic), read live per request, only the pages a question needs; never mirrored or stored (michigan.gov's terms forbid copying without written permission).
+      - property: license
+        value: michigan-gov-policies
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp
+        description: MDHHS STI trend tables.
   - name: mdhhstableau-public-michigan-gov
     tags: [michigan, tableau]
     customProperties:
       - property: description
         value: Michigan Department of Health and Human Services public Tableau dashboards (guest views, read in a browser), read live per request only; never mirrored or stored.
       - property: license
-        value: no-terms-stated
+        value: michigan-gov-policies
     authoritativeDefinitions:
       - type: canonicalUrl
         url: https://mdhhstableau-public.michigan.gov/
@@ -398,10 +420,17 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
-  - name: mdhhs_measles_county
-    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (no terms of reuse stated).
+  - name: mdhhs_sti_county
+    description: MDHHS chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024. Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.2.0
+    version: 0.1.0
+    contractId: mdhhs_sti_county
+    customProperties:
+      - {property: hosted, value: false}
+  - name: mdhhs_measles_county
+    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.3.0
     contractId: mdhhs_measles_county
     customProperties:
       - {property: hosted, value: false}
@@ -418,6 +447,20 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_beam_report
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cms_hai_state
+    description: CMS Care Compare healthcare-associated infection results by state (CLABSI, CAUTI, SSI after colon surgery and abdominal hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period, standardized infection ratios with their published confidence limits.
+    type: tables
+    version: 0.1.0
+    contractId: cms_hai_state
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cms_hai_national
+    description: CMS Care Compare national standardized infection ratios for the same six healthcare-associated infection measures and period (no limits published).
+    type: tables
+    version: 0.1.0
+    contractId: cms_hai_national
     customProperties:
       - {property: hosted, value: true}
 customProperties:
