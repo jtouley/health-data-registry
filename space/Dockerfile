@@ -44,6 +44,7 @@ ENV HOME=/home/user \
     PATH=/home/user/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never \
     UV_LINK_MODE=copy \
     HF_HUB_DISABLE_TELEMETRY=1 \
     DO_NOT_TRACK=1 \
@@ -61,6 +62,8 @@ COPY --from=source --chown=user /src/semantic ./semantic
 # reads them (hard rule 17); without them nothing would be served.
 COPY --from=source --chown=user /src/control_plane ./control_plane
 COPY --from=source --chown=user /src/licenses ./licenses
+# uv installs into the base image's own Python; UV_PYTHON_DOWNLOADS=never makes it fail, never fetch another Python,
+# if that Python ever falls outside requires-python, so the pinned digest alone decides what runs.
 RUN uv sync --frozen --no-dev --no-editable
 
 # app_port in README.md. The cache goes to HDR_CACHE_DIR, else /data when storage is attached there, else /tmp.
