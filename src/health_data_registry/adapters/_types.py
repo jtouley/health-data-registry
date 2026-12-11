@@ -62,7 +62,7 @@ register(
 register(
     AdapterType(
         "https_file", CONFIG_MODELS["https_file"], _lazy("https_file", "pages"), _lazy("https_file", "publisher_fields"),
-        accept="text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/zip, */*;q=0.5",
+        accept="text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/zip, application/json, */*;q=0.5",
         adds_fields=DOCUMENT_FIELDS,
     )
 )  # fmt: skip

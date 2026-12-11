@@ -412,3 +412,24 @@ def test_compare_rates_between_two_groups_gives_crude_and_age_adjusted_ratios(
     bad = analysis.compare_rates(reg, eng, condition="FluSurv-NET", location="Overall", year=2025,
                                  group_by="colour", group="a", other_group="b")  # fmt: skip
     assert "no group dimension 'colour'" in _text(bad) and "race_ethnicity" in _text(bad)
+
+
+def test_a_published_trend_is_split_where_the_case_definition_changed() -> None:
+    """published._definition_parts: yearly points part at each recorded change (the contract's caseDefinitions), so
+    no line is fitted across one; a weekly series and one with no change stay whole; a point whose year can't be
+    read stays in the first part, where the fit lists it as left out."""
+    from datetime import date
+
+    from health_data_registry.published import Period, Point, _definition_parts
+
+    def pt(label: str, year: float | None, day: date | None = None) -> Point:
+        return Point("P", Period(label, day, year), 1.0, None, None, "")
+
+    yearly = [pt("2022", 2022), pt("2023", 2023), pt("2024", 2024), pt("2025", 2025), pt("?", None)]
+    parts = _definition_parts(yearly, [(2024, "culture only")])
+    assert [[p.when.label for p in part] for part in parts] == [["2022", "2023", "?"], ["2024", "2025"]]
+    assert _definition_parts(yearly, []) == [yearly]
+    two = _definition_parts(yearly[:4], [(2023, "a"), (2025, "b")])
+    assert [[p.when.label for p in part] for part in two] == [["2022"], ["2023", "2024"], ["2025"]]
+    weekly = [pt("w1", 2024, date(2024, 1, 6)), pt("w2", 2024, date(2024, 1, 13))]
+    assert _definition_parts(weekly, [(2024, "x")]) == [weekly]

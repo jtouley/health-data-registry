@@ -21,6 +21,11 @@ from {{ ref('int_cdc_fluvaxview_coverage') }}
 where "vaccine" is not null and "vaccine" not in ('Seasonal Influenza', 'Influenza A (H1N1) 2009 Monovalent', 'Any Influenza Vaccination, Seasonal or H1N1')
 group by "vaccine"
 union all
+select 'cdc_foodnet_annual' as dataset, "pathogen" as label, count(*) as row_count
+from {{ ref('int_cdc_foodnet_annual') }}
+where "pathogen" is not null and "pathogen" not in ('<i>Campylobacter</i>', 'Campylobacter', '<i>Cryptosporidium</i>', 'Cryptosporidium', '<i>Cyclospora</i>', 'Cyclospora', '<i>Listeria</i>', 'Listeria', '<i>Salmonella</i>', 'Salmonella', '<i>Shigella</i>', 'Shigella', 'STEC', '<i>Vibrio</i>', 'Vibrio', '<i>Yersinia</i>', 'Yersinia')
+group by "pathogen"
+union all
 select 'cdc_haicviz_mugsi' as dataset, "organism" as label, count(*) as row_count
 from {{ ref('int_cdc_haicviz_mugsi') }}
 where "organism" is not null and "organism" not in ('CRE', 'CRAB')

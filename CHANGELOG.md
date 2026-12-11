@@ -272,6 +272,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- New source, draft (contract not yet reviewed): `cdc_foodnet_annual`, CDC FoodNet's laboratory-diagnosed infections
+  and incidence per 100,000 for Campylobacter, Cryptosporidium (to 2017), Cyclospora, Listeria, Salmonella, Shigella,
+  STEC, Vibrio and Yersinia, 1996-2024, for all FoodNet sites, by site and by age group, from FoodNet Fast's annual
+  summaries (wwwn.cdc.gov, one JSON document per year). Every answer names the FoodNet surveillance sites and says
+  they are never a state or the nation. Its series are gated (incidence, rate, FoodNet, active surveillance), so a
+  plain pathogen question still goes to NNDSS, BEAM and NORS. CDC's 2024 Campylobacter change (culture-diagnosed
+  only, not comparable with earlier years) is the first dated `caseDefinitions` entry, and get_trend now splits a
+  publisher's own rates at such a change, as it already did for counts. The `https_file` type gains a `json` format
+  (named arrays of flat records, every number kept as the document's text) and `query_years` (one document per
+  year, each checked to state the year asked). Mart `fct_cdc_foodnet_annual`, generated from its model contract.
 - New source, draft (contract not yet reviewed): `cdc_sti_annual`, reported cases of chlamydia, gonorrhea and
   total syphilis (all stages and congenital) in the United States by year, 2015-2024, from the data files of CDC's
   Sexually Transmitted Infections Surveillance, 2024 (Provisional): one member of CDC's zip, read as config on the

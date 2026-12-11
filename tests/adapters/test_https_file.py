@@ -407,3 +407,159 @@ def test_skipped_footer_rows_are_recorded() -> None:
     e = entry("https_file", {"format": "csv", "skip_footer_rows": 1})
     got = list(pages(e, Site({URL: CSV})))
     assert got[0].provenance["skipped_footer_rows"] == "1" and len(got[0].records) == 1
+
+
+# ------------------------------------------------------------------------------------------------ format json
+
+JSON_BLOCK: dict[str, Any] = {
+    "format": "json",
+    "json_records": {
+        "arrays": ["Totals", "BySite"],
+        "array_field": "summary_table",
+        "document_fields": ["Year"],
+    },
+}
+DOC = b'{"Year": 2024, "Totals": [{"Pathogen": "<i>X</i>", "Cases": 10, "Rate": 8.30, "Flag": null, "Ok": true}], "BySite": [{"Pathogen": "<i>X</i>", "Site": "CA", "Cases": 4}], "Other": [{"a": 1}]}'
+
+
+def test_json_records_keep_each_number_as_the_document_writes_it() -> None:
+    got = list(pages(entry("https_file", JSON_BLOCK), Site({URL: DOC})))
+    assert len(got) == 1 and got[0].fetch.content == DOC
+    assert published(got[0]) == [
+        # 8.30 stays "8.30" (never re-read through a float); null stays empty; the arrays not named are not read
+        {"Pathogen": "<i>X</i>", "Cases": "10", "Rate": "8.30", "Flag": None, "Ok": "true", "Year": "2024",
+         "summary_table": "Totals"},
+        {"Pathogen": "<i>X</i>", "Site": "CA", "Cases": "4", "Year": "2024", "summary_table": "BySite"},
+    ]  # fmt: skip
+
+
+def test_query_years_reads_one_document_per_year_and_checks_its_year() -> None:
+    block = {
+        **JSON_BLOCK,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    doc = '{{"Year": {y}, "Totals": [{{"Pathogen": "X", "Cases": 1}}], "BySite": []}}'
+    site = Site({f"{URL}?year={y}": doc.format(y=y).encode() for y in (2023, 2024)})
+    got = list(pages(entry("https_file", block), site))
+    assert site.calls == [f"{URL}?year=2023", f"{URL}?year=2024"]
+    assert [r["Year"] for p in got for r in published(p)] == ["2023", "2024"]
+    # each year is its own raw fetch, with its own provenance on its rows
+    assert [p.fetch.url for p in got] == site.calls
+    # a publisher that answers an unasked year with another year's document is refused
+    wrong = Site(
+        {f"{URL}?year=2023": doc.format(y=2024).encode(), f"{URL}?year=2024": doc.format(y=2024).encode()}
+    )
+    with pytest.raises(LayoutError, match="asked for 2023"):
+        list(pages(entry("https_file", block), wrong))
+    # max_rows stops before the next year is fetched
+    one = Site({f"{URL}?year=2023": doc.format(y=2023).encode()})
+    assert sum(len(p.records) for p in pages(entry("https_file", block), one, max_rows=1)) == 1
+    assert one.calls == [f"{URL}?year=2023"]
+
+
+@pytest.mark.parametrize(
+    ("content", "match"),
+    [
+        (b"\xff\xfe", "UTF-8 JSON"),
+        (b"[1, 2]", "not a JSON object"),
+        (b'{"Year": 1, "Totals": [], "BySite": [], "x": NaN}', "UTF-8 JSON"),
+        (b'{"Totals": [], "BySite": []}', "top-level value 'Year'"),
+        (b'{"Year": [1], "Totals": [], "BySite": []}', "top-level value 'Year'"),
+        (b'{"Year": 1, "Totals": []}', "no array 'BySite'"),
+        (b'{"Year": 1, "Totals": {"a": 1}, "BySite": []}', "no array 'Totals'"),
+        (b'{"Year": 1, "Totals": [1], "BySite": []}', "other than records"),
+        (b'{"Year": 1, "Totals": [{"a": {"b": 1}}], "BySite": []}', "object or a list"),
+        (b'{"Year": 1, "Totals": [{"summary_table": "x"}], "BySite": []}', "a name the adapter adds"),
+        (b'{"Year": 1, "Totals": [{"Year": 2}], "BySite": []}', "a name the adapter adds"),
+        (b'{"Year": 1, "Totals": [{"document_url": "x"}], "BySite": []}', "a name the adapter adds"),
+        (b"[" * 100_000 + b"]" * 100_000, "UTF-8 JSON"),
+    ],
+)
+def test_json_layout_refusals(content: bytes, match: str) -> None:
+    with pytest.raises(LayoutError, match=match):
+        list(pages(entry("https_file", JSON_BLOCK), Site({URL: content})))
+
+
+def test_json_caps_bytes_and_records() -> None:
+    big = entry("https_file", {**JSON_BLOCK, "max_document_bytes": 10})
+    with pytest.raises(LayoutError, match="larger than"):
+        list(pages(big, Site({URL: DOC})))
+    few = entry("https_file", {**JSON_BLOCK, "max_rows": 1})
+    with pytest.raises(LayoutError, match="more than 1 records"):
+        list(pages(few, Site({URL: DOC})))
+
+
+def test_json_row_level_records_are_refused_by_the_core_guard() -> None:
+    doc = b'{"Year": 1, "Totals": [{"Patient Name": "X", "Age": 40, "Sex": "F"}], "BySite": []}'
+    with pytest.raises(RowLevelRefused):
+        list(pages(entry("https_file", JSON_BLOCK), Site({URL: doc})))
+
+
+def test_json_publisher_fields_read_the_newest_year() -> None:
+    block = {
+        **JSON_BLOCK,
+        "query_years": {"param": "year", "first": 2023, "last": 2024, "echo_field": "Year"},
+    }
+    site = Site({f"{URL}?year=2024": DOC})
+    fields = publisher_fields(entry("https_file", block), site)
+    assert site.calls == [f"{URL}?year=2024"]
+    assert fields == {
+        "Pathogen",
+        "Cases",
+        "Rate",
+        "Flag",
+        "Ok",
+        "Site",
+        "Year",
+        "summary_table",
+        *DOCUMENT_FIELDS,
+    }
+
+
+@pytest.mark.parametrize(
+    ("block", "match"),
+    [
+        ({"format": "json"}, "json_records"),
+        ({"format": "csv", "json_records": JSON_BLOCK["json_records"]}, "json_records"),
+        ({**JSON_BLOCK, "zip_member": "a.json"}, "csv and xlsx only"),
+        ({**JSON_BLOCK, "header_row": 2}, "csv and xlsx only"),
+        (
+            {
+                "format": "csv",
+                "query_years": {"param": "y", "first": 2020, "last": 2021, "echo_field": "Year"},
+            },
+            "json document only",
+        ),
+        (
+            {
+                **JSON_BLOCK,
+                "expected_sha256": "0" * 64,
+                "query_years": {"param": "y", "first": 2020, "last": 2021, "echo_field": "Year"},
+            },
+            "one pin",
+        ),
+        (
+            {**JSON_BLOCK, "query_years": {"param": "y", "first": 2020, "last": 2021, "echo_field": "Other"}},
+            "echo_field",
+        ),
+        (
+            {**JSON_BLOCK, "query_years": {"param": "y", "first": 2021, "last": 2020, "echo_field": "Year"}},
+            "at most 60",
+        ),
+        ({"format": "json", "json_records": {"arrays": ["a b"], "array_field": "tab"}}, "plain top-level"),
+        ({"format": "json", "json_records": {"arrays": [], "array_field": "tab"}}, "at least 1"),
+        (
+            {
+                "format": "json",
+                "json_records": {"arrays": ["A"], "array_field": "tab", "document_fields": ["A"]},
+            },
+            "not both",
+        ),
+        ({**JSON_BLOCK, "max_document_bytes": 0}, "greater than or equal"),
+    ],
+)
+def test_json_config_refusals(block: dict[str, Any], match: str) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match=match):
+        entry("https_file", block)

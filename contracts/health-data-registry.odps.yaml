@@ -108,6 +108,13 @@ outputPorts:
     contractId: cdc_fluvaxview_coverage
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_foodnet_annual
+    description: Laboratory-diagnosed infections and incidence per 100,000 for nine enteric pathogens in CDC's FoodNet surveillance sites by year, 1996-2024, for all sites, by site and by age group, from FoodNet Fast's annual summaries (sites only, never a state or the nation).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_foodnet_annual
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
