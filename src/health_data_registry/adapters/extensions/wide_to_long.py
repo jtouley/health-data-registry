@@ -7,6 +7,16 @@ the live read and the generated dbt staging model run the same SQL. No value is 
 
 Refused: a stub missing a key, or a column that looks like ``<stub><key>`` for a key ``expected_keys`` doesn't list
 (a renamed, missing or extra year). Declared cardinality: one input row makes ``len(expected_keys)`` rows.
+
+Two optional, structural settings, both off by default so a source that doesn't set them stages exactly as before:
+
+- ``value_names`` names the column each stub's values land in (default: the stub itself). A table whose year columns
+  are the bare year (``2001`` ... ``2024``) has the empty stub ``""``, which needs a name here.
+- ``split`` cuts one stub's text at a declared separator into two columns, both text exactly as published: what is
+  before it, and what is after it (NULL when the value has no separator). A rate printed with its margin
+  (``618.2±10.7``) becomes ``618.2`` and ``10.7``. A value with the separator more than once stops the load rather
+  than guess which part is which, and a separator that can overlap itself (``--``, where ``---`` could be cut two
+  ways) is refused at load. Nothing is trimmed, rounded or computed.
 """
 
 from __future__ import annotations
@@ -19,12 +29,51 @@ from health_data_registry.adapters.extensions import Extension, ExtensionLayoutR
 from health_data_registry.source_config import Strict, match_whole, safe_pattern
 
 
+class Split(Strict):
+    """One stub's text cut at a declared separator: the stub's value name it applies to, and the two columns made."""
+
+    value: str = Field(min_length=1)
+    separator: str = Field(min_length=1, max_length=8)
+    into: list[str] = Field(min_length=2, max_length=2)
+
+    @model_validator(mode="after")
+    def _names(self) -> Split:
+        if len(set(self.into)) != 2 or any(not n for n in self.into):
+            raise ValueError("split makes two columns with their own non-empty names")
+        sep = self.separator
+        if any(sep[:i] == sep[-i:] for i in range(1, len(sep))):
+            # '---' holds '--' once or twice depending on where the count starts, so the separator-twice stop
+            # could not hold.
+            raise ValueError(
+                f"split's separator {sep!r} can overlap itself (it begins the way it ends), so a value could be "
+                "cut in more than one way; choose a separator that can't"
+            )
+        return self
+
+
 class Args(Strict):
     keep: list[str] = Field(min_length=1)
     stubs: list[str] = Field(min_length=1)
     key_field: str
     key_pattern: str = r"\d{4}"
     expected_keys: list[str] = Field(min_length=1, max_length=200)  # from the codebook's file layout
+    value_names: list[str] | None = (
+        None  # the column each stub's values land in, in stub order; default the stub
+    )
+    split: Split | None = None
+
+    def names(self) -> list[str]:
+        """The column each stub's values land in."""
+        return list(self.value_names) if self.value_names is not None else list(self.stubs)
+
+    def out_values(self) -> list[str]:
+        """The value columns the step hands on, after any split."""
+        if self.split is None:
+            return self.names()
+        out: list[str] = []
+        for n in self.names():
+            out += self.split.into if n == self.split.value else [n]
+        return out
 
     @field_validator("key_pattern")
     @classmethod
@@ -39,6 +88,24 @@ class Args(Strict):
             raise ValueError("expected_keys lists each key once")
         if self.key_field in self.keep or self.key_field in self.stubs:
             raise ValueError(f"key_field {self.key_field!r} would overwrite a kept column or a stub")
+        if len(set(self.stubs)) != len(self.stubs):
+            raise ValueError("stubs lists each stub once")
+        if self.value_names is not None:
+            if len(self.value_names) != len(self.stubs) or len(set(self.value_names)) != len(
+                self.value_names
+            ):
+                raise ValueError("value_names gives one distinct name per stub, in stub order")
+            if any(not n for n in self.value_names):
+                raise ValueError("value_names are non-empty")
+        if "" in self.names():
+            raise ValueError("the empty stub needs a column name: set value_names")
+        if self.split is not None and self.split.value not in self.names():
+            raise ValueError(
+                f"split names {self.split.value!r}, which is not a value column ({self.names()})"
+            )
+        out = [*self.keep, self.key_field, *self.out_values()]
+        if len(set(out)) != len(out):
+            raise ValueError("the kept columns, key_field and the value columns each need their own name")
         return self
 
 
@@ -56,11 +123,11 @@ def input_fields(args: Args) -> list[str]:
 
 def explain_input(args: Args, field: str) -> tuple[str, str] | None:
     """For ``<stub><key>``: the stub's column it lands in, and which key's value it holds."""
-    for stub in args.stubs:
+    for stub, name in zip(args.stubs, args.names(), strict=True):
         key = field[len(stub) :]
         if field.startswith(stub) and key in args.expected_keys:
             return (
-                stub,
+                name,
                 f"the value of {stub} for {args.key_field} = {key}, unpivoted in staging to one row per {args.key_field}",
             )
     return None
@@ -94,19 +161,36 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     on = ", ".join(
         "(" + ", ".join(_q(s + k) for s in args.stubs) + f") AS {_lit(k)}" for k in args.expected_keys
     )
-    values = ", ".join(_q(s) for s in args.stubs)
+    values = ", ".join(_q(n) for n in args.names())
     sql = (
         f"(SELECT * FROM (SELECT * FROM {relation}) UNPIVOT INCLUDE NULLS "  # noqa: S608 - quoted identifiers
         f"(({values}) FOR {_q(args.key_field)} IN ({on})))"
     )
+    if args.split is not None:
+        sql = _split_sql(args.split, sql)
     wide = {f"{s}{k}" for k in args.expected_keys for s in args.stubs}
     kept = [f for f in fields if f not in wide]
     return StagingStep(
         sql=sql,
-        fields=(*kept, args.key_field, *args.stubs),
+        fields=(*kept, args.key_field, *args.out_values()),
         rows_per_row=len(args.expected_keys),
         key_fields=(args.key_field,),
     )
+
+
+def _split_sql(split: Split, relation: str) -> str:
+    """``relation`` with the split value replaced by its two parts, each text exactly as published; a value with
+    the separator more than once stops the load."""
+    v, sep = _q(split.value), _lit(split.separator)
+    before, after = (_q(n) for n in split.into)
+    many = _lit(
+        f"a value in {split.value} has {split.separator!r} more than once, so it can't be split in two"
+    )
+    count = f"(length({v}) - length(replace({v}, {sep}, ''))) // length({sep})"
+    # DuckDB's FROM-first form: the relation, then the columns it keeps and the two it makes.
+    first = f"CASE WHEN {count} > 1 THEN error({many}) ELSE split_part({v}, {sep}, 1) END AS {before}"
+    second = f"CASE WHEN strpos({v}, {sep}) > 0 THEN split_part({v}, {sep}, 2) END AS {after}"
+    return f"(FROM {relation} SELECT * EXCLUDE ({v}), {first}, {second})"
 
 
 EXTENSION = register(

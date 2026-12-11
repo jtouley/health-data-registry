@@ -42,6 +42,17 @@ inputPorts:
       - type: canonicalUrl
         url: https://data.cdc.gov/
         description: CDC open data portal.
+  - name: data-cms-gov
+    tags: [cms, provider-data-catalog, csv]
+    customProperties:
+      - property: description
+        value: CMS's Provider Data Catalog (Care Compare data), read quarterly over HTTPS; each dataset's metadata record names its current CSV.
+      - property: license
+        value: public-domain-us-federal
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://data.cms.gov/provider-data/
+        description: CMS Provider Data Catalog.
   - name: www2-census-gov
     tags: [census, csv]
     customProperties:
@@ -75,13 +86,24 @@ inputPorts:
       - type: canonicalUrl
         url: https://codtableau.detroitmi.gov/t/DHD/
         description: City of Detroit Health Department dashboards.
+  - name: vitalstats-michigan-gov
+    tags: [michigan, html]
+    customProperties:
+      - property: description
+        value: MDHHS interactive STI data tables (server-rendered HTML, one page per place and statistic), read live per request, only the pages a question needs; never mirrored or stored (michigan.gov's terms forbid copying without written permission).
+      - property: license
+        value: michigan-gov-policies
+    authoritativeDefinitions:
+      - type: canonicalUrl
+        url: https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp
+        description: MDHHS STI trend tables.
   - name: mdhhstableau-public-michigan-gov
     tags: [michigan, tableau]
     customProperties:
       - property: description
         value: Michigan Department of Health and Human Services public Tableau dashboards (guest views, read in a browser), read live per request only; never mirrored or stored.
       - property: license
-        value: no-terms-stated
+        value: michigan-gov-policies
     authoritativeDefinitions:
       - type: canonicalUrl
         url: https://mdhhstableau-public.michigan.gov/
@@ -92,6 +114,34 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_abcs_pneumococcal
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_group_a_strep
+    description: ABCs invasive group A Streptococcus disease, 1997 onward (rates by age, race and sex, syndrome rates, rounded case and death numbers, emm type shares, resistance).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_group_a_strep
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_group_b_strep
+    description: ABCs invasive group B Streptococcus disease, 1997 onward (rates in the ABCs surveillance areas, counts, syndromes, serotypes, ALPH groups, resistance).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_group_b_strep
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_haemophilus_influenzae
+    description: ABCs invasive Haemophilus influenzae disease, 1997 onward (rates by age, race, sex and serotype, counts, syndromes).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_haemophilus_influenzae
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_abcs_meningococcal
+    description: ABCs invasive Neisseria meningitidis disease from CDC's ABCs table, 1997 onward (rates by age, race, sex and serogroup, counts, syndromes).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_meningococcal
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_arln_cauris
@@ -108,10 +158,24 @@ outputPorts:
     contractId: cdc_fluvaxview_coverage
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_foodnet_annual
+    description: Laboratory-diagnosed infections and incidence per 100,000 for nine enteric pathogens in CDC's FoodNet surveillance sites by year, 1996-2024, for all sites, by site and by age group, from FoodNet Fast's annual summaries (sites only, never a state or the nation).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_foodnet_annual
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_haicviz_candidemia
+    description: HAICViz - Candidemia (candidemia incidence, deaths, Candida species and antifungal resistance, Emerging Infections Program).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_haicviz_candidemia
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: cdc_haicviz_cdi
     customProperties:
       - {property: hosted, value: true}
@@ -132,7 +196,7 @@ outputPorts:
   - name: cdc_heptracker
     description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: cdc_heptracker
     customProperties:
       - {property: hosted, value: true}
@@ -160,7 +224,7 @@ outputPorts:
   - name: cdc_nhsn_ar_hai
     description: NHSN antimicrobial resistance in healthcare-associated infections, 2011-2025.
     type: tables
-    version: 0.1.1
+    version: 0.2.1
     contractId: cdc_nhsn_ar_hai
     customProperties:
       - {property: hosted, value: true}
@@ -181,14 +245,21 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.1.2
+    version: 0.2.0
     contractId: cdc_nndss_weekly
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_nndss_annual_tables
+    description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nndss_annual_tables
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nssp_ed_trajectories
     description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_nssp_ed_trajectories
     customProperties:
       - {property: hosted, value: true}
@@ -202,29 +273,36 @@ outputPorts:
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: cdc_respnet
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nssp_lab_positivity
     description: NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state.
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: cdc_nssp_lab_positivity
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_nrevss_positivity
     description: NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_nrevss_positivity
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_schoolvaxview_kindergarten
     description: SchoolVaxView vaccination coverage and exemptions among kindergartners, by state and school year.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_schoolvaxview_kindergarten
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_adult_vax_coverage
+    description: AdultVaxView (BRFSS) pneumococcal, tetanus and zoster vaccination coverage among adults, by place, survey year, age group and race and Hispanic origin.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_adult_vax_coverage
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_covid_adult_coverage
@@ -255,6 +333,20 @@ outputPorts:
     contractId: nchs_resp_deaths_pct
     customProperties:
       - {property: hosted, value: true}
+  - name: nchs_covid_deaths_week_state
+    description: NCHS provisional counts of deaths involving COVID-19, pneumonia and influenza, and deaths from all causes, by state, New York City and the United States, by week, month and year since 2020.
+    type: tables
+    version: 0.1.0
+    contractId: nchs_covid_deaths_week_state
+    customProperties:
+      - {property: hosted, value: true}
+  - name: nchs_covid_deaths_age_state
+    description: NCHS provisional counts of deaths involving COVID-19, pneumonia and influenza by state, sex and age group, January 2020 to September 2023 (NCHS stopped updating the table on 27 September 2023).
+    type: tables
+    version: 0.1.0
+    contractId: nchs_covid_deaths_age_state
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_nors_outbreaks
     description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
     type: tables
@@ -283,6 +375,13 @@ outputPorts:
     contractId: cdc_svi_county
     customProperties:
       - {property: hosted, value: true}
+  - name: ahead_ehe_indicators
+    description: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
+    type: tables
+    version: 0.1.0
+    contractId: ahead_ehe_indicators
+    customProperties:
+      - {property: hosted, value: false}
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables
@@ -321,19 +420,47 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
-  - name: mdhhs_measles_county
-    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (no terms of reuse stated).
+  - name: mdhhs_sti_county
+    description: MDHHS chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024. Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.2.0
+    version: 0.1.0
+    contractId: mdhhs_sti_county
+    customProperties:
+      - {property: hosted, value: false}
+  - name: mdhhs_measles_county
+    description: MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private tier, not hosted (michigan.gov's terms forbid copying).
+    type: tables
+    version: 0.3.0
     contractId: mdhhs_measles_county
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
+  - name: cdc_arbonet_wnv
+    description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_wnv
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_beam_report
     description: BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS.
     type: tables
     version: 0.1.0
     contractId: cdc_beam_report
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cms_hai_state
+    description: CMS Care Compare healthcare-associated infection results by state (CLABSI, CAUTI, SSI after colon surgery and abdominal hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period, standardized infection ratios with their published confidence limits.
+    type: tables
+    version: 0.1.0
+    contractId: cms_hai_state
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cms_hai_national
+    description: CMS Care Compare national standardized infection ratios for the same six healthcare-associated infection measures and period (no limits published).
+    type: tables
+    version: 0.1.0
+    contractId: cms_hai_national
     customProperties:
       - {property: hosted, value: true}
 customProperties:

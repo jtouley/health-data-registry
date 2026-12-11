@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry
+from health_data_registry.registry import Hosting, Registry, RegistryError, load_registry, load_yaml
 from health_data_registry.store import FetchLog, lake_root
 
 
@@ -631,8 +631,6 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
     and nothing is written."""
     from datetime import UTC, datetime
 
-    import yaml
-
     from health_data_registry import decisions
     from health_data_registry.contract_changes import classify, load_config, most_severe
 
@@ -658,7 +656,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
     try:
         export = a.export or decisions.export_dir(root)
         export_version = str(
-            (yaml.safe_load((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}).get(
+            (load_yaml((root / decisions.EXPORT_CONTRACT).read_text(encoding="utf-8")) or {}).get(
                 "version", ""
             )
         )
@@ -687,7 +685,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
                 f"{path} has changes that aren't committed; commit the contract first, so the decision names the "
                 "exact text the repository holds"
             )
-        current = str((yaml.safe_load((root / path).read_text(encoding="utf-8")) or {}).get("version"))
+        current = str((load_yaml((root / path).read_text(encoding="utf-8")) or {}).get("version"))
         fields: dict[str, Any] = {"contract_id": a.contract, "reason": a.reason, "actor": a.by}
         if a.decide_cmd == "review":
             version = a.version or current
@@ -712,7 +710,7 @@ def decide(root: Path, a: argparse.Namespace, *, lake: Path) -> int:
                 "state": "withdrawn" if a.withdraw else "compatible",
             }
             if not a.withdraw:
-                change = classify(yaml.safe_load(old) or {}, yaml.safe_load(new) or {}, config)
+                change = classify(load_yaml(old) or {}, load_yaml(new) or {}, config)
                 worst = most_severe(change, config)
                 if worst is not None and not worst.compatible:
                     paths = ", ".join(p for p, c in change.paths.items() if c == worst.name)

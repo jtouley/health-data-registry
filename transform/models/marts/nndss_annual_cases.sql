@@ -6,6 +6,7 @@ select
   "place_key" as "place_key",
   "reporting_area" as "reporting_area",
   "partial_place_note" as "partial_place_note",
+  "place_level" as "place_level",
   "condition_key" as "condition_key",
   "condition" as "condition",
   "mmwr_year" as "mmwr_year",

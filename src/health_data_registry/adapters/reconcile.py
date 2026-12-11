@@ -36,6 +36,8 @@ class Row:
     label: str
     values: Mapping[str, float | None]
     grand_total: bool = False
+    # A ruled table's section heading (a region over its states, its group its own label): named by its label once.
+    heads_section: bool = False
 
 
 def _equal(a: float, b: float, tolerance: float) -> bool:
@@ -43,7 +45,8 @@ def _equal(a: float, b: float, tolerance: float) -> bool:
 
 
 def _name(row: Row) -> str:
-    return f"{row.group} {row.label}".strip()
+    # A row heading its own section (a ruled table's region) is named once, not "New England New England".
+    return row.label if row.heads_section else f"{row.group} {row.label}".strip()
 
 
 def is_total(rule: Reconcile, row: Row) -> bool:

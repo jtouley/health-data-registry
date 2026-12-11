@@ -7,6 +7,7 @@ select
   "place_key" as "place_key",
   "place_label" as "place_label",
   "partial_place_note" as "partial_place_note",
+  "place_level" as "place_level",
   "jurisdiction" as "jurisdiction",
   "summary_area" as "summary_area",
   "is_total_row" as "is_total_row",

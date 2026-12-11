@@ -16,13 +16,14 @@ models:
   meta:
     contract: contracts/models/sti_nndss_weekly.odcs.yaml
     contract_id: sti_nndss_weekly
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
         column: place_key
         keyedBy: key
+        level: place_level
       condition:
         column: condition
         keyedBy: label
@@ -115,6 +116,25 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the row is, read from how CDC prints the table, so a comparison never mixes
+      kinds: nation (US RESIDENTS: the 50 states, DC and New York City, the source contract''s totalRows check),
+      census division (CDC''s other summary rows), state (a jurisdiction printed under a census division: a state
+      or DC), part of a state (New York without New York City, the source contract''s partialPlaces), city (New
+      York City), territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES),
+      non-US residents, or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed
+      under no heading, or under a summary row rather than a census division, keeps its row and says so here. Compare
+      places of one level only.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_level
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: jurisdiction
     data_type: varchar
     description: The single jurisdiction the row counts (a state, DC, New York City or a territory), as CDC wrote

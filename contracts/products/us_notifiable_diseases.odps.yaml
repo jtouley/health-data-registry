@@ -27,10 +27,10 @@ description:
 tags: [infectious-disease, notifiable-diseases, nndss, surveillance, weekly]
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_nndss_annual
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_nndss_annual
 outputPorts:
   - name: nndss_weekly_cases
