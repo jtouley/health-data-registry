@@ -724,6 +724,26 @@ class SectionRows(Strict):
         return safe_pattern(v)
 
 
+class PageField(Strict):
+    """Text printed once on a page, outside its table: the one element ``selector`` matches (none or two refused),
+    its text as a browser shows it. With ``pattern`` (RE2, one group, matched whole), the field keeps that group: a
+    part of the text exactly as printed, such as the place in a heading; text the pattern doesn't match is refused
+    as a layout change."""
+
+    selector: str
+    pattern: str | None = None
+
+    @field_validator("selector")
+    @classmethod
+    def _selector(cls, v: str) -> str:
+        return check_selector(v)
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str | None) -> str | None:
+        return None if v is None else safe_pattern(v, groups=1)
+
+
 class HtmlTableConfig(Strict):
     """HTML pages: one ``<table>`` by selector (shape table), or a listing of item pages (shape listing)."""
 
@@ -741,6 +761,9 @@ class HtmlTableConfig(Strict):
     pages: PageTemplate | None = None
     # Shape table: body rows that label the rows under them (a spanning cell such as "Number of Gonorrhea Cases").
     section_rows: SectionRows | None = None
+    # Shape table: text printed once on the page, outside the table (its heading, naming the place), kept on every
+    # row as metadata: field name -> the one element on each page, and optionally the part of its text to keep.
+    page_fields: dict[str, PageField] | None = Field(default=None, min_length=1, max_length=8)
     listing: ListingConfig | None = None
 
     @field_validator("table_selector")
@@ -748,12 +771,20 @@ class HtmlTableConfig(Strict):
     def _selector(cls, v: str | None) -> str | None:
         return None if v is None else check_selector(v)
 
+    @field_validator("page_fields")
+    @classmethod
+    def _page_fields(cls, v: dict[str, PageField] | None) -> dict[str, PageField] | None:
+        for name in v or {}:
+            if re.fullmatch(FIELD_NAME, name) is None:
+                raise ValueError(f"page field {name!r} must be lower case letters, digits and _")
+        return v
+
     @model_serializer(mode="wrap")
     def _unset_capabilities_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # pages and section_rows aren't written out when unset, so the method digest (and so the snapshot identity)
         # of every html_table source that doesn't use them stays what it was before they existed.
         data: dict[str, Any] = handler(self)
-        for name in ("pages", "section_rows"):
+        for name in ("pages", "section_rows", "page_fields"):
             if data.get(name) is None:
                 data.pop(name, None)
         return data
@@ -765,9 +796,12 @@ class HtmlTableConfig(Strict):
         if self.shape == "listing" and (self.listing is None or self.table_selector is not None):
             raise ValueError("shape listing gives a listing block and no table_selector")
         if self.shape == "listing" and (
-            self.row_field is not None or self.pages is not None or self.section_rows is not None
+            self.row_field is not None
+            or self.pages is not None
+            or self.section_rows is not None
+            or self.page_fields is not None
         ):
-            raise ValueError("row_field, pages and section_rows apply to shape table only")
+            raise ValueError("row_field, pages, section_rows and page_fields apply to shape table only")
         added = self.added_fields()
         for name in added:
             if name in ROW_FIELD_RESERVED:
@@ -776,7 +810,7 @@ class HtmlTableConfig(Strict):
                 )
         if len(set(added)) != len(added):
             raise ValueError(
-                "row_field, the page parameter fields and the section field each need their own name"
+                "row_field, the page parameter fields, the section field and the page fields each need their own name"
             )
         return self
 
@@ -786,6 +820,7 @@ class HtmlTableConfig(Strict):
             *([self.row_field] if self.row_field is not None else []),
             *(self.pages.fields() if self.pages is not None else []),
             *([self.section_rows.field] if self.section_rows is not None else []),
+            *(self.page_fields or {}),
         ]
 
 

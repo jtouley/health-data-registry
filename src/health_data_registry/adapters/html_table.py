@@ -150,6 +150,7 @@ def read_table(
             raise LayoutError(
                 f"{entry.id}: the table's caption is {caps[0] if caps else 'missing'!r}, not {cfg.caption!r}"
             )
+    page = _page_values(entry, cfg, doc)
     rows = _rows(table)
     head = [tr for tr in rows if tr.parent is not None and tr.parent.tag == "thead"] or rows[:1]
     labels = _header(entry, cfg, head)
@@ -159,7 +160,7 @@ def read_table(
         if name.casefold() in folded:
             raise LayoutError(
                 f"{entry.id}: the table has a column named {name}, a field the catalog adds to every row "
-                "(its row_field, a page parameter or its section field)"
+                "(its row_field, a page parameter, a page field or its section field)"
             )
     sections = cfg.section_rows
     section: str | None = None
@@ -189,8 +190,36 @@ def read_table(
             if section is None:
                 raise LayoutError(f"{entry.id}: a body row of the table comes before the first section row")
             rec[sections.field] = section
-        records.append(rec)
+        records.append({**rec, **page})
     return labels, records
+
+
+def _page_values(entry: CatalogEntry, cfg: HtmlTableConfig, doc: Element) -> dict[str, str]:
+    """Each declared page field's text: the one element its selector matches on the page (none or two refused), or
+    the part of it the field's pattern keeps."""
+    out = {}
+    for name, field in (cfg.page_fields or {}).items():
+        hits = select(doc, field.selector)
+        if len(hits) != 1:
+            raise LayoutError(
+                f"{entry.id}: the page has {len(hits)} elements for {name} ({field.selector!r}), not one"
+            )
+        text = hits[0].text()
+        if field.pattern is not None:
+            m = match_whole(field.pattern, text)
+            if m is None:
+                raise LayoutError(
+                    f"{entry.id}: the page's {name} reads {text[:200]!r}, not as the catalog describes"
+                )
+            kept = m.group(1)
+            if kept is None or not kept.strip():
+                # An optional or empty group would put no value on every row of the page; refuse instead.
+                raise LayoutError(
+                    f"{entry.id}: the page's {name} reads {text[:200]!r}, and the part the catalog keeps is empty"
+                )
+            text = kept
+        out[name] = text
+    return out
 
 
 def _section_label(cells: list[Element], width: int) -> str | None:
@@ -223,6 +252,9 @@ def template_pages(
                 "was read."
             )
         for name, wanted in scope.items():
+            if not isinstance(wanted, set | frozenset):
+                # A str would be read as its characters ('82' as {'8', '2'}) and reach pages no one asked for.
+                raise TypeError(f"the scope for {name} is a set of values, not {type(wanted).__name__}")
             listed = {v[name] for s in sets for v in s if name in v}
             missing = sorted(set(wanted) - listed)
             if missing:
