@@ -704,3 +704,22 @@ def test_suggest_names_the_years_a_fitting_or_unknown_source_lacks(reg: Registry
     assert can != "no" and why.endswith("covers 2022-present only, so not 2014-2021")
     assert got["cdc_nndss_annual_tables"][1].endswith("covers 2023 only, so not 2014-2022 or 2024")
     assert "so not" not in verdicts(reg, "legionellosis in Michigan 2022-2024")["cdc_nndss_weekly"][1]
+
+
+def test_a_covariates_reason_says_each_thing_once_and_its_own_missing_years(reg: Registry) -> None:
+    """Review of #696: the partner's missing years leaked into the covariate's reason, sentences repeated, and an
+    unknown covariate read "fits". The missing years are said last, each source's own."""
+    got = verdicts(reg, "measles counties 2022-2026")
+    can, why = got["cdc_svi_county"]
+    assert can == "unknown" and "fits;" not in why
+    parts = [p.strip() for p in why.split(";")]
+    assert len(parts) == len(set(parts)), why
+    assert why.endswith("covers 2022 only, so not 2023-2026")
+    assert "so not 2022-2025" not in why  # the measles source's gap is said on its own row only
+    assert got["mdhhs_measles_county"][1].endswith("covers 2026-present only, so not 2022-2025")
+
+
+def test_a_source_holding_more_of_the_asked_years_ranks_first_among_equals(reg: Registry) -> None:
+    out = _json(tools.suggest_datasets(reg, "legionellosis in Michigan 2014-2024", fmt="json"))
+    ids = [r[0] for r in out["rows"]]
+    assert ids.index("cdc_nndss_weekly") < ids.index("cdc_nndss_annual_tables")  # 3 years held before 1

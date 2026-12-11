@@ -1201,12 +1201,6 @@ COVARIATE_ALONE = (
 )
 
 
-def _span(ds: Dataset) -> str:
-    """A source's years in words: "2022" for one year, else as _years gives them ("2018-2022", "2026-present")."""
-    y = ds.entry.years
-    return str(y.start) if y.end == y.start else _years(ds)
-
-
 def _named(ids: Sequence[str], most: int = 3) -> str:
     """Up to `most` source ids, saying how many more were left out."""
     shown = list(ids[:most]) + ([f"{len(ids) - most} more"] if len(ids) > most else [])
@@ -1262,7 +1256,7 @@ def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> Non
         why += [x for x in own if x != first[2]]  # its own unknowns, each said once
         if not timed:
             why.append(
-                f"it covers {_span(cov)} only and {first[0]} covers {_span(registry.get(first[0]))}; which "
+                f"it covers {_years(cov)} only and {first[0]} covers {_years(registry.get(first[0]))}; which "
                 "year's rate an edition sits beside is yours to state (an open question in its contract)"
             )
         r[2] = "; ".join([f"may fit beside {_named([d[0] for d in partners])}", *why, COVARIATE_NOTE])
@@ -1422,7 +1416,7 @@ def _suggest_literature(
     held = {m for ds in registry if (m := _meeting_of(ds))}
     notes = [
         f"Read as: a literature question (papers, abstracts or prior work) about '{search or 'no topic named'}', "
-        f"meetings {_listed(meetings) or 'any'}, years {_year_span(years)}.",
+        f"meetings {_listed(meetings) or 'any'}, years {_year_years(years)}.",
         f"For published papers, {SEARCH_PUBMED}"
         + (f" for '{search}'" if search else "")
         + ". This server lists conference abstracts (title, DOI and link), not papers.",
@@ -1778,6 +1772,7 @@ def suggest_datasets(
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
     rows: list[list[Any]] = []
+    partly_of: dict[str, str] = {}  # the asked years a source lacks, by source id
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -1828,13 +1823,10 @@ def suggest_datasets(
             why_not.append(
                 f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
             )
-        partly: list[
-            str
-        ] = []  # what a fitting or unknown source holds of the asked years, said beside its verdict
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
         elif years and (gap := cov.years_outside(y0, y1)):
-            partly.append(f"covers {_years(ds)} only, so not {gap}")
+            partly_of[e.id] = f"covers {_years(ds)} only, so not {gap}"
         if asks_deaths and not asks_cases and hits and not gbd_measure and not _holds_deaths(registry, ds):
             why_not.append(f"holds {_listed(sorted(declared_measures(ds))) or 'no'} figures, not deaths")
         gated = _only_when_asked_with(ds)
@@ -1854,20 +1846,23 @@ def suggest_datasets(
         can = "no" if why_not else "unknown" if unknown else "yes"
         # A "no" gives only its reasons for no; what is unknown besides adds nothing a clinician can act on.
         context = len(described & cov.label_words)
-        why = (
-            "; ".join(why_not)
-            if why_not
-            else "; ".join([*unknown, *partly] if unknown else ["fits", *partly])
-        )
-        rows.append([e.id, can, why, supports,
-                     (len(unknown), -len(hits), -context), *provenance_fields(ds, engine).values()])  # fmt: skip
+        years_held = len(range(max(y0, cov.year_start), min(y1, cov.year_end or y1) + 1)) if y0 and y1 else 0
+        rows.append([e.id, can, "; ".join(why_not or unknown) or "fits", supports,
+                     (len(unknown), -len(hits), -context, -years_held), *provenance_fields(ds, engine).values()])  # fmt: skip
     _covariates_beside_disease(registry, rows)
+    for (
+        r
+    ) in rows:  # the asked years a fitting or unknown source lacks, beside its verdict (after the covariates
+        if (
+            r[1] != "no" and r[0] in partly_of
+        ):  # are judged, so neither a partner's gap nor "fits" enters theirs)
+            r[2] = f"{r[2]}; {partly_of[r[0]]}"
     rank = {"yes": 0, "unknown": 1, "no": 2}
     # Then fewest unknowns, most condition words matched, most of the question's other words its labels hold.
     rows.sort(key=lambda r: (rank[r[1]], r[4], r[0]))
     notes = [
         f"Read as: condition words {_listed(sorted(specific)) or 'none'}, places {_listed(place_names) or 'none'}, "
-        f"years {_year_span(years)}.",
+        f"years {_year_years(years)}.",
         "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
         NO_PATIENT_DATA,
     ]
@@ -1946,7 +1941,7 @@ def suggest_datasets(
     ).render(fmt)
 
 
-def _year_span(years: Sequence[int]) -> str:
+def _year_years(years: Sequence[int]) -> str:
     """The years a question asks about, as the span it is read as: "any", "2024" or "2019 to 2021"."""
     return (
         "any"
