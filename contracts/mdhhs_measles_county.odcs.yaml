@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_measles_county
 name: Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -149,7 +149,7 @@ schema:
         query: "SELECT COUNT(*) FROM {object} WHERE outbreak_cases > total_cases"
         mustBe: 0
 customProperties:
-  - {property: licence, value: no-terms-stated}
+  - {property: licence, value: michigan-gov-policies}
   - {property: redistribution, value: false}
   - {property: citation, value: "Michigan Department of Health and Human Services. Measles Tracking Dashboard, Case Map. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap"}
   - {property: refresh, value: irregular}
@@ -173,7 +173,7 @@ customProperties:
       - "Period: the worksheet has no date or year. Is the count the 2026 calendar year to date, or since the start of the current outbreak? Until a maintainer confirms it from MDHHS, no time series is defined and the semantic model has no series."
       - "Case definition and status: does 'Total Cases Reported' count confirmed cases only, or confirmed and probable? Not stated on the dashboard."
       - "Is the county the county of residence or the county of the local health department that reported the case? (geographyBasis is unresolved until then)."
-      - "Licence: no terms of use are stated on the dashboard; michigan.gov's general policies page was not read. Maintainer to confirm that live, unstored reads with attribution are acceptable and whether redistribution can ever be allowed."
+      - "Licence: michigan.gov's policies (https://www.michigan.gov/som/footer/policies, read 2026-12-11) forbid copying the State's web content without its prior written permission, so the source stays live-only and unstored (0.3.0 corrects 'no-terms-stated'). Maintainer to confirm that live, unstored reads with attribution are acceptable under those terms, and whether MDHHS's written permission should be sought for anything more."
       - "The 'Cases by Age', 'Cases by Vx' and 'Cases by Travel' worksheets (statewide counts by age band, vaccination status and travel history) are aggregate and could be catalogued as further tables after review."
       - "Detroit appears in MDHHS data as part of Wayne County here; the City of Detroit is its own local health jurisdiction. Confirm how MDHHS attributes Detroit's cases."
       - "The dashboard's <view>.csv export was not tried; the bootstrapSession read is the only path used."
