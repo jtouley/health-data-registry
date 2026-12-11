@@ -317,10 +317,9 @@ def test_staging_yml_is_an_enforced_contract_with_tests_from_codes(tmp_path: Pat
     assert cols["cases"]["meta"]["source_field"] == "m1"
     assert cols["year"]["data_type"] == "integer"
     assert cols["rate_per_100k"]["data_type"] == "double"
-    filled, t = cols["cases_flag"]["data_tests"]
-    assert filled == {
-        "not_all_empty": {"name": "stg_toy_cases_cases_flag_filled", "config": {"severity": "warn"}}
-    }
+    # A flag column takes no fill-rate test: it is empty wherever the publisher flags nothing (a clean release), as
+    # quality.fill_rate_rules leaves it out on the read path.
+    (t,) = cols["cases_flag"]["data_tests"]
     assert t["accepted_values"]["arguments"] == {"values": ["-", "U"]}
     assert t["accepted_values"]["config"]["severity"] == "warn"
     assert t["accepted_values"]["name"] == "stg_toy_cases_cases_flag_codes"
@@ -1258,3 +1257,49 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
         ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
     ) in sql
+
+
+FLAG_MART = """\
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_flagged
+name: Fact - flagged toy
+version: 0.1.0
+status: draft
+schema:
+  - name: fct_flagged
+    physicalName: fct_flagged
+    physicalType: table
+    logicalType: object
+    description: "One row per toy row."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: source, value: toy_cases}
+      - {property: totalRows, value: none}
+    properties:
+      - {name: place, physicalType: VARCHAR, logicalType: string, required: true, description: "Place.",
+         customProperties: [{property: role, value: dimension}, {property: sourceField, value: reporting_area}]}
+      - {name: cases, physicalType: BIGINT, logicalType: integer, required: false, description: "Cases.",
+         customProperties: [{property: role, value: measure}]}
+      - {name: flag, physicalType: VARCHAR, logicalType: string, required: false, description: "The flag.",
+         customProperties: [{property: role, value: attribute}, {property: sourceField, value: cases_flag}]}
+      - {name: flag_meaning, physicalType: VARCHAR, logicalType: string, required: false, description: "Its meaning.",
+         customProperties: [{property: role, value: attribute}, {property: sourceField, value: cases_flag_meaning}]}
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None of its own (toy)."}}
+"""
+
+
+def test_a_flag_column_and_its_meaning_take_no_fill_rate_test_in_a_mart(tmp_path: Path) -> None:
+    # #644: a publisher's flag is empty wherever it flags nothing (CMS's national file: no footnotes), which is a
+    # clean release, not a renamed field; a measure beside it still takes its fill-rate test.
+    root = write_registry(tmp_path / "reg", contract=FLAGGED)
+    (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
+    (root / tg.MODEL_CONTRACTS / "fct_flagged.odcs.yaml").write_text(FLAG_MART, encoding="utf-8")
+    reg = load_registry(root)
+    contract = next(c for _p, c in tg.model_contracts(root) if c.id == "fct_flagged")
+    assert tg.mart_flag_columns(contract, reg) == {"flag", "flag_meaning"}
+    model = yaml.safe_load(tg.generate(reg)[tg.MODELS_DIR / "marts" / "fct_flagged.yml"])["models"][0]
+    tests = {c["name"]: str(c.get("data_tests")) for c in model["columns"]}
+    assert "not_all_empty" not in tests["flag"] and "not_all_empty" not in tests["flag_meaning"]
+    assert "fct_flagged_cases_filled" in tests["cases"]

@@ -15,7 +15,8 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
                                                 description in clinical words, its meta (logical type, source
                                                 field, unit, codes, missing codes), not_null for required
                                                 columns, a fill-rate test for every other column the contract
-                                                doesn't mark mayBeEmpty, the flag code list as an accepted_values
+                                                doesn't mark mayBeEmpty and that isn't a flag (flagFor: empty
+                                                where nothing is flagged), the flag code list as an accepted_values
                                                 test, and a one-row-per-key test when the contract declares a key
 
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
@@ -397,9 +398,16 @@ def _tags(ds: Dataset, layer: str) -> list[str]:
     return [layer, LIVE_TAG] if is_live_only(ds) else [layer]
 
 
-def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+def _columns(
+    contract: Contract,
+    model: str,
+    made: Mapping[str, str] | None = None,
+    flags: frozenset[str] = frozenset(),
+) -> list[dict[str, Any]]:
     """The dbt columns of a model: every type, description, constraint and code list from its contract. ``made``
-    names the staging step that makes a source field the publisher never sent (wide_to_long's key)."""
+    names the staging step that makes a source field the publisher never sent (wide_to_long's key). ``flags`` names
+    the columns that carry a publisher's flag or its meaning (a mart's, from its source contract), which take no
+    fill-rate test: a flag is empty wherever the publisher flags nothing, which is a clean release."""
     columns = []
     derived = {str(p.get("name")): _custom_props(p).get(DERIVED_BY) for p in _mart_properties(contract)}
     for c in silver_schema(contract):
@@ -437,9 +445,10 @@ def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = No
         tests: list[dict[str, Any]] = []
         if column.required:
             col["constraints"] = [{"type": "not_null"}]
-        elif not column.may_be_empty:
+        elif not column.may_be_empty and column.flag_for is None and c.name not in flags:
             # An all-empty column passes every value check: a renamed publisher field would load that way.
-            # Warn here: the load itself refuses a declared field that never appears (staging.stage).
+            # Warn here: the load itself refuses a declared field that never appears (staging.stage). Not on a
+            # flag column or its meaning, as quality.fill_rate_rules: empty there means nothing was flagged.
             tests.append(
                 {"not_all_empty": {"name": f"{model}_{c.name}_filled", "config": {"severity": "warn"}}}
             )
@@ -470,6 +479,7 @@ def _model_yml(
     column_tests: Mapping[str, list[dict[str, Any]]] | None = None,
     steps: list[dict[str, Any]] | None = None,
     meta: Mapping[str, Any] | None = None,
+    flags: frozenset[str] = frozenset(),
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
     pk = primary_key(contract)
@@ -505,7 +515,7 @@ def _model_yml(
     if extra_tests:
         entry["data_tests"] = entry.get("data_tests", []) + extra_tests
     made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
-    entry["columns"] = _with_column_tests(_columns(contract, model, made), column_tests or {})
+    entry["columns"] = _with_column_tests(_columns(contract, model, made, flags), column_tests or {})
     if provenance:
         entry["columns"] += [
             {
@@ -801,6 +811,21 @@ def _labels(spec: Mapping[str, Any]) -> list[str] | None:
 
 def _mart_properties(contract: Contract) -> list[Mapping[str, Any]]:
     return list((contract.raw.get("schema") or [{}])[0].get("properties") or [])
+
+
+def mart_flag_columns(contract: Contract, registry: Registry) -> frozenset[str]:
+    """A generated mart's columns that carry its source's flag or that flag's meaning: each column whose sourceField
+    is a source-contract column with flagFor, or the <flag>_meaning the intermediate model adds for one."""
+    source = mart_source(contract)
+    if source is None:
+        return frozenset()
+    flag_cols = {c.name for c in registry.datasets[source].contract.columns if c.flag_for is not None}
+    fields = flag_cols | {f"{name}_meaning" for name in flag_cols}
+    return frozenset(
+        str(p["name"])
+        for p in _mart_properties(contract)
+        if str(_custom_props(p).get("sourceField") or p["name"]) in fields
+    )
 
 
 def mart_input(contract: Contract) -> str:
@@ -2034,6 +2059,7 @@ def generate(registry: Registry) -> dict[Path, str]:
             extra_tests=tests,
             column_tests=column_tests,
             meta={"conformed_dimensions": conformed} if conformed else None,
+            flags=mart_flag_columns(contract, registry),
         )
     if live_ids:
         out[LIVE_MODELS_FILE] = live_models_file(registry, out)

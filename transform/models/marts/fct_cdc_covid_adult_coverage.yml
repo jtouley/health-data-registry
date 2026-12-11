@@ -238,11 +238,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_adult_coverage_suppression_flag_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether the estimate is there, with CDC''s suppression flag named beside it exactly as published

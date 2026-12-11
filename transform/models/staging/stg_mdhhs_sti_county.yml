@@ -200,10 +200,6 @@ models:
       - '-'
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_county_value_flag_filled
-        config:
-          severity: warn
     - accepted_values:
         name: stg_mdhhs_sti_county_value_flag_codes
         arguments:
@@ -242,11 +238,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_sti_county_value_margin_flag_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: The address of the page the row was read from (metadata the adapter adds).
