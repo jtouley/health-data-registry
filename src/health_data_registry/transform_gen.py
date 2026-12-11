@@ -389,9 +389,16 @@ def _tags(ds: Dataset, layer: str) -> list[str]:
     return [layer, LIVE_TAG] if is_live_only(ds) else [layer]
 
 
-def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+def _columns(
+    contract: Contract,
+    model: str,
+    made: Mapping[str, str] | None = None,
+    may_be_empty: frozenset[str] = frozenset(),
+) -> list[dict[str, Any]]:
     """The dbt columns of a model: every type, description, constraint and code list from its contract. ``made``
-    names the staging step that makes a source field the publisher never sent (wide_to_long's key)."""
+    names the staging step that makes a source field the publisher never sent (wide_to_long's key);
+    ``may_be_empty`` names columns a mart passes through from a source column declared mayBeEmpty
+    (mart_may_be_empty), which get no not-all-empty warning, as the source's own fill-rate check gives none."""
     columns = []
     derived = {str(p.get("name")): _custom_props(p).get(DERIVED_BY) for p in _mart_properties(contract)}
     for c in silver_schema(contract):
@@ -429,7 +436,7 @@ def _columns(contract: Contract, model: str, made: Mapping[str, str] | None = No
         tests: list[dict[str, Any]] = []
         if column.required:
             col["constraints"] = [{"type": "not_null"}]
-        elif not column.may_be_empty:
+        elif not column.may_be_empty and c.name not in may_be_empty:
             # An all-empty column passes every value check: a renamed publisher field would load that way.
             # Warn here: the load itself refuses a declared field that never appears (staging.stage).
             tests.append(
@@ -462,6 +469,7 @@ def _model_yml(
     column_tests: Mapping[str, list[dict[str, Any]]] | None = None,
     steps: list[dict[str, Any]] | None = None,
     meta: Mapping[str, Any] | None = None,
+    may_be_empty: frozenset[str] = frozenset(),
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
     pk = primary_key(contract)
@@ -497,7 +505,7 @@ def _model_yml(
     if extra_tests:
         entry["data_tests"] = entry.get("data_tests", []) + extra_tests
     made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
-    entry["columns"] = _with_column_tests(_columns(contract, model, made), column_tests or {})
+    entry["columns"] = _with_column_tests(_columns(contract, model, made, may_be_empty), column_tests or {})
     if provenance:
         entry["columns"] += [
             {
@@ -786,6 +794,26 @@ def _labels(spec: Mapping[str, Any]) -> list[str] | None:
 
 def _mart_properties(contract: Contract) -> list[Mapping[str, Any]]:
     return list((contract.raw.get("schema") or [{}])[0].get("properties") or [])
+
+
+def mart_may_be_empty(contract: Contract, registry: Registry) -> frozenset[str]:
+    """The mart's columns that pass through, unchanged and under the same name, a column its source's contract
+    declares mayBeEmpty (a flag empty wherever its count is published, a note the publisher rarely writes), or the
+    meaning intermediate derives from such a flag. Empty
+    there is expected, so the mart's not-all-empty warning would only repeat a declared fact; the source's own
+    fill-rate check (quality.fill_rate_rules) skips it for the same reason."""
+    source = mart_source(contract)
+    if source is None or source not in {ds.id for ds in registry}:
+        return frozenset()
+    columns = registry.get(source).contract.columns
+    declared = {c.name for c in columns if c.may_be_empty}
+    # A flag's meaning (derived_columns: <flag>_meaning) is empty wherever the flag is, so it inherits the flag's.
+    declared |= {f"{c.name}_meaning" for c in columns if c.may_be_empty and c.flag_codes}
+    return frozenset(
+        str(p["name"])
+        for p in _mart_properties(contract)
+        if (p.get("sourceField") or p.get("name")) == p.get("name") and p.get("name") in declared
+    )
 
 
 def mart_input(contract: Contract) -> str:
@@ -1758,6 +1786,7 @@ def generate(registry: Registry) -> dict[Path, str]:
             extra_tests=tests,
             column_tests=column_tests,
             meta={"conformed_dimensions": conformed} if conformed else None,
+            may_be_empty=mart_may_be_empty(contract, registry),
         )
     if live_ids:
         out[LIVE_MODELS_FILE] = live_models_file(registry, out)

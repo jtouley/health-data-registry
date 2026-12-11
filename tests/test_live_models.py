@@ -644,3 +644,20 @@ def test_the_audit_catches_a_write(tmp_path: Path) -> None:
     with _no_writes() as writes:
         (tmp_path / "x.txt").write_text("x", encoding="utf-8")
     assert writes and "x.txt" in writes[0]
+
+
+def test_a_mart_column_a_source_declares_may_be_empty_gets_no_filled_warning(reg: Registry) -> None:
+    """A flag the source contract declares mayBeEmpty (empty wherever its count is published), and the meaning
+    intermediate derives from it, are expected empty on a clean read: the mart's schema gives them no not-all-empty
+    warning, as the source's own fill-rate check gives none, so a clean live read carries no false caveat."""
+    for dataset_id in LIVE:
+        ds = reg.get(dataset_id)
+        _path, contract = tg.live_mart(reg, ds)
+        inherited = tg.mart_may_be_empty(contract, reg)
+        warned = {c["column"] for c in _mart(dataset_id)["checks"] if c["test"] == "not_all_empty"}
+        assert not inherited & warned
+        for c in ds.contract.columns:
+            if c.may_be_empty and c.name in {str(p["name"]) for p in tg._mart_properties(contract)}:
+                assert c.name in inherited
+    detroit = reg.get("detroit_dhd_epi_annual")
+    assert {"cases_flag", "cases_flag_meaning"} <= tg.mart_may_be_empty(tg.live_mart(reg, detroit)[1], reg)

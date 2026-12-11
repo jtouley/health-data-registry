@@ -208,18 +208,10 @@ datasets:
         severity: warn
         test: not_all_empty
         column: rate
-      - id: fct_detroit_dhd_epi_annual_cases_flag_filled
-        severity: warn
-        test: not_all_empty
-        column: cases_flag
       - id: fct_detroit_dhd_epi_annual_is_total_row_not_null
         severity: error
         test: not_null
         column: is_total_row
-      - id: fct_detroit_dhd_epi_annual_cases_flag_meaning_filled
-        severity: warn
-        test: not_all_empty
-        column: cases_flag_meaning
       - id: fct_detroit_dhd_epi_annual_cases_status_not_null
         severity: error
         test: not_null
@@ -442,14 +434,6 @@ datasets:
         severity: warn
         test: not_all_empty
         column: outbreak_cases
-      - id: fct_mdhhs_measles_county_total_cases_flag_filled
-        severity: warn
-        test: not_all_empty
-        column: total_cases_flag
-      - id: fct_mdhhs_measles_county_outbreak_cases_flag_filled
-        severity: warn
-        test: not_all_empty
-        column: outbreak_cases_flag
       - id: fct_mdhhs_measles_county_is_total_row_not_null
         severity: error
         test: not_null
@@ -608,10 +592,6 @@ datasets:
         severity: warn
         test: not_all_empty
         column: high
-      - id: fct_who_gho_hiv_incidence_comments_filled
-        severity: warn
-        test: not_all_empty
-        column: comments
       - id: fct_who_gho_hiv_incidence_date_filled
         severity: warn
         test: not_all_empty

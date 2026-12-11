@@ -207,14 +207,15 @@ def golive_enforced() -> None:
 def _toy_live_models(monkeypatch: pytest.MonkeyPatch) -> None:
     """A toy live-only source in a test's own registry gets its staging and intermediate models compiled here, from
     its contract, exactly as `make contracts` compiles the real ones into live_models.yml (transform_gen.live_sql),
-    and a mart that passes intermediate through: a toy has no mart model contract. A catalogued source always
+    and a mart that passes intermediate through, with the row-count check such a mart carries (live.mart_rules): a
+    toy has no mart model contract. A catalogued source always
     reads the committed file, whose marts come from contracts/models (tests/test_live_models.py)."""
     from health_data_registry import live
     from health_data_registry import transform_gen as tg
 
     packaged = live.models_for
 
-    def models_for(ds: Any) -> list[dict[str, str]]:
+    def models_for(ds: Any) -> list[dict[str, Any]]:
         if ds.id in live.compiled_models():
             return packaged(ds)
         texts = (tg.staging_sql(ds), tg.intermediate_sql(ds))
@@ -224,7 +225,19 @@ def _toy_live_models(monkeypatch: pytest.MonkeyPatch) -> None:
         ]
         return [
             *layers,
-            {"name": f"fct_{ds.id}", "materialized": "table", "sql": f'select * from "int_{ds.id}"'},
+            {
+                "name": f"fct_{ds.id}",
+                "materialized": "table",
+                "sql": f'select * from "int_{ds.id}"',
+                "checks": [
+                    {
+                        "id": f"fct_{ds.id}_rows_match_int_{ds.id}",
+                        "severity": "error",
+                        "test": "rows_match",
+                        "compare": f"int_{ds.id}",
+                    }
+                ],
+            },
         ]
 
     monkeypatch.setattr(live, "models_for", models_for)
