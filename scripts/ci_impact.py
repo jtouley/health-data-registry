@@ -129,7 +129,7 @@ DOC_FILES = frozenset(
         ".dockerignore",
     }
 )
-DOC_TOPS = ("docs/",)
+DOC_TOPS = ("docs/", "changelog.d/")
 # The docs file a test checks (docs/helpers.md is generated from helpers.py; the test fails on drift).
 DOC_TESTS = {"docs/helpers.md": "tests/test_workflows.py"}
 
