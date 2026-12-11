@@ -1,0 +1,101 @@
+id: cdc_foodnet_annual
+title: "FoodNet Fast annual summaries: laboratory-diagnosed enteric infections and incidence per 100,000, FoodNet surveillance sites, 1996-2024"
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, Foodborne Diseases Active Surveillance Network (FoodNet)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [enteric]
+# FoodNet Fast's year list runs 1996 to 2024 (the Annual summaries page's years, read 2026-12-11; the page opens on
+# 2024). CDC uploads summaries once a year ("summaries of these data are uploaded to FoodNet Fast each year"), so a
+# later year is a maintainer's update of source.https_file.query_years.last.
+years: {start: 1996, end: 2024}
+# FoodNet covers its surveillance sites, not whole states or the nation: the pooled sites, and each site's own
+# catchment (selected counties in California, Colorado and New York; the publisher's footnote).
+geography: [surveillance_sites]
+shape: rate_table
+grain: "One row is one pathogen in one year in one of three FoodNet Fast annual summary tables: all FoodNet sites together (laboratory-diagnosed infections, hospitalizations, deaths, outbreak-associated and international travel-associated infections, the catchment population and the incidence per 100,000), one FoodNet site (infections, population and incidence), or one age group across all sites (infections, population and incidence), as CDC published it."
+refresh: annual
+licence:
+  # Neither FoodNet Fast nor its annual summaries state a licence (read 2026-12-11). public-domain-us-federal is
+  # assumed from its being a CDC work (17 USC 105); a maintainer confirms (the contract's openQuestions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. FoodNet Fast: Pathogen Surveillance, annual summaries [Data set]. Foodborne Diseases Active Surveillance Network (FoodNet). U.S. Department of Health and Human Services. https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.), title [Data set], publisher, retrieval date and URL. FoodNet Fast updates each
+# year ("Data last updated: 05/01/26" on 2026-12-11), so no year is declared and the citation carries the date read.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: https_file
+  host: wwwn.cdc.gov
+  dataset: foodnet-fast-annual-summaries
+  landing_url: https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary
+  # The address the Annual summaries page itself reads its tables from (AnnualSummary.Data._url, with the year as
+  # its one parameter; read 2026-12-11): one JSON document per year.
+  api_url: https://wwwn.cdc.gov/FoodNetFast/api/annualsummary/Results
+  https_file:
+    format: json
+    json_records:
+      # The three summary tables the page shows as "Pathogen case counts", "Pathogen by site" and the age part of
+      # "Pathogen by demographic". The sex, race, ethnicity, detection-method and species tables in the same
+      # document are not read yet (kept in the raw store as sent).
+      arrays: [PathogenCaseCounts, PathogenBySite, PathogenByAge]
+      array_field: summary_table
+      document_fields: [Year]
+    query_years: {param: year, first: 1996, last: 2024, echo_field: Year}
+codebook_url: https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary
+caveats:
+  - "FoodNet surveillance sites only, never a state's or the nation's figure. CDC: 'Data collected in Connecticut, Georgia, Maryland, Minnesota, New Mexico, Oregon, Tennessee, and selected counties in California, Colorado, and New York'; FoodNet 'covers about 15% of the United States population'. The California, Colorado and New York sites are only some counties (CDC's footnote names them)."
+  - "The sites changed over time: the published tables have 5 sites in 1996 (California, Connecticut, Georgia, Minnesota, Oregon; catchment population 14.3 million) and 10 from 2004 (51.8 million in 2024). A change in incidence across those years can reflect who was under surveillance, not only the disease."
+  - "CDC: 'The summary data on FoodNet Fast do not account for changes over time in areas such as diagnostics and demographics.' CDC asks anyone analysing FoodNet data for presentation or publication to contact FoodNet@cdc.gov for an appropriate dataset."
+  - "Campylobacter from 2024 is not comparable with earlier years. CDC: 'As of 2024, FoodNet collects data only on Campylobacter infections diagnosed by culture. In previous years, FoodNet collected data on infections diagnosed by culture or CIDTs. Due to this change, the number of Campylobacter infections from 2024 onward are not comparable to previous years.'"
+  - "Cryptosporidium stops after 2017. CDC: 'As of January 1, 2018, FoodNet no longer conducts active surveillance for Cryptosporidium.' Cyclospora is published at fewer sites in early years."
+  - "Laboratory-diagnosed infections, counted by active surveillance of clinical laboratories in the sites. Incidence is per 100,000 persons in the catchment, as CDC published it, crude (not age-adjusted); CDC gives no interval for it."
+  - "A pathogen, site or age group with no row in a year's table has no published figure. CDC does not say whether a missing row means no infections, so it is never read as zero."
+  - "The age groups (under 5, 5-9, 10-19, 20-64, 65 and older) are CDC's; in some years the age rows add to slightly fewer infections than the total (infections with no recorded age, read from the totals), so the all-ages figure is CDC's total row, never a sum of age groups."
+  - "Pathogens are different infections and are never added together; one table's rows are never added to another's."
+gbd:
+  # Proposed GBD keys, not reviewed (hard rules 1 and 3): each pathogen series to the GBD cause and pathogen named
+  # in the GBD 2023 cause-etiology pairs for Diarrheal diseases (IHME connector, read 2026-12-11). Incidence of
+  # laboratory-diagnosed infections in the FoodNet sites is not a GBD measure, so these key a series to a cause only,
+  # and never to a GBD location (the sites are not one). STEC, Vibrio, Yersinia, Listeria and Cyclospora have no GBD
+  # pathogen in those pairs, so they have no key. Salmonella here may include serotypes Typhi and Paratyphi, which
+  # GBD counts under typhoid and paratyphoid fever, not non-typhoidal Salmonella (an open question in the contract).
+  location_column: null
+  causes:
+    - {condition: "Campylobacter (FoodNet)", cause: "Diarrheal diseases", pathogen: "Campylobacter"}
+    - {condition: "Salmonella (FoodNet)", cause: "Diarrheal diseases", pathogen: "Non-typhoidal Salmonella"}
+    - {condition: "Shigella (FoodNet)", cause: "Diarrheal diseases", pathogen: "Shigella"}
+    - {condition: "Cryptosporidium (FoodNet)", cause: "Diarrheal diseases", pathogen: "Cryptosporidium"}
+conditions:
+  dimension: pathogen
+  # Provenance: every distinct Pathogen value of the three arrays in the documents for 1996, 2004, 2018 and 2024
+  # (read 2026-12-11), an exact structural fact. CDC writes the genus in HTML italics (<i>...</i>) in the case-count
+  # and site tables and without them in the age table; both spellings are listed as published.
+  source: "CDC's own names in the Pathogen field of FoodNet Fast's annual summary tables (case counts, by site, by age), exactly as published (read 11 Dec 2026)."
+  labels:
+    - "<i>Campylobacter</i>"
+    - "Campylobacter"
+    - "<i>Cryptosporidium</i>"
+    - "Cryptosporidium"
+    - "<i>Cyclospora</i>"
+    - "Cyclospora"
+    - "<i>Listeria</i>"
+    - "Listeria"
+    - "<i>Salmonella</i>"
+    - "Salmonella"
+    - "<i>Shigella</i>"
+    - "Shigella"
+    - "STEC"
+    - "<i>Vibrio</i>"
+    - "Vibrio"
+    - "<i>Yersinia</i>"
+    - "Yersinia"
+  aliases: []
+contract: contracts/cdc_foodnet_annual.odcs.yaml
+semantic_model: semantic/cdc_foodnet_annual.yaml
+status: draft
+hosting: public
