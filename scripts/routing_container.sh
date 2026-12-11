@@ -20,11 +20,12 @@
 #   under test can print whatever it was given (the sealed set). Without it (DEV, public) it is shown, between
 #   ::stop-commands:: markers with a random token, so nothing the code under test prints is read as a workflow
 #   command (an annotation, a mask or an output).
-# - The image is the python:3.12-slim digest space/Dockerfile pins (tests/test_routing_workflow.py keeps them equal);
-#   uv is the runner's own binary, mounted read-only.
+# - The image is the python slim digest space/Dockerfile pins, and UV_PYTHON is that image's interpreter
+#   (tests/test_routing_workflow.py keeps both equal to the Dockerfile); uv is the runner's own binary, mounted
+#   read-only.
 set -euo pipefail
 
-IMAGE="python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b"
+IMAGE="python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
 
 usage() {
   echo "usage: $0 install <checkout> <venv dir> | rank <checkout> <venv dir> <ranker.py> <questions.jsonl> <out dir> [quiet]" >&2
@@ -46,7 +47,7 @@ case "$cmd" in
     docker run --rm "${confine[@]}" --pids-limit 512 --memory 4g \
       -v "$checkout:/src:ro" -v "$venv:/venv" -v "$uv_bin:/usr/local/bin/uv:ro" \
       -e HOME=/tmp -e UV_PROJECT_ENVIRONMENT=/venv -e UV_CACHE_DIR=/tmp/uv-cache -e UV_PYTHON_DOWNLOADS=never \
-      -e UV_PYTHON=/usr/local/bin/python3.12 -e UV_LINK_MODE=copy \
+      -e UV_PYTHON=/usr/local/bin/python3.13 -e UV_LINK_MODE=copy \
       -w /src "$IMAGE" uv sync --locked --no-dev --no-install-project --no-build \
       --no-install-package dbt-core-experimental-parser --quiet
     ;;
