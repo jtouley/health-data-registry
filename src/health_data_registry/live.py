@@ -4,8 +4,12 @@ Share-alike terms would attach to anything derived from these sources, so nothin
 written to disk: no lake snapshot, no Parquet, no DuckDB file, no cache of the normalised table. The server
 fetches the publisher's response over HTTPS when a question needs it, keeps the parsed records in memory for at
 most LIVE_TTL_S seconds (a short-lived in-memory cache, so one question's several reads hit the publisher
-once), and normalises them into an in-memory DuckDB table with the same contract-driven projection as the lake.
-Every answer that uses them carries the publisher's attribution, the licence and its terms URL.
+once), and runs the source's own dbt models over them in an in-memory DuckDB: staging, then intermediate, then
+the mart (the maintainer's decision of 2 Dec 2026; ADR 0009's note). Answers come from the mart, with each flag,
+its meaning and each row's provenance as a stored source's models give them. The models' SQL was compiled once by
+`make contracts` (live_models.yml, beside this file), never by dbt at request time, and it is the dbt models' own
+SQL with only the relation names changed (tests/test_live_models.py). Every answer that uses them carries the
+publisher's attribution, the licence and its terms URL.
 
 A dashboard read with the browser (``source.browser``) costs far more: one page load per catalogued view, at
 least 10 s apart (crawl.Robots), so a six-view dashboard takes a few minutes to read. Its parsed records are kept
@@ -15,16 +19,19 @@ the time of the read. Only the first question in that time waits for the dashboa
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import time
 from dataclasses import dataclass
 from datetime import UTC
+from importlib import resources
 from typing import Any
 
 import duckdb
+import yaml
 
 from health_data_registry.registry import Dataset
-from health_data_registry.staging import Staged, raw_fields, stage_checked
+from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
 from health_data_registry.store import Manifest, RawFetch
 
 LIVE_TTL_S = 600.0  # how long parsed publisher records stay in memory; never written to disk
@@ -116,8 +123,74 @@ def fetch_live(ds: Dataset, get: Any) -> LiveTable:
     return LiveTable(records=records, manifest=m, fetched=time.monotonic(), dashboard=ds.entry.source.browser)
 
 
-def load_live(con: duckdb.DuckDBPyConnection, ds: Dataset, records: list[dict[str, Any]]) -> Staged:
-    """Stage records into an in-memory silver table named after the dataset (the same step as the lake).
+LIVE_MODELS = "live_models.yml"
+LIVE_RAW = (
+    "_live_raw_{id}"  # the raw table the compiled models read (transform_gen.LIVE_RAW; a test checks both)
+)
+
+
+class LiveModelsUnavailable(ValueError):
+    """The compiled models for a live-only source are missing or were compiled from another contract version."""
+
+
+@functools.cache
+def compiled_models_file() -> dict[str, Any]:
+    """live_models.yml, read once per process: the raw relation's name and provenance columns, and every live-only
+    source's compiled staging, intermediate and mart."""
+    text = resources.files("health_data_registry").joinpath(LIVE_MODELS).read_text(encoding="utf-8")
+    return dict(yaml.safe_load(text) or {})
+
+
+def compiled_models() -> dict[str, Any]:
+    return dict(compiled_models_file().get("datasets") or {})
+
+
+def models_for(ds: Dataset) -> list[dict[str, str]]:
+    """The source's compiled models in build order (staging, intermediate, mart), only when they were compiled from
+    this contract version and these raw fields; refused in plain words otherwise, so an answer never comes from
+    SQL written for another contract."""
+    found = compiled_models().get(ds.id)
+    why = None
+    if found is None:
+        why = "has no compiled models"
+    elif str(found.get("contract_version")) != ds.contract.version:
+        why = f"has models compiled for contract version {found.get('contract_version')}, not {ds.contract.version}"
+    elif list(found.get("raw_fields") or []) != raw_fields(
+        ds.entry, sorted({c.source_field for c in ds.contract.columns})
+    ):
+        why = "has models compiled for other publisher fields than its contract reads"
+    if found is None or why is not None:
+        raise LiveModelsUnavailable(
+            f"{ds.id} {why}, so it can't be read live until its models are regenerated (make contracts)"
+        )
+    models = [dict(m) for m in found["models"]]
+    # The mart is the model contract whose source is this dataset (transform_gen.live_mart): fct_<id> in marts/.
+    names = [(m.get("name"), m.get("dbt_model")) for m in models]
+    stg, inter = f"stg_{ds.id}", f"int_{ds.id}"
+    mart = f"fct_{ds.id}"
+    if len(models) != 3 or names != [
+        (stg, f"transform/models/staging/{stg}.sql"),
+        (inter, f"transform/models/intermediate/{inter}.sql"),
+        (mart, f"transform/models/marts/{mart}.sql"),
+    ]:
+        raise LiveModelsUnavailable(
+            f"{ds.id}: its compiled models are not staging, intermediate and mart in order"
+        )
+    return models
+
+
+def load_live(
+    con: duckdb.DuckDBPyConnection,
+    ds: Dataset,
+    records: list[dict[str, Any]],
+    *,
+    provenance: tuple[str, str] | None = None,
+) -> Staged:
+    """Load records into an in-memory table named after the dataset, the table every tool reads.
+
+    A live-only source (tier live) runs its compiled dbt models (run_models): the table is its mart. `provenance`
+    is the read's snapshot id and its raw sha256s, space-separated (live_provenance), carried on every row as dbt's
+    raw plugin carries a stored load's. A private-store source has no models yet and is staged as before.
 
     Refuses a file-backed connection: the source's terms forbid keeping a copy (ADR 0009), so this checks the
     connection itself rather than trusting the caller. A table that can't be normalised leaves nothing behind.
@@ -132,24 +205,86 @@ def load_live(con: duckdb.DuckDBPyConnection, ds: Dataset, records: list[dict[st
     ).fetchone()
     if where is None or where[0] is not None:
         raise ValueError(f"{ds.id} is never written to disk: load_live needs an in-memory connection")
+    if ds.entry.tier == "live":
+        if provenance is None:
+            raise ValueError(f"{ds.id}: a live read's rows carry its provenance, and none was given")
+        return run_models(con, ds, records, provenance)
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
     raw = f"_live_raw_{ds.id}"
     con.execute("SET max_temp_directory_size = '0B'")  # never spill WHO-derived rows to disk
-
-    def q(ident: str) -> str:
-        return '"' + ident.replace('"', '""') + '"'
-
-    con.execute(f"CREATE TEMP TABLE {q(raw)} ({', '.join(q(f) + ' VARCHAR' for f in fields)})")
+    _raw_table(con, raw, fields)
     try:
-        if records:
-            marks = ", ".join("?" for _ in fields)
-            con.executemany(
-                f"INSERT INTO {q(raw)} VALUES ({marks})",  # noqa: S608 - quoted contract identifiers, bound values
-                [[r.get(f) for f in fields] for r in records],
-            )
+        _insert(con, raw, fields, [[r.get(f) for f in fields] for r in records])
         present = {k for r in records for k in r} or None
         return stage_checked(
-            con, ds.contract, q(raw), table=ds.id, temp=True, present=present, entry=ds.entry
+            con, ds.contract, _q(raw), table=ds.id, temp=True, present=present, entry=ds.entry
         )
     finally:
-        con.execute(f"DROP TABLE IF EXISTS {q(raw)}")
+        con.execute(f"DROP TABLE IF EXISTS {_q(raw)}")
+
+
+def _raw_table(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str]) -> None:
+    """An empty temporary in-memory table named `raw` of text columns. The caller fills it (_insert) inside the
+    `try` whose `finally` drops it, so a row DuckDB can't bind leaves none of the publisher's rows behind."""
+    con.execute(f"CREATE TEMP TABLE {_q(raw)} ({', '.join(_q(f) + ' VARCHAR' for f in columns)})")
+
+
+def _insert(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str], rows: list[list[Any]]) -> None:
+    """`rows` into the raw table, as bound values."""
+    q = _q
+    if rows:
+        marks = ", ".join("?" for _ in columns)
+        con.executemany(
+            f"INSERT INTO {q(raw)} VALUES ({marks})",  # noqa: S608 - quoted contract identifiers, bound values
+            rows,
+        )
+
+
+def live_provenance(manifest: Manifest) -> tuple[str, str]:
+    """The provenance every row of a live read carries: its snapshot id and its raw sha256s, space-separated."""
+    return manifest.snapshot_id, " ".join(manifest.raw_sha256)
+
+
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
+
+
+def run_models(
+    con: duckdb.DuckDBPyConnection, ds: Dataset, records: list[dict[str, Any]], provenance: tuple[str, str]
+) -> Staged:
+    """Run a live-only source's compiled models over the records, in memory: raw, then staging (with the lake's
+    staging checks), then intermediate (where the contract's quality rules run, as dbt runs them), then the mart,
+    kept as the table named after the dataset. Every other relation is dropped, and a refusal leaves nothing.
+
+    The mart's own dbt tests (rows against intermediate, accepted statuses, not-null columns) don't run here: only
+    the fixture build (make transform) runs them, and the compiled-SQL check ties this SQL to that build's. They
+    hold by construction while each mart is a projection of its intermediate."""
+    stg, inter, mart = models_for(ds)
+    fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
+    if compiled_models_file().get("raw_relation") != LIVE_RAW:
+        raise LiveModelsUnavailable(
+            f"{ds.id}: its compiled models read another raw table than {LIVE_RAW}, so it can't be read live until "
+            "they are regenerated (make contracts)"
+        )
+    name = LIVE_RAW.format(id=ds.id)  # this constant, never a format string from the data file
+    raw = _q(name)
+    con.execute("SET max_temp_directory_size = '0B'")  # never spill rows from a restricted source to disk
+    columns = [*fields, *compiled_models_file()["provenance_columns"]]
+    _raw_table(con, name, columns)
+    try:
+        _insert(con, name, columns, [[*(r.get(f) for f in fields), *provenance] for r in records])
+        present = {k for r in records for k in r} or None
+        report = stage_entry(
+            con, ds.entry, ds.contract, raw, table=stg["name"], temp=True, present=present, query=stg["sql"]
+        )
+        con.execute(f"CREATE TEMP VIEW {_q(inter['name'])} AS {inter['sql']}")
+        quality = check_rules(con, ds.contract, inter["name"])  # on intermediate, as dbt runs them
+        con.execute(f"CREATE TEMP TABLE {_q(ds.id)} AS {mart['sql']}")
+    except Exception:
+        con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
+        raise
+    finally:
+        con.execute(f"DROP VIEW IF EXISTS {_q(inter['name'])}")
+        con.execute(f"DROP TABLE IF EXISTS {_q(stg['name'])}")
+        con.execute(f"DROP TABLE IF EXISTS {raw}")
+    return Staged(report, quality)

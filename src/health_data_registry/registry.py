@@ -651,6 +651,18 @@ class CatalogEntry(_Strict):
         return "public" if self.licence.redistribution else "live"
 
     @model_validator(mode="after")
+    def _live_only_has_its_models(self) -> CatalogEntry:
+        # A live-only source is read only through its compiled models (live.models_for), and `make contracts`
+        # generates them from its mart model contract, so it can't land without models, pending or exempt.
+        if self.dbt_models is not None and self.tier == "live":
+            raise ValueError(
+                "a source read live and never stored is read through its models, so it can't declare dbt_models "
+                f"{self.dbt_models.status}: add its mart model contract (contracts/models/fct_<id>.odcs.yaml) "
+                "and run make contracts"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _private_store_is_restricted(self) -> CatalogEntry:
         if self.private_store and (self.licence.redistribution or self.hosting == "public"):
             raise ValueError(

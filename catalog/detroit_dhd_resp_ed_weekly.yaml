@@ -54,9 +54,3 @@ gbd:
 contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
 semantic_model: semantic/detroit_dhd_resp_ed_weekly.yaml
 status: draft
-# Every source gets staging, intermediate and mart models (docs/dev/README.md, Adding a dataset); a live-only
-# source's run in memory on each live read (the maintainer's decision of 2 Dec 2026).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Live only (licence redistribution: false), so nothing is stored; its in-memory dbt models for live reads are being built by the live-models lane, pull request not yet open."
