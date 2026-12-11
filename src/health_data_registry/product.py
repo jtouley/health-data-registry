@@ -68,7 +68,12 @@ def load_products(root: Path) -> dict[str, DataProduct]:
     doc = _document(root) or {}
     out: dict[str, DataProduct] = {}
     for item in _custom(doc.get("customProperties")).get("dataProducts") or []:
-        product = DataProduct(str(item["id"]), str(item["name"]), str(item["question"]))
+        fields = item if isinstance(item, dict) else {}
+        missing = [k for k in ("id", "name", "question") if not str(fields.get(k) or "").strip()]
+        if missing:
+            label = fields.get("id") or repr(item)
+            raise ValueError(f"{PRODUCT_FILE}: data product {label} names no {', '.join(missing)}")
+        product = DataProduct(str(fields["id"]), str(fields["name"]), str(fields["question"]))
         if product.id in out:
             raise ValueError(f"{PRODUCT_FILE}: data product {product.id} is declared twice")
         out[product.id] = product
@@ -122,6 +127,22 @@ def load_ports(root: Path) -> dict[str, Port]:
         )
         ports[port.contract_id] = port
     return ports
+
+
+def port_view_columns(model: str, columns: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A product port's dbt columns, for the view it is built as. A view takes no constraints (dbt-duckdb warns and
+    drops them), so each column's not_null constraint, the only one generated, becomes a not_null data test there,
+    an error like the constraint it replaces (#627's review)."""
+    out = []
+    for column in columns:
+        col = {k: v for k, v in column.items() if k != "constraints"}
+        if column.get("constraints"):
+            col["data_tests"] = [
+                {"not_null": {"name": f"{model}_{col['name']}_not_null"}},
+                *col.get("data_tests", []),
+            ]
+        out.append(col)
+    return out
 
 
 def check_port_rows(

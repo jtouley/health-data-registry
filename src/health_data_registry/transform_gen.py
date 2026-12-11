@@ -53,7 +53,7 @@ import yaml
 
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
-from health_data_registry.product import check_port_rows
+from health_data_registry.product import check_port_rows, port_view_columns
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
     Contract,
@@ -500,6 +500,8 @@ def _model_yml(
         entry["data_tests"] = entry.get("data_tests", []) + extra_tests
     made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
     entry["columns"] = _with_column_tests(_columns(contract, model, made), column_tests or {})
+    if materialized == "view":
+        entry["columns"] = port_view_columns(model, entry["columns"])
     if provenance:
         entry["columns"] += [
             {

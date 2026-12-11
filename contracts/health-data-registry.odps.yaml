@@ -330,6 +330,13 @@ outputPorts:
     customProperties:
       - {property: hosted, value: false}
       - {property: tier, value: private}
+  - name: cdc_arbonet_wnv
+    description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_wnv
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_beam_report
     description: BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS.
     type: tables
@@ -354,6 +361,13 @@ outputPorts:
     contractId: enteric_nndss_weekly
     customProperties:
       - {property: dataProduct, value: enteric_foodborne}
+  - name: vpd_nndss_weekly
+    description: Vaccine-preventable diseases, first port. NNDSS weekly provisional cases of Haemophilus influenzae invasive disease, invasive pneumococcal disease, measles, meningococcal disease, mumps, pertussis, polio, rubella, tetanus and varicella, by reporting area and MMWR week, with this week's, the 52-week maximum, year-to-date and prior-year counts, each with CDC's flag and its meaning.
+    type: tables
+    version: 0.1.0
+    contractId: vpd_nndss_weekly
+    customProperties:
+      - {property: dataProduct, value: vaccine_preventable_diseases}
       - {property: hosted, value: false}
 customProperties:
   - property: dataProducts
@@ -368,6 +382,9 @@ customProperties:
       - id: enteric_foodborne
         name: Enteric and foodborne
         question: Salmonella, STEC, Shigella trends and outbreaks?
+      - id: vaccine_preventable_diseases
+        name: Vaccine-preventable diseases
+        question: Is measles or pertussis rising, and what is coverage?
   - property: hub
     value: One Hugging Face dataset; each source in its own folder (<source>/data/<source>.parquet) with its card.
   - property: releases

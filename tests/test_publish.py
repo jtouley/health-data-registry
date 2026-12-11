@@ -666,6 +666,13 @@ def test_product_ports_name_a_declared_product(tmp_path: Path) -> None:
     path.write_text(path.read_text() + product)
     with pytest.raises(ValueError, match="data product toy is declared twice"):
         load_products(tmp_path)
+    # A product missing a field is refused by name, never a bare KeyError (#627's review).
+    path.write_text(path.read_text().replace(product + product, "      - {id: toy, name: Toy}\n"))
+    with pytest.raises(ValueError, match="data product toy names no question"):
+        load_products(tmp_path)
+    path.write_text(path.read_text().replace("{id: toy, name: Toy}", "{name: Toy, question: ''}"))
+    with pytest.raises(ValueError, match="names no id, question"):
+        load_products(tmp_path)
 
 
 def test_a_product_port_names_its_product_and_is_declared_once(tmp_path: Path) -> None:
