@@ -568,6 +568,10 @@ def test_json_publisher_fields_read_the_newest_year() -> None:
             "not both",
         ),
         ({**JSON_BLOCK, "max_document_bytes": 0}, "greater than or equal"),
+        (
+            {**JSON_BLOCK, "request": {"method": "POST", "encoding": "json", "bodies": [{"a": "b"}]}},
+            "applies to csv and xlsx",
+        ),
         ({**JSON_BLOCK, "max_document_bytes": 50_000_001}, "less than or equal"),
         (
             {

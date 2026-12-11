@@ -18,6 +18,10 @@ prints once for all its arrays (``document_fields``, such as the year a summary 
 year is its own request and raw fetch, and a document that states a different year than the one asked
 (``echo_field``) is refused.
 
+A source whose download answers only a POST declares its request in the config (``request``, ADR 0021). The core
+sends every declared body to the source's own ``api_url`` in declared order; this reader never holds or picks one,
+and reads each answer as its own file and page, with its own provenance (the method, the body's index and sha256).
+
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
 header label, a CSV line with the wrong number of values, a merged cell in an xlsx header row, more rows than
 ``max_rows``, and anything archive.py or xlsx.py refuses; for JSON, a document that is not UTF-8 JSON, larger than
@@ -37,12 +41,21 @@ from collections.abc import Iterator
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from health_data_registry.adapters import DOCUMENT_FIELDS, Fetcher, LayoutError, Page, Read, with_document
+from health_data_registry.adapters import (
+    DOCUMENT_FIELDS,
+    Fetcher,
+    LayoutError,
+    Page,
+    Read,
+    Scoped,
+    with_document,
+)
 from health_data_registry.adapters.archive import Caps, read_member
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.xlsx import merged_in_row, read_sheet
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import HttpsFileConfig, JsonRecords
+from health_data_registry.store import RawFetch
 
 FORMAT_SUFFIX = " (number format)"
 
@@ -283,8 +296,18 @@ def _json_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
             return
 
 
-def _download(read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher) -> tuple[bytes, Page]:
-    raw = get(read_entry.source.api_url)
+def _downloads(read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher) -> Iterator[tuple[bytes, Page]]:
+    """Each file the source serves: one GET of its api_url, or one answer per declared request body."""
+    if cfg.request is None:
+        yield _checked(read_entry, cfg, get(read_entry.source.api_url))
+        return
+    if not isinstance(get, Scoped):
+        raise LayoutError(f"{read_entry.id}: its declared request is sent only through the scoped getter")
+    for raw in get.declared():  # one fetch per declared body, in declared order (ADR 0021)
+        yield _checked(read_entry, cfg, raw)
+
+
+def _checked(read_entry: CatalogEntry, cfg: HttpsFileConfig, raw: RawFetch) -> tuple[bytes, Page]:
     if cfg.expected_sha256 is not None and raw.sha256 != cfg.expected_sha256:
         raise LayoutError(
             f"{read_entry.id}: the publisher's file changed (sha256 {raw.sha256[:12]}..., not the pinned "
@@ -293,16 +316,52 @@ def _download(read_entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher) -> t
     return raw.content, Page(fetch=raw, records=[])
 
 
+def _answers(
+    entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher
+) -> Iterator[tuple[list[str], list[dict[str, str | None]], dict[str, str], Page]]:
+    """Each file read, refusing what several declared answers (ADR 0021) can't be together: a header unlike the
+    first answer's (a column one answer lacks would load as empty for its rows), two answers with the same bytes and
+    rows (the same rows twice), or more rows in all than ``max_rows``."""
+    first: list[str] | None = None
+    seen: dict[str, int] = {}
+    total = 0
+    for content, page in _downloads(entry, cfg, get):
+        header, recs, provenance = read_records(entry, cfg, content)
+        n = page.fetch.request_index
+        which = f"the answer to request body {n + 1}" if n is not None else "the file"
+        if first is None:
+            first = header
+        elif header != first:
+            raise LayoutError(
+                f"{entry.id}: {which} has the header {header!r}, not the first answer's {first!r}; every declared "
+                "body is read as one layout"
+            )
+        if recs and page.fetch.sha256 in seen:
+            raise LayoutError(
+                f"{entry.id}: {which} is byte for byte the answer to request body {seen[page.fetch.sha256] + 1}, so "
+                "its rows would load twice; the publisher may have ignored the request"
+            )
+        if n is not None:
+            seen[page.fetch.sha256] = n
+        total += len(recs)
+        if total > cfg.max_rows:
+            raise LayoutError(f"{entry.id}: the declared answers hold more than {cfg.max_rows:,} rows in all")
+        yield header, recs, provenance, page
+
+
 def pages(read: Read) -> Iterator[Page]:
     cfg: HttpsFileConfig = read.config
     if cfg.format == "json":
         yield from _json_pages(read, cfg)
         return
-    content, page = _download(read.entry, cfg, read.get)
-    header, recs, provenance = read_records(read.entry, cfg, content)
-    if read.max_rows is not None:
-        recs = recs[: max(0, read.max_rows)]
-    yield Page(fetch=page.fetch, records=with_document(recs, page.fetch), provenance=provenance)
+    left = read.max_rows
+    for _header, recs, provenance, page in _answers(read.entry, cfg, read.get):
+        if left is not None:
+            recs = recs[: max(0, left)]
+            left -= len(recs)
+        yield Page(fetch=page.fetch, records=with_document(recs, page.fetch), provenance=provenance)
+        if left is not None and left <= 0:
+            return
 
 
 def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
@@ -318,7 +377,8 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
         spec = cfg.json_records
         added = {spec.array_field, *spec.document_fields} if spec is not None else set()
         return {k for r in recs for k in r} | added | set(DOCUMENT_FIELDS)
-    content, _page = _download(entry, cfg, get)
-    header, _recs, _prov = read_records(entry, cfg, content)
+    # Every declared answer is read, so a body whose layout differs from the first's is refused here too (ADR 0021).
+    headers = [header for header, _recs, _prov, _page in _answers(entry, cfg, get)]
+    header = headers[0]
     formats = {h + FORMAT_SUFFIX for h in header} if cfg.format == "xlsx" else set()
     return set(header) | formats | set(DOCUMENT_FIELDS)
