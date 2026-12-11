@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_respnet.odcs.yaml
     contract_id: cdc_respnet
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -28,6 +28,25 @@ models:
           rule: has_rows
           contract: contracts/cdc_respnet.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
+  - odcs_check:
+      name: cdc_respnet_overall_clinical_percent_far_from_other_seasons
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} AS a WHERE a.estimate_type = 'Percent' AND a.age_category IN
+          ('Overall', 'All') AND a.sex IN ('Overall', 'All') AND a.race IN ('Overall', 'All') AND a.estimate > 2
+          * (SELECT median(b.estimate) FROM {object} AS b WHERE b.estimate_type = 'Percent' AND b.surveillance_network
+          = a.surveillance_network AND b.data_type = a.data_type AND b.age_category = a.age_category AND b.sex =
+          a.sex AND b.race = a.race AND b.state = a.state AND b.date_type = a.date_type AND b.season <> a.season)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: accuracy
+          rule: overall_clinical_percent_far_from_other_seasons
+          contract: contracts/cdc_respnet.odcs.yaml
+          checks: 'A season''s all-ages clinical percent (for example, admitted to intensive care) is more than
+            twice the median of the same network''s other seasons at the same sites, and CDC''s notes do not say
+            why. The figure is shown as CDC published it: compare it with CDC''s RESP-NET dashboard before relying
+            on it (RESP-NET dataset metadata, data.cdc.gov kvib-3txy).'
   - odcs_check:
       name: cdc_respnet_fill_rate_rate_type
       arguments:
