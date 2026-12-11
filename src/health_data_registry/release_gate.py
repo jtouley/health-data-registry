@@ -49,6 +49,10 @@ Two steps, so "served" is only ever recorded for a release that was uploaded:
               `serve` with the exact tag export-public created (release-<run date>, or release-<run date>.N for
               a correction) and swaps ops/SERVING to it. Only a build that passed the check can be confirmed.
 
+The go-live gate (golive.py, hard rule 17) is recorded with every verdict: which `hosting: public` datasets passed
+it, which a maintainer kept live until they pass, and what each other one still needs (golive_summary). The
+release export leaves the not-ready ones out; the gate's log keeps why, beside the build.
+
 The three files live under the lake ($HDR_LAKE/ops by default) and never in git (hard rule 5). The weekly refresh
 keeps them between runs in the private ops dataset <owner>/health-data-registry-ops-release-gate
 (docs/dev/automation.md). A file that can't be read holds the release, in plain words.
@@ -102,10 +106,19 @@ class Expected:
 def expected_from(registry: Any) -> Expected:
     """The models and named tests the contracts say a build must have (transform_gen names them)."""
     from health_data_registry.quality import rules_for
-    from health_data_registry.transform_gen import dq_test_severities, generate, model_contracts, stored
+    from health_data_registry.transform_gen import (
+        dq_test_severities,
+        generate,
+        live_model_names,
+        model_contracts,
+        stored,
+    )
 
+    # A live-only source's models are disabled on the lake (they run in memory on each live read instead), so a
+    # lake build never has them; the fixture build in CI does.
     models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
     models |= {c.id for _path, c in model_contracts(registry.root)}
+    models -= live_model_names(registry)
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
     # The generated dbt-expectations checks: reconciliation, freshness and value ranges.
     for ds in stored(registry):
@@ -312,7 +325,7 @@ def read_build(
     generated = str(meta.get("generated_at") or "")
     raw_args = results.get("args")
     args: Mapping[str, Any] = raw_args if isinstance(raw_args, Mapping) else {}
-    input_problems = list(problems)
+    input_problems = list(problems) + _live_only_problems(nodes)
     if inputs is not None:
         build_id = build_id_of(inputs)
         input_problems += _run_problems(meta, args, inputs)
@@ -381,7 +394,19 @@ def _run_problems(meta: Mapping[str, Any], args: Mapping[str, Any], pinned: Mapp
     if cli_vars not in (None, {}, "", "{}"):
         out.append(
             "the run was given dbt vars on its command line, which the build manifest does not pin; set them in "
-            "transform/dbt_project.yml"
+            f"transform/dbt_project.yml (never {LIVE_VAR}: a lake build leaves the live-only sources' models off)"
+        )
+    pinned_vars = pinned.get("vars")
+    if isinstance(pinned_vars, Mapping) and pinned_vars.get(LIVE_VAR) not in (
+        None,
+        False,
+        "false",
+        "False",
+        0,
+    ):
+        out.append(
+            f"the build pins the dbt var {LIVE_VAR} on, which builds the models of sources whose terms forbid "
+            "storing them (ADR 0009); remove it from transform/dbt_project.yml"
         )
     if args.get("which") != "build":
         out.append(f"the run was `dbt {args.get('which') or '(unknown)'}`, not `dbt build`")
@@ -393,6 +418,30 @@ def _run_problems(meta: Mapping[str, Any], args: Mapping[str, Any], pinned: Mapp
             + "), so it did not build and test every pinned row"
         )
     return out
+
+
+# The tag and dbt var transform_gen gives a live-only source's models (its LIVE_TAG and LIVE_VAR), kept here so the
+# gate judges a run without importing the generator; a test checks the two agree.
+LIVE_TAG = "live_only"
+LIVE_VAR = "live_only_models"
+
+
+def _live_only_problems(nodes: Mapping[str, Any]) -> list[str]:
+    """A lake build never has a live-only source's models (ADR 0009: their publisher's data is never stored), so a
+    run whose manifest declares any, whatever turned them on, is held."""
+    found = sorted(
+        str(node.get("name") or uid)
+        for uid, node in nodes.items()
+        if isinstance(node, Mapping)
+        and LIVE_TAG in [*(node.get("tags") or []), *((node.get("config") or {}).get("tags") or [])]
+    )
+    if not found:
+        return []
+    shown = ", ".join(found[:5]) + (", ..." if len(found) > 5 else "")
+    return [
+        f"the run declares {len(found)} model(s) or test(s) of sources read live and never stored ({shown}), "
+        "which a lake build never has (ADR 0009)"
+    ]
 
 
 def _check_expected(
@@ -473,6 +522,18 @@ def _now(now: datetime | None) -> str:
     return (now or datetime.now(UTC)).astimezone(UTC).isoformat()
 
 
+def golive_summary(registry: Any) -> dict[str, Any]:
+    """The go-live gate as this release judges it (golive.at_release), for every `hosting: public` dataset."""
+    from health_data_registry import golive
+
+    rows = {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}
+    return {
+        "live": sorted(k for k, v in rows.items() if v.status == "live"),
+        "kept_until_passed": sorted(k for k, v in rows.items() if v.status == "grandfathered"),
+        "not_live": {k: list(v.missing) for k, v in sorted(rows.items()) if v.status == "not_live"},
+    }
+
+
 def decide(
     ops: Path,
     build: Build,
@@ -480,6 +541,7 @@ def decide(
     now: datetime | None = None,
     run_date: str | None = None,
     manifest_sha256: str | None = None,
+    golive: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Record the build and its verdict (pass or hold); returns the serving-log row written. SERVING is untouched:
     a passed build is served only once its upload is confirmed (confirm). A pass records the dbt run it judged
@@ -504,6 +566,8 @@ def decide(
                "run_date": run_date}  # fmt: skip
     else:
         row = {"at": at, "action": "hold", "build_id": build.build_id, "kept": kept, "reason": build.reason()}
+    if golive is not None:
+        row["golive"] = dict(golive)
     _append(ops / SERVING_LOG, row)
     return row
 
@@ -578,6 +642,7 @@ def run(
     run_date: str | None = None,
     problems: Sequence[str] = (),
     lake: Path | None = None,
+    golive: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
     """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
 
@@ -603,7 +668,7 @@ def run(
     if lake is not None and not build.servable:
         bm.clear_latest(lake)
     try:
-        row = decide(ops, build, run_date=run_date, manifest_sha256=sha)
+        row = decide(ops, build, run_date=run_date, manifest_sha256=sha, golive=golive)
     except GateStateUnreadable as e:
         if lake is not None:
             bm.clear_latest(lake)
@@ -615,10 +680,22 @@ def run(
         warn = f", with {len(build.warnings)} warning(s)" if build.warnings else ""
         return (
             True,
-            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.{where}",
+            f"Build {build.build_id} passed the gate{warn}; it is served once its release is uploaded.{where}"
+            + _golive_lines(golive),
         )
     kept = row["kept"] or "no release (none was served before)"
     return False, f"Build {build.build_id} is held: {row['reason'].rstrip('.')}. Still serving {kept}.{where}"
+
+
+def _golive_lines(golive: Mapping[str, Any] | None) -> str:
+    if not golive:
+        return ""
+    out = [
+        f"Live (passed the go-live checks): {', '.join(golive['live']) or 'none'}.",
+        f"Kept live until they pass, carried forward unchanged: {', '.join(golive['kept_until_passed']) or 'none'}.",
+    ]
+    out += [f"Not live, left out of the release: {k}: {'; '.join(v)}" for k, v in golive["not_live"].items()]
+    return "\n" + "\n".join(out)
 
 
 def run_confirm(

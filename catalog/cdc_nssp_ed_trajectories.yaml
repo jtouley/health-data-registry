@@ -16,6 +16,9 @@ licence:
   redistribution: true
   terms_url: https://www.usa.gov/government-works
 citation: "Centers for Disease Control and Prevention, National Syndromic Surveillance Program. NSSP Emergency Department Visit Trajectories by State and Sub State Regions - COVID-19, Flu, RSV, Combined. https://data.cdc.gov/d/rdmq-nq56 (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
 source:
   portal: socrata
   host: data.cdc.gov
@@ -54,8 +57,3 @@ contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
 semantic_model: semantic/cdc_nssp_ed_trajectories.yaml
 status: draft
 hosting: public
-# Every source gets staging, intermediate and mart models (docs/dev/README.md, Adding a dataset).
-dbt_models:
-  status: pending
-  tracked_in: "#283"
-  reason: "Staging and intermediate models exist; its mart is being built on branch feat/marts-a, pull request not yet open."
