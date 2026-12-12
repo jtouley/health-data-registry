@@ -14,7 +14,7 @@ name: Live publisher checks
 
 on:
   schedule:
-    # Daily 04:13 UTC: off the hour, after the nightly mutation run (02:41) and branch hygiene (03:41).
+    # Daily 04:13 UTC: off the hour, after branch hygiene (03:41).
     - cron: "13 4 * * *"
   workflow_dispatch:
 

@@ -7,7 +7,7 @@
 #
 # No CI run checks these (the maintainer's decision, 2 Dec 2026): time never decides a CI run. The nightly CI time
 # run (.github/workflows/ci-time.yml, scripts/ci_time.py) reads the "full" profile and files a job or run over its
-# budget as an issue. Mutation tests are not in CI: they run nightly (.github/workflows/mutation.yml).
+# budget as an issue. Mutation tests are not in CI: they are an optional manual run (.github/workflows/mutation.yml).
 #
 # Ratchet: a budget may only tighten. CI's own ratchet (scripts/ci_budget.py ratchet, in the Checks job) lets a
 # loosening through only in a pull request that changes this file alone, so the maintainer sees and approves just
