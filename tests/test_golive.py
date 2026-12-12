@@ -497,3 +497,65 @@ def test_a_carried_source_keeps_its_earlier_build_as_a_record_only(tmp_path: Pat
     assert (got["release_id"], got["run_date"]) == ("new", RUN) and (
         folder / "README.md"
     ).read_text() == "card"
+
+
+def _served(reg: Registry, live: dict[str, bool]) -> Registry:
+    """The registry with these datasets' go-live state set, so a test never depends on the readiness export."""
+    import dataclasses
+
+    gone = {i: dataclasses.replace(reg.get(i), golive=golive.GoLive(ok, () if ok else ("a test says so",)))
+            for i, ok in live.items()}  # fmt: skip
+    return dataclasses.replace(reg, datasets={**reg.datasets, **gone})
+
+
+def test_the_hosted_engine_answers_from_a_live_source_beside_one_not_live(tmp_path: Path) -> None:
+    """#713: on the hosted server (require_live) get_rate picked cdc_nndss_annual_tables, which isn't live, and
+    refused, though cdc_nndss_weekly (live) answers. A source not live is left out with a note naming it (hard rule
+    2) and the live one answers; with no live source the answer is the not_live refusal, never an empty answer."""
+    from health_data_registry import analysis
+    from tests.smoke.fixtures import build_journey
+
+    j = build_journey(tmp_path)
+    reg = _served(
+        j.registry, {"cdc_nndss_weekly": True, "cdc_nndss_annual_tables": False, "census_county_pop": True}
+    )
+    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False, require_live=True)
+    out = analysis.get_rate(
+        reg, eng, condition="Candida auris", year=2024, locations=["Michigan"], fmt="json"
+    )
+    assert isinstance(out, dict) and "refused" not in out, out
+    assert {r[11] for r in out["rows"]} == {"cdc_nndss_weekly"}
+    said = [n for n in out["notes"] if "cdc_nndss_annual_tables" in n]
+    assert said and "also matches this condition, but isn't live on this server yet" in said[0]
+    assert "just now" not in said[0] and "holds this" not in said[0]
+    two = analysis.compare_rates(reg, eng, condition="C. auris (clinical cases)", location="Michigan", year=2024,
+                                 other_year=2023, fmt="json")  # fmt: skip
+    # The fixture has no 2023 count, so compare_rates gives its own refusal, never not_live; beside a refusal the
+    # source not live is named without "left out of this answer" (there is no answer).
+    assert isinstance(two, dict) and two.get("refused") == "no_rate", two
+    unread = analysis.Unread()
+    unread.add(reg.get("cdc_nndss_annual_tables"), QueryRefused("not_live", "n"))
+    assert (
+        "also matches this condition, but isn't live on this server yet, so it wasn't read"
+        in unread.sentences()
+    )
+    assert "this answer" not in unread.sentences() and "left out of this answer" in unread.notes()[0]
+    only = analysis.get_rate(reg, eng, condition="Candida auris", year=2024, locations=["Michigan"],
+                             source_id="cdc_nndss_annual_tables", fmt="json")  # fmt: skip
+    assert isinstance(only, dict) and only.get("refused") == "not_live", only  # no live source: still refused
+
+
+def test_a_reason_that_may_clear_comes_before_not_live() -> None:
+    """Review of #726: a live source unreachable just now is never hidden behind "not live yet"."""
+    from health_data_registry.analysis import first_reason
+    from health_data_registry.published import _Run
+
+    not_live, busy = QueryRefused("not_live", "n"), QueryRefused("hub_unreachable", "h")
+    assert first_reason(first_reason(None, not_live), busy) is busy
+    assert first_reason(first_reason(None, busy), not_live) is busy
+    run = _Run()
+    run.first, run.saw_not_live = not_live, True
+    with pytest.raises(QueryRefused) as e:
+        run.refuse_if_none([])  # a published-figures answer with no row is the refusal, never empty
+    assert e.value is not_live
+    run.refuse_if_none([["a row"]])
