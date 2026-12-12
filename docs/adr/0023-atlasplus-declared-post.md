@@ -1,6 +1,7 @@
 # 0023. AtlasPlus: a declared POST on `dashboard_export`, id-list text values, and a read timeout per source
 
-- **Status:** Proposed
+- **Status:** Accepted (the maintainer's decision of 12 Dec 2026, given in chat: "accept ADR 0023"; recorded in
+  [#794](https://github.com/jtouley/health-data-registry/pull/794))
 - **Date:** 2026-12-12
 - **Number:** 0023, the next free number on 12 Dec 2026
 - **Amends:**
