@@ -1031,3 +1031,62 @@ def test_rates_refuse_counts_that_are_not_people(
     trend = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", fmt="json")
     assert {r[1] for r in trend["rows"]} == {"Legionellosis"}
     assert "Not fitted on rates: 'Legionellosis, Total' counts rabid animals, not people." in trend["notes"]
+
+
+# ---------------------------------------------------------------------------------- not a case rate (#753)
+
+
+def _counting(reg: Registry, measure: str) -> None:
+    """The fixture's case series, re-declared as counting deaths or hospitalized patients (same rows, same SQL)."""
+    for ds in reg:
+        for i, s in enumerate(ds.semantic.series):
+            if s.measure == "cases":
+                ds.semantic.series[i] = s.model_copy(update={"measure": measure})
+
+
+@pytest.mark.parametrize(
+    ("measure", "said"),
+    [
+        ("deaths", "'Salmonellosis' counts deaths, not cases, so its rates are death rates"),
+        ("hospitalized", "'Salmonellosis' counts only the patients who were hospitalized, so its rates are rates of "
+                         "hospitalized patients"),
+    ],
+)  # fmt: skip
+def test_age_adjust_says_a_death_or_hospitalized_rate_is_not_a_case_rate(
+    env: tuple[Registry, Engine], measure: str, said: str
+) -> None:
+    reg, eng = env
+    _counting(reg, measure)
+    out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2023, fmt="json")
+    assert out.get("rows"), out
+    [note] = [n for n in out["notes"] if n.startswith(said)]
+    assert "age-adjusted and crude" in note and "not case rates" in note
+
+
+@pytest.mark.parametrize(
+    ("measure", "said"),
+    [
+        ("deaths", "'Legionellosis' counts deaths, not cases, so a flag means more or fewer deaths than usual"),
+        ("hospitalized", "'Legionellosis' counts only the patients who were hospitalized, so a flag means more or "
+                         "fewer hospitalized patients than usual"),
+    ],
+)  # fmt: skip
+def test_check_signal_says_what_a_death_or_hospitalized_flag_means(
+    env: tuple[Registry, Engine], measure: str, said: str
+) -> None:
+    reg, eng = env
+    _counting(reg, measure)
+    out = analysis.check_signal(reg, eng, condition="legionellosis", location="Michigan", year=2024, week=20,
+                                fmt="json")  # fmt: skip
+    assert out.get("rows"), out
+    assert any(n.startswith(said) and "not more or fewer infections" in n for n in out["notes"]), out["notes"]
+    # check_signal compares counts and computes no rate, so it never calls its figure a rate.
+    assert not any("rate" in n for n in out["notes"] if n.startswith("'Legionellosis'"))
+
+
+def test_a_case_series_gets_no_not_a_case_note(env: tuple[Registry, Engine]) -> None:
+    reg, eng = env
+    out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2023, fmt="json")
+    sig = analysis.check_signal(reg, eng, condition="legionellosis", location="Michigan", year=2024, week=20,
+                                fmt="json")  # fmt: skip
+    assert not any("not cases" in n or "were hospitalized" in n for n in out["notes"] + sig["notes"])
