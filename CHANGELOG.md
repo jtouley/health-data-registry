@@ -789,6 +789,22 @@ names the other as left out (#713). Entries about CI, tests and how changes land
 - `age_adjust` also gives each age group's crude rate with an exact Poisson 95% interval, and the crude rate's
   interval for all ages, beside the age-adjusted rate. Where no population by age is loaded for the place or year,
   it says so (`no_population_by_age`) rather than that the age groups don't match.
+- New source, draft (contract not yet reviewed): `cdc_hiv_surveillance_report`, HIV diagnoses in 2024 and persons
+  living with diagnosed HIV at year-end 2024 for each state, DC and U.S. territory, counts and CDC's rates per
+  100,000, from Table 16 of CDC's NHSS data release workbook, read as config on the `https_file` type. Diagnoses
+  answer an HIV question; prevalence answers only a question about prevalence or people living with HIV. A rate
+  question reads CDC's own rate per 100,000, not one computed here. CDC's subtotal and total rows are marked and
+  never added. Mart `fct_cdc_hiv_surveillance_report`, generated from its model contract: every printed row kept,
+  each with its place level (state or DC, territory or freely associated state, CDC's subtotal or all-areas total)
+  and CDC's caution on any count under 12 beside the figure.
+- `https_file` reads a header printed over several rows (`header_rows_above`, a merged cell's text in every
+  column it spans), can number each row as metadata (`row_field`), and can carry a value printed above the header,
+  such as a title's year (`printed_fields`, a catalogued one-group pattern; no match refuses the file).
+- The tuberculosis data product: `contracts/products/tuberculosis.odps.yaml` answers "TB cases and rates, US to
+  Detroit, and abroad?" with two generated data product views: `tb_nndss_weekly` (the first port: NNDSS weekly
+  provisional TB cases) and `tb_us_reporting_areas` (CDC's verified annual TB cases and incidence rates by
+  reporting area, 2023 and 2024). The two are never added. Detroit and WHO's estimates abroad (read live, never
+  stored) join once the live read runs views (#589).
 
 ### Changed
 
@@ -879,6 +895,12 @@ names the other as left out (#713). Entries about CI, tests and how changes land
   reads "No checks written for this source run on these numbers". A column's values come from "this server's record
   of the source". A release passed for an earlier reading is "an earlier way of reading this source". `list_sources`
   and `list_caveats` describe review as whether "the project's maintainer has reviewed how its figures are read".
+- A catalog entry can keep a caveat to the condition it is about (`condition_caveats`, keyed by the condition a
+  series answers; a key no series answers is refused when the registry loads). `get_series` and
+  `get_aligned_with_gbd` carry it beside that condition's figures only. A legionellosis answer from NNDSS weekly no
+  longer carries the three C. auris caveats, and a C. auris screening answer no longer carries the caveat about the
+  2022 clinical restatement. `list_caveats`, `describe_dataset`, the hub dataset card and the Projects kit's card
+  still list every caveat, with each condition's own after the general ones (a changed order on the next card).
 
 ### Fixed
 
@@ -1128,6 +1150,16 @@ names the other as left out (#713). Entries about CI, tests and how changes land
 - Suggesting datasets for a long question is about ten times faster. The registry-wide reading of the question's
   condition words is done once per question, not once per source, so the time no longer grows with the square
   of the catalog's size.
+- Asking for the United States with a CDC ABCs count of cases or deaths (pneumococcal, group A strep,
+  meningococcal) no longer gets an answer that contradicts itself. The count may be CDC's national estimate (#683),
+  so the answer now says "it is not shown as the figure for the United States, since the publisher does not say
+  that it is", instead of "not for United States". A state is still told nothing is shown for it (#747).
+- The group A strep count labels drop "areas or US estimate not stated", which the place shown beside them
+  already says.
+- `age_adjust` and `check_signal` now say when a figure counts deaths or hospitalized patients rather than cases, as
+  `get_rate`, `compare_rates` and `get_trend` already did (#753). An age-adjusted rate of deaths is named a death
+  rate, and one of hospitalized patients a rate of hospitalized patients, never a case rate. A signal on such a
+  series means more or fewer deaths or hospitalized patients than usual for those weeks, not more cases.
 
 [Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
