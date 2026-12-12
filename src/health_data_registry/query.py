@@ -72,6 +72,8 @@ NEXT_STEPS: dict[str, str] = {
     "too_few_points": "Ask for a longer span of years, or use get_series to read the counts.",
     "would_combine_rates": "Use describe_dataset to see the filters, and ask for one published group at a time.",
     "publisher_unreachable": "Try again in a few minutes.",
+    "publisher_too_slow": "Try again in a few minutes, or ask about this source alone, which gives it the whole "
+    "time one answer has.",
     "publisher_bad_table": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "quality_not_run": "Try again later; if it keeps happening, run the Something's wrong helper.",
     "needs_single_value": "Ask for the year's total, or for one week.",
@@ -855,6 +857,25 @@ def _default_cache() -> Path:
     return cache_root()
 
 
+def _positive_env(name: str, default: float, *, whole: bool = False) -> float:
+    """A positive, finite number (a whole one when `whole`) from the environment, or the default when unset. It is
+    a limit: anything else would turn it off or break it, so it is refused in plain words rather than ignored."""
+    import math
+    import os
+
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value) or value <= 0 or (whole and not value.is_integer()):
+        need = "a whole number of at least 1" if whole else "a positive number"
+        raise ValueError(f"{name} must be {need}; got {raw!r}. Unset it to use {default:g}.")
+    return value
+
+
 @dataclass
 class Engine:
     """One in-memory DuckDB connection with every available source attached read-only, then locked down.
@@ -881,6 +902,11 @@ class Engine:
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
+    # Live reads refused in this call's prefetch_live (dataset id -> its refusal): raised when the source is read.
+    _prefetch_refused: dict[str, QueryRefused] = field(default_factory=dict)
+    # prefetch_live's bounds: each read's share of a call's deadline, and how many publisher hosts are read at once.
+    live_read_s: float = field(default_factory=lambda: _positive_env("HDR_LIVE_READ_S", 90.0))
+    live_workers: int = field(default_factory=lambda: int(_positive_env("HDR_LIVE_WORKERS", 4, whole=True)))
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
     )  # lake snapshots that failed their checks
@@ -1138,7 +1164,6 @@ class Engine:
 
     def _obtain(self, ds: Dataset) -> bool:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
-        from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.hub import HubError
 
         if self.require_live and not ds.golive.served_hosted:
@@ -1164,8 +1189,98 @@ class Engine:
             return True
         if not self.fetch_at_run_time:
             return False
+        if (refused := self._prefetch_refused.pop(ds.id, None)) is not None:
+            raise refused  # read just now beside the question's other live sources (prefetch_live), and refused
+        self._live[ds.id] = self._fetch_live(ds, fallback)
+        return True
+
+    def _needs_live_read(self, ds: Dataset) -> bool:
+        """A source read live from its publisher (a restricted licence, not a private store) that this question
+        would read afresh: nothing in memory, or what is held is stale or lacks the places asked."""
+        if not self.fetch_at_run_time or ds.entry.licence.redistribution or ds.entry.tier == "private":
+            return False
+        if self.require_live and not ds.golive.served_hosted:
+            return False  # refused by _obtain without a read
+        held = self._live.get(ds.id)
+        return held is None or not held.fresh() or not self._live_covers(ds, held)
+
+    def prefetch_live(self, datasets: Sequence[Dataset]) -> None:
+        """Read the live sources among `datasets` from their publishers at the same time, before a question reads
+        its sources one by one, so one slow publisher costs one read's time, not the sum of all of them.
+
+        Bounded three ways. Inside a call's deadline each read has at most live_read_s (HDR_LIVE_READ_S, default
+        90 s) of it, so a slow publisher is left out with its own plain refusal (publisher_too_slow) while the
+        others still answer; outside a deadline (stdio, the CLI) reads keep their own timeouts. At most
+        live_workers (HDR_LIVE_WORKERS, default 4) publisher hosts are read at once. And a host's sources are read
+        one after another by one worker, so two sources on one host never race its pace (crawl.Robots).
+
+        Only one source to read, nothing is done here: _obtain reads it as before, with the call's whole budget.
+        A read refused here is raised when that source is read (_obtain), so each tool reports it as it reports
+        any source that couldn't be read; the call's own deadline running out is raised at once.
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        from contextvars import copy_context
+
+        todo = [ds for ds in {d.id: d for d in datasets}.values() if self._needs_live_read(ds)]
+        if len(todo) < 2:
+            return
+        by_host: dict[str, list[Dataset]] = {}
+        for ds in todo:
+            by_host.setdefault(ds.entry.source.host, []).append(ds)
+        outcomes: dict[str, Any] = {}
+
+        def read_host(sources: list[Dataset]) -> None:
+            for ds in sources:
+                try:
+                    outcomes[ds.id] = self._fetch_live_bounded(ds)
+                except (QueryRefused, deadline.DeadlineExceeded) as e:
+                    outcomes[ds.id] = e
+
+        with ThreadPoolExecutor(
+            max_workers=min(len(by_host), self.live_workers), thread_name_prefix="live-read"
+        ) as pool:
+            # Each worker runs in its own copy of the caller's context: the deadline and the places asked.
+            futures = [pool.submit(copy_context().run, read_host, srcs) for srcs in by_host.values()]
+            for f in futures:
+                f.result()
+        read = False
+        for ds_id, got in outcomes.items():
+            if isinstance(got, deadline.DeadlineExceeded):
+                raise got  # the call's own budget ran out: its own plain message, no partial answer
+            if isinstance(got, QueryRefused):
+                self._prefetch_refused[ds_id] = got
+            else:
+                self._live[ds_id] = got
+                read = True
+        if read:
+            self._reconnect()
+
+    def _fetch_live_bounded(self, ds: Dataset) -> Any:
+        """_fetch_live within live_read_s of the call's deadline, when that is tighter than what is left of it."""
+        left = deadline.remaining()
+        if left is None or self.live_read_s >= left:
+            return self._fetch_live(ds)
+        try:
+            with deadline.call_deadline(self.live_read_s):
+                return self._fetch_live(ds)
+        except deadline.DeadlineExceeded as e:
+            if (deadline.remaining() or 0) <= 0:
+                raise  # the call's own budget ran out, not only this read's share of it
+            n = max(1, round(self.live_read_s))
+            raise QueryRefused(
+                "publisher_too_slow",
+                f"{ds.entry.publisher} didn't answer within {n} second{'s' if n != 1 else ''} for {ds.entry.title}, "
+                "which is read live from the publisher, so it was left out of this answer; other sources are not "
+                "affected.",
+            ) from e
+
+    def _fetch_live(self, ds: Dataset, fallback: str | None = None) -> Any:
+        """One live read of a source from its publisher, in memory (live.LiveTable); every failure but the call's
+        own deadline becomes a plain refusal (QueryRefused). `fallback` says why a private store's source is read
+        live instead."""
         from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
         from health_data_registry.crawl import fetcher, shared_robots
+        from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.live import asked_places, fetch_live, page_scope
 
         # One access policy per server process: two live sources on one host keep its pace between them.
@@ -1178,7 +1293,7 @@ class Engine:
                 table = replace(
                     table, manifest=replace(table.manifest, notes=[fallback, *table.manifest.notes])
                 )
-            self._live[ds.id] = table
+            return table
         except DeadlineExceeded:
             raise  # the hosted call's budget ran out: its own plain message, not "unreachable"
         except LiveReadTooLarge as e:
@@ -1213,7 +1328,6 @@ class Engine:
                 "publisher because its terms don't allow us to keep a copy."
             )
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
-        return True
 
     def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
         """A private-tier source's rows from its own store (local, then its private hub dataset), with a manifest

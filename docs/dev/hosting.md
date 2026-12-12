@@ -38,6 +38,8 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 | Limit | Setting (default) | Why |
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
+| One live read, when a question reads several live sources | `HDR_LIVE_READ_S` (90 s of the call's deadline) | a slow publisher is left out with its own reason, and the others still answer |
+| Publisher hosts read live at once | `HDR_LIVE_WORKERS` (4) | bounded threads; one host's sources are read one after another, so its pace holds |
 | One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, well under the cap below |
 | One tool result (backstop) | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result |
 | Tool calls per MCP session | `HDR_RATE_PER_SESSION` (30 a minute) | one conversation can't crowd out others |
@@ -58,6 +60,13 @@ answer would then be dropped instead of paged.
   clinician gets "This question needed more time than the hosted server allows…" with a next step. If a library
   call ignores the deadline, the guard answers anyway after the grace, and the engine is poisoned until that
   call ends (see Query isolation).
+- **Live reads in parallel:** when a question (`get_series`, `get_aligned_with_gbd`) matches two or more sources
+  read live from their publishers, they are read at the same time first (`Engine.prefetch_live`): one worker per
+  publisher host, at most `HDR_LIVE_WORKERS` at once, each read within `HDR_LIVE_READ_S` of the call's deadline.
+  A publisher slower than that is left out of the answer with its own plain reason (`publisher_too_slow`), beside
+  the other sources' rows; the call's own deadline running out still stops the whole answer. A question that reads
+  one live source gives it the whole deadline, as before, and outside a deadline (stdio, the CLI) reads keep their
+  own timeouts.
 - **Query isolation** ([isolation.py](../../src/health_data_registry/isolation.py), issue #64). Every query,
   `query_sql` and compiled metric SQL alike, runs in a child process forked from a preloaded forkserver: 40 to
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables

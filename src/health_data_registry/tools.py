@@ -2583,6 +2583,14 @@ def get_series(
     failed: set[str] = set()
     refused = False  # any series refused, its own source's other series included
     not_read: dict[str, str] = {}
+    # The live sources this question will read, read from their publishers at the same time first (bounded).
+    engine.prefetch_live(
+        [
+            ds
+            for ds, s in matches
+            if not (s.location_dimension is None and locations) and not_read_live(ds, locations) is None
+        ]
+    )
     for ds, s in matches:
         if ds.id in failed or ds.id in not_read:
             continue  # one refusal per source: its other series are never tried again in the same answer
@@ -2885,6 +2893,13 @@ def get_aligned_with_gbd(
         "Don't compare age-standardised GBD rates with crude or US 2000-standardised local rates.",
     ]
     skipped: set[str] = set()
+    engine.prefetch_live(
+        [
+            ds
+            for ds, s in matches
+            if not (s.location_dimension is None and locations) and not_read_live(ds, locations) is None
+        ]
+    )
     for ds, s in matches:
         xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
         if ds.id in skipped:
