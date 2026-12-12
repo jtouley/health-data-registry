@@ -1,0 +1,100 @@
+id: cdc_hiv_diagnoses_characteristics
+title: "HIV Diagnoses, Deaths, and Prevalence, 2020-2024 (NHSS data release): Table 1a, HIV diagnoses by year and selected characteristics, United States"
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention, Division of HIV Prevention (HIV Surveillance Branch)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hiv]
+years: {start: 2020, end: 2024}
+geography: [nation]
+shape: rate_table
+grain: "One row is one printed row of Table 1a (a sex, an age group at diagnosis, a race/ethnicity group, a transmission category within its sex and age heading, CDC's transmission subtotals, a region of residence, or the United States total) and one year from 2020 to 2024: HIV diagnoses in that year, as a count and CDC's rate per 100,000 (no rate for the transmission categories)."
+refresh: annual
+licence:
+  # The workbook and the page state no licence (read 2026-12-12); public-domain-us-federal is assumed from its
+  # being a CDC work (see the contract's openQuestions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. HIV diagnoses, deaths, and prevalence, 2020-2024. Published May 18, 2026. https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: https_file
+  host: www.cdc.gov
+  dataset: hiv-diagnoses-deaths-prevalence-2024-table-1a
+  # The data-release workbook the page links (read 2026-12-12); one sheet of it is read, by name.
+  landing_url: https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html
+  api_url: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
+  https_file:
+    format: xlsx
+    sheet: "Table 1a"
+    # The header is printed over two rows (row 2: the year, '2020 (COVID-19 pandemic)a' then '2021' to '2024', each
+    # over two columns; row 3: 'No.' and 'Rateb'), read as one label per column joined by ' | '. Column A has no
+    # label in either row: it holds the row labels, kept as characteristic.
+    header_row: 3
+    header_rows_above: 1
+    label_column: {field: characteristic}
+    # The notes, footnotes a to j and the blank rows after them end the sheet (read 2026-12-12): the
+    # contract's facts, not data.
+    skip_footer_rows: 13
+    # CDC prints rows alike ('     Subtotal' three times; 'Perinatalh', 'Otheri' and the injection drug use and
+    # heterosexual contact rows under both the male and the female heading), which only their row tells apart.
+    row_field: sheet_row
+    # The table's place is printed only in its title (row 1).
+    printed_fields:
+      - field: area
+        row: 1
+        pattern: "Table 1a\\. HIV diagnoses, by year of diagnosis and selected characteristics, 2020–2024—(United States)"
+    # CDC's headings in column A, a single space in every other cell (read 2026-12-12), listed exactly as printed,
+    # footnote letters included: the characteristic each section of rows is by, and inside 'Transmission
+    # categoryd' the sex and age heading each category sits under.
+    section_rows:
+      - field: characteristic_group
+        pattern: "Sex|Age at diagnosis \\(yr\\)|Race/ethnicityc|Transmission categoryd|Region of residencej"
+      - field: transmission_group
+        pattern: "(?:Male \\(≥\u200913 yrs at diagnosis\\)|Female \\(≥\u200913 yrs at diagnosis\\)|Child \\(<\u200913 yrs at diagnosis\\))"
+  extensions:
+    # Staging unpivots the five years (each a 'No.' and a 'Rateb' column) to one row per printed row and year, as a
+    # purely structural step; every value is copied as published. year_label keeps the year as printed, footnote
+    # included ('2020 (COVID-19 pandemic)a'); year holds its four digits.
+    - name: wide_to_long
+      hook: staging
+      args:
+        keep: [characteristic, characteristic_group, transmission_group, sheet_row, area]
+        stubs: [" | No.", " | Rateb"]
+        value_names: [diagnoses, diagnosis_rate]
+        key_field: year_label
+        key_first: true
+        key_pattern: "20[0-9]{2}(?: \\(COVID-19 pandemic\\)a)?"
+        # The sheet's own header (read 2026-12-12): five years, nothing else.
+        expected_keys: ["2020 (COVID-19 pandemic)a", "2021", "2022", "2023", "2024"]
+        key_part: {field: year, pattern: "([0-9]{4}).*"}
+codebook_url: https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html
+caveats:
+  - "CDC: 'The data for 2020, which coincided with the onset of the COVID-19 pandemic, should be interpreted with caution', and the pandemic's disruptions to testing, care and surveillance may affect the years after it too (the table's footnote a)."
+  - "CDC: 'Numbers less than 12, and rates and trends based on these numbers, should be interpreted with caution.'"
+  - "Rates are CDC's own, per 100,000 population. CDC calculates no rate by transmission category, for lack of denominator data, and prints '—' there (footnote b)."
+  - "CDC statistically adjusts transmission categories for missing risk-factor data, so they 'may not sum to column subtotals and total' (footnote d). CDC's subtotals and the Total sit beside the rows they total and are never added to them."
+  - "Race/ethnicity: persons who did not report Hispanic or Latino ethnicity were categorized by race; Hispanic/Latino persons can be of any race (footnote c)."
+  - "Diagnoses are by year of diagnosis and residence at diagnosis; because of reporting delays, about 81% of a year's diagnoses reach CDC within the year and about 98% by the end of the next (CDC's technical notes), so 2024 counts may rise in later releases."
+gbd:
+  location_column: area
+  causes:
+    - {condition: "HIV", cause: "HIV/AIDS", pathogen: null}
+conditions:
+  dimension: null
+  source: "The whole table is HIV infection: CDC's data release defines an HIV diagnosis as a diagnosis of HIV infection regardless of stage (stage 0, 1, 2, 3 [AIDS] or unknown), Technical Notes sheet of the 2024 workbook (read 12 Dec 2026)."
+  labels:
+    - "HIV"
+  aliases:
+    - alias: "HIV infection"
+      label: "HIV"
+      source: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx (Technical Notes: 'a diagnosis of HIV infection regardless of stage of disease'; read 2026-12-12)"
+      review: publisher_codebook
+contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
+semantic_model: semantic/cdc_hiv_diagnoses_characteristics.yaml
+status: draft
+hosting: public

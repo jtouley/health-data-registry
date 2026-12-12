@@ -8,11 +8,15 @@ the live read and the generated dbt staging model run the same SQL. No value is 
 Refused: a stub missing a key, or a column that looks like ``<stub><key>`` for a key ``expected_keys`` doesn't list
 (a renamed, missing or extra year). Declared cardinality: one input row makes ``len(expected_keys)`` rows.
 
-Three optional, structural settings, all off by default so a source that doesn't set them stages exactly as before:
+Four optional, structural settings, all off by default so a source that doesn't set them stages exactly as before:
 
 - ``key_first`` reads columns named ``<key><stub>`` instead: a header printed over two rows puts the year above
   each pair of columns (``2021 | No.``, ``2021 | Rate``), so the key comes first and each stub is the text after it.
 
+- ``key_part`` adds a column beside the key holding one part of it, the one group of a catalogued pattern matched
+  whole against each expected key (the year ``2020`` of the printed key ``2020 (COVID-19 pandemic)a``), worked out
+  once from ``expected_keys`` when the catalog loads, so the key itself stays exactly as printed. A key the pattern
+  doesn't match is refused then.
 - ``value_names`` names the column each stub's values land in (default: the stub itself). A table whose year columns
   are the bare year (``2001`` ... ``2024``) has the empty stub ``""``, which needs a name here.
 - ``split`` cuts one stub's text at a declared separator into two columns, both text exactly as published: what is
@@ -54,6 +58,18 @@ class Split(Strict):
         return self
 
 
+class KeyPart(Strict):
+    """One part of each key, in a column of its own: the one group of ``pattern`` matched whole against the key."""
+
+    field: str = Field(min_length=1)
+    pattern: str
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v, groups=1)
+
+
 class Args(Strict):
     keep: list[str] = Field(min_length=1)
     stubs: list[str] = Field(min_length=1)
@@ -65,6 +81,22 @@ class Args(Strict):
     )
     split: Split | None = None
     key_first: bool = False  # columns named <key><stub> (the year, then ' | No.'), not <stub><key>
+    key_part: KeyPart | None = None
+
+    def key_parts(self) -> dict[str, str]:
+        """Each expected key's part (``key_part``), worked out from the keys themselves; empty without one."""
+        if self.key_part is None:
+            return {}
+        out = {}
+        for k in self.expected_keys:
+            m = match_whole(self.key_part.pattern, k)
+            part = m.group(1) if m is not None else None
+            if not part:
+                raise ValueError(
+                    f"key_part's pattern doesn't read a part from the key {k!r}; every expected key needs one"
+                )
+            out[k] = part
+        return out
 
     def column(self, stub: str, key: str) -> str:
         """The input column holding ``stub``'s value for ``key``."""
@@ -75,6 +107,10 @@ class Args(Strict):
         if self.key_first:
             return field[: len(field) - len(stub)] if field.endswith(stub) else None
         return field[len(stub) :] if field.startswith(stub) else None
+
+    def part_fields(self) -> list[str]:
+        """The column ``key_part`` adds, if any: last, after the value columns."""
+        return [self.key_part.field] if self.key_part is not None else []
 
     def names(self) -> list[str]:
         """The column each stub's values land in."""
@@ -133,7 +169,8 @@ class Args(Strict):
             raise ValueError(
                 f"split names {self.split.value!r}, which is not a value column ({self.names()})"
             )
-        out = [*self.keep, self.key_field, *self.out_values()]
+        self.key_parts()  # every key has its part
+        out = [*self.keep, self.key_field, *self.out_values(), *self.part_fields()]
         if len(set(out)) != len(out):
             raise ValueError("the kept columns, key_field and the value columns each need their own name")
         return self
@@ -202,9 +239,30 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
         sql = _split_sql(args.split, sql)
     wide = {args.column(s, k) for k in args.expected_keys for s in args.stubs}
     kept = [f for f in fields if f not in wide]
+    taken = {f.casefold() for f in kept}
+    if args.key_field.casefold() in taken:
+        raise ExtensionLayoutRefused(
+            f"the file already has a column {args.key_field!r}, the name key_field gives each key; name it something else"
+        )
+    if args.key_part is not None:
+        name = args.key_part.field
+        if name.casefold() in taken:
+            # DuckDB would rename the added column (year_1) and the publisher's own column would be read in its place.
+            raise ExtensionLayoutRefused(
+                f"the file already has a column {name!r}, the name key_part gives the part of each key; name it "
+                "something else"
+            )
+        cases = " ".join(f"WHEN {_lit(k)} THEN {_lit(v)}" for k, v in args.key_parts().items())
+        unknown = _lit(f"a {args.key_field} has no key_part (it is not one of expected_keys)")
+        sql = f"(FROM {sql} SELECT *, CASE {_q(args.key_field)} {cases} ELSE error({unknown}) END AS {_q(name)})"
     return StagingStep(
         sql=sql,
-        fields=(*kept, args.key_field, *args.out_values()),
+        fields=(
+            *kept,
+            args.key_field,
+            *args.out_values(),
+            *args.part_fields(),
+        ),
         rows_per_row=len(args.expected_keys),
         key_fields=(args.key_field,),
     )

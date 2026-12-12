@@ -1,0 +1,64 @@
+# Hand-written dbt unit tests of cdc_hiv_diagnoses_characteristics: the generated staging pivot and typing (staging.typed_select and the
+# wide_to_long step), the generated total-row marker in the intermediate model, and the fact generated from its model
+# contract (fct_cdc_hiv_diagnoses_characteristics). One file per source, synthetic values only (hard rule 5).
+# Staging: one printed row becomes five, one per year, each with that year's count and rate; the year is kept as
+# printed (year_label) beside its four digits (year); CDC's '—' on a transmission category reads as an empty rate,
+# never zero; labels keep CDC's spaces. Intermediate: only CDC's subtotals and Total row are total rows. Fact: every
+# row is kept; the row level and CDC's caution on counts under 12 qualify a row and remove nothing.
+version: 2
+unit_tests:
+- name: stg_cdc_hiv_diagnoses_characteristics_makes_one_row_per_year_and_keeps_every_value
+  model: stg_cdc_hiv_diagnoses_characteristics
+  given:
+  - input: source('raw', 'cdc_hiv_diagnoses_characteristics')
+    format: sql
+    rows: |
+      select '5' as "sheet_row", 'Male ' as "characteristic", 'Sex' as "characteristic_group", NULL as "transmission_group", 'United States' as "area", 'u' as "document_url", 'd' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256", '25' as "2020 (COVID-19 pandemic)a | No.", '15.300000000000001' as "2020 (COVID-19 pandemic)a | Rateb", '29' as "2021 | No.", '17.8' as "2021 | Rateb", '30' as "2022 | No.", '18.600000000000001' as "2022 | Rateb", '31' as "2023 | No.", '18.9' as "2023 | Rateb", '30' as "2024 | No.", '18.2' as "2024 | Rateb"
+      union all
+      select '34', '     Injection drug usef', 'Transmission categoryd', 'Male (≥ 13 yrs at diagnosis)', 'United States', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1', '11', '—', '13', '—', '14', '—', '13', '—', '13', '—'
+  expect:
+    rows:
+    - {sheet_row: 5, year_label: "2020 (COVID-19 pandemic)a", year: 2020, characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 25, diagnosis_rate: 15.300000000000001}
+    - {sheet_row: 5, year_label: "2021", year: 2021, characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 29, diagnosis_rate: 17.8}
+    - {sheet_row: 5, year_label: "2022", year: 2022, characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 30, diagnosis_rate: 18.600000000000001}
+    - {sheet_row: 5, year_label: "2023", year: 2023, characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 31, diagnosis_rate: 18.9}
+    - {sheet_row: 5, year_label: "2024", year: 2024, characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 30, diagnosis_rate: 18.2}
+    - {sheet_row: 34, year_label: "2020 (COVID-19 pandemic)a", year: 2020, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 11, diagnosis_rate: null}
+    - {sheet_row: 34, year_label: "2021", year: 2021, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 13, diagnosis_rate: null}
+    - {sheet_row: 34, year_label: "2022", year: 2022, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 14, diagnosis_rate: null}
+    - {sheet_row: 34, year_label: "2023", year: 2023, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 13, diagnosis_rate: null}
+    - {sheet_row: 34, year_label: "2024", year: 2024, characteristic: "     Injection drug usef", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 13, diagnosis_rate: null}
+- name: int_cdc_hiv_diagnoses_characteristics_marks_only_subtotals_and_the_total
+  model: int_cdc_hiv_diagnoses_characteristics
+  given:
+  - input: ref('stg_cdc_hiv_diagnoses_characteristics')
+    rows:
+    - {characteristic: "Male ", sheet_row: 5, year_label: "2024"}
+    - {characteristic: "     Subtotal", sheet_row: 39, year_label: "2024"}
+    - {characteristic: "Northeast", sheet_row: 51, year_label: "2024"}
+    - {characteristic: "Total", sheet_row: 55, year_label: "2024"}
+  expect:
+    rows:
+    - {sheet_row: 5, is_total_row: false}
+    - {sheet_row: 39, is_total_row: true}
+    - {sheet_row: 51, is_total_row: false}
+    - {sheet_row: 55, is_total_row: true}
+- name: fct_cdc_hiv_diagnoses_characteristics_keeps_every_row_and_qualifies_it
+  model: fct_cdc_hiv_diagnoses_characteristics
+  given:
+  - input: ref('int_cdc_hiv_diagnoses_characteristics')
+    rows:
+    - {area: United States, year: 2024, year_label: "2024", characteristic: "Male ", characteristic_group: Sex, transmission_group: null, diagnoses: 300, diagnosis_rate: 18.2, sheet_row: 5, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: United States, year: 2024, year_label: "2024", characteristic: "     Otheri", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 4, diagnosis_rate: null, sheet_row: 44, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: United States, year: 2024, year_label: "2024", characteristic: "Asian", characteristic_group: Race/ethnicityc, transmission_group: null, diagnoses: 11, diagnosis_rate: 0.9, sheet_row: 25, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: United States, year: 2024, year_label: "2024", characteristic: "Multiracial", characteristic_group: Race/ethnicityc, transmission_group: null, diagnoses: 12, diagnosis_rate: 1.1, sheet_row: 30, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: United States, year: 2024, year_label: "2024", characteristic: "     Subtotal", characteristic_group: Transmission categoryd, transmission_group: "Male (≥ 13 yrs at diagnosis)", diagnoses: 304, diagnosis_rate: 21.6, sheet_row: 45, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: United States, year: 2024, year_label: "2024", characteristic: "Total", characteristic_group: Region of residencej, transmission_group: null, diagnoses: 385, diagnosis_rate: 11.3, sheet_row: 55, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {sheet_row: 5, condition: HIV, row_level: group, diagnoses: 300, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: false}
+    - {sheet_row: 44, condition: HIV, row_level: group, diagnoses: 4, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", diagnosis_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
+    - {sheet_row: 25, condition: HIV, row_level: group, diagnoses: 11, diagnoses_caution: "fewer than 12, interpret with caution (CDC)", diagnosis_rate_caution: "fewer than 12, interpret with caution (CDC)", is_total_row: false}
+    - {sheet_row: 30, condition: HIV, row_level: group, diagnoses: 12, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: false}
+    - {sheet_row: 45, condition: HIV, row_level: "transmission subtotal", diagnoses: 304, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: true}
+    - {sheet_row: 55, condition: HIV, row_level: "all persons, United States", diagnoses: 385, diagnoses_caution: "as published", diagnosis_rate_caution: "as published", is_total_row: true}
