@@ -9,6 +9,9 @@ margin after the separator MDHHS's server sends (U+FFFD); some cells print '*' o
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any
+
 YEARS = list(range(2001, 2025))
 INFECTIONS = ("Chlamydia", "Gonorrhea", "Primary &amp; Secondary Syphilis", "All Syphilis")
 PLACES = {
@@ -70,3 +73,12 @@ def url(area_type: str, area_code: str, statistic: str) -> str:
 def site_pages() -> dict[str, bytes]:
     """Every synthetic page, by the address the catalog's template names."""
     return {url(t, c, s): page(t, c, s) for (t, c) in PLACES for s in "NR"}
+
+
+def read_live(reg: Any) -> Any:
+    """The registry with mdhhs_sti_county read live from the publisher, as it shipped before the maintainer's decision
+    of 11 Dec 2026 put it in a private store: the scoped live read (#593) stays a capability of any source that
+    declares page places, and this is the one source that does, so its tests run on this copy."""
+    ds = reg.datasets["mdhhs_sti_county"]
+    live = replace(ds, entry=ds.entry.model_copy(update={"private_store": False}))
+    return replace(reg, datasets={**reg.datasets, "mdhhs_sti_county": live})
