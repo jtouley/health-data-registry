@@ -67,8 +67,9 @@ of at least 2,000. The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_
   its query reads, clears its environment (no Space secret reaches it), sends its stdout and stderr to
   `/dev/null`, attaches the snapshot files read-only, sets `RLIMIT_AS` (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0
   and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON reply (never pickle) over a pipe, with
-  every row and no size cap: the child builds the reply inside its own `RLIMIT_AS`, so no reply is larger than
-  that allows. `RLIMIT_FSIZE` 0 stops a file growing, not
+  every row: the child builds the reply inside its own `RLIMIT_AS`, so no honest reply is larger than
+  `HDR_QUERY_MEMORY_MB`, and the server reads at most that much (a reply over it is an engine fault, never a cut
+  answer). `RLIMIT_FSIZE` 0 stops a file growing, not
   being opened, so verified hub files are also made read-only in the cache. At the deadline the child is
   SIGKILLed (through a pidfd on Linux), whatever it is doing: one long `lpad` or `repeat` call that
   `con.interrupt()` can't stop is killed too. A wait that runs out is reported as too slow; a SIGKILL or SIGABRT
