@@ -488,7 +488,7 @@ def gated_out(
 def table_only_sources(registry: Registry, condition: str) -> list[str]:
     """Sources whose declarations name the condition but whose semantic model maps no series yet, so get_series
     can't read them and query_sql can: named so a question never misses them silently."""
-    named = conditions_named(registry, read_question(registry, condition))
+    named = condition_names_by_source(registry, read_question(registry, condition))
     return [
         f"{ds.id} ({ds.entry.title}) also reports this, but has no series get_series can read yet: query_sql can "
         f"read its table, {ds.id}"
@@ -805,7 +805,7 @@ def gbd_handoff(
 
 def _gbd_crosswalk_named(registry: Registry, text: str) -> list[tuple[str, str | None]]:
     """The GBD (cause, pathogen) pairs the catalogs' crosswalks declare for the conditions the words name."""
-    by_source = conditions_named(registry, read_question(registry, text))
+    by_source = condition_names_by_source(registry, read_question(registry, text))
     out: list[tuple[str, str | None]] = []
     for ds in registry:
         named = {norm_label(t) for t in by_source[ds.id]}
@@ -1590,11 +1590,17 @@ def condition_terms(ds: Dataset) -> list[str]:
 _STOP_STEMS = frozenset(_stem(w) for w in STOP_WORDS if len(w) > 1)
 
 
+def _distinctive_words(term: str) -> frozenset[str]:
+    """A condition name's distinctive words, stemmed: its words less the stop words."""
+    return frozenset(_words(term) - _STOP_STEMS)
+
+
 @functools.lru_cache(maxsize=8192)
 def _term_words(term: str) -> frozenset[str]:
-    """A condition name's distinctive words, stemmed. Cached: routing reads every source's names for every source,
-    and a name's words never change."""
-    return frozenset(_words(term) - _STOP_STEMS)
+    """_distinctive_words, cached: routing reads every source's names for every question, and a name's words never
+    change. A thin wrapper, so mutation tests reach the uncached body (mutmut leaves decorated functions alone);
+    tests/conftest.py clears the cache before each test, so each mutant runs it cold."""
+    return _distinctive_words(term)
 
 
 def _vocabulary(ds: Dataset) -> set[str]:
@@ -1607,7 +1613,7 @@ def _whole(ds: Dataset, q: Question) -> list[str]:
     ]
 
 
-def conditions_named(registry: Registry, q: Question) -> dict[str, list[str]]:
+def condition_names_by_source(registry: Registry, q: Question) -> dict[str, list[str]]:
     """The declared condition names a question names, per source id: whole (every distinctive word of the name is
     in it). Only when no source's name is named whole, a name holding every condition word of the question that any
     source's names use ("auris" in "C. auris" names "Candida auris, clinical"; "RSV" names "RSV-NET"). Words no
