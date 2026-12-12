@@ -286,9 +286,13 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
         ("get_trend", "failed:timeout", "<1s"): 1,
     }  # fmt: skip
     small = CallGuard(cfg(tmp_path, max_result_chars=10), metrics)
-    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire
-    assert small("x", lambda: "123456", "json") == "123456"  # over HDR_MAX_RESULT_CHARS: served whole
-    assert metrics.counts[("x", "answered", "<1s")] == 2
+    assert small("x", lambda: "12345", "csv") == "12345"  # 10 characters on the wire: exactly the mark
+    # Over the mark, the answer is served whole all the same (#780).
+    assert small("x", lambda: "123456", "csv") == "123456"
+    assert small("x", lambda: {"rows": ["123456"]}, "json") == {"rows": ["123456"]}
+    # The call's outcome is counted as ever; no outcome label says anything about its size.
+    assert metrics.counts[("x", "answered", "<1s")] == 3
+    assert not any(label.startswith("refused:too_large") for _t, label, _b in metrics.counts)
 
 
 def test_guard_waits_its_budget_for_the_engine_then_says_busy(tmp_path: Path) -> None:

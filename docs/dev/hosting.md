@@ -44,16 +44,18 @@ catalog. `control_plane/limits.yaml` is no longer read and goes in a pull reques
 | Limit | Setting (default) | Why |
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
-| One page of an answer | `HDR_PAGE_CHARS` (120,000) | claude.ai takes about 150,000 characters per result; a longer answer comes in pages, never cut |
-| Very large answer (a counter only) | `HDR_MAX_RESULT_CHARS` (140,000) | an answer over it is served whole and counted as `very_large` |
+| One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, under what claude.ai takes per result |
+| A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as `very_large` |
 | Request body | 1 MiB | a tool call is a few KB |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
 | Poisoned before the server restarts itself | `HDR_POISONED_EXIT_S` (900 s) | only a restart clears work that never ends |
 
 Every setting must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no deadline",
 and the server refuses to start with it (unset the variable to use the default). `HDR_PAGE_CHARS` is a whole number
-of at least 2,000. The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_RATE_KEYS` and
-`HDR_QUERY_RESULT_MB` are no longer read.
+of at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every page
+of a long answer would then be larger than claude.ai takes per result. That refuses a setting, never an answer.
+The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_RATE_KEYS` and
+`HDR_QUERY_RESULT_MB` are no longer read; the server logs a warning naming any that is still set.
 
 - **Deadline:** one budget per call caps every fetch, retry and hub download inside it. Without it a live WHO
   read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
@@ -101,6 +103,18 @@ of at least 2,000. The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_
   the rows to a CSV file or artifact, and provenance on every page. Pages are cut from estimated row sizes, then
   every page is measured and re-cut when one is over, so no page of two or more rows goes over `HDR_PAGE_CHARS`;
   a single row too long for any page comes whole, on a page of its own. Nothing is refused for its size.
+- **Large answers are served whole** (the maintainer's decision on #780). The hosted server never refuses an answer
+  for its length: one over `HDR_MAX_RESULT_CHARS` is sent with its notes (licence, provenance, caveats) moved before
+  its rows, so a client that cuts a long result keeps them, and its call is counted with its own outcome like any
+  other. `HDR_MAX_RESULT_CHARS` is a whole number of at least 2,000. Whether claude.ai cuts, drops or shows such an
+  answer is not yet checked end to end (#835).
+- **The accepted bound on one answer.** No size cap: how long one reply can be is bounded by what it reads. The
+  paged tools (`get_series`, `get_aligned_with_gbd`, `get_provenance`, `find_prior_work`, `query_sql` and the five
+  analysis tools) send at most `HDR_PAGE_CHARS` per call, with every row on later pages. The other tools
+  (`list_sources`, `list_caveats`, `describe_dataset`, `search_datasets`, `suggest_datasets` and the rest) answer
+  from the catalog, so their length grows with what is catalogued, not with what a caller asks; paging them is
+  #801. A query's reply from its engine process is read whole, up to the engine's own memory limit
+  (`HDR_QUERY_MEMORY_MB`). There is no rate limit.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
   (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret

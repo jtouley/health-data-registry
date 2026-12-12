@@ -392,6 +392,22 @@ def test_many_calls_wait_their_turn_instead_of_busy(tmp_path: Path) -> None:
     assert outs == ["ok"] * 20
 
 
+def test_a_long_answer_leads_with_its_notes(tmp_path: Path) -> None:
+    # Over the mark (#780), a client that cuts a long result keeps the notes: licence, provenance, caveats.
+    guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
+    rows = "a,b\n" + "1,2\n" * 300
+    csv_out = guard(
+        "get_series", lambda: rows + "\n# Licence of every source listed: x.\n# Source: y.\n", "csv"
+    )
+    assert csv_out == "# Licence of every source listed: x.\n# Source: y.\n\n" + rows
+    json_out = guard("get_series", lambda: {"columns": ["a"], "rows": [["1" * 600]], "notes": ["n"]}, "json")
+    assert isinstance(json_out, dict) and list(json_out) == ["notes", "columns", "rows"]
+    # Under the mark, the answer is as the tool gave it.
+    short = "a,b\n1,2\n\n# n\n"
+    assert guard("get_series", lambda: short, "csv") == short
+    assert hosted.notes_first("a,b\n1,2\n") == "a,b\n1,2\n"  # no notes: nothing to move
+
+
 def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:
     guard = CallGuard(cfg(tmp_path, tool_timeout_s=0.3), Metrics())
 
@@ -521,11 +537,16 @@ def test_a_limit_that_would_switch_itself_off_stops_the_server(
     assert HostedConfig().tool_timeout_s == 0.5
 
 
-def test_pages_need_no_result_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A page budget above HDR_MAX_RESULT_CHARS is fine: that is only a counter's boundary, never a cut."""
+def test_pages_must_fit_under_the_result_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page budget above HDR_MAX_RESULT_CHARS is a bad setting (every page would be over what claude.ai takes):
+    the server refuses to start. It refuses a setting, never an answer."""
     monkeypatch.delenv("HDR_PAGE_CHARS", raising=False)
-    hosted.check_limits(cfg(tmp_path))
-    hosted.check_limits(cfg(tmp_path, max_result_chars=119_999))
+    hosted.check_limits(cfg(tmp_path))  # the defaults: 120,000 per page under 140,000
+    hosted.check_limits(cfg(tmp_path, max_result_chars=120_000))  # exactly the mark still fits
+    with pytest.raises(
+        ValueError, match=r"HDR_PAGE_CHARS \(120,000\) is above HDR_MAX_RESULT_CHARS \(119,999\)"
+    ):
+        hosted.check_limits(cfg(tmp_path, max_result_chars=119_999))
     monkeypatch.setenv("HDR_PAGE_CHARS", "1999")
     with pytest.raises(ValueError, match=r"at least 2,000; got '1999'"):
         hosted.check_limits(cfg(tmp_path))

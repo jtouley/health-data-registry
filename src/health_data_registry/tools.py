@@ -37,6 +37,7 @@ from health_data_registry.query import (
     next_step_for,
 )
 from health_data_registry.registry import (
+    ATTRIBUTION_LICENCES,
     BREAKDOWN_AGE_GROUP,
     BREAKDOWN_RACE_ETHNICITY,
     BREAKDOWN_SEX,
@@ -1019,6 +1020,65 @@ def _gbd_causes_named(
 # ------------------------------------------------------------------------------------------ catalog tools
 
 
+# list_sources answers "what is loaded?" for the whole catalog, so each source is one short row of what a clinician
+# needs to choose one (#780): a short list is the better answer, and no length is enforced. Its address, fetch time,
+# where its data is served from, first raw file's sha256 and version stay on the row (hard rule 8); the licences
+# are named once in the notes.
+# get_provenance gives every file, its sha256 and how to cite the source; describe_dataset its conditions, columns
+# and caveats.
+LIST_SOURCES_COLUMNS = [
+    "source_id", "title", "agency", "years", "geography", "updated", "retrieved_at", "review", "live", "source_url",
+    "data_from", "audit_raw_sha256", "audit_snapshot_id", "audit_contract_version",
+]  # fmt: skip
+_LIVE_SHORT = {"live": "live", "grandfathered": "live, not yet passed", "not_live": "not yet live"}
+
+
+def _retrieved_at(engine: Engine | None, ds: Dataset) -> str:
+    """When the source was fetched, to the second, as every result's retrieved_at gives it (hard rule 8)."""
+    if engine is None:
+        return ""
+    engine.connect()
+    m = engine.manifests.get(ds.id)
+    return str(m.retrieved_at)[:19] if m else "not fetched yet"
+
+
+def _audit_short(ds: Dataset, engine: Engine | None) -> tuple[str, str, str]:
+    """Hard rule 8 on one short row: the first raw file's sha256 (with how many more get_provenance lists), the
+    snapshot id and the contract version."""
+    m = None
+    if engine is not None:
+        engine.connect()
+        m = engine.manifests.get(ds.id)
+    if m is None:
+        return "not fetched yet", "not fetched yet", ds.contract.version
+    hashes = list(m.raw_sha256 or [])
+    sha = (hashes[0] + (f" (+{len(hashes) - 1} more)" if len(hashes) > 1 else "")) if hashes else _no_hash(m)
+    return sha, m.snapshot_id, m.contract_version
+
+
+def _licence_notes(listed: Sequence[Dataset]) -> list[str]:
+    """The licences, once each with the sources under it, in name order. A licence that forbids a copy always names
+    its sources and carries its terms' address, since those terms show with every result (hard rule 10). Only the
+    most common licence that allows a copy (ties broken by name) is named last, for every source not named above."""
+    by: dict[str, list[str]] = {}
+    copyable: set[str] = set()
+    for ds in listed:
+        lic = ds.entry.licence
+        # Terms that forbid a copy, or allow one only with attribution, carry their address (hard rule 10).
+        terms = not lic.redistribution or lic.id in ATTRIBUTION_LICENCES
+        name = f"{lic.plain_name} (terms: {lic.terms_url})" if terms else lic.plain_name
+        by.setdefault(name, []).append(ds.id)
+        if lic.redistribution:
+            copyable.add(name)
+    common = min(copyable, key=lambda n: (-len(by[n]), n)) if copyable else None
+    if common is not None and len(by) == 1:
+        return [f"Licence of every source listed: {common}."]
+    named = [f"Licence of {', '.join(ids)}: {name}." for name, ids in sorted(by.items()) if name != common]
+    if common is None:
+        return named
+    return [*named, f"Licence of every other source listed ({len(by[common])}): {common}."]
+
+
 def list_sources(
     registry: Registry,
     engine: Engine | None = None,
@@ -1027,7 +1087,7 @@ def list_sources(
     geography_level: str | None = None,
     fmt: Fmt = "csv",
 ) -> Out:
-    rows = []
+    rows, listed = [], []
     # Asked across every source, never one source at a time: no source is pinned here, so a gated series (a
     # wastewater level, a vaccination coverage) lists its source only for a question that uses its words.
     serving = {d.id for d, _ in series_for(registry, condition)} if condition else set()
@@ -1037,25 +1097,26 @@ def list_sources(
             continue
         if condition and ds.id not in serving:
             continue
+        listed.append(ds)
         rows.append(
-            [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
-             _freshness(engine, ds), e.status,
-             not_live_here_words(ds, "still needs: " + "; ".join(ds.golive.missing))
-             if not_live_here(ds, engine)
-             else ds.golive.summary(),
-             ds.contract.version,
-             engine.provenance(ds.id)["data_from"] if engine else "",
-             *provenance_fields(ds, engine).values()]
+            [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), e.refresh, _retrieved_at(engine, ds),
+             e.status,
+             not_live_here_words(ds) if not_live_here(ds, engine) else _LIVE_SHORT[ds.golive.status],
+             cite_url(ds),
+             engine.provenance(ds.id)["data_from"] if engine else "", *_audit_short(ds, engine)]
         )  # fmt: skip
     notes = (
         [
             "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
             "the publisher's files.",
             "live says whether the source has passed the go-live checks (three runs of new physicians' questions): "
-            "'live', 'live, not yet passed the go-live checks' (served as it was until it "
-            "passes), or 'not yet live' with what it still needs and, on the hosted server, where the publisher "
-            "has its figures. The hosted server serves only the first two.",
+            "'live', 'live, not yet passed' (served as it was until it passes), or 'not yet live' with, on the "
+            "hosted server, where the publisher has its figures. The hosted server serves only the first two; "
+            "list_caveats with a source_id says what a source still needs.",
             *([NOT_LIVE_HERE_NOTE] if any(not_live_here(registry.get(r[0]), engine) for r in rows) else []),
+            *_licence_notes(listed),
+            "One row per source. get_provenance gives each of a source's files with its sha256, and how to cite it; "
+            "describe_dataset its conditions, columns and caveats.",
         ]
         if rows
         else [
@@ -1064,21 +1125,7 @@ def list_sources(
             NO_DATA_HERE,
         ]
     )
-    cols = [
-        "source_id",
-        "title",
-        "publisher",
-        "years",
-        "geography",
-        "updated",
-        "last_fetched",
-        "review",
-        "live",
-        "contract_version",
-        "data_from",
-        *PROVENANCE_COLUMNS,
-    ]
-    return Result(cols, rows, notes).render(fmt)
+    return Result(LIST_SOURCES_COLUMNS, rows, notes).render(fmt)
 
 
 def search_datasets(

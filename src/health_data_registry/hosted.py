@@ -23,10 +23,11 @@ The same tools as the stdio server (server.build_server), with these rules on to
   cause and since when, and after HDR_POISONED_EXIT_S (900 s) the server exits so it can be started afresh.
 - Long answers come in pages (paging.py, in the tools layer, so stdio and the CLI page the same way): each page
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
-  exact call for the next page; a row too long for any page comes whole on a page of its own. No answer is cut
-  or refused for its size, and there is no rate limit (the maintainer's decision of 12 Dec 2026: "I'd prefer the
-  tool, through our validation always give an answer versus all these hard limits"). An answer over
-  HDR_MAX_RESULT_CHARS (default 140,000) is only counted, as very_large (below).
+  exact call for the next page; a row too long for any page comes whole on a page of its own. Every answer is
+  served whole, whatever its length, never refused for it (the maintainer's decision on #780), and there is no rate
+  limit (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give an
+  answer versus all these hard limits"). HDR_MAX_RESULT_CHARS (default 140,000) is about what claude.ai takes per
+  result: HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses no answer.
 - Fails closed under an egress proxy: with HDR_HTTPS_PROXY set, fetch.py's check against private or loopback
   addresses is advisory (the proxy does its own DNS lookup), so the server refuses to start unless
   HDR_PROXY_ENFORCES_ALLOWLIST=1 declares that the proxy itself allows only the catalogued publisher hosts on
@@ -117,8 +118,15 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 
 def check_limits(cfg: HostedConfig) -> None:
-    """Refuse to start on a page budget that isn't a whole number of at least MIN_PAGE_CHARS (paging.page_budget)."""
-    page_budget()  # raises on a bad HDR_PAGE_CHARS
+    """Refuse to start when a page would be over HDR_MAX_RESULT_CHARS, about what claude.ai takes per result (every
+    long answer would then come in pages too large for it). This refuses a setting, never an answer."""
+    budget = page_budget()  # raises on a bad HDR_PAGE_CHARS
+    if budget > cfg.max_result_chars:
+        raise ValueError(
+            f"HDR_PAGE_CHARS ({budget:,}) is above HDR_MAX_RESULT_CHARS ({cfg.max_result_chars:,}), so every page "
+            "of a long answer would be larger than claude.ai takes per result. Set HDR_PAGE_CHARS below "
+            "HDR_MAX_RESULT_CHARS, or unset both."
+        )
 
 
 # Settings the maintainer's decision of 12 Dec 2026 retired with the limits they set; no longer read.
@@ -500,6 +508,19 @@ def caps_report(lines: Iterable[str]) -> list[CapHits]:
 # ------------------------------------------------------------------------------------------- the guard
 
 
+def notes_first(out: Out) -> Out:
+    """The same answer with its notes before its rows: every key but columns and rows first in JSON, and in CSV the
+    closing block of '# ' note lines moved to the top (as a page's '# Page' line leads). Nothing is added or
+    dropped. An answer with no notes is returned as it is."""
+    if isinstance(out, dict):
+        grid: dict[str, Any] = {k: out[k] for k in ("columns", "rows") if k in out}
+        return {**{k: v for k, v in out.items() if k not in grid}, **grid}
+    rows, sep, notes = out.rpartition("\n\n# ")
+    if not sep:
+        return out
+    return f"# {notes}\n{rows}\n"
+
+
 BUSY = (
     "The hosted server is busy answering other questions and couldn't start this one in time, so no numbers "
     "are shown. Try again in a minute."
@@ -665,8 +686,12 @@ class CallGuard:
             box["status"], box["out"] = ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
         out: Out = box["out"]
         outcome, kind = box["status"]
+        # Served whole, whatever its length (#780): no answer is refused for its size. One over the mark puts its
+        # notes first, so a client that cuts a long result keeps the licence, provenance and caveats.
         size = wire_size(out)
-        self.metrics.record_shape(tool, list(box["reads"]), size, self.cfg.max_result_chars)  # served whole
+        self.metrics.record_shape(tool, list(box["reads"]), size, self.cfg.max_result_chars)
+        if size > self.cfg.max_result_chars:
+            out = notes_first(out)
         self.metrics.record(tool, outcome, kind, time.monotonic() - start)
         return out
 
