@@ -1104,7 +1104,7 @@ def _private_reg(*served: bool) -> list[SimpleNamespace]:
     return [
         SimpleNamespace(id=f"s{i}", entry=SimpleNamespace(private_store="records"), golive=SimpleNamespace(served_hosted=s))
         for i, s in enumerate(served)
-    ] + [SimpleNamespace(id="public_one", entry=SimpleNamespace(private_store=False),
+    ] + [SimpleNamespace(id="public_one", entry=SimpleNamespace(private_store=None),
                          golive=SimpleNamespace(served_hosted=True))]  # fmt: skip
 
 

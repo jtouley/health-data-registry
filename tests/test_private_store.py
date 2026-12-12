@@ -898,14 +898,18 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
     assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {"mdhhs_sti_county"}
 
 
-def test_removing_a_models_entry_never_moves_a_store_of_rows_to_records(reg: Registry) -> None:
+def test_a_dbt_models_entry_never_moves_a_store_of_rows_to_records(reg: Registry) -> None:
+    from pydantic import ValidationError
+
     from health_data_registry.registry import CatalogEntry
 
     # Before #768 a store of rows stayed one only because it declared `models` (or `dbt_models`): dropping it made
-    # the store read as records. Now the store says what it holds, so the entry is refused instead.
+    # the store read as records. Now the store says what it holds, so it stays a store of rows either way, and one
+    # that says nowhere where its models are is refused.
     entry = _entry(reg, "idweek_abstracts")
     entry.pop("models")
-    assert not CatalogEntry.model_validate(entry).models_in_memory
+    with pytest.raises(ValidationError, match="private_store: rows runs no models on a read"):
+        CatalogEntry.model_validate(entry)
     entry["dbt_models"] = {"status": "pending", "reason": "models on their way", "tracked_in": "#283"}
     assert not CatalogEntry.model_validate(entry).models_in_memory
 
@@ -962,7 +966,32 @@ def test_a_store_of_rows_records_its_kind_and_leaves_out_records(reg: Registry, 
         ({"store": "records"}, "records"),
         ({"pages": [{"url": "https://x"}]}, "records"),  # written before writers recorded their kind
         ({"rows": 3}, "rows"),
+        ({"store": "Rows"}, "Rows"),  # an unknown kind matches neither, so its partition is left out
     ],
 )
 def test_a_manifest_says_what_its_partition_holds(manifest: dict[str, Any], kind: str) -> None:
     assert private.stored_kind(manifest) == kind
+
+
+def test_an_answer_from_a_store_of_rows_names_a_partition_of_the_other_kind(
+    reg: Registry, tmp_path: Path
+) -> None:
+    ds = reg.get("idweek_abstracts")
+    private.write_rows(tmp_path, ds, "year=2025", [a_row(DOI_A)], complete=True)
+    private.write_rows(tmp_path, ds, "year=2024", [a_row(DOI_B, year=2024)], complete=True)
+    mpath = private.area(tmp_path, ds.id) / f"year=2024{private.MANIFEST_SUFFIX}"
+    mpath.write_text(json.dumps({**json.loads(mpath.read_text(encoding="utf-8")), "store": "records"}))
+    eng = Engine(registry=reg, lake=tmp_path, hub=None)
+    rows, m = eng._read_private(ds)
+    assert [r["doi"] for r in rows] == [DOI_A] and m.partial
+    assert any(
+        n.startswith("Part of the private copy (year=2024) was not used: stored as the publisher's")
+        for n in m.notes
+    )
+    # Every partition of the other kind: the notes say why, never that the rows are a sample.
+    mpath25 = private.area(tmp_path, ds.id) / f"year=2025{private.MANIFEST_SUFFIX}"
+    mpath25.write_text(json.dumps({**json.loads(mpath25.read_text(encoding="utf-8")), "store": "records"}))
+    rows, m = eng._read_private(ds)
+    assert rows == [] and m.partial
+    assert not any("sample harvest" in n for n in m.notes)
+    assert sum(n.startswith("Part of the private copy (") for n in m.notes) == 2

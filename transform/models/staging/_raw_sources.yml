@@ -8847,7 +8847,7 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar
@@ -9068,7 +9068,7 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar
@@ -9290,7 +9290,7 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar
@@ -9512,7 +9512,7 @@ sources:
       - volume
       - year
       live_only: false
-      private_store: true
+      private_store: rows
     columns:
     - name: abstract_licence
       data_type: varchar

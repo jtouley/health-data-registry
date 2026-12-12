@@ -139,8 +139,8 @@ def stored(registry: Registry) -> list[Dataset]:
 
 def live_only(registry: Registry) -> list[Dataset]:
     """The sources whose models run in memory on each read (CatalogEntry.models_in_memory): those read live from the
-    publisher on each question and never stored (ADR 0009), and private-store sources with models, read from their
-    own private store (private.py). dbt runs their models only on CI's synthetic fixture lake."""
+    publisher on each question and never stored (ADR 0009), and private stores of records (`private_store: records`),
+    read from their own private store (private.py). dbt runs their models only on CI's synthetic fixture lake."""
     return [ds for ds in registry if ds.entry.models_in_memory]
 
 
@@ -272,7 +272,7 @@ def raw_sources(registry: Registry) -> str:
                     f"{ds.id}: a private-tier source's store holds its contract's column names, so {renamed[0]} "
                     "can't declare another sourceField"
                 )
-            meta["private_store"] = True
+            meta["private_store"] = ds.entry.private_store  # what the store holds (#768), read by dbt_raw
         (private_tables if is_private(ds) else tables).append(
             {
                 "name": ds.id,

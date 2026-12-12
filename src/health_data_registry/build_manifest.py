@@ -187,7 +187,7 @@ def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for ds in private_tier(registry):
         try:
-            found = private.complete_partitions(lake, ds.id)
+            found = private.complete_partitions(lake, ds.id, kind=str(ds.entry.private_store))
         except (OSError, ValueError) as e:
             raise BuildManifestError(f"{ds.id}: its private store can't be pinned ({e})") from e
         out[ds.id] = {

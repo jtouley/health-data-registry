@@ -70,8 +70,9 @@ class PrivateRows:
     origin: str  # "local" or "hub"
     manifests: list[dict[str, Any]] = field(default_factory=list)  # one per partition (private.write_rows)
     revision: str | None = None  # the hub commit read (hub only)
-    # Partitions of a store of records left out of `rows`, each with why (_records_kept): a missing or mismatched
-    # manifest, another contract version, or a partition the catalog doesn't declare.
+    # Partitions left out of `rows`, each with why: for any store, one holding another kind than the catalog declares
+    # (_rows_kept, _records_kept); for a store of records, also a missing or mismatched manifest, another contract
+    # version, or a partition the catalog doesn't declare (_records_kept).
     skipped: list[tuple[str, str]] = field(default_factory=list)
 
     @property
@@ -391,10 +392,12 @@ class PrivateStoreChanged(PrivateRefused):
 @dataclass(frozen=True)
 class Partitions:
     """What a dbt build may read of one source's local private store: each partition read in full, with the sha256
-    of its bytes and its row count, and the partitions left out (a sample, or no manifest)."""
+    of its bytes and its row count, and the partitions left out (a sample, no manifest, or another kind than the
+    store holds). `other_kind` names those of the last group, so a warning can say why."""
 
     read: list[dict[str, Any]]  # {"file": "<partition>.jsonl", "sha256": ..., "rows": ...}, in file order
     left_out: list[str]
+    other_kind: list[str] = field(default_factory=list)  # also in left_out
 
     @property
     def version(self) -> str:
@@ -405,18 +408,30 @@ class Partitions:
         return "private-" + hashlib.sha256(joined.encode()).hexdigest()[:12]
 
 
-def complete_partitions(lake: Path, source_id: str) -> Partitions:
+def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
     """The partitions of one source's local private store that a dbt build reads: only those whose manifest says
-    they were read in full, each with the sha256 of its bytes. Raises PrivateStoreChanged when a complete
-    partition's bytes don't match the sha256 its manifest records. Reads the local area only, never the hub."""
+    they were read in full and that hold `kind` (what the catalog declares the store holds, #768), each with the
+    sha256 of its bytes. Raises PrivateStoreChanged when a complete partition's bytes don't match the sha256 its
+    manifest records. Reads the local area only, never the hub."""
+    if kind not in _KIND_WORDS:
+        # Only a dbt build or a pin reaches this, never a question: a raw source or catalog entry gone wrong.
+        raise ValueError(
+            f"{source_id}: {kind!r} is not a kind of private store (records or rows), so nothing of it is read; "
+            "regenerate the raw sources (make contracts)"
+        )
     folder = area(lake, source_id)
     read: list[dict[str, Any]] = []
     left_out: list[str] = []
+    other_kind: list[str] = []
     for path in sorted(folder.glob("*.jsonl")) if folder.is_dir() else []:
         partition = path.name.removesuffix(".jsonl")
         manifest = read_manifest(folder, partition)
         if manifest is None or manifest.get("complete") is not True:
             left_out.append(partition)
+            continue
+        if stored_kind(manifest) != kind:  # never pinned or built as the kind the store holds
+            left_out.append(partition)
+            other_kind.append(partition)
             continue
         sha = sha256_file(path)
         if not isinstance(manifest.get("sha256"), str):
@@ -431,10 +446,10 @@ def complete_partitions(lake: Path, source_id: str) -> Partitions:
                 "again"
             )
         read.append({"file": path.name, "sha256": sha, "rows": manifest.get("rows")})
-    return Partitions(read, left_out)
+    return Partitions(read, left_out, other_kind)
 
 
-# Why a partition of a store of records is left out of a read (_records_kept), in plain words for the answer's notes.
+# Why a partition is left out of a read (_records_kept, _rows_kept), in plain words for the answer's notes.
 Keep = Callable[
     [str, "dict[str, Any] | None", str], "str | None"
 ]  # (partition, manifest, sha256 of the bytes)

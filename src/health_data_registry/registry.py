@@ -851,6 +851,17 @@ class CatalogEntry(_Strict):
         return self
 
     @model_validator(mode="after")
+    def _a_store_of_rows_says_where_its_models_are(self) -> CatalogEntry:
+        # A store of rows runs no models on a read; without `models: private_tier` or a dbt_models entry it would get
+        # none at all, and nothing would say so.
+        if self.private_store == "rows" and self.models is None and self.dbt_models is None:
+            raise ValueError(
+                "private_store: rows runs no models on a read, so it says where they are: models: private_tier, or a "
+                "dbt_models entry saying why it has none yet"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _a_store_of_records_has_its_models(self) -> CatalogEntry:
         if self.private_store == "records" and (self.dbt_models is not None or self.models is not None):
             raise ValueError(

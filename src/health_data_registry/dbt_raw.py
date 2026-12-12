@@ -250,21 +250,29 @@ def private_read_sql(files: Sequence[tuple[Path, str]], version: str, fields: Se
     return " ".join(parts)
 
 
-def private_load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tuple[str, str | None]:
+def private_load_sql(
+    lake: Path, dataset_id: str, fields: Sequence[str], *, kind: str
+) -> tuple[str, str | None]:
     """Without a pin: the SQL that reads a private-tier source's complete partitions from its local private store,
     and a plain warning when there is nothing to read or a partition was left out. Raises
     private.PrivateStoreChanged when a partition's bytes don't match its manifest."""
     from health_data_registry import private
 
     model = f"stg_{dataset_id}"
-    found = private.complete_partitions(lake, dataset_id)
+    found = private.complete_partitions(lake, dataset_id, kind=kind)
     folder = private.area(lake, dataset_id)
-    warning = (
-        f"{dataset_id}: partitions {', '.join(found.left_out)} were not read in full (a sample, or no manifest), so "
+    unread = [p for p in found.left_out if p not in found.other_kind]
+    warnings = [
+        f"{dataset_id}: partitions {', '.join(unread)} were not read in full (a sample, or no manifest), so "
         f"{model} leaves them out. Run the full harvest to include them."
-        if found.left_out
-        else None
-    )
+        if unread
+        else "",
+        f"{dataset_id}: partitions {', '.join(found.other_kind)} hold another kind than its private store holds "
+        f"({kind}), so {model} leaves them out. Harvest them again to include them."
+        if found.other_kind
+        else "",
+    ]
+    warning = " ".join(w for w in warnings if w) or None
     if not found.read:
         return empty_sql(fields), warning or (
             f"{dataset_id} has no private store on this machine at {folder}, so {model} is empty. Run its "
@@ -460,7 +468,9 @@ class Plugin(BasePlugin):
                     self.lake, source_config.identifier, fields, self.inputs, copies=self.copies
                 )
             else:
-                sql, warning = private_load_sql(self.lake, source_config.identifier, fields)
+                # transform_gen writes the store's declared kind on every private raw source (#768).
+                kind = source_config.meta.get("private_store")
+                sql, warning = private_load_sql(self.lake, source_config.identifier, fields, kind=str(kind))
             if warning:
                 print(f"WARNING: {warning}", file=sys.stderr)
             return self._con.cursor().sql(sql)
