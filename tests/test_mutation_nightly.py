@@ -1,4 +1,4 @@
-"""scripts/mutation_nightly.py: the nightly run's base, its survivor issues, and its gate check (which blocks nothing)."""
+"""scripts/mutation_nightly.py: the manual mutation run's base and its survivor issues (mutation tests gate nothing)."""
 
 from __future__ import annotations
 
@@ -208,95 +208,16 @@ def test_the_issues_command_checks_its_arguments_and_opens_nothing_without_survi
     assert "No survivors" in capsys.readouterr().out
 
 
-# gate ------------------------------------------------------------------------------------------------------------
-
-
-class Api:
-    def __init__(self, runs: list[dict[str, Any]], compare: dict[str, Any], issues: list[dict[str, Any]]):
-        self.runs, self.compare, self.issues = runs, compare, issues
-
-    def __call__(self, path: str) -> Any:
-        if "/actions/workflows/mutation.yml/runs?" in path:
-            assert "branch=main" in path and "status=completed" in path
-            return {"workflow_runs": self.runs}
-        if "/compare/" in path:
-            return self.compare.get(path.rsplit("/", 1)[1].split("...")[0], {"status": "diverged"})
-        if "/issues?" in path:
-            assert "labels=mutation-survivors" in path and "state=open" in path
-            return self.issues
-        raise AssertionError(path)
-
-
-def _run(head: str, conclusion: str = "success") -> dict[str, Any]:
-    return {
-        "id": 1,
-        "head_sha": head,
-        "conclusion": conclusion,
-        "html_url": RUN_URL,
-        "path": ".github/workflows/mutation.yml",
-    }
-
-
-def _files(*names: str) -> dict[str, Any]:
-    return {"status": "ahead", "files": [{"filename": n} for n in names]}
-
-
-@pytest.mark.parametrize(
-    ("runs", "compare", "issues", "ok", "says"),
-    [
-        ([_run(SHA)], {}, [], True, "Mutation gate passed"),
-        ([_run(OLD)], {OLD: _files("docs/x.md", "README.md")}, [], True, "Mutation gate passed"),
-        ([_run("c" * 40), _run(OLD)], {OLD: _files("README.md")}, [], True, "passed"),  # c: not an ancestor
-        ([_run(SHA, "failure")], {}, [], False, "ended 'failure'"),
-        ([_run(OLD)], {OLD: _files("src/health_data_registry/sql_guard.py")}, [], False, "changed after"),
-        (
-            [_run(OLD)],
-            {OLD: {"status": "ahead", "files": [{"filename": "a"}] * 300}},
-            [],
-            False,
-            "Could not tell",
-        ),
-        (
-            [_run(SHA)],
-            {},
-            [{"number": 3, "title": "Mutation survivors from #12"}],
-            False,
-            "Open survivor issue #3",
-        ),
-        ([], {}, [], False, "No completed nightly mutation run"),
-    ],
-    ids=[
-        "same-commit",
-        "docs-since",
-        "skips-other-branches",
-        "red",
-        "code-since",
-        "too-many-files",
-        "open-issue",
-        "none",
-    ],
-)
-def test_the_release_gate(
-    mn: ModuleType,
-    runs: list[dict[str, Any]],
-    compare: dict[str, Any],
-    issues: list[dict[str, Any]],
-    ok: bool,
-    says: str,
-) -> None:
-    passed, lines = mn.gate(Api(runs, compare, issues), REPO, SHA)
-    assert passed is ok
-    assert any(says in line for line in lines), lines
-
-
-def test_the_gate_fails_closed_on_any_error(mn: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_script_fails_closed_on_any_error(mn: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
     def broken(path: str) -> Any:
         raise OSError("api down")
 
-    assert mn.main(["gate", "--repo", REPO, "--sha", SHA], broken, lambda *a: None) == 1
+    assert mn.main(["base", "--repo", REPO], broken, lambda *a: None) == 1
     assert "::error::" in capsys.readouterr().out
     with pytest.raises(SystemExit):
-        mn.main(["gate", "--repo", REPO, "--sha", "main"], broken, lambda *a: None)
+        mn.main(
+            ["gate", "--repo", REPO, "--sha", SHA], broken, lambda *a: None
+        )  # no gate subcommand any more
 
 
 # wiring ----------------------------------------------------------------------------------------------------------
@@ -304,9 +225,19 @@ def test_the_gate_fails_closed_on_any_error(mn: ModuleType, capsys: pytest.Captu
 
 @reads_workflows
 def test_no_release_path_waits_for_mutation_tests() -> None:
-    # Mutation tests block nothing (hard rule 13, the maintainer's decisions of 2 Dec 2026): the hub publish, the
-    # v-tag release and the Space deploy never wait for a mutation run.
+    # Mutation tests gate nothing (hard rule 13; the maintainer's decision of 12 Dec 2026): the hub publish, the
+    # v-tag release and the Space deploy never wait for a mutation run, and no workflow but the manual one, and no
+    # local check but `make mutate` itself, runs mutation tests.
     wf = ROOT / ".github" / "workflows"
+    for path in sorted(wf.glob("*.y*ml")):
+        if path.name != "mutation.yml":
+            text = path.read_text(encoding="utf-8")
+            assert "scripts/mutate_changed.py" not in text and "scripts/mutation_nightly.py" not in text, (
+                path.name
+            )
+    make = (ROOT / "Makefile").read_text(encoding="utf-8")
+    (check,) = [line for line in make.splitlines() if line.startswith("check:")]
+    assert "mutate" not in check.split("##")[0]
     for name, job in [("release.yml", "build"), ("deploy-space.yml", "deploy"), ("refresh.yml", "publish")]:
         text = (wf / name).read_text(encoding="utf-8")
         jobs = yaml.safe_load(text)["jobs"]
@@ -353,6 +284,8 @@ def test_no_release_path_waits_for_mutation_tests() -> None:
 @reads_workflows
 def test_the_nightly_workflow_is_main_only_and_writes_issues_in_one_job() -> None:
     data = yaml.safe_load((ROOT / ".github" / "workflows" / "mutation.yml").read_text(encoding="utf-8"))
+    # An optional manual run, no schedule (the maintainer's decision of 12 Dec 2026). PyYAML reads `on:` as True.
+    assert set(data[True]) == {"workflow_dispatch"}
     assert data["permissions"] == {"contents": "read"}
     assert data["concurrency"]["cancel-in-progress"] is False
     jobs = data["jobs"]

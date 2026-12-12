@@ -87,7 +87,9 @@ def test_the_committed_budgets_fit_the_three_minute_pr_target(budget: ModuleType
     assert data["pr"]["run"] <= 180
     for profile in data.values():  # every job on the critical path fitting its budget fits the run's
         assert _critical_path_budget(profile["jobs"]) <= profile["run"]
-    assert not any("Mutation" in job for p in data.values() for job in p["jobs"])  # mutation runs nightly
+    assert not any(
+        "Mutation" in job for p in data.values() for job in p["jobs"]
+    )  # mutation runs only by hand
 
 
 def _job(name: str, ran: int, queued: int = 5, **over: Any) -> dict[str, Any]:

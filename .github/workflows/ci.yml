@@ -7,7 +7,7 @@ name: CI
 #   before the merge.
 # - merge_group (the merge queue), push to main, nightly and by hand: everything, tests on 3.12 and 3.13 with the
 #   coverage floor.
-# Mutation tests are not part of CI: they run nightly on main (.github/workflows/mutation.yml; hard rule 13).
+# Mutation tests are not part of CI: they are an optional manual run (.github/workflows/mutation.yml; hard rule 13).
 # The one required check is "CI result": it passes only when every job the changes job selected passed and every
 # other job was skipped for a reason it knows. Time never decides it: no job here measures time. The nightly
 # .github/workflows/ci-time.yml reads main's recent run times and files a regression as an issue.

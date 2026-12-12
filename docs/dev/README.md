@@ -30,7 +30,7 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
-| `make check` | `lint`, `typecheck`, `test` and `mutate`: the quick local loop, not all of CI |
+| `make check` | `lint`, `typecheck` and `test`: the quick local loop, not all of CI |
 | `make precheck` | Optional: the full CI run locally, plus a generated-files drift check, stopping at the first failure ([below](#the-pr-gate)) |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE` (default `origin/main`), as the PR check will run it, without the required-check rule ([below](#the-trusted-gate)) |
 | `make lint` / `make fmt` | Ruff lint and format check / fix |
@@ -38,7 +38,7 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist); fails under 85% (`COV_FLOOR`) |
 | `make test-network` | Live publisher tests in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan reference journey on a synthetic lake (marker `smoke`; see [Smoke journey](#smoke-journey)) |
-| `make mutate` | Mutation tests on the functions changed since `BASE` (default `origin/main`); fails under 70% killed (`MUTATION_FLOOR`) |
+| `make mutate` | Optional: mutation tests on the functions changed since `BASE` (default `origin/main`); fails under 70% killed (`MUTATION_FLOOR`); gates nothing |
 | `make docs` | Regenerate `docs/helpers.md` from `src/health_data_registry/helpers.py`, the tool lists from the server, and the one-click install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` in `pyproject.toml` |
 | `make refresh` | `health-data-registry refresh --all` into the local lake |
 | `make serve` | Run the MCP server on stdio |
@@ -133,7 +133,7 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
    before 9 Dec 2026 still has the old one, so remove it with `uv run pre-commit uninstall -t pre-push`. The tests,
    dbt (`make transform`) and the Projects kit (`make kit`) run only in CI. A merge commit runs no pre-commit hooks, so after merging main,
    running `make docs`, `make contracts` and `make contract-versions` by hand saves a red run. Mutation tests are
-   not in CI: they run nightly ([CI](#ci)); `make mutate` runs them locally.
+   not in CI: they are an optional manual run ([Manual mutation tests](#manual-mutation-tests)).
 
    **`make precheck`** is optional: the full CI run locally, stopping at the first failure:
    the contract-version check, all pre-commit hooks (actionlint with shellcheck included), lint, typecheck, tests
@@ -214,8 +214,8 @@ refuse the same way. Its three checks each load the whole registry, so they run 
 Python source waits for the slowest (about 3 seconds), not the sum.
 
 In CI only (too slow for a commit): the rest of the tests, the dbt build on the fixtures (`make transform`) and the
-Projects kit (`make kit`). Mutation tests block no commit or merge: they run nightly only
-([Nightly mutation tests](#nightly-mutation-tests)).
+Projects kit (`make kit`). Mutation tests block no commit or merge: they are an optional manual run
+([Manual mutation tests](#manual-mutation-tests)).
 
 Not checked by the hooks: CodeQL and the Python 3.13 leg of the tests (CI only), the test suite with its coverage
 floor (`make precheck` runs it), and the CI time budget, which measures CI's own runners.
@@ -362,9 +362,9 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   function of a new file. mutmut mutates function bodies only, so a change to a docstring or a comment makes no
   mutant, and the list names any changed module left with nothing to test. A survivor means the tests would not
   notice that change: add or sharpen a test, or explain why the mutant is equivalent. Every status but
-  `killed` (and `caught by type check`) lowers the score, `no tests` and `skipped` included. `make mutate` is part
-  of `make check`. CI runs the same check nightly on main, not on pull requests ([Nightly mutation
-  tests](#nightly-mutation-tests)), in shards: `--list` names the shards of the changed functions, one job per
+  `killed` (and `caught by type check`) lowers the score, `no tests` and `skipped` included. `make mutate` is optional
+  and not part of `make check`. The manual workflow runs the same check on main, never on pull requests ([Manual
+  mutation tests](#manual-mutation-tests)), in shards: `--list` names the shards of the changed functions, one job per
   shard runs mutmut (at most 6 at once), and "Mutation result" applies the 70% floor to the summed counts and lists
   every mutant not killed. The plan job resolves the base once and hands it to every shard, so they scope to the
   same functions. Each shard generates mutants for its own module only. It starts from mutmut stats (which tests
@@ -398,7 +398,7 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
 | Pull request, while main has no merge queue | Everything, as below: nothing else would run it before the merge |
 | Merge queue (`merge_group`), push to `main`, nightly, by hand | Everything: Checks with the kit and dbt, every test on Python 3.12 and 3.13 with the coverage floor |
 
-Mutation tests are in none of these: they run nightly on main ([Nightly mutation tests](#nightly-mutation-tests)).
+Mutation tests are in none of these: they are an optional manual run ([Manual mutation tests](#manual-mutation-tests)).
 
 - **Changes** (seconds): whether main has a merge queue (`scripts/merge_queue.py`: a `merge_queue` rule in effect
   on main; any doubt answers no) and what the change can affect.
@@ -466,7 +466,7 @@ maintainer to approve).
 
 **Probes.** `tests/ci_probes/probes.yml` is a fixed set of tiny synthetic changes (docs only, a contract, a function
 in sql_guard.py and in registry.py, an allowlist constant in sql_guard.py, a new file), each with the jobs it must
-select, whether the nightly mutation run would mutate it, and a time budget. `tests/test_ci_probes.py` checks every
+select, whether the manual mutation run would mutate it, and a time budget. `tests/test_ci_probes.py` checks every
 selection offline; `python scripts/ci_probe.py apply NAME` makes one in a checkout, for a live timing run on a
 draft PR.
 
@@ -495,9 +495,9 @@ result", so a queued revert waits for a check that never reports): (1) remove th
 the old required check names; (3) merge the revert. After turning the queue off for any reason, re-run CI on open
 pull requests before merging them: their narrowed runs relied on the queue.
 
-## Nightly mutation tests
+## Manual mutation tests
 
-`.github/workflows/mutation.yml` runs at 02:41 UTC on main, and by hand (Actions, Mutation, Run workflow). It
+`.github/workflows/mutation.yml` runs only by hand, on main (Actions, Mutation, Run workflow); it has no schedule. It
 mutates every function changed on main since the last green run (`scripts/mutation_nightly.py base`; before the
 first, since the commit that added the workflow). A dispatch may give an earlier base, never a later one, so no
 change is skipped. A red run never moves the base: the next run covers its range again.
@@ -511,10 +511,9 @@ change is skipped. A red run never moves the base: the next run covers its range
   function, or else its file. Kill each survivor with a test, or explain in the issue why it is equivalent, then
   close the issue. A closed issue that already lists the same survivors is not reopened.
 - **The run's own failure** (a red run) shows on the run, and the next run covers the same range.
-- **Mutation blocks nothing** (hard rule 13; the maintainer's decisions of 2 Dec 2026). No data refresh, hub
-  publish, v-tag release or Space deploy waits for a mutation run; survivors are followed up in their issues.
-  `scripts/mutation_nightly.py gate` still reports, by hand, whether the latest nightly run covering a commit is
-  green, no mutated file changed since and no survivor issue is open; no workflow runs it.
+- **Mutation gates nothing** (hard rule 13; the maintainer's decision of 12 Dec 2026: "Fix the mutation gate once and for all, just pull it as an optional run, no schedule."). No pull
+  request, merge, data refresh, hub publish, v-tag release or Space deploy waits for a mutation run or a survivor
+  issue, and `make check` does not run them; survivors are followed up in their issues.
 
 ## Smoke journey
 
