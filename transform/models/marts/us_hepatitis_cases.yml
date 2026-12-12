@@ -209,11 +209,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: us_hepatitis_cases_count_flag_filled
-        config:
-          severity: warn
   - name: count_status
     data_type: varchar
     description: 'Whether the count was published: ''published''; ''not published: '' and what CDC''s code means;
@@ -257,11 +252,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: us_hepatitis_cases_rate_flag_filled
-        config:
-          severity: warn
   - name: rate_status
     data_type: varchar
     description: 'Whether the rate was published: ''published''; ''not published: '' and what CDC''s code means;

@@ -304,6 +304,13 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
      finding says it may mislead, the answer says so in plain words, cites that source
      ([#225](https://github.com/jtouley/health-data-registry/issues/225)) and, where there is one, puts the figure
      without that problem beside it, described by what it is, never as the safer or right one (ADR 0004).
+   - How current the data is, the one narrowing (the maintainer's decision of 12 Dec 2026,
+     [ADR 0022](docs/adr/0022-data-currency-declared-observed-derived.md) section 4): an answer never volunteers
+     that a copy is overdue, wasn't refreshed or failed to update. Asked how current the data is or when the latest
+     data is out, it says "the registry's copy runs through <period>; <publisher> has published data through
+     <period>", the second date only where the publisher's own page, listing or API metadata states it, never
+     guessed, and nothing about fetch failures or check names; those details are in `describe_dataset` and
+     `get_provenance`.
    - One thing still blocks: a data check that never ran
      ([#222](https://github.com/jtouley/health-data-registry/issues/222)). That is about our own honesty, not
      deciding for physicians.

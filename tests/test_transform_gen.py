@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from datetime import date, timedelta
@@ -14,7 +15,13 @@ import yaml
 from health_data_registry import transform_gen as tg
 from health_data_registry.dbt_raw import PROVENANCE
 from health_data_registry.live import load_live
-from health_data_registry.registry import DUCKDB_TYPES, RegistryError, load_registry
+from health_data_registry.registry import (
+    DUCKDB_TYPES,
+    RegistryError,
+    UnknownDataset,
+    load_registry,
+    parse_contract,
+)
 from health_data_registry.staging import (
     SILVER_METADATA_KEY,
     ContractLayoutRefused,
@@ -320,10 +327,9 @@ def test_staging_yml_is_an_enforced_contract_with_tests_from_codes(tmp_path: Pat
     assert cols["cases"]["meta"]["source_field"] == "m1"
     assert cols["year"]["data_type"] == "integer"
     assert cols["rate_per_100k"]["data_type"] == "double"
-    filled, t = cols["cases_flag"]["data_tests"]
-    assert filled == {
-        "not_all_empty": {"name": "stg_toy_cases_cases_flag_filled", "config": {"severity": "warn"}}
-    }
+    # A flag column takes no fill-rate test: it is empty wherever the publisher flags nothing (a clean release), as
+    # quality.fill_rate_rules leaves it out on the read path.
+    (t,) = cols["cases_flag"]["data_tests"]
     assert t["accepted_values"]["arguments"] == {"values": ["-", "U"]}
     assert t["accepted_values"]["config"]["severity"] == "warn"
     assert t["accepted_values"]["name"] == "stg_toy_cases_cases_flag_codes"
@@ -1261,6 +1267,94 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
         ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
     ) in sql
+
+
+FLAG_MART = """\
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_flagged
+name: Fact - flagged toy
+version: 0.1.0
+status: draft
+schema:
+  - name: fct_flagged
+    physicalName: fct_flagged
+    physicalType: table
+    logicalType: object
+    description: "One row per toy row."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: source, value: toy_cases}
+      - {property: totalRows, value: none}
+    properties:
+      - {name: place, physicalType: VARCHAR, logicalType: string, required: true, description: "Place.",
+         customProperties: [{property: role, value: dimension}, {property: sourceField, value: reporting_area}]}
+      - {name: cases, physicalType: BIGINT, logicalType: integer, required: false, description: "Cases.",
+         customProperties: [{property: role, value: measure}]}
+      - {name: flag, physicalType: VARCHAR, logicalType: string, required: false, description: "The flag.",
+         customProperties: [{property: role, value: attribute}, {property: sourceField, value: cases_flag}]}
+      - {name: flag_meaning, physicalType: VARCHAR, logicalType: string, required: false, description: "Its meaning.",
+         customProperties: [{property: role, value: attribute}, {property: sourceField, value: cases_flag_meaning}]}
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None of its own (toy)."}}
+"""
+
+
+def test_a_flag_column_and_its_meaning_take_no_fill_rate_test_in_a_mart(tmp_path: Path) -> None:
+    # #644: a publisher's flag is empty wherever it flags nothing (CMS's national file: no footnotes), which is a
+    # clean release, not a renamed field; a measure beside it still takes its fill-rate test.
+    root = write_registry(tmp_path / "reg", contract=FLAGGED)
+    (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
+    (root / tg.MODEL_CONTRACTS / "fct_flagged.odcs.yaml").write_text(FLAG_MART, encoding="utf-8")
+    reg = load_registry(root)
+    contract = next(c for _p, c in tg.model_contracts(root) if c.id == "fct_flagged")
+    assert tg.mart_flag_columns(contract, reg) == {"flag", "flag_meaning"}
+    model = yaml.safe_load(tg.generate(reg)[tg.MODELS_DIR / "marts" / "fct_flagged.yml"])["models"][0]
+    tests = {c["name"]: str(c.get("data_tests")) for c in model["columns"]}
+    assert "not_all_empty" not in tests["flag"] and "not_all_empty" not in tests["flag_meaning"]
+    assert "fct_flagged_cases_filled" in tests["cases"]
+
+
+def test_mart_flag_columns_reads_a_column_by_its_own_name_and_needs_a_source(tmp_path: Path) -> None:
+    root = write_registry(tmp_path / "reg", contract=FLAGGED)
+    reg = load_registry(root)
+    doc = yaml.safe_load(FLAG_MART)
+    props = doc["schema"][0]["properties"]
+    # A column with no sourceField reads the source column of its own name.
+    props.append(
+        {
+            "name": "cases_flag",
+            "physicalType": "VARCHAR",
+            "logicalType": "string",
+            "required": False,
+            "description": "The flag, by its own name.",
+            "customProperties": [{"property": "role", "value": "attribute"}],
+        }
+    )
+    contract = parse_contract(doc, expected_id="fct_flagged")
+    assert tg.mart_flag_columns(contract, reg) == {"flag", "flag_meaning", "cases_flag"}
+    # A model with no source has no source flags.
+    no_source = copy.deepcopy(doc)
+    no_source["schema"][0]["customProperties"] = [
+        p for p in no_source["schema"][0]["customProperties"] if p["property"] != "source"
+    ]
+    assert tg.mart_flag_columns(parse_contract(no_source, expected_id="fct_flagged"), reg) == frozenset()
+    # An unknown source is refused in the registry's words, naming the dataset.
+    typo = copy.deepcopy(doc)
+    next(p for p in typo["schema"][0]["customProperties"] if p["property"] == "source")["value"] = "typo_id"
+    with pytest.raises(UnknownDataset, match="unknown dataset 'typo_id'"):
+        tg.mart_flag_columns(parse_contract(typo, expected_id="fct_flagged"), reg)
+
+
+def test_a_flag_without_listed_codes_has_no_meaning_column_to_leave_out(tmp_path: Path) -> None:
+    # The intermediate model adds <flag>_meaning only for a flag whose codes the contract lists.
+    no_codes = FLAGGED.replace(
+        "          - {property: flagCodes, value: {'-': no reported cases, U: unavailable}}\n", ""
+    )
+    assert no_codes != FLAGGED
+    reg = load_registry(write_registry(tmp_path / "reg", contract=no_codes))
+    contract = parse_contract(yaml.safe_load(FLAG_MART), expected_id="fct_flagged")
+    assert tg.mart_flag_columns(contract, reg) == {"flag"}
 
 
 def test_otherwise_warns_adds_a_warning_that_no_row_takes_the_fallback(tmp_path: Path) -> None:

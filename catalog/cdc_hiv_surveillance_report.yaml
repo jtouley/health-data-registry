@@ -1,0 +1,77 @@
+id: cdc_hiv_surveillance_report
+title: "HIV Diagnoses, Deaths, and Prevalence, 2020-2024 (NHSS data release): Table 16, diagnoses and prevalence by area of residence, 2024"
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention, Division of HIV Prevention (HIV Surveillance Branch)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hiv]
+years: {start: 2024, end: 2024}
+geography: [state]
+shape: rate_table
+grain: "One row is one area of residence (a state, the District of Columbia, a U.S. territory or freely associated state, or CDC's subtotal and total rows) with its HIV diagnoses in 2024 and persons living with diagnosed HIV at year-end 2024, each as a count and a rate per 100,000, for persons aged 13 and older, children under 13 and in total."
+refresh: annual
+licence:
+  # The workbook and the page state no licence (read 2026-12-05); public-domain-us-federal is assumed from its
+  # being a CDC work (see the contract's openQuestions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. HIV diagnoses, deaths, and prevalence, 2020-2024. Published May 18, 2026. https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html (accessed <retrieved_at>)."
+# APA 7 (data set): author, (n.d.), title [Data set], publisher, retrieval date and URL. <retrieved_at> is filled
+# from the snapshot's fetch time. No year is declared, so the citation carries the retrieval date, as every entry's does.
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: https_file
+  host: www.cdc.gov
+  dataset: hiv-diagnoses-deaths-prevalence-2024-table-16
+  # The data-release workbook the page links (read 2026-12-05); one sheet of it is read, by name.
+  landing_url: https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html
+  api_url: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
+  https_file:
+    format: xlsx
+    sheet: "Table 16"
+    # The sheet's header is printed over three rows (row 2: 'Diagnosis, 2024a' or 'Prevalence of diagnosed HIV,
+    # year-end 2024'; row 3: the age group; row 4: 'No.' or 'Rateb'), read as one label per column joined by ' | '.
+    header_row: 4
+    header_rows_above: 2
+    # Three note rows and a blank row end the sheet (read 2026-12-05); they are the contract's facts, not data.
+    skip_footer_rows: 4
+    # CDC prints two rows labelled 'Subtotal' (the 50 states and DC; the territories), which only their row tells apart.
+    row_field: sheet_row
+    # The table's years are printed only in its title (row 1).
+    printed_fields:
+      - field: diagnosis_year
+        row: 1
+        pattern: "Table 16\\. HIV diagnoses, ([0-9]{4}), and persons living with diagnosed HIV \\(prevalence\\), year-end [0-9]{4}, by area of residence.*"
+      - field: prevalence_year_end
+        row: 1
+        pattern: "Table 16\\. HIV diagnoses, [0-9]{4}, and persons living with diagnosed HIV \\(prevalence\\), year-end ([0-9]{4}), by area of residence.*"
+codebook_url: https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html
+caveats:
+  - "Diagnoses are by residence at diagnosis; prevalence (persons living with diagnosed HIV) is by most recent known address at the end of the year (CDC's notes)."
+  - "CDC: 'Prevalence data for 2024 should be interpreted with caution due to the use of preliminary death data for that year', and for Guam, Idaho and Utah because of incomplete reporting of deaths."
+  - "CDC: 'Numbers less than 12, and rates based on these numbers, should be interpreted with caution.'"
+  - "Diagnoses are by date of diagnosis; because of reporting delays, about 81% of a year's diagnoses reach CDC within the year and about 98% by the end of the next (CDC's technical notes), so 2024 counts may rise in later releases."
+  - "Rates are CDC's own, per 100,000, on the Census Bureau's Vintage 2024 estimates (International Data Base for the smaller territories). CDC's 'Subtotal' rows are the 50 states and DC, and the territories and freely associated states; 'Total' is both. They sit beside the areas they total and are never added to them."
+gbd:
+  location_column: area
+  causes:
+    - {condition: "HIV", cause: "HIV/AIDS", pathogen: null}
+conditions:
+  dimension: null
+  # Provenance: the table title and the technical notes in the workbook, read 2026-12-05.
+  source: "The whole table is HIV infection: CDC's data release defines an HIV diagnosis as a diagnosis of HIV infection regardless of stage (stage 0, 1, 2, 3 [AIDS] or unknown), Technical Notes sheet of the 2024 workbook (read 5 Dec 2026)."
+  labels:
+    - "HIV"
+  aliases:
+    - alias: "HIV infection"
+      label: "HIV"
+      source: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx (Technical Notes: 'a diagnosis of HIV infection regardless of stage of disease'; read 2026-12-05)"
+      review: publisher_codebook
+contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
+semantic_model: semantic/cdc_hiv_surveillance_report.yaml
+status: draft
+hosting: public

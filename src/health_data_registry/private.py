@@ -66,6 +66,9 @@ class PrivateRows:
     origin: str  # "local" or "hub"
     manifests: list[dict[str, Any]] = field(default_factory=list)  # one per partition (private.write_rows)
     revision: str | None = None  # the hub commit read (hub only)
+    # Partitions of a store of records left out of `rows`, each with why (_records_kept): a missing or mismatched
+    # manifest, another contract version, or a partition the catalog doesn't declare.
+    skipped: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def complete(self) -> bool:
@@ -218,6 +221,77 @@ def write_raw_private(lake: Path, ds: Dataset, fetches: Iterable[RawFetch]) -> N
             tmp.replace(target)
 
 
+def write_records(
+    lake: Path,
+    ds: Dataset,
+    partition: str,
+    records: Iterable[Mapping[str, Any]],
+    fetches: list[RawFetch],
+) -> int:
+    """Store one partition of a private-store source whose models run in memory (CatalogEntry.models_in_memory):
+    the publisher's records exactly as read (text or null, hard rule 15), keyed by the source's raw fields, replacing
+    the partition whole. The raw pages go to the source's owner-only raw area first, and the manifest, written last,
+    names every page's URL, sha256 and fetch time (hard rule 8), so a read from the store cites what was fetched.
+
+    A field the source doesn't read is refused, never stored, as is a value that isn't text (the raw layer keeps
+    what the publisher sent, as sent). Returns the number of records."""
+    from health_data_registry.staging import raw_fields
+
+    require_private(ds)
+    if not ds.entry.models_in_memory:
+        raise PrivateRefused(
+            "not_modelled",
+            f"{ds.id} has no models that run in memory, so its rows are stored by contract column (write_rows)",
+        )
+    if not _PARTITION.fullmatch(partition):
+        raise PrivateRefused("bad_partition", f"{partition!r} is not a partition name")
+    if not fetches:
+        raise PrivateRefused(
+            "no_pages", f"{ds.id}: a partition is stored only with the pages it was read from"
+        )
+    allowed = set(raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns})))
+    kept: list[dict[str, Any]] = []
+    for r in records:
+        extra = sorted(set(r) - allowed)
+        if extra:
+            raise PrivateRefused(
+                "undeclared_field",
+                f"{ds.id}: {', '.join(extra)} is not a field this source reads, so it is never stored",
+            )
+        if any(v is not None and not isinstance(v, str) for v in r.values()):
+            raise PrivateRefused(
+                "not_as_sent", f"{ds.id}: a record holds a value that isn't text, so nothing was stored"
+            )
+        # Only the fields the publisher sent: a field it dropped stays absent, so the read's layout check sees it
+        # (staging.absent_fields) as it would on a live read, never a null the store made up.
+        kept.append({k: r[k] for k in sorted(r)})
+    write_raw_private(lake, ds, fetches)
+    folder = _private_dir(area(lake, ds.id))
+    body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in kept)
+    manifest = {
+        "partition": partition,
+        "rows": len(kept),
+        "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+        "complete": True,
+        "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "contract_version": ds.contract.version,
+        "harvester_version": __version__,
+        "pages": [
+            {"url": f.url, "sha256": f.sha256, "retrieved_at": f.retrieved_at.astimezone(UTC).isoformat()}
+            for f in fetches
+        ],
+    }
+    tmp = folder / f".{partition}.jsonl.tmp"
+    tmp.write_text(body, encoding="utf-8")
+    tmp.chmod(0o600)
+    mtmp = folder / f".{partition}{MANIFEST_SUFFIX}.tmp"
+    mtmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    mtmp.chmod(0o600)
+    tmp.replace(folder / f"{partition}.jsonl")
+    mtmp.replace(_manifest_path(folder, partition))
+    return len(kept)
+
+
 def write_rows(
     lake: Path,
     ds: Dataset,
@@ -237,6 +311,11 @@ def write_rows(
     contract and harvester versions: its sha256 is the partition's version.
     """
     require_private(ds)
+    if ds.entry.models_in_memory:
+        raise PrivateRefused(
+            "records_only",
+            f"{ds.id}'s models run in memory over the publisher's records, so it stores records (write_records)",
+        )
     if not _PARTITION.fullmatch(partition):
         raise PrivateRefused("bad_partition", f"{partition!r} is not a partition name")
     keys = primary_key(ds)
@@ -343,18 +422,56 @@ def complete_partitions(lake: Path, source_id: str) -> Partitions:
     return Partitions(read, left_out)
 
 
-def _read_folder(folder: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+# Why a partition of a store of records is left out of a read (_records_kept), in plain words for the answer's notes.
+Keep = Callable[
+    [str, "dict[str, Any] | None", str], "str | None"
+]  # (partition, manifest, sha256 of the bytes)
+
+
+def _read_folder(
+    folder: Path, keep: Keep | None = None
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[tuple[str, str]]]:
     """Every partition's rows and its manifest (a partition with none gets one that isn't complete). The sha256
-    is always that of the bytes read, whatever the manifest says."""
+    is always that of the bytes read, whatever the manifest says. With `keep`, a partition it gives a reason for is
+    left out, and returned with that reason."""
     rows: list[dict[str, Any]] = []
     manifests: list[dict[str, Any]] = []
+    skipped: list[tuple[str, str]] = []
     for p in sorted(folder.glob("*.jsonl")):
         body = p.read_bytes()
-        rows += [json.loads(line) for line in body.decode("utf-8").splitlines() if line.strip()]
         partition = p.name.removesuffix(".jsonl")
-        m = read_manifest(folder, partition) or {"partition": partition, "complete": False}
-        manifests.append({**m, "sha256": hashlib.sha256(body).hexdigest()})
-    return rows, manifests
+        digest = hashlib.sha256(body).hexdigest()
+        found = read_manifest(folder, partition)
+        if keep is not None and (why := keep(partition, found, digest)) is not None:
+            skipped.append((partition, why))
+            continue
+        rows += [json.loads(line) for line in body.decode("utf-8").splitlines() if line.strip()]
+        m = found or {"partition": partition, "complete": False}
+        manifests.append({**m, "sha256": digest})
+    return rows, manifests, skipped
+
+
+def _records_kept(ds: Dataset) -> Keep:
+    """For a store of records (write_records): keep a partition only when its manifest is there, describes these
+    exact bytes (its pages are the answer's provenance, hard rule 8), was written under the current contract version
+    (hard rule 15: a raw-layer change is a re-pull), and names a partition the catalog declares. Anything else is
+    not held, so its place is read live or named as missing, never answered from a copy that may not be what it says."""
+    from health_data_registry.private_fill import parts
+
+    declared = {p.name for p in parts(ds)}
+
+    def keep(partition: str, manifest: dict[str, Any] | None, digest: str) -> str | None:
+        if partition not in declared:
+            return "a partition the catalog no longer declares"
+        if manifest is None:
+            return "stored without its manifest"
+        if manifest.get("sha256") != digest:
+            return "its rows don't match the manifest that names its pages"
+        if manifest.get("contract_version") != ds.contract.version:
+            return "stored for an earlier definition of this source's fields, so it is read again before it is used"
+        return None
+
+    return keep
 
 
 def require_private_repo(repo_id: str, api: Any) -> str | None:
@@ -416,10 +533,11 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     A hub dataset that isn't private is refused (PrivateRefused), never read.
     """
     require_private(ds)
+    keep = _records_kept(ds) if ds.entry.models_in_memory else None
     local = area(lake, ds.id)
     if local.is_dir() and any(local.glob("*.jsonl")):
-        rows, manifests = _read_folder(local)
-        return PrivateRows(rows, "local", manifests)
+        rows, manifests, skipped = _read_folder(local, keep)
+        return PrivateRows(rows, "local", manifests, skipped=skipped)
     repo = hf_repo(ds.id)
     token = os.environ.get(HF_TOKEN_ENV, "").strip()
     if repo is None or not token:
@@ -434,8 +552,10 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
         except Exception:  # noqa: BLE001 - gone, unreachable or not yet created: fall back to live links
             return None
         _hub_read_at[repo] = time.monotonic()
-    rows, manifests = _read_folder(cache) if cache.is_dir() else ([], [])
-    return PrivateRows(rows, "hub", manifests, _hub_revision.get(repo)) if rows else None
+    rows, manifests, skipped = _read_folder(cache, keep) if cache.is_dir() else ([], [], [])
+    if not rows and not skipped:
+        return None
+    return PrivateRows(rows, "hub", manifests, _hub_revision.get(repo), skipped)
 
 
 def contract_terms(ds: Dataset) -> dict[str, Any]:
@@ -461,7 +581,7 @@ def notes(ds: Dataset) -> list[str]:
     if terms.get("licenceNote"):
         licence += f": {terms['licenceNote']}"
     lines.append(licence)
-    lines += [f"{CAVEAT_NOTE}{c}" for c in e.caveats]
+    lines += [f"{CAVEAT_NOTE}{c}" for c in e.caveats]  # a condition's own caveats come with its answers only
     lines.append(
         "Suppression: "
         + (

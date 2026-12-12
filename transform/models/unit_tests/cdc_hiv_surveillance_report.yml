@@ -1,0 +1,55 @@
+# Hand-written dbt unit tests of cdc_hiv_surveillance_report: the generated staging typing (staging.typed_select),
+# the generated total-row marker in the intermediate model, and the fact generated from its model contract
+# (fct_cdc_hiv_surveillance_report). One file per source, synthetic values only (hard rule 5).
+# Staging: counts become whole numbers and CDC's single-space cells on its heading row for the territories read as
+# empty, never as zero. Intermediate: only CDC's Subtotal and Total rows are total rows. Fact: every printed row is
+# kept with its figures; the place level and CDC's caution on counts under 12 qualify a row and remove nothing.
+version: 2
+unit_tests:
+- name: stg_cdc_hiv_surveillance_report_reads_the_heading_rows_spaces_as_empty
+  model: stg_cdc_hiv_surveillance_report
+  given:
+  - input: source('raw', 'cdc_hiv_surveillance_report')
+    format: sql
+    rows: |
+      select 'Toy State' as "Area of residence", '10' as "Diagnosis, 2024a | Persons aged ≥ 13 years | No.", '2' as "Diagnosis, 2024a | Persons aged ≥ 13 years | Rateb", '0' as "Diagnosis, 2024a | Children (< 13 years) | No.", '0' as "Diagnosis, 2024a | Children (< 13 years) | Rateb", '10' as "Diagnosis, 2024a | Total | No.", '1.5' as "Diagnosis, 2024a | Total | Rateb", '100' as "Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | No.", '20' as "Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | Rateb", '1' as "Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | No.", '0.1' as "Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | Rateb", '101' as "Prevalence of diagnosed HIV, year-end 2024 | Total | No.", '15' as "Prevalence of diagnosed HIV, year-end 2024 | Total | Rateb", '5' as "sheet_row", '2024' as "diagnosis_year", '2024' as "prevalence_year_end", 'u' as "document_url", 'd' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'U.S. territories and freely associated states', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '57', '2024', '2024', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+  expect:
+    rows:
+    - {area: Toy State, diagnoses_total: 10, diagnoses_total_rate: 1.5, prevalence_children: 1, prevalence_total: 101, sheet_row: 5, diagnosis_year: 2024}
+    - {area: U.S. territories and freely associated states, diagnoses_total: null, diagnoses_total_rate: null, prevalence_children: null, prevalence_total: null, sheet_row: 57, diagnosis_year: 2024}
+- name: int_cdc_hiv_surveillance_report_marks_only_subtotal_and_total_rows
+  model: int_cdc_hiv_surveillance_report
+  given:
+  - input: ref('stg_cdc_hiv_surveillance_report')
+    rows:
+    - {area: Toy State, sheet_row: 5}
+    - {area: Subtotal, sheet_row: 56}
+    - {area: U.S. territories and freely associated states, sheet_row: 57}
+    - {area: Total, sheet_row: 66}
+  expect:
+    rows:
+    - {sheet_row: 5, is_total_row: false}
+    - {sheet_row: 56, is_total_row: true}
+    - {sheet_row: 57, is_total_row: false}
+    - {sheet_row: 66, is_total_row: true}
+- name: fct_cdc_hiv_surveillance_report_keeps_every_row_and_qualifies_it
+  model: fct_cdc_hiv_surveillance_report
+  given:
+  - input: ref('int_cdc_hiv_surveillance_report')
+    rows:
+    - {area: Toy State, diagnoses_13_plus: 100, diagnoses_13_plus_rate: 5.0, diagnoses_children: 0, diagnoses_children_rate: 0.0, diagnoses_total: 100, diagnoses_total_rate: 4.0, prevalence_13_plus: 2000, prevalence_13_plus_rate: 90.0, prevalence_children: 12, prevalence_children_rate: 0.8, prevalence_total: 2012, prevalence_total_rate: 80.0, sheet_row: 5, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: Small Toy State, diagnoses_13_plus: 11, diagnoses_13_plus_rate: 1.0, diagnoses_children: 0, diagnoses_children_rate: 0.0, diagnoses_total: 11, diagnoses_total_rate: 0.9, prevalence_13_plus: 300, prevalence_13_plus_rate: 30.0, prevalence_children: 2, prevalence_children_rate: 0.1, prevalence_total: 302, prevalence_total_rate: 25.0, sheet_row: 6, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: Subtotal, diagnoses_13_plus: 111, diagnoses_13_plus_rate: 4.0, diagnoses_children: 0, diagnoses_children_rate: 0.0, diagnoses_total: 111, diagnoses_total_rate: 3.5, prevalence_13_plus: 2300, prevalence_13_plus_rate: 80.0, prevalence_children: 14, prevalence_children_rate: 0.7, prevalence_total: 2314, prevalence_total_rate: 70.0, sheet_row: 56, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: U.S. territories and freely associated states, diagnoses_13_plus: null, diagnoses_13_plus_rate: null, diagnoses_children: null, diagnoses_children_rate: null, diagnoses_total: null, diagnoses_total_rate: null, prevalence_13_plus: null, prevalence_13_plus_rate: null, prevalence_children: null, prevalence_children_rate: null, prevalence_total: null, prevalence_total_rate: null, sheet_row: 57, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: Guam, diagnoses_13_plus: 3, diagnoses_13_plus_rate: 2.0, diagnoses_children: 0, diagnoses_children_rate: 0.0, diagnoses_total: 3, diagnoses_total_rate: 1.9, prevalence_13_plus: 50, prevalence_13_plus_rate: 40.0, prevalence_children: 0, prevalence_children_rate: 0.0, prevalence_total: 50, prevalence_total_rate: 33.0, sheet_row: 59, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {area: Total, diagnoses_13_plus: 114, diagnoses_13_plus_rate: 3.9, diagnoses_children: 0, diagnoses_children_rate: 0.0, diagnoses_total: 114, diagnoses_total_rate: 3.4, prevalence_13_plus: 2350, prevalence_13_plus_rate: 79.0, prevalence_children: 14, prevalence_children_rate: 0.7, prevalence_total: 2364, prevalence_total_rate: 69.0, sheet_row: 66, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: true, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {area: Toy State, place_level: "state or DC", condition: HIV, diagnoses_total: 100, diagnoses_total_caution: "as published", diagnoses_children_caution: "fewer than 12, interpret with caution (CDC)", prevalence_total_caution: "as published", is_total_row: false}
+    - {area: Small Toy State, place_level: "state or DC", condition: HIV, diagnoses_total: 11, diagnoses_total_caution: "fewer than 12, interpret with caution (CDC)", diagnoses_children_caution: "fewer than 12, interpret with caution (CDC)", prevalence_total_caution: "as published", is_total_row: false}
+    - {area: Subtotal, place_level: subtotal, condition: HIV, diagnoses_total: 111, diagnoses_total_caution: "as published", diagnoses_children_caution: "fewer than 12, interpret with caution (CDC)", prevalence_total_caution: "as published", is_total_row: true}
+    - {area: U.S. territories and freely associated states, place_level: "heading, no figures", condition: HIV, diagnoses_total: null, diagnoses_total_caution: "as published", diagnoses_children_caution: "as published", prevalence_total_caution: "as published", is_total_row: false}
+    - {area: Guam, place_level: "territory or freely associated state", condition: HIV, diagnoses_total: 3, diagnoses_total_caution: "fewer than 12, interpret with caution (CDC)", diagnoses_children_caution: "fewer than 12, interpret with caution (CDC)", prevalence_total_caution: "as published", is_total_row: false}
+    - {area: Total, place_level: "all areas", condition: HIV, diagnoses_total: 114, diagnoses_total_caution: "as published", diagnoses_children_caution: "fewer than 12, interpret with caution (CDC)", prevalence_total_caution: "as published", is_total_row: true}
