@@ -56,6 +56,10 @@ from health_data_registry.contract_changes import (
 )
 from health_data_registry.registry import load_yaml
 
+# The limits config: nothing reads it since the maintainer's decision of 12 Dec 2026 removed the hosted rate limits.
+# It is still kept in pull requests of its own until a pull request that changes nothing else removes it.
+LIMITS_CONFIG = PurePosixPath("control_plane/limits.yaml")
+
 
 def _git(root: Path, *args: str) -> bytes:
     from health_data_registry.ratchet import _git as git  # the Trusted gate's one git reader (no GIT_* env)
@@ -132,14 +136,14 @@ def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) 
     """The change-class config, the owner-decision export, the go-live config and run export, and the limits config
     (control_plane/limits.yaml) and the tag rules (control_plane/research_tags.yaml) each change only in a pull
     request of their own."""
-    from health_data_registry import decisions, golive, limits, research_tags
+    from health_data_registry import decisions, golive, research_tags
 
     paths = sorted({p for _, p in changed})
     out = []
     export = decisions.EXPORT_DIR.as_posix()
     runs = golive.EXPORT_DIR.as_posix()
     golive_config = golive.CONFIG_PATH.as_posix()
-    limits_config = limits.CONFIG_PATH.as_posix()
+    limits_config = LIMITS_CONFIG.as_posix()
     tags_config = research_tags.CONFIG_PATH.as_posix()
     groups: dict[str, tuple[Callable[[str], bool], str]] = {
         CONFIG.as_posix(): (lambda p: p == CONFIG.as_posix(), "the change-class config"),
@@ -262,7 +266,7 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
     """(every problem, every notice) with the contract changes since `base`, in plain words. Decisions are checked
     against the contract texts in the history of HEAD and of each commit in `also_history` (what a merge being
     committed brings in, MERGE_HEAD, whose history HEAD does not hold yet)."""
-    from health_data_registry import decisions, golive, limits, research_tags
+    from health_data_registry import decisions, golive, research_tags
     from health_data_registry.registry import RegistryError, load_registry
 
     commit = _commit(root, base)
@@ -282,7 +286,7 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
             decisions.EXPORT_DIR.as_posix(): base_export is not None,
             golive.EXPORT_DIR.as_posix(): base_runs is not None,
             golive.CONFIG_PATH.as_posix(): show(root, commit, golive.CONFIG_PATH.as_posix()) is not None,
-            limits.CONFIG_PATH.as_posix(): show(root, commit, limits.CONFIG_PATH.as_posix()) is not None,
+            LIMITS_CONFIG.as_posix(): show(root, commit, LIMITS_CONFIG.as_posix()) is not None,
             research_tags.CONFIG_PATH.as_posix(): show(root, commit, research_tags.CONFIG_PATH.as_posix())
             is not None,
         },

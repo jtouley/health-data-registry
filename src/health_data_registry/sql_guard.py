@@ -265,7 +265,7 @@ def guard_sql(
     *,
     allowed_tables: Mapping[str, frozenset[str]],
     declared_joins: frozenset[frozenset[str]] = frozenset(),
-    max_rows: int | None = 5000,
+    max_rows: int | None = None,
     non_additive: Mapping[str, frozenset[str]] | None = None,
     additive: Mapping[str, Mapping[str, frozenset[str]]] | None = None,
     ordered: bool = False,
@@ -278,8 +278,8 @@ def guard_sql(
         allowed_tables: catalogued table (view) name -> its column names. Names compare
             case-insensitively, as DuckDB's do.
         declared_joins: pairs of table names a contract declares joinable.
-        max_rows: the most rows the outer query may return; a larger or missing LIMIT becomes this. None adds
-            no limit: every row is returned, and a LIMIT the query has is kept as written (query_sql, the
+        max_rows: the most rows the outer query may return; a larger or missing LIMIT becomes this. None (the
+            default) adds no limit: every row is returned, and a LIMIT the query has is kept as written (the
             maintainer's decision of 12 Dec 2026).
         non_additive: catalogued table name -> the columns whose values overlap or count different things
             (the semantic model's non_additive dimensions). A sum over such a table must filter each of them
