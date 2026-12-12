@@ -267,6 +267,12 @@ def _tokens(text: str) -> set[str]:
     return {w for w in words if w not in _STOP and len(w) > 1}
 
 
+def _subgroup_tokens(registry: Registry) -> set[str]:
+    """Every word the question vocabulary declares for a subgroup value (sex: women, men, female, male, ...)."""
+    words = registry.words.subgroup_words
+    return _tokens(" ".join(f"{v} {' '.join(ws)}" for kind in words.values() for v, ws in kind.items()))
+
+
 def _haystack(ds: Dataset) -> set[str]:
     e = ds.entry
     parts = [e.title, e.grain, " ".join(e.research_areas), e.agency, e.publisher]
@@ -1091,7 +1097,11 @@ def search_datasets(
     engine: Engine | None = None,
     fmt: Fmt = "csv",
 ) -> Out:
-    want = _tokens(topic)
+    asked = _tokens(topic)
+    # A subgroup's words ("women", "men": _question_words.yaml subgroup_words) say who a figure is for, not what it is
+    # about, so they never make a source match a topic; get_series' sex and age_group read them. A topic of those
+    # words alone is searched as written.
+    want = (asked - _subgroup_tokens(registry)) or asked
     ranked: list[tuple[int, str, list[Any]]] = []
     for ds in registry:
         e = ds.entry
@@ -2914,7 +2924,8 @@ def get_series(
             registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
         )
     matches = with_linked(registry, matches, measure)
-    notes: list[str] = _conditions_named(condition, matches, gated_hints(registry, condition, source_id))
+    hints = gated_hints(registry, condition, source_id)
+    notes: list[str] = _conditions_named(condition, matches, hints)
     # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
     asked = {
         k: str(v)
@@ -2937,7 +2948,8 @@ def get_series(
                 fmt,
                 refused="no_breakdown",
                 available=available,
-                nearest_served=split_notes[:8],
+                # The figures left out for the question's words come first: one may be published for the group.
+                nearest_served=[*hints, *split_notes][:8],
             )
         notes += split_notes
     columns = ["location", "year", "value", "lower", "upper", "observation_type", "period_status", "flag",

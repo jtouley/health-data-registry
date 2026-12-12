@@ -1783,6 +1783,10 @@ class Series(_Strict):
     # return it beside its figure; compare_rates, get_trend and check_signal leave it out, since a ratio, trend or
     # signal of a limit is not a finding about the figure.
     limit_of: str | None = None
+    # The one published group a count series counts in, as the publisher names it (e.g. "Female"), where its filters
+    # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
+    # since a group's count divided by everyone's population would understate its rate. None: the whole population.
+    count_of_group: str | None = None
 
     @field_validator("asked_with")
     @classmethod
@@ -1954,6 +1958,8 @@ class Breakdown(_Strict):
             .replace("{condition}", s.condition)
             .replace("{value}", value)
         )
+        if s.count_of_group is not None:  # a group's count, bound to another group, counts in that one
+            fields["count_of_group"] = value
         return Series(**fields)
 
 
@@ -2007,10 +2013,13 @@ class SemanticModel(_Strict):
     @model_validator(mode="after")
     def _breakdowns_apart(self) -> SemanticModel:
         """Two breakdowns on one column must differ in their grouping filters, so the labels read for one (a
-        question's match, or the labels a note lists) are never the other's."""
+        question's match, or the labels a note lists) are never the other's. Two that each name the metrics they
+        read (``metrics``), with none in common, are apart already: a series is bound by the one its metric names,
+        and its labels are read from its own rows."""
         for i, a in enumerate(self.breakdowns):
             for b in self.breakdowns[i + 1 :]:
-                if a.dimension == b.dimension and a.filters == b.filters:
+                own_metrics = bool(a.metrics) and bool(b.metrics) and not set(a.metrics) & set(b.metrics)
+                if a.dimension == b.dimension and a.filters == b.filters and not own_metrics:
                     raise ValueError(
                         f"breakdowns {a.by} and {b.by} both read {a.dimension} with the same filters; give each the "
                         "filter that picks its own grouping rows (e.g. the view column)"
@@ -2924,10 +2933,10 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles; a ``row_field``, each of an https file's ``printed_fields`` and each level of its
-    ``section_rows`` when the catalog names them) needs a contract column reading each, typed; a column a staging
-    step makes never takes one of those names; and a staging step that adds to the grain (wide_to_long's
-    ``key_field``) needs the contract's primary key to include it, so the staged model's
+    the source reconciles; a ``row_field``, an https file's ``member_field``, each of its ``printed_fields`` and
+    each level of its ``section_rows`` when the catalog names them) needs a contract column reading each, typed; a
+    column a staging step makes never takes one of those names; and a staging step that adds to the grain
+    (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
     from health_data_registry.adapters.extensions import resolved
@@ -2941,7 +2950,7 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
         added.append("failed_checks")
     cfg = entry.source.config()
     named = getattr(cfg, "added_fields", None)
-    if callable(named):  # https_file: row_field, printed_fields and section_rows, in one place
+    if callable(named):  # https_file: row_field, member_field, printed_fields and section_rows
         catalog_added = [str(f) for f in named()]
     else:
         row_field = getattr(cfg, "row_field", None)

@@ -3,7 +3,8 @@ version: 2
 models:
 - name: fct_cdc_sti_annual
   description: 'One row per published cell of cdc_sti_annual: every row of the latest load, none removed, none added.
-    Grain: infection x year, unique by the source contract''s error-level rule.'
+    Grain: spreadsheet x infection x year x sex x syphilis stage (sex and stage empty where a spreadsheet has none),
+    unique by the source contract''s error-level rule.'
   config:
     materialized: table
     contract:
@@ -13,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_sti_annual.odcs.yaml
     contract_id: fct_cdc_sti_annual
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -35,15 +36,32 @@ models:
       name: fct_cdc_sti_annual_candidate_key_holds
       arguments:
         columns:
+        - data_file
         - sti
         - year
+        - sex
+        - syphilis_stage
       config:
         severity: warn
   columns:
+  - name: data_file
+    data_type: varchar
+    description: 'The spreadsheet in CDC''s zip the row was read from (added by the adapter): cases by infection,
+      rates by sex for one infection, or syphilis cases by stage for one sex.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: data_file
+      unit: null
+      codes: []
+      missing_codes: []
+    constraints:
+    - type: not_null
   - name: sti
     data_type: varchar
-    description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, or Total syphilis (all stages and congenital
-      syphilis). The key to the condition dimension.'
+    description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital
+      syphilis) or Primary and secondary syphilis. Empty on the stage files'' rows, which are syphilis throughout.
+      The key to the condition dimension.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -51,8 +69,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_sti_annual_sti_filled
+        config:
+          severity: warn
   - name: year
     data_type: varchar
     description: The year as CDC wrote it, kept as text; '2024*' carries CDC's provisional mark.
@@ -108,9 +129,42 @@ models:
         value: USA
     constraints:
     - type: not_null
+  - name: sex
+    data_type: varchar
+    description: 'The sex as CDC writes it: Men, Women or Total in the rate files (Total includes cases with missing
+      information on sex), Female or Male in the stage files; empty on the cases file''s rows.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: sex
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_sti_annual_sex_filled
+        config:
+          severity: warn
+  - name: syphilis_stage
+    data_type: varchar
+    description: 'Stage files only: Primary and secondary, Early non-primary non-secondary, or Unknown duration
+      or late, as CDC writes it.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: syphilis_stage
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_sti_annual_syphilis_stage_filled
+        config:
+          severity: warn
   - name: cases
     data_type: bigint
-    description: Reported cases of the infection in the United States (50 states and DC) in the year, as published.
+    description: 'Reported cases in the United States (50 states and DC) in the year, as published: of the infection
+      (cases file) or of the syphilis stage among women or among men (stage files). Empty on the rate files'' rows.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -118,11 +172,31 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_sti_annual_cases_filled
+        config:
+          severity: warn
+  - name: rate
+    data_type: double
+    description: 'Rate files only: CDC''s rate of reported cases per 100,000 population for the infection, sex and
+      year, as published, never recomputed.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: rate
+      unit: per 100,000 population
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_sti_annual_rate_filled
+        config:
+          severity: warn
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: no row in this table totals others (the source contract''s totalRows is none).'
+    description: 'True on the rate files'' Total rows (the source contract''s totalRows: sex = ''Total''), CDC''s
+      rate for everyone, which sits beside the Men and Women rows and is never their sum; false on every other row.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN

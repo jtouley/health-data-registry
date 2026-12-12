@@ -539,13 +539,19 @@ def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt, source_id:
 def no_rate_reason(ds: Dataset, s: Series) -> tuple[str, str] | None:
     """(refusal code, why in plain words) when a series' counts take no rate per 100,000 people, else None.
 
-    From declarations only, never from the label's words: the catalog's not_a_human_case_count (animals), and the
-    contract's notIncidence on the condition column (NNDSS: C. auris screening, colonisation found by screening).
+    From declarations only, never from the label's words: the catalog's not_a_human_case_count (animals), the
+    contract's notIncidence on the condition column (NNDSS: C. auris screening, colonisation found by screening),
+    and the series' count_of_group (cases in one published group, such as women, with no population of its own).
     """
     if why := ds.not_a_human_case_count(s.label):
         return "not_a_human_count", why
     if why := ds.not_incidence(s.condition) or ds.not_incidence(s.label):
         return "not_incidence", why
+    if s.count_of_group is not None:
+        return "no_population_by_group", (
+            f"cases in one group only ('{s.count_of_group}'), and no population of that group is loaded: a group's "
+            "count divided by the whole population would understate its rate"
+        )
     return None
 
 
@@ -565,7 +571,7 @@ def _not_human(matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
 
 def _no_rate_code(matches: Sequence[tuple[Dataset, Series]]) -> str:
     codes = {r[0] for ds, s in matches if (r := no_rate_reason(ds, s))}
-    return "not_a_human_count" if codes == {"not_a_human_count"} else "not_incidence"
+    return next(iter(codes)) if len(codes) == 1 else "not_incidence"
 
 
 def _all_without_rate(matches: Sequence[tuple[Dataset, Series]]) -> bool:

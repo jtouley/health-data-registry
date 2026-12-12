@@ -4,18 +4,48 @@ dataset: cdc_sti_annual
 # the year as written; the contract's periodMarks gives '2024*' its provisional status and lets the analyses read it as
 # 2024. No series sets place_coverage: each covers the whole nation the catalog declares (geography: [nation]), so its
 # place is the United States (50 states and DC, the contract's geographyBasis) and the Census denominator applies.
-version: 0.1.0
+# 0.2.0: five more spreadsheets of the same zip, each row naming its file (data_file). CDC's own rates per 100,000
+# for chlamydia, gonorrhea and primary and secondary syphilis, read from CDC's Total row, with CDC's Men and Women
+# rows through the sex breakdown; and reported syphilis cases by stage for women and for men, one series per stage
+# and sex (CDC publishes no all-sexes row in these files), the other sex read through the same breakdown. A stage
+# series, and the rate of primary and secondary syphilis, answer only a question that asks for stages or names the
+# stage (asked_with): a stage's figure is not the infection's, so a plain "syphilis" question gets CDC's figures for
+# all of syphilis and is told the stages exist. A stage count is of one sex (count_of_group), so the count tools give
+# it no rate against the whole population. Every
+# figure is read from its one published cell: nothing is added across files, infections, sexes or stages.
+version: 0.2.0
 dimensions:
-  - {name: sti, column: sti, type: categorical, non_additive: true, non_additive_reason: "chlamydia, gonorrhea and total syphilis are different infections; one person can have more than one", description: "Chlamydia, Gonorrhea or Total syphilis."}
+  - {name: data_file, column: data_file, type: categorical, non_additive: true, non_additive_reason: "each spreadsheet is a different table: counts by infection, rates by sex, or counts by stage for one sex", description: "The spreadsheet in CDC's zip the row was read from."}
+  - {name: sti, column: sti, type: categorical, non_additive: true, non_additive_reason: "chlamydia, gonorrhea and syphilis are different infections; one person can have more than one, and primary and secondary syphilis is part of total syphilis", description: "Chlamydia, Gonorrhea, Total syphilis or Primary and secondary syphilis; empty in the stage files."}
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The year as CDC writes it; '2024*' is provisional."}
+  - {name: sex, column: sex, type: categorical, non_additive: true, non_additive_reason: "Total includes cases with missing information on sex, so it is not Men plus Women; rates are never added", description: "Men, Women or Total in the rate files; Female or Male in the stage files."}
+  - {name: syphilis_stage, column: syphilis_stage, type: categorical, non_additive: true, non_additive_reason: "the stages are different figures, never added here", description: "Primary and secondary, Early non-primary non-secondary, or Unknown duration or late (stage files only)."}
 measures:
-  - {name: cases, column: cases, kind: count, unit: "cases", description: "Reported cases in the United States (50 states and DC)."}
+  - {name: cases, column: cases, kind: count, unit: "cases", description: "Reported cases in the United States (50 states and DC): of an infection, or of a syphilis stage among women or among men."}
+  - {name: rate, column: rate, kind: rate, unit: "per 100,000 population", description: "CDC's own rate of reported cases per 100,000 population in the United States, for men, for women or in total, as published."}
 metrics:
   - name: annual_cases
     description: "Reported cases of one infection in the United States in one year, as CDC published them (2024 provisional), never added across infections."
     measure: cases
     aggregation: none
     exclude_total_rows: false
+    filters: ["data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx'"]
+    uncertainty: none
+    uncertainty_reason: "A count of reported cases; CDC publishes no interval for it."
+  - name: published_rates
+    description: "CDC's rate per 100,000 of one infection in the United States in one year, for men, for women or in total, as published (2024 provisional); never added or averaged across sexes."
+    measure: rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["data_file IN ('Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx')"]
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no interval for these rates."
+  - name: stage_cases
+    description: "Reported syphilis cases of one stage among women or among men in the United States in one year, as CDC published them (2024 provisional); never added across stages or sexes."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: ["data_file IN ('Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx')"]
     uncertainty: none
     uncertainty_reason: "A count of reported cases; CDC publishes no interval for it."
 series:
@@ -37,7 +67,92 @@ series:
     measure: cases
     filters: {sti: "Total syphilis"}
     time_dimension: year
+  - condition: "Chlamydia"
+    label: "Chlamydia, rate per 100,000 (CDC's own), United States (CDC STI Surveillance; 2024 provisional)"
+    metric: published_rates
+    measure: rate
+    filters: {sti: "Chlamydia", sex: "Total"}
+    time_dimension: year
+  - condition: "Gonorrhea"
+    label: "Gonorrhea, rate per 100,000 (CDC's own), United States (CDC STI Surveillance; 2024 provisional)"
+    metric: published_rates
+    measure: rate
+    filters: {sti: "Gonorrhea", sex: "Total"}
+    time_dimension: year
+  - condition: "Primary and secondary syphilis"
+    label: "Primary and secondary syphilis, rate per 100,000 (CDC's own), United States (CDC STI Surveillance; 2024 provisional)"
+    metric: published_rates
+    measure: rate
+    filters: {sti: "Primary and secondary syphilis", sex: "Total"}
+    time_dimension: year
+    # One stage's rate, not syphilis's: a plain "syphilis" question gets CDC's total syphilis counts and is told
+    # this rate exists, never given it as the rate of syphilis.
+    asked_with: ["rate", "rates", "primary", "secondary", "stage", "stages"]
+  - condition: "Primary and secondary syphilis"
+    label: "Primary and secondary syphilis, reported cases, Female, United States (CDC STI Surveillance; 2024 provisional)"
+    metric: stage_cases
+    measure: cases
+    filters: {syphilis_stage: "Primary and secondary", sex: "Female"}
+    time_dimension: year
+    count_of_group: "Female"
+    asked_with: ["stage", "stages", "primary", "secondary"]
+  - condition: "Early non-primary non-secondary syphilis"
+    label: "Early non-primary non-secondary syphilis, reported cases, Female, United States (CDC STI Surveillance; 2024 provisional)"
+    metric: stage_cases
+    measure: cases
+    filters: {syphilis_stage: "Early non-primary non-secondary", sex: "Female"}
+    time_dimension: year
+    count_of_group: "Female"
+    asked_with: ["stage", "stages", "early", "non-primary", "non-secondary"]
+  - condition: "Unknown duration or late syphilis"
+    label: "Unknown duration or late syphilis, reported cases, Female, United States (CDC STI Surveillance; 2024 provisional)"
+    metric: stage_cases
+    measure: cases
+    filters: {syphilis_stage: "Unknown duration or late", sex: "Female"}
+    time_dimension: year
+    count_of_group: "Female"
+    asked_with: ["stage", "stages", "unknown", "duration", "late", "unknown duration or late"]
+  - condition: "Primary and secondary syphilis"
+    label: "Primary and secondary syphilis, reported cases, Male, United States (CDC STI Surveillance; 2024 provisional)"
+    metric: stage_cases
+    measure: cases
+    filters: {syphilis_stage: "Primary and secondary", sex: "Male"}
+    time_dimension: year
+    count_of_group: "Male"
+    asked_with: ["stage", "stages", "primary", "secondary"]
+  - condition: "Early non-primary non-secondary syphilis"
+    label: "Early non-primary non-secondary syphilis, reported cases, Male, United States (CDC STI Surveillance; 2024 provisional)"
+    metric: stage_cases
+    measure: cases
+    filters: {syphilis_stage: "Early non-primary non-secondary", sex: "Male"}
+    time_dimension: year
+    count_of_group: "Male"
+    asked_with: ["stage", "stages", "early", "non-primary", "non-secondary"]
+  - condition: "Unknown duration or late syphilis"
+    label: "Unknown duration or late syphilis, reported cases, Male, United States (CDC STI Surveillance; 2024 provisional)"
+    metric: stage_cases
+    measure: cases
+    filters: {syphilis_stage: "Unknown duration or late", sex: "Male"}
+    time_dimension: year
+    count_of_group: "Male"
+    asked_with: ["stage", "stages", "unknown", "duration", "late", "unknown duration or late"]
 generic_series:
   - metric: annual_cases
     measure: cases
     time_dimension: year
+breakdowns:
+  # One for the stage files and one for the rate files, each naming the metric it reads (metrics), so a series is
+  # bound by its own files' breakdown only and its labels are read from its own rows (the series' filters): Female
+  # and Male for a stage series, Men, Women and Total for a rate series. A stage series asked for the other sex is
+  # named by its condition and the sex asked, never by the label of the sex it was declared for. Each label names
+  # the sex as CDC's file does, so one group has one name (the contract's each_file_holds_its_own_labels rule).
+  - by: sex
+    dimension: sex
+    metrics: {stage_cases: stage_cases}
+    label: "{condition}, reported cases, {value}, United States (CDC STI Surveillance; 2024 provisional)"
+    source: "CDC's two stage files, 'Syphilis - Cases Women by Stage and Year' (Sex: Female) and 'Syphilis - Cases Men by Stage and Year' (Sex: Male)"
+  - by: sex
+    dimension: sex
+    metrics: {published_rates: published_rates}
+    label: "{label}, {value}"
+    source: "CDC's rate files, 'CT', 'GC' and 'PS Syphilis - Rates by Sex' (Sex: Men, Women, Total)"

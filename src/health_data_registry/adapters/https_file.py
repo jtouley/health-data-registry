@@ -24,6 +24,11 @@ row labels) is kept under the name ``label_column`` gives it; a label printed th
 is dropped, renamed or computed. Every column the file has is handed on, not only the ones the contract reads (hard rule 15).
 Every row carries its document's provenance (``document_url``, ``document_sha256``, ``document_retrieved_at``).
 
+With ``member_field`` beside ``zip_members``, each member is instead read with its own header, in declared
+order, as one table: each record carries the member's path under ``member_field`` (metadata declared in the
+catalog and the contract), a column one member lacks is absent from its rows, and the manifest records each
+member's path and sha256 (and its footer and heading rows), numbered from 1.
+
 A JSON document's records are the objects of the arrays the config names (``json_records.arrays``), keyed by the
 publisher's own field names, every number as the exact text the document holds (never re-read through a float),
 ``true``/``false`` as that text and ``null`` as empty. The adapter adds two kinds of metadata to each record, both
@@ -45,7 +50,8 @@ request; the getter follows no redirect for such a source, so each hop comes bac
 link came from (``resolved_from`` and its sha256), after the file itself.
 
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
-header label, a ``zip_members`` member whose header differs from the first's, a CSV line with the wrong number of
+header label, a ``zip_members`` member whose header differs from the first's (without ``member_field``) or
+spells a label as an earlier member's does but in another case (with it), a CSV line with the wrong number of
 values, a merged cell in an xlsx header row, more rows than ``max_rows`` (all members together), and anything
 archive.py or xlsx.py refuses; for JSON, a document that is not UTF-8 JSON, larger than
 ``max_document_bytes`` or too deeply nested, a repeated or blank key at any level (``json.loads`` would keep only
@@ -78,7 +84,7 @@ from health_data_registry.adapters import (
 )
 from health_data_registry.adapters.archive import Caps, read_member, read_members
 from health_data_registry.adapters.extensions import resolved
-from health_data_registry.adapters.xlsx import merged_in_row, merged_origins, read_sheet
+from health_data_registry.adapters.xlsx import SheetTooLong, merged_in_row, merged_origins, read_sheet
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import HttpsFileConfig, JsonRecords, LabelColumn, match_whole
 from health_data_registry.store import RawFetch
@@ -93,10 +99,15 @@ def _caps(cfg: HttpsFileConfig) -> Caps:
 def _file_bytes(
     entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
 ) -> tuple[list[tuple[str | None, bytes]], dict[str, str]]:
-    """The file or files read, each with its zip member's path (None for a file read alone), and their provenance."""
+    """The file or files read, each with its zip member's path (None for a file read alone), and their provenance.
+    Every member of ``zip_members`` is read through one archive (archive.read_members), so its caps count them
+    together. With ``member_field``, read_records numbers each member's provenance itself."""
     if cfg.zip_members is not None:
         datas = read_members(content, cfg.zip_members, _caps(cfg), container=cfg.format == "xlsx")
-        return list(zip(cfg.zip_members, datas, strict=True)), {
+        files: list[tuple[str | None, bytes]] = list(zip(cfg.zip_members, datas, strict=True))
+        if cfg.member_field is not None:
+            return files, {}
+        return files, {
             "zip_members": json.dumps(cfg.zip_members),
             # Its own key: member_sha256 is always one 64-hex digest (zip_member), never a JSON map.
             "member_sha256s": json.dumps(
@@ -112,11 +123,16 @@ def _file_bytes(
     }
 
 
+class _TooManyRows(LayoutError):
+    """A file holds more body rows than the reader was allowed (``max_rows``, or what is left of it)."""
+
+
 def _grid(
-    where: str, cfg: HttpsFileConfig, data: bytes, caps: Caps
+    where: str, cfg: HttpsFileConfig, data: bytes, caps: Caps, limit: int
 ) -> tuple[list[list[str | None]], list[list[str]], list[str], int]:
     """Cell values, number formats (xlsx; empty for csv), merged ranges (xlsx) and the bytes inflated from an xlsx
-    file's own container (0 for csv), read within ``caps``."""
+    file's own container (0 for csv), read within ``caps`` and with at most ``limit`` rows below the header (refused
+    past that)."""
     if cfg.format == "csv":
         try:
             text = data.decode(cfg.encoding)
@@ -125,14 +141,17 @@ def _grid(
         rows: list[list[str | None]] = []
         for row in csv.reader(io.StringIO(text, newline="")):
             rows.append(list(row))
-            if len(rows) > cfg.max_rows + cfg.header_row + cfg.skip_footer_rows:
-                raise LayoutError(f"{where}: the file has more than {cfg.max_rows:,} rows")
+            if len(rows) > limit + cfg.header_row + cfg.skip_footer_rows:
+                raise _TooManyRows(f"{where}: the file has more than {limit:,} rows")
         return rows, [], [], 0
     if cfg.sheet is None:  # the config model requires a sheet for xlsx
         raise ValueError(f"{where}: an xlsx file needs a sheet")
-    cells, merged, inflated = read_sheet(
-        data, cfg.sheet, caps, max_rows=cfg.max_rows + cfg.header_row + cfg.skip_footer_rows
-    )
+    try:
+        cells, merged, inflated = read_sheet(
+            data, cfg.sheet, caps, max_rows=limit + cfg.header_row + cfg.skip_footer_rows
+        )
+    except SheetTooLong as e:
+        raise _TooManyRows(f"{where}: {e}") from e
     return (
         [[c.value for c in r] for r in cells],
         [[c.number_format for c in r] for r in cells],
@@ -251,44 +270,74 @@ def _level(entry: CatalogEntry, cfg: HttpsFileConfig, text: str, i: int) -> int:
 def read_records(
     entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
 ) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
-    """The header labels, the records and the provenance of one downloaded file (all its named members, in order)."""
+    """The header labels, the records and the provenance of one downloaded file (all its named members, in order).
+
+    Without ``member_field``, every member of ``zip_members`` has the first one's header. With it, each member has its
+    own header, the labels unioned in first-seen order, and every record carries its member's path under
+    ``member_field``; the provenance numbers each member from 1 (its path, its own sha256, the footer rows left out
+    of it and its heading rows). Either way ``max_rows`` caps the members together: each member is read with the rows the earlier ones
+    left, so no read passes the cap, and one inflate budget covers every xlsx container read."""
     files, provenance = _file_bytes(entry, cfg, content)
+    field = cfg.member_field
     header: list[str] = []
     records: list[dict[str, str | None]] = []
     skipped = 0
     heading_rows: list[str] = []  # each heading row read, recorded with the file's provenance (section_rows)
     # One inflate budget for every xlsx container read, so naming more members never multiplies the cap.
     budget = cfg.max_uncompressed_bytes
-    for member, data in files:
+    for i, (member, data) in enumerate(files, start=1):
         where = entry.id if member is None else f"{entry.id} ({member})"
         caps = dataclasses.replace(_caps(cfg), max_uncompressed_bytes=budget)
-        got, recs, skip, inflated, rows = _table(where, entry, cfg, data, caps)
-        heading_rows.extend(rows if member is None else [f"{member}:{r}" for r in rows])
-        budget -= inflated
-        if header and got != header:
-            raise LayoutError(
-                f"{where}: the header row differs from the first member's ({', '.join(header)})"
+        try:
+            got, recs, skip, inflated, rows = _table(
+                where, entry, cfg, data, caps, cfg.max_rows - len(records)
             )
-        header = got
-        skipped += skip
-        records.extend(recs)
-        if len(records) > cfg.max_rows:
+        except _TooManyRows as e:
+            if cfg.zip_members is None:
+                raise
             raise LayoutError(
                 f"{entry.id}: the files named in zip_members have more than {cfg.max_rows:,} rows together"
+            ) from e
+        budget -= inflated
+        skipped += skip
+        if field is None:
+            heading_rows.extend(rows if member is None else [f"{member}:{r}" for r in rows])
+            if header and got != header:
+                raise LayoutError(
+                    f"{where}: the header row differs from the first member's ({', '.join(header)})"
+                )
+            header = got
+            records.extend(recs)
+            continue
+        # DuckDB reads names ignoring case: 'Cases' in one member and 'cases' in another would be one column in dbt.
+        seen = {label.casefold(): label for label in header}
+        clash = sorted(label for label in got if seen.get(label.casefold(), label) != label)
+        if clash:
+            raise LayoutError(
+                f"{where}: the zip member spells {', '.join(map(repr, clash))} unlike an earlier member, "
+                "and the two would read as one column"
             )
-    if cfg.skip_footer_rows:
+        header += [label for label in got if label not in header]
+        records += [{**r, field: member} for r in recs]
+        provenance[f"zip_member_{i}"] = str(member)
+        provenance[f"member_sha256_{i}"] = hashlib.sha256(data).hexdigest()
+        if cfg.skip_footer_rows:
+            provenance[f"skipped_footer_rows_{i}"] = str(skip)
+        if cfg.section_rows:  # this member's own heading rows, numbered as its other provenance is
+            provenance[f"heading_rows_{i}"] = ",".join(rows)
+    if cfg.skip_footer_rows and field is None:
         provenance = {**provenance, "skipped_footer_rows": str(skipped)}
-    if cfg.section_rows:
+    if cfg.section_rows and field is None:
         provenance = {**provenance, "heading_rows": ",".join(heading_rows)}
     return header, records, provenance
 
 
 def _table(
-    where: str, entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes, caps: Caps
+    where: str, entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes, caps: Caps, limit: int
 ) -> tuple[list[str], list[dict[str, str | None]], int, int, list[str]]:
-    """One file's header labels, records, the number of footer rows left out, the bytes its xlsx container
-    inflated, and the 1-based rows read as headings (section_rows)."""
-    grid, formats, merged, inflated = _grid(where, cfg, data, caps)
+    """One file's header labels, records (at most ``limit``, refused past that), the number of footer rows left out,
+    the bytes its xlsx container inflated, and the 1-based rows read as headings (section_rows)."""
+    grid, formats, merged, inflated = _grid(where, cfg, data, caps, limit)
     h = _header_index(entry, cfg, grid)
     if h >= len(grid):
         raise LayoutError(f"{where}: the file has no row {h + 1} to read its header from")
@@ -312,8 +361,8 @@ def _table(
     end = len(grid) - cfg.skip_footer_rows
     skipped = min(cfg.skip_footer_rows, max(0, len(grid) - h - 1))
     body = range(h + 1, end)
-    if len(body) > cfg.max_rows:
-        raise LayoutError(f"{where}: the file has more than {cfg.max_rows:,} rows")
+    if len(body) > limit:
+        raise _TooManyRows(f"{where}: the file has more than {limit:,} rows")
     records: list[dict[str, str | None]] = []
     levels = cfg.section_rows
     heading: list[str | None] = [None] * len(levels)  # the heading above this row at each level

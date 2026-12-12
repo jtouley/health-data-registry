@@ -1,7 +1,9 @@
-# Hand-written dbt unit tests of cdc_sti_annual: the generated staging typing (staging.typed_select) and the fact
-# generated from its model contract (fct_cdc_sti_annual). One file per source. Staging: the count becomes a whole
-# number and the year stays CDC's text, '2024*' included. Fact: every row is kept, the year's status reads
-# provisional only for CDC's marked year, and every row keys to the United States.
+# Hand-written dbt unit tests of cdc_sti_annual: the generated staging typing (staging.typed_select), the total-row
+# rule of the generated intermediate model, and the fact generated from its model contract (fct_cdc_sti_annual). One
+# file per source. Staging: the count becomes a whole number, the rate a number as stored (never rounded), and the
+# year stays CDC's text, '2024*' included; a column one spreadsheet lacks stays empty on its rows. Intermediate: only
+# a rate file's Total row is a total row. Fact: every row is kept, the year's status reads provisional only for CDC's
+# marked year, and every row keys to the United States.
 version: 2
 unit_tests:
 - name: stg_cdc_sti_annual_keeps_the_year_as_written
@@ -10,21 +12,44 @@ unit_tests:
   - input: source('raw', 'cdc_sti_annual')
     format: sql
     rows: |
-      select 'Chlamydia' as "STI", '2023' as "Year", '1648568' as "Cases", 'u' as "document_url", 'd' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      select 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' as "data_file", 'Chlamydia' as "STI", '2023' as "Year", cast(null as varchar) as "Sex", cast(null as varchar) as "Syphilis Stage", cast(null as varchar) as "Rate", '1648568' as "Cases", 'u' as "document_url", 'd' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
-      select 'Total syphilis', '2024*', '190242', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      select 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx', 'Total syphilis', '2024*', null, null, null, '190242', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx', 'Chlamydia', '2021', 'Women', null, '628.79999999999995', null, 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx', null, '2024*', 'Female', 'Primary and secondary', null, '11859', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
   expect:
     rows:
-    - {sti: Chlamydia, year: "2023", cases: 1648568}
-    - {sti: Total syphilis, year: "2024*", cases: 190242}
+    - {sti: Chlamydia, year: "2023", sex: null, syphilis_stage: null, rate: null, cases: 1648568}
+    - {sti: Total syphilis, year: "2024*", sex: null, syphilis_stage: null, rate: null, cases: 190242}
+    - {sti: Chlamydia, year: "2021", sex: Women, syphilis_stage: null, rate: 628.79999999999995, cases: null}
+    - {sti: null, year: "2024*", sex: Female, syphilis_stage: Primary and secondary, rate: null, cases: 11859}
+- name: int_cdc_sti_annual_marks_only_a_rate_files_total_row
+  model: int_cdc_sti_annual
+  given:
+  - input: ref('stg_cdc_sti_annual')
+    rows:
+    - {data_file: "Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx", sti: Gonorrhea, year: "2023", sex: Men, rate: 228.3}
+    - {data_file: "Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx", sti: Gonorrhea, year: "2023", sex: Total, rate: 179.5}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Gonorrhea, year: "2023", sex: null, cases: 601319}
+    - {data_file: "Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx", sti: null, year: "2023", sex: Male, syphilis_stage: Primary and secondary, cases: 39188}
+  expect:
+    rows:
+    - {sex: Men, is_total_row: false}
+    - {sex: Total, is_total_row: true}
+    - {sex: null, is_total_row: false}
+    - {sex: Male, is_total_row: false}
 - name: fct_cdc_sti_annual_marks_only_the_provisional_year
   model: fct_cdc_sti_annual
   given:
   - input: ref('int_cdc_sti_annual')
     rows:
-    - {sti: Chlamydia, year: "2023", cases: 1648568, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
-    - {sti: Chlamydia, year: "2024*", cases: 1515985, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", cases: 1648568, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2024*", cases: 1515985, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {data_file: "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx", sti: Primary and secondary syphilis, year: "2024*", sex: Women, rate: 6.9, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, cases: 1648568}
-    - {sti: Chlamydia, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, cases: 1515985}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, sex: null, cases: 1648568, rate: null}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, sex: null, cases: 1515985, rate: null}
+    - {data_file: "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx", sti: Primary and secondary syphilis, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, sex: Women, cases: null, rate: 6.9}

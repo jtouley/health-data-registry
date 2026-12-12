@@ -6408,11 +6408,11 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_sti_annual
     description: 'Raw records of Sexually Transmitted Infections Surveillance, 2024 (Provisional): STI cases by
-      year, United States, 2015-2024 as the adapter hands them on, every value as text: the publisher''s own fields,
-      or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
-      the dataset''s LATEST pointer names is read.'
+      year, rates by sex and syphilis cases by stage and sex, United States, 2015-2024 as the adapter hands them
+      on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/cdc_sti_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -6420,8 +6420,12 @@ sources:
       plugin: hdr_raw
       source_fields:
       - Cases
+      - Rate
       - STI
+      - Sex
+      - Syphilis Stage
       - Year
+      - data_file
       - document_retrieved_at
       - document_sha256
       - document_url
@@ -6429,17 +6433,46 @@ sources:
     columns:
     - name: Cases
       data_type: varchar
-      description: Publisher field Cases, as text; read into cases (Reported cases of the infection in the United
-        States (50 states and DC, not the territories) in the year, as published.)
+      description: 'Publisher field Cases, as text; read into cases (Reported cases in the United States (50 states
+        and DC, not the territories) in the year, as published: of the infection (cases file), or of the syphilis
+        stage among women or among men (stage files). Empty on the rate files'' rows.)'
+    - name: Rate
+      data_type: varchar
+      description: 'Publisher field Rate, as text; read into rate (Rate files only: CDC''s rate of reported cases
+        per 100,000 population (the report page''s table, ''Rates per 100,000 Population'', whose 2020-2024 rates
+        by sex equal these files'') for the infection, sex and year, as stored in the sheet, never recomputed. Provisional
+        2024 rates use 2024 population denominators (CDC). Empty on the other files'' rows.)'
     - name: STI
       data_type: varchar
       description: 'Publisher field STI, as text; read into sti (The infection, as CDC names it: Chlamydia, Gonorrhea,
-        or Total syphilis (all stages and congenital syphilis, CDC''s footnote on the report page).)'
+        Total syphilis (all stages and congenital syphilis, CDC''s footnote on the report page; cases file only)
+        or Primary and secondary syphilis (its rate file only). Empty on the stage files'' rows, which have no STI
+        column: they are syphilis throughout (their file names).)'
+    - name: Sex
+      data_type: varchar
+      description: 'Publisher field Sex, as text; read into sex (The sex, as CDC writes it, file by file: ''Men'',
+        ''Women'' or ''Total'' in the rate files (Total: everyone, including cases reported with missing information
+        on sex, the report page''s footnote); ''Female'' in the women''s stage file and ''Male'' in the men''s.
+        Empty on the cases file''s rows. Men and Women are never added to make the Total.)'
+    - name: Syphilis Stage
+      data_type: varchar
+      description: 'Publisher field Syphilis Stage, as text; read into syphilis_stage (Stage files only: the stage
+        of syphilis, as CDC writes it: ''Primary and secondary'', ''Early non-primary non-secondary'' or ''Unknown
+        duration or late'' (the report page''s table: Primary and Secondary, Early Non-Primary Non-Secondary, and
+        Unknown Duration or Late Syphilis). Congenital syphilis is not a stage here. The stages are never added
+        together.)'
     - name: Year
       data_type: varchar
-      description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text: ''2015''
-        to ''2023'', and ''2024*'', whose ''*'' is the file''s footnote mark for ''2024 data are provisional as
-        of August 14, 2025''.)'
+      description: 'Publisher field Year, as text; read into year (The year as CDC writes it in every file, kept
+        as text: ''2015'' to ''2023'', and ''2024*'', whose ''*'' is each file''s footnote mark for ''2024 data
+        are provisional as of August 14, 2025''.)'
+    - name: data_file
+      data_type: varchar
+      description: 'Publisher field data_file, as text; read into data_file (Added by the adapter, not by CDC: the
+        spreadsheet in the zip the row was read from, by its exact path. ''STI - Cases by Year'': reported cases
+        by infection. ''CT'', ''GC'' and ''PS Syphilis - Rates by Sex'': rates per 100,000 for men, women and in
+        total. ''Syphilis - Cases Women'' and ''Syphilis - Cases Men by Stage and Year'': reported syphilis cases
+        by stage for one sex.)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
