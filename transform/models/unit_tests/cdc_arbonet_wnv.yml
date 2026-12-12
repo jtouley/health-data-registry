@@ -2,10 +2,10 @@
 # flag generated from the contract's totalRows (int_cdc_arbonet_wnv) and the fact generated from its model contract
 # (fct_cdc_arbonet_wnv). One file per source. Staging: CDC's count text becomes a whole count and the year stays
 # CDC's text, the cumulative period '1999-2025' included; a blank count is empty, never zero, and a blank map band
-# stays blank. Intermediate: only the cumulative period is a total row; a
-# neuroinvasive row is never one (it is a type of case, not a total). Fact: every row is kept and renamed, the type
-# of case, the count, the map band and the total-row flag pass through unchanged, Puerto Rico is a territory, and a
-# code that is not one of the 50 states, DC or PR is 'not stated', never a state.
+# stays blank. Intermediate: only the cumulative period is a total row; a neuroinvasive row is never one (it is a
+# type of case, not a total). Fact: every row is kept and renamed, the type of case, the count, the map band and the
+# total-row flag pass through unchanged, and every place code passes through unchanged (what kind of place each is,
+# PR and codes beyond the 50 states and DC included, is read once in fct_arbonet_state_annual and tested there).
 version: 2
 unit_tests:
 - name: stg_cdc_arbonet_wnv_keeps_the_year_and_period_as_written
@@ -37,7 +37,7 @@ unit_tests:
     - {type: All disease cases, year: "2025", is_total_row: false}
     - {type: Neuroinvasive disease cases, year: "2025", is_total_row: false}
     - {type: Neuroinvasive disease cases, year: "1999-2025", is_total_row: true}
-- name: fct_cdc_arbonet_wnv_keeps_every_row_and_names_the_territory
+- name: fct_cdc_arbonet_wnv_keeps_every_row_and_passes_each_place_through
   model: fct_cdc_arbonet_wnv
   given:
   - input: ref('int_cdc_arbonet_wnv')
@@ -49,8 +49,8 @@ unit_tests:
     - {type: All disease cases, year: "2025", state: GU, reported_cases: 2, legend_categories: "1 to 6", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
-    - {condition: West Nile virus disease, type_of_case: Neuroinvasive disease cases, year: "2025", place: MI, place_level: state, reported_cases: 39, map_band: "17 to 49", is_total_row: false}
-    - {condition: West Nile virus disease, type_of_case: All disease cases, year: "2025", place: MI, place_level: state, reported_cases: 49, map_band: "17 to 49", is_total_row: false}
-    - {condition: West Nile virus disease, type_of_case: All disease cases, year: "2025", place: PR, place_level: territory, reported_cases: 1, map_band: "1 to 6", is_total_row: false}
-    - {condition: West Nile virus disease, type_of_case: Neuroinvasive disease cases, year: "1999-2025", place: MI, place_level: state, reported_cases: 1278, map_band: ">50", is_total_row: true}
-    - {condition: West Nile virus disease, type_of_case: All disease cases, year: "2025", place: GU, place_level: not stated, reported_cases: 2, map_band: "1 to 6", is_total_row: false}
+    - {condition: West Nile virus disease, type_of_case: Neuroinvasive disease cases, year: "2025", place: MI, reported_cases: 39, map_band: "17 to 49", is_total_row: false}
+    - {condition: West Nile virus disease, type_of_case: All disease cases, year: "2025", place: MI, reported_cases: 49, map_band: "17 to 49", is_total_row: false}
+    - {condition: West Nile virus disease, type_of_case: All disease cases, year: "2025", place: PR, reported_cases: 1, map_band: "1 to 6", is_total_row: false}
+    - {condition: West Nile virus disease, type_of_case: Neuroinvasive disease cases, year: "1999-2025", place: MI, reported_cases: 1278, map_band: ">50", is_total_row: true}
+    - {condition: West Nile virus disease, type_of_case: All disease cases, year: "2025", place: GU, reported_cases: 2, map_band: "1 to 6", is_total_row: false}

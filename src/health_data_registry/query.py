@@ -252,6 +252,11 @@ def compile_metric(
             )
         return dims[name].column
 
+    def dim_sql(name: str) -> str:
+        """A dimension as SQL: its column, or the label of the declared group its value falls in (valueBands)."""
+        column = ds.contract.column(dim(name))
+        return value_band_sql(column) if column.value_bands else _q(column.name)
+
     where: list[str] = [f"({f})" for f in metric.filters]
     params: list[Any] = []
     if metric.exclude_total_rows and ds.contract.total_rows:
@@ -263,7 +268,18 @@ def compile_metric(
     late: list[str] = []
     late_params: list[Any] = []
     for name, value in (filters or {}).items():
-        col = _q(dim(name))
+        col = dim_sql(name)
+        bands = ds.contract.column(dim(name)).value_bands
+        if bands:
+            # A banded column is filtered by its group labels: a single value (42) would compare a label with a
+            # number and match nothing, or fail, so it is refused with the labels to choose from.
+            labels = [b[0] for b in bands]
+            asked = list(value) if isinstance(value, list | tuple) else [value]
+            if any(v not in labels for v in asked):
+                raise QueryRefused(
+                    "unknown_band",
+                    f"{name} is answered in groups, not single values. Ask for one or more of: {', '.join(labels)}.",
+                )
         to, to_params = (late, late_params) if name in across else (where, params)
         if isinstance(value, list | tuple):
             if not value:
@@ -328,7 +344,7 @@ def compile_metric(
             f"Use describe_dataset on {ds.id} to see the values you can choose, then ask again for {one}, or ask "
             "to see each one on its own row.",
         )
-    select_dims = [f"{_q(c)} AS {_q(g)}" for g, c in zip(group_by, group_cols, strict=True)]
+    select_dims = [f"{dim_sql(g)} AS {_q(g)}" for g in group_by]
     m_col = _q(measure.column)
     bounds: list[tuple[str, str]] = []
     if isinstance(metric.uncertainty, Uncertainty):
@@ -347,6 +363,14 @@ def compile_metric(
     )
     out_cols = [*group_by, metric.name, *(b for b, _ in bounds), *(["flag"] if flag or note else [])]
     if metric.aggregation == "cumulative_latest":
+        banded = [d for d in [*group_by, *(filters or {})] if ds.contract.column(dim(d)).value_bands]
+        if banded:
+            # The running-total path reads raw columns; grouping a banded one there would answer in single values.
+            raise QueryRefused(
+                "banded_running_total",
+                f"{metric.name} is a running total, which can't be grouped into the declared groups of "
+                f"{', '.join(banded)}. Ask without grouping or filtering by {', '.join(banded)}.",
+            )
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
         )
@@ -564,6 +588,25 @@ def period_mark_sql(column: Column, expr: str) -> str:
         for m, why in column.period_marks
     )
     return f"CASE {whens} END" if whens else "NULL"
+
+
+# The label for a value in no declared group (below the first, or empty): shown on its own row, never dropped or
+# put in a neighbouring group. The dbt marts that label the same column use the same words.
+NOT_IN_A_BAND = "not in a declared group"
+
+
+def value_band_sql(column: Column) -> str:
+    """SQL for the declared group (valueBands) a whole-number value falls in: its label, or NOT_IN_A_BAND for a
+    value in no group. The stored value is never changed; a metric grouped or filtered by the column reads the
+    label."""
+    col = _q(column.name)
+    whens = " ".join(
+        f"WHEN {col} BETWEEN {low} AND {high} THEN {_lit(label)}"
+        if high is not None
+        else f"WHEN {col} >= {low} THEN {_lit(label)}"
+        for label, low, high in column.value_bands
+    )
+    return f"(CASE {whens} ELSE {_lit(NOT_IN_A_BAND)} END)"
 
 
 def period_through_sql(column: Column, *, aggregated: bool) -> str:
