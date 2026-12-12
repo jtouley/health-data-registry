@@ -35,30 +35,27 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 ## Limits
 
-The rate limits' values are control-plane config, in [control_plane/limits.yaml](../../control_plane/limits.yaml)
-(hard rule 16), changed only in a pull request of their own; each environment variable below overrides one value
-on a single server, but never stands in for the file: a missing, unreadable or invalid file stops the server.
-The file is read from the registry root (`HDR_REGISTRY` moves it with the catalog, as it moves
-`control_plane/golive.yaml`; `HDR_CONTROL_PLANE` does not). The defaults shown are that file's.
+There is no rate limit and no cap on how much an answer holds (the maintainer's decisions of 12 Dec 2026: "I'd
+prefer the tool, through our validation always give an answer versus all these hard limits", and "Why are we adding
+limits and thresholds unless they're in data quality checks?"). What stays is a deadline, so an answer always comes
+back rather than hanging, and the bounds that keep one question from crashing the server or reaching past the
+catalog. `control_plane/limits.yaml` is no longer read and goes in a pull request of its own.
 
 | Limit | Setting (default) | Why |
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
 | One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, under what claude.ai takes per result |
-| A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole |
-| Tool calls per MCP session | `HDR_RATE_PER_SESSION` (30 a minute) | one conversation can't crowd out others |
-| Tool calls without a session id | `HDR_RATE_SESSIONLESS` (30 a minute) | every such call shares one bucket, since nothing tells those callers apart; must be below the overall rate, so they alone can't use it all |
-| Tool calls overall | `HDR_RATE_GLOBAL` (300 a minute) | the free hardware: 2 vCPU, 16 GB RAM |
-| Rate-limit buckets kept | `HDR_RATE_KEYS` (10,000, at least 1,000) | memory stays bounded however many session ids arrive |
-| Request body | 4 MiB (the SDK's default) | |
+| A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as `very_large` |
+| Request body | 1 MiB | a tool call is a few KB |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
-| Reply of one query | `HDR_QUERY_RESULT_MB` (64 MiB) | a child can't fill the server's memory with its reply |
 | Poisoned before the server restarts itself | `HDR_POISONED_EXIT_S` (900 s) | only a restart clears work that never ends |
 
-Every limit must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no limit", and
-the server refuses to start with it (unset the variable to use the default). `HDR_PAGE_CHARS` is a whole number of
-at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every page
+Every setting must be a positive number: `0`, a negative number, `inf`, `nan` or text never means "no deadline",
+and the server refuses to start with it (unset the variable to use the default). `HDR_PAGE_CHARS` is a whole number
+of at least 2,000, and the server also refuses to start when it is above `HDR_MAX_RESULT_CHARS`, since every page
 of a long answer would then be larger than claude.ai takes per result. That refuses a setting, never an answer.
+The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_RATE_KEYS` and
+`HDR_QUERY_RESULT_MB` are no longer read; the server logs a warning naming any that is still set.
 
 - **Deadline:** one budget per call caps every fetch, retry and hub download inside it. Without it a live WHO
   read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
@@ -71,8 +68,10 @@ of a long answer would then be larger than claude.ai takes per result. That refu
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables
   its query reads, clears its environment (no Space secret reaches it), sends its stdout and stderr to
   `/dev/null`, attaches the snapshot files read-only, sets `RLIMIT_AS` (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0
-  and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON reply (never pickle) over a pipe, capped
-  at `HDR_QUERY_RESULT_MB` and checked again as the server reads it. `RLIMIT_FSIZE` 0 stops a file growing, not
+  and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON reply (never pickle) over a pipe, with
+  every row: the child builds the reply inside its own `RLIMIT_AS`, so no honest reply is larger than
+  `HDR_QUERY_MEMORY_MB`, and the server reads at most that much (a reply over it is an engine fault, never a cut
+  answer). `RLIMIT_FSIZE` 0 stops a file growing, not
   being opened, so verified hub files are also made read-only in the cache. At the deadline the child is
   SIGKILLed (through a pidfd on Linux), whatever it is doing: one long `lpad` or `repeat` call that
   `con.interrupt()` can't stop is killed too. A wait that runs out is reported as too slow; a SIGKILL or SIGABRT
@@ -102,8 +101,8 @@ of a long answer would then be larger than claude.ai takes per result. That refu
   `HDR_PAGE_CHARS` comes back as page 1 with real rows, a `Page 1 of N: rows 1–k of T` header, a Next line with
   the exact call for page 2 (same arguments plus `page` and `pin`), the guidance to fetch every page and save
   the rows to a CSV file or artifact, and provenance on every page. Pages are cut from estimated row sizes, then
-  every page is measured and re-cut when one is over, so no page goes over `HDR_PAGE_CHARS`; a single row too long
-  for any page is refused with "One row of this answer is too long to send in a reply…".
+  every page is measured and re-cut when one is over, so no page of two or more rows goes over `HDR_PAGE_CHARS`;
+  a single row too long for any page comes whole, on a page of its own. Nothing is refused for its size.
 - **Large answers are served whole** (the maintainer's decision on #780). The hosted server never refuses an answer
   for its length: one over `HDR_MAX_RESULT_CHARS` is sent with its notes (licence, provenance, caveats) moved before
   its rows, so a client that cuts a long result keeps them, and its call is counted with its own outcome like any
@@ -114,8 +113,8 @@ of a long answer would then be larger than claude.ai takes per result. That refu
   analysis tools) send at most `HDR_PAGE_CHARS` per call, with every row on later pages. The other tools
   (`list_sources`, `list_caveats`, `describe_dataset`, `search_datasets`, `suggest_datasets` and the rest) answer
   from the catalog, so their length grows with what is catalogued, not with what a caller asks; paging them is
-  #801. A query's reply from its engine process stays under `HDR_QUERY_RESULT_MB` (64 MiB). How often a caller can
-  ask is the rate limits above.
+  #801. A query's reply from its engine process is read whole, up to the engine's own memory limit
+  (`HDR_QUERY_MEMORY_MB`). There is no rate limit.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
   (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret
@@ -134,19 +133,10 @@ of a long answer would then be larger than claude.ai takes per result. That refu
   `https://huggingface.co/datasets/<org>/<name>/resolve/<tag>/<source>/data/<source>.parquet` and the `hf://`
   form, with the file's sha256, licence and citation. Links are built only from the hub URL, the release tag and
   the source id: never from a question or an argument, and never for a source with `redistribution: false`.
-- **Rate limits are never per IP address:** every claude.ai user reaches the server from Anthropic's published
-  outbound range. The server hands out an opaque `MCP-Session-Id` on `initialize` (the spec allows a server
-  to; clients must send it back): a random nonce and its HMAC signature (`HDR_SIGNING_KEY`, else a per-process
-  key), and keys the per-session limit on it. Requests without a session id the server signed (the sessionless
-  2026-07-28 protocol, or a made-up id) share one bucket of their own (`HDR_RATE_SESSIONLESS`), so a client
-  can't skip the limit by leaving the header out or changing it, and those calls alone can't use up the overall
-  limit the conversations share (the server refuses to start when `HDR_RATE_SESSIONLESS` or
-  `HDR_RATE_PER_SESSION` is not below `HDR_RATE_GLOBAL`). `initialize` itself is not rate limited, so a client
-  that keeps asking for new session ids still meets only the overall limit. Both buckets a call meets are checked before either is spent, a refused call
-  stores nothing, and the bucket map never holds more than `HDR_RATE_KEYS` keys: the least recently used
-  session buckets go first, and the overall and sessionless buckets are never dropped (dropping one would hand
-  every caller a fresh burst). These limit how often calls come, never how much an answer holds. Over a limit: HTTP 429,
-  `Retry-After`, and a JSON-RPC error whose message is plain words.
+- **No rate limit and no session id.** Every tool call is run, however many arrive (the maintainer's decision of
+  12 Dec 2026). With nothing to key a limit on, the server hands out no `MCP-Session-Id` (the SDK's
+  `stateless_http` issues none), and a session id a client sends is ignored. A call that can't get the engine
+  before its deadline gets a plain BUSY answer; there is no cap on how many wait.
 - **Request bodies** over 1 MiB are refused with HTTP 413 and a plain JSON-RPC error, from `Content-Length`
   when it is sent and otherwise as soon as the bytes read pass the cap; nothing past it is held in memory.
 - **The engine is never held past a deadline.** Hub downloads and the release lookup run within what is left of
@@ -194,10 +184,10 @@ From day one, and tested (`tests/test_hosted.py`):
   hour before a restart isn't lost; a crash that kills the process outright still loses them. What is counted:
   - **Tool:** a name from the server's own tool list; any other name counts as `other`.
   - **Outcome:** `answered`; `refused:<kind>`, the decline's code (`no_denominator`, `unknown_condition`,
-    `rate_limited`, `busy` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on that list; or
-    `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing or giving an
-    unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the engine
-    stopped at its deadline, code `too_slow`).
+    `busy` and the rest of `REFUSAL_KINDS`), or `refused:other` for a code not on
+    that list; or `failed:error` (a fault: an exception from a tool, or the query engine not starting, crashing
+    or giving an unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the
+    engine stopped at its deadline, code `too_slow`).
   - **Latency:** one of `<1s`, `1-5s`, `5-30s`, `30-120s`, `>120s`.
 
   A second line, `answer shapes in the hour from <hour>: {...}`, counts what each call's answer looked like (the
@@ -228,11 +218,10 @@ From day one, and tested (`tests/test_hosted.py`):
 
   `health-data-registry caps-report <log file>` (or the log on standard input) reads a saved copy of the Space's
   log. It lists, per tool and source_id, the calls, how many read 5,000 rows or more and how many answers were
-  `very_large`, most first. A source near the top needs its marts aggregated further. A call the rate limit
-  refuses never reaches a tool, so it is on the first line only.
+  `very_large`, most first. A source near the top needs its marts aggregated further.
 
   Never counted or logged: argument values (conditions, places, years, SQL), question text, the values in an
-  answer, session ids, IP addresses, user agents and tokens; the counters time nothing finer than the hour. Every
+  answer, session ids a client sends, IP addresses, user agents and tokens; the counters time nothing finer than the hour. Every
   label comes from a fixed list in the code, so no argument can become a label. The number of keys is bounded by
   tools × outcomes × latency buckets on the first line and tools × sources × rows × size buckets on the second,
   and a line holds only the keys that hour saw. The hourly summary is written on a timer, never by a call, so its
@@ -271,7 +260,7 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    uploads `space/`. To deploy newer code, cut a release; never point them at a branch.
 3. Optional: attach a Storage Bucket as a volume at `/data`, so the cache survives restarts.
 4. Settings, Variables and secrets: the secret `HDR_SIGNING_KEY` (32 or more random characters, for example
-   `python -c "import secrets; print(secrets.token_hex(32))"`), so pins and session ids survive a restart;
+   `python -c "import secrets; print(secrets.token_hex(32))"`), so pins survive a restart;
    `HDR_HUB` only to pin a release; the variable `HDR_PRIVATE_HF_OWNER` and the secret `HDR_PRIVATE_HF_TOKEN`
    (read-only) once the private tier ships. Never put a token or key in a file.
 
@@ -296,7 +285,7 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
 
 Ongoing: publish a new hub release with `export-public`; restart the Space (or pin `HDR_HUB`) to move to it, since a
 running server keeps the release it resolved at start. Read the hourly counters in the Space's logs (Logs, then
-Container; search for `tool calls in the hour from`) for refusals, failures, timeouts and rate limits; save the log
+Container; search for `tool calls in the hour from`) for refusals, failures and timeouts; save the log
 and run `health-data-registry caps-report` on it to see which sources gave 5,000 rows or more or very large
 answers. A free Space
 sleeps after 48 hours without traffic and wakes on the next request; the first request after waking waits for the

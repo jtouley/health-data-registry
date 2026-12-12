@@ -5,7 +5,8 @@ page the same way:
 
 - The page budget (HDR_PAGE_CHARS, default 120,000 characters) counts both copies a client receives: the text
   block and its structured copy. A page never goes over it: pages are cut from estimated row sizes, then each page
-  is measured and the cut redone when one is over. A row too long to fit on any page is refused in plain words.
+  is measured and the cut redone when one is over. A row too long to fit on any page comes whole, on a page of
+  its own, over the budget: an answer is never refused for its size (the maintainer's decision of 12 Dec 2026).
 - When the full answer fits, it comes back as before, plus its provenance. When it doesn't, page 1 comes back with
   rows, a header ("Page 1 of N: rows 1–k of T. The full answer has T rows."), a Next line naming the exact call for
   the next page, and the guidance to fetch every page and save the rows to one CSV file or artifact.
@@ -301,7 +302,7 @@ def plan(res: Result, fmt: Fmt, budget: int, render: Callable[[int, int, int, li
     without rows is measured at its widest (every number at its most digits, with a Next line and as the last
     page). So the plan is then checked: every page with more than one row is rendered and measured, and when one
     is over `budget` the cut is redone with that much less room, until none is. A row too long for any page still
-    gets a page of its own, over budget; `respond` refuses that page in plain words rather than send it.
+    gets a page of its own, over budget, and `respond` sends it whole.
     """
     costs = [_row_cost(r, fmt) for r in res.rows]
     n = len(res.rows) + 1
@@ -322,15 +323,6 @@ def plan(res: Result, fmt: Fmt, budget: int, render: Callable[[int, int, int, li
         # Both copies count, so the text shrinks by half the overshoot, and by at least a tenth of the room each
         # pass: a steady overshoot of a few characters (a page number gaining a digit) ends in a few passes.
         room -= max(1, over // 2, room // 10)
-
-
-def row_too_long(size: int, limit: int) -> str:
-    """The plain refusal for a page that is one row too long to send, whatever the page budget allows."""
-    return (
-        f"One row of this answer is too long to send in a reply (about {size:,} characters; a page may be "
-        f"{limit:,}), so nothing was sent. Ask again for fewer columns or one measure, or use describe_dataset to "
-        "see which columns hold long text."
-    )
 
 
 # ------------------------------------------------------------------------------------------------ respond
@@ -398,8 +390,16 @@ def respond(
     def render(lo: int, hi: int, n: int, bounds: list[tuple[int, int]]) -> Out:
         return _render_page(res, lo, hi, n, bounds, tool, args, token, downloads, fmt)
 
-    if len(res.rows) <= 1:  # one row too long for a page: no cut can help, and it is never sent over budget
-        return message(row_too_long(wire_size(whole), limit), fmt, refused="too_large")
+    if len(res.rows) <= 1:  # one row too long for a page: no cut can help, so it comes whole
+        return (
+            whole
+            if page in (None, 1)
+            else message(
+                f"This answer fits on one page, so there is no page {page}. Leave page out, or ask for page=1.",
+                fmt,
+                refused="no_such_page",
+            )
+        )
     bounds = plan(res, fmt, limit, render)
     n = page or 1
     if n > len(bounds):
@@ -414,10 +414,7 @@ def respond(
         )
     # Even a plan of one page is rendered and measured: `whole` is already over the limit.
     lo, hi = bounds[n - 1]
-    out = render(lo, hi, n, bounds)
-    if wire_size(out) > limit:  # only a page of one row can be over (plan re-cuts the rest): never sent
-        return message(row_too_long(wire_size(out), limit), fmt, refused="too_large")
-    return out
+    return render(lo, hi, n, bounds)  # only a page of one row can be over the budget (plan re-cuts the rest)
 
 
 def paged(tool: str) -> Callable[[Callable[..., Result | Out]], Callable[..., Out]]:
