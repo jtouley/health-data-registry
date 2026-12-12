@@ -393,3 +393,20 @@ def test_a_place_with_no_page_of_its_own_reads_only_the_comparison_place(
     assert isinstance(out, dict) and out.get("refused") == "filter_matched_nothing", out
     assert "names no place" not in json.dumps(out)
     assert len(site.calls) == 2 and all("AreaCode=0&AreaType=S" in u for u in site.calls)
+
+
+def test_bulk_answers_from_the_store_carry_mdhhs_source_and_terms(reg: Registry, tmp_path: Path) -> None:
+    """The maintainer's decision of 12 Dec 2026: no per-call limits on the private store, and every answer from it,
+    query_sql and a get_series naming no place included, carries MDHHS as its source, its terms and its pages."""
+    _fill(reg, tmp_path, Site(site_pages()))
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    answers = [
+        tools.query_sql(eng, f"SELECT place, year, value FROM {DS}", fmt="json"),
+        tools.get_series(reg, eng, condition="Chlamydia", source_id=DS, fmt="json"),
+    ]
+    for out in answers:
+        assert isinstance(out, dict) and out.get("rows"), out
+        text = json.dumps(out)
+        assert "Michigan Department of Health and Human Services" in text
+        assert "https://www.michigan.gov/som/footer/policies" in text  # the terms
+        assert "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp" in text  # the pages it came from
