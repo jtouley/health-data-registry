@@ -1,0 +1,91 @@
+id: cdc_tb_race_ethnicity
+title: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race and Ethnicity: United States, 1993-2024"
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and Tuberculosis Prevention, Division of Tuberculosis Elimination (National Tuberculosis Surveillance System)
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [tb]
+years: {start: 1993, end: 2024}
+# The United States only: the 50 states and DC (CDC's technical notes). The table has no state or territory rows.
+geography: [nation]
+shape: estimate_table
+grain: "One row is one year (1993 to 2024) and one column group of CDC's table: all cases ('Total cases'), Hispanic or Latino, one of CDC's seven non-Hispanic race groups, or 'Unknown or missing', with the number of verified TB disease cases in the United States, CDC's percentage of that year's cases and CDC's incidence rate per 100,000 population for the group where CDC prints one, as printed in Reported Tuberculosis in the United States, 2024."
+refresh: annual
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Reported Tuberculosis in the United States, 2024: Tuberculosis Cases, Percentages, and Incidence Rates per 100,000 Population by Race and Ethnicity: United States, 1993-2024. Atlanta, GA: U.S. Department of Health and Human Services, CDC; December 2025. https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: html_table
+  host: www.cdc.gov
+  dataset: tb-surveillance-report-2024-race-ethnicity
+  landing_url: https://www.cdc.gov/tb-surveillance-report-2024/data/index.html
+  api_url: https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html
+  html_table:
+    shape: table
+    table_selector: "table"
+    # The table's own caption on the page (read 2026-12-12); a different caption is a different table.
+    caption: "CDC describes cases of TB disease by race and ethnicity in the United States from 1993 to 2024."
+    # The header has three rows: 'Hispanic or Latino' and 'Unknown or missing' span two of them, 'Non-Hispanic' spans
+    # its seven race groups, and each group spans its 'No.', '(%)' and 'Rate' columns. Joined top-down with ' | ',
+    # so 'No.' under 'Non-Hispanic' and 'White' reads 'Non-Hispanic | White | No.'; a cell spanning two rows is read
+    # once. Footnote markers are kept as printed ('Asian2').
+    header_separator: " | "
+  extensions:
+    - name: column_groups
+      hook: staging
+      args:
+        keep: ["Year"]
+        key_field: "Race and ethnicity"
+        value_names: ["No.", "(%)", "Rate"]
+        # The table's own header (read 2026-12-12). Each group's key is its header path as printed, without the
+        # 'No.', '(%)' or 'Rate' below it. 'Total cases' is one column with no percentage or rate; 'Other race' and
+        # 'Unknown or missing' have no rate column (footnote 4: 'population data are unavailable' for Other race).
+        groups:
+          "Total cases": ["Total cases", null, null]
+          "Hispanic or Latino": ["Hispanic or Latino | No.", "Hispanic or Latino | (%)", "Hispanic or Latino | Rate"]
+          "Non-Hispanic | American Indian or Alaska Native": ["Non-Hispanic | American Indian or Alaska Native | No.", "Non-Hispanic | American Indian or Alaska Native | (%)", "Non-Hispanic | American Indian or Alaska Native | Rate"]
+          "Non-Hispanic | Asian2": ["Non-Hispanic | Asian2 | No.", "Non-Hispanic | Asian2 | (%)", "Non-Hispanic | Asian2 | Rate"]
+          "Non-Hispanic | Black or African American": ["Non-Hispanic | Black or African American | No.", "Non-Hispanic | Black or African American | (%)", "Non-Hispanic | Black or African American | Rate"]
+          "Non-Hispanic | Native Hawaiian or Other Pacific Islander3": ["Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | No.", "Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | (%)", "Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | Rate"]
+          "Non-Hispanic | White": ["Non-Hispanic | White | No.", "Non-Hispanic | White | (%)", "Non-Hispanic | White | Rate"]
+          "Non-Hispanic | Multiple race": ["Non-Hispanic | Multiple race | No.", "Non-Hispanic | Multiple race | (%)", "Non-Hispanic | Multiple race | Rate"]
+          "Non-Hispanic | Other race4": ["Non-Hispanic | Other race4 | No.", "Non-Hispanic | Other race4 | (%)", null]
+          "Unknown or missing": ["Unknown or missing | No.", "Unknown or missing | (%)", null]
+        covers: ".* \\| (No\\.|\\(%\\)|Rate)"
+codebook_url: https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html
+caveats:
+  - "These are verified cases of TB disease counted by the National Tuberculosis Surveillance System, by the year a reporting area verified and counted each case (CDC technical notes). Latent TB infection is not reported to CDC and is not in these figures."
+  - "The United States here is the 50 states and the District of Columbia (CDC technical notes: 'U.S. totals include data from the 50 U.S. states and DC'). The territories are not in these figures."
+  - "CDC's groups (the table's footnote 1): persons who identified as Hispanic or Latino are counted as Hispanic whatever their race; everyone else is counted by self-reported race, and a person reporting more than one race is counted under Multiple race. The labels are CDC's, kept as printed, footnote markers included ('Asian2')."
+  - "Groups changed over the years (the table's footnotes): Asian includes Pacific Islander persons from 1993 to 2002; Native Hawaiian or Other Pacific Islander and Multiple race were first reported separately in 2003; Other race was first reported separately in 2023. Before then those cells print '--', which the table's notes define as 'data are not available', never zero."
+  - "Other race has no rate: 'population data are unavailable' (the table's footnote 4). 'Unknown or missing' and all cases ('Total cases') have no rate column in this table either."
+  - "All cases ('Total cases') is CDC's own count. The groups are its parts; never add them up in place of the total. Rates are never added."
+  - "Rates are CDC's: cases per 100,000 persons in the group, crude (not age-adjusted), from U.S. Census Bureau estimates by race and Hispanic origin (the table's notes name the series for 1993-1999, 2000-2009, 2010-2019 and 2020-2024). Groups differ in age, so a crude rate comparison between groups can reflect age as well as TB. CDC gives no confidence interval."
+  - "The percentage column is CDC's share of that year's cases in the group, printed in parentheses ('(37.4)') and kept as printed."
+gbd:
+  # Proposed GBD key, not reviewed (hard rules 1 and 3): the one condition, tuberculosis. No location column: every
+  # row is the United States (the 50 states and DC), which a maintainer confirms on review.
+  location_column: null
+  causes:
+    - {condition: "Tuberculosis", cause: "Tuberculosis", pathogen: null}
+conditions:
+  dimension: null
+  # Provenance: the contract's idDimensions (one condition throughout, no condition column).
+  source: "This source covers one condition only: tuberculosis disease, as CDC names it in the table's caption."
+  labels:
+    - "Tuberculosis"
+  aliases:
+    - alias: "TB"
+      label: "Tuberculosis"
+      source: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html (CDC describes cases of TB disease by race and ethnicity; read 2026-12-12)"
+      review: publisher_codebook
+contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
+semantic_model: semantic/cdc_tb_race_ethnicity.yaml
+status: draft
+hosting: public

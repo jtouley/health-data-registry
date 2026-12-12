@@ -122,9 +122,11 @@ A change goes straight to its PR branch, and the PR's own CI is the gate. The ma
 so that run and the PR's both ran everything, and every change ran the full CI twice. The only local gate is the
 ordinary pre-commit hooks. The goal is that nothing red merges.
 
-0. **Merge `origin/main` into the branch** (`git fetch origin main && git merge origin/main`). A PR's CI tests
-   the branch merged with current main (`refs/pull/<n>/merge`), so a branch that already contains main is tested
-   as it will merge.
+0. **Merge `origin/main` into the branch only when it conflicts with main** (`git fetch origin main && git merge
+   origin/main`; the maintainer's decision of 11 Dec 2026). A PR's CI tests the branch merged with main
+   (`refs/pull/<n>/merge`) as main stood when that run started. A conflicting branch can't be merged that way, so
+   it merges main in first. A branch without conflicts is not tested against later main commits; step 4's local
+   check covers those.
 1. **Commit through the pre-commit hooks** (`make hooks`, once per checkout). They run the fast steps of CI's
    Checks job at commit, generated files and contract versions included
    ([below](#what-blocks-at-commit-and-what-in-ci)). There is no push hook; a checkout that ran `make hooks`
@@ -151,9 +153,28 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
 3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
    a PR branch. Fix-round commits and merges of main take the same path.
 4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.
-   Main's ruleset doesn't require a branch to be up to date before it merges, so a PR that went green against an
-   older main can still merge. If main moved since the PR's last green run, merge main in again and wait for a new
-   green "CI result" first. Requiring up-to-date branches (or a merge queue) is the maintainer's setting.
+   The head may be behind main (the maintainer's decision of 11 Dec 2026), as long as the PR doesn't conflict with
+   main and whoever merges it (never its builder or fix-round agent) first checks the merged tree locally. In a
+   scratch worktree of the PR's head, so that your own checkout is left alone, run:
+
+   ```sh
+   git fetch origin main pull/<n>/head:pr-<n>
+   git worktree add ../pr-<n> pr-<n> && cd ../pr-<n>
+   git merge --no-commit origin/main && git rev-parse origin/main   # note the main commit you checked
+   make install
+   make contracts && make docs && git add -N . && git diff --exit-code   # nothing may change, new files included
+   make contract-versions
+   uv run health-data-registry validate
+   uv run pytest tests/test_mutate_changed.py tests/test_model_completeness.py tests/test_publish.py tests/test_core.py
+   cd - && git worktree remove --force ../pr-<n> && git branch -D pr-<n>
+   ```
+
+   The four test files are the ones that read the whole tree (the mutation shards, every model's completeness,
+   every publishable dataset, the full catalog), so they are the tests two PRs that each passed alone most often
+   break together. If any step fails, merge main into the branch and wait for a new green "CI result". If main
+   moves past the commit you checked before you merge, run the check again. The check is narrower than CI (no dbt,
+   kit, smoke journey or full test suite), so main's own CI run after the merge catches the rest. Main's ruleset
+   doesn't require a branch to be up to date; requiring that (or a merge queue) is the maintainer's setting.
 
 **What keeps a red PR from merging.** "CI result" is the one required CI check on main's ruleset, so GitHub refuses
 to merge a PR whose head has not passed it. Nothing refuses a push to a PR branch: a red commit there is fixed by
@@ -595,16 +616,22 @@ live-only sources included, whose models run in memory on each live read:
   never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
   giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
   takes it (the row is kept). A `concat` reads only columns the source contract declares required,
-  since one empty part would empty the whole value. Nothing about a source is written in code. The mart carries
-  each flag with its meaning, the published interval bounds, the coverage note and the period grain as columns,
-  and declares `conformedDimensions`: for each of place, condition and time, the column that will key it to the
-  conformed dimension (place and condition with `keyedBy`: `key`, `name` or `label`, place optionally with the
-  `level` column; time with its `grain`; condition on the catalog's condition column, time on the semantic model's
-  time dimension), or `{none: <reason>}`. Until the conformed dimensions exist this is a checked declaration, not
-  a tested join. A grain the source contract doesn't declare as a key is a `candidateKey` (a warning-level test),
-  never a `primaryKey`, until a maintainer confirms it. Add dbt unit tests for each derivation and synthetic rows
-  in `tests/fixtures/transform/`. It keeps every row with its flag and what it means, marks total rows and never
-  sums them, and keeps published uncertainty ranges
+  since one empty part would empty the whole value. `{newestOver: {column: release_date, within: [region, ...]}}`
+  is true on a row whose `column` is the largest among the rows sharing its `within` columns, false on the others
+  (for a table that republishes every period in each release, it says whether a row is from its period's newest
+  release). It marks rows and removes none, and reads only columns the source contract declares required;
+  `column` is a date, timestamp or number, and the `within` columns are compared as the source sent them, as the
+  read layer's newest-release choice compares them. It is refused on a live-only source, whose live read fetches
+  only some of its rows, and on a mart that reads a `sourceModel`. Nothing about a source is written in code. The
+  mart carries each flag with its meaning, the published interval bounds, the coverage note and the period grain
+  as columns, and declares `conformedDimensions`: for each of place, condition and time, the column that will key
+  it to the conformed dimension (place and condition with `keyedBy`: `key`, `name` or `label`, place optionally
+  with the `level` column; time with its `grain`; condition on the catalog's condition column, time on the
+  semantic model's time dimension), or `{none: <reason>}`. Until the conformed dimensions exist this is a checked
+  declaration, not a tested join. A grain the source contract doesn't declare as a key is a `candidateKey` (a
+  warning-level test), never a `primaryKey`, until a maintainer confirms it. Add dbt unit tests for each
+  derivation and synthetic rows in `tests/fixtures/transform/`. It keeps every row with its flag and what it
+  means, marks total rows and never sums them, and keeps published uncertainty ranges
   ([ADR 0018](../adr/0018-show-everything-qualify-dont-decide.md)).
 
 `tests/test_model_completeness.py` fails when a catalogued dataset lacks any of the three, or its mart isn't keyed. The only exception is
