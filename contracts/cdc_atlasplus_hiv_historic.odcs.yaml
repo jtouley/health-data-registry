@@ -1,0 +1,354 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_atlasplus_hiv_historic
+name: "NCHHSTP AtlasPlus Historical Data Extract: national HIV indicators by gender identity, age, race/ethnicity and transmission category, 2014-2024 (no longer updated)"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "National HIV surveillance (NHSS) and Medical Monitoring Project (MMP) figures for the United States, 2014 to 2024, by CDC's gender identity categories, age group, race/ethnicity and transmission category, exactly as CDC posted them in the AtlasPlus Historical Data Extract: the records that were on AtlasPlus before January 20, 2025 and are no longer accessible there. CDC: 'provided for historical purposes and are no longer being updated.'"
+  usage: "Read one indicator, year, age group, race/ethnicity group, gender identity category and transmission category as published. Never add across groups: every 'All ...' category and 'Ages 13 years and older' sit beside their parts, the 10-year and 5-year age groups overlap, and CDC says unknown race and suppressed cells mean the parts need not reach the total. Read the 'Sex' column as gender identity: in this file it holds no sex assigned at birth."
+  limitations: "National only; no longer updated (as of January 20, 2025); 2023 and 2024 preliminary (2022 too for deaths and prevalence); 'Data not available' wherever CDC suppressed a gender stratification or had no rate, without saying which; counts under 12 to be read with caution; transmission category by sex assigned at birth and imputed for missing risk; MMP estimates are weighted survey estimates of adults 18 and over."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/nchhstp/about/atlasplus.html", description: "The AtlasPlus page: the 'Historical data access' section, the extract and its ReadMe, CDC's statement that they are no longer updated, and CDC's suggested citation (read 2026-12-12)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf", description: "CDC's ReadMe for the extract: the indicators, years, preliminary years, levels of stratification, national cell suppression and the glossary of gender identity terms (read 2026-12-12)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/nchhstp/media/files/2025/05/AtlasPlus_historic-data-extract_20250430_1.csv", description: "The extract's own rows 1-19: title, description, rows per indicator with their year ranges, and CDC's footnotes, among them 'The 'Sex' column is used for either sex assigned at birth or gender identity' (read 2026-12-12)"}
+servers:
+  - id: www_cdc_gov
+    server: www.cdc.gov
+    type: https
+    location: https://www.cdc.gov/nchhstp/media/files/2025/05/AtlasPlus_historic-data-extract_20250430_1.csv
+schema:
+  - name: cdc_atlasplus_hiv_historic
+    physicalName: cdc_atlasplus_hiv_historic
+    physicalType: table
+    logicalType: object
+    description: "One row per indicator x year x geography (the United States) x age group x race/ethnicity x gender identity category x transmission category: 237,496 rows on 2026-12-12, the 'Total Rows' CDC prints in the file's summary. Read from CDC's CSV from its header on row 21, as published; the adapter adds the file's address, fingerprint and fetch time."
+    dataGranularityDescription: "indicator x year x geography x age group x race/ethnicity x gender identity (CDC's 'Sex') x transmission category"
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No row is marked as a total here. CDC's all-groups categories ('Ages 13 years and older', 'All races/ethnicities', 'All gender identities', 'All transmission categories') sit beside their groups in their own columns, and the plain series read exactly those rows, so they are left to the dimensions' non-additive rules (as nchs_covid_deaths_age_state does for All Sexes and All Ages). Whether the groups add up to them is not stated, and CDC says they may not (unknown race not shown; suppressed cells); nothing is ever added."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "The whole file is HIV; the indicator column says which figure the row holds. CDC's case definition is the NHSS one (a diagnosis of HIV infection), described in AtlasPlus's technical notes, not in the file. Period is the year: of diagnosis, death or classification, or the year at whose end prevalence and care are counted (the ReadMe). No provisional flag in the file: the ReadMe and footnotes say which years are preliminary (2023 and 2024; 2022 for deaths and prevalence)."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact)."
+      - id: one_row_per_cell
+        dimension: uniqueness
+        severity: warn
+        type: sql
+        description: "One row per indicator, year, geography, age group, race/ethnicity, gender identity and transmission category: observed on the whole file on 2026-12-12 (no repeated cell), but not a key CDC states, so a warning."
+        query: "SELECT COUNT(*) FROM (SELECT indicator, year, geography, age_group, race_ethnicity, sex, transmission_category FROM {object} GROUP BY indicator, year, geography, age_group, race_ethnicity, sex, transmission_category HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: a_count_or_cdc_text
+        dimension: completeness
+        severity: warn
+        type: sql
+        description: "Every row has a count or CDC's text in its place ('Data not available'): staging splits the one published field between cases and cases_flag, and the field was never empty on 2026-12-12. Both empty is a gap with no reason given, reported for review; the row is still shown (ADR 0018), so it warns rather than holding the build."
+        query: "SELECT COUNT(*) FROM {object} WHERE cases IS NULL AND cases_flag IS NULL"
+        mustBe: 0
+      - id: a_rate_or_cdc_text
+        dimension: completeness
+        severity: warn
+        type: sql
+        description: "Every row has a rate, percentage or score, or CDC's text in its place ('Data not available'): the field was never empty on 2026-12-12. Both empty is reported for review; the row is still shown."
+        query: "SELECT COUNT(*) FROM {object} WHERE rate IS NULL AND rate_flag IS NULL"
+        mustBe: 0
+      - id: interval_around_the_estimate
+        dimension: accuracy
+        severity: warn
+        type: sql
+        description: "Where CDC gives a 95% interval (the Medical Monitoring Project rows), its lower end is no higher than the estimate and its upper end no lower: held on all 30 such rows on 2026-12-12, not a rule CDC states, so a warning."
+        query: "SELECT COUNT(*) FROM {object} WHERE rate_lci IS NOT NULL AND rate_uci IS NOT NULL AND (rate IS NULL OR rate_lci > rate OR rate_uci < rate)"
+        mustBe: 0
+    properties:
+      - name: indicator
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Which figure the row holds, as CDC writes it. NHSS: 'HIV diagnoses', 'HIV deaths', 'HIV prevalence' (persons living with diagnosed HIV at year-end), 'AIDS classifications', 'AIDS deaths', 'AIDS prevalence', 'Linkage to HIV care' (based on cases diagnosed during the year), 'Receipt of HIV medical care' and 'HIV viral suppression' (persons living with diagnosed HIV at the end of the year). MMP: 'HIV Stigma' (a median score) and 'Unstable Housing or Homelessness' (a weighted percentage)."
+        enum:
+          - {value: "HIV diagnoses"}
+          - {value: "HIV deaths"}
+          - {value: "HIV prevalence"}
+          - {value: "AIDS classifications"}
+          - {value: "AIDS deaths"}
+          - {value: "AIDS prevalence"}
+          - {value: "Linkage to HIV care"}
+          - {value: "Receipt of HIV medical care"}
+          - {value: "HIV viral suppression"}
+          - {value: "HIV Stigma"}
+          - {value: "Unstable Housing or Homelessness"}
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Indicator}
+        quality:
+          - id: indicator_is_a_published_indicator
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every indicator is one of the eleven the file holds on 2026-12-12 (the file's own summary rows list the same eleven): every series filters on these exact words, so a relabelled indicator would empty a series without this check."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator IS NULL OR indicator NOT IN ('HIV diagnoses', 'HIV deaths', 'HIV prevalence', 'AIDS classifications', 'AIDS deaths', 'AIDS prevalence', 'Linkage to HIV care', 'Receipt of HIV medical care', 'HIV viral suppression', 'HIV Stigma', 'Unstable Housing or Homelessness')"
+            mustBe: 0
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "The data year, 2014 to 2024: the year of diagnosis, death or AIDS classification, or the year at whose end prevalence, receipt of care and viral suppression are counted (CDC's footnotes). 2023 and 2024 are preliminary, and 2022 for deaths and prevalence (the ReadMe)."
+        examples: [2014, 2022, 2024]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Year}
+      - name: geography
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place, as CDC writes it: 'US', the United States, on every row of the file."
+        enum: [{value: "US"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Geography}
+        quality:
+          - id: geography_is_the_united_states
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every row is the United States ('US', all 237,496 rows on 2026-12-12): the catalog declares the nation only, so a state's row would be read as the nation without this check."
+            query: "SELECT COUNT(*) FROM {object} WHERE geography IS NULL OR geography <> 'US'"
+            mustBe: 0
+      - name: age_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The age group, as CDC writes it, hyphen or en dash included: 'Ages 13 years and older' (all ages in the file), the 10-year groups '13-24', '25-34', '35-44', '45-54', '55-64', '65+' (hyphens), and the 5-year groups '13–19', '20–24', '50–54', '55–59', '60–64', '65–69', '70–74', '75–79', '80–84', '85+' (en dashes). The groups overlap and are never added. Age is at diagnosis for diagnoses, at year-end for prevalence and care, and at death for deaths (AtlasPlus technical notes). MMP rows are for adults 18 and over, shown under 'Ages 13 years and older' (the ReadMe)."
+        examples: ["Ages 13 years and older", "13-24", "13–19", "85+"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Age Group}
+      - name: race_ethnicity
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The race/ethnicity group, as CDC writes it: 'All races/ethnicities', 'American Indian/Alaska Native', 'Asian', 'Black/African American', 'Hispanic/Latino', 'Multiracial', 'Native Hawaiian/Other Pacific Islander' or 'White'. AtlasPlus's technical notes: each race category is non-Hispanic, Hispanic/Latino persons can be of any race, and unknown race is not displayed, so the groups may not add up to 'All races/ethnicities'."
+        examples: ["All races/ethnicities", "Black/African American", "Hispanic/Latino"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Race/Ethnicity}
+      - name: sex
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "CDC's gender identity category, in the column CDC names 'Sex' (CDC's footnote: 'The 'Sex' column is used for either sex assigned at birth or gender identity'; in this file every value is a gender identity category): 'All gender identities', 'Man', 'Woman', 'Transgender woman' (assigned male sex, identifies as a woman), 'Transgender man' (assigned female sex, identifies as a man), 'Additional gender identity (AGI)' (assigned male or female sex, identifies as none of those, e.g. nonbinary, gender queer, two-spirit), and, on the MMP rows only, 'Transgender' (not split into men and women). NHSS reads gender status from sex assigned at birth and current gender identity; MMP from current identity at interview (CDC's ReadMe glossary)."
+        enum:
+          - {value: "All gender identities"}
+          - {value: "Man"}
+          - {value: "Woman"}
+          - {value: "Transgender woman"}
+          - {value: "Transgender man"}
+          - {value: "Additional gender identity (AGI)"}
+          - {value: "Transgender"}
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Sex}
+        quality:
+          - id: sex_is_a_gender_identity_category
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "Every value is one of CDC's seven gender identity categories in the file on 2026-12-12. Answers say the figures are by gender identity; a sex-at-birth value (Male, Female) would be read as one without this check."
+            query: "SELECT COUNT(*) FROM {object} WHERE sex IS NULL OR sex NOT IN ('All gender identities', 'Man', 'Woman', 'Transgender woman', 'Transgender man', 'Additional gender identity (AGI)', 'Transgender')"
+            mustBe: 0
+      - name: transmission_category
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The transmission category, as CDC writes it: 'All transmission categories', 'Male-to-male sexual contact', 'Injection drug use', 'Male-to-male sexual contact and injection drug use', 'Heterosexual contact' or 'Other'. CDC: 'presented based on sex assigned at birth and are adjusted for missing transmission category'; AtlasPlus's technical notes: categories are imputed for missing risk, so 'manual calculations of reported data by transmission category are inaccurate and discouraged'."
+        examples: ["All transmission categories", "Male-to-male sexual contact", "Heterosexual contact"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Transmission Category}
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "CDC's count for the row, as published: persons diagnosed, deaths, persons living with diagnosed HIV or AIDS classifications in the year; for linkage, receipt of care and viral suppression the persons who met the measure (the numerator of the percentage). Empty where CDC wrote 'Data not available'; that text is in cases_flag, never a zero. MMP rows have no count."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Cases}
+          - {property: unit, value: "persons"}
+          - property: measureMeaning
+            value:
+              is: "CDC's national count from the National HIV Surveillance System for one indicator, year, age group, race/ethnicity group, gender identity category and transmission category, as posted in AtlasPlus before January 20, 2025."
+              isNot: "Not infections (undiagnosed HIV is not counted), not by sex assigned at birth (the gender column is gender identity), and never added across groups, indicators or years. Persons aged 13 and older only, so not to be divided by the all-ages population: CDC's own rate is beside it. Deaths are from any cause. Preliminary for 2023 and 2024."
+            description: "From CDC's footnotes in the file and the ReadMe. Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
+        quality:
+          - id: cases_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: warn
+            description: "A count is never negative (observed minimum 0 on 2026-12-12); a warning, since CDC states no rule."
+      - name: cases_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's text where it published no count, as written: 'Data not available'. Empty beside a published count. Any text in the Cases field that is not a plain number is kept here, so a new code is reported, never lost."
+        examples: ["Data not available"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: Cases}
+          - {property: flagFor, value: cases}
+          - {property: inlineCodes, value: true}
+          - property: flagCodes
+            value:
+              "Data not available": "CDC's text in place of the count. CDC's ReadMe: at the national level gender category stratifications are suppressed (2-way rows for linkage, receipt of care and viral suppression; 3- and 4-way rows for every indicator; any transmission category), and some stratifications are not available; the row does not say which applies."
+        quality:
+          - id: count_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Data not available"]}
+            mustBe: 0
+            description: "The only text published in place of a count on 2026-12-12. Another code is kept as published and reported here, never read."
+      - name: rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's figure in the column it names 'Rate per 100000', as published: a rate per 100,000 population for diagnoses, deaths, prevalence and AIDS rows; a percentage for linkage to HIV care, receipt of HIV medical care, HIV viral suppression and unstable housing or homelessness; a median score for HIV stigma (CDC's footnotes: 'MMP estimates ... are presented as weighted percentages and not rates, except for HIV stigma, for which median scores are reported'). Empty where CDC wrote 'Data not available' (the text is in rate_flag). CDC computed it; it is never recomputed here."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Rate per 100000}
+          - {property: unit, value: "per 100,000, %, or median score (by indicator)"}
+          - property: measureMeaning
+            value:
+              is: "CDC's own rate per 100,000, percentage or median score for one indicator, year and group, as posted in AtlasPlus before January 20, 2025; which of the three depends on the indicator."
+              isNot: "Not age-adjusted (not stated), not recomputed here, and never a rate per 100,000 on the care and MMP rows. No national rates for 2023 and 2024 (the ReadMe)."
+            description: "From CDC's footnotes in the file and the ReadMe. Shown with every answer that reads it."
+        quality:
+          - id: care_and_mmp_percents_between_0_and_100
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "On the rows CDC says are percentages (linkage, receipt of care, viral suppression, unstable housing or homelessness) the figure lies from 0 to 100; held on 2026-12-12."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator IN ('Linkage to HIV care', 'Receipt of HIV medical care', 'HIV viral suppression', 'Unstable Housing or Homelessness') AND (rate < 0 OR rate > 100)"
+            mustBe: 0
+      - name: rate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's text where it published no rate, percentage or score, as written: 'Data not available'. Empty beside a published figure."
+        examples: ["Data not available"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: Rate per 100000}
+          - {property: flagFor, value: rate}
+          - {property: inlineCodes, value: true}
+          - property: flagCodes
+            value:
+              "Data not available": "CDC's text in place of the figure. CDC's ReadMe: at the national level rates are not available for 2023 and 2024, and gender category stratifications are suppressed or not available as listed under cell suppression; the row does not say which applies."
+        quality:
+          - id: rate_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Data not available"]}
+            mustBe: 0
+            description: "The only text published in place of a rate on 2026-12-12. Another code is kept as published and reported here, never read."
+      - name: rate_lci
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The lower end of CDC's 95% confidence interval for the figure. CDC: 'reported for estimated indicators only' (the MMP rows, 30 rows on 2026-12-12). Empty where CDC wrote NULL."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Rate LCI}
+          - {property: unit, value: "as the figure"}
+          - {property: missingCodes, value: ["NULL"], description: "CDC writes the text NULL where it gives no interval (every NHSS row; footnote: 'reported for estimated indicators only'). Read as no value, never as zero."}
+      - name: rate_uci
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The upper end of CDC's 95% confidence interval for the figure, for estimated indicators only (the MMP rows). Empty where CDC wrote NULL."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Rate UCI}
+          - {property: unit, value: "as the figure"}
+          - {property: missingCodes, value: ["NULL"], description: "CDC writes the text NULL where it gives no interval (every NHSS row). Read as no value, never as zero."}
+      - name: population
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The denominator CDC gives beside its figure, as published: the population for a rate per 100,000, or the persons the care percentage is of (for linkage, persons diagnosed in the year). Empty where CDC wrote NULL (most rows: every row without a published rate, and the MMP rows)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: Population}
+          - {property: missingCodes, value: ["NULL"], description: "CDC writes the text NULL where it gives no denominator. Read as no value, never as zero."}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the address of the file this row was read from."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the sha256 fingerprint of the file's raw bytes, as kept in the lake's raw store."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by CDC: when the file was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. NCHHSTP AtlasPlus, Historical Data Extract (based on data in AtlasPlus as of January 20, 2025). https://www.cdc.gov/nchhstp/about/atlasplus.html"}
+  - {property: refresh, value: irregular}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "CDC no longer updates the file ('no longer being updated', the AtlasPlus page, read 2026-12-12), so one complete load is enough; the catalog pins its sha256, so a refresh of a changed file is refused rather than stored as the same data."
+  - {property: geographyBasis, value: "the United States as a whole ('US'): NHSS diagnoses by residence at diagnosis, prevalence by most recent known address, deaths by residence at death (CDC's footnotes)"}
+  - {property: unreliableRule, value: {kind: none, description: "CDC withholds by writing 'Data not available' (kept in cases_flag and rate_flag); its note 'Numbers less than 12, and rates and percentages based on these numbers, should be interpreted with caution' is a caveat on every answer, as for cdc_hiv_surveillance_report; whether to declare it as a rule is an open question."}}
+  - property: openQuestions
+    value:
+      - "Discontinued: CDC removed these records from AtlasPlus after January 20, 2025 and says they are no longer updated; the catalog pins the file's sha256 (2026-12-12). Should the source be refreshed at all after its first load? Maintainer to decide."
+      - "Licence: neither the file, its ReadMe nor the AtlasPlus page states a licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
+      - "Years: the file's summary gives 'HIV diagnoses ... 2014-2023', yet the file holds HIV diagnoses rows for 2024 too (the ReadMe's table lists 2024 for diagnoses). Kept as published; which is right is not stated."
+      - "'Data not available': the file folds what AtlasPlus called 'Data suppressed' and 'Data not available' into one text, and the row does not say which reason applies. Answers say so."
+      - "Gender identity vs sex: CDC's footnote says the 'Sex' column holds 'either sex assigned at birth or gender identity'; every value in the file is a gender identity category (rule sex_is_a_gender_identity_category). AtlasPlus itself serves sex at birth (Both sexes, Male, Female), which is not in this file."
+      - "'Woman' and 'Man': the ReadMe defines transgender woman, transgender man and AGI but not Man and Woman, so whether a transgender woman is also counted under 'Woman' is not stated. Answers label each category as CDC writes it and never add or subtract them. Maintainer to confirm from NHSS's technical notes."
+      - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted. Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
+      - "Race/ethnicity: get_series reads sex and age group breakdowns only; the race/ethnicity rows are in the mart and query_sql until a race/ethnicity breakdown is added (in CDC's own categories, never re-grouped)."
+      - "HIV stigma: a median score with a 95% interval, not a rate or a percentage; no series reads it (no series measure fits a score). It is in the mart and query_sql."
+      - "MMP indicators listed in the ReadMe but not in the file (good or better self-rated health, unmet needs for mental health services, unemployment, hunger or food insecurity) are not here; the file's own summary lists eleven indicators."
