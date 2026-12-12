@@ -1,0 +1,105 @@
+dataset: cdc_tb_age_group
+# 0.1.0: first draft. Every metric reads one printed cell (aggregation none): nothing is added up. 'Total cases' is
+# CDC's all-ages total (contract totalRows) and sits beside its parts, the age groups. Years are separate annual
+# counts (non_additive: false).
+# The all-ages count is an ungated series (1993 to 2024), and get_series' age_group argument reads CDC's age-group
+# counts through the age_group breakdown. CDC prints no all-ages rate in this table, so there is no all-ages rate
+# series for the breakdown to split: each age group's rate is its own series, gated on age words, which get_series
+# returns side by side for a question such as "tuberculosis rate by age".
+version: 0.1.0
+dimensions:
+  - name: age_group
+    column: age_group
+    type: categorical
+    non_additive: true
+    non_additive_reason: "'Total cases' is CDC's all-ages total of the age groups beside it"
+    description: "CDC's column group: 'Total cases' (all ages), an age group in years (0─4, 5─14, 15─24, 25─44, 45─64, ≥65) or 'Unknown or missing'."
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The year the reporting area verified and counted the cases."}
+measures:
+  - {name: tb_cases, column: cases, kind: count, unit: "cases", description: "Verified cases of TB disease counted in the United States in the year, in all ages or one age group.", added_up: "never: each figure is read from its own printed cell; years are added only when asked, then said to be a sum of separately published annual counts"}
+  - {name: tb_rate, column: incidence_rate, kind: rate, unit: "per 100,000 population", description: "CDC's TB incidence rate per 100,000 persons in the age group, crude within the band, printed to one decimal."}
+metrics:
+  - name: tb_cases_all_ages
+    description: "Verified TB disease cases in the United States (the 50 states and DC) in one year, all ages: CDC's printed 'Total cases', never re-added from the age groups."
+    measure: tb_cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+  - name: tb_cases_by_age
+    description: "Verified TB disease cases in the United States in one age group and year, as printed; age groups are never added."
+    measure: tb_cases
+    aggregation: none
+    exclude_total_rows: true
+    filters: []
+  - name: tb_incidence_rate_by_age
+    description: "CDC's TB incidence rate per 100,000 persons in one age group in the United States in one year, as printed."
+    measure: tb_rate
+    aggregation: none
+    exclude_total_rows: true
+    filters: []
+    uncertainty: none
+    # Structural: the contract has no interval column, and neither the table nor the technical notes give one.
+    uncertainty_reason: "CDC's table gives no confidence interval for these rates."
+series:
+  - condition: "Tuberculosis"
+    label: "Tuberculosis disease, all ages (verified cases, CDC national surveillance, United States, 1993-2024)"
+    metric: tb_cases_all_ages
+    measure: cases
+    filters: {age_group: "Total cases"}
+    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
+    time_dimension: year
+  - condition: "Tuberculosis"
+    label: "Tuberculosis disease incidence rate, ages 0─4 (CDC national surveillance, United States)"
+    metric: tb_incidence_rate_by_age
+    measure: rate
+    filters: {age_group: "0─4"}
+    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
+    time_dimension: year
+    asked_with: ["age", "ages", "age group", "age groups"]
+  - condition: "Tuberculosis"
+    label: "Tuberculosis disease incidence rate, ages 5─14 (CDC national surveillance, United States)"
+    metric: tb_incidence_rate_by_age
+    measure: rate
+    filters: {age_group: "5─14"}
+    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
+    time_dimension: year
+    asked_with: ["age", "ages", "age group", "age groups"]
+  - condition: "Tuberculosis"
+    label: "Tuberculosis disease incidence rate, ages 15─24 (CDC national surveillance, United States)"
+    metric: tb_incidence_rate_by_age
+    measure: rate
+    filters: {age_group: "15─24"}
+    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
+    time_dimension: year
+    asked_with: ["age", "ages", "age group", "age groups"]
+  - condition: "Tuberculosis"
+    label: "Tuberculosis disease incidence rate, ages 25─44 (CDC national surveillance, United States)"
+    metric: tb_incidence_rate_by_age
+    measure: rate
+    filters: {age_group: "25─44"}
+    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
+    time_dimension: year
+    asked_with: ["age", "ages", "age group", "age groups"]
+  - condition: "Tuberculosis"
+    label: "Tuberculosis disease incidence rate, ages 45─64 (CDC national surveillance, United States)"
+    metric: tb_incidence_rate_by_age
+    measure: rate
+    filters: {age_group: "45─64"}
+    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
+    time_dimension: year
+    asked_with: ["age", "ages", "age group", "age groups"]
+  - condition: "Tuberculosis"
+    label: "Tuberculosis disease incidence rate, ages ≥65 (CDC national surveillance, United States)"
+    metric: tb_incidence_rate_by_age
+    measure: rate
+    filters: {age_group: "≥65"}
+    place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
+    time_dimension: year
+    asked_with: ["age", "ages", "age group", "age groups"]
+# CDC publishes each year's count again by age group (the table's column groups, read into the age_group column).
+breakdowns:
+  - by: age_group
+    dimension: age_group
+    metrics: {tb_cases_all_ages: tb_cases_by_age}
+    label: "{label}, ages {value}"
+    source: "CDC's age-group column groups (0─4 to ≥65 and Unknown or missing), read into the contract's age_group column by the column_groups staging step"

@@ -1,0 +1,166 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_tb_race_ethnicity
+name: "Fact - Tuberculosis cases and incidence rates by race and ethnicity, United States"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "One row per year and column group of CDC's table of tuberculosis cases and incidence rates by race and ethnicity (cdc_tb_race_ethnicity), 1993 to 2024, with every row kept and qualified: the count, percentage and rate as CDC printed them, whether each was published, and whether the row is CDC's all-cases total."
+  usage: "Read one group's cases or rate in one year. Never add the groups in place of CDC's total (is_total_row), and never add rates. Built by transform/models/marts/fct_cdc_tb_race_ethnicity.sql from int_cdc_tb_race_ethnicity; the source contract (contracts/cdc_tb_race_ethnicity.odcs.yaml) holds every fact about the numbers."
+  limitations: "The same limits as the source contract: the United States only (the 50 states and DC), no confidence intervals, rates to one decimal, and no rate where CDC prints none."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_tb_race_ethnicity.odcs.yaml", description: "The source dataset's contract, whose descriptions, footnotes and declarations this fact carries"}
+schema:
+  - name: fct_cdc_tb_race_ethnicity
+    physicalName: fct_cdc_tb_race_ethnicity
+    physicalType: table
+    logicalType: object
+    description: "One row per year and column group: every row of int_cdc_tb_race_ethnicity, none removed, none added. Grain: year x race_ethnicity, the source contract's primary key. CDC's 'Total cases' row sits beside the groups it totals and is marked by is_total_row."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place:
+            none: "National only: CDC publishes one figure per group for the United States (the 50 states and DC), with no place column."
+          condition: {column: condition, keyedBy: label}
+          time: {column: year, grain: year}
+      - {property: source, value: cdc_tb_race_ethnicity}
+      - {property: totalRows, value: "is_total_row"}
+      - {property: tableShape, value: estimate_table}
+    properties:
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The year a reporting area verified and counted the cases: 1993 to 2024."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: year}]
+      - name: race_ethnicity
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "CDC's column group as headed, footnote markers kept: 'Total cases', 'Hispanic or Latino', a non-Hispanic race group ('Non-Hispanic | White') or 'Unknown or missing'."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: race_ethnicity}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True for CDC's 'Total cases' row: the year's total, which sits beside the groups and is never re-added from them."
+        customProperties: [{property: role, value: attribute}]
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Number of verified cases of TB disease in the United States that year in the group, as CDC printed it; never a zero where CDC printed none."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "1"}]
+      - name: cases_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether CDC printed a case count in this cell: 'published', or why not. Every row is kept and qualified, never dropped or filled."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              cases:
+                - {when: {column: cases, filled: true}, then: published}
+                - {when: {column: cases_flag, equals: "--"}, then: "not published: data are not available ('--' in CDC's table)"}
+              otherwise: "not published: the publisher's cell is empty"
+      - name: cases_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's code where it printed no count, as written ('--': data are not available); empty beside a printed count."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: cases_flag}
+          - {property: mayBeEmpty, value: true, description: "Empty wherever CDC printed a count, so a load in which every cell has one has none: the data, not a broken field."}
+      - name: percent_of_cases
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's percentage of the year's cases in the group, kept as printed, parentheses included ('(2.6)'). Empty on the 'Total cases' row."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: percent_of_cases}]
+      - name: incidence_rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's TB incidence rate per 100,000 persons in the group, crude, printed to one decimal. Empty where CDC printed none, never a zero."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "/100000/a"}]
+      - name: rate_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether CDC printed a rate for this group and year: 'published', or why not."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              cases:
+                - {when: {column: incidence_rate, filled: true}, then: published}
+                - {when: {column: race_ethnicity, oneOf: [Total cases, Non-Hispanic | Other race4, Unknown or missing]}, then: "not published: CDC prints no rate column for this group"}
+                - {when: {column: rate_flag, equals: "--"}, then: "not published: data are not available ('--' in CDC's table)"}
+              otherwise: "not published: the publisher's cell is empty"
+      - name: rate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's code where it printed no rate, as written ('--': data are not available); empty beside a printed rate."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: rate_flag}
+          - {property: mayBeEmpty, value: true, description: "Empty wherever CDC printed a rate, so a load in which every cell has one has none: the data, not a broken field."}
+      - name: condition
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The one condition the whole source covers, as its catalog entry names it (conditions.labels): Tuberculosis. The key to the condition dimension."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: derivedBy, value: {value: {catalog: conditions.labels}}}
+      - name: period_grain
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The time grain of the row: 'year', the year a reporting area verified and counted its cases."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: year}}
+      - name: interval_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What uncertainty CDC publishes for the figure: none, on every row, so an answer never implies an interval was left out."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: "CDC gives no confidence interval for this figure"}}
+      - name: coverage_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Which places the table covers, in the source contract's own words (its geographyBasis), on every row so no answer leaves it out."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: derivedBy, value: {value: {sourceContract: geographyBasis}}}
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source address, retrieval time and dataset version that go with every answer built on this row."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the page the row was read from: the exact bytes CDC sent."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the table and the technical notes give no small-number rule or suppression (see contracts/cdc_tb_race_ethnicity.odcs.yaml)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_tb_race_ethnicity.odcs.yaml applies here: this fact only qualifies the printed cells."

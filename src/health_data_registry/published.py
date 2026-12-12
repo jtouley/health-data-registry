@@ -694,6 +694,7 @@ def compare_rates(
     cols = ["what", "condition", "figure", "estimate", "lower_95", "upper_95", "unit", "flags", "source_id"]
     rows: list[list[Any]] = []
     notes: list[str] = []
+    one_per_group: set[tuple[str, str, str]] = set()
     for ds, s in matches(registry, condition, source_id, limits=False):
         if by_group:
             dims = {d.name: d for d in ds.semantic.dimensions}
@@ -709,6 +710,19 @@ def compare_rates(
                     + "."
                 )
                 continue
+            if dim.name in s.filters:
+                # A series pinned to one group (one series per group, where no breakdown declares the split) is
+                # that group's figure alone: the two groups asked are read once per source, metric and other
+                # filters, named for the condition and the grouping, never for the group the series was pinned to.
+                rest = {k: v for k, v in s.filters.items() if k != dim.name}
+                key = (ds.id, s.metric, repr(sorted(rest.items())))
+                if key in one_per_group:
+                    continue
+                one_per_group.add(key)
+                by = dim.name.replace("_", " ")
+                s = s.model_copy(
+                    update={"filters": rest, "label": f"{s.condition} {scale_kind(ds, s)} by {by}"}
+                )
             a_side = _Side(location, year, {dim.name: group}, str(group))
             b_side = _Side(loc_b, year_b, {dim.name: other_group}, str(other_group))
         else:
