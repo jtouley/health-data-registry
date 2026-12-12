@@ -26,6 +26,8 @@ class _Manifest:
 class _FetchedEngine:
     """An engine that has fetched every source with three raw files: only what list_sources reads of one."""
 
+    require_live = False  # the stdio server's and CLI's engine: every source is read (not the hosted one)
+
     def __init__(self, registry: Any, **manifest: Any) -> None:
         self.manifests = {ds.id: _Manifest(**manifest) for ds in registry}
 
