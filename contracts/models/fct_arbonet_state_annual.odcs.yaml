@@ -1,0 +1,102 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_arbonet_state_annual
+name: Fact - ArboNET human disease cases by state and year, all six diseases
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of the six ArboNET facts (West Nile, Powassan, eastern equine encephalitis, La Crosse, St. Louis encephalitis and Jamestown Canyon virus disease: human cases by state of residence and year, all disease cases and neuroinvasive disease cases), side by side, each with the source it came from and what kind of place its state is. The one place that kind is declared for all six (issue 667): before, each fact wrote out the 51-code state list and the Puerto Rico case itself, and the copies drifted."
+  usage: "Read one source's rows at a time, or compare diseases for the same state and year. Never add counts across diseases (one disease is not part of another) or across types of case (all disease cases include the neuroinvasive cases), and never add CDC's cumulative row to the yearly rows. Built by the hand-written transform/models/marts/fct_arbonet_state_annual.sql from the six fct_cdc_arbonet_<x> facts; each source contract (contracts/cdc_arbonet_<x>.odcs.yaml) holds every fact about its numbers."
+  limitations: "The same limits as the six source contracts: state of residence, not of exposure; only states with a case have a row; no incidence; non-neuroinvasive disease is under-reported; the year is probably the year of illness onset (not stated for the files). A seventh ArboNET source is added to the SQL by hand, and tests/test_arbonet_union.py fails until it is."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/models/fct_cdc_arbonet_wnv.odcs.yaml", description: "One of the six facts this mart reads, whose columns it carries unchanged (the other five have the same columns)"}
+schema:
+  - name: fct_arbonet_state_annual
+    physicalName: fct_arbonet_state_annual
+    physicalType: table
+    logicalType: object
+    description: "Every row of the six ArboNET facts, none removed, changed, added or summed: one row per source x type of case x year (or the cumulative period) x state of residence."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the same columns as the six facts, with the place's kind declared here once."
+        value:
+          place: {column: place, keyedBy: name, level: place_level}
+          condition: {column: condition, keyedBy: label}
+          time: {column: year, grain: year}
+      - {property: candidateKey, value: [source_id, type_of_case, year, place], description: "One row per source, type of case, year and state: each fact's own candidate key (type of case, year, place) with the source beside it. Observed, not a key CDC states; each fact's warning-level key test is the first look."}
+      - {property: totalRows, value: "is_total_row"}
+      - {property: tableShape, value: surveillance_series}
+    properties:
+      - name: source_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The catalogued source the row comes from (cdc_arbonet_wnv, _pow, _eee, _lac, _sle or _jcv), one per disease: name it beside every number, and never add one source's counts to another's."
+        customProperties: [{property: role, value: attribute}]
+      - name: condition
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The disease, as the source's catalog entry names it (for example West Nile virus disease or La Crosse virus disease). The key to the condition dimension; type_of_case says whether the row counts all cases or neuroinvasive cases only."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: condition}]
+      - name: type_of_case
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Which cases the row counts, as CDC writes it: 'Neuroinvasive disease cases' or 'All disease cases' (every reported case, so it includes the neuroinvasive row of the same disease, state and year). CDC advises comparing places and years with the neuroinvasive rows, because milder non-neuroinvasive illness is under-reported."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: type_of_case}]
+      - name: year
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The year as CDC writes it, kept as text, probably the year of illness onset (not stated for the files): a single year, or the cumulative period (for example '1999-2025') on CDC's cumulative rows (is_total_row). Each disease's years start where its file starts."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: year}]
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The patient's state of residence by its two-letter postal code as CDC writes it, not where the infection was acquired. The key to the place dimension, read by name."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: place}]
+      - name: place_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What kind of place the row is, declared here once for all six ArboNET sources: 'state' for the postal codes of the 50 states and DC (AL, AK, AZ, AR, CA, CO, CT, DE, DC, FL, GA, HI, ID, IL, IN, IA, KS, KY, LA, ME, MD, MA, MI, MN, MS, MO, MT, NE, NV, NH, NJ, NM, NY, NC, ND, OH, OK, OR, PA, RI, SC, SD, TN, TX, UT, VT, VA, WA, WV, WI, WY), 'territory' for Puerto Rico (PR), and 'not stated' for any other code (none on 2026-12-12; another territory, a national row or a blank would show here, never as a state). Read from CDC's postal code, an exact structural fact; it qualifies the row and removes nothing. The six facts no longer carry it (issue 667)."
+        customProperties: [{property: role, value: attribute}]
+      - name: reported_cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Human cases of the row's disease and type reported to ArboNET for residents of the state in the year (or the whole cumulative period), as published. A count, not a rate: CDC publishes no state incidence in these files."
+        customProperties: [{property: role, value: measure}, {property: sourceField, value: reported_cases}, {property: unit, value: "cases"}]
+      - name: map_band
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The colour band CDC's state map puts the count in, as published (West Nile's bands differ from the other five diseases'): for display beside the count, never in place of it."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: map_band}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True on CDC's cumulative rows, which equal the sum of the same disease's and state's yearly rows; false on every yearly row. It flags the row and removes nothing."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: is_total_row}]
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot of the row's own source this row was read from. Its manifest gives the source address, retrieval time and dataset version that go with every answer built on this row."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent for that disease."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None stated (see the six source contracts)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of the six source contracts (contracts/cdc_arbonet_<x>.odcs.yaml) applies here: this mart only puts their rows side by side and names each place's kind."
