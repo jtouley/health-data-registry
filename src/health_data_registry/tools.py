@@ -1162,7 +1162,9 @@ def describe_dataset(
 
 
 MAX_DIMENSION_VALUES = 300
-NO_VALUES = "not available: no copy of the data is on this computer yet, and the contract lists none"
+NO_VALUES = (
+    "not available: no copy of the data is on this computer yet, and the source's description lists none"
+)
 
 
 def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
@@ -3118,7 +3120,7 @@ def list_caveats(
                 [
                     ds.id,
                     "data checks",
-                    "This source's contract sets no checks of its own on these numbers. Only the general checks "
+                    "This source has no checks of its own on these numbers. Only the general checks "
                     "run: that the table has rows, and a warning when an optional column is empty in every row. "
                     "Compare with the publisher's page before relying on them.",
                 ]

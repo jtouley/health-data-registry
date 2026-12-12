@@ -541,7 +541,7 @@ def assess(ds: Dataset, state: State) -> GoLive:
         sets = state.runs.passing_sets(ds.id, ds.contract_sha256, state.config)
         if len(sets) < q.required_passing_sets:
             missing.append(
-                f"{len(sets)} of {q.required_passing_sets} go-live runs have passed for this contract text (each a "
+                f"{len(sets)} of {q.required_passing_sets} go-live runs have passed for the current way of reading this source (each a "
                 f"new sealed question set, at least {q.min_correct_rate:.0%} correct and "
                 f"{q.min_answered_rate:.0%} answered)"
             )

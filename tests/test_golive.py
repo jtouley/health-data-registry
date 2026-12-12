@@ -559,3 +559,11 @@ def test_a_reason_that_may_clear_comes_before_not_live() -> None:
         run.refuse_if_none([])  # a published-figures answer with no row is the refusal, never empty
     assert e.value is not_live
     run.refuse_if_none([["a row"]])
+
+
+def test_what_a_physician_reads_about_going_live_never_says_contract(tmp_path: Path) -> None:
+    """#728: the go-live reason sits beside DRAFT_NOTE in list_caveats and list_sources, which no longer say
+    "contract" (hard rule 17); this reason doesn't either."""
+    ds = load_registry(toy_root(tmp_path)).get("toy_cases")
+    assert ds.golive.missing and all("contract" not in m for m in ds.golive.missing)
+    assert any("for the current way of reading this source" in m for m in ds.golive.missing)

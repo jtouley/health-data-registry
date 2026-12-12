@@ -293,7 +293,7 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
         [
             "toy_cases",
             "data checks",
-            "This source's contract sets no checks of its own on these numbers. Only the general checks run: "
+            "This source has no checks of its own on these numbers. Only the general checks run: "
             "that the table has rows, and a warning when an optional column is empty in every row. Compare with "
             "the publisher's page before relying on them.",
         ],
