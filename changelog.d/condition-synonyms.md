@@ -14,3 +14,6 @@
   hosted NNDSS answers wait for a release built with it). The words used for matching are config
   (`config/condition_matching.yaml`), and the names, synonyms and label links are dbt models (`dim_condition`,
   `dim_condition_link`) with their own contracts.
+- ABCs Neisseria meningitidis declares its serogroup rates (B, C, Y, Other) as named series, each read from its own
+  published cell and never added (semantic model 0.4.0), so a question about meningococcal rates by serogroup
+  names ABCs's serogroup figures; NNDSS, now named by the same organism, counts cases by serogroup beside it.
