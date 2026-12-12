@@ -1,0 +1,26 @@
+# Hand-written dbt unit test of the generated stg_cdc_sti_state_rates typing (staging.typed_select): a rate CDC
+# wrote with digit grouping ('1,038') reads as 1038, a one-decimal rate as written, CDC's 'NA' leaves the rate empty
+# and is kept as published in rate_flag (never a zero), a published 0 stays 0, and the FIPS code keeps its leading
+# zero. Inputs are SQL so the raw source needn't be loaded first. One file per source, as staging_typing.yml's
+# header says.
+version: 2
+unit_tests:
+- name: stg_cdc_sti_state_rates_ungroups_a_rate_and_keeps_na_as_a_code
+  model: stg_cdc_sti_state_rates
+  given:
+  - input: source('raw', 'cdc_sti_state_rates')
+    format: sql
+    rows: |
+      select 'Chlamydia' as "STI", '2021' as "Year", 'Toy State' as "State Name", 'TS' as "State USPS", '01' as "State FIPS", '1,038' as "Rate", '572–1,322' as "Rate Category", 'https://example.invalid/p.zip' as "document_url", 'd1' as "document_sha256", '2026-01-08T00:00:00+00:00' as "document_retrieved_at", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Chlamydia', '2021', 'Other Toy State', 'OT', '02', 'NA', 'Unavailable', 'https://example.invalid/p.zip', 'd1', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'Primary and secondary syphilis', '2023', 'Toy State', 'TS', '01', '28.6', '15.1–84.3', 'https://example.invalid/p.zip', 'd1', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'Congenital syphilis', '2014', 'Other Toy State', 'OT', '02', '0', 'No cases reported', 'https://example.invalid/p.zip', 'd1', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+  expect:
+    rows:
+    - {condition: Chlamydia, year: 2021, state_name: Toy State, state_fips: '01', rate: 1038.0, rate_flag: null, rate_category: '572–1,322'}
+    - {condition: Chlamydia, year: 2021, state_name: Other Toy State, state_fips: '02', rate: null, rate_flag: NA, rate_category: Unavailable}
+    - {condition: Primary and secondary syphilis, year: 2023, state_name: Toy State, state_fips: '01', rate: 28.6, rate_flag: null, rate_category: '15.1–84.3'}
+    - {condition: Congenital syphilis, year: 2014, state_name: Other Toy State, state_fips: '02', rate: 0.0, rate_flag: null, rate_category: No cases reported}

@@ -86,6 +86,10 @@ locations=[...])
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
   last resort, only when no tool above fits: query_sql(sql=<one read-only SELECT>)
+  In a discovery answer (search_datasets, suggest_datasets, list_sources), a source marked "not yet live on this \
+server" matches the words asked but gives no figures here yet. If it covers what was asked, name it and its \
+publisher in plain words, and offer the publisher's page that comes with it as where to get the figures now: a \
+next step, like served_elsewhere, not a citation.
 
 ━━━ WORDS THAT CHANGE THE NUMBER ━━━
   "so far this year", "year to date": a running total read at ONE week (the latest); never add weeks or running \
@@ -100,13 +104,18 @@ in outside_registry or suggested_gbd_call; name only a GBD cause a response name
   a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
 or did_you_mean listing each matching condition with its source; ask which one is meant, then ask for it by \
 that name. Rows of a chosen series are never hidden.
-  a subgroup ("in women", "aged 65 and older"): pass sex or age_group to get_series; the publisher's own \
-subgroup rows come back where it publishes them.
+  a subgroup ("in women", "aged 65 and older", "in Hispanic adults"): pass sex, age_group or race_ethnicity to \
+get_series; the publisher's own subgroup rows come back where it publishes them, under its own labels (each \
+source names its race and ethnicity groups its own way; never treat one source's group as another's).
 
 ━━━ WHEN A TOOL DECLINES ━━━
   Follow its next_step. did_you_mean lists close spellings of what was asked: check one means what was meant \
 before using it. nearest_served is the closest thing served here, not the same thing: say so. served_elsewhere \
 is the publisher's own page; filter_matched_nothing lists the values that do exist.
+
+  no source here: tell the doctor this registry has no data for it, name the publisher that collects this data \
+if you know it (saying the name comes from general knowledge, not from this registry), and don't present figures \
+from news reports or memory as surveillance data.
 
 The user is a doctor: plain words, one step at a time. Never ask for or accept patient information.
 Every number comes from a tool response, with its caveats. Do no arithmetic of your own: never add rows, round \
@@ -367,6 +376,7 @@ def build_server(
         measure: str | None = None,
         sex: str | None = None,
         age_group: str | None = None,
+        race_ethnicity: str | None = None,
         source_id: str | None = None,
         page: int | None = None,
         pin: str | None = None,
@@ -374,8 +384,9 @@ def build_server(
     ) -> Out:
         """Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio",
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
-        measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women") and age_group (e.g. "65+") read the
-        publisher's own subgroup rows where it publishes them. Counts are added up; rates are shown as published, never added.
+        measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and
+        race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it
+        publishes them. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
         reason for an empty value."""
@@ -383,7 +394,8 @@ def build_server(
             "get_series",
             lambda: tools.get_series(
                 reg, eng, condition=condition, locations=locations or [], year_start=year_start, year_end=year_end,
-                measure=measure, sex=sex, age_group=age_group, source_id=source_id, page=page, pin=pin, fmt=fmt,
+                measure=measure, sex=sex, age_group=age_group, race_ethnicity=race_ethnicity, source_id=source_id,
+                page=page, pin=pin, fmt=fmt,
             ),
             fmt,
         )  # fmt: skip

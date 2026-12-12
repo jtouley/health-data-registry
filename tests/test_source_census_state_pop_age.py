@@ -323,10 +323,12 @@ def test_age_adjust_says_no_population_by_age_where_none_is_loaded(
 ) -> None:
     reg, eng = with_cases
     # Texas has cases in the standard's age groups, but the Census fixture holds no Texas: the groups match, and
-    # what's missing is a population by age, so the refusal says that and names what is loaded.
+    # what's missing is a population by age, so the answer says that, names what is loaded, and shows the counts
+    # by age beside the crude rate instead of refusing (ADR 0018).
     out = analysis.age_adjust(reg, eng, condition="salmonellosis", location="Texas", year=2023, fmt="json")
-    assert isinstance(out, dict) and out["refused"] == "no_population_by_age", out
-    assert "Texas" in out["message"] and "2020-2025" in out["message"]
+    assert isinstance(out, dict) and "refused" not in out, out
+    first = out["notes"][0]
+    assert "no population by age group is loaded for Texas in 2023" in first and "2020-2025" in first
 
 
 def test_nchs_deaths_by_age_group_are_age_adjusted_with_this_population(tmp_path: Path) -> None:
