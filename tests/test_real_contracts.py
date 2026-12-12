@@ -264,7 +264,10 @@ def test_cauris_2022_restatement_is_qualified_beside_the_figures(real: tuple[Reg
     from health_data_registry import tools
 
     reg, eng = real
-    said = [c for c in reg.get("cdc_nndss_weekly").entry.caveats if c.startswith("C. auris, clinical:")]
+    entry = reg.get("cdc_nndss_weekly").entry
+    said = [
+        c for c in entry.condition_caveats["Candida auris, clinical"] if c.startswith("C. auris, clinical:")
+    ]
     assert len(said) == 1
     caveat = said[0]
     assert "doesn't say whether the two figures count the same cases" in caveat
@@ -272,9 +275,34 @@ def test_cauris_2022_restatement_is_qualified_beside_the_figures(real: tuple[Reg
         "late reports, a change in how cases are counted, or something else" in caveat
     )  # no cause ruled out
     assert "isn't confirmed" in caveat and "changed for 2023" not in caveat and "Don't read" not in caveat
+    assert caveat in entry.caveats_for(["Candida auris, clinical"]) and caveat in entry.caveats_for()
+    # #727: it is about C. auris, so a legionellosis answer no longer carries it; the general caveats still come.
     out = tools.get_series(reg, eng, condition="Legionellosis", locations=["Michigan"], fmt="json")
-    assert isinstance(out, dict) and any(caveat in n for n in out["notes"])
+    scoped = {c for cs in entry.condition_caveats.values() for c in cs}
+    assert isinstance(out, dict) and not any(c in n for n in out["notes"] for c in scoped)
+    assert any("Year-to-date counts are cumulative" in n for n in out["notes"])
+    listed = tools.list_caveats(reg, source_id="cdc_nndss_weekly", fmt="json")
+    assert isinstance(listed, dict) and any(
+        caveat in str(r) for r in listed["rows"]
+    )  # list_caveats lists every one
     from health_data_registry import analysis
 
     for text in [caveat, *analysis._restatement_notes(["year_end_ytd", "subsequent_year_restatement"])]:
         assert "likely late reports" not in text and "takes in reports that arrived later" not in text
+
+
+def test_condition_caveats_must_name_a_catalogued_label() -> None:
+    """#727: a condition caveat is kept to the condition it is about, so its key must be one the catalog lists."""
+    from pydantic import ValidationError
+
+    from health_data_registry.registry import CatalogEntry
+
+    raw = yaml.safe_load((ROOT / "catalog" / "cdc_nndss_weekly.yaml").read_text(encoding="utf-8"))
+    entry = CatalogEntry.model_validate(raw)
+    assert entry.caveats_for([]) == entry.caveats  # an answer about no condition carries the general ones
+    assert set(entry.caveats_for(["Candida auris, screening"])) - set(entry.caveats) == set(
+        entry.condition_caveats["Candida auris, screening"]
+    )
+    assert len(entry.caveats_for()) == len(set(entry.caveats_for()))  # a caveat under two labels is said once
+    with pytest.raises(ValidationError, match="conditions.labels doesn't list"):
+        CatalogEntry.model_validate({**raw, "condition_caveats": {"Candida aurus": ["x"]}})

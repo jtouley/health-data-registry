@@ -692,6 +692,9 @@ class CatalogEntry(_Strict):
     source: Source
     codebook_url: str
     caveats: list[str] = Field(default_factory=list)
+    # Caveats about one condition only, keyed by its label in conditions.labels: an answer about that condition
+    # carries them beside its figures; one about another condition of the source doesn't (caveats_for).
+    condition_caveats: dict[str, list[str]] = Field(default_factory=dict)
     gbd: Gbd = Field(default_factory=Gbd)
     conditions: Conditions = Field(default_factory=Conditions)
     contract: str
@@ -778,6 +781,25 @@ class CatalogEntry(_Strict):
                 f"hosting: public needs a licence that allows redistribution; {self.licence.id} does not"
             )
         return self
+
+    @model_validator(mode="after")
+    def _condition_caveats_name_labels(self) -> CatalogEntry:
+        if unknown := sorted(set(self.condition_caveats) - set(self.conditions.labels)):
+            raise ValueError(
+                f"condition_caveats names {', '.join(map(repr, unknown))}, which conditions.labels doesn't list; key "
+                "each condition's caveats by its label exactly as the catalog lists it"
+            )
+        return self
+
+    def caveats_for(self, conditions: Iterable[str] | None = None) -> list[str]:
+        """The caveats an answer carries: every general one, and the condition caveats of the conditions it is
+        about (every condition's, when conditions is None: list_caveats, describe_dataset, the dataset card).
+        Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is about)."""
+        wanted = None if conditions is None else set(conditions)
+        scoped = [
+            c for label, cs in self.condition_caveats.items() if wanted is None or label in wanted for c in cs
+        ]
+        return list(dict.fromkeys([*self.caveats, *scoped]))
 
     @property
     def hosted(self) -> bool:
