@@ -1,6 +1,7 @@
 ### Changed
 
-- The rest of the answer around the draft note no longer says "contract" to a physician: the go-live reason reads
-  "… go-live runs have passed for the current way of reading this source", the data-checks row reads "This source
-  has no checks of its own on these numbers", a column with no listed values reads "the source's description lists
-  none", and `list_sources` says whether "the project's maintainer has reviewed how its figures are read".
+- The rest of the answer around the draft note no longer says "contract" to a physician. The go-live reason reads
+  "… runs of new physicians' questions have passed for how this source's figures are read now". The data-checks row
+  reads "No checks written for this source run on these numbers". A column's values come from "this server's record
+  of the source". A release passed for an earlier reading is "an earlier way of reading this source". `list_sources`
+  and `list_caveats` describe review as whether "the project's maintainer has reviewed how its figures are read".

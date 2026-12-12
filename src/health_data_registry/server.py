@@ -312,8 +312,8 @@ def build_server(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
         """What's loaded: each source's publisher, years, places, how often it updates, when it was last fetched,
-        its licence and whether the project's maintainer has reviewed how its figures are read. geography_level: nation, state, county, country,
-        surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
+        its licence and whether the project's maintainer has reviewed how its figures are read. geography_level:
+        nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
         sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place)."""
         return safe(
             "list_sources",
@@ -601,7 +601,7 @@ def build_server(
 
     @tool
     def list_caveats(source_id: str | None = None, condition: str | None = None, fmt: Fmt = "csv") -> Out:
-        """What the data can't tell you: geography traps, suppression, provisional years, unreviewed contracts
+        """What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed
         and facts not yet confirmed with the publisher."""
         return safe(
             "list_caveats",

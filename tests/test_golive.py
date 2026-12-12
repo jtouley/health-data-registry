@@ -566,4 +566,7 @@ def test_what_a_physician_reads_about_going_live_never_says_contract(tmp_path: P
     "contract" (hard rule 17); this reason doesn't either."""
     ds = load_registry(toy_root(tmp_path)).get("toy_cases")
     assert ds.golive.missing and all("contract" not in m for m in ds.golive.missing)
-    assert any("for the current way of reading this source" in m for m in ds.golive.missing)
+    assert any(
+        "runs of new physicians' questions have passed for how this source's figures are read now" in m
+        for m in ds.golive.missing
+    )

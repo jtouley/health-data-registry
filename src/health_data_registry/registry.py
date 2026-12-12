@@ -2619,8 +2619,8 @@ logger = logging.getLogger(__name__)
 
 
 DECISIONS_UNREADABLE = (
-    "The record of maintainer decisions couldn't be read, so this dataset's contract is shown as a draft and only "
-    "data built with its current version is read."
+    "The record of maintainer decisions couldn't be read, so this source is shown as not yet reviewed and only "
+    "data read the current way is used."
 )
 
 
