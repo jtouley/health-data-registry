@@ -7,6 +7,7 @@ reads it live (live.py).
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import logging
 import random
@@ -485,6 +486,13 @@ def fetcher(
         host = (urlsplit(url).hostname or "").lower()
         src = bound if bound is not None else _source_for(registry, url)
         kind = TYPES[src.kind] if src is not None else None
+        # A source's own read timeout (ADR 0023 section 4), for its every fetch, capped by the attempt's budget; a
+        # source without one is fetched exactly as before (fetch.READ_TIMEOUT_S).
+        send = (
+            functools.partial(fetch, read_timeout=src.read_timeout_s)
+            if src is not None and src.read_timeout_s is not None
+            else fetch
+        )
         # Every hop of a source's fetch stays on that source's own hosts, never another source's (access.py).
         reach = hosts & src.hosts if src is not None else hosts
         if request is None and src is not None and _is_endpoint(src, url):
@@ -494,7 +502,7 @@ def fetcher(
         if request is not None:
             body, content_type = _declared(bound, url, request)
             # A declared POST (ADR 0021) is one request to the source's own api_url, never redirected.
-            return fetch(
+            return send(
                 url,
                 allowed_hosts=reach,
                 headers={"Accept": kind.accept if kind is not None else "application/json"},
@@ -507,9 +515,9 @@ def fetcher(
         if src is None or not src.browser:
             accept = {"Accept": kind.accept if kind is not None else "application/json"}
             if not _hands_back_redirects(src):
-                return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout)
+                return send(url, allowed_hosts=reach, headers=accept, timeout=timeout)
             # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
-            return fetch(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0)
+            return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0)
         from health_data_registry.browser_fetch import browser_fetch
 
         capture = list(kind.browser_capture) if kind is not None else []
@@ -538,6 +546,10 @@ def fetcher(
         try:
             r = _get(url, bound, request)
         except FetchRefused as e:
+            if request is not None and e.code == "http_error" and e.status == GATEWAY_TIMEOUT:
+                # The publisher's own gateway gave up on a declared request (ADR 0023 section 6): not retried, since
+                # the same body would take as long again; the source keeps its last snapshot.
+                raise FetchRefused(e.code, POST_TOO_SLOW, status=e.status) from None
             if request is None or not _endpoint_changed(e):
                 raise
             # A declared request refused by the publisher or the access policy (ADR 0021 section 3): say what it
@@ -729,6 +741,15 @@ def fetcher(
 POST_NEXT_STEP = (
     "The publisher no longer answers the request its catalog entry declares, so this source keeps serving its last "
     "snapshot until a maintainer reviews that entry."
+)
+
+
+# A gateway timeout (504) on a declared request: what it means and what to do (ADR 0023 section 6, hard rule 12).
+GATEWAY_TIMEOUT = 504
+POST_TOO_SLOW = (
+    "The publisher's server took too long to answer one of the requests this source declares and gave up, so no new "
+    "copy was made; this source keeps serving its last snapshot. If it happens again, the catalog entry may need to "
+    "ask for fewer years in each request."
 )
 
 

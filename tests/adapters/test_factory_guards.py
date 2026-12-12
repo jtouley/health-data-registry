@@ -252,7 +252,11 @@ def _entry_of(kind: str) -> CatalogEntry:
         "https_file": {"format": "csv"},
         "html_table": {"shape": "table", "table_selector": "table"},
         "pdf_table": {"index_link_pattern": "/x"},
-    }
+        "dashboard_export": {"flavour": "atlasplus", "atlasplus": {
+            "codebook_url": "https://data.example.gov/api/book", "notes_url": "https://data.example.gov/api/notes",
+            "row_width": 3, "request": {"method": "POST", "encoding": "json",
+                                        "bodies": [{"VariableIDs": {"id_text": [[1, 2]]}}]}}},
+    }  # fmt: skip
     extra: dict[str, object] = {}
     if kind == "tableau":
         extra = {"tableau": {"views": [{"view": "V", "worksheets": {"W": "a" * 64}}]}}
