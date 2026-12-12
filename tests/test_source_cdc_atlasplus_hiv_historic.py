@@ -192,3 +192,28 @@ def test_deaths_aids_and_prevalence_suggest_no_gbd_measure() -> None:
 def test_the_caveats_say_a_computed_rate_would_understate() -> None:
     caveats = " ".join(load_registry(ROOT).get(DS).entry.caveats)
     assert "aged 13 and older" in caveats and "understate" in caveats
+
+
+def test_a_race_group_reads_cdcs_own_row_under_cdcs_label(real: tuple[Registry, Engine]) -> None:
+    """CDC's 'Black/African American' row, read as CDC writes it, with CDC's note that each race group is
+    non-Hispanic beside it; never a figure worked out here."""
+    reg, eng = real
+    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+                                   measure="cases", race_ethnicity="Black/African American", fmt="json"))  # fmt: skip
+    diag = [r for r in rows if r["condition"].startswith("HIV diagnoses,")]
+    assert [(r["year"], r["value"]) for r in diag] == [(2022, 450.0)]
+    assert all("race/ethnicity: Black/African American" in r["condition"] for r in rows), rows
+    assert all("non-Hispanic" in r["condition"] for r in rows), rows
+
+
+def test_black_in_general_is_not_regrouped_onto_cdcs_non_hispanic_group(
+    real: tuple[Registry, Engine],
+) -> None:
+    """'Black' (any Hispanic origin) is not CDC's non-Hispanic 'Black/African American': no row is read as it, and
+    the answer names CDC's own groups instead (hard rule 1; _question_words.yaml)."""
+    reg, eng = real
+    out = tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS, measure="cases",
+                           race_ethnicity="Black", fmt="json")  # fmt: skip
+    assert isinstance(out, dict)
+    assert not out.get("rows"), out
+    assert "Black/African American" in str(out), out

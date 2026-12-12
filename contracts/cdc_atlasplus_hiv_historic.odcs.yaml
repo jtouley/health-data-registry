@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_hiv_historic
 name: "NCHHSTP AtlasPlus Historical Data Extract: national HIV indicators by gender identity, age, race/ethnicity and transmission category, 2014-2024 (no longer updated)"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -349,6 +349,6 @@ customProperties:
       - "Gender identity vs sex: CDC's footnote says the 'Sex' column holds 'either sex assigned at birth or gender identity'; every value in the file is a gender identity category (rule sex_is_a_gender_identity_category). AtlasPlus itself serves sex at birth (Both sexes, Male, Female), which is not in this file."
       - "'Woman' and 'Man': the ReadMe defines transgender woman, transgender man and AGI but not Man and Woman, so whether a transgender woman is also counted under 'Woman' is not stated. Answers label each category as CDC writes it and never add or subtract them. Maintainer to confirm from NHSS's technical notes."
       - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted. Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
-      - "Race/ethnicity: get_series reads sex and age group breakdowns only; the race/ethnicity rows are in the mart and query_sql until a race/ethnicity breakdown is added (in CDC's own categories, never re-grouped)."
+      - "Race/ethnicity: get_series reads CDC's race/ethnicity groups as a breakdown under CDC's own labels, never re-grouped. CDC's 'Black/African American' and 'White' are non-Hispanic (AtlasPlus technical notes), so a question for 'Black' or 'White' in general is answered with CDC's labels listed, not matched to them. Unknown race is not shown, so the groups need not add up to 'All races/ethnicities' (CDC's note)."
       - "HIV stigma: a median score with a 95% interval, not a rate or a percentage; no series reads it (no series measure fits a score). It is in the mart and query_sql."
       - "MMP indicators listed in the ReadMe but not in the file (good or better self-rated health, unmet needs for mental health services, unemployment, hunger or food insecurity) are not here; the file's own summary lists eleven indicators."
