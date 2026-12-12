@@ -674,6 +674,7 @@ def _rate_rows(
     given) and the others still answer; the second value is the places asked that no series matched."""
     cases = count_series(registry, condition, source_id=source_id)
     pop, pop_years = populations(engine, _population_series(registry), locations, year_start, year_end)
+    covered: set[int] | None = None
     rows: list[RateRow] = []
     found: set[str] = set()
     used: list[Dataset] = []
@@ -715,7 +716,12 @@ def _rate_rows(
                     f"the count covers only part of {o.place} ({part}), so no rate against its population"
                 )
             elif o.year not in pop_years:
-                flags.append(f"no Census population estimate for {o.year}, so no rate")
+                if covered is None:  # the years outside the question: read once, only when a year is missing
+                    covered = populations(engine, _population_series(registry), locations, None, None)[1]
+                flags.append(
+                    f"no Census population estimate for {o.year} (the Census estimates loaded here cover "
+                    f"{_span(covered)}), so no rate"
+                )
             elif denom is None:
                 flags.append(f"no Census population for {o.place}, so no rate")
             elif denom <= 0:
@@ -912,7 +918,8 @@ def _get_rate_counts(
         cols,
         table,
         out_notes + notes,
-        "computed here: crude rate per 100,000 with an exact Poisson (Garwood) 95% interval; count and population as published",
+        "computed here: crude rate per 100,000 = count / Census July 1 population x 100,000, with an exact Poisson "
+        "(Garwood) 95% interval; count and population as published",
     )
 
 
@@ -1389,6 +1396,10 @@ def _age_adjust_counts(
     pop_series = [
         (d, s) for d in registry for s in d.semantic.series if s.measure == "population" and s.age_dimension
     ]
+    if case_series and not pop_series:
+        return _counts_by_age(
+            registry, engine, case_series, condition, location, year, source_id, fmt, _NO_AGE_POP_SOURCE
+        )
     if not case_series or not pop_series:
         missing = "case counts by age group" if not case_series else "population by age group"
         # Age groups a source publishes as its own figures (its declared breakdowns) are named, so the refusal
@@ -1417,32 +1428,25 @@ def _age_adjust_counts(
     (cds, cs) = case_series[0]
     try:
         c_rows, _ = read_series(engine, cds, cs, [location], year, year, [str(cs.age_dimension)])
-        # The first population-by-age series that has the place asked (a state series, or the nation's).
-        p_rows: list[Obs] = []
-        for pds, ps in pop_series:
-            p_rows, _ = read_series(engine, pds, ps, [location], year, year, [str(ps.age_dimension)])
-            if p_rows:
-                break
-        notes = _source_notes(engine, [cds, pds])
     except QueryRefused as e:
         return refusal(e, fmt)
-    counts: dict[tuple[int, int | None], float | None] = {}
-    pops: dict[tuple[int, int | None], float | None] = {}
-    for rows, into in ((c_rows, counts), (p_rows, pops)):
-        for o in rows:
-            g = parse_age_group(str(o.extra[0]))
-            if g is None or g in into:
-                return message(
-                    f"The age group '{o.extra[0]}' can't be matched to the standard population's groups, so no "
-                    "age-adjusted rate is shown. Use get_rate for the crude rate.",
-                    fmt,
-                    refused="age_groups_mismatch",
-                )
-            into[g] = o.value
-    if not counts:
+    if not c_rows:
         return message(
             f"No age-specific counts for '{condition}' in {location} in {year}.", fmt, refused="no_rows"
         )
+    # The first population-by-age series that has the place asked (a state series, or the nation's). One that
+    # can't be read here (not on the hub release, say) is passed over; when none answers, the counts are shown.
+    p_rows: list[Obs] = []
+    pop_refused: QueryRefused | None = None
+    pds = pop_series[0][0]
+    for pds, ps in pop_series:
+        try:
+            p_rows, _ = read_series(engine, pds, ps, [location], year, year, [str(ps.age_dimension)])
+        except QueryRefused as e:
+            pop_refused = pop_refused or e
+            continue
+        if p_rows:
+            break
     if not p_rows:
         # The age groups may well match; what's missing is a population by age for this place or year. Name what
         # each population-by-age source covers, from its catalog entry.
@@ -1453,22 +1457,37 @@ def _age_adjust_counts(
                 for d, _ in pop_series
             )
         )
+        why = AgeFallback(
+            f"no population by age group is loaded for {location} in {year}",
+            "no population by age group is loaded for this place and year",
+            pop_refused.next_step if pop_refused is not None else None,
+            (f"{pop_refused} " if pop_refused is not None else "")
+            + f"The population by age this server lists covers: {covered}.",
+        )
+        return _counts_by_age(registry, engine, case_series, condition, location, year, source_id, fmt, why)
+    try:
+        notes = _source_notes(engine, [cds, pds])
+    except QueryRefused as e:
+        return refusal(e, fmt)
+    counts: dict[tuple[int, int | None], float | None] = {}
+    pops: dict[tuple[int, int | None], float | None] = {}
+    for rows, into in ((c_rows, counts), (p_rows, pops)):
+        for o in rows:
+            g = parse_age_group(str(o.extra[0]))
+            if g is None or g in into:
+                why = _groups_mismatch(c_rows, f"the age group '{o.extra[0]}' can't be matched to them")
+                return _counts_by_age(
+                    registry, engine, case_series, condition, location, year, source_id, fmt, why
+                )
+            into[g] = o.value
+    if not counts:
         return message(
-            f"No population by age group is loaded for {location} in {year}, so an age-adjusted rate can't be "
-            f"computed. The population by age that is loaded covers: {covered}.",
-            fmt,
-            refused="no_population_by_age",
-            next_step="Use get_rate for the crude rate, and say in your write-up that it is not age-adjusted.",
+            f"No age-specific counts for '{condition}' in {location} in {year}.", fmt, refused="no_rows"
         )
     std = _standard_for(set(counts))
     if std is None or set(pops) != set(counts):
-        return message(
-            "The case counts and the population aren't split into the same age groups as the 2000 US standard "
-            "population (11 or 19 groups), so an age-adjusted rate can't be computed. Use get_rate for the crude "
-            "rate.",
-            fmt,
-            refused="age_groups_mismatch",
-        )
+        why = _groups_mismatch(c_rows, "the counts and the population aren't split into those groups")
+        return _counts_by_age(registry, engine, case_series, condition, location, year, source_id, fmt, why)
     name, weights = std
     groups = sorted(weights, key=lambda g: g[0])
     if any(counts[g] is None for g in groups) or any(not pops[g] for g in groups):
@@ -1523,6 +1542,107 @@ def _age_adjust_counts(
         table,
         out_notes + notes,
         "computed here: direct age adjustment to the 2000 US standard, gamma (Fay-Feuer) 95% interval",
+    )
+
+
+@dataclass(frozen=True)
+class AgeFallback:
+    """Why no age-adjusted rate can be computed for counts by age: the reason in plain words for the first note, a
+    short form for each age group's flags, and the next step where there is one."""
+
+    reason: str
+    flag: str
+    next_step: str | None = None
+    detail: str = ""
+
+
+_NO_AGE_POP_SOURCE = AgeFallback(
+    "no source this server lists has population by age group to divide them by",
+    "no source here has population by age group",
+)
+
+
+def _groups_mismatch(c_rows: Sequence[Obs], detail: str) -> AgeFallback:
+    """The counts' age groups aren't the 2000 US standard population's (11 or 19 groups)."""
+    groups = ", ".join(dict.fromkeys(str(o.extra[0]) for o in c_rows))
+    return AgeFallback(
+        f"its age groups ({groups}) don't match the 2000 US standard population's 11 or 19 groups ({detail})",
+        "these age groups don't match the 2000 US standard population's",
+    )
+
+
+def _counts_by_age(
+    registry: Registry,
+    engine: Engine,
+    case_series: Sequence[tuple[Dataset, Series]],
+    condition: str,
+    location: str,
+    year: int,
+    source_id: str | None,
+    fmt: Fmt,
+    why: AgeFallback,
+) -> Result | Out:
+    """Counts by age group exist but no age-adjusted rate can be computed from them (`why` says which of the three
+    reasons: no population-by-age source, none loaded for the place and year, or age groups that don't match the
+    2000 US standard). The answer says so, and gives each age group's count as published (never added up) and the
+    crude rate for all ages, from the same get_rate method: a qualified answer, not a refusal (ADR 0018)."""
+    cols = ["location", "year", "condition", "age_group", "cases", "population", "rate_per_100k", "lower_95",
+            "upper_95", "flags", "case_source", "population_source"]  # fmt: skip
+    table: list[list[Any]] = []
+    unread = Unread()
+    used: list[Dataset] = []
+    for ds, s in case_series:
+        try:
+            got, _ = read_series(engine, ds, s, [location], year, year, [str(s.age_dimension)])
+        except QueryRefused as e:
+            unread.add(ds, e)
+            continue
+        if got:
+            used.append(ds)
+        for o in got:
+            empty = (
+                ""
+                if o.value is not None
+                else f"count {_no_number_why(ds, o)} in the source (it is not zero); "
+            )
+            table.append([o.place, o.year, s.label, o.extra[0], o.value, None, None, None, None,
+                          f"{empty}{why.flag}, so no age-specific rate here", ds.id, ""])  # fmt: skip
+    try:
+        rows, _, pop_used = _rate_rows(registry, engine, condition, [location], year, year, unread, source_id)
+    except QueryRefused as e:
+        return refusal(e, fmt)
+    for r in rows:
+        table.append([r.place, r.year, r.label, "all ages", r.cases, r.population,
+                      _sig(r.est.value) if r.est else None, _sig(r.est.lower) if r.est else None,
+                      _sig(r.est.upper) if r.est else None, "; ".join(["crude rate, not age-adjusted", *r.flags]),
+                      r.case_ds.id, r.pop_ds.id if r.pop_ds else ""])  # fmt: skip
+    if not table:
+        if unread.first is not None:
+            return refusal(unread.first, fmt)
+        return message(
+            f"No counts by age group for '{condition}' in {location} in {year}. Use get_series to see the years "
+            "and places this source has.",
+            fmt,
+            refused="no_rows",
+        )
+    notes = [
+        f"No age-adjusted rate: '{condition}' has counts by age group, but {why.reason}, so it can't be computed "
+        f"here. {why.detail + ' ' if why.detail else ''}Shown instead: each age group's count as published (the groups are never added up here), and the "
+        "crude rate for all ages: every count over the whole population, not age-adjusted.",
+        "Method for the all-ages row: crude rate = count / Census July 1 population x 100,000, with the exact "
+        "Poisson (Garwood) 95% interval for the count divided by the population.",
+        *_not_cases_notes([(r.label, r.measure) for r in rows]),
+        *([f"Next step: {why.next_step}"] if why.next_step else []),
+        "Next step: compare crude rates only between places or years with similar age structures, and say in your "
+        "write-up that they are not age-adjusted. The IHME GBD connector has age-standardised estimates.",
+        *unread.notes(),
+    ]
+    return _computed(
+        cols,
+        table,
+        notes + _source_notes(engine, [*used, *pop_used]),
+        "computed here: the all-ages row's crude rate per 100,000 with an exact Poisson (Garwood) 95% interval; "
+        "age-group counts as published",
     )
 
 
