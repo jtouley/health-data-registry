@@ -10,9 +10,10 @@ dataset: cdc_atlasplus_hiv_historic
 # (asked_with), so a plain HIV question reads diagnoses. HIV stigma (a median score) has no series.
 # 0.1.1: the deaths, AIDS and prevalence count series say why no GBD measure matches them (no_gbd_measure).
 # 0.2.0: CDC's race/ethnicity groups as a breakdown (get_series race_ethnicity), read under CDC's own labels.
-# 0.2.1 (#859): every count series counts persons aged 13 and older (CDC's 'Ages 13 years and older' row), and says so
-# (ages), so the rate tools divide it by the Census population aged 13 and over where one is loaded (#817).
-version: 0.2.1
+# 0.3.0 (#859): every count series counts persons aged 13 and older (CDC's 'Ages 13 years and older' row), and says so
+# (ages), so the rate tools divide it by the Census population aged 13 and over where one is loaded (#817);
+# every rate computed from these counts changes, so a minor bump, as ahead_ehe_indicators' 0.2.0 (#817).
+version: 0.3.0
 dimensions:
   - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator counts different people (diagnoses, deaths, persons living with HIV, AIDS, care) or is a percentage or score", description: "Which figure the row holds, as CDC names it."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the file holds the United States only", description: "The United States ('US')."}
