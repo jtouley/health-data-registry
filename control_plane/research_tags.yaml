@@ -16,9 +16,10 @@ prior_work_area: research_landscape
 
 # The stored tag columns, each filled by its own word rules: tag -> the patterns, any of which tags an abstract.
 # Patterns are Python regular expressions, matched over the title and held text ignoring case. A pattern
-# written (?-i:...) matches only as written (ART, PrEP, PEP, TB, STI: #53); a line with no lower-case letter
-# skips those, and a fellow's own search words still match them in any case (research_tags.rules_for).
-# Search-time SQL runs the same patterns in DuckDB's RE2, so none may use a lookbehind or a backreference.
+# written (?-i:...) matches only as written (ART, PrEP, PEP, TB, STI: #53). When tagging, a line with no
+# lower-case letter (a title set in capitals) skips those; a fellow's own search words still match them in any
+# case (research_tags.rules_for). Search-time SQL (find_prior_work) runs the same patterns in DuckDB's RE2, so
+# none may use a lookbehind or a backreference, and it does not yet skip capitals lines as tagging does (#787).
 tag_rules:
   condition_tags:
     hiv: ['\bhiv\b', '\bpwh\b', '\bplwh\b', 'antiretroviral', '(?-i:\bART\b)']
@@ -65,8 +66,9 @@ tag_rules:
     cohort_consortium: ['na-accord', '\bcnics\b', '\bieDEA\b', '\bmacs\b', '\bwihs\b', '\breprieve\b']
 
 # geography_tags: one tag per place, the place's name as a whole word (research_tags.GEOGRAPHY_RULES makes
-# the pattern and the tag, lower case with spaces as _). The same list is the places outside the United
-# States a question can name (suggest_datasets reads it as research_tags.PLACE_NAMES).
+# the pattern and the tag: the name in lower case, spaces as _ and apostrophes dropped, so Côte d'Ivoire is
+# côte_divoire). The same list, the United States among them, is the places a question or an abstract can name
+# (suggest_datasets reads it as research_tags.PLACE_NAMES).
 geography:
   places:
     - 'United States'
