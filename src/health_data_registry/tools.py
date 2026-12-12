@@ -2329,7 +2329,7 @@ def series_rows(
         if s.location_dimension
         else None
     )
-    running = "period_status" in at
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
     for r in out["rows"]:
@@ -2339,7 +2339,8 @@ def series_rows(
             label = places.get(r[0]) or by_key.get(loc_col.canonical_label(raw)) or raw
             partial = loc_col.partial_note(raw) if geo.place(label) else None
         year = r[n_keys - 1]
-        # Every row says how final it is, so a running total part way through a year never reads as final.
+        # Every row says how final it is, so a running total part way through a year never reads as final and a
+        # row the publisher marks provisional says so (the contract's idDimensions or periodMarks declares where).
         mark = str(get(r, "period_status") or get(r, "period_mark") or "")
         status = mark or "the publisher marks no provisional or final status for this row"
         # An empty value keeps its period's status beside it (a part year stays a part year).

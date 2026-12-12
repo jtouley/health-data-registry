@@ -1,0 +1,284 @@
+"""How final a published row is, read from what each contract declares (idDimensions), never per source.
+
+idDimensions.provisionalFlag names the column in which a publisher marks its provisional rows;
+idDimensions.datasetStatus quotes a publisher's statement that holds for its whole table (issue #191). Synthetic
+contracts only (hard rule 5).
+"""
+
+from __future__ import annotations
+
+import copy
+import dataclasses
+import importlib
+import sys
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pytest
+import yaml
+
+from health_data_registry import transform_gen as tg
+from health_data_registry.period_status import (
+    PERIOD_STATUS,
+    UNMARKED_STATUS,
+    period_status_sql,
+    summed_period_status_sql,
+)
+from health_data_registry.registry import (
+    Registry,
+    RegistryError,
+    _check_period_status_readable,
+    load_registry,
+    parse_contract,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+DOC: dict[str, Any] = {
+    "apiVersion": "v3.2.0",
+    "kind": "DataContract",
+    "id": "toy",
+    "version": "0.1.0",
+    "status": "draft",
+    "customProperties": [
+        {"property": "unreliableRule", "value": {"kind": "none", "description": "None stated."}},
+        {"property": "rawLoad", "value": {"mode": "snapshot"}},
+    ],
+    "schema": [
+        {
+            "name": "toy",
+            "customProperties": [
+                {"property": "totalRows", "value": "none"},
+                {
+                    "property": "idDimensions",
+                    "value": {"condition": "cause", "period": "week", "provisionalFlag": None},
+                },
+            ],
+            "properties": [
+                {
+                    "name": "cause",
+                    "physicalType": "VARCHAR",
+                    "logicalType": "string",
+                    "description": "The cause.",
+                    "customProperties": [{"property": "role", "value": "dimension"}],
+                },
+                {
+                    "name": "pct",
+                    "physicalType": "DOUBLE",
+                    "logicalType": "number",
+                    "description": "A percent.",
+                    "customProperties": [{"property": "role", "value": "measure"}],
+                },
+                {
+                    "name": "mark",
+                    "physicalType": "VARCHAR",
+                    "logicalType": "string",
+                    "description": "The publisher's provisional mark.",
+                    "customProperties": [{"property": "role", "value": "attribute"}],
+                },
+            ],
+        }
+    ],
+}
+STATEMENT = {
+    "status": "provisional",
+    "statement": "All data are provisional.",
+    "source": "https://example.gov/a",
+}
+
+
+def _contract(**ids: Any) -> Any:
+    doc = copy.deepcopy(DOC)
+    doc["schema"][0]["customProperties"][1]["value"].update(ids)
+    return parse_contract(doc, expected_id="toy")
+
+
+def _cells(sql: str, rows: str = "") -> list[Any]:
+    """The status SQL run over synthetic rows of the one column 'mark'."""
+    return [r[0] for r in duckdb.connect().execute(f"SELECT {sql}" + rows).fetchall()]
+
+
+@cache
+def _registry() -> Registry:
+    return load_registry(ROOT)
+
+
+def _ids(raw: Any) -> dict[str, Any]:
+    found = [p for p in raw["schema"][0].get("customProperties") or [] if p["property"] == "idDimensions"]
+    return dict(found[0]["value"] or {}) if found else {}
+
+
+def test_every_contract_s_declared_status_is_what_the_server_reads() -> None:
+    """Whatever a contract declares in idDimensions is what every answer reads, for every source at once."""
+    for ds in _registry().datasets.values():
+        ids = _ids(ds.contract.raw)
+        flag = ids.get("provisionalFlag")
+        if flag is None:
+            assert ds.contract.provisional_column is None, ds.id
+        else:
+            # Named by column or publisher field; a period column with periodMarks reads its marks from there.
+            col = next(c for c in ds.contract.columns if flag in (c.name, c.source_field))
+            assert ds.contract.provisional_column == (None if col.period_marks else col.name), ds.id
+        declared = ids.get("datasetStatus")
+        got = ds.contract.dataset_status
+        assert (got is None) == (declared is None), ds.id
+        if got is not None and declared is not None:
+            assert (got.status, got.statement, got.source) == tuple(declared[k] for k in STATEMENT), ds.id
+
+
+def test_a_marked_row_keeps_the_publisher_s_mark_and_an_unmarked_one_is_never_called_final() -> None:
+    sql = period_status_sql(_contract(provisionalFlag="mark"))
+    assert sql is not None
+    got = _cells(sql, " FROM (VALUES ('(provisional)'), (NULL), ('  '), ('it''s new')) t(mark)")
+    assert got == [
+        'provisional: the publisher marks this row "(provisional)"',
+        UNMARKED_STATUS,
+        UNMARKED_STATUS,
+        'provisional: the publisher marks this row "it\'s new"',
+    ]
+    assert UNMARKED_STATUS.startswith("not marked provisional:")
+    assert "doesn't say an unmarked row is final" in UNMARKED_STATUS
+
+
+def test_the_intermediate_model_carries_the_status_column_with_a_not_null_test() -> None:
+    """The status is a column of each declaring source's intermediate model (dbt), not worked out in a tool."""
+    for ds in tg.stored(_registry()):
+        cols = {name: sql for name, _t, sql, _d in tg.derived_columns(ds.contract)}
+        declared = ds.contract.provisional_column or ds.contract.dataset_status
+        assert (PERIOD_STATUS in cols) == bool(declared), ds.id
+        if declared:
+            assert cols[PERIOD_STATUS] == period_status_sql(ds.contract), ds.id
+            model = yaml.safe_load(tg.intermediate_yml(ds))["models"][0]
+            (col,) = [c for c in model["columns"] if c["name"] == PERIOD_STATUS]
+            assert col["data_tests"] == ["not_null"], ds.id
+
+
+def test_a_dataset_wide_statement_is_quoted_on_every_row_without_its_url() -> None:
+    """The source stays in the contract and provenance: a reply gives a URL only when asked (hard rule 17)."""
+    sql = period_status_sql(_contract(datasetStatus=STATEMENT))
+    assert sql is not None
+    assert _cells(sql) == ['provisional: the publisher says of the whole dataset "All data are provisional."']
+    assert "https://" not in _cells(sql)[0]
+
+
+def test_a_total_says_how_many_of_its_rows_the_publisher_marks_provisional() -> None:
+    """A sum metric's group adds several rows: its status counts the marked ones, never dropped (code review #3)."""
+    sql = summed_period_status_sql(_contract(provisionalFlag="mark"))
+    assert sql is not None
+    rows = " FROM (VALUES (1, '(provisional)'), (1, NULL), (1, '(provisional)'), (2, NULL)) t(g, mark) GROUP BY g"
+    got = [r[0] for r in duckdb.connect().execute(f"SELECT {sql}{rows} ORDER BY g").fetchall()]
+    assert got == ['provisional: the publisher marks 2 of the 3 rows in this total provisional: "(provisional)"',
+                   UNMARKED_STATUS]  # fmt: skip
+    wide = summed_period_status_sql(_contract(datasetStatus=STATEMENT))
+    assert wide is not None
+    assert _cells(wide, " FROM (VALUES (1), (2)) t(x)") == _cells(
+        str(period_status_sql(_contract(datasetStatus=STATEMENT)))
+    )
+    assert summed_period_status_sql(_contract()) is None
+
+
+def test_no_declaration_means_no_status_column() -> None:
+    assert period_status_sql(_contract()) is None
+    assert PERIOD_STATUS not in {name for name, *_ in tg.derived_columns(_contract())}
+
+
+@pytest.mark.parametrize(
+    ("ids", "said"),
+    [
+        ({"provisionalFlag": "nope"}, "must name a VARCHAR column"),
+        ({"provisionalFlag": "pct"}, "must name a VARCHAR column"),
+        ({"datasetStatus": {**STATEMENT, "statement": ""}}, "quoted"),
+        ({"datasetStatus": {**STATEMENT, "status": "final"}}, "status (provisional)"),
+        ({"datasetStatus": {**STATEMENT, "source": "http://example.gov/a"}}, "https source"),
+        ({"datasetStatus": "provisional"}, "must be a mapping"),
+        ({"provisionalFlag": "mark", "datasetStatus": STATEMENT}, "declare one of them"),
+    ],
+)
+def test_a_declaration_the_server_cannot_read_fails_at_load(ids: dict[str, Any], said: str) -> None:
+    with pytest.raises(RegistryError) as e:
+        _contract(**ids)
+    assert said in str(e.value)
+
+
+def test_id_dimensions_must_be_a_mapping() -> None:
+    doc = copy.deepcopy(DOC)
+    doc["schema"][0]["customProperties"][1]["value"] = ["provisional"]
+    with pytest.raises(RegistryError, match="idDimensions value must be a mapping"):
+        parse_contract(yaml.safe_load(yaml.safe_dump(doc)), expected_id="toy")
+
+
+def test_a_flag_named_by_its_publisher_field_reads_that_column() -> None:
+    doc = copy.deepcopy(DOC)
+    doc["schema"][0]["properties"][2]["customProperties"].append({"property": "sourceField", "value": "Mark"})
+    doc["schema"][0]["customProperties"][1]["value"]["provisionalFlag"] = "Mark"
+    assert parse_contract(doc, expected_id="toy").provisional_column == "mark"
+
+
+def _with_marked_year() -> dict[str, Any]:
+    doc = copy.deepcopy(DOC)
+    doc["schema"][0]["properties"].append(
+        {
+            "name": "year",
+            "physicalType": "VARCHAR",
+            "logicalType": "string",
+            "description": "The year as written.",
+            "customProperties": [
+                {"property": "role", "value": "dimension"},
+                {"property": "sourceField", "value": "Year"},
+                {"property": "periodMarks", "value": {"*": "2024 data are provisional."}},
+            ],
+        }
+    )
+    doc["schema"][0]["customProperties"][1]["value"].update(period="Year")
+    return doc
+
+
+def test_a_mark_written_in_the_period_is_read_from_its_period_marks_not_as_a_column_of_its_own() -> None:
+    """'2024*': the period column's periodMarks quote what the mark means, so no second status is generated."""
+    doc = _with_marked_year()
+    doc["schema"][0]["customProperties"][1]["value"].update(provisionalFlag="Year")
+    contract = parse_contract(doc, expected_id="toy")
+    assert contract.provisional_column is None
+    assert period_status_sql(contract) is None
+
+
+def test_a_dataset_wide_status_beside_period_marks_fails_at_load() -> None:
+    """Every reader takes period_status before period_mark, so the publisher's own '2024*' footnote would be lost
+    (code review #5): the contract declares one of them."""
+    doc = _with_marked_year()
+    doc["schema"][0]["customProperties"][1]["value"].update(datasetStatus=STATEMENT)
+    with pytest.raises(RegistryError, match="periodMarks"):
+        parse_contract(doc, expected_id="toy")
+
+
+def test_a_declared_status_on_a_source_with_a_running_total_fails_at_load() -> None:
+    """A running total's status comes from the week it is read at and doesn't read idDimensions yet, so a declared
+    status there would go unread: refused rather than dropped."""
+    ds = next(
+        d
+        for d in _registry().datasets.values()
+        if any(m.aggregation == "cumulative_latest" for m in d.semantic.metrics)
+    )
+    declared = dataclasses.replace(
+        ds.contract, dataset_status=_contract(datasetStatus=STATEMENT).dataset_status
+    )
+    with pytest.raises(RegistryError, match="running total"):
+        _check_period_status_readable(ds.id, declared, ds.semantic)
+    _check_period_status_readable(ds.id, ds.contract, ds.semantic)
+
+
+def test_the_server_starts_without_dbt_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """dbt-duckdb is not a server dependency: the read path imports the status SQL from period_status.py, never from
+    the dbt generator (code review #1). With dbt blocked, the server's modules still import afresh."""
+    for name in [m for m in sys.modules if m == "dbt" or m.startswith(("dbt.", "health_data_registry"))]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "dbt", None)
+    for name in (
+        "health_data_registry.server",
+        "health_data_registry.query",
+        "health_data_registry.analysis",
+    ):
+        importlib.import_module(name)
+    assert "health_data_registry.dbt_raw" not in sys.modules

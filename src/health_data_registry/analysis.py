@@ -162,6 +162,8 @@ def read_series(
     # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
     time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
     rows: list[Obs] = []
+    # A running total by its metric's aggregation: as-published and summed rows carry period_status too.
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     for r in out["rows"]:
         status = str(r[at["period_status"]] or "") if "period_status" in at else ""
         if not status and "period_mark" in at:
@@ -178,7 +180,6 @@ def read_series(
         value = r[n]
         not_total = status if status.startswith(("incomplete", "no number")) else ""
         suppressed = int(r[at["suppressed_rows"]] or 0) if "suppressed_rows" in at else 0
-        running = "period_status" in at
         rows.append(
             Obs(
                 place,
