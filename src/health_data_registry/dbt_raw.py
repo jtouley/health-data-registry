@@ -25,6 +25,19 @@ Unlike a publisher's raw source (hard rule 15: text as sent, typed in staging), 
 the project's own record, checked field by field in Python before dbt sees it, so it skips staging. Its types are
 the physicalType its ODCS contract (contracts/control_plane/owner_decisions.odcs.yaml) declares for each field.
 
+The private_raw sources are the private-tier sources (catalog `private_store: true`, e.g. the conference abstract
+indexes): `source('private_raw', <id>)` reads the source's own private store on this machine
+(private.py: lake/private/<id>/<partition>.jsonl), never the public lake or the hub. Only partitions whose manifest
+says they were read in full are read (private.complete_partitions). With a build pin, only the partitions the pin
+names (`pin-build --private-tier`), each copied and hashed as for a raw source and refused when its sha256 is not
+the pinned one; a pin made without --private-tier names none of them, so the source fails. Without a pin, each
+complete partition is checked against the sha256 its own manifest records and the build stops when one differs.
+Each row carries the store's version ('private-' and a digest of the partitions read) as its snapshot id and its
+partition file's sha256. A store this machine doesn't hold is empty, with a warning. dbt_project.yml's
+private_tier var (off by default) enables every model that reads these sources, so a build that leaves it off
+never reads a private row; the release gate holds any build run with --vars, so a private-tier build is never
+released.
+
 A live-only source (meta.live_only, read live and never stored: ADR 0009) is read only from a load that is a
 synthetic fixture by every marker (build_manifest.is_synthetic_fixture), with a pin or without one; any other load
 of it fails the build, so the check sits on the read as well as on `pin-build` and the release gate.
@@ -215,6 +228,99 @@ def pinned_sql(
     return read_sql(copy, sid, entry.get("raw_sha256") or [], fields), None
 
 
+PRIVATE_SCHEMA = "private_raw"
+FILE_COLUMN = "_hdr_partition_file"  # the file a row was read from; read only to name its sha256
+
+
+def private_read_sql(files: Sequence[tuple[Path, str]], version: str, fields: Sequence[str]) -> str:
+    """Every field of a private store's partition files as text, with the store's version as each row's snapshot
+    id and each row's own partition file's sha256."""
+    columns = "{" + ", ".join(f"{_lit(f)}: 'VARCHAR'" for f in fields) + "}"
+    paths = "[" + ", ".join(_lit(str(p)) for p, _s in files) + "]"
+    by_file = " ".join(f"WHEN {_lit(str(p))} THEN {_lit(sha)}" for p, sha in files)
+    select = ", ".join([*(_q(f) for f in fields), f"{_lit(version)} AS {_q(SNAPSHOT_COLUMN)}"])
+    # Built from quoted identifiers and literals only, as read_sql's.
+    parts = (
+        "SELECT",
+        f"{select},",
+        f"CASE {_q(FILE_COLUMN)} {by_file} END AS {_q(SHA256_COLUMN)}",
+        "FROM",
+        f"read_json({paths}, format='newline_delimited', columns={columns}, filename={_lit(FILE_COLUMN)})",
+    )
+    return " ".join(parts)
+
+
+def private_load_sql(lake: Path, dataset_id: str, fields: Sequence[str]) -> tuple[str, str | None]:
+    """Without a pin: the SQL that reads a private-tier source's complete partitions from its local private store,
+    and a plain warning when there is nothing to read or a partition was left out. Raises
+    private.PrivateStoreChanged when a partition's bytes don't match its manifest."""
+    from health_data_registry import private
+
+    model = f"stg_{dataset_id}"
+    found = private.complete_partitions(lake, dataset_id)
+    folder = private.area(lake, dataset_id)
+    warning = (
+        f"{dataset_id}: partitions {', '.join(found.left_out)} were not read in full (a sample, or no manifest), so "
+        f"{model} leaves them out. Run the full harvest to include them."
+        if found.left_out
+        else None
+    )
+    if not found.read:
+        return empty_sql(fields), warning or (
+            f"{dataset_id} has no private store on this machine at {folder}, so {model} is empty. Run its "
+            "harvest to fill it."
+        )
+    files = [(folder / str(p["file"]), str(p["sha256"])) for p in found.read]
+    return private_read_sql(files, found.version, fields), warning
+
+
+def private_pinned_sql(
+    lake: Path, dataset_id: str, fields: Sequence[str], inputs: dict[str, Any], *, copies: Path
+) -> tuple[str, str | None]:
+    """With a pin: the SQL that reads the private partitions the pin names, each from a private copy whose sha256
+    was checked as it was written. Raises PinnedLoadRefused when the pin names no private store for the source
+    (it was pinned without --private-tier) or a partition is gone or changed."""
+    from health_data_registry import private
+
+    model = f"stg_{dataset_id}"
+    entry = inputs.get(dataset_id)
+    store = entry.get("private_store") if isinstance(entry, dict) else None
+    if not isinstance(store, dict):
+        raise PinnedLoadRefused(
+            f"{dataset_id} is a private-tier source and the build's pin names no private store for it, so {model} "
+            "was not built; pin the build with `health-data-registry pin-build --private-tier` before a build "
+            "that turns the private tier on"
+        )
+    partitions = store.get("partitions") or []
+    if not partitions:
+        return empty_sql(fields), (
+            f"{dataset_id}: the build's pin names no complete partition of its private store, so {model} is empty. "
+            "Run its full harvest, then pin the build again."
+        )
+    folder = private.area(lake, dataset_id)
+    files: list[tuple[Path, str]] = []
+    for p in partitions:
+        name, want = str(p.get("file")), p.get("sha256")
+        if Path(name).name != name or not name.endswith(".jsonl"):
+            raise PinnedLoadRefused(
+                f"{dataset_id}: the build's pin names {name!r}, which is not a partition file"
+            )
+        copy = copies / f"private.{dataset_id}.{name}"
+        try:
+            got = copy_hashed(folder / name, copy)
+        except OSError:
+            got = None
+        if got != want:
+            copy.unlink(missing_ok=True)
+            raise PinnedLoadRefused(
+                f"{dataset_id}: {name} in its private store is missing or no longer holds the bytes the build "
+                "pinned, so nothing was read and the build fails. Restore it from the source's private hub "
+                "dataset, or pin the build again."
+            )
+        files.append((copy, str(got)))
+    return private_read_sql(files, str(store.get("version")), fields), None
+
+
 EXPORT_SHA256_COLUMN = "_export_sha256"
 _TYPES = frozenset({"BIGINT", "VARCHAR"})
 
@@ -288,7 +394,8 @@ def control_plane_sql(root: Path, table: str, pinned: dict[str, Any] | None = No
 
 
 class Plugin(BasePlugin):
-    """Resolves `source('raw', <id>)` to the pinned load, or without a pin the one LATEST names (module docstring)."""
+    """Resolves `source('raw', <id>)` to the pinned load, or without a pin the one LATEST names, and
+    `source('private_raw', <id>)` to the source's private store (module docstring)."""
 
     def initialize(self, plugin_config: dict[str, Any]) -> None:
         self.lake = Path(str(plugin_config.get("lake") or "../lake"))
@@ -337,6 +444,7 @@ class Plugin(BasePlugin):
         # Made once here: dbt loads sources on parallel threads, and two of them creating it at once conflict.
         conn.execute("CREATE SCHEMA IF NOT EXISTS raw")
         conn.execute("CREATE SCHEMA IF NOT EXISTS control_plane")
+        conn.execute(f"CREATE SCHEMA IF NOT EXISTS {PRIVATE_SCHEMA}")
 
     def load(self, source_config: SourceConfig) -> duckdb.DuckDBPyRelation:
         if self._con is None:
@@ -346,6 +454,16 @@ class Plugin(BasePlugin):
                 control_plane_sql(self.root, source_config.identifier, self.control_plane)
             )
         fields = [str(f) for f in source_config.meta.get("source_fields") or []]
+        if source_config.schema == PRIVATE_SCHEMA:
+            if self.inputs is not None and self.copies is not None:
+                sql, warning = private_pinned_sql(
+                    self.lake, source_config.identifier, fields, self.inputs, copies=self.copies
+                )
+            else:
+                sql, warning = private_load_sql(self.lake, source_config.identifier, fields)
+            if warning:
+                print(f"WARNING: {warning}", file=sys.stderr)
+            return self._con.cursor().sql(sql)
         # transform_gen writes live_only, true or false, on every raw source. A missing or non-boolean mark (a
         # misspelled key, a lost line) fails the build rather than reading the load as a stored source's, and both
         # readers take it as a required argument.

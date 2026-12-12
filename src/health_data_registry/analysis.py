@@ -9,7 +9,7 @@ The statistics themselves live in stats.py, with their published sources.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -630,7 +630,7 @@ class RateRow:
 # the contract, so it is the answer's own refusal, with its own next step; any other error is never hidden.
 SOURCE_UNAVAILABLE = frozenset({
     "publisher_unreachable", "publisher_bad_table", "quality_not_run", "no_snapshot", "lake_unverified",
-    "private_store_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
+    "private_store_refused", "private_store_token_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
     "not_reproducible", "not_live",
 })  # fmt: skip
@@ -884,6 +884,23 @@ _NOT_CASES = {
         "fewer) cases or admissions.",
     },
 }
+
+
+# What a count series counts, in the words a refusal uses (_counts_of).
+_COUNT_NOUN = {
+    "cases": "case counts",
+    "deaths": "counts of deaths",
+    "hospitalized": "counts of hospitalized patients",
+}
+
+
+def _counts_of(measures: Iterable[str]) -> str:
+    """The counts a refusal names, from the measures of the series it is about: "case counts" for
+    cases only, "counts of deaths" or "counts of hospitalized patients" for one of those, and "counts of cases,
+    deaths or hospitalized patients" when the series differ or none is known, so a deaths series is never
+    described as case counts."""
+    nouns = {_COUNT_NOUN[m] for m in measures if m in _COUNT_NOUN}
+    return nouns.pop() if len(nouns) == 1 else "counts of cases, deaths or hospitalized patients"
 
 
 def unit_note(ds: Dataset, s: Series) -> str | None:
@@ -1543,7 +1560,11 @@ def _age_adjust_counts(
             registry, engine, case_series, condition, location, year, source_id, fmt, _NO_AGE_POP_SOURCE
         )
     if not case_series or not pop_series:
-        missing = "case counts by age group" if not case_series else "population by age group"
+        # What the condition's count series count (deaths, say), so the refusal never calls them case counts.
+        counts_of = _counts_of(
+            s.measure for _, s in case_series or count_series(registry, condition, source_id=source_id)
+        )
+        missing = f"{counts_of} by age group" if not case_series else "population by age group"
         # Age groups a source publishes as its own figures (its declared breakdowns) are named, so the refusal
         # never says no source has age groups when one does.
         by_age = list(
@@ -1554,7 +1575,7 @@ def _age_adjust_counts(
             )
         )
         return message(
-            f"An age-adjusted rate needs case counts and population for the same age groups, and no loaded source "
+            f"An age-adjusted rate needs {counts_of} and population for the same age groups, and no loaded source "
             f"has {missing} for '{condition}' that can be matched to the standard population's age groups."
             + (" The publisher's own figures by age group are listed below." if by_age else ""),
             fmt,
@@ -1574,7 +1595,9 @@ def _age_adjust_counts(
         return refusal(e, fmt)
     if not c_rows:
         return message(
-            f"No age-specific counts for '{condition}' in {location} in {year}.", fmt, refused="no_rows"
+            f"No age-specific {_counts_of([cs.measure])} for '{condition}' in {location} in {year}.",
+            fmt,
+            refused="no_rows",
         )
     # The first population-by-age series that has the place asked (a state series, or the nation's). One that
     # can't be read here (not on the hub release, say) is passed over; when none answers, the counts are shown.
@@ -1646,17 +1669,19 @@ def _age_adjust_counts(
     n = [float(pops[g] or 0) for g in groups]
     est = stats.direct_standardize(d, n, [weights[g] for g in groups], PER)
     crude = stats.crude_rate(sum(d), sum(n), PER)
-    cols = ["location", "year", "condition", "age_group", "age_adjusted_rate_per_100k", "lower_95", "upper_95",
-            "crude_rate_per_100k", "crude_lower_95", "crude_upper_95", "cases", "population", "standard",
+    # `measure` says what `cases` counts (cases, deaths or hospitalized), as in get_rate, so the column keeps one
+    # name whatever the series counts.
+    cols = ["location", "year", "condition", "measure", "age_group", "age_adjusted_rate_per_100k", "lower_95",
+            "upper_95", "crude_rate_per_100k", "crude_lower_95", "crude_upper_95", "cases", "population", "standard",
             "case_source", "population_source"]  # fmt: skip
     place = c_rows[0].place
-    table = [[place, year, cs.label, "All ages", _sig(est.value), _sig(est.lower), _sig(est.upper),
+    table = [[place, year, cs.label, cs.measure, "All ages", _sig(est.value), _sig(est.lower), _sig(est.upper),
               _sig(crude.value), _sig(crude.lower), _sig(crude.upper), sum(d), sum(n), name, cds.id, pds.id]]  # fmt: skip
-    # Each age group's own crude rate (its cases over its population), the figures the adjusted rate weights.
+    # Each age group's own crude rate (its count over its population), the figures the adjusted rate weights.
     labels = {parse_age_group(str(o.extra[0])): str(o.extra[0]) for o in c_rows}
     for g, cases, pop in zip(groups, d, n, strict=True):
         band = stats.crude_rate(cases, pop, PER)
-        table.append([place, year, cs.label, labels.get(g, ""), None, None, None, _sig(band.value),
+        table.append([place, year, cs.label, cs.measure, labels.get(g, ""), None, None, None, _sig(band.value),
                       _sig(band.lower), _sig(band.upper), cases, pop, None, cds.id, pds.id])  # fmt: skip
     part = next((o.status for o in c_rows if _part_year(o.status)), None)
     short = [
@@ -1677,7 +1702,7 @@ def _age_adjust_counts(
         ),
         "Method: direct standardisation to the 2000 US standard population, with the gamma (Fay-Feuer) 95% "
         "interval that NCHS uses. The first row is all ages; each row after it is one age group's crude rate "
-        "(its cases over its population) with an exact Poisson 95% interval.",
+        "(its count over its population) with an exact Poisson 95% interval.",
         *(
             [
                 "Some age groups' figures are the sum of the reported values only, because some values had no "
@@ -1745,8 +1770,9 @@ def _counts_by_age(
     reasons: no population-by-age source, none loaded for the place and year, or age groups that don't match the
     2000 US standard). The answer says so, and gives each age group's count as published (never added up) and the
     crude rate for all ages, from the same get_rate method: a qualified answer, not a refusal (ADR 0018)."""
-    cols = ["location", "year", "condition", "age_group", "cases", "population", "rate_per_100k", "lower_95",
-            "upper_95", "flags", "case_source", "population_source"]  # fmt: skip
+    # `measure` says what `cases` counts (cases, deaths or hospitalized), as in the age-adjusted answer.
+    cols = ["location", "year", "condition", "measure", "age_group", "cases", "population", "rate_per_100k",
+            "lower_95", "upper_95", "flags", "case_source", "population_source"]  # fmt: skip
     table: list[list[Any]] = []
     unread = Unread()
     used: list[Dataset] = []
@@ -1764,14 +1790,14 @@ def _counts_by_age(
                 if o.value is not None
                 else f"count {_no_number_why(ds, o)} in the source (it is not zero); "
             )
-            table.append([o.place, o.year, s.label, o.extra[0], o.value, None, None, None, None,
+            table.append([o.place, o.year, s.label, s.measure, o.extra[0], o.value, None, None, None, None,
                           f"{empty}{why.flag}, so no age-specific rate here", ds.id, ""])  # fmt: skip
     try:
         rows, _, pop_used = _rate_rows(registry, engine, condition, [location], year, year, unread, source_id)
     except QueryRefused as e:
         return refusal(e, fmt)
     for r in rows:
-        table.append([r.place, r.year, r.label, "all ages", r.cases, r.population,
+        table.append([r.place, r.year, r.label, r.measure, "all ages", r.cases, r.population,
                       _sig(r.est.value) if r.est else None, _sig(r.est.lower) if r.est else None,
                       _sig(r.est.upper) if r.est else None, "; ".join(["crude rate, not age-adjusted", *r.flags]),
                       r.case_ds.id, r.pop_ds.id if r.pop_ds else ""])  # fmt: skip

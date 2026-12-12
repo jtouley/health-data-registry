@@ -710,6 +710,11 @@ class CatalogEntry(_Strict):
     private_store: bool = False
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
+    # Where a private-store source's models run. Unset, they run in memory over its rows on each read
+    # (models_in_memory). `private_tier`: they run only in a dbt build that turns the private tier on
+    # (transform_gen.PRIVATE_VAR), over its own private store, and never on a read: for a store whose rows the tools
+    # read themselves (the conference abstract indexes).
+    models: Literal["private_tier"] | None = None
     # Set when the publisher has stopped updating the table (Discontinued); every answer then says so.
     discontinued: Discontinued | None = None
 
@@ -725,7 +730,24 @@ class CatalogEntry(_Strict):
         """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
         a source read live, and a private-store source that has all three models (no `dbt_models` declared). Its
         rows are the publisher's records as sent, and dbt runs the same models only on CI's synthetic fixtures."""
-        return self.tier == "live" or (self.tier == "private" and self.dbt_models is None)
+        return self.tier == "live" or (
+            self.tier == "private" and self.dbt_models is None and self.models is None
+        )
+
+    @property
+    def private_tier_models(self) -> bool:
+        """Its models are built only in a private-tier dbt build, over its own private store (`models:
+        private_tier`), and never run on a read."""
+        return self.models == "private_tier"
+
+    @model_validator(mode="after")
+    def _private_tier_models_need_a_private_store(self) -> CatalogEntry:
+        if self.models is not None and (not self.private_store or self.dbt_models is not None):
+            raise ValueError(
+                "models: private_tier is for a private-store source (private_store: true) that has all three dbt "
+                "models (no dbt_models)"
+            )
+        return self
 
     @model_validator(mode="after")
     def _declared_request_is_refreshed(self) -> CatalogEntry:
@@ -791,19 +813,44 @@ class CatalogEntry(_Strict):
         return self
 
     def caveats_for(self, conditions: Iterable[str] | None = None) -> list[str]:
-        """The caveats an answer carries: every general one, and the condition caveats of the conditions it is
-        about (every condition's, when conditions is None: list_caveats, describe_dataset, the dataset card).
-        Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is about)."""
+        """The caveats an answer about these conditions carries: every general one, and those conditions' own, as
+        written. Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is
+        about). A full list that isn't about one condition uses labelled_caveats instead, so each condition's
+        caveat names its condition (#764); None here gives every condition's, unlabelled, for checks only."""
         wanted = None if conditions is None else set(conditions)
         scoped = [
             c for label, cs in self.condition_caveats.items() if wanted is None or label in wanted for c in cs
         ]
         return list(dict.fromkeys([*self.caveats, *scoped]))
 
+    def labelled_caveats(self) -> list[str]:
+        """Every caveat, for a full list that isn't about one condition (list_caveats, describe_dataset, query_sql,
+        the dataset cards): the general ones, then each condition's own after "For '<condition>': " (#764), so a
+        caveat about one condition never reads as if it were about the whole source."""
+        return labelled_caveats(self.caveats, self.condition_caveats)
+
     @property
     def hosted(self) -> bool:
         """True only for `hosting: public` (which also needs a licence that allows redistribution)."""
         return self.hosting == "public"
+
+
+def labelled_caveats(general: Sequence[str], by_condition: Mapping[str, Sequence[str]]) -> list[str]:
+    """The general caveats, then each condition caveat once, after "For '<condition>': " naming every condition it
+    is filed under (one text under two keys, by YAML alias, is said once with both). A condition caveat that is also
+    a general one is said once, as the general one. Also used on a catalog entry's raw YAML (distribution.py)."""
+    labels: dict[str, list[str]] = {}
+    for label, cs in by_condition.items():
+        name = f"'{label}'"
+        for c in cs:
+            # A repeat under one condition names it once.
+            if c not in general and name not in (named := labels.setdefault(c, [])):
+                named.append(name)
+    scoped = []
+    for c, ls in labels.items():
+        names = ls[0] if len(ls) == 1 else f"{', '.join(ls[:-1])} and {ls[-1]}"
+        scoped.append(f"For {names}: {c}")
+    return [*dict.fromkeys(general), *scoped]
 
 
 # --------------------------------------------------------------------------------------------- contract

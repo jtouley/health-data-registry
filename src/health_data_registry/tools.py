@@ -1083,7 +1083,7 @@ def describe_dataset(
         "unreliable_values": c.unreliable_rule,
         "geography_basis": c.geography_basis,
         "rate_denominator": c.rate_denominator,
-        "caveats": (caveats := e.caveats_for()),
+        "caveats": (caveats := e.labelled_caveats()),
         "open_questions": list(c.open_questions),
         "how_to_cite": e.citation,
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
@@ -2813,19 +2813,7 @@ def get_series(
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
     if not rows and not ran:
-        # Every source that reports it failed: still a decline, with its fields, and each source's own reason.
-        return Result(
-            columns,
-            [],
-            notes,
-            extra={
-                "refused": ["source_unreadable"],
-                "next_step": [
-                    "None of the sources that report it could be read here, so no numbers are shown; each "
-                    "source's note above says why and what to do."
-                ],
-            },
-        )
+        return nothing_read(columns, notes)
     if placeless:
         notes.append(
             "Also served, as one figure for a whole area rather than by place, so not in this table (ask again "
@@ -2875,6 +2863,23 @@ def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
     col = ds.contract.column(ds.semantic.dimension(str(s.location_dimension)).column)
     own = {col.canonical_label(str(r[0])) for r in out["rows"]}  # a running total comes back by its label key
     return {raw: name for raw, name in every.items() if col.canonical_label(str(raw)) in own} or every
+
+
+# Every source that reports it failed (its open data release can't be read here, or isn't live, or its publisher
+# can't be reached): still a decline, with the table's columns and each source's own reason and next step in its
+# note, never an empty table that reads as "no cases" (ADR 0018: shown and qualified, not hidden).
+NOTHING_READ: dict[str, list[str]] = {
+    "refused": ["source_unreadable"],
+    "next_step": [
+        "None of the sources that report it could be read here, so no numbers are shown; each source's note "
+        "above says why and what to do."
+    ],
+}
+
+
+def nothing_read(columns: list[str], notes: list[str]) -> Result:
+    """get_series's answer when every source that reports it failed (NOTHING_READ)."""
+    return Result(columns, [], notes, extra={k: list(v) for k, v in NOTHING_READ.items()})
 
 
 def _series_only(e: Exception) -> bool:
@@ -3057,6 +3062,8 @@ def get_aligned_with_gbd(
         "Don't compare age-standardised GBD rates with crude or US 2000-standardised local rates.",
     ]
     skipped: set[str] = set()
+    read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
+    failed_any = False
     for ds, s in matches:
         xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
         if ds.id in skipped:
@@ -3078,9 +3085,11 @@ def get_aligned_with_gbd(
             raise  # out of time: no partial answer, whose pages could not be matched up later
         except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
             notes.append(_failure_note(ds, e))
+            failed_any = True
             if not _series_only(e):
                 skipped.add(ds.id)
             continue
+        read_any = True
         # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
         # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.
         blocked = ds.contract.geography_basis_unresolved
@@ -3155,6 +3164,7 @@ def get_aligned_with_gbd(
         if got:
             notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
+    nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
     if not any(r[-1] for r in rows):
         # No row could be keyed to a GBD location (none matched, or the place basis is unresolved): the GBD side
         # can still be read, for the places asked, under the GBD causes the crosswalks name, or the words asked.
@@ -3181,8 +3191,12 @@ def get_aligned_with_gbd(
         if calls:
             extra["suggested_gbd_call"] = calls
             notes.append(
-                "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you asked: "
-                "run it with the IHME GBD connector, and read it beside these observed rows with the cautions above."
+                "No observed rows could be read here, so suggested_gbd_call is given for the places you asked: it "
+                "shows GBD's own estimates with the IHME GBD connector, not observed data from these sources."
+                if nothing
+                else "No row here is keyed to a GBD location, so suggested_gbd_call is given for the places you "
+                "asked: run it with the IHME GBD connector, and read it beside these observed rows with the "
+                "cautions above."
             )
             if unmatched_measures:
                 notes.append(
@@ -3207,6 +3221,9 @@ def get_aligned_with_gbd(
                     f"why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
+    if nothing:
+        # Nothing was read: the same decline get_series gives, with the GBD side above still shown beside it.
+        extra |= {k: list(v) for k, v in NOTHING_READ.items()}
     return Result(columns, rows, notes, extra=extra)
 
 
@@ -3336,7 +3353,7 @@ def list_caveats(
             continue
         if condition and ds.id not in serving:
             continue
-        rows += [[ds.id, "caveat", c] for c in ds.entry.caveats_for()]
+        rows += [[ds.id, "caveat", c] for c in ds.entry.labelled_caveats()]
         rows += [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
         rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
         if not ds.contract.quality:
@@ -3731,7 +3748,11 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             and not ds.entry.models_in_memory  # the abstract stores; a store of tables is read by every tool
             and re.search(rf"\b{re.escape(ds.id)}\b", sql, re.I)
         ]
-        if private and code in ("private_store_unavailable", "private_store_refused"):
+        if private and code in (
+            "private_store_unavailable",
+            "private_store_refused",
+            "private_store_token_refused",
+        ):
             # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
             names = _listed([ds.id for ds in private])
             return message(
@@ -3752,7 +3773,12 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
         else:
             step = SQL_NEXT_STEP if e.next_step == DEFAULT_NEXT_STEP else e.next_step
         # A private store's refusal already names where to read the abstracts; no other tool can answer for them.
-        own = code in ("lake_unverified", "private_store_unavailable", "private_store_refused")
+        own = code in (
+            "lake_unverified",
+            "private_store_unavailable",
+            "private_store_refused",
+            "private_store_token_refused",
+        )
         tail = "" if own else " " + SQL_OTHER_TOOLS
         if code.startswith("private_store"):
             step = e.next_step if isinstance(e, QueryRefused) else next_step_for(code)

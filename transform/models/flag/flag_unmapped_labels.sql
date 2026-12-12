@@ -126,6 +126,11 @@ from {{ ref('int_cdc_sti_annual') }}
 where "sti" is not null and "sti" not in ('Chlamydia', 'Gonorrhea', 'Total syphilis')
 group by "sti"
 union all
+select 'cdc_sti_state_rates' as dataset, "condition" as label, count(*) as row_count
+from {{ ref('int_cdc_sti_state_rates') }}
+where "condition" is not null and "condition" not in ('Chlamydia', 'Gonorrhea', 'Primary and secondary syphilis', 'Congenital syphilis')
+group by "condition"
+union all
 select 'cms_hai_national' as dataset, "measure_name" as label, count(*) as row_count
 from {{ ref('int_cms_hai_national') }}
 where "measure_name" is not null and "measure_name" not in ('Central Line Associated Bloodstream Infection (ICU + select Wards)', 'Catheter Associated Urinary Tract Infections (ICU + select Wards)', 'SSI - Colon Surgery', 'SSI - Abdominal Hysterectomy', 'MRSA Bacteremia', 'Clostridium Difficile (C.Diff)')

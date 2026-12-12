@@ -114,7 +114,12 @@ NEXT_STEPS: dict[str, str] = {
     "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
     "the published papers.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
+    "private_store_token_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
+
+# What suggest_datasets says of a source the open data release refuses for a reason that has no phrase of its own
+# (hub.HubError.phrase): never "fits" for a source whose numbers would be refused.
+NOT_SERVED_OTHERWISE = "can't be read on this server right now (its open data release can't serve it)"
 
 # query_sql's own refusals (sql_guard.SqlRefused) reuse the code too_large for a different cause than
 # the hosted call limits above, so they have their own next steps; slow_function is theirs alone.
@@ -1585,7 +1590,9 @@ class Engine:
             got = private.read_rows(self.lake, ds)
         except private.PrivateRefused as err:
             raise QueryRefused(
-                "private_store_refused",
+                # A refused read token keeps its own code, so the hosted counters show it apart from other store
+                # settings (#769); the clinician's words are the same either way.
+                "private_store_token_refused" if err.code == "hub_token_refused" else "private_store_refused",
                 f"{e.title} is kept in a private store, and that store isn't set up safely right now, so "
                 f"nothing was read from it. Open {e.publisher}'s own page, {e.source.landing_url}, instead, and "
                 "tell the maintainer so they can fix the store's settings.",
@@ -1890,6 +1897,11 @@ class Engine:
             self.connect()
         except (duckdb.Error, OSError, QueryRefused):
             return None
+        if self.require_live and not ds.golive.served_hosted:
+            from health_data_registry.hub import not_live_phrase
+
+            # what _obtain refuses with when its numbers are asked for
+            return not_live_phrase("; ".join(ds.golive.missing))
         if dataset_id in self.manifests or ds.entry.tier == "private":
             return None
         if not ds.entry.licence.redistribution:
@@ -1903,16 +1915,14 @@ class Engine:
         from health_data_registry.hub import HubError
 
         try:
-            sm = (self.hub.release().get("sources") or {}).get(dataset_id) or {}
+            why = self.hub.why_unreadable(ds)
         except (
             HubError,
             OSError,
             ValueError,
         ):  # an unreadable release is told when a figure is asked, not here
             return None
-        if not sm.get("hosted"):
-            return "isn't served by this server (it isn't in the open data release this server reads)"
-        return None
+        return None if why is None else (why.phrase or NOT_SERVED_OTHERWISE)
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
         """Where a source's numbers come from, without downloading anything: origin, contract, product, release."""
@@ -2125,7 +2135,7 @@ def _caveats_not_in_notes(ds: Dataset, printed: Sequence[str]) -> list[str]:
     from health_data_registry.private import CAVEAT_NOTE
 
     said = {n.removeprefix(CAVEAT_NOTE) for n in printed}
-    return [c for c in ds.entry.caveats_for() if c not in said]
+    return [c for c in ds.entry.labelled_caveats() if c not in said]
 
 
 def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:

@@ -1,0 +1,25 @@
+# Hand-written dbt unit tests for fct_cdc_sti_state_rates (marts), one file per model.
+# Every row is kept with its renamed columns; congenital syphilis says its rate is per 100,000 live births and the
+# other three per 100,000 population; a published rate, a published zero included, says "published"; a row where
+# CDC wrote NA keeps the code and its meaning beside an empty rate, never a zero; and no row is a total (the contract
+# declares none). place_key is US- and the two-digit state FIPS code; a FIPS code of any other shape is not keyed
+# and says so, so it never joins as a state.
+version: 2
+unit_tests:
+- name: fct_cdc_sti_state_rates_keeps_every_row_with_its_unit_and_code
+  model: fct_cdc_sti_state_rates
+  given:
+  - input: ref('int_cdc_sti_state_rates')
+    rows:
+    - {condition: Chlamydia, year: 2023, state_name: Michigan, state_usps: MI, state_fips: '26', rate: 488.0, rate_flag: null, rate_flag_meaning: null, rate_category: '453–502', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {condition: Congenital syphilis, year: 2023, state_name: Michigan, state_usps: MI, state_fips: '26', rate: 30.0, rate_flag: null, rate_flag_meaning: null, rate_category: '17–32', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {condition: Congenital syphilis, year: 2014, state_name: Vermont, state_usps: VT, state_fips: '50', rate: 0.0, rate_flag: null, rate_flag_meaning: null, rate_category: No cases reported, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {condition: Gonorrhea, year: 2021, state_name: Maryland, state_usps: MD, state_fips: '24', rate: null, rate_flag: NA, rate_flag_meaning: 'no rate available', rate_category: Unavailable, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {condition: Chlamydia, year: 2023, state_name: California, state_usps: CA, state_fips: '6', rate: 600.0, rate_flag: null, rate_flag_meaning: null, rate_category: '572–1,322', is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {condition: Chlamydia, year: 2023, place: Michigan, state_fips: '26', place_key: US-26, rate: 488.0, rate_unit: 'per 100,000 population', rate_flag: null, rate_flag_meaning: null, rate_status: published, is_total_row: false, period_grain: year}
+    - {condition: Congenital syphilis, year: 2023, place: Michigan, state_fips: '26', place_key: US-26, rate: 30.0, rate_unit: 'per 100,000 live births', rate_flag: null, rate_flag_meaning: null, rate_status: published, is_total_row: false, period_grain: year}
+    - {condition: Congenital syphilis, year: 2014, place: Vermont, state_fips: '50', place_key: US-50, rate: 0.0, rate_unit: 'per 100,000 live births', rate_flag: null, rate_flag_meaning: null, rate_status: published, is_total_row: false, period_grain: year}
+    - {condition: Gonorrhea, year: 2021, place: Maryland, state_fips: '24', place_key: US-24, rate: null, rate_unit: 'per 100,000 population', rate_flag: NA, rate_flag_meaning: 'no rate available', rate_status: 'not published: CDC wrote a code (see rate_flag and rate_flag_meaning)', is_total_row: false, period_grain: year}
+    - {condition: Chlamydia, year: 2023, place: California, state_fips: '6', place_key: 'not keyed (state FIPS code 6)', rate: 600.0, rate_unit: 'per 100,000 population', rate_flag: null, rate_flag_meaning: null, rate_status: published, is_total_row: false, period_grain: year}
