@@ -1,0 +1,70 @@
+# Hand-written dbt unit tests of cdc_atlasplus_sti: the generated staging (the codebook_decode step and
+# staging.typed_select) and the fact generated from its model contract (fct_cdc_atlasplus_sti). Synthetic values
+# only (hard rule 5); the labels are CDC's codebook labels. Staging: each code is decoded by the codebook records of
+# the same load, matched on the code and its variable type, so a race position holding a year's id is not decoded
+# as that year; a code the codebook doesn't list keeps its code and a label that says so; the codebook's own
+# records are not staged; a row with no rate keeps its count, and no number becomes a zero. Fact: every row is
+# kept, CDC's rate passes through unchanged, and rate_unit says per 100,000 live births for congenital syphilis,
+# per 100,000 population for the other STIs, and 'not stated' for an indicator the notes don't describe.
+version: 2
+unit_tests:
+- name: stg_cdc_atlasplus_sti_decodes_each_code_by_its_own_type
+  model: stg_cdc_atlasplus_sti
+  given:
+  - input: source('raw', 'cdc_atlasplus_sti')
+    format: sql
+    rows: |
+      select 'sourcedata'::varchar as "record_kind", '206'::varchar as "p00", '545'::varchar as "p01", '5023'::varchar as "p02", '400'::varchar as "p03", '554'::varchar as "p04", '603'::varchar as "p05", '660'::varchar as "p06", '801'::varchar as "p07", '5000.0'::varchar as "p08", '900'::varchar as "p09", '18000'::varchar as "p10", null::varchar as "p11", null::varchar as "p12", null::varchar as "p13", null::varchar as "p14", null::varchar as "p15", null::varchar as "id", null::varchar as "name", null::varchar as "vtid", 'u'::varchar as "document_url", 'd'::varchar as "document_sha256", '2026-01-08T00:00:00+00:00'::varchar as "document_retrieved_at", 's1'::varchar as "_snapshot_id", 'h1'::varchar as "_raw_sha256"
+      union all
+      select 'sourcedata', '206', '545', '5023', '402', '559', '601', '651', '801', null, '21', null, null, null, null, null, null, null, null, null, 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'sourcedata', '999', '545', '5023', '400', '551', '601', '651', '801', '1.5', '3', '200000', null, null, null, null, null, null, null, null, 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'sourcedata', '206', '545', '5023', '400', '545', '601', '651', '801', '2.0', '4', '200000', null, null, null, null, null, null, null, null, 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '206', 'Chlamydia', '1', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '545', '2023', '2', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '5023', 'Michigan', '3', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '400', 'Not Suppressed', '4', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '402', 'Data not available', '4', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '551', 'All races/ethnicities', '5', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '554', 'Black/African American', '5', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '559', 'Unknown', '5', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '601', 'Both sexes', '6', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '603', 'Female', '6', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '651', 'All age groups', '7', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '660', '20-24', '7', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+      union all
+      select 'codebook', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '801', 'All transmission categories', '8', 'u', 'd', '2026-01-08T00:00:00+00:00', 's1', 'h1'
+  expect:
+    rows:
+    - {indicator: Chlamydia, indicator_code: "206", year: 2023, geography: Michigan, suppression: Not Suppressed, race_ethnicity: Black/African American, sex: Female, age_group: "20-24", transmission_category: All transmission categories, rate: 5000.0, cases: 900, population: 18000}
+    - {indicator: Chlamydia, indicator_code: "206", year: 2023, geography: Michigan, suppression: Data not available, race_ethnicity: Unknown, sex: Both sexes, age_group: All age groups, transmission_category: All transmission categories, rate: null, cases: 21, population: null}
+    - {indicator: "not in CDC's codebook of 2026-01-08: code 999", indicator_code: "999", year: 2023, geography: Michigan, suppression: Not Suppressed, race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, transmission_category: All transmission categories, rate: 1.5, cases: 3, population: 200000}
+    - {indicator: Chlamydia, indicator_code: "206", year: 2023, geography: Michigan, suppression: Not Suppressed, race_ethnicity: "not in CDC's codebook of 2026-01-08: code 545", sex: Both sexes, age_group: All age groups, transmission_category: All transmission categories, rate: 2.0, cases: 4, population: 200000}
+- name: fct_cdc_atlasplus_sti_keeps_every_row_and_names_the_rate_unit
+  model: fct_cdc_atlasplus_sti
+  given:
+  - input: ref('int_cdc_atlasplus_sti')
+    rows:
+    - {indicator: Chlamydia, year: 2023, geography: Michigan, race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, cases: 40000, rate: 400.0, population: 10000000, suppression: Not Suppressed, suppression_meaning: "CDC published the figures for this row.", _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: Congenital Syphilis, year: 2023, geography: United States, race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, cases: 3600, rate: 100.0, population: 3600000, suppression: Not Suppressed, suppression_meaning: "CDC published the figures for this row.", _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: Primary and Secondary Syphilis, year: 2023, geography: Michigan, race_ethnicity: Hispanic/Latino, sex: Both sexes, age_group: All age groups, cases: null, rate: null, population: 1000000, suppression: Data suppressed, suppression_meaning: "withheld", _snapshot_id: s1, _raw_sha256: h1}
+    - {indicator: A new CDC indicator, year: 2023, geography: Michigan, race_ethnicity: All races/ethnicities, sex: Both sexes, age_group: All age groups, cases: 5, rate: 1.0, population: 500000, suppression: Not Suppressed, suppression_meaning: null, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {condition: Chlamydia, place: Michigan, cases: 40000, rate: 400.0, rate_unit: "per 100,000 population", denominator: 10000000, suppression: Not Suppressed}
+    - {condition: Congenital Syphilis, place: United States, cases: 3600, rate: 100.0, rate_unit: "per 100,000 live births", denominator: 3600000, suppression: Not Suppressed}
+    - {condition: Primary and Secondary Syphilis, place: Michigan, cases: null, rate: null, rate_unit: "per 100,000 population", denominator: 1000000, suppression: Data suppressed}
+    - {condition: A new CDC indicator, place: Michigan, cases: 5, rate: 1.0, rate_unit: "not stated: an indicator AtlasPlus's STI notes don't describe", denominator: 500000, suppression: Not Suppressed}

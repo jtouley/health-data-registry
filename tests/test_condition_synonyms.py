@@ -103,10 +103,10 @@ def test_hai_abbreviations_reach_every_source_that_publishes_them(reg: Registry)
 @pytest.mark.parametrize(
     ("asked", "offered"),
     [
-        ("chlamidya", ["Chlamydia trachomatis infection", "Chlamydia"]),  # DEV q19 (NNDSS, STI Surveillance)
+        ("chlamidya", ["Chlamydia", "Chlamydia trachomatis infection"]),  # DEV q19 (NNDSS, STI Surveillance)
         ("pertusis", ["Pertussis"]),  # DEV q12
         # DEV q22; NNDSS's annual Table 2 prints its label with CDC's footnote mark, kept as published.
-        ("gonorhea", ["Gonorrhea‡", "Gonorrhea"]),
+        ("gonorhea", ["Gonorrhea", "Gonorrhea‡"]),
     ],
 )
 def test_a_misspelling_is_offered_back(reg: Registry, asked: str, offered: list[str]) -> None:

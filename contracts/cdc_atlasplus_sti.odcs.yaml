@@ -1,0 +1,467 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_atlasplus_sti
+name: "NCHHSTP AtlasPlus: chlamydia, gonorrhea and syphilis by state, race/ethnicity, sex and age group, 2000-2024"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "CDC's reported cases of chlamydia, gonorrhea and syphilis (primary and secondary, early non-primary non-secondary, unknown duration or late, and congenital) for the United States, each state, DC and five territories, 2000 to 2024, by race/ethnicity, sex and age group, with CDC's own rates and denominators and AtlasPlus's suppression code, exactly as AtlasPlus's data service sends them, each code with the label of CDC's codebook fetched in the same refresh (ADR 0023)."
+  usage: "Read one STI, year, place, race/ethnicity group, sex and age group as published. Never add across groups: 'All races/ethnicities', 'Both sexes' and 'All age groups' sit beside their parts, the age groups overlap, and CDC says strata need not add up to the total (missing race, sex or age). Read CDC's rate; it is never recomputed here. Every race group but Hispanic/Latino is non-Hispanic."
+  limitations: "2024 is provisional and national only, with no race or age strata; race data from 2007 (a state's only once it reported OMB categories for 97% of cases) and nationally from 2012; cases missing race are left out of race rates; suppression follows CSTE's 1996 rules to 2018 and its 2017 rules from 2019; chlamydia and gonorrhea rates follow screening and reporting; Maryland 2021 suppressed at state level. County figures are not loaded."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/nchhstp/about/atlasplus.html", description: "The AtlasPlus page and CDC's suggested citation (read 2026-12-12)"}
+    - {type: businessDefinition, url: "https://gis.cdc.gov/api/AtlasPlus/getFootnotes", description: "AtlasPlus's technical notes, section 6 (STI): years and places, provisional 2024, race/Hispanic ethnicity, interpreting chlamydia and gonorrhea rates, cell suppression and rates (read 2026-12-12)"}
+    - {type: businessDefinition, url: "https://gis.cdc.gov/api/AtlasPlus/getInitData/0", description: "AtlasPlus's codebook: every id's label (varvals) and variable type (vartypes), and the valid combinations per disease (read 2026-12-12); fetched with every refresh and kept in the same snapshot"}
+    - {type: businessDefinition, url: "https://gis.cdc.gov/grasp/nchhstpatlas/Scripts/2.bundle.js", description: "AtlasPlus's page script: the order of the 16 values in each sourcedata row (indicator, year, geography, suppression, race, sex, age group, transmission category, rate, cases, population, then five interval fields), the structural fact this contract reads by position (read 2026-12-12)"}
+servers:
+  - id: gis_cdc_gov
+    server: gis.cdc.gov
+    type: https
+    location: https://gis.cdc.gov/api/AtlasPlus/qtOutputData
+schema:
+  - name: cdc_atlasplus_sti
+    physicalName: cdc_atlasplus_sti
+    physicalType: table
+    logicalType: object
+    description: "One row per sourcedata row AtlasPlus sent for the nine declared requests: one STI x year x place x race/ethnicity x sex x age group (all transmission categories). The codebook's own records, fetched before and after the requests, are kept in the same raw load and decode these rows; they are not rows of this table."
+    dataGranularityDescription: "indicator x year x geography x race/ethnicity x sex x age group"
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No row is marked as a total. AtlasPlus's all-groups categories ('All races/ethnicities', 'Both sexes', 'All age groups', 'Ages 13 years and older') sit beside their groups in their own columns, and the plain series read exactly those rows. CDC says the strata need not add up to them; nothing is ever added."
+      - {property: tableShape, value: rate_table}
+      - property: idDimensions
+        value:
+          condition: indicator
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "The indicator is the STI. CDC: 'Cases of a given STI refer to diagnoses meeting the current CSTE case definition during a given time period' (the definition itself is not in AtlasPlus). Period is the year of diagnosis. No provisional flag on the rows: CDC's notes say 2024 is provisional (as of August 14, 2025)."
+    quality:
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). Staging keeps every data row of the raw load and leaves out the codebook's records, which the load step counts (ADR 0023)."
+      - id: one_row_per_cell
+        dimension: uniqueness
+        severity: warn
+        type: sql
+        description: "One row per STI, year, place, race/ethnicity group, sex and age group: observed on 2026-12-12 (no repeated cell in 545,400 rows for 2020-2023), but not a key CDC states, so a warning."
+        query: "SELECT COUNT(*) FROM (SELECT indicator, year, geography, race_ethnicity, sex, age_group, transmission_category FROM {object} GROUP BY indicator, year, geography, race_ethnicity, sex, age_group, transmission_category HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: every_code_in_the_codebook
+        dimension: conformity
+        severity: warn
+        type: sql
+        description: "Every code in a row is listed in CDC's codebook of the same refresh under its own variable type (ADR 0023 section 5). A code it doesn't list keeps its code and a label saying so ('not in CDC's codebook of <date>: code <n>'); the row is still served under that label, so a warning, and an answer that reads one says so."
+        query: "SELECT COUNT(*) FROM {object} WHERE year_label LIKE 'not in CDC''s codebook of %' OR indicator LIKE 'not in CDC''s codebook of %' OR geography LIKE 'not in CDC''s codebook of %' OR suppression LIKE 'not in CDC''s codebook of %' OR race_ethnicity LIKE 'not in CDC''s codebook of %' OR sex LIKE 'not in CDC''s codebook of %' OR age_group LIKE 'not in CDC''s codebook of %' OR transmission_category LIKE 'not in CDC''s codebook of %'"
+        mustBe: 0
+      - id: a_count_or_a_suppression_code
+        dimension: completeness
+        severity: warn
+        type: sql
+        description: "A row without a count carries a suppression code other than 'Not Suppressed': on 2026-12-12 every 'Not Suppressed' row had a count. A 'Not Suppressed' row with no count is reported for review; it is still shown (ADR 0018)."
+        query: "SELECT COUNT(*) FROM {object} WHERE cases IS NULL AND suppression = 'Not Suppressed'"
+        mustBe: 0
+    properties:
+      - name: indicator
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The STI, as CDC's codebook labels it: 'Chlamydia', 'Gonorrhea', 'Primary and Secondary Syphilis', 'Early Non-Primary, Non-Secondary Syphilis' (from 2003), 'Unknown Duration or Late Syphilis' (from 2018) or 'Congenital Syphilis'. Cases are diagnoses meeting the current CSTE case definition (AtlasPlus's notes)."
+        enum:
+          - {value: "Chlamydia"}
+          - {value: "Gonorrhea"}
+          - {value: "Primary and Secondary Syphilis"}
+          - {value: "Early Non-Primary, Non-Secondary Syphilis"}
+          - {value: "Unknown Duration or Late Syphilis"}
+          - {value: "Congenital Syphilis"}
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: indicator}
+        quality:
+          - id: indicator_is_an_sti_indicator
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every indicator is one of the six STI indicators the catalog entry asks for (codebook ids 206, 207, 208, 213, 214 and 290 on 2026-12-12): every series filters on these exact labels, so a relabelled indicator would empty a series without this check. A warning: the other indicators' rows are still served (ADR 0018), and a code the codebook doesn't list is also counted by every_code_in_the_codebook."
+            query: "SELECT COUNT(*) FROM {object} WHERE indicator IS NULL OR indicator NOT IN ('Chlamydia', 'Gonorrhea', 'Primary and Secondary Syphilis', 'Early Non-Primary, Non-Secondary Syphilis', 'Unknown Duration or Late Syphilis', 'Congenital Syphilis')"
+            mustBe: 0
+      - name: indicator_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "the integer code AtlasPlus sends for the STI, as CDC sent it (position 0 of each row); indicator holds the label CDC's codebook gives it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p00}
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The year of diagnosis, 2000 to 2024, as CDC's codebook labels the row's year code. CDC: 2024 is provisional and national only (as of August 14, 2025). Empty only where the codebook gives no year for the code: year_label then keeps the text, the row is still served, and the rule year_decoded counts it."
+        examples: [2000, 2023, 2024]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year}
+        quality:
+          - id: year_decoded
+            dimension: completeness
+            severity: warn
+            type: sql
+            description: "Every row has a year: on 2026-12-12 every declared year id (522 to 546) had a four-digit label in CDC's codebook. A row whose code the codebook doesn't list, or labels other than as a year, keeps its label in year_label and is reported here; the rest of the dataset is still served (ADR 0018)."
+            query: "SELECT COUNT(*) FROM {object} WHERE year IS NULL"
+            mustBe: 0
+      - name: year_label
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's codebook label for the row's year code where it isn't a plain year (for example 'not in CDC's codebook of <date>: code <n>'). Empty beside a year."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: year}
+          - {property: flagFor, value: year}
+          - {property: inlineCodes, value: true}
+          - property: flagCodes
+            value: {}
+      - name: year_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "the integer code AtlasPlus sends for the year, as CDC sent it (position 1 of each row); year holds the label CDC's codebook gives it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p01}
+      - name: geography
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The place, as CDC's codebook names it: 'United States', a state, 'District of Columbia', 'American Samoa', 'Guam', 'Northern Mariana Islands', 'Puerto Rico' or 'U.S. Virgin Islands'. CDC: national figures include cases among non-U.S. residents and exclude the territories."
+        examples: ["United States", "Michigan", "Puerto Rico"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: geography}
+      - name: geography_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "the integer code AtlasPlus sends for the place, as CDC sent it (position 2 of each row); geography holds the label CDC's codebook gives it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p02}
+      - name: suppression
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "AtlasPlus's suppression code for the row, as its codebook labels it: 'Not Suppressed', 'Data suppressed' or 'Data not available'. Kept on every row and never turned into a number (hard rule 4). A suppressed or unavailable row may still carry a count, kept as sent."
+        examples: ["Not Suppressed", "Data suppressed", "Data not available"]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: suppression}
+          - {property: flagFor, value: cases}
+          - property: flagCodes
+            value:
+              "Not Suppressed": "CDC published the figures for this row."
+              "Data suppressed": "CDC withheld the figures: from 2019 under CSTE's 2017 re-release rules (a group in which 20% have the disease, or a denominator under 100) with complementary suppression so a withheld cell can't be worked out; for 2000-2018 under the 1996 rules (state race/ethnicity counts of 3 or less). Maryland's 2021 state data are suppressed after a security incident."
+              "Data not available": "CDC has no figure for this row: for example race/ethnicity before 2007 (nationally before 2012), strata of the provisional 2024 data, rates by race in the territories, or a stage of syphilis before CDC collected it."
+        quality:
+          - id: suppression_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Not Suppressed", "Data suppressed", "Data not available"]}
+            mustBe: 0
+            description: "The three suppression labels AtlasPlus sent for STI rows on 2026-12-12 (codes 400 to 408 and 412 to 413). Another is kept as sent and reported here, never read."
+      - name: suppression_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "the integer code AtlasPlus sends for the suppression status, as CDC sent it (position 3 of each row); suppression holds the label CDC's codebook gives it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p03}
+      - name: race_ethnicity
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The race/ethnicity group, as CDC's codebook labels it. AtlasPlus's notes: cases reported as Hispanic are Hispanic/Latino whatever their race (unknown race included); every other group is non-Hispanic. 'Unknown' holds cases with no race reported; cases missing race are left out of rates by race, so those rates understate incidence. Race-specific populations are not available for the territories."
+        enum:
+          - {value: "All races/ethnicities"}
+          - {value: "American Indian/Alaska Native"}
+          - {value: "Asian"}
+          - {value: "Black/African American"}
+          - {value: "Hispanic/Latino"}
+          - {value: "Native Hawaiian/Other Pacific Islander"}
+          - {value: "White"}
+          - {value: "Unknown"}
+          - {value: "Multiracial"}
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: race_ethnicity}
+        quality:
+          - id: race_ethnicity_is_a_published_group
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every group is one of the nine the catalog entry asks for (codebook ids 551 to 557, 559 and 562 on 2026-12-12). The race breakdown matches each label to its declared non-Hispanic group (the semantic model's label_groups), so a new or relabelled group is reported here; its rows are still served under CDC's label."
+            query: "SELECT COUNT(*) FROM {object} WHERE race_ethnicity IS NULL OR race_ethnicity NOT IN ('All races/ethnicities', 'American Indian/Alaska Native', 'Asian', 'Black/African American', 'Hispanic/Latino', 'Native Hawaiian/Other Pacific Islander', 'White', 'Unknown', 'Multiracial')"
+            mustBe: 0
+      - name: race_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "the integer code AtlasPlus sends for the race/ethnicity group, as CDC sent it (position 4 of each row); race_ethnicity holds the label CDC's codebook gives it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p04}
+      - name: sex
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sex, as CDC's codebook labels it: 'Both sexes', 'Male' or 'Female', as reported in STI case notifications. AtlasPlus gives no gender identity for STIs."
+        enum:
+          - {value: "Both sexes"}
+          - {value: "Male"}
+          - {value: "Female"}
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: sex}
+        quality:
+          - id: sex_is_a_published_category
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every value is one of CDC's three STI sex categories on 2026-12-12; another is still served under CDC's label and reported here."
+            query: "SELECT COUNT(*) FROM {object} WHERE sex IS NULL OR sex NOT IN ('Both sexes', 'Male', 'Female')"
+            mustBe: 0
+      - name: sex_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "the integer code AtlasPlus sends for the sex, as CDC sent it (position 5 of each row); sex holds the label CDC's codebook gives it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p05}
+      - name: age_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The age group, as CDC's codebook labels it: 'All age groups', 'Ages 13 years and older', 0-4, 05-14, 0-14, 13-24, 15-19, 15-24, 20-24, 25-29, 25-34, 30-34, 35-39, 35-44, 40-44, 45-54, 55-64, 55+, 65+ or 'Unknown'. The groups overlap and are never added; 0-4 and 05-14 are given for congenital-age rows only where CDC has them."
+        enum:
+          - {value: "Ages 13 years and older"}
+          - {value: "All age groups"}
+          - {value: "0-4"}
+          - {value: "0-14"}
+          - {value: "05-14"}
+          - {value: "13-24"}
+          - {value: "15-19"}
+          - {value: "15-24"}
+          - {value: "20-24"}
+          - {value: "25-29"}
+          - {value: "25-34"}
+          - {value: "30-34"}
+          - {value: "35-39"}
+          - {value: "35-44"}
+          - {value: "40-44"}
+          - {value: "45-54"}
+          - {value: "55-64"}
+          - {value: "55+"}
+          - {value: "65+"}
+          - {value: "Unknown"}
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: age_group}
+        quality:
+          - id: age_group_is_a_published_group
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every age group is one of the twenty the catalog entry asks for (codebook ids 650 to 673 on 2026-12-12). Every plain series reads 'All age groups', so a relabelled group would empty them; its rows are still served under CDC's label, so a warning."
+            query: "SELECT COUNT(*) FROM {object} WHERE age_group IS NULL OR age_group NOT IN ('Ages 13 years and older', 'All age groups', '0-4', '0-14', '05-14', '13-24', '15-19', '15-24', '20-24', '25-29', '25-34', '30-34', '35-39', '35-44', '40-44', '45-54', '55-64', '55+', '65+', 'Unknown')"
+            mustBe: 0
+      - name: age_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "the integer code AtlasPlus sends for the age group, as CDC sent it (position 6 of each row); age_group holds the label CDC's codebook gives it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p06}
+      - name: transmission_category
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "CDC's transmission category: 'All transmission categories' on every STI row (AtlasPlus has no STI transmission categories)."
+        examples: ["All transmission categories"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: transmission_category}
+        quality:
+          - id: transmission_category_is_all
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Every STI row is 'All transmission categories' (codebook id 801, the one the catalog entry asks for, on 2026-12-12). Every plain series reads that label, so a relabelled category would empty them; the rows are still served under CDC's label, so a warning."
+            query: "SELECT COUNT(*) FROM {object} WHERE transmission_category IS NULL OR transmission_category <> 'All transmission categories'"
+            mustBe: 0
+      - name: transmission_code
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "the integer code AtlasPlus sends for the transmission category, as CDC sent it (position 7 of each row); transmission_category holds the label CDC's codebook gives it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p07}
+      - name: rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's rate, as sent (position 8): reported cases per 100,000 population, or per 100,000 live births for congenital syphilis (AtlasPlus's notes). CDC computed it on Census estimates with OMB race categories (NCHS natality for congenital syphilis); it is never recomputed here. Empty where CDC sent none (suppressed or unavailable rows)."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: rate}
+          - {property: unit, value: "per 100,000 population (per 100,000 live births for congenital syphilis)"}
+          - property: measureMeaning
+            value:
+              is: "CDC's own rate of reported STI cases per 100,000 population (per 100,000 live births for congenital syphilis) for one place, year and group, as AtlasPlus serves it."
+              isNot: "Not incidence of infection (chlamydia and gonorrhea follow screening and reporting), not age-adjusted, and never recomputed here. Rates by race leave out cases with no race reported, so they understate incidence."
+            description: "From AtlasPlus's technical notes, section 6. Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
+        quality:
+          - id: rate_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: warn
+            description: "A rate is never negative (observed minimum 0 on 2026-12-12); a warning, since CDC states no rule."
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "CDC's count of reported cases, as sent (position 9): diagnoses meeting the current CSTE case definition in the year. Empty where CDC sent none; never a zero in its place. CDC: the strata need not add up to the total, because of missing information."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: cases}
+          - {property: unit, value: "cases"}
+          - property: measureMeaning
+            value:
+              is: "CDC's count of reported STI cases for one place, year, race/ethnicity group, sex and age group, from STI case notifications to CDC's Division of STD Prevention."
+              isNot: "Not infections (unscreened and undiagnosed infections are not counted) and never added across groups, STIs or years. 2024 is provisional."
+            description: "From AtlasPlus's technical notes, section 6. Shown with every answer that reads it."
+        quality:
+          - id: cases_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: warn
+            description: "A count is never negative (observed minimum 0 on 2026-12-12); a warning, since CDC states no rule."
+      - name: population
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The denominator CDC divided by, as sent (position 10): the Census population for the place, year and group. Empty where CDC sent none, and on every congenital syphilis row on 2026-12-12: CDC divides those by live births (NCHS natality) but sends no denominator."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: population}
+      - name: interval_field_11
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Position 11 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p11}
+          - {property: mayBeEmpty, value: true}
+      - name: interval_field_12
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Position 12 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p12}
+          - {property: mayBeEmpty, value: true}
+      - name: interval_field_13
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Position 13 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p13}
+          - {property: mayBeEmpty, value: true}
+      - name: interval_field_14
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Position 14 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p14}
+          - {property: mayBeEmpty, value: true}
+      - name: interval_field_15
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Position 15 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: p15}
+          - {property: mayBeEmpty, value: true}
+      - name: record_kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the kind of record, 'sourcedata' on every row of this table (the codebook's own records, kind 'codebook', stay in the raw load)."
+        enum: [{value: "sourcedata"}]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: record_kind}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the address of the request this row came from (AtlasPlus's data service)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by CDC: the sha256 fingerprint of the raw answer this row came from, as kept in the lake's raw store."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by CDC: when the answer was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention. NCHHSTP AtlasPlus. https://www.cdc.gov/nchhstp/about/atlasplus.html"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh asks AtlasPlus for every year again (nine bodies), so one load is the whole dataset as CDC serves it that day, decoded by the codebook fetched in the same refresh."
+  - {property: geographyBasis, value: "the state or territory of the reporting jurisdiction; national figures include non-U.S. residents and exclude the territories (AtlasPlus's notes)"}
+  - {property: unreliableRule, value: {kind: none, description: "CDC withholds by its suppression code (kept in suppression); AtlasPlus's STI notes state no caution threshold for small counts."}}
+  - property: openQuestions
+    value:
+      - "Licence: AtlasPlus states no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
+      - "Column positions: the 16 positions are read from AtlasPlus's page script (2026-12-12), not from a CDC data dictionary. Ask CDC to confirm the order and the meaning of positions 11 to 15 (ADR 0023, open question 3)."
+      - "Suppressed rows with a count: on 2026-12-12, 2,430 of 10,452 'Data suppressed' rows for 2020-2023 carried a count. Kept as sent with the code beside them; whether CDC means the count to be read is not stated."
+      - "'Unknown' race and age: CDC's codebook lists 'Unknown' as a race/ethnicity group and an age group, but its notes say cases missing race are left out of rates by race. Rates on 'Unknown' rows are read as sent; what population CDC divides them by is not stated."
+      - "Year 2024: the codebook's STI combinations run to 2024 while the technical notes describe data to 2023 with 2024 provisional and national only. Kept as served."

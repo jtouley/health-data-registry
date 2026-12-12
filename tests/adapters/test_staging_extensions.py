@@ -1,4 +1,5 @@
-"""Named extensions (header_row_finder, wide_to_long, column_groups, mmwr_week_ending), the extension registry, and staging
+"""Named extensions (header_row_finder, wide_to_long, column_groups, mmwr_week_ending, codebook_decode), the extension
+registry, and staging
 extensions in the one shared projection: the lake, the live read and the generated dbt staging model give the same
 rows.
 
@@ -25,6 +26,7 @@ from health_data_registry.adapters.extensions import (
     register,
     resolved,
 )
+from health_data_registry.adapters.extensions import codebook_decode as cbd
 from health_data_registry.adapters.extensions import column_groups as cg
 from health_data_registry.adapters.extensions import header_row_finder as hrf
 from health_data_registry.adapters.extensions import mmwr_week_ending as mwe
@@ -318,6 +320,121 @@ def test_mmwr_week_ending_reads_and_explains_only_its_two_fields() -> None:
     assert "read with YEAR" in (mwe.explain_input(a, "WEEK") or ("", ""))[1]
 
 
+# ------------------------------------------------------------------------------------------- codebook_decode
+
+CBD = {"kind_field": "kind", "data_kind": "data", "codebook_kind": "book", "code_field": "id", "type_field": "vtid",
+       "label_field": "name", "as_of_field": "at", "publisher": "CDC",
+       "decode": [{"field": "p0", "type": "1", "into": "indicator"}, {"field": "p1", "type": "5", "into": "race"}],
+       "names": {"p2": "cases"}}  # fmt: skip
+CBD_FIELDS = ["kind", "p0", "p1", "p2", "id", "vtid", "name", "at", "_snapshot_id"]
+
+
+def _decoded(rows: list[tuple[Any, ...]], args: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    con = duckdb.connect()
+    con.execute("CREATE TABLE raw (" + ", ".join(f'"{f}" VARCHAR' for f in CBD_FIELDS) + ")")
+    for r in rows:
+        con.execute(f"INSERT INTO raw VALUES ({', '.join('?' * len(CBD_FIELDS))})", list(r))
+    step = cbd.staging(cbd.Args.model_validate(args or CBD), "raw", CBD_FIELDS)
+    cur = con.execute(" ".join(["SELECT * FROM", step.sql, "ORDER BY cases"]))
+    cols = [d[0] for d in cur.description]
+    assert cols == list(step.fields)
+    return [dict(zip(cols, r, strict=True)) for r in cur.fetchall()]
+
+
+def _book(code: str, label: str, vtype: str) -> tuple[Any, ...]:
+    return ("book", None, None, None, code, vtype, label, "2026-12-12T09:00:00+00:00", "s1")
+
+
+BOOK_ROWS = [
+    _book("206", "Chlamydia", "1"),
+    _book("554", "Black/African American", "5"),
+    _book("545", "2023", "2"),
+]
+
+
+def test_codebook_decode_labels_each_code_by_its_own_type_and_stages_only_data_rows() -> None:
+    rows = _decoded([
+        ("data", "206", "554", "10", None, None, None, "2026-12-12T10:00:00+00:00", "s1"),
+        ("data", "206", "545", "20", None, None, None, "x", "s1"),  # a year's id where a race belongs
+        ("data", "999", None, "30", None, None, None, "x", "s1"),
+        *BOOK_ROWS,
+    ])  # fmt: skip
+    assert [(r["p0"], r["indicator"], r["p1"], r["race"], r["cases"]) for r in rows] == [
+        ("206", "Chlamydia", "554", "Black/African American", "10"),
+        ("206", "Chlamydia", "545", "not in CDC's codebook of 2026-12-12: code 545", "20"),
+        ("999", "not in CDC's codebook of 2026-12-12: code 999", None, None, "30"),
+    ]
+    assert all(r["kind"] == "data" and r["_snapshot_id"] == "s1" for r in rows)  # every data field as sent
+    assert not {"id", "vtid", "name", "p2"} & set(rows[0])
+
+
+def test_codebook_decode_declares_its_data_rows_and_one_row_out_per_row_in() -> None:
+    step = cbd.staging(cbd.Args.model_validate(CBD), "raw", CBD_FIELDS)
+    assert (step.rows_per_row, step.raw_rows_where) == (1, "\"kind\" = 'data'")
+    assert step.fields == ("kind", "p0", "p1", "cases", "at", "_snapshot_id", "indicator", "race")
+
+
+def test_codebook_decode_with_a_code_listed_twice_repeats_rows_for_the_core_to_refuse() -> None:
+    rows = _decoded([("data", "206", "554", "10", None, None, None, "x", "s1"), *BOOK_ROWS,
+                     _book("206", "Chlamydia (again)", "1")])  # fmt: skip
+    assert len(rows) == 2  # one data row became two: stage_entry's count against raw_rows_where refuses it
+
+
+def test_codebook_decode_keeps_a_listed_codes_empty_label_as_sent() -> None:
+    """A code the codebook lists with no label is in the codebook: its label stays empty, never 'not in'."""
+    rows = _decoded([("data", "206", "554", "10", None, None, None, "x", "s1"), _book("206", None, "1"),
+                     *BOOK_ROWS[1:]])  # fmt: skip
+    assert (rows[0]["indicator"], rows[0]["race"]) == (None, "Black/African American")
+
+
+def test_codebook_decode_with_no_codebook_labels_every_code_unknown_without_a_date() -> None:
+    rows = _decoded([("data", "206", None, "10", None, None, None, "x", "s1")])
+    assert rows[0]["indicator"] == "not in CDC's codebook of no date: code 206"
+
+
+@pytest.mark.parametrize(
+    ("fields", "match"),
+    [
+        (["kind", "p0", "p1", "p2", "id", "vtid", "at"], "no longer has the field name"),
+        ([*CBD_FIELDS, "race"], "already has a field named race"),
+        ([*CBD_FIELDS, "cases"], "already has a field named cases"),
+        ([*CBD_FIELDS, "_codebook_decode_as_of"], "uses while it works"),
+    ],
+)
+def test_codebook_decode_refuses_a_load_it_would_misread(fields: list[str], match: str) -> None:
+    with pytest.raises(ExtensionLayoutRefused, match=match):
+        cbd.staging(cbd.Args.model_validate(CBD), "raw", fields)
+
+
+@pytest.mark.parametrize(
+    ("over", "match"),
+    [
+        ({"codebook_kind": "data"}, "two different record kinds"),
+        ({"type_field": "id"}, "three different fields"),
+        ({"decode": [{"field": "p0", "type": "1", "into": "x"}, {"field": "p0", "type": "2", "into": "y"}]},
+         "appears once"),
+        ({"names": {"p2": "indicator"}}, "appears once"),
+        ({"decode": [{"field": "p0", "type": "1", "into": "kind"}]}, "kind can't be a code or label field"),
+        ({"names": {"p2": "name"}}, "name can't be a code or label field"),
+        ({"publisher": "CDC's"}, "should match pattern"),
+        ({"decode": []}, "at least 1"),
+    ],
+)  # fmt: skip
+def test_codebook_decode_arguments(over: dict[str, Any], match: str) -> None:
+    with pytest.raises(ValidationError, match=match):
+        cbd.Args.model_validate({**CBD, **over})
+
+
+def test_codebook_decode_reads_and_explains_its_fields() -> None:
+    a = cbd.Args.model_validate(CBD)
+    assert cbd.input_fields(a) == ["kind", "id", "vtid", "name", "at", "p0", "p1", "p2"]
+    assert cbd.explain_input(a, "p1") == (
+        "race", "a code of variable type 5, kept as sent and decoded by the CDC codebook records in the same load"
+    )  # fmt: skip
+    assert cbd.explain_input(a, "p2") == ("cases", "position p2, named cases and kept as sent")
+    assert cbd.explain_input(a, "at") is None
+
+
 # ------------------------------------------------------------------------------------------- the registry
 
 
@@ -546,13 +663,16 @@ def row_level_staging_is_refused(name: str) -> None:
                              {"Age", "Sex", "Year", "Week"}),
         "column_groups": ({"keep": ["Age", "Sex"], "key_field": "Year", "value_names": ["Onset "],
                            "groups": {"2024": ["Onset 2024"]}, "covers": "Onset .*"}, {"Age", "Sex", "Onset 2024"}),
+        "codebook_decode": ({**CBD, "decode": [{"field": "p0", "type": "6", "into": "Sex"},
+                                              {"field": "p1", "type": "7", "into": "Age"}], "names": {}},
+                            {"kind", "p0", "p1", "id", "vtid", "name", "at"}),
     }[name]  # fmt: skip
     e = entry("https_file", {"format": "csv"}, extensions=[{"name": name, "hook": "staging", "args": args}])
     with pytest.raises(RowLevelRefused):
         stage_entry(duckdb.connect(), e, cast(Contract, None), "raw", table="t", present=present)
 
 
-@pytest.mark.parametrize("name", ["wide_to_long", "mmwr_week_ending", "column_groups"])
+@pytest.mark.parametrize("name", ["wide_to_long", "mmwr_week_ending", "column_groups", "codebook_decode"])
 def test_row_level_staging_output_is_refused(name: str) -> None:
     row_level_staging_is_refused(name)
 

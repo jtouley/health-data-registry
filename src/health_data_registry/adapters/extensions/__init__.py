@@ -75,6 +75,10 @@ class StagingStep:
     # Fields the step adds to the grain (wide_to_long's key_field): the contract's primary key must include each,
     # or the staged model's one-row-per-key test would fail on good data (registry checks it at load).
     key_fields: tuple[str, ...] = ()
+    # A predicate over the raw relation picking the raw rows the step stages, when a load holds records of more
+    # than one kind (codebook_decode: data rows beside the codebook that decodes them). The core checks the staged
+    # count against the rows it picks; None: every raw row is staged.
+    raw_rows_where: str | None = None
 
 
 @dataclass(frozen=True)
@@ -144,6 +148,7 @@ def resolved(uses: Sequence[ExtensionUse], hook: str) -> list[tuple[Extension, A
 def _load() -> None:
     """Import every extension module once, so each registers itself."""
     from health_data_registry.adapters.extensions import (
+        codebook_decode,
         column_groups,
         header_row_finder,
         metastore_url,
@@ -153,6 +158,7 @@ def _load() -> None:
     )
 
     del (
+        codebook_decode,
         column_groups,
         header_row_finder,
         metastore_url,
