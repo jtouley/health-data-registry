@@ -360,9 +360,13 @@ def test_analysis_answers_carry_the_caveats_of_their_condition(tmp_path: Path, m
     # the publisher's own rates (published.py): each condition's own caveats, and none for no condition.
     only = set(clinical) - set(screening)
     for notes in (analysis._source_notes, published._source_notes):
-        said = " ".join(notes(j.engine, [ds], ["Candida auris, screening"]))
+        said = " ".join(notes(j.engine, [ds], {ds.id: ["Candida auris, screening"]}))
         assert all(c in said for c in screening) and not any(c in said for c in only), notes
         assert not any(c in " ".join(notes(j.engine, [ds])) for c in clinical), notes
+        # Kept per source: another source's condition never brings this one's caveats.
+        assert not any(
+            c in " ".join(notes(j.engine, [ds], {"other": ["Candida auris, clinical"]})) for c in clinical
+        )
     # published._Run keeps the condition of each series that answered, and only of those.
     s = next(x for x in ds.semantic.series if x.condition == "Candida auris, clinical")
     monkeypatch.setattr(published, "read", lambda *a, **k: ([object()], []))
@@ -377,7 +381,7 @@ def test_analysis_answers_carry_the_caveats_of_their_condition(tmp_path: Path, m
         2024,
         2024,
     )
-    assert run.conditions == {"Candida auris, clinical"}
+    assert run.conditions == {"cdc_nndss_weekly": {"Candida auris, clinical"}}
 
 
 def test_condition_caveats_of_gives_only_the_conditions_own() -> None:
@@ -387,7 +391,8 @@ def test_condition_caveats_of_gives_only_the_conditions_own() -> None:
     assert entry.condition_caveats_of([]) == [] and entry.condition_caveats_of(["Legionellosis"]) == []
     assert set(entry.condition_caveats_of()) == {c for cs in entry.condition_caveats.values() for c in cs}
     assert entry.caveats_for() == [*entry.caveats, *entry.condition_caveats_of()]
-    general = entry.model_copy(
-        update={"caveats": [clinical[0]]}
-    )  # one also said for the whole source: said once
-    assert general.condition_caveats_of(["Candida auris, clinical"]) == clinical[1:]
+    # One filed both as general and under a condition: left out only where the answer already says it (#792).
+    general = entry.model_copy(update={"caveats": [clinical[0]]})
+    assert general.condition_caveats_of(["Candida auris, clinical"]) == clinical
+    assert general.condition_caveats_of(["Candida auris, clinical"], said=[clinical[0]]) == clinical[1:]
+    assert general.caveats_for(["Candida auris, clinical"]) == clinical

@@ -787,17 +787,20 @@ class CatalogEntry(_Strict):
         """The caveats an answer carries: every general one, and the condition caveats of the conditions it is
         about (every condition's, when conditions is None: list_caveats, describe_dataset, the dataset card).
         Each once, in catalog order (hard rule 2: nothing is dropped, only kept to the condition it is about)."""
-        return list(dict.fromkeys([*self.caveats, *self.condition_caveats_of(conditions)]))
+        return [*dict.fromkeys(self.caveats), *self.condition_caveats_of(conditions, said=self.caveats)]
 
-    def condition_caveats_of(self, conditions: Iterable[str] | None = None) -> list[str]:
+    def condition_caveats_of(
+        self, conditions: Iterable[str] | None = None, *, said: Sequence[str] = ()
+    ) -> list[str]:
         """Only the condition caveats of these conditions (every condition's, when None), each once, leaving out
-        any that is also a general caveat: what an answer that carries no general caveats, or only some, adds for
-        the conditions it is about (analysis.py, published.py)."""
+        only those the answer already says (`said`: the general caveats it carries, if any). What an answer that
+        carries no general caveats, or only some, adds for the conditions it is about (analysis.py, published.py);
+        a caveat filed both as general and under a condition is never lost (#792)."""
         wanted = None if conditions is None else set(conditions)
         scoped = [
             c for label, cs in self.condition_caveats.items() if wanted is None or label in wanted for c in cs
         ]
-        return [c for c in dict.fromkeys(scoped) if c not in self.caveats]
+        return [c for c in dict.fromkeys(scoped) if c not in said]
 
     @property
     def hosted(self) -> bool:

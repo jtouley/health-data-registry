@@ -412,18 +412,29 @@ def _unique(datasets: Sequence[Dataset]) -> list[Dataset]:
     return list(seen.values())
 
 
-def _source_notes(engine: Engine, datasets: Sequence[Dataset], conditions: Iterable[str] = ()) -> list[str]:
-    """What an answer carries for each source it read; with the caveats about the conditions it is about (#763)."""
+def _source_notes(
+    engine: Engine, datasets: Sequence[Dataset], conditions: Mapping[str, Iterable[str]] | None = None
+) -> list[str]:
+    """What an answer carries for each source it read; with the caveats about the conditions that source answered
+    for (conditions, by source id; #763). These answers carry no general caveats, so none is left out as said."""
     notes: list[str] = []
     for ds in _unique(datasets):
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
-        notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of(conditions)]
+        notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
         if ds.entry.status != "reviewed":
             notes.append(f"{ds.id}: {DRAFT_NOTE}")
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     return notes
+
+
+def _conditions(rows: Sequence[RateRow]) -> dict[str, set[str]]:
+    """Each case source's conditions that gave these rows: the condition caveats an answer carries, per source."""
+    out: dict[str, set[str]] = {}
+    for r in rows:
+        out.setdefault(r.case_ds.id, set()).add(r.condition)
+    return out
 
 
 def _population_series(registry: Registry) -> list[tuple[Dataset, Series]]:
@@ -870,9 +881,7 @@ def _get_rate_counts(
             unread,
             source_id,
         )
-        notes = spelling_notes([r.label for r in rows]) + _source_notes(
-            engine, used, {r.condition for r in rows}
-        )
+        notes = spelling_notes([r.label for r in rows]) + _source_notes(engine, used, _conditions(rows))
     except QueryRefused as e:
         return refusal(e, fmt)
     if not rows and unread.first is not None:
@@ -953,9 +962,7 @@ def _compare_rates_counts(
         b_rows, _, used_b = _rate_rows(
             registry, engine, condition, [loc_b], year_b, year_b, unread, source_id
         )
-        notes = unread.notes() + _source_notes(
-            engine, used_a + used_b, {r.condition for r in a_rows + b_rows}
-        )
+        notes = unread.notes() + _source_notes(engine, used_a + used_b, _conditions(a_rows + b_rows))
     except QueryRefused as e:
         return refusal(e, fmt)
     if not (a_rows or b_rows) and unread.first is not None:
@@ -1162,7 +1169,7 @@ def _get_trend_counts(
         str, tuple[Dataset, set[int]]
     ] = {}  # sources with no declared definition change: years read
     used: list[Dataset] = []
-    conditions: set[str] = set()  # the conditions of the series that answered
+    conditions: dict[str, set[str]] = {}  # each source's conditions whose series answered
     too_few: list[str] = []
     no_denominator: list[str] = []
     unread = Unread()
@@ -1178,7 +1185,7 @@ def _get_trend_counts(
             if not got:
                 continue
             used.append(ds)
-            conditions.add(s.condition)
+            conditions.setdefault(ds.id, set()).add(s.condition)
             for observation in dict.fromkeys(o.observation for o in got):
                 sub = [o for o in got if o.observation == observation]
                 for eff, years in _segments([o.year for o in sub], changes):
@@ -1426,7 +1433,7 @@ def _age_adjust_counts(
             p_rows, _ = read_series(engine, pds, ps, [location], year, year, [str(ps.age_dimension)])
             if p_rows:
                 break
-        notes = _source_notes(engine, [cds, pds], [cs.condition])
+        notes = _source_notes(engine, [cds, pds], {cds.id: [cs.condition]})
     except QueryRefused as e:
         return refusal(e, fmt)
     counts: dict[tuple[int, int | None], float | None] = {}
@@ -1574,6 +1581,7 @@ def _check_signal_counts(
     # NNDSS's US Residents rows beside the states), so the place asked finds its rows whichever series holds them.
     ds = matches[0][0]
     rows: list[Obs] = []
+    answered: set[str] = set()  # the conditions of the series that gave rows
     unread = Unread()
     try:
         for _, s in matches:
@@ -1585,13 +1593,15 @@ def _check_signal_counts(
                 unread.add(ds, e)
                 continue
             rows += got
+            if got:
+                answered.add(s.condition)
     except QueryRefused as e:
         return refusal(e, fmt)
     if not rows and unread.first is not None:
         return refusal(unread.first, fmt)
     s = matches[0][1]
     try:
-        notes = _source_notes(engine, [ds], {s.condition for _, s in matches})
+        notes = _source_notes(engine, [ds], {ds.id: answered})
     except QueryRefused as e:
         return refusal(e, fmt)
     weekly = {(o.year, int(o.extra[0])): o.value for o in rows}
