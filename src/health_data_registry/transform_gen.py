@@ -1047,6 +1047,12 @@ def derived_by_tests(contract: Contract) -> dict[str, list[dict[str, Any]]]:
 # mart, so its contract's constraints are enforced (dbt doesn't enforce them on a view) and a release can ship the
 # port as its own file.
 VIEW = "view"
+# The physical types a view's one literal value may be declared as, by the value's YAML type.
+_LITERAL_TYPES: dict[type, tuple[str, ...]] = {
+    str: ("VARCHAR",),
+    int: ("BIGINT", "INTEGER"),
+    float: ("DOUBLE", "DECIMAL"),
+}
 # The dbt tag on every data product view, so `dbt build -s tag:data_product` builds the ports alone.
 PRODUCT_TAG = "data_product"
 
@@ -1132,6 +1138,12 @@ def view_mart(
                 )
             if prop["name"] == "source_id" and value != ds.id:
                 raise ValueError(f"{contract.id}: source_id names {value!r}, but {mart.id} reads {ds.id}")
+            literal_types = _LITERAL_TYPES.get(type(value), ())
+            if str(prop.get("physicalType") or "").upper() not in literal_types:
+                raise ValueError(
+                    f"{contract.id}: {prop['name']}'s value {value!r} is {' or '.join(literal_types) or 'no literal type'}, "
+                    f"not {prop.get('physicalType')}"
+                )
             continue
         field = str(custom.get("sourceField") or prop["name"])
         if field not in columns:

@@ -414,7 +414,7 @@ def notes(ds: Dataset) -> list[str]:
     if terms.get("licenceNote"):
         licence += f": {terms['licenceNote']}"
     lines.append(licence)
-    lines += [f"{CAVEAT_NOTE}{c}" for c in e.caveats]
+    lines += [f"{CAVEAT_NOTE}{c}" for c in e.caveats]  # a condition's own caveats come with its answers only
     lines.append(
         "Suppression: "
         + (
