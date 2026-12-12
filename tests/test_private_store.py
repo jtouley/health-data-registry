@@ -375,7 +375,7 @@ def test_the_read_path_serves_private_sources_from_their_store(reg: Registry, tm
     out = eng.query_sql(f"SELECT doi, year FROM {ds.id}")
     assert out["rows"] == [[DOI_A, "2025"]] or out["rows"] == [[DOI_A, 2025]]
     assert any("Licence:" in c for c in out["caveats"])
-    assert eng.provenance(ds.id)["data_from"].startswith("the source's private store, version private-")
+    assert eng.provenance(ds.id)["data_from"].startswith("the source's private store, copy private-")
 
 
 def _store(reg: Registry, lake: Path, source: str = "idweek_abstracts", n: int = 3) -> Engine:

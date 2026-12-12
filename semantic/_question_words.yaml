@@ -4,7 +4,7 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.4.0
+version: 0.5.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
@@ -36,6 +36,9 @@ subgroup_words:
   sex:
     female: [female, females, woman, women, girl, girls]
     male: [male, males, man, men, boy, boys]
+    # CDC's own gender identity categories (cdc_atlasplus_hiv_historic), matched only when asked in these words.
+    transgender woman: [transgender women, trans woman, trans women]
+    transgender man: [transgender men, trans man, trans men]
   # Race and ethnicity: only other spellings of one and the same group, never a wider or narrower one. Each source
   # keeps its own labels and groups (hard rule 1): "Black" is not "Black, NH" (one counts Hispanic Black people,
   # the other doesn't), "White" is not "White, NH", and "Black only, non-Hispanic" (one race alone) is not
@@ -75,7 +78,7 @@ question_words: [
   new, now, our, over, past, people, per, race, races, racial, ethnic, hispanic, latino, latina, recent, recently,
   report, reports, season, seasonal, sex, so, state,
   states, surveillance, teen, teens, there, these, this, time, today, top, under, up, us, visits, we, week, weekly,
-  women, year, years, ytd, according, gbd, ihme
+  women, year, years, ytd, according, gbd, ihme, transgender, trans
 ]
 
 # Words that ask for a geography level the catalog entries declare (catalog `geography`).

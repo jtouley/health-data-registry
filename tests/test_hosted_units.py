@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import hosted, sql_guard
+from health_data_registry import hosted, limits, sql_guard
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.hosted import (
     ANONYMOUS,
@@ -264,11 +264,16 @@ def test_the_shared_buckets_are_never_trimmed() -> None:
 def test_the_new_limits_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HDR_RATE_SESSIONLESS", raising=False)
     monkeypatch.delenv("HDR_RATE_KEYS", raising=False)
-    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (30, 10_000)
+    config = limits.rate_limits()
+    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (
+        config.sessionless,
+        config.max_keys,
+    )
     monkeypatch.setenv("HDR_RATE_SESSIONLESS", "12.5")
-    monkeypatch.setenv("HDR_RATE_KEYS", "5000")
-    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (12.5, 5000)
-    for name, raw in (("HDR_RATE_SESSIONLESS", "0"), ("HDR_RATE_KEYS", "999"), ("HDR_RATE_KEYS", "many")):
+    monkeypatch.setenv("HDR_RATE_KEYS", str(config.min_keys))
+    assert (HostedConfig().rate_sessionless, HostedConfig().rate_keys) == (12.5, config.min_keys)
+    below = str(config.min_keys - 1)
+    for name, raw in (("HDR_RATE_SESSIONLESS", "0"), ("HDR_RATE_KEYS", below), ("HDR_RATE_KEYS", "many")):
         monkeypatch.setenv(name, raw)
         with pytest.raises(ValueError, match=f"^{name} must be"):
             HostedConfig()
