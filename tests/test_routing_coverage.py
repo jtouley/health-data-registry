@@ -756,3 +756,17 @@ def test_a_fitting_source_that_lacks_years_reads_as_one_verdict() -> None:
     assert (
         tools._year_span([2014, 2024]) == "2014 to 2024"
     )  # the notes read the asked years in the same words
+
+
+def test_condition_names_by_source_on_the_catalog(reg: Registry) -> None:
+    """The fallback over the real catalog: "auris" names the Candida auris names by the one word they share, and
+    "vaccination", a word some names hold but that only gates a series, names nothing."""
+    named = tools.condition_names_by_source(reg, tools.read_question(reg, "auris"))
+    assert named["cdc_nndss_weekly"] == ["Candida auris, clinical", "Candida auris, screening"]
+    assert {k for k, v in named.items() if v} == {
+        "cdc_arln_cauris",
+        "cdc_nndss_annual_tables",
+        "cdc_nndss_weekly",
+    }
+    vaccination = tools.condition_names_by_source(reg, tools.read_question(reg, "vaccination"))
+    assert not any(vaccination.values())
