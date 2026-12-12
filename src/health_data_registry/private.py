@@ -480,6 +480,25 @@ def _swap_in(lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloa
     _hub_revision[repo] = revision
 
 
+# HTTP statuses that mean the hub refused the token itself (wrong, expired or without read access), as opposed to a
+# dataset that doesn't exist yet (404) or a hub that can't be reached.
+TOKEN_REFUSED_STATUS: Final = frozenset({401, 403})
+
+
+def _token_refused(error: BaseException) -> bool:
+    """Did the hub refuse this server's token (huggingface_hub's HTTP errors carry the response)? Follows the chain
+    of causes, since the hub client wraps its HTTP errors."""
+    seen: set[int] = set()
+    e: BaseException | None = error
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        if status in TOKEN_REFUSED_STATUS:
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
 def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) -> PrivateRows | None:
     """The source's private rows: local area first, then its private hub dataset; None when neither exists.
 
@@ -502,7 +521,15 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
             _swap_in(lake, ds, repo, token, downloader or _hf_download)
         except PrivateRefused:
             raise
-        except Exception:  # noqa: BLE001 - gone, unreachable or not yet created: fall back to live links
+        except Exception as e:  # noqa: BLE001 - gone, unreachable or not yet created: fall back to live links
+            if _token_refused(e):
+                # A wrong or expired token isn't "not reachable": answered as such, every question would quietly
+                # read the publisher instead of the store, and no one would hear of it (#769).
+                raise PrivateRefused(
+                    "hub_token_refused",
+                    f"the private hub dataset {repo} refused this server's read token, so nothing was read from it; "
+                    f"the maintainer needs to renew or fix {HF_TOKEN_ENV}",
+                ) from e
             return None
         _hub_read_at[repo] = time.monotonic()
     rows, manifests, skipped = _read_folder(cache, keep) if cache.is_dir() else ([], [], [])
