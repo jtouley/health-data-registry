@@ -2,8 +2,10 @@
 version: 2
 models:
 - name: stg_cdc_abcs_pneumococcal
-  description: 'Long table: one published figure for the ABCs surveillance areas (a catchment of selected counties,
-    not the United States; the table has no place column) per year x topic x view x stratum, with its unit.'
+  description: 'Long table: one published figure from ABCs per year x topic x view x stratum, with its unit. The
+    rates and shares are for the ABCs surveillance areas (a catchment of selected counties, not the United States);
+    whether the rounded counts of cases, deaths and survivals are the areas'' or CDC''s US estimates is not stated
+    (see openQuestions). The table has no place column.'
   config:
     materialized: table
     contract:
@@ -13,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
     contract_id: cdc_abcs_pneumococcal
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
   columns:
@@ -102,9 +104,9 @@ models:
     - type: not_null
   - name: value
     data_type: double
-    description: 'The published figure, in the row''s unit: a rate per 100,000 population, a percent, or a count.
-      Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002), which are
-      never read as zero.'
+    description: 'The published figure, in the row''s unit: a rate per 100,000 population, a figure CDC labels Percent
+      (published from 0 to 1; see openQuestions), or a count. Empty in 5 of the 216 antibiotic resistance percents
+      on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE

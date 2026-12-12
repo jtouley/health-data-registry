@@ -88,7 +88,7 @@ def test_every_local_check_named_here_exists(hooks: dict[str, dict[str, Any]]) -
         ("generated-current", "README.md", True),
         ("generated-current", "semantic/x.yaml", True),
         ("generated-current", "control_plane/owner_decisions/events.ndjson", True),
-        ("generated-current", "docs/setup.md", False),
+        ("generated-current", "docs/setup.md", True),
         ("generated-current", "tests/test_x.py", False),
         ("uv-lock", "uv.lock", True),
         ("uv-lock", "pyproject.toml", True),

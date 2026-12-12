@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_annual
 name: Fact - NNDSS cases by MMWR year
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -40,6 +40,7 @@ schema:
       place:
         column: place_key
         keyedBy: key
+        level: place_level
       condition:
         column: condition_key
         keyedBy: label
@@ -99,6 +100,34 @@ schema:
     - property: mayBeEmpty
       value: true
       description: Empty wherever nothing is flagged, restated or partial, which a small or early load may be in every row.
+  - name: place_level
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What kind of place the row is, read from how CDC prints the table, so a comparison never mixes
+      kinds: nation (US RESIDENTS: the 50 states, DC and New York City, the source contract''s totalRows check), census
+      division (CDC''s other summary rows), state (a jurisdiction printed under a census division: a state or DC),
+      part of a state (New York without New York City, the source contract''s partialPlaces), city (New York City),
+      territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES), non-US residents,
+      or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed under no heading,
+      or under a summary row rather than a census division, keeps its row and says so here. Compare places of one level only.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - {when: {column: reporting_area_key, equals: TOTAL}, then: 'all reported cases: US residents, territories and non-US residents'}
+        - {when: {column: reporting_area_key, equals: US RESIDENTS}, then: nation}
+        - {when: {column: reporting_area_key, equals: US TERRITORIES}, then: territories combined}
+        - {when: {column: reporting_area_key, equals: NON-US RESIDENTS}, then: non-US residents}
+        - {when: {column: is_total_row, equals: true}, then: census division}
+        - {when: {column: reporting_area_partial_note, filled: true}, then: part of a state}
+        - {when: {column: reporting_area_key, equals: NEW YORK CITY}, then: city}
+        - {when: {column: reporting_area_printed_under, equals: US TERRITORIES}, then: territory}
+        - {when: {column: reporting_area_printed_under, oneOf: [TOTAL, US RESIDENTS, NON-US RESIDENTS]}, then: 'not keyed: CDC printed this area under a summary row, not under a census division'}
+        - {when: {column: reporting_area_printed_under, filled: true}, then: state}
+        otherwise: 'not keyed: CDC printed this area under no heading row'
   - name: condition_key
     physicalType: VARCHAR
     logicalType: string
