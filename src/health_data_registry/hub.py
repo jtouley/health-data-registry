@@ -585,7 +585,7 @@ class Hub:
         if golive.grandfathered_match(ds, sm, files):
             return None
         if why := golive.stamp_problem(ds, sm):
-            return HubError("not_live", golive.not_live_message(ds.entry.title, why), not_live_phrase(why))
+            return HubError("not_live", golive.not_live_message_for(ds, why), not_live_phrase(why))
         release_cv = str(contract.get("version", ""))
         release_sha = contract.get("sha256")
         if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):

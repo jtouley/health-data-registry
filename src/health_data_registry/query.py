@@ -909,8 +909,11 @@ class Engine:
     require_live: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     _sum_rules: dict[str, SumRules] = field(default_factory=dict)  # built once, on the first query_sql
-    # Distinct place values by (dataset, column, snapshot, release), kept while the connection is (distinct_values).
-    _distinct: dict[tuple[str, str, str, str | None], tuple[Any, ...]] = field(default_factory=dict)
+    # Distinct values of a place or subgroup column by (dataset, column, snapshot, release, the pinned `where`
+    # pairs), kept while the connection is (distinct_values).
+    _distinct: dict[tuple[str, str, str, str | None, tuple[tuple[str, str], ...]], tuple[Any, ...]] = field(
+        default_factory=dict
+    )
 
     def sum_rules(self) -> dict[str, SumRules]:
         """Each source's SumRules for query_sql, built once from the registry (it never changes in a process)."""
@@ -1146,9 +1149,9 @@ class Engine:
         from health_data_registry.hub import HubError
 
         if self.require_live and not ds.golive.served_hosted:
-            from health_data_registry.golive import not_live_message
+            from health_data_registry.golive import not_live_message_for
 
-            raise QueryRefused("not_live", not_live_message(ds.entry.title, "; ".join(ds.golive.missing)))
+            raise QueryRefused("not_live", not_live_message_for(ds))
 
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
@@ -1661,20 +1664,29 @@ class Engine:
         self.manifest(dataset_id)
         return self._run(sql, params, tables=(dataset_id,))
 
-    def distinct_values(self, dataset_id: str, column: str) -> list[Any]:
-        """Every value a dimension column takes in the snapshot (for matching place names).
+    def distinct_values(
+        self, dataset_id: str, column: str, where: Mapping[str, str] | None = None
+    ) -> list[Any]:
+        """Every value a dimension column takes in the snapshot (for matching place names and subgroups), only in
+        the rows where each column of `where` holds its value when given (a breakdown's own grouping rows).
 
         Kept per snapshot for the life of the connection: one question reads the same place column once for each
         series it matches (a condition can match a dozen), and a large table makes each read slow under load."""
         ds = self.registry.get(dataset_id)
         m = self.manifest(dataset_id)
-        if column not in ds.contract.column_names:
-            raise QueryRefused("unknown_column", f"{dataset_id} has no column {column}")
-        key = (dataset_id, column, m.snapshot_id, m.release_ref)
+        pinned = sorted((where or {}).items())
+        for c in [column, *(c for c, _ in pinned)]:
+            if c not in ds.contract.column_names:
+                raise QueryRefused("unknown_column", f"{dataset_id} has no column {c}")
+        key = (dataset_id, column, m.snapshot_id, m.release_ref, tuple(pinned))
         if key in self._distinct:
             return list(self._distinct[key])
         sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
-        _, rows = self._run(sql, tables=(dataset_id,))
+        if pinned:  # quoted contract identifiers again, each value bound
+            sql = sql.replace(
+                " ORDER BY", " WHERE " + " AND ".join(f"{_q(c)} = ?" for c, _ in pinned) + " ORDER BY"
+            )
+        _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
         values = [r[0] for r in rows if r[0] is not None]
         if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept
             self._distinct[key] = tuple(values)
