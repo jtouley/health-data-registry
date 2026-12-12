@@ -1,0 +1,194 @@
+"""CDC's AtlasPlus Historical Data Extract (cdc_atlasplus_hiv_historic): national HIV indicators by gender identity,
+age, race/ethnicity and transmission category, 2014-2024, through the real catalog.
+
+Synthetic records only (hard rule 5): the counts and rates below are made up; the field names and labels are CDC's.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pytest
+
+from health_data_registry import quality, tools
+from health_data_registry.query import Engine
+from health_data_registry.registry import Registry, load_registry
+from health_data_registry.store import build_snapshot, write_ndjson
+from tests.conftest import raw_fetch
+
+ROOT = Path(__file__).resolve().parents[1]
+DS = "cdc_atlasplus_hiv_historic"
+URL = "https://www.cdc.gov/nchhstp/media/files/2025/05/AtlasPlus_historic-data-extract_20250430_1.csv"
+A, R, G, T = (
+    "Ages 13 years and older",
+    "All races/ethnicities",
+    "All gender identities",
+    "All transmission categories",
+)
+DNA = "Data not available"
+
+
+def _row(ind: str, year: str, age: str, race: str, sex: str, cases: str, rate: str, pop: str = "NULL",
+         lci: str = "NULL", uci: str = "NULL") -> dict[str, str]:  # fmt: skip
+    return {"Indicator": ind, "Year": year, "Geography": "US", "Age Group": age, "Race/Ethnicity": race, "Sex": sex,
+            "Transmission Category": T, "Cases": cases, "Rate per 100000": rate, "Rate LCI": lci, "Rate UCI": uci,
+            "Population": pop, "document_url": URL, "document_sha256": "1" * 64,
+            "document_retrieved_at": "2026-12-12T00:00:00+00:00"}  # fmt: skip
+
+
+RECORDS = [
+    _row("HIV diagnoses", "2021", A, R, G, "1000", "10.0", "10000000"),
+    _row("HIV diagnoses", "2022", A, R, G, "1100", "11.0", "10000000"),
+    _row("HIV diagnoses", "2024", A, R, G, "1200", DNA),
+    _row("HIV diagnoses", "2022", A, R, "Woman", "200", DNA),
+    _row("HIV diagnoses", "2022", A, R, "Man", "800", DNA),
+    _row("HIV diagnoses", "2022", A, R, "Transgender woman", "30", DNA),
+    _row("HIV diagnoses", "2022", A, R, "Additional gender identity (AGI)", DNA, DNA),
+    _row("HIV diagnoses", "2022", "13-24", R, G, "300", "8.0", "3750000"),
+    _row("HIV diagnoses", "2022", "13–19", R, G, "90", "4.0", "2250000"),
+    _row("HIV diagnoses", "2022", A, "Black/African American", G, "450", "35.0", "1285714"),
+    _row("HIV deaths", "2022", A, R, G, "500", "5.0", "10000000"),
+    _row("Linkage to HIV care", "2022", A, R, G, "880", "80.0", "1100"),
+    _row("Unstable Housing or Homelessness", "2022", A, R, "Man", DNA, "17.0", lci="15.0", uci="19.0"),
+    _row("HIV Stigma", "2022", A, R, "Transgender", DNA, "30.5", lci="25.0", uci="36.0"),
+]
+
+
+@pytest.fixture
+def real(tmp_path: Path) -> tuple[Registry, Engine]:
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "a.ndjson"
+    write_ndjson(f, RECORDS)
+    build_snapshot(lake, reg.get(DS), [raw_fetch(URL, RECORDS)], [f])
+    return reg, Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+
+
+def _table(out: Any) -> list[dict[str, Any]]:
+    assert isinstance(out, dict) and "rows" in out, out
+    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+
+
+def test_the_catalog_says_the_file_is_discontinued_and_pinned() -> None:
+    ds = load_registry(ROOT).get(DS)
+    assert ds.entry.discontinued is not None
+    assert "no longer being updated" in ds.entry.discontinued.statement
+    assert ds.entry.source.config().expected_sha256 is not None
+    assert ds.contract.total_rows is None or ds.contract.total_rows == "none"
+
+
+def test_every_series_pins_every_group_to_cdcs_all_groups_category() -> None:
+    """A plain series reads CDC's all-groups row of every grouping column, so nothing is ever added across groups."""
+    for s in load_registry(ROOT).get(DS).semantic.series:
+        assert s.filters == {"age": A, "race": R, "gender": G, "transmission": T}, s.label
+
+
+def test_a_plain_hiv_question_reads_diagnoses_and_cdcs_rate(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+                                   measure="cases", fmt="json"))  # fmt: skip
+    # A pinned source reads its gated series too (deaths, prevalence, AIDS), each under its own label.
+    diag = [r for r in rows if r["condition"].startswith("HIV diagnoses,")]
+    assert sorted((r["year"], r["value"]) for r in diag) == [(2021, 1000.0), (2022, 1100.0), (2024, 1200.0)]
+    rates = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+                                    measure="rate", fmt="json"))  # fmt: skip
+    # CDC's own rates, never recomputed; 2024 has CDC's text in place of a rate, shown, never a zero.
+    got = {r["year"]: r["value"] for r in rates if r["condition"].startswith("HIV diagnosis rate")}
+    assert got[2021] == 10.0 and got[2022] == 11.0
+    assert got.get(2024) in (None, "")
+
+
+def test_women_reads_cdcs_gender_identity_row_and_says_so(real: tuple[Registry, Engine]) -> None:
+    """'in women' reads CDC's 'Woman' gender identity row, and the answer says the figures are by gender identity,
+    the category CDC's column 'Sex' holds in this file."""
+    reg, eng = real
+    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+                                   measure="cases", sex="women", fmt="json"))  # fmt: skip
+    assert [(r["year"], r["value"]) for r in rows if r["condition"].startswith("HIV diagnoses,")] == [
+        (2022, 200.0)
+    ]
+    assert rows and all("gender identity: Woman" in r["condition"] for r in rows), rows
+
+
+def test_transgender_women_reads_cdcs_own_category(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+                                   measure="cases", sex="transgender women", fmt="json"))  # fmt: skip
+    assert [(r["year"], r["value"]) for r in rows if r["condition"].startswith("HIV diagnoses,")] == [
+        (2022, 30.0)
+    ]
+    assert all("gender identity: Transgender woman" in r["condition"] for r in rows), rows
+
+
+def test_an_age_group_reads_cdcs_own_row_never_a_sum(real: tuple[Registry, Engine]) -> None:
+    reg, eng = real
+    rows = _table(tools.get_series(reg, eng, condition="HIV", locations=["United States"], source_id=DS,
+                                   measure="cases", age_group="13-24", fmt="json"))  # fmt: skip
+    assert [(r["year"], r["value"]) for r in rows if r["condition"].startswith("HIV diagnoses,")] == [
+        (2022, 300.0)
+    ]
+
+
+def test_deaths_and_care_answer_only_when_asked() -> None:
+    """Asked across sources, a plain HIV question reads diagnoses; a source pinned by id reads its gated series too."""
+    reg = load_registry(ROOT)
+    plain = {s.metric for d, s in tools.series_for(reg, "HIV", None, None) if d.id == DS}
+    assert "hiv_deaths" not in plain and "linkage_to_care" not in plain
+    assert "hiv_diagnoses" in plain
+    deaths = {s.metric for d, s in tools.series_for(reg, "HIV deaths", None, None) if d.id == DS}
+    assert "hiv_deaths" in deaths
+
+
+_COLS = {"indicator": "VARCHAR", "year": "BIGINT", "geography": "VARCHAR", "age_group": "VARCHAR",
+         "race_ethnicity": "VARCHAR", "sex": "VARCHAR", "transmission_category": "VARCHAR", "cases": "BIGINT",
+         "cases_flag": "VARCHAR", "rate": "DOUBLE", "rate_flag": "VARCHAR", "rate_lci": "DOUBLE",
+         "rate_uci": "DOUBLE"}  # fmt: skip
+
+
+def _status(rows: list[dict[str, Any]], rule_id: str) -> str:
+    rules = [r for r in quality.rules_for(load_registry(ROOT).get(DS).contract) if r.id == rule_id]
+    assert len(rules) == 1, rule_id
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t ({', '.join(f'{c} {t}' for c, t in _COLS.items())})")
+    for r in rows:
+        full = {"indicator": "HIV diagnoses", "year": 2022, "geography": "US", "age_group": A, "race_ethnicity": R,
+                "sex": G, "transmission_category": T, "cases": 1, "cases_flag": None, "rate": 1.0,
+                "rate_flag": None, "rate_lci": None, "rate_uci": None, **r}  # fmt: skip
+        con.execute(f"INSERT INTO t VALUES ({', '.join('?' * len(_COLS))})", [full[c] for c in _COLS])
+    return str(quality.run_rules(con, "t", rules).results[0]["status"])
+
+
+def test_each_rule_fires_on_the_case_it_names() -> None:
+    assert _status([{}], "sex_is_a_gender_identity_category") == "pass"
+    assert _status([{"sex": "Female"}], "sex_is_a_gender_identity_category") == "fail"
+    assert _status([{}], "geography_is_the_united_states") == "pass"
+    assert _status([{"geography": "MI"}], "geography_is_the_united_states") == "fail"
+    assert _status([{"indicator": "HIV diagnosis"}], "indicator_is_a_published_indicator") == "fail"
+    assert _status([{}, {}], "one_row_per_cell") == "warn"
+    assert _status([{"cases": None, "cases_flag": DNA}], "a_count_or_cdc_text") == "pass"
+    assert _status([{"cases": None}], "a_count_or_cdc_text") == "warn"
+    assert _status([{"rate": None, "rate_flag": None}], "a_rate_or_cdc_text") == "warn"
+    ok = {"indicator": "Unstable Housing or Homelessness", "rate": 17.0, "rate_lci": 15.0, "rate_uci": 19.0}
+    assert _status([ok], "interval_around_the_estimate") == "pass"
+    assert _status([{**ok, "rate": 20.0}], "interval_around_the_estimate") == "warn"
+    assert (
+        _status([{**ok, "rate": 101.0, "rate_uci": 102.0}], "care_and_mmp_percents_between_0_and_100")
+        == "warn"
+    )
+
+
+def test_deaths_aids_and_prevalence_suggest_no_gbd_measure() -> None:
+    """All-cause deaths among persons with HIV, AIDS classifications and prevalence are not what GBD's HIV/AIDS
+    deaths or incidence count, so get_aligned_with_gbd names the cause but suggests no call for them."""
+    by_metric = {s.metric: s for s in load_registry(ROOT).get(DS).semantic.series}
+    for m in ("hiv_deaths", "aids_deaths", "aids_classifications", "hiv_prevalence", "aids_prevalence"):
+        assert by_metric[m].no_gbd_measure, m
+    assert by_metric["hiv_diagnoses"].no_gbd_measure is None
+
+
+def test_the_caveats_say_a_computed_rate_would_understate() -> None:
+    caveats = " ".join(load_registry(ROOT).get(DS).entry.caveats)
+    assert "aged 13 and older" in caveats and "understate" in caveats
