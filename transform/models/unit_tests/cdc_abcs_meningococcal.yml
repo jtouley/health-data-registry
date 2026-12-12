@@ -40,10 +40,10 @@ unit_tests:
   given:
   - input: ref('int_cdc_abcs_meningococcal')
     rows:
-    - {year: 1996, topic: Case rates, viewby: Overall, value: 1.0}
-    - {year: 2009, topic: Case rates, viewby: Overall, value: 0.4}
-    - {year: 2010, topic: Case rates, viewby: Overall, value: 0.3}
-    - {year: 2024, topic: Case rates, viewby: Overall, value: 0.17}
+    - {year: 1996, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 1.0}
+    - {year: 2009, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 0.4}
+    - {year: 2010, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 0.3}
+    - {year: 2024, topic: Case rates, viewby: Overall, units: "Per 100,000 population", value: 0.17}
     - {year: 2024, topic: Number of Cases and Deaths, viewby: All, viewby2: Total cases, units: Counts, value: 590}
     - {year: 2024, topic: Number of Cases and Deaths, viewby: ALL, viewby2: NNDSS Total cases, units: Counts, value: 522}
     - {year: 2018, topic: Number of Cases and Deaths, viewby: All, viewby2: "NNDSS Total cases†", units: Counts, value: 340}
