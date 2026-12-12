@@ -1838,9 +1838,24 @@ def suggest_datasets(
         elif not named and not cov.nationwide:
             unknown.append(f"covers {cov.place_words} only; say which place you mean")
         missing = sorted(lvl for lvl in levels if lvl not in e.geography)
-        if missing:
+        # A level word beside a name that can't be looked up ("Wayne County") names a place of its own; beside a
+        # place that can ("Michigan counties") it asks for a breakdown of that place, which a coarser source lacks.
+        # A place right after "County," or "County in" only says which county ("Lehigh County, Pennsylvania"): it
+        # is not a place asked of its own, so it never keeps a source that lacks counties (#681).
+        whole_question = question.lower()
+        own_places = [
+            k for n, k in named
+            if not re.search(rf"\bcount(?:y|ies)\s*(?:,|in)\s*{re.escape(n.lower())}\b", whole_question)
+        ]  # fmt: skip
+        partly_placed = bool(unplaced) and bool({_level(k) for k in own_places} & set(e.geography))
+        if missing and not partly_placed:
             why_not.append(
                 f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}"
+            )
+        elif missing:  # it reports at a level of one named place ("Detroit"), not of another ("Wayne County")
+            unknown.append(
+                f"goes down to {_geography_words(e.geography)} only, not {_geography_words(missing)}, so it may "
+                "answer for some of the places asked and not others"
             )
         if years and not cov.holds_years(y0, y1):
             why_not.append(f"covers {_years(ds)} only")
