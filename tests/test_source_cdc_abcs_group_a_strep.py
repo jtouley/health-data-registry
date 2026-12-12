@@ -88,8 +88,8 @@ def test_a_state_question_is_told_the_figures_are_for_the_surveillance_areas() -
 
 def test_both_spellings_of_the_bacterium_are_one_condition() -> None:
     """CDC writes the bacterium two ways in different years; a question in either reads both."""
-    src = load_registry(ROOT).get(DS)
-    assert set(src.labels_for("group a streptococcus")) == {BUG, BUG_2019}
+    reg = load_registry(ROOT)
+    assert set(reg.conditions.exact(DS, "group a streptococcus")[0]) == {BUG, BUG_2019}
 
 
 def test_rate_and_count_are_each_read_from_one_published_cell(real: tuple[Registry, Engine, Path]) -> None:

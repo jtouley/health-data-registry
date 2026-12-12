@@ -211,12 +211,18 @@ def _pre_174(text: str) -> str:
 
 
 def _at_0_1_3(text: str) -> str:
-    """The 0.1.3 contract, rebuilt from the current text: #462's printedUnder (a later change, bumped to 0.2.0)
-    taken out, so this test still checks the metadata changes from 0.1.0 to 0.1.3 alone."""
+    """The 0.1.3 contract, rebuilt from the current text: #462's printedUnder (a later change, bumped to 0.2.0) and
+    the label crosswalk (later still, 0.3.0, a schema change of its own that no decision can make compatible) taken
+    out, so this test still checks the metadata changes from 0.1.0 to 0.1.3 alone."""
     doc = yaml.safe_load(text)
+    assert doc["version"] == "0.3.0"
     doc["version"] = "0.1.3"
     (states,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "states"]
     states["customProperties"] = [p for p in states["customProperties"] if p["property"] != "printedUnder"]
+    (label,) = [c for c in doc["schema"][0]["properties"] if c["name"] == "label"]
+    kept = [p for p in label["customProperties"] if p["property"] != "labelCrosswalk"]
+    assert len(kept) == len(label["customProperties"]) - 1
+    label["customProperties"] = kept
     return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=10**6)
 
 

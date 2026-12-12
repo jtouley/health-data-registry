@@ -49,7 +49,6 @@ conditions:
   source: "This source covers one condition only: invasive Staphylococcus aureus infection, as the dataset title and CDC's iSA page name it."
   labels:
     - "Invasive Staphylococcus aureus"
-  aliases: []
 contract: contracts/cdc_haicviz_isa.odcs.yaml
 semantic_model: semantic/cdc_haicviz_isa.yaml
 status: draft

@@ -49,7 +49,6 @@ conditions:
   source: "CDC's vaccine label in this dataset on data.cdc.gov (checked 25 Nov 2026): 'COVID', the COVID-19 vaccine (column description)."
   labels:
     - "COVID"
-  aliases: []
 contract: contracts/cdc_covid_adult_coverage.odcs.yaml
 semantic_model: semantic/cdc_covid_adult_coverage.yaml
 status: draft

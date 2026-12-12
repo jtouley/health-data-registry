@@ -240,12 +240,6 @@ def read(
         group_by=group_by,
         period={"dimension": s.time_dimension, "start": start, "end": end},
     )
-    if out.get("truncated"):
-        raise QueryRefused(
-            "too_many_rows",
-            f"{s.label} has more than {len(out['rows'])} rows for this question, so nothing is worked out from a "
-            "table cut off part way. Ask again for fewer places or a shorter span of years.",
-        )
     at = {c: i for i, c in enumerate(out["columns"])}
     value_col = metric or s.metric
     grain = ds.semantic.dimension(s.time_dimension).grain
