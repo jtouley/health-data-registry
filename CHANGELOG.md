@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
-## [0.1.0] - 2026-12-11
+## [0.1.0] - 2026-12-12
 
 The first tagged release. Deploying it moves the hosted connector
 (https://jtouley-health-data-registry-mcp.hf.space/mcp) from the code of 24 Nov 2026 to this version, with one change
@@ -16,9 +16,9 @@ you will notice there: a source answers on the hosted connector only once it has
 newly written sets of physicians' questions, each at least 80% correct with every question answered). In this
 release that is five sources, kept live from the 25 Nov hub release as they were: CDC NNDSS weekly, NHSN
 antimicrobial resistance, RESP-NET, HAICViz C. difficile and Census county population. Every other source is listed
-and answers "not yet live"; the server on your own computer reads them, marked as not yet live. `get_rate` without a
-named source can pick one that is not yet live and refuse (#713); for a condition in the NNDSS weekly tables, such as
-legionellosis, name the source `cdc_nndss_weekly`. Entries about CI, tests and how changes land are for contributors.
+and answers "not yet live"; the server on your own computer reads them, marked as not yet live. When a live source
+and one not yet live both have a condition, such as legionellosis or C. auris, the answer comes from the live one and
+names the other as left out (#713). Entries about CI, tests and how changes land are for contributors.
 
 ### Security
 
@@ -59,6 +59,20 @@ legionellosis, name the source `cdc_nndss_weekly`. Entries about CI, tests and h
   inode change. `export-public` checks `data.duckdb` and `data.parquet` the same way before publishing, and
   compares the copy it publishes. Cached hub files are checked again each time the server reconnects (#74).
   Snapshots built before this change have no file fingerprints and must be rebuilt with `refresh`.
+- A snapshot's or live read's manifest no longer lets a page's provenance replace the method's own `type`, `digest`
+  or `requests` (hard rule 8). Both the stored load and the live read now build the method with
+  `store.method_record`, which refuses a page provenance key that names one of them instead of writing over it
+  (#641). The crawl and the live read refuse a clashing page as it arrives, before its bytes are written or later
+  pages are requested, and a live read gives its own refusal (`method_provenance_clash`) that asks for a
+  maintainer's fix rather than saying the publisher could not be reached. No adapter sends such a key today, so no
+  manifest changes.
+- The whole `resolve` step (ADR 0016 section 4) moved out of `https_file` into the shared adapter core:
+  `adapters.resolve_file` fetches the metadata at `api_url`, runs the extension and fetches the link it names, so a
+  type that takes `resolve` never holds the link and has no switch that widens its check. The link is held to the
+  entry's own hosts and `scope_paths` alone (`access.in_declared_scope`, which replaces `https_file`'s own copy of
+  that check), every hop is checked before it is asked for, the normalised URL that was checked is the one asked
+  for, and the address each answer came from is checked again. A test reads through every type that takes
+  `resolve` and fails if it reaches a link outside `scope_paths`. No source reads differently (#640).
 
 ### Added
 
@@ -582,6 +596,160 @@ legionellosis, name the source `cdc_nndss_weekly`. Entries about CI, tests and h
   its mart's filtered count, and its condition holds only the declared labels; dbt unit tests cover the filter.
   The two ports are never added together. The tools don't read views yet (ADR 0020, proposed); Detroit (read live)
   and CDC's state rates (#376) join later.
+- ADR 0022 (proposed): how current each number is. Contracts declare the publisher's update cadence, usual delay,
+  first period, which periods are final or provisional, and its own cutoff dates, each from the publisher's words;
+  each load records the latest period it holds; and every answer will say the latest period it holds, how often the
+  publisher updates it and when we last fetched it, with a plain caveat and a next step when newer data is overdue.
+- Source `ahead_ehe_jurisdictions`: AHEAD's six Ending the HIV Epidemic indicators (new diagnoses, estimated
+  incidence, knowledge of status, linkage to care, viral suppression and PrEP coverage) for the 48 EHE counties,
+  the District of Columbia and San Juan Municipio from 2017, including Wayne County, Michigan. Read from the
+  "Jurisdiction totals" sheet of the same AHEAD workbook as `ahead_ehe_indicators`, through the generic
+  `https_file` type (config only), and read live from AHEAD for each answer, never stored or published, until the
+  maintainer rules on the IQVIA-derived PrEP counts (#633). Each county is the place and its state only says which;
+  a county is never added up to its state. PrEP coverage above 100% (New York County, 2021 to 2023) is kept as
+  AHEAD published it, with a caveat that its count and its denominator are separate estimates. Fact model
+  `fct_ahead_ehe_jurisdictions`, dbt unit tests, a synthetic fixture and a network check. Contract 0.1.0, draft.
+- New sources, draft (contracts not yet reviewed): `cdc_arbonet_pow`, `cdc_arbonet_eee`, `cdc_arbonet_lac`,
+  `cdc_arbonet_sle` and `cdc_arbonet_jcv`, human Powassan, eastern equine encephalitis, La Crosse, St. Louis
+  encephalitis and Jamestown Canyon virus disease cases reported to CDC's ArboNET by state of residence and year
+  (probably of illness onset), from 2003, 2004 or 2011 to 2025, for all disease cases and for neuroinvasive
+  disease cases. Each is the CSV behind the state map of CDC's historic data page for that disease, read as config
+  on the `https_file` type, the same layout as `cdc_arbonet_wnv`. Neuroinvasive disease is its own series; CDC's
+  cumulative rows are flagged as total rows. Marts `fct_cdc_arbonet_pow`, `_eee`, `_lac`, `_sle` and `_jcv`,
+  generated from their model contracts.
+- New source `cdc_covid_variants`: CDC's SARS-CoV-2 variant proportions (data.cdc.gov `jr58-6ysp`), the share of
+  sequenced specimens each variant makes up, for the United States and HHS regions 1 to 10 (asked for as Region 1 to
+  Region 10), with CDC's 95% intervals and reliability flags, from every CDC release since May 2021. Unweighted
+  empiric 4-week estimates (CDC's current method), weighted 2-week and 1-week estimates (to June 2025 and May 2023)
+  and Nowcast projections are separate series, never mixed, and answer only a question about variants, lineages or sequencing. Draft
+  contract, semantic model, generated staging and intermediate models, and the fact `fct_cdc_covid_variants` on the
+  MMWR calendar.
+- A semantic metric may name the dimension holding a publisher's release (`newest_release`), for a table that
+  publishes every earlier period again in each release: a series then reads each period from the newest release
+  of its cell (every other dimension's value, over the whole table) and says which release that is; asking for one
+  release, or grouping by release, reads it as it is. `newest_release_across` names dimensions the newest release is
+  chosen across (CDC's variants, whose list changes between releases), so a variant a newer release no longer lists
+  is never read from an older one. The release column must be a required date, timestamp or integer, and get_trend,
+  compare_rates and get_rate say that periods may come from different releases.
+- get_series reads a source whose only series are generic ones (`generic_series`) when asked for it by
+  `source_id`, instead of saying it has no series.
+- New source, draft (contract not yet reviewed): `cdc_fluview_ilinet`, CDC's outpatient influenza-like illness
+  surveillance (ILINet) as FluView Interactive downloads it: each MMWR week's percent of outpatient visits for
+  influenza-like illness (weighted by state population, and unweighted), visits for ILI in all and by age group,
+  providers reporting and all visits, for the nation and HHS regions from 1997-98 and 55 states and jurisdictions from
+  2010-11. The first source read by a declared POST (ADR 0021): three fixed bodies on `https_file`, one per place
+  type, each asking for FluView's seasons 1997-98 to 2026-27; a new season is a reviewed catalog change. CDC's X is
+  kept beside the empty number wherever it stands in place of one, never a zero, and what X means is an open
+  question in the contract, as are empty cells. Caveats quote CDC that the percent's magnitude is not appropriate to
+  compare between regions and seasons, and the 2021-22 change to the case definition. CDC gives a week only as its
+  MMWR year and week number, so the staging extension `mmwr_week_ending` (#636) adds the Saturday that ends it by CDC's
+  MMWR week rule beside the published values; get_series, get_trend and check_signal then read the weekly percent
+  (by state or HHS region the unweighted percent; asked without a place, CDC's weighted percent for the United States
+  as a whole, which asking for the United States by name doesn't reach yet). The national and HHS region rows are
+  declared total rows, so a sum over the table never counts the same visits twice. Rules hold back a load that lost
+  its state or HHS region rows or its by-place percent, and warn on every answer once the newest week is more than
+  three weeks older than the load (the declared seasons end with 2026-27). The mart `fct_cdc_fluview_ilinet`,
+  generated from its model contract, also carries each week's dates from the MMWR calendar and names the national
+  row the United States beside CDC's X. ILI activity levels and census divisions are not fetched.
+- Two sources from CMS's Provider Data Catalog (Care Compare), read through the `metastore_url` resolver:
+  `cms_hai_state` (Healthcare Associated Infections - State, `k2ze-bqvw`) and `cms_hai_national` (`yd3s-jyhd`).
+  Each state's standardized infection ratio (observed / predicted infections) for CLABSI, CAUTI, SSI after colon
+  surgery and abdominal hysterectomy, MRSA bacteremia and C. difficile, with CMS's lower and upper confidence limits
+  (published as rows of their own and returned beside the SIR), CMS's footnotes with their meanings, and the
+  12-month reporting period; plus CMS's national values (1 for every measure, kept with an open question on what
+  that is). Draft contracts 0.1.0, semantic models, generated staging, intermediate and facts
+  (`fct_cms_hai_state`, `fct_cms_hai_national`). Series answer only questions about SIRs, predicted infections,
+  hospitals or CMS, so a plain C. difficile or MRSA question still goes to the case-based sources. The hospital-level
+  file is refused by the row guard (it publishes each hospital's address and telephone): issue #556.
+- `get_series` finds a gated series by a declared alias of its condition beside one of its words ("C. difficile
+  SIR" for CMS's "Clostridium Difficile (C.Diff)" SIR series), as it already did by the condition's own label.
+- A contract can declare how the publisher writes a date (`customProperties.dateFormat`, a strptime layout such as
+  CMS's `%m/%d/%Y`): staging reads it as a date and the raw layer keeps the text as sent. A semantic time dimension
+  can declare grain `period_end` (a reporting period named by its last day, read as the year it ends in), and a
+  series can declare `limit_of` (a confidence limit the publisher writes as a row of its own): `get_series` and
+  `get_rate` return it beside its figure, while `compare_rates`, `get_trend` and `check_signal` leave it out.
+- A model contract's `derivedBy` cases can declare `otherwiseWarns: true` when its `otherwise` is a fallback the
+  publisher's labels should never reach. The generated mart then gets a warning test (`<model>_<column>_never_otherwise`)
+  that no row takes it, so a new label shows up instead of passing the declared-values test. The row is kept, with its
+  fallback. Every case and the `otherwise` must then be literal text, and no case may give the `otherwise`'s text.
+  `fct_cms_hai_state` and `fct_cms_hai_national` (model contracts 0.2.0) declare it on `statistic`, whose
+  fallback "not stated" would catch a Measure ID with a suffix other than SIR, CILOWER or CIUPPER (#643).
+- The enteric and foodborne data product, `contracts/products/enteric_foodborne.odps.yaml` ("Salmonella,
+  STEC, Shigella trends and outbreaks?"), with its first output port `enteric_nndss_weekly`: a data product
+  view of the NNDSS weekly mart that keeps the rows of 20 labels for FoodNet's pathogens and the other
+  enteric and foodborne conditions NNDSS reports (without hepatitis A), each checked against the catalog.
+  Every column passes through unchanged, so each count keeps CDC's flag, its meaning and its status;
+  nothing is summed, and the contract says that post-diarrheal HUS and STEC may count the same patients.
+  NORS outbreaks and BEAM isolates are later ports, never added to case counts. No tool reads views yet
+  (ADR 0020, proposed).
+- `find_prior_work` answers from the conference abstract index instead of refusing "index not built" (#106). It
+  searches IDWeek, SHEA Spring, APIC and ICID abstracts by condition, topic or tag, the data set used (e.g. GBD),
+  place, conference and years, and returns title, conference, year, DOI link, our word-rule tags and each record's
+  provenance. `count_by` counts them by conference, year or tag. Abstract text is returned only for CC BY or CC0
+  abstracts, only when asked, with their authors, journal and licence. A conference or year the index doesn't hold is refused or noted in plain words
+  with what it does hold, and is never counted as zero. Each source is read from its own private store, locally or
+  on the hosted server, with a plain refusal naming the conference's page when the store can't be reached.
+- A `record_count` measure kind and an `abstract_count` metric in each abstract source's semantic model, counting
+  abstracts by DOI by conference, year or tag set.
+- FoodNet hospitalizations (#604): for each of the nine FoodNet pathogens, the number of patients hospitalized
+  among the laboratory-diagnosed infections, all FoodNet sites together, 1996-2024, as CDC published it, beside the
+  infections, incidence and deaths. A question needs a hospitalization word ("Campylobacter hospitalizations"), and
+  every answer names the FoodNet surveillance sites, never a state or the United States. Site rows still answer
+  through `query_sql` and the mart only, each named as that site's catchment, until place keys for a surveillance
+  catchment land (#223, then #680). `get_aligned_with_gbd` names the GBD cause for these rows but suggests no GBD
+  call: a count of hospitalized patients is not GBD incidence. Contract 0.2.0 (the hospitalized column's meaning is
+  now declared, with new checks that hospitalizations and deaths are never negative or above the infections),
+  semantic model 0.2.0.
+- The HAI and AMR data product: `contracts/products/hai_amr.odps.yaml` answers "How common are C. diff, resistant
+  organisms and C. auris?" with four generated data product views, each over one mart: `nhsn_percent_resistant`
+  (the first port: NHSN percent resistant with CDC's 95% interval), `cdi_eip_annual` (EIP C. difficile cases and
+  rates), `cauris_arln_resistance` (AR Lab Network antifungal testing of C. auris isolates) and
+  `cauris_nndss_weekly` (NNDSS C. auris clinical and screening cases, each its own series). The four C. auris counts
+  are never added; MuGSI and iSA join once their marts are generated.
+- A series measure for counts of hospitalized patients (#699): `get_series(measure="hospitalized")`, and the rate,
+  comparison and trend tools read it as they read deaths. Its rate is said to be a rate of hospitalized patients,
+  never a case rate or an admission rate, and `get_aligned_with_gbd` suggests no GBD call for it and says why: GBD
+  publishes no hospitalization measure. Questions using "hospitalized", "hospitalization" or "inpatient" ask for it;
+  "admissions" does not, since a count of admissions is not a count of hospitalized patients.
+- `mdhhs_sti_county`: MDHHS's chlamydia, gonorrhea, primary and secondary syphilis and all-syphilis cases and rates
+  per 100,000, by sex, for Michigan and each of its 83 counties, 2001-2024 (#549). michigan.gov's terms forbid
+  copying, so it is read live for each question, 10 s a page, never stored, with the terms on every answer. A read
+  that needs more pages than one answer allows is refused in plain words before any request; choosing the pages
+  from a question's places and years (Wayne County and Michigan are four pages) follows in #593. MDHHS's own marks
+  stay as printed: a dash is its zero, an asterisk a figure it withholds, and neither becomes a number. Michigan's
+  rows are MDHHS's own, never summed from counties. Questions about other states or the whole country don't read
+  it.
+- html_table reads text printed once on a page (`page_fields`, e.g. the heading that names the place), and
+  wide_to_long names a bare year column's values (`value_names`) and cuts a rate from its printed margin
+  (`split`); both are declared in the catalog and change nothing for sources that don't set them.
+- One-click install: the first step of "Start in Claude" in the README and of the setup guide is a link that opens
+  Claude's Add custom connector window with the name and the hosted address filled in, plus a link for a Team or
+  Enterprise owner to add it for the whole organisation. Pasting the address by hand stays as the next step.
+  `make docs` writes both links from `HDR_PUBLIC_URL`.
+- Every tool has a plain-words title (for example "Get a rate per 100,000"), as Claude's Connectors Directory
+  requires.
+- `docs/dev/directory-submission.md`: the maintainer's checklist for submitting the hosted server to Claude's
+  Connectors Directory.
+- The US notifiable diseases data product: `contracts/products/us_notifiable_diseases.odps.yaml` answers "Cases of a
+  reportable disease this week and year, by state?" with two generated data product views: `nndss_weekly_cases`
+  (the first port: every row of the NNDSS weekly fact) and `nndss_annual_cases` (each label's year read at its last
+  week with a number, labelled year-end, running total, incomplete or not published). The two are never added. CDC's finalized annual tables
+  join when #374 merges.
+- The vaccine-preventable diseases data product, `contracts/products/vaccine_preventable.odps.yaml` ("Is
+  measles or pertussis rising, and what is coverage?"), with its first output port `vpd_nndss_weekly`: a
+  data product view of the NNDSS weekly mart that keeps the rows of 25 labels for Haemophilus influenzae
+  invasive disease, invasive pneumococcal disease, measles, meningococcal disease, mumps, pertussis, polio,
+  rubella and congenital rubella syndrome, tetanus and varicella, each checked against the catalog. Every
+  column passes through unchanged, so each count keeps CDC's flag, its meaning and its status; nothing is
+  summed. Vaccination coverage is a later port of the same product, never combined with case counts. No tool
+  reads views yet (ADR 0020, proposed).
+- The vector-borne and zoonotic data product, `contracts/products/vector_borne_zoonotic.odps.yaml` ("West
+  Nile, Lyme, ehrlichiosis by place and season?"), with its first output port `lyme_county_cases`: a data
+  product view of CDC's Lyme disease county mart for 2022 onward that keeps every row, suppressed and unknown
+  counties included with their statuses in words, and names the source on each row. Every column passes
+  through unchanged and nothing is summed. The product answers Lyme only for now: ArboNET West Nile cases, the
+  NNDSS rows that carry ehrlichiosis and the earlier Lyme eras are already loaded and are later ports, the eras
+  never one trend with this one. No tool reads views yet (ADR 0020, proposed).
 
 ### Changed
 
@@ -637,6 +805,30 @@ legionellosis, name the source `cdc_nndss_weekly`. Entries about CI, tests and h
 - The changelog is written in fragments: each change adds its own file in `changelog.d/` instead of a line under
   [Unreleased] in `CHANGELOG.md`, so pull requests no longer conflict over the changelog.
   `make changelog VERSION=X.Y.Z` writes a version's section from them when it is cut.
+- FoodNet on the hosted server (#604): contract 0.2.0 is a schema change, so from the release tag that carries it,
+  hosted answers from `cdc_foodnet_annual` (infections, incidence, deaths and hospitalizations) stop until a hub
+  release built with 0.2.0 has passed the go-live eval and the release gate. Local servers are unaffected.
+- FoodNet's hospitalization series are now measure `hospitalized` under each pathogen's own condition, as its
+  deaths are, so answer rows say `hospitalized`, not `cases`. The repeated GBD keys and the repeated 2024
+  Campylobacter footnote are gone. A FoodNet question about incidence, a rate or FoodNet itself now opens the
+  hospitalized series beside the infections, incidence and deaths. The 0.2.0 condition names ("Campylobacter
+  hospitalizations (FoodNet)") are gone: passed as a condition with no measure, such a name now opens all four
+  series of the pathogen, so pass `measure="hospitalized"` to get the hospitalized rows alone. Contract
+  `cdc_foodnet_annual` 0.3.0: from the tag that carries it, hosted answers from `cdc_foodnet_annual` stop until a
+  hub release built with 0.3.0 has passed the go-live eval and the release gate.
+- A live read (WHO GHO and the other sources read per question, in memory) now runs its mart's own dbt tests too,
+  as `make transform` runs them: the row count against intermediate, each status column's declared labels, each
+  not-null column, and the warnings. A failed one is a plain-words caveat beside the answer; one that could not run
+  keeps the source from answering, as a contract rule's does (#474). dbt's raw plugin refuses a live-only source's
+  load that is not a synthetic fixture on the read as well as at `pin-build` (#475).
+- `mdhhs_measles_county` names michigan.gov's terms as its licence (it said no terms were stated); it stays read
+  live and never stored. Contract 0.3.0.
+- Answers say a draft source's state in a physician's words: "Not yet reviewed. The project's maintainer hasn't
+  checked how this source's figures are read from the publisher's files; the figures themselves are the publisher's
+  own." They no longer say "contract" there, which found its way into a physician's write-up.
+- An answer from a source still served from an earlier copy names that copy by its date ("the copy published on
+  25 Nov 2026") instead of a release tag and two contract version numbers, which hard rule 17 keeps out of replies,
+  and says a figure quoted from it may change at the next update. The tag and versions stay in the provenance line.
 
 ### Fixed
 
@@ -830,6 +1022,47 @@ legionellosis, name the source `cdc_nndss_weekly`. Entries about CI, tests and h
   week (the lists read on 4 Dec 2026 are open questions in the contracts). The ED contract (0.1.1) says its one build
   number per load was observed, not checked; the lab contract (0.1.2) records as an open question that CDC states no
   completeness rule for the latest week.
+- The ABCs pneumococcal mart no longer calls its rounded numbers of cases, deaths and survivals "not a national
+  estimate". CDC's dataset description says ABCs reports describe estimated numbers in the United States, so those
+  rows now say it isn't stated whether a count is for the surveillance areas or CDC's US estimate (#683). The
+  catalog caveats and the case and death series say the same.
+- Its shares labelled Percent, published between 0 and 1, are read as shares, not as percents, so 0.25 is never
+  shown as 0.25%.
+- All five ABCs marts (pneumococcal, group A and B strep, H. influenzae, meningococcal) now have the same
+  `unit_note` column. It says on each row CDC labels Percent that the value is published from 0 to 1 and shown as
+  sent (#692).
+- Group A strep and meningococcal (CDC ABCs): the case and death series now name their place as "the ABCs surveillance
+  areas or the United States (CDC does not say which)", as pneumococcal's do, so an answer that refuses a place reads
+  as a whole sentence (#704).
+- NNDSS weekly answers say, beside the C. auris figures, that CDC's figure for a year in the next year's table can
+  differ widely from that year's own year-end figure, in either direction (United States 2022: 1,319, then 1,001;
+  Illinois 2022: 165, then 403), and that CDC doesn't say whether the two count the same cases or why they differ.
+- `get_rate`, `compare_rates` and `get_trend` no longer say a restated figure "takes in reports that arrived later"
+  or that "much of the gap is likely late reports": the publisher says neither, so the note now says it doesn't say
+  why the two figures differ.
+- `suggest_datasets` no longer rules out a source because the question also names a place at a level the source
+  doesn't report. For "Legionella, syphilis and hepatitis C cases in Detroit and Wayne County, 2014-2024", the
+  Detroit Health Department's annual source was a "no" ("not county"). It is now listed as may-answer, saying it
+  goes down to city and state only, so it may answer for some of the places asked and not others.
+- The hosted server answers a failure inside its MCP app, outside any tool, in plain words instead of a bare
+  "Internal Server Error".
+- A tool call with an argument name the tool doesn't take is declined in plain words, naming it and the nearest
+  name the tool takes ("get_rate has no argument 'location'… The nearest name get_rate takes: 'locations'").
+  Before, the server dropped the unknown argument silently and answered for every place. A missing argument, a
+  value that can't be read (with what the argument takes, such as "a whole number, such as 2023") and an unknown
+  tool name are declined the same way instead of with a raw validation error. The caller's values are never
+  repeated back.
+- On the hosted server, `get_rate`, `compare_rates` and the other analysis tools answer from a live source when
+  one holds the figures. Before, a matching source that isn't live yet (NNDSS annual tables) made the whole answer
+  a refusal, even for US legionellosis 2023, which NNDSS weekly answers (2.034 per 100,000). The source that isn't
+  live is named beside the answer, marked not yet live. A question that only sources not yet live could answer is
+  still refused.
+- `suggest_datasets` names the years a source lacks when it holds only part of the years asked, beside its verdict:
+  for "legionellosis in Michigan 2014-2024", NNDSS weekly now says "holds 2022 onward only, so nothing for 2014 to 2021".
+  Among sources otherwise equal, the one that holds more of the asked years comes first. Before, a source that held
+  any of the asked years said nothing of the rest.
+- A source that covers a single year shows it as "2023" rather than "2023-2023" in `list_sources`,
+  `search_datasets`, `describe_dataset`, `suggest_datasets` and the `query_sql` notes.
 
 [Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.0
