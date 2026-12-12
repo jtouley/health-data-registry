@@ -392,3 +392,71 @@ def test_a_resolver_on_a_json_source_is_refused_at_load() -> None:
             extensions=[{"name": "metastore_url", "hook": "resolve", "args": ARGS}],
             scope_paths=SCOPE,
         )
+
+
+# ------------------------------------------------------------------------------ the shared core (#640)
+
+
+# Every adapter type that takes the resolve hook, with a resolving catalog entry of that type built from the
+# keyword arguments. A type added to TYPE_HOOKS with resolve must be added here, so the test below reads through it.
+RESOLVING: dict[str, Any] = {"https_file": resolving}
+
+
+def test_every_type_that_takes_resolve_is_listed_here() -> None:
+    from health_data_registry.source_config import TYPE_HOOKS
+
+    assert sorted(t for t, hooks in TYPE_HOOKS.items() if "resolve" in hooks) == sorted(RESOLVING)
+
+
+@pytest.mark.parametrize("kind", sorted(RESOLVING))
+def test_no_type_that_takes_resolve_reaches_a_link_outside_scope_paths(kind: str) -> None:
+    """ADR 0016 section 4, by behaviour: a link under api_url or landing_url (the wider access.in_scope) but outside
+    scope_paths is refused, and the site is never asked for it, however the type is written."""
+    for link in (f"https://{HOST}/anything/else/Toy-Hospital.csv", f"{META_URL}/Toy-Hospital.csv"):
+        site = Site(
+            {META_URL: meta(distribution=[{"mediaType": "text/csv", "downloadURL": link}]), link: CSV}
+        )
+        with pytest.raises(ScopeRefused, match="paths it declares for a link"):
+            list(pages(RESOLVING[kind](landing_url=f"https://{HOST}/"), site))
+        assert site.calls == [META_URL]
+
+
+@pytest.mark.parametrize("kind", sorted(RESOLVING))
+def test_a_getter_that_follows_a_redirect_itself_cannot_land_outside(kind: str) -> None:
+    """The address an answer came from is checked as well as the one asked for: a getter that followed a redirect
+    on its own (not crawl's, which follows none for a resolving source) can't bring back an out-of-scope file."""
+    from tests.adapters.helpers import fetch_of
+
+    off = f"https://{HOST}/anything/else/Toy-Hospital.csv"
+
+    def follows(url: str) -> Any:
+        return fetch_of(off if url == FILE_URL else url, meta() if url == META_URL else CSV)
+
+    with pytest.raises(ScopeRefused, match="paths it declares for a link"):
+        list(pages(RESOLVING[kind](landing_url=f"https://{HOST}/"), follows))
+
+
+def test_a_metadata_redirect_out_of_scope_names_the_wider_scope() -> None:
+    site = Site({META_URL: moved(f"https://{HOST}/admin/data")})
+    with pytest.raises(ScopeRefused, match="catalogued URLs and declared paths"):
+        list(pages(resolving(), site))
+
+
+def test_declared_scope_allows_the_scope_paths_and_nothing_under_the_catalogued_urls() -> None:
+    from health_data_registry.access import in_declared_scope, in_scope
+
+    src = resolving(landing_url=f"https://{HOST}/").source
+    assert in_scope(src, f"https://{HOST}/anything/else.csv")  # under the landing_url: the wider scope
+    assert not in_declared_scope(src, f"https://{HOST}/anything/else.csv")
+    assert not in_declared_scope(src, META_URL)  # the api_url itself isn't a declared path
+    assert in_declared_scope(src, FILE_URL)
+    assert not in_declared_scope(src, f"https://elsewhere.org{FILE_PATH}")  # another host
+    assert not in_declared_scope(src, f"http://{HOST}{FILE_PATH}")  # not https
+
+
+def test_the_url_asked_for_is_the_normalised_one_that_was_checked() -> None:
+    """A link the check and a server could read differently (`./`) is asked for in the form that passed."""
+    odd = f"https://{HOST}/files/resources/./abc123_1700000000/Toy-Hospital.csv"
+    site = Site({META_URL: meta(distribution=[{"mediaType": "text/csv", "downloadURL": odd}]), FILE_URL: CSV})
+    data, _index = list(pages(resolving(), site))
+    assert site.calls == [META_URL, FILE_URL] and data.fetch.content == CSV

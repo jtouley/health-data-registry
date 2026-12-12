@@ -63,6 +63,14 @@ LOGICAL_TYPES = {
 }
 
 
+# What an answer from a source whose catalog entry isn't marked reviewed says (hard rule 3), in a physician's words:
+# no "contract", no version (hard rule 17). The structured contract_status column still says "draft".
+DRAFT_NOTE = (
+    "Not yet reviewed. The project's maintainer hasn't checked how this source's figures are read from the "
+    "publisher's files; the figures themselves are the publisher's own."
+)
+
+
 class RegistryError(ValueError):
     """A registry file is malformed or inconsistent with another file."""
 
@@ -1506,6 +1514,17 @@ class Metric(_Strict):
     # count different things (Detroit within Michigan; one condition and another): each answer row then holds one
     # value of them, by a filter or by grouping. The compiler refuses the metric otherwise.
     single_value_of: list[str] = Field(default_factory=list)
+    # The dimension naming the publisher's release (CDC's variant table: creation_date), for a table that publishes
+    # every period again in each release, each time as a new estimate. A reading of one period is the figure from
+    # the newest release that has it; the earlier releases' figures stay in the table, never combined with it.
+    # Only for a figure read as published (aggregation none). The release dimension orders by time (a DATE,
+    # TIMESTAMP or integer column every row fills: _cross_check), so max() picks the newest and no row is lost.
+    newest_release: str | None = None
+    # The dimensions the newest release is chosen across, not per value: for CDC's variants, the newest release
+    # that has the place and period, whatever variants it lists, since a lineage is folded into its parent or Other
+    # once it falls below CDC's threshold. A variant that release doesn't list has no row; an older release's
+    # figure, made under a different grouping, is never read in its place.
+    newest_release_across: list[str] = Field(default_factory=list)
 
 
 def _check_asked_with(words: list[str]) -> list[str]:
@@ -1761,6 +1780,33 @@ class SemanticModel(_Strict):
                 raise ValueError(
                     f"metric {metric.name}: order_by and restated_by only apply to cumulative_latest"
                 )
+            if metric.newest_release is not None:
+                if metric.aggregation != "none":
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release only applies to a figure read as published "
+                        "(aggregation none)"
+                    )
+                by_name = {d.name: d for d in self.dimensions}
+                if metric.newest_release not in by_name:
+                    raise ValueError(f"metric {metric.name}: newest_release names unknown dimension")
+                places = {s.location_dimension for s in self.series} | {
+                    g.location_dimension for g in self.generic_series
+                }
+                if by_name[metric.newest_release].type != "categorical" or metric.newest_release in places:
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release names a time or place dimension; it names the "
+                        "dimension holding the publisher's release"
+                    )
+                across = [
+                    d for d in metric.newest_release_across if d not in by_name or d == metric.newest_release
+                ]
+                if across:
+                    raise ValueError(
+                        f"metric {metric.name}: newest_release_across names {across[0]}, which is not another "
+                        "dimension"
+                    )
+            elif metric.newest_release_across:
+                raise ValueError(f"metric {metric.name}: newest_release_across needs newest_release")
             _check_uncertainty(metric, m, measures)
         dims = {d.name: d for d in self.dimensions}
         for b in self.breakdowns:
@@ -2304,6 +2350,10 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
         )
 
 
+# The column types a newest_release dimension may have: ones max() orders by time.
+RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -2325,6 +2375,17 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     for d in semantic.dimensions:
         if d.column not in cols:
             raise RegistryError(f"{entry.id}: dimension {d.name} uses unknown column {d.column}")
+    for metric in semantic.metrics:
+        if metric.newest_release is None:
+            continue
+        rel = contract.column(semantic.dimension(metric.newest_release).column)
+        # max() must order releases by time (text would put '9/1/2025' after '10/1/2025'), and a row with no
+        # release would never equal the newest, so it would be dropped without a word.
+        if rel.physical_type.upper() not in RELEASE_TYPES or not rel.required:
+            raise RegistryError(
+                f"{entry.id}: metric {metric.name}'s newest_release column {rel.name} must be required and one of "
+                f"{', '.join(sorted(RELEASE_TYPES))}, so the newest release is found by time and no row is lost"
+            )
     for m in semantic.measures:
         if m.column not in cols:
             raise RegistryError(f"{entry.id}: measure {m.name} uses unknown column {m.column}")

@@ -151,11 +151,25 @@ outputPorts:
     contractId: cdc_arln_cauris
     customProperties:
       - {property: hosted, value: true}
+  - name: cdc_covid_variants
+    description: SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_covid_variants
+    customProperties:
+      - {property: hosted, value: true}
   - name: cdc_fluvaxview_coverage
     description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
     type: tables
     version: 0.1.0
     contractId: cdc_fluvaxview_coverage
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_fluview_ilinet
+    description: ILINet weekly outpatient visits for influenza-like illness (percent weighted and unweighted, visit counts by age group, providers and all visits), nation, HHS regions and states, 1997-98 onward (states from 2010-11), as FluView Interactive downloads it, with CDC's X kept.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_fluview_ilinet
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_foodnet_annual
@@ -382,6 +396,13 @@ outputPorts:
     contractId: ahead_ehe_indicators
     customProperties:
       - {property: hosted, value: false}
+  - name: ahead_ehe_jurisdictions
+    description: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
+    type: tables
+    version: 0.1.0
+    contractId: ahead_ehe_jurisdictions
+    customProperties:
+      - {property: hosted, value: false}
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables
@@ -440,6 +461,41 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: cdc_arbonet_wnv
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_eee
+    description: Human Eastern equine encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_eee
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_jcv
+    description: Human Jamestown Canyon virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2011-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_jcv
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_lac
+    description: Human La Crosse virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_lac
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_pow
+    description: Human Powassan virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2004-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_pow
+    customProperties:
+      - {property: hosted, value: true}
+  - name: cdc_arbonet_sle
+    description: Human St. Louis encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_arbonet_sle
     customProperties:
       - {property: hosted, value: true}
   - name: cdc_beam_report

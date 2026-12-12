@@ -22,7 +22,7 @@ from health_data_registry.query import (
     Engine,
     QueryRefused,
 )
-from health_data_registry.registry import BREAKDOWN_AGE_GROUP, Dataset, Registry, Series
+from health_data_registry.registry import BREAKDOWN_AGE_GROUP, DRAFT_NOTE, Dataset, Registry, Series
 from health_data_registry.tools import (
     Fmt,
     Out,
@@ -415,9 +415,7 @@ def _source_notes(engine: Engine, datasets: Sequence[Dataset]) -> list[str]:
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
         if ds.entry.status != "reviewed":
-            notes.append(
-                f"{ds.id}: this source's contract is still a draft; no maintainer has reviewed it yet."
-            )
+            notes.append(f"{ds.id}: {DRAFT_NOTE}")
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     return notes

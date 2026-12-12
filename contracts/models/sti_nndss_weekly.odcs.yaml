@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: sti_nndss_weekly
 name: Data product view - STI weekly cases from NNDSS
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -18,8 +18,8 @@ description:
   limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
     in later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open
     questions there. States, New York City and territories only, no cities, so Detroit is not here. CDC''s STI
-    Surveillance national counts (sti_us_annual) are finalised annual counts of different case groupings: the two are
-    shown side by side, never added or ranked.'
+    Surveillance national counts (sti_us_annual) are annual counts (final through 2023, 2024 provisional) of different
+    case groupings: the two are shown side by side, never added or ranked.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml

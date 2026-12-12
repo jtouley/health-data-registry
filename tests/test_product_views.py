@@ -45,6 +45,9 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
     sti = products["sti"]
     assert sti.question == "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?"
     assert [p.contract_id for p in sti.outputs] == ["sti_nndss_weekly", "sti_us_annual"]
+    nndss = products["us_notifiable_diseases"]
+    assert nndss.question == "Cases of a reportable disease this week and year, by state?"
+    assert [p.contract_id for p in nndss.outputs] == ["nndss_weekly_cases", "nndss_annual_cases"]
     hai = products["hai_amr"]
     assert hai.question == "How common are C. diff, resistant organisms and C. auris?"
     assert hai.outputs[0].contract_id == "nhsn_percent_resistant"
@@ -60,6 +63,26 @@ def test_the_c_auris_ports_keep_the_four_counts_apart() -> None:
         mart, ds = tg.view_mart(MODELS[view], MODELS, REGISTRY)
         sql = tg.view_sql(MODELS[view], "x", mart, ds).lower()
         assert "sum(" not in sql and "group by" not in sql and "union" not in sql
+
+
+def test_the_vector_borne_product_serves_lyme_county_cases_as_a_view_of_every_mart_row() -> None:
+    vbz = load_products(REPO)["vector_borne_zoonotic"]
+    assert vbz.question == "West Nile, Lyme, ehrlichiosis by place and season?"
+    assert [p.contract_id for p in vbz.outputs] == ["lyme_county_cases"]
+    assert [p.contract_id for p in vbz.inputs] == ["fct_cdc_lyme_county"]
+    view = MODELS["lyme_county_cases"]
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    assert (mart.id, ds.id) == ("fct_cdc_lyme_county", "cdc_lyme_county")
+    sql = tg.view_sql(view, "x", mart, ds)
+    assert "from {{ ref('fct_cdc_lyme_county') }}" in sql
+    assert "where" not in sql.split("from")[-1]
+    assert "'cdc_lyme_county' as \"source_id\"" in sql
+    # Every mart column is selected under its own name, the snapshot and raw sha256 included.
+    for column in mart.columns:
+        assert f'"{column.name}" as "{column.name}"' in sql
+    tests, columns = tg.view_tests(view, mart)
+    args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
+    assert args == {"compare_model": "ref('fct_cdc_lyme_county')"} and columns == {}
 
 
 def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:
@@ -99,6 +122,7 @@ def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> N
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)
     sql = tg.view_sql(view, "x", mart, ds)
     assert "where" not in sql.split("from")[-1]
+    assert "-- A data product view: every row of fct_cdc_sti_annual, none changed, added or summed" in sql
     tests, columns = tg.view_tests(view, mart)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args == {"compare_model": "ref('fct_cdc_sti_annual')"} and columns == {}
@@ -254,6 +278,30 @@ def test_a_view_that_does_not_match_its_mart_is_refused(change: Any, message: st
     _refused(doc, message)
 
 
+def test_a_view_keyed_otherwise_than_its_mart_is_refused() -> None:
+    doc = _doc("sti_nndss_weekly")
+    _custom(doc, "conformedDimensions")["value"]["condition"] = {
+        "column": "reporting_area",
+        "keyedBy": "label",
+    }
+    _refused(doc, "declares fct_cdc_nndss_weekly's conformedDimensions, with its own column names")
+
+
+def test_validate_checks_each_view_against_its_mart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from health_data_registry import cli
+
+    def refuse(contract: Contract, *_a: Any) -> Any:
+        raise ValueError(f"{contract.id}: refused for the test")
+
+    monkeypatch.setattr(tg, "view_mart", refuse)
+    assert cli.validate(REGISTRY, tmp_path / "lake") == 1
+    err = capsys.readouterr().err
+    assert "FAIL data products: sti_nndss_weekly: refused for the test" in err
+    assert "FAIL data products: nndss_annual_cases: refused for the test" in err
+
+
 def test_only_the_where_column_may_describe_itself() -> None:
     doc = _doc("sti_nndss_weekly")
     _prop(doc, "condition")["description"] = "The STI, as CDC labels it."
@@ -327,6 +375,11 @@ def _product(**kw: Any) -> Product:
             "p: input port n is read by none of its views",
         ),
         (
+            {"p": _product()},
+            {"m": ("1.0.0", None), "v": ("0.1.0", "m"), "w": ("0.1.0", "m")},
+            "w: a data product view that no product lists as an output port",
+        ),
+        (
             {"p": _product(inputs=(TopicPort("m", "m", "1.0.0"), TopicPort("w", "w", "0.1.0")))},
             {"m": ("1.0.0", None), "w": ("0.1.0", "m"), "v": ("0.1.0", "m")},
             "p: input port w is a view, not a mart",
@@ -381,6 +434,9 @@ def test_a_view_passes_its_marts_flags_through_without_a_fill_rate_test() -> Non
 @pytest.mark.parametrize(
     "text",
     [
+        "- kind: DataProduct\n",
+        "kind: DataProduct\nid: sti\noutputPorts: [sti_nndss_weekly]\n",
+        "kind: DataProduct\nid: sti\ninputPorts: fct_cdc_nndss_weekly\n",
         "- a\n",
         "kind: DataProduct\nid: sti\ninputPorts: [fct_cdc_sti_annual]\n",
         "kind: DataProduct\nid: sti\noutputPorts: {name: x}\n",
