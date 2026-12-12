@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import duckdb
 import pytest
@@ -389,6 +390,65 @@ def test_the_plan_runs_only_unready_public_datasets_with_complete_models(
         (reg.root / path).write_text("select 1\n")
     assert ci.plan(reg, [])[0] == ["toy_cases"]
     assert ci.plan(reg, ["nope"])[1] == {"nope": "not a catalogued dataset"}
+
+
+class _PlanRegistry:
+    """Just what plan reads from a registry: datasets in registry order, each ready, hosted, or neither."""
+
+    def __init__(self, root: Path, datasets: dict[str, tuple[bool, bool]]) -> None:
+        self.root = root
+        self.datasets = {
+            i: SimpleNamespace(
+                id=i, golive=SimpleNamespace(ready=ready), entry=SimpleNamespace(hosted=hosted)
+            )
+            for i, (ready, hosted) in datasets.items()
+        }
+
+    def __iter__(self) -> Iterator[Any]:
+        return iter(self.datasets.values())
+
+
+def test_the_plan_runs_the_priority_list_first_then_the_rest_in_registry_order_under_the_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doc = ci_config_doc(
+        max_datasets_per_run=3, priority=["d_e", "gone", "d_live", "d_private", "d_c", "d_nomart"]
+    )
+    (tmp_path / golive.CONFIG_PATH).parent.mkdir(parents=True)
+    (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+    monkeypatch.setattr(
+        golive, "missing_models", lambda ds, root, cfg: ["no mart model"] if ds.id == "d_nomart" else []
+    )
+    datasets = {i: (False, True) for i in ("d_a", "d_b", "d_c", "d_d", "d_e", "d_nomart")}
+    reg = cast(
+        Registry, _PlanRegistry(tmp_path, {**datasets, "d_live": (True, True), "d_private": (False, False)})
+    )
+    run, skipped = ci.plan(reg, [])
+    assert run == ["d_e", "d_c", "d_a"]
+    assert skipped == {
+        "d_b": "over this run's cap of 3 datasets (next run)",
+        "d_d": "over this run's cap of 3 datasets (next run)",
+        "d_nomart": "in ci.priority, but no mart model",
+        "d_live": "in ci.priority, but it has already passed the go-live gate",
+        "d_private": "in ci.priority, but not `hosting: public`: its lake copy can't be built in CI",
+        "gone": "in ci.priority, but not a catalogued dataset",
+    }
+    # Asked for by name, only the named datasets run, still priority first; priority ids not asked for are ignored.
+    assert ci.plan(reg, ["d_a", "d_c"]) == (["d_c", "d_a"], {})
+    # Without a priority list the order is the registry's, as before.
+    (tmp_path / golive.CONFIG_PATH).write_text(
+        yaml.safe_dump(ci_config_doc(max_datasets_per_run=3), sort_keys=False)
+    )
+    assert ci.plan(reg, [])[0] == ["d_a", "d_b", "d_c"]
+
+
+def test_a_priority_list_with_a_repeated_or_malformed_id_is_refused() -> None:
+    ci_block = golive.Config.model_validate(ci_config_doc()).ci
+    assert ci_block is not None and ci_block.priority == []
+    with pytest.raises(ValueError, match="more than once"):
+        golive.Config.model_validate(ci_config_doc(priority=["d_a", "d_a"]))
+    with pytest.raises(ValueError, match="not dataset ids"):
+        golive.Config.model_validate(ci_config_doc(priority=["D A"]))
 
 
 def test_the_summary_and_issues_never_carry_the_judges_words(tmp_path: Path, registry: Registry) -> None:

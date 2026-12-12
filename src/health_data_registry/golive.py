@@ -167,6 +167,21 @@ class Ci(BaseModel):
     query_memory_mb: int = Field(ge=64)
     query_threads: int = Field(ge=1)
     focuses: list[str] = Field(min_length=1)
+    # Dataset ids to plan first, in this order, before the rest in registry order (eval/golive_ci.plan). An id that is
+    # not catalogued, already live or not eligible is reported in the plan's skipped list, never an error, so the
+    # list can name a dataset before it lands.
+    priority: list[str] = Field(default_factory=list)
+
+    @field_validator("priority")
+    @classmethod
+    def _priority_ids(cls, v: list[str]) -> list[str]:
+        if bad := [i for i in v if not re.fullmatch(r"[a-z0-9_]+", i)]:
+            raise ValueError(f"ci.priority holds ids that are not dataset ids: {bad}")
+        if len(set(v)) != len(v):
+            raise ValueError(
+                f"ci.priority names a dataset more than once: {sorted({i for i in v if v.count(i) > 1})}"
+            )
+        return v
 
 
 class Config(BaseModel):
