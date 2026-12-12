@@ -26,10 +26,9 @@ The same tools as the stdio server (server.build_server), with these rules on to
   cause and since when, and after HDR_POISONED_EXIT_S (900 s) the server exits so it can be started afresh.
 - Long answers come in pages (paging.py, in the tools layer, so stdio and the CLI page the same way): each page
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
-  exact call for the next page. Every answer is served whole, whatever its length: one over
-  HDR_MAX_RESULT_CHARS (default 140,000, about what claude.ai takes per result) is counted as a large answer in
-  the content-free counters, never refused (the maintainer's decision on #780). HDR_PAGE_CHARS may not be above
-  it, so a page always fits.
+  exact call for the next page. Every answer is served whole, whatever its length, never refused for it (the
+  maintainer's decision on #780). HDR_MAX_RESULT_CHARS (default 140,000, about what claude.ai takes per result)
+  marks a large answer for the content-free counters; HDR_PAGE_CHARS may not be above it, so a page always fits.
 - Rate limits per MCP session and overall (HDR_RATE_PER_SESSION, HDR_RATE_GLOBAL, tool calls per minute),
   never per IP address: every claude.ai user arrives from the same Anthropic address range. Over the limit,
   HTTP 429 with a plain-words JSON-RPC error and Retry-After.
@@ -74,7 +73,7 @@ from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import DeadlineExceeded, call_deadline, stragglers
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
-from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, sign, wire_size
+from health_data_registry.paging import MIN_PAGE_CHARS, page_budget, sign
 from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS
 from health_data_registry.server import Fmt, Out
 
@@ -331,22 +330,18 @@ class Metrics:
         self, tool_names: frozenset[str] = frozenset(), clock: Callable[[], float] = time.time
     ) -> None:
         self.counts: Counter[tuple[str, str, str]] = Counter()
-        self.large: Counter[str] = Counter()  # answers over HDR_MAX_RESULT_CHARS, served whole, per tool
         self.tool_names = tool_names
         self._clock = clock
         self._lock = threading.Lock()
 
-    def record(
-        self, tool: str, outcome: Outcome, kind: str | None, seconds: float, *, large: bool = False
-    ) -> None:
-        """Count one call. `large` marks an answer over HDR_MAX_RESULT_CHARS, served whole all the same: it is
-        counted per tool in `large` as well, beside the call's own outcome, which it never changes."""
-        name = tool if tool in self.tool_names else OTHER
-        key = (name, outcome_label(outcome, kind), latency_bucket(seconds))
+    def record(self, tool: str, outcome: Outcome, kind: str | None, seconds: float) -> None:
+        key = (
+            tool if tool in self.tool_names else OTHER,
+            outcome_label(outcome, kind),
+            latency_bucket(seconds),
+        )
         with self._lock:
             self.counts[key] += 1
-            if large:
-                self.large[name] += 1
 
     def _summary(self) -> dict[str, int]:
         """The live counts so far, as `tool|outcome|latency bucket: count`, without clearing them. For tests only:
@@ -360,14 +355,10 @@ class Metrics:
         start = self._clock() // SUMMARY_EVERY_S * SUMMARY_EVERY_S if hour is None else hour
         with self._lock:
             summary = {"|".join(k): v for k, v in sorted(self.counts.items())}
-            large = dict(sorted(self.large.items()))
             self.counts.clear()
-            self.large.clear()
-        label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
         if summary:
+            label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
             log.info("tool calls in the hour from %s: %s", label, json.dumps(summary))
-        if large:
-            log.info("large answers, served whole, in the hour from %s: %s", label, json.dumps(large))
 
     def next_summary_at(self) -> float:
         """The next whole clock hour (UTC), or the one after when the next is under MIN_WINDOW_S away, so a
@@ -567,9 +558,8 @@ class CallGuard:
             box["status"], box["out"] = ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
         out: Out = box["out"]
         outcome, kind = box["status"]
-        # Served whole, whatever its length; one over the mark is counted as large (content-free), never refused.
-        large = wire_size(out) > self.cfg.max_result_chars
-        self.metrics.record(tool, outcome, kind, time.monotonic() - start, large=large)
+        # Served whole, whatever its length (#780): no answer is refused for its size.
+        self.metrics.record(tool, outcome, kind, time.monotonic() - start)
         return out
 
 

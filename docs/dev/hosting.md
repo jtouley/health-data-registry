@@ -39,7 +39,7 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
 | One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, under what claude.ai takes per result |
-| A large answer, counted, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as large |
+| A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole |
 | Tool calls per MCP session | `HDR_RATE_PER_SESSION` (30 a minute) | one conversation can't crowd out others |
 | Tool calls overall | `HDR_RATE_GLOBAL` (300 a minute) | the free hardware: 2 vCPU, 16 GB RAM |
 | Request body | 4 MiB (the SDK's default) | |
@@ -97,9 +97,8 @@ of a long answer would then be larger than claude.ai takes per result. That refu
   every page is measured and re-cut when one is over, so no page goes over `HDR_PAGE_CHARS`; a single row too long
   for any page is refused with "One row of this answer is too long to send in a reply…".
 - **Large answers are served whole** (the maintainer's decision on #780). The hosted server never refuses an answer
-  for its length: one over `HDR_MAX_RESULT_CHARS` is sent as it is, its call is counted with its own outcome, and
-  the tool is counted once more in the hour's large-answer line (below). `HDR_MAX_RESULT_CHARS` is a whole number
-  of at least 2,000.
+  for its length: one over `HDR_MAX_RESULT_CHARS` is sent as it is, and its call is counted with its own outcome
+  like any other. `HDR_MAX_RESULT_CHARS` is a whole number of at least 2,000.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
   (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is the Space secret
@@ -178,8 +177,6 @@ From day one, and tested (`tests/test_hosted.py`):
     unreadable reply, code `engine_failed`) or `failed:timeout` (out of time, including a query the engine
     stopped at its deadline, code `too_slow`).
   - **Latency:** one of `<1s`, `1-5s`, `5-30s`, `30-120s`, `>120s`.
-  - **Large answers:** a second line, `large answers, served whole, in the hour from <hour>: {...}`, counts per
-    tool the answers over `HDR_MAX_RESULT_CHARS`, written only when there were any. Never their length.
 
   Never counted or logged: argument values (conditions, places, years, SQL), question text, session ids, IP
   addresses, user agents and tokens; the counters time nothing finer than the hour. Every label comes from a

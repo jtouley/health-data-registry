@@ -307,15 +307,14 @@ def test_rate_limiter_per_session_and_overall() -> None:
     assert "everyone using the hosted server" in hosted.rate_limited_message("overall", 12.2)
 
 
-def test_a_long_answer_is_served_whole_and_counted_large(tmp_path: Path) -> None:
-    # No answer is refused for its length (#780): one over the mark is sent as it is, and counted as large.
+def test_a_long_answer_is_served_whole(tmp_path: Path) -> None:
+    # No answer is refused for its length (#780): one over the mark is sent as it is.
     guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
     long = "x" * 600
     assert guard("get_series", lambda: long, "csv") == long
     assert guard("get_series", lambda: {"rows": [long]}, "json") == {"rows": [long]}
     assert guard("get_series", lambda: "short", "csv") == "short"
     assert guard.metrics.counts[("other", "answered", "<1s")] == 3
-    assert guard.metrics.large == {"other": 2}
 
 
 def test_guard_deadline_and_failures_are_plain_words(tmp_path: Path) -> None:

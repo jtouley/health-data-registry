@@ -1,8 +1,7 @@
 ### Fixed
 
 - The hosted server no longer refuses an answer for its length: an answer over `HDR_MAX_RESULT_CHARS` is served
-  whole, and counted per tool on an hourly "large answers" line beside the content-free usage counters.
-  `list_sources` and `list_caveats` with no filter are no longer refused on the hosted server.
+  whole. `list_sources` and `list_caveats` with no filter are no longer refused on the hosted server.
 
 ### Changed
 

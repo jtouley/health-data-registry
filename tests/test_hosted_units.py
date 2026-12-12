@@ -348,9 +348,8 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
     # Over the mark, the answer is served whole all the same, and only counted as large (#780).
     assert small("x", lambda: "123456", "csv") == "123456"
     assert small("x", lambda: {"rows": ["123456"]}, "json") == {"rows": ["123456"]}
-    # The call's outcome is counted as ever; its size only in `large`, so no outcome label changes.
+    # The call's outcome is counted as ever; no outcome label says anything about its size.
     assert metrics.counts[("x", "answered", "<1s")] == 3
-    assert metrics.large == {"x": 2}
     assert not any(label.startswith("refused:too_large") for _t, label, _b in metrics.counts)
 
 
@@ -389,25 +388,6 @@ def test_guard_interrupts_the_engine_when_a_body_overruns(
     out = guard("q", lambda: time.sleep(1.0) or "late", "csv")
     assert out == hosted.tools.refusal(DeadlineExceeded(0.1), "csv") and Con.hits == 1
     CallGuard(cfg(tmp_path), Metrics(), object())._interrupt()  # no connection: nothing to do
-
-
-def test_metrics_log_large_answers_on_a_line_of_their_own(caplog: pytest.LogCaptureFixture) -> None:
-    # A large answer (#780) is counted beside its call's outcome, never in its label: the hourly line of
-    # tool|outcome|latency keys is unchanged, and the large answers get a line of their own, per tool only.
-    m = Metrics(frozenset({"a"}), clock=lambda: 7 * 3600.0)
-    with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
-        m.record("a", "answered", None, 0, large=True)
-        m.record("a", "refused", "busy", 0, large=True)
-        m.record("unknown", "answered", None, 0, large=True)
-        m.flush(7 * 3600)
-        m.flush()  # nothing new: nothing logged
-    lines = [r.getMessage() for r in caplog.records]
-    assert len(lines) == 2 and not m.large
-    assert json.loads(lines[0].split(": ", 1)[1]) == {
-        "a|answered|<1s": 1, "a|refused:busy|<1s": 1, "other|answered|<1s": 1,
-    }  # fmt: skip
-    assert lines[1].startswith("large answers, served whole, in the hour from 1970-01-01T07:00Z: ")
-    assert json.loads(lines[1].split(": ", 1)[1]) == {"a": 2, "other": 1}
 
 
 def test_metrics_flush_on_schedule_and_only_when_there_is_something(caplog: pytest.LogCaptureFixture) -> None:
