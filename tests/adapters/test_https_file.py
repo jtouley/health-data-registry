@@ -802,3 +802,81 @@ def test_added_fields_and_the_separator_are_checked_when_the_catalog_loads(
 ) -> None:
     with pytest.raises(ValueError, match=match):
         entry("https_file", {**HEADED_BLOCK, **block})
+
+
+# zip_members: several members of one zip, each with its own header, read as one table.
+MEMBERS = {"cases.csv": b"STI,Year,Cases\nChlamydia,2023,10\nnote\n", "rates.csv": b"STI,Year,Sex,Rate\nChlamydia,2023,Women,5.5\nnote\n"}  # fmt: skip
+MEMBERS_BLOCK = {"format": "csv", "zip_members": ["cases.csv", "rates.csv"], "member_field": "data_file", "skip_footer_rows": 1}  # fmt: skip
+
+
+def test_zip_members_are_one_table_each_row_naming_its_member() -> None:
+    content = zip_bytes({**MEMBERS, "other.csv": b"X\n1\n"})
+    got = list(pages(entry("https_file", MEMBERS_BLOCK), Site({URL: content})))
+    assert len(got) == 1 and got[0].fetch.content == content  # one fetch: the zip as sent
+    # Each member's own columns, as written; a column one member lacks is absent from its rows, never filled.
+    assert published(got[0]) == [
+        {"STI": "Chlamydia", "Year": "2023", "Cases": "10", "data_file": "cases.csv"},
+        {"STI": "Chlamydia", "Year": "2023", "Sex": "Women", "Rate": "5.5", "data_file": "rates.csv"},
+    ]
+    sha = {m: hashlib.sha256(b).hexdigest() for m, b in MEMBERS.items()}
+    assert got[0].provenance == {
+        "zip_member_1": "cases.csv", "member_sha256_1": sha["cases.csv"], "skipped_footer_rows_1": "1",
+        "zip_member_2": "rates.csv", "member_sha256_2": sha["rates.csv"], "skipped_footer_rows_2": "1",
+    }  # fmt: skip
+    fields = publisher_fields(entry("https_file", MEMBERS_BLOCK), Site({URL: content}))
+    assert fields == {"STI", "Year", "Cases", "Sex", "Rate", "data_file", *DOCUMENT_FIELDS}
+
+
+@pytest.mark.parametrize(
+    ("members", "block", "refused", "match"),
+    [
+        ({"cases.csv": MEMBERS["cases.csv"]}, {}, ArchiveRefused, "no entry"),  # a declared member is missing
+        ({**MEMBERS, "rates.csv": b"STI,Year,data_file\nx,1,y\nnote\n"}, {}, LayoutError, "already a column"),
+        ({**MEMBERS, "rates.csv": b"sti,Year\nx,1\nnote\n"}, {}, LayoutError, "unlike an earlier member"),
+        ({**MEMBERS, "rates.csv": b"A,\n1,2\nnote\n"}, {}, LayoutError, "in the zip member 'rates.csv'"),
+        (MEMBERS, {"max_rows": 1}, LayoutError, "more than 1 rows together"),
+    ],
+)
+def test_zip_members_refusals(
+    members: dict[str, bytes], block: dict[str, Any], refused: type[Exception], match: str
+) -> None:
+    with pytest.raises(refused, match=match):
+        list(pages(entry("https_file", {**MEMBERS_BLOCK, **block}), Site({URL: zip_bytes(members)})))
+
+
+@pytest.mark.parametrize(
+    ("block", "match"),
+    [
+        ({"zip_members": ["a.csv"]}, "name member_field"),
+        ({"zip_members": ["a.csv"], "member_field": "f", "zip_member": "a.csv"}, "instead of zip_member"),
+        ({"member_field": "f"}, "needs zip_members"),
+        ({"zip_members": ["a.csv", "a.csv"], "member_field": "f"}, "twice"),
+        ({"zip_members": ["../a.csv"], "member_field": "f"}, "plain relative path"),
+        ({"zip_members": ["a.csv"], "member_field": "document_url"}, "adapter itself adds"),
+        ({"zip_members": ["a.csv"], "member_field": "f", "row_field": "f"}, "twice"),
+        (
+            {
+                "zip_members": ["a.csv"],
+                "member_field": "f",
+                "request": {"method": "POST", "encoding": "form", "bodies": [{"a": "b"}]},
+            },
+            "declared POST",
+        ),  # fmt: skip
+    ],
+)
+def test_zip_members_config_refusals(block: dict[str, Any], match: str) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match=match):
+        entry("https_file", {"format": "csv", **block})
+    with pytest.raises(ValidationError, match="csv and xlsx only"):
+        entry("https_file", {**JSON_BLOCK, "zip_members": ["a.json"], "member_field": "f"})
+
+
+def test_a_one_file_sources_config_is_dumped_as_before() -> None:
+    """zip_members and member_field are left out of the dump when unused, so no other source's method digest (and
+    snapshot id) changes; a source that uses them dumps them."""
+    one = entry("https_file", {"format": "csv"}).source.config().model_dump()
+    assert "zip_members" not in one and "member_field" not in one
+    many = entry("https_file", MEMBERS_BLOCK).source.config().model_dump()
+    assert many["zip_members"] == ["cases.csv", "rates.csv"] and many["member_field"] == "data_file"

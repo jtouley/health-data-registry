@@ -2,9 +2,12 @@
 version: 2
 models:
 - name: int_cdc_sti_annual
-  description: 'One row per infection x year: 3 infections x 10 years, 30 rows on 2026-12-05. Read from the sheet
-    ''Data'' of the zip member ''Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx'', its two footer rows
-    (a blank row and the provisional note) left out by the catalogued layout.'
+  description: 'Six spreadsheets of the zip in one long table, each row naming the member it came from (data_file,
+    added by the adapter), read from each member''s sheet ''Data'' with its two footer rows (a blank row and the
+    provisional note) left out by the catalogued layout. ''STI - Cases by Year'': one row per infection and year,
+    30 rows. ''CT'', ''GC'' and ''PS Syphilis - Rates by Sex'': one row per year and sex (Men, Women, Total), 30
+    rows each. ''Syphilis - Cases Women'' and ''Syphilis - Cases Men by Stage and Year'': one row per year and stage,
+    30 rows each. 180 rows on 2026-12-12.'
   config:
     materialized: view
     contract:
@@ -14,7 +17,7 @@ models:
   meta:
     contract: contracts/cdc_sti_annual.odcs.yaml
     contract_id: cdc_sti_annual
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -30,18 +33,66 @@ models:
           contract: contracts/cdc_sti_annual.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
-      name: cdc_sti_annual_one_row_per_sti_and_year
+      name: cdc_sti_annual_one_row_per_file_sti_year_sex_and_stage
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT sti, year FROM {object} GROUP BY sti, year HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} GROUP
+          BY data_file, sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
         meta:
           dimension: uniqueness
-          rule: one_row_per_sti_and_year
+          rule: one_row_per_file_sti_year_sex_and_stage
           contract: contracts/cdc_sti_annual.odcs.yaml
-          checks: 'One row per infection and year: the file is laid out as one count per infection per year (an
-            exact structural fact of the sheet, read 2026-12-05).'
+          checks: 'One row per spreadsheet, infection, year, sex and stage: the cases file is laid out as one count
+            per infection per year, each rate file as one rate per year and sex, and each stage file as one count
+            per year and stage (exact structural facts of the sheets, read 2026-12-12).'
+  - odcs_check:
+      name: cdc_sti_annual_each_file_fills_its_own_fields
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI
+          - Cases by Year (US 2015-2024).xlsx' THEN sti IS NOT NULL AND cases IS NOT NULL AND sex IS NULL AND rate
+          IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx',
+          'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/PS Syphilis - Rates
+          by Sex (US 2015-2024).xlsx') THEN sti IS NOT NULL AND sex IS NOT NULL AND rate IS NOT NULL AND cases IS
+          NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/Syphilis - Cases Women by Stage
+          and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx')
+          THEN sti IS NULL AND rate IS NULL AND sex IS NOT NULL AND syphilis_stage IS NOT NULL AND cases IS NOT
+          NULL ELSE false END, false)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: each_file_fills_its_own_fields
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'Structural fact of the six sheets (read 2026-12-12): the cases file has STI, Year and Cases;
+            each rate file STI, Year, Sex and Rate; each stage file Year, Sex, Syphilis Stage and Cases. A row with
+            a value its file has no column for, or without one its file always fills, means the layout changed.'
+  - odcs_check:
+      name: cdc_sti_annual_each_file_holds_its_own_labels
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI
+          - Cases by Year (US 2015-2024).xlsx' THEN sti IN ('Chlamydia', 'Gonorrhea', 'Total syphilis') WHEN data_file
+          = 'Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Chlamydia' AND sex IN ('Men',
+          'Women', 'Total') WHEN data_file = 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx' THEN sti
+          = 'Gonorrhea' AND sex IN ('Men', 'Women', 'Total') WHEN data_file = 'Public Spreadsheets/PS Syphilis -
+          Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Primary and secondary syphilis' AND sex IN ('Men', 'Women',
+          'Total') WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx'
+          THEN sex = 'Female' WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx'
+          THEN sex = 'Male' ELSE false END, false)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: each_file_holds_its_own_labels
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'Structural fact of the six sheets (read 2026-12-12): the chlamydia, gonorrhea and primary and
+            secondary syphilis rate files hold only their own infection, each with the sexes Men, Women and Total;
+            the women''s stage file writes its sex ''Female'' and the men''s ''Male''; the cases file holds Chlamydia,
+            Gonorrhea and Total syphilis. So a series filtered to one file, infection and sex reads only the file
+            it names.'
   - odcs_check:
       name: cdc_sti_annual_read_from_the_2024_provisional_data_files
       arguments:
@@ -54,12 +105,87 @@ models:
           dimension: consistency
           rule: read_from_the_2024_provisional_data_files
           contract: contracts/cdc_sti_annual.odcs.yaml
-          checks: 'Structural fact: this contract, the year column''s periodMarks and the provisional label fct_cdc_sti_annual
-            gives the year ''2024*'' describe one file, the 2024 (provisional) data files as fetched on 2026-12-11
-            (this address, sha256 b02c137c...). A load read from any other address, or from changed bytes at this
-            address (CDC finalising the 2024 counts in place), fails here, so another edition''s marks are never
-            read with this one''s footnote: the catalog''s api_url and expected_sha256, this rule, periodMarks and
-            the mart''s derivedBy change together, in a reviewed contract change.'
+          checks: 'Structural fact: this contract, the year column''s periodMarks, the members it reads and the
+            provisional label fct_cdc_sti_annual gives the year ''2024*'' describe one file, the 2024 (provisional)
+            data files as fetched on 2026-12-11 (this address, sha256 b02c137c...). A load read from any other address,
+            or from changed bytes at this address (CDC finalising the 2024 counts in place), fails here, so another
+            edition''s marks are never read with this one''s footnote: the catalog''s api_url and expected_sha256,
+            this rule, periodMarks and the mart''s derivedBy change together, in a reviewed contract change.'
+  - odcs_check:
+      name: cdc_sti_annual_fill_rate_sti
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("sti" IS NULL OR trim(CAST("sti"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_sti
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'No row has a value for the infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all
+            stages and congenital syphilis, CDC''s footnote on the report page; cases file only) or Primary and
+            secondary syphilis (its rate file only).'
+  - odcs_check:
+      name: cdc_sti_annual_fill_rate_sex
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("sex" IS NULL OR trim(CAST("sex"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_sex
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'No row has a value for the sex, as CDC writes it, file by file: ''Men'', ''Women'' or ''Total''
+            in the rate files (Total: everyone, including cases reported with missing information on sex, the report
+            page''s footnote); ''Female'' in the women''s stage file and ''Male'' in the men''s.'
+  - odcs_check:
+      name: cdc_sti_annual_fill_rate_syphilis_stage
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("syphilis_stage" IS NULL
+          OR trim(CAST("syphilis_stage" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_syphilis_stage
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'No row has a value for stage files only: the stage of syphilis, as CDC writes it: ''Primary and
+            secondary'', ''Early non-primary non-secondary'' or ''Unknown duration or late'' (the report page''s
+            table: Primary and Secondary, Early Non-Primary Non-Secondary, and Unknown Duration or Late Syphilis).'
+  - odcs_check:
+      name: cdc_sti_annual_fill_rate_rate
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("rate" IS NULL OR trim(CAST("rate"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_rate
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'No row has a value for rate files only: CDC''s rate of reported cases per 100,000 population
+            (the report page''s table, ''Rates per 100,000 Population'', whose 2020-2024 rates by sex equal these
+            files'') for the infection, sex and year, as stored in the sheet, never recomputed.'
+  - odcs_check:
+      name: cdc_sti_annual_fill_rate_cases
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("cases" IS NULL OR trim(CAST("cases"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_cases
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'No row has a value for reported cases in the United States (50 states and DC, not the territories)
+            in the year, as published: of the infection (cases file), or of the syphilis stage among women or among
+            men (stage files).'
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: cdc_sti_annual_rows_staging_to_intermediate
       arguments:
@@ -86,12 +212,27 @@ models:
           contract: contracts/cdc_sti_annual.odcs.yaml
           check: total_matches
           checks: 'The total of cases, summed over every row, is the same in staging and the intermediate model:
-            a checksum between layers, not an answer (it adds different infections together).'
+            a checksum between layers, not an answer (it adds different infections, stages and files together).'
   columns:
+  - name: data_file
+    data_type: varchar
+    description: 'Added by the adapter, not by CDC: the spreadsheet in the zip the row was read from, by its exact
+      path. ''STI - Cases by Year'': reported cases by infection. ''CT'', ''GC'' and ''PS Syphilis - Rates by Sex'':
+      rates per 100,000 for men, women and in total. ''Syphilis - Cases Women'' and ''Syphilis - Cases Men by Stage
+      and Year'': reported syphilis cases by stage for one sex.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: data_file
+      unit: null
+      codes: []
+      missing_codes: []
   - name: sti
     data_type: varchar
-    description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, or Total syphilis (all stages and congenital
-      syphilis, CDC''s footnote on the report page).'
+    description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital
+      syphilis, CDC''s footnote on the report page; cases file only) or Primary and secondary syphilis (its rate
+      file only). Empty on the stage files'' rows, which have no STI column: they are syphilis throughout (their
+      file names).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -101,8 +242,8 @@ models:
       missing_codes: []
   - name: year
     data_type: varchar
-    description: 'The year as CDC writes it, kept as text: ''2015'' to ''2023'', and ''2024*'', whose ''*'' is the
-      file''s footnote mark for ''2024 data are provisional as of August 14, 2025''.'
+    description: 'The year as CDC writes it in every file, kept as text: ''2015'' to ''2023'', and ''2024*'', whose
+      ''*'' is each file''s footnote mark for ''2024 data are provisional as of August 14, 2025''.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -110,10 +251,50 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: sex
+    data_type: varchar
+    description: 'The sex, as CDC writes it, file by file: ''Men'', ''Women'' or ''Total'' in the rate files (Total:
+      everyone, including cases reported with missing information on sex, the report page''s footnote); ''Female''
+      in the women''s stage file and ''Male'' in the men''s. Empty on the cases file''s rows. Men and Women are
+      never added to make the Total.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Sex
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: syphilis_stage
+    data_type: varchar
+    description: 'Stage files only: the stage of syphilis, as CDC writes it: ''Primary and secondary'', ''Early
+      non-primary non-secondary'' or ''Unknown duration or late'' (the report page''s table: Primary and Secondary,
+      Early Non-Primary Non-Secondary, and Unknown Duration or Late Syphilis). Congenital syphilis is not a stage
+      here. The stages are never added together.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Syphilis Stage
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: rate
+    data_type: double
+    description: 'Rate files only: CDC''s rate of reported cases per 100,000 population (the report page''s table,
+      ''Rates per 100,000 Population'', whose 2020-2024 rates by sex equal these files'') for the infection, sex
+      and year, as stored in the sheet, never recomputed. Provisional 2024 rates use 2024 population denominators
+      (CDC). Empty on the other files'' rows.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: Rate
+      unit: per 100,000 population
+      codes: []
+      missing_codes: []
   - name: cases
     data_type: bigint
-    description: Reported cases of the infection in the United States (50 states and DC, not the territories) in
-      the year, as published.
+    description: 'Reported cases in the United States (50 states and DC, not the territories) in the year, as published:
+      of the infection (cases file), or of the syphilis stage among women or among men (stage files). Empty on the
+      rate files'' rows.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -162,6 +343,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: True on the publisher's total and summary rows (the contract's totalRows), which are never added
+      to the rows they sum (hard rule 2).
     meta:
       derived_from_contract: true

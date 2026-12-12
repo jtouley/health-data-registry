@@ -476,6 +476,12 @@ class HttpsFileConfig(Strict):
     format: Literal["csv", "xlsx", "json"]
     encoding: str = "utf-8"  # csv only, from the publisher's documentation
     zip_member: str | None = None  # the one member read from a .zip, by exact path
+    # Several members of one .zip, each read by exact path with the same layout settings (sheet, header_row,
+    # skip_footer_rows) and its own header, in declared order, as one table: every record carries the member it came
+    # from under member_field (metadata the adapter adds, declared in the contract). A member's columns another lacks
+    # are empty on that member's rows. Never with zip_member, json or a declared request.
+    zip_members: list[str] = Field(default_factory=list, max_length=50)
+    member_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
     sheet: str | None = None  # xlsx only, and required: by name, never by position
     header_row: int = cap(1, ceiling=1_000)  # 1-based
     # Label rows printed above the header row (a header over several rows: 'Diagnosis, 2024' over 'Persons aged >=13
@@ -514,12 +520,24 @@ class HttpsFileConfig(Strict):
         data: dict[str, Any] = handler(self)
         if self.request is None:
             data.pop("request", None)
+        # Likewise zip_members and member_field when unused, so a one-file source's digest stays as it was.
+        if not self.zip_members:
+            data.pop("zip_members", None)
+        if self.member_field is None:
+            data.pop("member_field", None)
         return data
 
     @field_validator("zip_member")
     @classmethod
     def _member(cls, v: str | None) -> str | None:
         return None if v is None else _member_path(v)
+
+    @field_validator("zip_members")
+    @classmethod
+    def _members(cls, v: list[str]) -> list[str]:
+        if len(set(v)) != len(v):
+            raise ValueError("zip_members names a member twice, so its rows would load twice")
+        return [_member_path(m) for m in v]
 
     @field_validator("encoding")
     @classmethod
@@ -543,11 +561,26 @@ class HttpsFileConfig(Strict):
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
         if not self.header_separator.strip():
             raise ValueError("header_separator has a visible character, so joined labels stay readable")
-        added = [f for f in (self.row_field, *(p.field for p in self.printed_fields)) if f is not None]
+        if self.zip_members and (self.zip_member is not None or self.member_field is None):
+            raise ValueError(
+                "zip_members reads several members, each record named by member_field; use it instead of "
+                "zip_member, and name member_field"
+            )
+        if self.member_field is not None and not self.zip_members:
+            raise ValueError("member_field names the member a record came from, so it needs zip_members")
+        if self.zip_members and self.request is not None:
+            raise ValueError(
+                "zip_members reads one downloaded archive; a declared POST request is not read with it"
+            )
+        added = [
+            f
+            for f in (self.row_field, self.member_field, *(p.field for p in self.printed_fields))
+            if f is not None
+        ]
         for name in added:
             if added.count(name) > 1:
                 raise ValueError(
-                    f"the config names the added field {name!r} twice (row_field, printed_fields)"
+                    f"the config names the added field {name!r} twice (row_field, member_field, printed_fields)"
                 )
             if name in ROW_FIELD_RESERVED:
                 raise ValueError(
@@ -558,10 +591,16 @@ class HttpsFileConfig(Strict):
                 "a json document names its record arrays (json_records:), and only a json document does"
             )
         if self.format == "json":
-            grid = {"header_row": 1, "skip_footer_rows": 0, "zip_member": None, "encoding": "utf-8"}
+            grid: dict[str, Any] = {
+                "header_row": 1,
+                "skip_footer_rows": 0,
+                "zip_member": None,
+                "zip_members": [],
+                "encoding": "utf-8",
+            }
             if any(getattr(self, k) != v for k, v in grid.items()):
                 raise ValueError(
-                    "header_row, skip_footer_rows, zip_member and encoding apply to csv and xlsx only"
+                    "header_row, skip_footer_rows, zip_member, zip_members and encoding apply to csv and xlsx only"
                 )
         if self.format == "json" and self.request is not None:
             raise ValueError(

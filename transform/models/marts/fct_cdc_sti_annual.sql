@@ -2,11 +2,15 @@
 -- Every row of int_cdc_sti_annual, none removed, added or summed: each column is renamed from its contract's
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 select
+  "data_file" as "data_file",
   "sti" as "sti",
   "year" as "year",
   case when trim(cast("year" as varchar)) = '2024*' then 'provisional as of August 14, 2025' else 'as published' end as "year_status",
   'USA' as "place_key",
+  "sex" as "sex",
+  "syphilis_stage" as "syphilis_stage",
   "cases" as "cases",
+  "rate" as "rate",
   "is_total_row" as "is_total_row",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"

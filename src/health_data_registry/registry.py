@@ -2642,8 +2642,8 @@ def _check_inline_codes(contract_id: str, cols: list[Column]) -> None:
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     """What the adapter adds to each row, and the grain a staging step makes, are declared in the contract up front
     (hard rule 15, ADR 0016): a type that adds per-row metadata (a document's provenance; ``failed_checks`` when
-    the source reconciles; a ``row_field`` and each of an https file's ``printed_fields`` when the catalog names
-    them) needs a contract column reading each, typed; and a staging step that adds to the grain (wide_to_long's
+    the source reconciles; a ``row_field``, a ``member_field`` and each of an https file's ``printed_fields`` when
+    the catalog names them) needs a contract column reading each, typed; and a staging step that adds to the grain (wide_to_long's
     ``key_field``, never the row_field's name) needs the contract's primary key to include it, so the staged model's
     one-row-per-key test checks the grain the step makes instead of failing on good data."""
     from health_data_registry.adapters import TYPES
@@ -2659,6 +2659,9 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     row_field = getattr(entry.source.config(), "row_field", None)
     if row_field is not None:
         added.append(str(row_field))
+    member_field = getattr(entry.source.config(), "member_field", None)
+    if member_field is not None:
+        added.append(str(member_field))
     added.extend(str(p.field) for p in getattr(entry.source.config(), "printed_fields", None) or [])
     missing = [f for f in added if f not in by_field]
     if missing:

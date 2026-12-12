@@ -149,7 +149,7 @@ def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> N
     assert tests[1] == {
         "one_row_per_key": {
             "name": "sti_us_annual_candidate_key_holds",
-            "arguments": {"columns": ["sti", "year"]},
+            "arguments": {"columns": ["data_file", "sti", "year", "sex", "syphilis_stage"]},
             "config": {"severity": "warn"},
         }
     }
@@ -495,7 +495,11 @@ def test_a_view_candidate_key_is_its_marts_or_its_own_when_the_mart_has_none() -
     # The mart declares a key: the view's must be the same one, or the warn test would watch a key it doesn't state.
     doc = _doc("sti_us_annual")
     doc["schema"][0]["customProperties"].append({"property": "candidateKey", "value": ["year"]})
-    _refused(doc, r"candidateKey is fct_cdc_sti_annual's, with its own column names: \['sti', 'year'\]")
+    _refused(
+        doc,
+        r"candidateKey is fct_cdc_sti_annual's, with its own column names: "
+        r"\['data_file', 'sti', 'year', 'sex', 'syphilis_stage'\]",
+    )
     # The mart declares none: the view's own key is watched.
     view = MODELS["cauris_nndss_weekly"]
     mart, _ds = tg.view_mart(view, MODELS, REGISTRY)

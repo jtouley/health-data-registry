@@ -14,6 +14,11 @@ header (a title's year), read by a catalogued one-group pattern or refused. Noth
 computed. Every column the file has is handed on, not only the ones the contract reads (hard rule 15).
 Every row carries its document's provenance (``document_url``, ``document_sha256``, ``document_retrieved_at``).
 
+With ``zip_members``, several members of one zip are read the same way, each with its own header, in declared
+order, as one table: each record carries the member's path under ``member_field`` (metadata declared in the
+catalog and the contract), a column one member lacks is absent from its rows, and the manifest records each
+member's path and sha256, numbered from 1.
+
 A JSON document's records are the objects of the arrays the config names (``json_records.arrays``), keyed by the
 publisher's own field names, every number as the exact text the document holds (never re-read through a float),
 ``true``/``false`` as that text and ``null`` as empty. The adapter adds two kinds of metadata to each record, both
@@ -163,8 +168,56 @@ def _printed(entry: CatalogEntry, grid: list[list[str | None]], h: int, row: int
 def read_records(
     entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
 ) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
-    """The header labels, the records and the provenance of one downloaded file."""
+    """The header labels, the records and the provenance of one downloaded file (with ``zip_members``, of every
+    member it names, the labels in first-seen order)."""
+    if cfg.zip_members:
+        return _member_records(entry, cfg, content)
     data, provenance = _file_bytes(entry, cfg, content)
+    header, records, extra = _sheet_records(entry, cfg, data)
+    return header, records, {**provenance, **extra}
+
+
+def _member_records(
+    entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
+) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
+    """Each of ``zip_members``, in declared order, read as its own sheet with its own header, every record named by
+    the member it came from (``member_field``). The provenance numbers each member from 1: its path, its own sha256
+    and the footer rows left out of it. More rows than ``max_rows`` across the members together are refused."""
+    field = cfg.member_field
+    if field is None:  # the config model requires it with zip_members
+        raise ValueError(f"{entry.id}: zip_members needs member_field")
+    labels: list[str] = []
+    records: list[dict[str, str | None]] = []
+    provenance: dict[str, str] = {}
+    for i, member in enumerate(cfg.zip_members, start=1):
+        data = read_member(content, member, _caps(cfg), container=cfg.format == "xlsx")
+        try:
+            header, recs, extra = _sheet_records(entry, cfg, data)
+        except LayoutError as e:
+            raise LayoutError(f"{e} (in the zip member {member!r})") from e
+        records += [{**r, field: member} for r in recs]
+        if len(records) > cfg.max_rows:
+            raise LayoutError(f"{entry.id}: the zip members hold more than {cfg.max_rows:,} rows together")
+        # DuckDB reads names ignoring case: 'Cases' in one member and 'cases' in another would be one column in dbt.
+        seen = {label.casefold(): label for label in labels}
+        clash = sorted(label for label in header if seen.get(label.casefold(), label) != label)
+        if clash:
+            raise LayoutError(
+                f"{entry.id}: the zip member {member!r} spells {', '.join(map(repr, clash))} unlike an earlier member, "
+                "and the two would read as one column"
+            )
+        labels += [label for label in header if label not in labels]
+        provenance[f"zip_member_{i}"] = member
+        provenance[f"member_sha256_{i}"] = hashlib.sha256(data).hexdigest()
+        provenance.update({f"{k}_{i}": v for k, v in extra.items()})
+    return labels, records, provenance
+
+
+def _sheet_records(
+    entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes
+) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
+    """The header labels, the records and the footer provenance of one csv or xlsx file's bytes."""
+    provenance: dict[str, str] = {}
     grid, formats, merged = _grid(entry, cfg, data)
     h = _header_index(entry, cfg, grid)
     if h >= len(grid):
@@ -182,7 +235,9 @@ def read_records(
         raise LayoutError(f"{entry.id}: the header row repeats a label")
     # DuckDB reads names ignoring case, so 'Sheet_Row' in the file and an added 'sheet_row' would collide in dbt.
     taken = {label.casefold() for label in (*header, *DOCUMENT_FIELDS)}
-    for name in (f for f in (cfg.row_field, *(p.field for p in cfg.printed_fields)) if f is not None):
+    for name in (
+        f for f in (cfg.row_field, cfg.member_field, *(p.field for p in cfg.printed_fields)) if f is not None
+    ):
         if name.casefold() in taken:
             raise LayoutError(f"{entry.id}: the added field {name!r} is already a column of the file")
     printed = {p.field: _printed(entry, grid, h, p.row, p.pattern) for p in cfg.printed_fields}
@@ -472,5 +527,7 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     headers = [header for header, _recs, _prov, _page, _index in _answers(entry, cfg, get)]
     header = headers[0]
     formats = {h + FORMAT_SUFFIX for h in header} if cfg.format == "xlsx" else set()
-    added = {f for f in (cfg.row_field, *(p.field for p in cfg.printed_fields)) if f is not None}
+    added = {
+        f for f in (cfg.row_field, cfg.member_field, *(p.field for p in cfg.printed_fields)) if f is not None
+    }
     return set(header) | formats | set(DOCUMENT_FIELDS) | added

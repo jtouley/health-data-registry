@@ -1,13 +1,13 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: cdc_sti_annual
-name: "STI Surveillance, 2024 (Provisional): STI cases by year, United States, 2015-2024"
-version: 0.1.0
+name: "STI Surveillance, 2024 (Provisional): STI cases by year, rates by sex and syphilis cases by stage and sex, United States, 2015-2024"
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: "Reported cases of chlamydia, gonorrhea and total syphilis in the United States each year from 2015 to 2024, as CDC published them in the data files of Sexually Transmitted Infections Surveillance, 2024 (Provisional)."
-  usage: "Read one infection's national count for one year. Never add the three infections together; 2024 is provisional."
+  purpose: "Reported cases of chlamydia, gonorrhea and total syphilis in the United States each year from 2015 to 2024; the rates per 100,000 of chlamydia, gonorrhea and primary and secondary syphilis for men, for women and in total; and reported syphilis cases by stage among women and among men: as CDC published them in six spreadsheets of the data files of Sexually Transmitted Infections Surveillance, 2024 (Provisional)."
+  usage: "Read one figure from one spreadsheet (data_file) for one infection, sex or stage and one year. Never add infections, sexes, stages or spreadsheets together, and never add Men and Women to make the Total; 2024 is provisional."
   limitations: "National only (50 states and DC); 2024 provisional as of August 14, 2025; a later edition replaces this file at a new address."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www.cdc.gov/sti-statistics/annual/index.html", description: "The report page: what the figures cover, the table footnotes and why 2024 is national and provisional (read 2026-12-05)"}
@@ -21,12 +21,12 @@ schema:
     physicalName: cdc_sti_annual
     physicalType: table
     logicalType: object
-    description: "One row per infection x year: 3 infections x 10 years, 30 rows on 2026-12-05. Read from the sheet 'Data' of the zip member 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx', its two footer rows (a blank row and the provisional note) left out by the catalogued layout."
-    dataGranularityDescription: "STI x year"
+    description: "Six spreadsheets of the zip in one long table, each row naming the member it came from (data_file, added by the adapter), read from each member's sheet 'Data' with its two footer rows (a blank row and the provisional note) left out by the catalogued layout. 'STI - Cases by Year': one row per infection and year, 30 rows. 'CT', 'GC' and 'PS Syphilis - Rates by Sex': one row per year and sex (Men, Women, Total), 30 rows each. 'Syphilis - Cases Women' and 'Syphilis - Cases Men by Stage and Year': one row per year and stage, 30 rows each. 180 rows on 2026-12-12."
+    dataGranularityDescription: "spreadsheet x STI (cases and rate files) x year x sex (rate and stage files) x syphilis stage (stage files)"
     customProperties:
       - property: totalRows
-        value: none
-        description: "No row totals others: each row is one infection's national count, and the three infections are never added."
+        value: "sex = 'Total'"
+        description: "The rate files' Total rows, CDC's rate for everyone (the report page's table footnote: 'Total includes cases reported with missing information on sex'), beside the Men and Women rows and never their sum or average. No other row totals others: the cases file's rows are one infection each, never added, and the stage files have no all-stages or all-sexes row."
       - {property: tableShape, value: surveillance_series}
       - property: idDimensions
         value:
@@ -36,7 +36,7 @@ schema:
           organismResistance: null
           period: Year
           provisionalFlag: Year
-        description: "Condition is the STI column. CDC's case definitions are not in the file (see openQuestions). Period is the year, whose '*' marks a provisional year (the file's footnote): the year column's periodMarks declares it, and the read path gives every '2024*' row that status."
+        description: "Condition is the STI column; the stage files have none (syphilis throughout, their file names) and give the stage in syphilis_stage. CDC's case definitions are not in the files (see openQuestions). Period is the year, whose '*' marks a provisional year (each file's footnote): the year column's periodMarks declares it, and the read path gives every '2024*' row that status."
     quality:
       - id: rows_raw_to_staging
         type: custom
@@ -59,20 +59,43 @@ schema:
         dimension: timeliness
         severity: warn
         description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
-      - id: one_row_per_sti_and_year
+      - id: one_row_per_file_sti_year_sex_and_stage
         dimension: uniqueness
         severity: error
         type: sql
-        description: "One row per infection and year: the file is laid out as one count per infection per year (an exact structural fact of the sheet, read 2026-12-05)."
-        query: "SELECT COUNT(*) FROM (SELECT sti, year FROM {object} GROUP BY sti, year HAVING COUNT(*) > 1)"
+        description: "One row per spreadsheet, infection, year, sex and stage: the cases file is laid out as one count per infection per year, each rate file as one rate per year and sex, and each stage file as one count per year and stage (exact structural facts of the sheets, read 2026-12-12)."
+        query: "SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} GROUP BY data_file, sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: each_file_fills_its_own_fields
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Structural fact of the six sheets (read 2026-12-12): the cases file has STI, Year and Cases; each rate file STI, Year, Sex and Rate; each stage file Year, Sex, Syphilis Stage and Cases. A row with a value its file has no column for, or without one its file always fills, means the layout changed."
+        query: "SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' THEN sti IS NOT NULL AND cases IS NOT NULL AND sex IS NULL AND rate IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx') THEN sti IS NOT NULL AND sex IS NOT NULL AND rate IS NOT NULL AND cases IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx') THEN sti IS NULL AND rate IS NULL AND sex IS NOT NULL AND syphilis_stage IS NOT NULL AND cases IS NOT NULL ELSE false END, false)"
+        mustBe: 0
+      - id: each_file_holds_its_own_labels
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Structural fact of the six sheets (read 2026-12-12): the chlamydia, gonorrhea and primary and secondary syphilis rate files hold only their own infection, each with the sexes Men, Women and Total; the women's stage file writes its sex 'Female' and the men's 'Male'; the cases file holds Chlamydia, Gonorrhea and Total syphilis. So a series filtered to one file, infection and sex reads only the file it names."
+        query: "SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' THEN sti IN ('Chlamydia', 'Gonorrhea', 'Total syphilis') WHEN data_file = 'Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Chlamydia' AND sex IN ('Men', 'Women', 'Total') WHEN data_file = 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Gonorrhea' AND sex IN ('Men', 'Women', 'Total') WHEN data_file = 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Primary and secondary syphilis' AND sex IN ('Men', 'Women', 'Total') WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx' THEN sex = 'Female' WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx' THEN sex = 'Male' ELSE false END, false)"
         mustBe: 0
     properties:
-      - name: sti
+      - name: data_file
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The infection, as CDC names it: Chlamydia, Gonorrhea, or Total syphilis (all stages and congenital syphilis, CDC's footnote on the report page)."
-        enum: [{value: Chlamydia}, {value: Gonorrhea}, {value: "Total syphilis"}]
+        description: "Added by the adapter, not by CDC: the spreadsheet in the zip the row was read from, by its exact path. 'STI - Cases by Year': reported cases by infection. 'CT', 'GC' and 'PS Syphilis - Rates by Sex': rates per 100,000 for men, women and in total. 'Syphilis - Cases Women' and 'Syphilis - Cases Men by Stage and Year': reported syphilis cases by stage for one sex."
+        enum: [{value: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx"}, {value: "Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx"}, {value: "Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx"}, {value: "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx"}, {value: "Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx"}, {value: "Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: data_file}
+      - name: sti
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital syphilis, CDC's footnote on the report page; cases file only) or Primary and secondary syphilis (its rate file only). Empty on the stage files' rows, which have no STI column: they are syphilis throughout (their file names)."
+        enum: [{value: Chlamydia}, {value: Gonorrhea}, {value: "Total syphilis"}, {value: "Primary and secondary syphilis"}]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: STI}
@@ -80,7 +103,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The year as CDC writes it, kept as text: '2015' to '2023', and '2024*', whose '*' is the file's footnote mark for '2024 data are provisional as of August 14, 2025'."
+        description: "The year as CDC writes it in every file, kept as text: '2015' to '2023', and '2024*', whose '*' is each file's footnote mark for '2024 data are provisional as of August 14, 2025'."
         examples: ["2015", "2023", "2024*"]
         customProperties:
           - {property: role, value: dimension}
@@ -88,11 +111,46 @@ schema:
           - property: periodMarks
             value: {"*": "2024 data are provisional as of August 14, 2025."}
             description: "The file's footnote, quoted: '* 2024 data are provisional as of August 14, 2025.' The year stays as written; every answer row for '2024*' says what the mark means, and the rate, trend and comparison tools read it as 2024. The rule read_from_the_2024_provisional_data_files keeps this footnote to this edition's file."
+      - name: sex
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The sex, as CDC writes it, file by file: 'Men', 'Women' or 'Total' in the rate files (Total: everyone, including cases reported with missing information on sex, the report page's footnote); 'Female' in the women's stage file and 'Male' in the men's. Empty on the cases file's rows. Men and Women are never added to make the Total."
+        enum: [{value: Men}, {value: Women}, {value: Total}, {value: Female}, {value: Male}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Sex}
+      - name: syphilis_stage
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "Stage files only: the stage of syphilis, as CDC writes it: 'Primary and secondary', 'Early non-primary non-secondary' or 'Unknown duration or late' (the report page's table: Primary and Secondary, Early Non-Primary Non-Secondary, and Unknown Duration or Late Syphilis). Congenital syphilis is not a stage here. The stages are never added together."
+        enum: [{value: "Primary and secondary"}, {value: "Early non-primary non-secondary"}, {value: "Unknown duration or late"}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: Syphilis Stage}
+      - name: rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Rate files only: CDC's rate of reported cases per 100,000 population (the report page's table, 'Rates per 100,000 Population', whose 2020-2024 rates by sex equal these files') for the infection, sex and year, as stored in the sheet, never recomputed. Provisional 2024 rates use 2024 population denominators (CDC). Empty on the other files' rows."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: Rate}
+          - {property: unit, value: "per 100,000 population"}
+        quality:
+          - id: rate_not_negative
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0}
+            dimension: conformity
+            severity: error
+            description: "A rate of reported cases, so never below zero."
       - name: cases
         physicalType: BIGINT
         logicalType: integer
-        required: true
-        description: "Reported cases of the infection in the United States (50 states and DC, not the territories) in the year, as published."
+        required: false
+        description: "Reported cases in the United States (50 states and DC, not the territories) in the year, as published: of the infection (cases file), or of the syphilis stage among women or among men (stage files). Empty on the rate files' rows."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: Cases}
@@ -104,7 +162,7 @@ schema:
             implementation: {check: total_matches, model: intermediate, compare: staging}
             dimension: consistency
             severity: error
-            description: "The total of cases, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds different infections together)."
+            description: "The total of cases, summed over every row, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds different infections, stages and files together)."
           - id: cases_not_negative
             type: custom
             engine: dbt-expectations
@@ -125,7 +183,7 @@ schema:
             dimension: consistency
             severity: error
             type: sql
-            description: "Structural fact: this contract, the year column's periodMarks and the provisional label fct_cdc_sti_annual gives the year '2024*' describe one file, the 2024 (provisional) data files as fetched on 2026-12-11 (this address, sha256 b02c137c...). A load read from any other address, or from changed bytes at this address (CDC finalising the 2024 counts in place), fails here, so another edition's marks are never read with this one's footnote: the catalog's api_url and expected_sha256, this rule, periodMarks and the mart's derivedBy change together, in a reviewed contract change."
+            description: "Structural fact: this contract, the year column's periodMarks, the members it reads and the provisional label fct_cdc_sti_annual gives the year '2024*' describe one file, the 2024 (provisional) data files as fetched on 2026-12-11 (this address, sha256 b02c137c...). A load read from any other address, or from changed bytes at this address (CDC finalising the 2024 counts in place), fails here, so another edition's marks are never read with this one's footnote: the catalog's api_url and expected_sha256, this rule, periodMarks and the mart's derivedBy change together, in a reviewed contract change."
             query: "SELECT COUNT(*) FROM {object} WHERE document_url IS NULL OR document_url <> 'https://www.cdc.gov/sti-statistics/media/files/2025/09/STI-Surveillance-Report-2024-Provisional_data-files.zip' OR document_sha256 IS NULL OR document_sha256 <> 'b02c137cd63cd25a49a896a7cbf0fcf0ca614b58e4ec09b86969b3fc65f82439'"
             mustBe: 0
       - name: document_sha256
@@ -152,9 +210,9 @@ customProperties:
   - {property: refresh, value: annual}
   - property: rawLoad
     value: {mode: snapshot}
-    description: "Each refresh stores the complete file as a dated, append-only load: CDC expects the 2024 data to be finalized in 2026, so the counts can change."
+    description: "Each refresh stores the complete file as a dated, append-only load: CDC expects the 2024 data to be finalized in 2026, so the counts and rates can change."
   - {property: geographyBasis, value: "the United States: the 50 states and the District of Columbia, not the US territories (the report page's table note)"}
-  - {property: unreliableRule, value: {kind: none, description: "None stated: the file and the page withhold no national count."}}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the files and the page withhold no national count or rate."}}
   - property: openQuestions
     value:
       - "Freshness: the publisher's own update date is not stored, so load_within_refresh times our latest load against the annual cadence."
@@ -163,4 +221,8 @@ customProperties:
       - "The year '2024*': the '*' marks a provisional year (the file's footnote). A later edition may mark a different year; the mart's provisional label reads '2024*' as the footnote says, and a new edition's mark is a maintainer's update."
       - "Case definitions: which CSTE case definitions apply to each year (chlamydia, gonorrhea, syphilis stages, congenital syphilis) is in the report's technical notes, not in the file. Maintainer to read them and add caseDefinitions."
       - "Total syphilis: the report page's footnote (all stages and congenital syphilis) is read from the page table, whose 2020-2024 totals equal this file's. Earlier years (2015-2019) are only in the file; is the definition the same?"
+      - "Rates by sex: CDC states the rates are per 100,000 population and that 2024's use 2024 population denominators, but not which population estimates (Census vintage) the denominators are. Maintainer to read the technical notes."
+      - "Sex labels: the rate files write 'Men' and 'Women' and the stage files 'Male' and 'Female'. The report page's table puts the stage files' counts under Men and Women, so they appear to be the same groups; whether CDC means sex at birth or reported sex is not stated."
+      - "Stage files: CDC's all-sexes file ('Syphilis - Cases by Stage and Year') is not read yet: its sheet has two unlabelled columns (a yearly total and a percent change). The women's and men's stage counts leave out cases of missing or unknown sex, so they never add up to the all-sexes figures."
+      - "No GBD key is proposed for primary and secondary syphilis or for the syphilis stages: GBD's Syphilis cause counts every stage and congenital syphilis, so a stage is not that cause's figure. Maintainer to decide."
       - "Proposed GBD keys (catalog gbd.causes): Chlamydia to 'Chlamydial infection', Gonorrhea to 'Gonococcal infection', Total syphilis to 'Syphilis'. GBD's syphilis includes congenital syphilis; maintainer to confirm."
