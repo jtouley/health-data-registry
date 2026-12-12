@@ -385,11 +385,17 @@ class Metrics:
 
 
 def too_large_message(size: int, limit: int) -> str:
+    """The whole answer, not one row of it, is over the reply cap: say so, and how to ask for less."""
     return (
-        f"One row of this answer is too long to send in a reply (about {size:,} characters; the limit is "
-        f"{limit:,}), so nothing was sent. Ask again for fewer columns or one measure, or use describe_dataset to "
-        "see which columns hold long text."
+        f"This answer is too long to send in one reply (about {size:,} characters; the limit is {limit:,}), so "
+        "nothing was sent. Ask a narrower question: give the tool one of its filters (a condition, a place or a "
+        "source_id), or use describe_dataset for one source."
     )
+
+
+TOO_LARGE_NEXT_STEP = (
+    "Ask again with a condition, a place or a source_id, or use describe_dataset for one source."
+)
 
 
 BUSY = (
@@ -566,7 +572,12 @@ class CallGuard:
         size = wire_size(out)
         if size > self.cfg.max_result_chars:
             outcome, kind = "refused", "too_large"
-            out = tools.message(too_large_message(size, self.cfg.max_result_chars), fmt, refused="too_large")
+            out = tools.message(
+                too_large_message(size, self.cfg.max_result_chars),
+                fmt,
+                refused="too_large",
+                next_step=TOO_LARGE_NEXT_STEP,
+            )
         self.metrics.record(tool, outcome, kind, time.monotonic() - start)
         return out
 

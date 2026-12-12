@@ -246,9 +246,9 @@ def test_limit_words() -> None:
     assert "from everyone using the hosted server right now" in hosted.rate_limited_message("overall", 12.6)
     assert "Wait about 13 seconds" in hosted.rate_limited_message("overall", 12.6)
     assert hosted.too_large_message(150_000, 140_000) == (
-        "One row of this answer is too long to send in a reply (about 150,000 characters; the limit is 140,000), "
-        "so nothing was sent. Ask again for fewer columns or one measure, or use describe_dataset to see which "
-        "columns hold long text."
+        "This answer is too long to send in one reply (about 150,000 characters; the limit is 140,000), so nothing "
+        "was sent. Ask a narrower question: give the tool one of its filters (a condition, a place or a source_id), "
+        "or use describe_dataset for one source."
     )
 
 
@@ -354,7 +354,7 @@ def test_guard_statuses_reach_the_counters(tmp_path: Path) -> None:
     assert too == {
         "message": hosted.too_large_message(12, 10),
         "refused": "too_large",
-        "next_step": hosted.tools.next_step_for("too_large"),
+        "next_step": hosted.TOO_LARGE_NEXT_STEP,
     }
     assert (
         metrics.counts[("x", "refused:too_large", "<1s")] == 1

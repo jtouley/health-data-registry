@@ -310,7 +310,12 @@ def test_rate_limiter_per_session_and_overall() -> None:
 def test_result_cap_replaces_a_long_answer_with_a_plain_message(tmp_path: Path) -> None:
     guard = CallGuard(cfg(tmp_path, max_result_chars=1000), Metrics())
     out = guard("get_series", lambda: "x" * 600, "csv")
-    assert isinstance(out, str) and "too long to send" in out and "fewer columns" in out
+    assert (
+        isinstance(out, str)
+        and "too long to send" in out
+        and "describe_dataset" in out
+        and "One row" not in out
+    )
     j = guard("get_series", lambda: {"rows": ["x" * 600]}, "json")
     assert isinstance(j, dict) and j["refused"] == "too_large"
     assert guard("get_series", lambda: "short", "csv") == "short"

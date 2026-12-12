@@ -190,8 +190,12 @@ def test_only_the_registry_unknown_dataset_message_is_echoed(registry: Registry)
 
 def test_caveats_name_the_c_auris_source_and_the_unreliable_rule(setup: tuple[Registry, Engine]) -> None:
     reg, eng = setup
-    rows = _json(tools.list_caveats(reg, fmt="json"))["rows"]
+    rows = _json(tools.list_caveats(reg, source_id="toy_cases", fmt="json"))["rows"]
     assert ["toy_cases", "unreliable values", "Rates from fewer than 20 cases are flagged."] in rows
+    # Asked about no source, each source is one row of what kinds of caveat it has (#780).
+    summary = _json(tools.list_caveats(reg, fmt="json"))
+    assert summary["columns"] == ["source_id", "kinds_of_caveat"]
+    assert "unreliable values (1)" in summary["rows"][0][1]
     # The C. auris note is NNDSS's own caveat, in its catalog entry: listed for that source, never for every one.
     nndss = _json(tools.list_caveats(load_registry(), source_id="cdc_nndss_weekly", fmt="json"))["rows"]
     text = " ".join(r[2] for r in nndss)
@@ -203,7 +207,7 @@ def test_caveats_name_the_c_auris_source_and_the_unreliable_rule(setup: tuple[Re
     assert info["unreliable_values"] == "Rates from fewer than 20 cases are flagged."
     plain = load_registry(write_registry(Path(str(reg.root) + "-plain")))
     assert ["toy_cases", "unreliable values", "None stated (toy)."] in _json(
-        tools.list_caveats(plain, fmt="json")
+        tools.list_caveats(plain, source_id="toy_cases", fmt="json")
     )["rows"]
     assert "Values marked unreliable or suppressed: None stated (toy)." in str(
         tools.describe_dataset(plain, "toy_cases")

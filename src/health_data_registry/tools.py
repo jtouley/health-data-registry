@@ -844,6 +844,33 @@ def _gbd_causes_named(
 # ------------------------------------------------------------------------------------------ catalog tools
 
 
+# list_sources answers "what is loaded?" for the whole catalog in one reply (#780), so each source is one short
+# row of what a clinician needs to choose one: its address and when it was fetched stay on the row, and the
+# licences are named once in the notes, each with the sources under it. get_provenance gives a source's files,
+# their sha256, its version and how to cite it; describe_dataset its conditions, columns and caveats.
+LIST_SOURCES_COLUMNS = [
+    "source_id", "title", "agency", "years", "geography", "updated", "last_fetched", "review", "live", "source_url",
+]  # fmt: skip
+_LIVE_SHORT = {"live": "live", "grandfathered": "live, not yet passed", "not_live": "not yet live"}
+
+
+def _licence_notes(listed: Sequence[Dataset]) -> list[str]:
+    """The licences, once each with the sources under it; a licence that forbids a copy carries its terms'
+    address, since those terms show with every result (hard rule 10). The most common one is named last, for
+    every source the other lines don't name."""
+    by: dict[str, list[str]] = {}
+    for ds in listed:
+        lic = ds.entry.licence
+        name = lic.plain_name if lic.redistribution else f"{lic.plain_name} (terms: {lic.terms_url})"
+        by.setdefault(name, []).append(ds.id)
+    if len(by) == 1:
+        return [f"Licence of every source listed: {next(iter(by))}."]
+    (common, rest), *others = sorted(by.items(), key=lambda kv: -len(kv[1]))
+    return [f"Licence of {', '.join(ids)}: {name}." for name, ids in others] + [
+        f"Licence of every other source listed ({len(rest)}): {common}."
+    ]
+
+
 def list_sources(
     registry: Registry,
     engine: Engine | None = None,
@@ -852,7 +879,7 @@ def list_sources(
     geography_level: str | None = None,
     fmt: Fmt = "csv",
 ) -> Out:
-    rows = []
+    rows, listed = [], []
     # Asked across every source, never one source at a time: no source is pinned here, so a gated series (a
     # wastewater level, a vaccination coverage) lists its source only for a question that uses its words.
     serving = {d.id for d, _ in series_for(registry, condition)} if condition else set()
@@ -862,19 +889,21 @@ def list_sources(
             continue
         if condition and ds.id not in serving:
             continue
+        listed.append(ds)
         rows.append(
-            [e.id, e.title, e.publisher, _years(ds), " ".join(e.geography), e.refresh,
-             _freshness(engine, ds), e.status, ds.golive.summary(), ds.contract.version,
-             engine.provenance(ds.id)["data_from"] if engine else "",
-             *provenance_fields(ds, engine).values()]
+            [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), e.refresh, _freshness(engine, ds),
+             e.status, _LIVE_SHORT[ds.golive.status], cite_url(ds)]
         )  # fmt: skip
     notes = (
         [
             "review = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
             "the publisher's files.",
             "live says whether the source has passed the go-live checks (three runs of new physicians' questions): "
-            "'live', 'live, not yet passed the go-live checks' (served as it was until it "
-            "passes), or 'not yet live' with what it still needs. The hosted server serves only the first two.",
+            "'live', 'live, not yet passed' (served as it was until it passes), or 'not yet live'. The hosted server "
+            "serves only the first two; list_caveats with a source_id says what a source still needs.",
+            *_licence_notes(listed),
+            "One row per source. get_provenance gives a source's files, their sha256, its version and how to cite "
+            "it; describe_dataset its conditions, columns and caveats.",
         ]
         if rows
         else [
@@ -882,21 +911,7 @@ def list_sources(
             "Next step: " + next_step_for("unknown_condition"),
         ]
     )
-    cols = [
-        "source_id",
-        "title",
-        "publisher",
-        "years",
-        "geography",
-        "updated",
-        "last_fetched",
-        "review",
-        "live",
-        "contract_version",
-        "data_from",
-        *PROVENANCE_COLUMNS,
-    ]
-    return Result(cols, rows, notes).render(fmt)
+    return Result(LIST_SOURCES_COLUMNS, rows, notes).render(fmt)
 
 
 def search_datasets(
@@ -3180,7 +3195,20 @@ def list_caveats(
             rows.append([ds.id, "review", DRAFT_NOTE])
         if not ds.golive.ready:
             rows.append([ds.id, "go-live", ds.golive.summary()])
-    return Result(["source_id", "kind", "caveat"], rows).render(fmt)
+    if source_id or condition:
+        return Result(["source_id", "kind", "caveat"], rows).render(fmt)
+    # Asked about no source or condition: every caveat of every source is far more than one reply holds, so each
+    # source gets one row saying what kinds it has and how many; asking with its source_id gives each in full.
+    kinds: dict[str, dict[str, int]] = {}
+    for sid, kind, _text in rows:
+        counts = kinds.setdefault(sid, {})
+        counts[kind] = counts.get(kind, 0) + 1
+    summary = [[sid, "; ".join(f"{k} ({n})" for k, n in counts.items())] for sid, counts in kinds.items()]
+    notes = [
+        "One row per source, with how many caveats of each kind it has. Ask list_caveats with a source_id (or a "
+        "condition) to read them in full before relying on that source's numbers."
+    ]
+    return Result(["source_id", "kinds_of_caveat"], summary, notes).render(fmt)
 
 
 PRIOR_WORK_AREA = "research_landscape"  # the catalog research area of every abstract source in the index

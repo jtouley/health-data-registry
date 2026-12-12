@@ -117,35 +117,23 @@ def test_get_rate_refusal_is_plain(pop: tuple[Registry, Engine], tmp_path: Path)
     assert out["refused"] == "no_snapshot" and "has reading data turned off" in out["message"]
 
 
-def _snapshot_id(lake: Path) -> str:
-    """The toy snapshot's id: it hashes the method digest (ADR 0016) as well as the raw bytes and versions."""
-    from health_data_registry.store import latest_snapshot
-
-    found = latest_snapshot(lake, "toy_cases")
-    assert found is not None
-    return found[1].snapshot_id
-
-
 def test_list_sources_exact(registry: Registry, lake: Path) -> None:
     eng = Engine(registry=registry, lake=lake)
     out = _json(tools.list_sources(registry, eng, fmt="json"))
     assert out == {
-        "columns": ["source_id", "title", "publisher", "years", "geography", "updated", "last_fetched",
-                    "review", "live", "contract_version", "data_from", *tools.PROVENANCE_COLUMNS],
-        "rows": [["toy_cases", "Toy notifiable condition cases by state and year",
-                  "Centers for Disease Control and Prevention", "2022-2024", "nation state", "weekly", "2026-11-24",
-                  "draft", "live", "0.1.0", "the local lake (a maintainer's copy)",
-                  "CDC, Toy notifiable condition cases by state and year", "https://data.cdc.gov/d/toy0-toy0",
-                  "2026-11-24T12:00:00", "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and year* [Data set]. U.S. Department of Health and Human Services. Retrieved November 24, 2026, from https://data.cdc.gov/d/toy0-toy0",
-                  "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)", "draft",
-                  "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
-                  f"snapshot {_snapshot_id(lake)}; contract 0.1.0"]],
+        "columns": ["source_id", "title", "agency", "years", "geography", "updated", "last_fetched", "review",
+                    "live", "source_url"],
+        "rows": [["toy_cases", "Toy notifiable condition cases by state and year", "CDC", "2022-2024",
+                  "nation state", "weekly", "2026-11-24", "draft", "live", "https://data.cdc.gov/d/toy0-toy0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
                   "live says whether the source has passed the go-live checks (three runs of new physicians' "
-                  "questions): 'live', 'live, not yet passed the go-live checks' (served as it was until "
-                  "it passes), or 'not yet live' with what it still needs. The hosted server serves only the first "
-                  "two."],
+                  "questions): 'live', 'live, not yet passed' (served as it was until it passes), or 'not yet "
+                  "live'. The hosted server serves only the first two; list_caveats with a source_id says what a "
+                  "source still needs.",
+                  "Licence of every source listed: public-domain-us-federal.",
+                  "One row per source. get_provenance gives a source's files, their sha256, its version and how "
+                  "to cite it; describe_dataset its conditions, columns and caveats."],
     }  # fmt: skip
     assert _json(tools.list_sources(registry, None, fmt="json"))["rows"][0][6] == ""
     assert _json(tools.list_sources(registry, eng, condition="syphilis", fmt="json"))["rows"]
