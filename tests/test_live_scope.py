@@ -19,7 +19,7 @@ from health_data_registry.live import asked_places, asking, asks_places, covers,
 from health_data_registry.query import Engine, place_match_key
 from health_data_registry.registry import Registry, load_registry
 from tests.adapters.helpers import Site, entry
-from tests.mdhhs_sti_pages import PLACES, page, site_pages, url
+from tests.mdhhs_sti_pages import PLACES, page, read_live, site_pages, url
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "mdhhs_sti_county"
@@ -27,7 +27,7 @@ DS = "mdhhs_sti_county"
 
 @pytest.fixture(scope="module")
 def reg() -> Registry:
-    return load_registry(ROOT)
+    return read_live(load_registry(ROOT))  # the source as read live (its catalog now keeps a private store)
 
 
 def _engine(reg: Registry, site: Site) -> Engine:
